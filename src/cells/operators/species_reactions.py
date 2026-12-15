@@ -166,7 +166,6 @@ from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
 from cells.laws.electrochemistry import R
 from cells.laws.reactions import rapid_proton_buffer
-from cells.laws.reactions.mass_action import reversible_flux_entries
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.compensated_sum import add_total_term
@@ -181,6 +180,8 @@ THETA = 0.5  # The stage condition h max L <= THETA at every stage (dt L <= 1 at
 THETA_STAB = 1.0  # FR-89: O(entries) equilibrium spectral contraction stage bound h max rho <= 1.
 PASSIVE_HEAT_TOL_PJ = 1e-12  # Explicit fail-closed rounding tolerance on passive half-step heat.
 SERIES_BELOW = 1e-6  # |x| below which mu-bar's ratio (1 + x) log1p(x) / x takes its series.
+LOG_EXP_MAX = 709.782712893384  # Largest log strictly below float64 exp overflow.
+LOG_EXP_MIN = -745.0  # Below float64 subnormal exp floor (~5e-324); avoids underflow traps.
 CONTROLS_KEY = "reaction_controls"
 TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
 PARTITION_LAW = "cells.operator.isopotential_partition@1"
@@ -1378,6 +1379,7 @@ class Network(NamedTuple):
     passive: object  # [route] bool.
     saturable: object  # [route] bool: Michaelis-Menten.
     on: object  # [route] bool: a positive multiplier in this step.
+    multiplier: object  # [route]: scheduled multiplier >= 0 (masked on inactive nodes).
     driven_scale: object  # [route] m k V (driven laws), fmol/s per mM^q.
     passive_scale: object  # [route] m V c0 k_f.
     delta_mu_RT: object  # [route] sum nu mu°/RT.
@@ -1427,6 +1429,7 @@ def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None
         passive=law == PASSIVE,
         saturable=law == DRIVEN_MICHAELIS_MENTEN,
         on=multiplier > 0,
+        multiplier=multiplier,
         driven_scale=multiplier * rate * route_volume,
         passive_scale=multiplier * route_volume * c0 * rate,
         delta_mu_RT=delta_mu_RT,
@@ -1457,6 +1460,76 @@ class Rates(NamedTuple):
     consumption: object  # [route, entry] fmol/s: what each route's fluxes consume of each entry.
 
 
+def _passive_ideal_flux(
+    fwd_log,
+    rev_log,
+    passive_scale,
+    log_passive_scale,
+    passive_explicit,
+    *,
+    xp,
+    signed_zero_idle=True,
+):
+    """Smooth, overflow/underflow-safe ideal detailed-balance mass-action
+    ``(net_rate, affinity, forward, reverse)`` from activity and standard-potential logs.
+
+    - Ordinary active routes (``use_norm``) evaluate ``scale * exp(fwd_log)`` and
+      ``scale * exp(rev_log)`` with the smooth signed ``expm1`` form (bit-for-bit identical to
+      ``mass_action.reversible_flux_entries`` away from underflow/overflow, with exact non-zero
+      JAX autodiff derivatives at equilibrium ``affinity == 0``).
+    - Extreme active routes whose product ``passive_scale`` underflows/overflows float64 or whose
+      exponents exceed ``|log| > 700`` evaluate in log-space (exact when representable; clean
+      ``+inf`` / ``±inf`` fail-closed without ``exp`` overflow warnings when unrepresentable).
+    - Explicitly switched-off routes (``multiplier == 0`` or ``k == 0``) never evaluate ``exp``
+      and keep finite ``affinity = fwd_log - rev_log`` with optional signed-zero idle rate parity.
+    """
+    affinity = fwd_log - rev_log
+    scale = xp.where(passive_explicit, passive_scale, 0.0)
+    max_log = xp.maximum(fwd_log, rev_log)
+    use_log = passive_explicit & (
+        ~(scale > 0.0)
+        | ~xp.isfinite(scale)
+        | (scale < 1e-300)
+        | (xp.abs(fwd_log) > 700.0)
+        | (xp.abs(rev_log) > 700.0)
+        | ((log_passive_scale + max_log) > 700.0)
+    )
+    use_norm = passive_explicit & ~use_log
+
+    norm_scale = xp.where(use_norm, scale, 0.0)
+    norm_fwd = norm_scale * xp.exp(xp.where(use_norm, fwd_log, 0.0))
+    norm_rev = norm_scale * xp.exp(xp.where(use_norm, rev_log, 0.0))
+
+    log_fwd = xp.where(use_log, log_passive_scale + fwd_log, 0.0)
+    log_rev = xp.where(use_log, log_passive_scale + rev_log, 0.0)
+    fwd_over = use_log & (log_fwd > LOG_EXP_MAX)
+    rev_over = use_log & (log_rev > LOG_EXP_MAX)
+    fwd_in = use_log & (log_fwd >= LOG_EXP_MIN) & (log_fwd <= LOG_EXP_MAX)
+    rev_in = use_log & (log_rev >= LOG_EXP_MIN) & (log_rev <= LOG_EXP_MAX)
+    log_forward = xp.where(
+        fwd_over, xp.inf, xp.where(fwd_in, xp.exp(xp.where(fwd_in, log_fwd, 0.0)), 0.0)
+    )
+    log_reverse = xp.where(
+        rev_over, xp.inf, xp.where(rev_in, xp.exp(xp.where(rev_in, log_rev, 0.0)), 0.0)
+    )
+
+    forward = xp.where(use_log, log_forward, norm_fwd)
+    reverse = xp.where(use_log, log_reverse, norm_rev)
+
+    use_fwd = passive_explicit & (affinity >= 0.0)
+    use_rev = passive_explicit & (affinity < 0.0)
+    safe_fwd = xp.where(use_fwd & (affinity == 0.0) & ~xp.isfinite(forward), 0.0, forward)
+    rate_fwd = safe_fwd * (-xp.expm1(xp.where(use_fwd, -affinity, 0.0)))
+    rate_rev = reverse * xp.expm1(xp.where(use_rev, affinity, 0.0))
+    active_rate = xp.where(affinity >= 0.0, rate_fwd, rate_rev)
+    if signed_zero_idle:
+        idle_rate = xp.where(xp.isnan(affinity), affinity, xp.where(affinity < 0.0, -0.0, 0.0))
+    else:
+        idle_rate = 0.0
+    net_rate = xp.where(passive_explicit, active_rate, idle_rate)
+    return net_rate, affinity, forward, reverse
+
+
 def route_rates(amounts, net, p, *, xp, one_way=False):
     """Each route's rate at the node amounts [rows, node] (§2.2, Appendix A); with one_way (FR-42,
     static) (Rates, its one-way rates: ([route] forward, [route] reverse) fmol/s)."""
@@ -1484,16 +1557,19 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
         out = Rates(driven, zero, xp.maximum(-net.entry_nu, 0.0) * driven[:, None])
         return (out, (driven, zero)) if one_way else out
     node_col = net.node[:, None]  # [route, 1]
-    log_n = xp.log(amounts)  # [rows, node]
+    safe_amounts = xp.where((amounts > 0.0) & xp.isfinite(amounts), amounts, 1.0)
+    log_n = xp.log(safe_amounts)  # [rows, node]
     log_vol = xp.log(net.route_volume)  # [route]
     entry_log_c = log_n[net.entry_row, node_col] - log_vol[:, None]  # [route, entry]
-    # Passive: the kernel's net rate and affinity, unchanged; its unidirectional fluxes from the
-    # same activity logarithms, for the stage condition only. Log activities and standard-potential
-    # differences are masked to passive routes, and exponential inputs are further masked to active
-    # passive routes (passive_scale > 0) so driven routes and switched-off passive routes with
-    # large delta_mu_RT or extreme log activities never overflow exp or produce 0 * inf = NaN,
-    # while passive m == 0 affinities and every active passive route stay bit-for-bit unchanged.
-    passive_amounts = xp.where(net.passive[:, None], amounts[net.entry_row, node_col], 1.0)
+    # Passive: smooth differentiable signed expm1 net rate, affinity, and unidirectional fluxes
+    # from the activity logarithms. Log activities and standard-potential differences are masked to
+    # passive routes; exponentials are masked to explicitly active passive routes (m > 0 and k > 0)
+    # with log-space evaluation when passive_scale underflows/overflows float64 or |log| > 700, so
+    # driven routes and switched-off passive routes never overflow exp or produce 0 * inf = NaN,
+    # active underflowed-product routes evaluate accurately (or fail closed cleanly on overflow),
+    # and ordinary active routes plus passive m == 0 affinities/signed zeros stay bit-for-bit
+    # unchanged with exact JAX autodiff derivatives at equilibrium.
+    passive_amounts = xp.where(net.passive[:, None], safe_amounts[net.entry_row, node_col], 1.0)
     passive_denom = xp.where(net.passive, net.route_volume, 1.0) * xp.where(
         net.passive, p.reaction_standard_concentration_mM, 1.0
     )
@@ -1509,21 +1585,26 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
         species_sum(xp.moveaxis(net.entry_beta * entry_log_a, 1, 0), xp=xp) + passive_dmu,
         0.0,
     )
-    passive_active = net.passive & (net.passive_scale > 0.0)
-    passive_scale = xp.where(passive_active, net.passive_scale, 0.0)
-    active_rate, active_affinity = reversible_flux_entries(
-        xp.where(passive_active[:, None], entry_log_a, 0.0),
-        net.entry_alpha,
-        net.entry_beta,
-        xp.where(passive_active, passive_dmu, 0.0),
-        passive_scale,
-        xp=xp,
+    passive_explicit = net.passive & net.on & (p.reaction_rate_constant > 0.0)
+    safe_mult = xp.where(passive_explicit, net.multiplier, 1.0)
+    safe_rate = xp.where(passive_explicit, p.reaction_rate_constant, 1.0)
+    log_passive_scale = xp.where(
+        passive_explicit,
+        xp.log(safe_mult)
+        + log_vol
+        + xp.log(p.reaction_standard_concentration_mM)
+        + xp.log(safe_rate),
+        0.0,
     )
-    affinity = xp.where(passive_active, active_affinity, fwd_log - rev_log)
-    idle_rate = xp.where(xp.isnan(affinity), affinity, xp.where(affinity < 0.0, -0.0, 0.0))
-    net_rate = xp.where(passive_active, active_rate, idle_rate)
-    forward = passive_scale * xp.exp(xp.where(passive_active, fwd_log, 0.0))
-    reverse = passive_scale * xp.exp(xp.where(passive_active, rev_log, 0.0))
+    net_rate, affinity, forward, reverse = _passive_ideal_flux(
+        fwd_log,
+        rev_log,
+        net.passive_scale,
+        log_passive_scale,
+        passive_explicit,
+        xp=xp,
+        signed_zero_idle=True,
+    )
     # Driven: m F k V prod c^alpha (mass action), m F k V c_E c_S / (K_M + c_S) (Michaelis-Menten,
     # with or without its catalyst), the factors in log space, evaluated at the declared factors'
     # slots only (the padding's ln f is 0, placed). One branch each: ln f = -logaddexp(0, s z)
@@ -1539,7 +1620,7 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
     sign = xp.where(kind.reshape(-1)[slots] == 1, -1.0, 1.0)
     log_f = _placed(-xp.logaddexp(0.0, sign * z), slots, kind.shape, xp=xp)
     factor = xp.exp(entity_sum(log_f, axis=1, xp=xp))
-    substrate = amounts[p.reaction_route_substrate, net.node]
+    substrate = safe_amounts[p.reaction_route_substrate, net.node]
     c_s = substrate / net.route_volume
     saturation = xp.where(net.saturable, p.reaction_saturation_mM + c_s, 1.0)
     log_c_cat = log_n[net.catalyst, net.node] - log_vol
@@ -1551,8 +1632,9 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
     consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
     consumption = xp.where(
         net.passive[:, None],
-        consumed * forward[:, None] + produced * reverse[:, None],
-        consumed * driven[:, None],
+        consumed * xp.where(consumed > 0.0, forward[:, None], 0.0)
+        + produced * xp.where(produced > 0.0, reverse[:, None], 0.0),
+        consumed * xp.where(consumed > 0.0, driven[:, None], 0.0),
     )
     if not one_way:
         return Rates(rate, affinity, consumption)
@@ -1719,7 +1801,8 @@ def _stage_rates_buffered(amounts, net, p, h, buf, *, xp, one_way=False):
         xp=xp,
     )
     lag_ok = xp.all(xp.where(buf.buffered, env_ok, True))
-    ok = xp.all(hl <= THETA) & free_ok & lag_ok
+    finite_ok = xp.all(xp.isfinite(rates.rate)) & xp.all(xp.isfinite(hl))
+    ok = xp.all(hl <= THETA) & free_ok & lag_ok & finite_ok
     return (rates, ok, xp.max(hl, initial=0.0), h_mM, *gross)
 
 
@@ -1734,16 +1817,25 @@ def stage_rates(amounts, net, p, h, *, xp, one_way=False):
     if hasattr(p, "empty_outside_rows"):
         load = consumed / xp.where(amounts == 0, 1.0, amounts)
         load = xp.where((amounts == 0) & (consumed != 0), xp.inf, load)
-    else:
-        load = consumed / amounts
+        hl = xp.where(net.mask[None, :], h * load, 0.0)
+        return (rates, xp.all(hl <= THETA), xp.max(hl, initial=0.0), *gross)
+    pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
+    safe_denom = xp.where((amounts > 0.0) & xp.isfinite(amounts), amounts, 1.0)
+    load = consumed / safe_denom
     hl = xp.where(net.mask[None, :], h * load, 0.0)
-    return (rates, xp.all(hl <= THETA), xp.max(hl, initial=0.0), *gross)
+    finite_ok = xp.all(xp.isfinite(rates.rate)) & xp.all(xp.isfinite(hl))
+    return (rates, pos_ok & finite_ok & xp.all(hl <= THETA), xp.max(hl, initial=0.0), *gross)
 
 
 def _change(values, net, *, xp):
     """[rows, node] sum_r nu_r values_r at each node."""
     return _scatter_entries(
-        net.entry_nu * values[:, None], net.entry_row, net.node, net.rows, net.size, xp=xp
+        net.entry_nu * xp.where(net.entry_nu != 0.0, values[:, None], 0.0),
+        net.entry_row,
+        net.node,
+        net.rows,
+        net.size,
+        xp=xp,
     )
 
 
@@ -1870,7 +1962,12 @@ def half_step_terms(
         anchor = xp.where((n == 0) | emptied, 1.0, n)
         increment = xp.where((n == 0) | emptied, 0.0, change)
     else:
-        anchor, increment = n, change
+        anchor = xp.where((n > 0.0) & xp.isfinite(n), n, 1.0)
+        increment = xp.where(
+            (n > 0.0) & xp.isfinite(n) & xp.isfinite(change) & ((n + change) > 0.0),
+            change,
+            0.0,
+        )
     chemical = adapter.species_chemical_free_energy_pJ(
         anchor, increment, net.volume[None, :], p.temperature, xp=xp
     )
@@ -1890,22 +1987,27 @@ def half_step_terms(
         chemical_terms = xp.where(
             born, xp.abs(from_empty), xp.where(emptied, xp.abs(to_empty), chemical_terms)
         )
-    standard_rows = net.standard_pJ[:, None] * change
+    standard_rows = net.standard_pJ[:, None] * (
+        change if hasattr(p, "empty_outside_rows") else increment
+    )
     free_energy = species_sum(chemical + standard_rows, xp=xp, barrier=ROW_BARRIER)
     standard = species_sum(standard_rows, xp=xp, barrier=ROW_BARRIER)
     magnitude = species_sum(chemical_terms + xp.abs(standard_rows), xp=xp, barrier=ROW_BARRIER)
-    # The hybrid at mixed nodes (§3.3): a passive route keeps its share unless it reverses within
-    # the step (three stage rates and the end-state affinity of one nonzero sign), else its stage
-    # quadrature of RT A J, which is non-negative by construction.
+    # The hybrid at mixed nodes (§3.3): a passive route keeps its share only when it does not
+    # reverse within the step (three stage rates and the end-state affinity of one nonzero sign)
+    # and its endpoint share is non-negative, else its stage quadrature of RT A J >= 0.
     if buf is None:
         end_for_affinity = (
-            xp.where(end == 0, 1.0, end) if hasattr(p, "empty_outside_rows") else end
+            xp.where(end == 0, 1.0, end)
+            if hasattr(p, "empty_outside_rows")
+            else xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
         )
     else:
-        end_for_affinity, h_end, end_free_ok = _free_proton_amounts(end, buf, net, xp=xp)
+        safe_end = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
+        end_for_affinity, h_end, end_free_ok = _free_proton_amounts(safe_end, buf, net, xp=xp)
         valid &= end_free_ok
         binding_change = _buffer_energy_change(
-            h_start, h_end, n[buf.proton_row], change[buf.proton_row], buf, net, xp=xp
+            h_start, h_end, anchor[buf.proton_row], increment[buf.proton_row], buf, net, xp=xp
         )
         free_energy = free_energy + binding_change
         magnitude = magnitude + xp.abs(binding_change)
@@ -1934,14 +2036,22 @@ def half_step_terms(
     )
     potential = divided_potential(anchor, increment, net, xp=xp)
     entry_potential = potential[net.entry_row, net.node[:, None]]
-    share = -extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
+    safe_extent = xp.where(xp.isfinite(extent), extent, 0.0)
+    share = -safe_extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
+    q_mask = net.passive & net.on
     quadrature = (
         h
         * net.RT
-        * (s1.rate * s1.affinity + s2.rate * s2.affinity + 4.0 * s3.rate * s3.affinity)
+        * (
+            xp.where(q_mask, s1.rate, 0.0) * xp.where(q_mask, s1.affinity, 0.0)
+            + xp.where(q_mask, s2.rate, 0.0) * xp.where(q_mask, s2.affinity, 0.0)
+            + 4.0 * xp.where(q_mask, s3.rate, 0.0) * xp.where(q_mask, s3.affinity, 0.0)
+        )
         / 6.0
     )
-    route_heat = xp.where(net.passive & net.on, xp.where(nonreversing, share, quadrature), 0.0)
+    route_heat = xp.where(
+        net.passive & net.on, xp.where(nonreversing & (share >= 0.0), share, quadrature), 0.0
+    )
     mixed_heat = _node_sum(route_heat, net.node, net.size, xp=xp)
     passive_only = passive_on & ~driven_on & net.mask
     driven_only = driven_on & ~passive_on & net.mask
@@ -2964,7 +3074,7 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     entry_log_a = entry_log_c - log_c0
 
     # Ideal passive branch (masked to passive_ideal so non-ideal routes cannot overflow exp;
-    # log-space overflow fallback when scale * exp(max_log) exceeds exp(700), keeping 0-ULP below).
+    # log-space fallback on scale underflow/overflow or |log| > 700, smooth expm1 for JAX AD).
     ideal_log_a = xp.where(net.passive_ideal[:, None], entry_log_a, 0.0)
     ideal_dmu = xp.where(net.passive_ideal, net.delta_mu_RT, 0.0)
     ideal_scale = xp.where(net.passive_ideal, net.passive_scale, 0.0)
@@ -2978,49 +3088,21 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         species_sum(xp.moveaxis(net.entry_beta * ideal_log_a, 1, 0), xp=xp) + ideal_dmu,
         0.0,
     )
-    ideal_active = net.passive_ideal & net.on
+    ideal_active = net.passive_ideal & net.on & (p.reaction_rate_constant > 0.0)
     safe_mult_id = xp.where(ideal_active, net.multiplier, 1.0)
-    safe_rate_id = xp.where(net.passive_ideal, p.reaction_rate_constant, 1.0)
+    safe_rate_id = xp.where(ideal_active, p.reaction_rate_constant, 1.0)
     log_ideal_scale = xp.where(
         ideal_active, xp.log(safe_mult_id) + log_vol + log_c0 + xp.log(safe_rate_id), 0.0
     )
-    ideal_max_log = xp.maximum(ideal_fwd_log, ideal_rev_log)
-    ideal_high = ideal_active & (
-        ~xp.isfinite(ideal_scale)
-        | (xp.abs(ideal_fwd_log) > 700.0)
-        | (xp.abs(ideal_rev_log) > 700.0)
-        | ((log_ideal_scale + ideal_max_log) > 700.0)
-    )
-    ideal_norm = ideal_active & ~ideal_high
-    norm_ideal_rate, norm_ideal_affinity = reversible_flux_entries(
-        xp.where(ideal_norm[:, None], ideal_log_a, 0.0),
-        net.entry_alpha,
-        net.entry_beta,
-        xp.where(ideal_norm, ideal_dmu, 0.0),
-        xp.where(ideal_norm, ideal_scale, 0.0),
+    ideal_rate, ideal_affinity, ideal_forward, ideal_reverse = _passive_ideal_flux(
+        ideal_fwd_log,
+        ideal_rev_log,
+        ideal_scale,
+        log_ideal_scale,
+        ideal_active,
         xp=xp,
+        signed_zero_idle=False,
     )
-    ideal_affinity = xp.where(
-        ideal_norm,
-        norm_ideal_affinity,
-        xp.where(net.passive_ideal, ideal_fwd_log - ideal_rev_log, 0.0),
-    )
-    ideal_forward = xp.where(
-        ideal_high,
-        xp.exp(xp.where(ideal_high, log_ideal_scale + ideal_fwd_log, 0.0)),
-        xp.where(ideal_norm, ideal_scale, 0.0) * xp.exp(xp.where(ideal_norm, ideal_fwd_log, 0.0)),
-    )
-    ideal_reverse = xp.where(
-        ideal_high,
-        xp.exp(xp.where(ideal_high, log_ideal_scale + ideal_rev_log, 0.0)),
-        xp.where(ideal_norm, ideal_scale, 0.0) * xp.exp(xp.where(ideal_norm, ideal_rev_log, 0.0)),
-    )
-    ideal_use_fwd = ideal_high & (ideal_affinity >= 0.0)
-    ideal_use_rev = ideal_high & (ideal_affinity < 0.0)
-    high_ideal_fwd = -ideal_forward * xp.expm1(xp.where(ideal_use_fwd, -ideal_affinity, 0.0))
-    high_ideal_rev = ideal_reverse * xp.expm1(xp.where(ideal_use_rev, ideal_affinity, 0.0))
-    high_ideal_rate = xp.where(ideal_affinity >= 0.0, high_ideal_fwd, high_ideal_rev)
-    ideal_rate = xp.where(ideal_high, high_ideal_rate, xp.where(ideal_norm, norm_ideal_rate, 0.0))
 
     # Allosteric Hill / basal-Hill factors in log space.
     kind, slots = p.reaction_factor_kind, p.reaction_factor_slots
@@ -3045,7 +3127,7 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
 
     # FR-89 passive saturable detailed-balance branch (log-space ratios, common_modular / independent).
     is_ps = net.passive_saturable
-    ps_active = is_ps & net.on
+    ps_active = is_ps & net.on & (p.reaction_rate_constant > 0.0)
     entry_sat = p.reaction_entry_saturated
     entry_log_k_eff = xp.where(entry_sat, xp.log(p.reaction_entry_km_mM), log_c0)
     entry_log_ratio = entry_log_c - entry_log_k_eff
@@ -3078,7 +3160,7 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     log_d_cm = m_max + xp.log1p(xp.exp(m_min - m_max) * (-xp.expm1(-m_min)))
     log_d = xp.where(p.reaction_route_denom_independent, log_pi_r + log_pi_p, log_d_cm)
     log_c_cat = log_n[net.catalyst, net.node] - log_vol
-    safe_rate_ps = xp.where(is_ps, p.reaction_rate_constant, 1.0)
+    safe_rate_ps = xp.where(ps_active, p.reaction_rate_constant, 1.0)
     safe_mult_ps = xp.where(ps_active, net.multiplier, 1.0)
     log_pref = (
         xp.log(safe_mult_ps)
@@ -3089,19 +3171,26 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     )
     lse_pos = _log_sum_exp_share(xp.where(ps_active, ps_y, 0.0), m_share, xp=xp)
     lse_neg = _log_sum_exp_share(xp.where(ps_active, -ps_y, 0.0), m_share, xp=xp)
+    log_ps_fwd = xp.where(ps_active, log_pref + log_n_plus - log_d - lse_pos, 0.0)
+    log_ps_rev = xp.where(ps_active, log_pref + log_n_minus - log_d - lse_neg, 0.0)
+    ps_fwd_over = ps_active & (log_ps_fwd > LOG_EXP_MAX)
+    ps_rev_over = ps_active & (log_ps_rev > LOG_EXP_MAX)
+    ps_fwd_in = ps_active & ~ps_fwd_over
+    ps_rev_in = ps_active & ~ps_rev_over
     ps_forward = xp.where(
-        ps_active,
-        xp.exp(xp.where(ps_active, log_pref + log_n_plus - log_d - lse_pos, 0.0)),
-        0.0,
+        ps_fwd_over,
+        xp.inf,
+        xp.where(ps_fwd_in, xp.exp(xp.where(ps_fwd_in, log_ps_fwd, 0.0)), 0.0),
     )
     ps_reverse = xp.where(
-        ps_active,
-        xp.exp(xp.where(ps_active, log_pref + log_n_minus - log_d - lse_neg, 0.0)),
-        0.0,
+        ps_rev_over,
+        xp.inf,
+        xp.where(ps_rev_in, xp.exp(xp.where(ps_rev_in, log_ps_rev, 0.0)), 0.0),
     )
     use_fwd = ps_active & (ps_x <= 0.0)
     use_rev = ps_active & (ps_x > 0.0)
-    ps_net_fwd = -ps_forward * xp.expm1(xp.where(use_fwd, ps_x, 0.0))
+    safe_ps_fwd = xp.where(use_fwd & (ps_x == 0.0) & ~xp.isfinite(ps_forward), 0.0, ps_forward)
+    ps_net_fwd = -safe_ps_fwd * xp.expm1(xp.where(use_fwd, ps_x, 0.0))
     ps_net_rev = ps_reverse * xp.expm1(xp.where(use_rev, -ps_x, 0.0))
     ps_net = xp.where(ps_active, xp.where(ps_x <= 0.0, ps_net_fwd, ps_net_rev), 0.0)
 
@@ -3122,7 +3211,8 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         driven_active, xp.log(safe_mult_dr) + xp.log(safe_rate_dr) + log_vol, 0.0
     )
     driven_high = driven_active & (
-        ~xp.isfinite(net.driven_scale)
+        ~(net.driven_scale > 0.0)
+        | ~xp.isfinite(net.driven_scale)
         | ~xp.isfinite(saturation)
         | (xp.abs(catalysis_log) > 700.0)
         | (log_phi_all < -700.0)
@@ -3159,8 +3249,9 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
     consumption = xp.where(
         net.passive[:, None],
-        consumed * forward[:, None] + produced * reverse[:, None],
-        consumed * driven[:, None],
+        consumed * xp.where(consumed > 0.0, forward[:, None], 0.0)
+        + produced * xp.where(produced > 0.0, reverse[:, None], 0.0),
+        consumed * xp.where(consumed > 0.0, driven[:, None], 0.0),
     )
     return Rates(rate, affinity, consumption), (forward, reverse)
 

@@ -1225,7 +1225,7 @@ def test_driven_only_large_delta_mu_masks_passive_exponentials(bound):
         )
 
     with warnings.catch_warnings():
-        warnings.simplefilter("error", RuntimeWarning)
+        warnings.simplefilter("error")
 
         # 1. Host NumPy: driven-only mass_action at delta_mu_RT = +1400 and -1400 vs 0 control.
         obs_0 = op.observe({}, state, ctrl_on, p_0, None, model, spec_0)
@@ -1424,11 +1424,113 @@ def test_driven_only_large_delta_mu_masks_passive_exponentials(bound):
             mu_hi_j, k11_j, m00_j, law_pd_j
         )
         assert bool(ok_pi)
-        assert np.all(np.asarray(r_pi) == 0.0)
+        assert np.all(np.asarray(r_pi) == 0.0) and bool(np.signbit(float(r_pi[0])))
         assert float(a_pi[0]) == -1400.0 and float(a_pi[1]) == 0.0
         assert np.all(np.asarray(ext_pi) == 0.0) and bits(inc_pi) == bits(st_mix.amount_increment)
         assert float(std_pi[0]) == 0.0 and float(wrk_pi[0]) == 0.0
         assert np.all(np.isfinite(np.asarray(g_pi))) and np.all(np.asarray(g_pi) == 0.0)
+
+        # Explicit k_passive == 0.0 with m == 1.0 at +1400 RT (host + compiled JAX, -0.0 parity).
+        p_mix_k0 = p_mix._replace(reaction_rate_constant=np.array([0.0, 1.0], dtype=np.float64))
+        n_mix_np = species_reactions.node_amounts(st_mix, p_mix_k0, xp=np)
+        r_pk0_np = species_reactions.route_rates(
+            n_mix_np,
+            species_reactions.network(p_mix_k0, np.array([1.0, 0.0]), xp=np),
+            p_mix_k0,
+            xp=np,
+        )
+        assert float(r_pk0_np.rate[0]) == 0.0 and bool(np.signbit(float(r_pk0_np.rate[0])))
+        assert float(r_pk0_np.affinity[0]) == -1400.0
+        st_pk0, ok_pk0 = op_mix.half_step(st_mix, h, control(p_mix_k0, [1.0, 0.0]), p_mix_k0, xp=np)
+        assert bool(ok_pk0) and float(st_pk0.reaction_extent_fmol[0]) == 0.0
+        _, ext_pk0_j, _, _, ok_pk0_j, r_pk0_j, a_pk0_j, g_pk0_j = eval_jax(
+            mu_hi_j, jnp.array([0.0, 1.0], dtype=jnp.float64), m10_j, law_pd_j
+        )
+        assert bool(ok_pk0_j) and float(ext_pk0_j[0]) == 0.0
+        assert float(r_pk0_j[0]) == 0.0 and bool(np.signbit(float(r_pk0_j[0])))
+        assert float(a_pk0_j[0]) == -1400.0
+        assert np.all(np.isfinite(np.asarray(g_pk0_j))) and np.all(np.asarray(g_pk0_j) == 0.0)
+
+        # Active passive whose k_passive * multiplier underflows float64 (1e-200 * 1e-200 == 0.0)
+        # while dmu0 = 400 * ln(10) gives representable reverse flux -1.0 fmol/s (log-space), and
+        # unrepresentable overflow at dmu0 = 2000 fails closed cleanly with 0 warnings (host + JAX).
+        dmu_400 = 400.0 * math.log(10.0)
+        p_uf = p_mix._replace(
+            reaction_standard_mu_RT=np.array([0.0, dmu_400], dtype=np.float64),
+            reaction_rate_constant=np.array([1e-200, 1.0], dtype=np.float64),
+        )
+        m_uf = np.array([1e-200, 0.0], dtype=np.float64)
+        net_uf = species_reactions.network(p_uf, m_uf, xp=np)
+        assert float(net_uf.passive_scale[0]) == 0.0  # Float64 product underflow.
+        r_uf, (f_uf, rv_uf) = species_reactions.route_rates(
+            n_mix_np, net_uf, p_uf, xp=np, one_way=True
+        )
+        assert float(r_uf.rate[0]) == pytest.approx(-1.0, rel=1e-12)
+        assert float(f_uf[0]) == 0.0 and float(rv_uf[0]) == pytest.approx(1.0, rel=1e-12)
+        st_uf, ok_uf = op_mix.half_step(st_mix, h, control(p_uf, m_uf), p_uf, xp=np)
+        assert bool(ok_uf)
+        expected_ext_uf = -h * (1.0 - 0.5 * h + h * h / 6.0)
+        assert float(st_uf.reaction_extent_fmol[0]) == pytest.approx(expected_ext_uf, rel=1e-12)
+        bal_uf = model_mix.balances(st_uf, p_uf)
+        for ledger in ("local", "outside", "total"):
+            assert float(np.max(np.abs(bal_uf[ledger]))) == 0.0, ledger
+        assert abs(float(bal_uf["energy"])) <= 1e-12
+        _, ext_uf_j, _, _, ok_uf_j, r_uf_j, _, g_uf_j = eval_jax(
+            jnp.array([0.0, dmu_400], dtype=jnp.float64),
+            jnp.array([1e-200, 1.0], dtype=jnp.float64),
+            jnp.array([1e-200, 0.0], dtype=jnp.float64),
+            law_pd_j,
+        )
+        assert bool(ok_uf_j)
+        assert float(r_uf_j[0]) == pytest.approx(-1.0, rel=1e-12)
+        assert float(ext_uf_j[0]) == pytest.approx(expected_ext_uf, rel=1e-12)
+        assert np.all(np.isfinite(np.asarray(g_uf_j)))
+
+        p_ov = p_uf._replace(reaction_standard_mu_RT=np.array([0.0, 2000.0], dtype=np.float64))
+        _, ok_ov = op_mix.half_step(st_mix, h, control(p_ov, m_uf), p_ov, xp=np)
+        assert not bool(ok_ov)
+        _, _, _, _, ok_ov_j, _, _, _ = eval_jax(
+            jnp.array([0.0, 2000.0], dtype=jnp.float64),
+            jnp.array([1e-200, 1.0], dtype=jnp.float64),
+            jnp.array([1e-200, 0.0], dtype=jnp.float64),
+            law_pd_j,
+        )
+        assert not bool(ok_ov_j)
+
+        # ExtendedLocalSpeciesReactions shares the same log-space underflow & overflow handling
+        # (including dmu0 = 200*ln(10) where |rev_log| <= 700 yet passive_scale == 0.0).
+        _, _, _, st_uf_e, p_uf_e = make_network(
+            [
+                rfx.passive("rev_id", {"cells": ["cell_0"]}, {"S": 1}, {"P": 1}, 1e-200),
+                {
+                    "id": "rev_ps",
+                    "sites": {"cells": ["cell_0"]},
+                    "reactants": {"S": 1},
+                    "products": {"P": 1},
+                    "law": species_reactions.PASSIVE_SATURABLE_LAW,
+                    "catalyst": None,
+                    "max_rate_mM_per_s": 1e-200,
+                    "saturation_mM": {},
+                    "denominator": "common_modular",
+                    "affinity_share": 1,
+                    "factors": [],
+                },
+            ],
+            [("rev_id", None, [(0.0, 1e-200)]), ("rev_ps", None, [(0.0, 1e-200)])],
+            mu_p=dmu_400,
+        )
+        n_uf_e = species_reactions.node_amounts(st_uf_e, p_uf_e, xp=np)
+        m_uf_e = np.array([1e-200, 1e-200], dtype=np.float64)
+        for dmu_e, expected_r in ((dmu_400, -1.0), (200.0 * math.log(10.0), -1e-200)):
+            pe = p_uf_e._replace(
+                reaction_standard_mu_RT=np.array([0.0, dmu_e], dtype=np.float64),
+                reaction_route_gamma0=np.array([0.0, dmu_e], dtype=np.float64),
+            )
+            re_out, _ = species_reactions._extended_route_rates(
+                n_uf_e, species_reactions._extended_network(pe, m_uf_e, xp=np), pe, xp=np
+            )
+            assert float(re_out.rate[0]) == pytest.approx(expected_r, rel=1e-12)
+            assert float(re_out.rate[1]) == pytest.approx(expected_r, rel=1e-12)
 
         # Switched-off passive (+1400 RT, m == 0) co-located with active driven route (m == 1).
         inc_m0, ext_m0, _, _, ok_m0, r_m0, a_m0, g_m0 = eval_jax(mu_0_j, k11_j, m01_j, law_pd_j)
@@ -1471,3 +1573,131 @@ def test_driven_only_large_delta_mu_masks_passive_exponentials(bound):
                 net_hi.passive_scale,
                 xp=np,
             )
+
+
+def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
+    """Regressions for Findings 4 & 12 on classic LocalSpeciesReactions:
+    (1) On the 4-species mixed passive+driven counterexample where nonreversing == True yet raw
+        endpoint share < 0, the FIRST half-step books non-negative stage quadrature (never negative
+        share), checked directly on route_heat independently of full-step energy closure;
+    (2) On S <-> P with unit amounts and rates (h = 0.05 s), jax.grad of the half-step extent wrt
+        initial S matches centered finite differences and the exact 3rd-order SSPRK(3,3) tangent
+        h * (1 - h + 2/3 h^2) = 0.04758333333 at exact equilibrium (S == P, flux == 0.0) and on
+        both sides (S < P, S > P)."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+    cell = {"cells": ["cell_0"]}
+
+    # --- Finding 4: classic LocalSpeciesReactions 4-species mixed passive+driven counterexample ---
+    names = ("A", "B", "C", "D")
+    n0 = [0.2040836628907579, 0.2641417585238525, 0.0599052425476627, 18.3039462501608]
+    q_mat = [
+        [-0.0877650964586264, 0.1382447307581076, 0.20802501486099645, 0.04865943922441259],
+        [0.018003132974609475, -0.3414044407634149, 0.25968913819404515, 0.08282119448951432],
+        [0.04260440815372779, 0.11073818621476413, -0.4835422910634544, 0.15958591271082495],
+        [0.02715755533028914, 0.0924215237905432, 0.01582813800841282, -0.2910665464247518],
+    ]
+    raw4 = rfx.species_world(names, faces=False, dt=2.0, end=2.0)
+    raw4["model"]["cells"][0]["volume_pL"] = 1.0
+    for s_name, amt in zip(names, n0, strict=True):
+        raw4["model"]["cells"][0]["initial_amount_fmol"][s_name] = amt
+    listed4 = [
+        rfx.species("A", moieties={"u": 1}, mu=0.0),
+        rfx.species("B", moieties={"u": 1}, mu=0.0),
+        rfx.species("C", moieties={"u": 1}, mu=-3.15),
+        rfx.species("D", moieties={"u": 1}, mu=0.0),
+    ]
+    rxns4 = [rfx.passive("passive_abcd", cell, {"A": 1, "B": 1}, {"C": 1, "D": 1}, 0.001)]
+    for i in range(4):
+        for j in range(4):
+            if i != j:
+                rxns4.append(
+                    rfx.mass_action(
+                        f"q_{j}_to_{i}", cell, {names[j]: 1}, {names[i]: 1}, q_mat[i][j]
+                    )
+                )
+    raw4 = rfx.with_reactions(
+        raw4, listed4, rxns4, [(r["id"], None, [(0.0, 1.0)]) for r in rxns4], c0=1.0
+    )
+    spec4 = parse_spec(raw4)
+    model4 = get_model(spec4.model)
+    assert type(model4.operators[0]) is species_reactions.LocalSpeciesReactions
+    st4, p4 = model4.initial_values(spec4)
+    m4 = np.ones(len(rxns4), dtype=np.float64)
+    h4 = 1.0
+    step4 = species_reactions.half_step_terms(st4, m4, h4, p4, xp=np)
+    rt = float(1e-3 * species_reactions.R * p4.temperature)
+    net4 = species_reactions.network(p4, m4, xp=np)
+    n4 = species_reactions.node_amounts(st4, p4, xp=np)
+    pot4 = species_reactions.divided_potential(n4, step4.dn, net4, xp=np)
+    raw_share = float(
+        -step4.extent[0] * np.sum(net4.entry_nu[0] * pot4[net4.entry_row[0], net4.node[0]])
+    )
+    quad4 = float(
+        h4
+        * rt
+        * (
+            step4.rates[0][0] * step4.affinities[0][0]
+            + step4.rates[1][0] * step4.affinities[1][0]
+            + 4.0 * step4.rates[2][0] * step4.affinities[2][0]
+        )
+        / 6.0
+    )
+    assert raw_share / rt == pytest.approx(-6.083023969e-6, rel=1e-6)
+    assert quad4 / rt == pytest.approx(+8.276835388e-6, rel=1e-6)
+    assert bool(step4.valid) and bool(step4.mixed[0]) and bool(step4.nonreversing[0])
+    assert float(step4.route_heat[0]) >= 0.0
+    assert float(step4.route_heat[0]) == pytest.approx(quad4, rel=1e-12)
+    assert float(step4.heat[0]) == pytest.approx(quad4, rel=1e-12)
+    assert float(step4.work[0] - step4.heat[0] - step4.free_energy[0]) == pytest.approx(
+        0.0, abs=1e-14
+    )
+
+    # --- Finding 12: JAX autodiff of 1-route S <-> P half-step extent at equilibrium & sides ---
+    raw12 = rfx.face_free_network(
+        ("P",),
+        [rfx.species("S", moieties={"m": 1}, mu=0.0), rfx.species("P", moieties={"m": 1}, mu=0.0)],
+        [rfx.passive("eq", cell, {"S": 1}, {"P": 1}, 1.0)],
+        [("eq", None, [(0.0, 1.0)])],
+        profile=dict(S=dict(cell_0=1.0), P=dict(cell_0=1.0)),
+        end=0.1,
+        dt=0.1,
+        c0=1.0,
+    )
+    spec12 = parse_spec(raw12)
+    st12, p12 = get_model(spec12.model).initial_values(spec12)
+    st12_j = type(st12)(*(jnp.asarray(v) for v in st12))
+    p12_j = type(p12)(*(jnp.asarray(v) for v in p12))
+    s_row = row(spec12, "S")
+    h12 = 0.05
+    exact_tangent = h12 * (1.0 - h12 + (2.0 / 3.0) * h12 * h12)
+
+    @jax.jit
+    def val_and_grad_extent(s0):
+        def ext(x):
+            pj = p12_j._replace(amount_reference=p12_j.amount_reference.at[s_row, 0].set(x))
+            return species_reactions.half_step_terms(
+                st12_j, jnp.array([1.0], dtype=jnp.float64), h12, pj, xp=jnp
+            ).extent[0]
+
+        return jax.value_and_grad(ext)(s0)
+
+    eq_rate = species_reactions.route_rates(
+        species_reactions.node_amounts(st12, p12, xp=np),
+        species_reactions.network(p12, np.array([1.0]), xp=np),
+        p12,
+        xp=np,
+    ).rate[0]
+    assert float(eq_rate) == 0.0
+    eps = 1e-6
+    for s_val in (0.8, 1.0, 1.2):
+        ext_val, grad_val = val_and_grad_extent(jnp.float64(s_val))
+        ext_p, _ = val_and_grad_extent(jnp.float64(s_val + eps))
+        ext_m, _ = val_and_grad_extent(jnp.float64(s_val - eps))
+        fd = (float(ext_p) - float(ext_m)) / (2.0 * eps)
+        if s_val == 1.0:
+            assert float(ext_val) == 0.0
+        assert abs(float(grad_val) - exact_tangent) < 1e-10
+        assert abs(float(grad_val) - fd) < 1e-10
