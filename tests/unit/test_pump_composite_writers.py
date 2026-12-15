@@ -2549,10 +2549,11 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
     from cells.execution import runner
     from cells.execution.live_session import (
         LiveMotorSession,
+        PropulsionMobilityCoupling,
         spherocylinder_grand_resistance,
     )
     from cells.kinds import transporter
-    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL, F as FARADAY_C, R as GAS_R
     from cells.operators import cell_growth as cg_op
     from cells.operators import continuum_field_exchange as cfe_op
     from cells.records import relations as rel
@@ -2722,8 +2723,14 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         for row in gc["schedule"]:
             row.pop("area_rate_m2_per_s", None)
 
+    raw["experiment"]["observation_times"] = [0.0, 0.002, 0.004, 0.006, 0.008, 0.010]
     spec = parse_spec(raw)
     gr_dorm = _rod_prop("r_1", 2.2e-6)
+    pm_dorm = PropulsionMobilityCoupling(
+        rotor_ids=("r_1",),
+        linear_m_per_rad=((0.0,), (0.0,), (1.0e-8,)),
+        angular_per_rad=((0.0,), (0.0,), (0.0,)),
+    )
 
     # Finding 1 x Phase B2: invalid aspect ratio p=1.5 is refused, exact Stokes sphere p=1.0 works.
     with pytest.raises(ConfigError, match=r"\[2, 30\]"):
@@ -2755,7 +2762,8 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         gr_dorm.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0]
     )
 
-    # Refusal: attaching GrandResistanceCoupling to dormant slot at __init__.
+    # Refusal: attaching GrandResistanceCoupling to dormant slot at __init__ (both coupling types
+    # are also verified via set_propulsion_couplings below).
     with pytest.raises(ConfigError, match="live_session_dormant_propulsion_refused"):
         LiveMotorSession(spec, propulsion={"cell_0": gr0, "cell_1": gr_dorm})
 
@@ -2766,9 +2774,11 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         assert sess.active_cell_ids == ("cell_0",)
         assert sess.dormant_cell_ids == ("cell_1",)
 
-        # Refusal: dormant slot via set_propulsion_couplings.
+        # Refusal: dormant slot via set_propulsion_couplings (both coupling types).
         with pytest.raises(ConfigError, match="live_session_dormant_propulsion_refused"):
             sess.set_propulsion_couplings({"cell_0": gr0, "cell_1": gr_dorm})
+        with pytest.raises(ConfigError, match="live_session_dormant_propulsion_refused"):
+            sess.set_propulsion_couplings({"cell_0": gr0, "cell_1": pm_dorm})
         assert list(sess.propulsion_couplings.keys()) == ["cell_0"]
 
         # Refusals: step_index == 0 and mid-exchange step 1 (k_exch == 2).
@@ -2808,6 +2818,48 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         finally:
             sess._host_layout = orig_host_layout
             sess._field_decl = orig_field_decl
+
+        # Blocker 1: dilute volume cap pre-commit refusal + atomic rollback across
+        # set_port_positions, set_controls, and divide_cell for both cell_growth and
+        # standalone continuum_field_exchange caps.
+        vox_center = (0.5 * dx, 0.5 * dx, 0.5 * dx)
+        try:
+            sess._host_layout = orig_host_layout._replace(
+                growth_max_dilute_volume_fraction=np.asarray(0.005, dtype=np.float64),
+            )
+            with pytest.raises(ConfigError, match="live_session_dilute_volume_cap_exceeded"):
+                sess.set_port_positions({"p_0": vox_center})
+            with pytest.raises(ConfigError, match="live_session_dilute_volume_cap_exceeded"):
+                sess.set_controls(directions={"r_0": -1}, port_positions={"p_0": vox_center})
+            with pytest.raises(ConfigError, match="live_session_dilute_volume_cap_exceeded"):
+                sess.divide_cell(
+                    "cell_0",
+                    volume_fraction=0.5,
+                    separation_axis=(0.0, 1.0, 0.0),
+                    separation_m=dx,
+                    boundary_mode="strict",
+                )
+            sess._host_layout = orig_host_layout._replace(
+                growth_max_dilute_volume_fraction=np.asarray(1.0, dtype=np.float64),
+                field_max_dilute_volume_fraction=np.asarray([0.005], dtype=np.float64),
+                field_port_cell_weights=orig_host_layout.growth_port_cell_weights,
+            )
+            with pytest.raises(ConfigError, match="live_session_dilute_volume_cap_exceeded"):
+                sess.set_port_positions({"p_0": vox_center})
+            with pytest.raises(ConfigError, match="live_session_dilute_volume_cap_exceeded"):
+                sess.divide_cell(
+                    "cell_0",
+                    volume_fraction=0.5,
+                    separation_axis=(0.0, 1.0, 0.0),
+                    separation_m=dx,
+                    boundary_mode="strict",
+                )
+        finally:
+            sess._host_layout = orig_host_layout
+        assert sess.current_controls == snap_ctrl_before
+        assert sess.current_port_positions == snap_pos_before
+        assert sess.division_history == ()
+        assert sess.active_cell_ids == ("cell_0",)
 
         gr_m1 = _rod_prop("r_0", 2.1e-6)
         gr_d1 = _rod_prop("r_1", 2.3e-6)
@@ -2881,15 +2933,21 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             assert np.allclose(bstep.orientation.T @ bstep.orientation, np.eye(3), atol=1e-12)
 
         # Size-threshold auto_trigger with 0 dormant slots left -> clean slots_exhausted stop!
+        # Blocker 2: invalid observe= fails up front BEFORE early slots_exhausted executes.
         v_cur_0 = float(sess.observe().growth_cell_volume_pL[0, 0])
         sess.set_division_thresholds(
             volume_pL=v_cur_0 + 0.5e-3,
             volume_fraction=0.5,
             auto_trigger=True,
         )
+        with pytest.raises(ConfigError, match="live_session_invalid_control"):
+            sess.advance_to(0.010, observe="bogus")  # type: ignore[arg-type]
+        assert sess.time == 0.004 and sess.status == "active"
         seg_ex = sess.advance_to(0.010, observe="end")
         assert sess.status == "incomplete"
         assert sess.incomplete_reason == "slots_exhausted"
+        assert seg_ex.observations is not None
+        assert seg_ex.observations.times.tolist() == [sess.time]
         assert sess.incomplete_detail is not None
         assert sess.incomplete_detail["trigger_cell_id"] == "cell_0"
         assert sess.incomplete_detail["step_index"] == sess.step_index
@@ -2990,6 +3048,26 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             for key_arr in z1.files:
                 assert z1[key_arr].tobytes() == z2[key_arr].tobytes()
 
+    # Blocker 2 + end-time uniformity (1 dormant slot left): _advance_to_auto_division preserves
+    # observations across all sub-segments for 'all', explicit sequences, and 'scheduled', and
+    # completes cleanly at end_time where explicit divide_cell raises live_session_division_at_end_time.
+    with LiveMotorSession(spec) as s_obs:
+        s_obs.set_division_thresholds(volume_pL=1e9, auto_trigger=True)
+        seg_all = s_obs.advance_to(0.004, observe="all")
+        assert seg_all.observations is not None
+        assert seg_all.observations.times.tolist() == seg_all.times.tolist()
+        assert seg_all.observations.times.tolist() == [0.0, 0.001, 0.002, 0.003, 0.004]
+        seg_seq = s_obs.advance_to(0.008, observe=[0.005, 0.008])
+        assert seg_seq.observations is not None
+        assert seg_seq.observations.times.tolist() == [0.005, 0.008]
+        s_obs.set_division_thresholds(volume_pL=1e-9, auto_trigger=True)
+        seg_end = s_obs.advance_to(0.010, observe="scheduled")
+        assert seg_end.observations is not None
+        assert seg_end.observations.times.tolist() == [0.010]
+        assert s_obs.status == "complete"
+        with pytest.raises(ConfigError, match="live_session_division_at_end_time"):
+            s_obs.divide_cell("cell_0")
+
     # Finding 3 & Finding 13 x Phase B2 (non-continuum N_max=3 world):
     # - off-grid division at t=0.3 ms fails closed (live_session_off_grid_division) matching
     #   pump_composite's on-grid event contract;
@@ -3008,13 +3086,14 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         v_cell=v_off,
         area_m2=a_off,
         cap_F=c_off,
-        v_m0=0.0,
+        v_m0=-0.060,
         buffered_v1=False,
         with_continuum=False,
         with_rotor=True,
         rotor_count=4,
         rotor_split_mode="integer",
         allow_nonmotile_daughter=False,
+        mismatch_carriers=[{"species": "K", "weight": 0.5}, {"species": "Cl", "weight": 0.5}],
         volume_rate=0.0,
         events=[],
         dt=1e-3,
@@ -3023,7 +3102,17 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
     for m_d in raw_off["model"]["membranes"]:
         m_d["permeability_m_per_s"]["K"] = 1.2e-8
         m_d["outside"] = "port_0"
-    raw_off["model"]["extracellular"] = [dict(raw_off["model"]["extracellular"][0], reservoir=True)]
+    ext0 = dict(raw_off["model"]["extracellular"][0], reservoir=True)
+    # Match K+ Nernst potential to v_m0 = -60 mV so high P_K stays at equilibrium while
+    # asymmetric divisions have strictly positive split_work_pJ across Gen-1 and Gen-2.
+    c_k_eq = 140.0 * math.exp(FARADAY_C * (-0.060) / (GAS_R * 310.15))
+    ext0_amt = dict(ext0["initial_amount_fmol"])
+    ext0_amt["K"] = c_k_eq * ext0["volume_pL"]
+    ext0["initial_amount_fmol"] = ext0_amt
+    ext0["fixed_charge_equivalent_fmol"] = (
+        ext0["initial_charge_C"] / CHARGE_PER_FMOL
+    ) - (ext0_amt["K"] - ext0_amt["Cl"])
+    raw_off["model"]["extracellular"] = [ext0]
     raw_off["model"]["closure"].pop("gauge_references", None)
     raw_off["model"]["closure"]["gauge_reference"] = None
     raw_off["execution"]["extracellular_capacity"] = 1
@@ -3040,6 +3129,7 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
     for gc in raw_off["experiment"][cg_op.CONTROLS_KEY]:
         for row in gc["schedule"]:
             row.pop("area_rate_m2_per_s", None)
+    raw_off["experiment"]["observation_times"] = [0.0, 1e-3, 2e-3, 3e-3, 4e-3]
     spec_off = parse_spec(raw_off)
     snap_off = tmp_path / "snap_offgrid_div"
 
@@ -3083,10 +3173,12 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         assert sess_off.current_growth_rates.volume_rates_pL_per_s["cell_1"] == 0.0
         assert len(sess_off.growth_rate_history) == 1
 
-        # Finding 13: safe division at t=1.0 ms (step 2), off-grid growth at t=1.7 ms (step 3),
-        # and second division at t=2.0 ms (step 4, shifted by 2 off-grid stops).
+        # Finding 13 + Blocker 4: asymmetric Gen-1 at t=1.0 ms (step 2), off-grid growth at
+        # t=1.7 ms (step 3), and asymmetric Gen-2 at t=2.0 ms (step 4, shifted by 2 off-grid stops).
         div_off1 = sess_off.divide_cell(
             "cell_0",
+            volume_fraction=0.45,
+            area_fraction=0.55,
             daughter_growth_rates={"volume_rate_pL_per_s": 0.05},
         )
         assert div_off1.executed is True and div_off1.event is not None
@@ -3098,12 +3190,19 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         assert sess_off.step_index == 4 and sess_off.time == 2.0e-3
         div_off2 = sess_off.divide_cell(
             "cell_0",
+            volume_fraction=0.45,
+            area_fraction=0.55,
             daughter_growth_rates={"volume_rate_pL_per_s": 0.05},
         )
         assert div_off2.executed is True and div_off2.event is not None
         assert div_off2.event.step_index == 4 and div_off2.event.time == 2.0e-3
+        snap_off_pend = tmp_path / "snap_offgrid_pending_nometa"
+        sess_off.save_snapshot(snap_off_pend)
         sess_off.advance_to(3.0e-3, observe=None)
         assert sess_off.step_index == 5 and sess_off.time == 3.0e-3
+        w1_off = sess_off.division_history[0].split_work_pJ
+        w2_off = sess_off.division_history[1].split_work_pJ
+        assert w1_off > 0.0 and w2_off > 0.0
 
         rep_off = sess_off.export_replay_spec(exact_grid=True)
         event_grid.checked_grid(rep_off)
@@ -3119,6 +3218,13 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
                 == np.asarray(getattr(st_off_rep, fname)).tobytes()
             ), f"shifted-grid division offline replay byte mismatch in {fname}"
         sess_off.save_snapshot(snap_off)
+        # Uniform end_time handling (0 dormant slots left): completes cleanly, explicit divide refused.
+        assert sess_off.dormant_cell_ids == ()
+        sess_off.set_division_thresholds(volume_pL=1e-9, auto_trigger=True)
+        sess_off.advance_to(4e-3, observe="end")
+        assert sess_off.status == "complete"
+        with pytest.raises(ConfigError, match="live_session_division_at_end_time"):
+            sess_off.divide_cell("cell_0")
 
     with LiveMotorSession.load_snapshot(snap_off) as rel_off:
         assert rel_off.step_index == 5 and rel_off.time == 3.0e-3
@@ -3133,13 +3239,64 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             (4, 2.0e-3),
         ]
 
-    # Tampered meta step_index fails closed; absent meta reconstructs exact EventGrid indices.
+    # Blocker 4 + Blocker 2 ('scheduled' across multiple sub-segments): pending-division snapshot
+    # reloaded WITHOUT live_division_meta.json preserves exact Gen-2 split_work_pJ (w_pre taken
+    # from pre-step checkpoint, not zeros) while auto_trigger collects all scheduled observations.
+    (snap_off_pend / "live_division_meta.json").unlink()
+    with LiveMotorSession.load_snapshot(snap_off_pend) as rel_pend:
+        rel_pend.set_division_thresholds(volume_pL=1e9, auto_trigger=True)
+        seg_pend_sched = rel_pend.advance_to(4.0e-3, observe="scheduled")
+        assert seg_pend_sched.observations is not None
+        assert seg_pend_sched.observations.times.tolist() == [3.0e-3, 4.0e-3]
+        assert rel_pend.division_history[1].split_work_pJ == pytest.approx(
+            w2_off, rel=0.0, abs=1e-15
+        )
+        w_pre_row, w_post_row = rel_pend._division_work_rows[2.0e-3]
+        assert float(w_pre_row[0]) == pytest.approx(w1_off, rel=0.0, abs=1e-15)
+        assert float(w_post_row[0]) == pytest.approx(w1_off + w2_off, rel=0.0, abs=1e-15)
+
+    # Blocker 3: fail-closed live_division_meta.json validation rejects malformed JSON, non-dict,
+    # bad schema/keys, bool-as-int, mismatched top-level step_index/time, bad work rows/positions,
+    # and mismatched daughter IDs with ConfigError("live_session_invalid_snapshot_meta").
+    from cells.records import io as records_io
+
     meta_file = snap_off / "live_division_meta.json"
-    meta_bad = json.loads(meta_file.read_text())
-    meta_bad["division_events_meta"][0]["step_index"] = 1
-    meta_file.write_text(json.dumps(meta_bad))
-    with pytest.raises(ConfigError, match="live_session_invalid_snapshot_meta"):
-        LiveMotorSession.load_snapshot(snap_off)
+    orig_meta_text = meta_file.read_text()
+
+    def _mut(fn):
+        doc = json.loads(orig_meta_text)
+        fn(doc)
+        return json.dumps(doc)
+
+    saved_off_bundle = records_io.load_snapshot(snap_off)
+    extra_bad_payloads = [
+        "{not valid json",
+        "[]",
+        _mut(lambda d: d.__setitem__("schema_version", True)),
+        _mut(lambda d: d.__setitem__("unknown_extra_key", 1)),
+        _mut(lambda d: d.__setitem__("step_index", 999)),
+        _mut(lambda d: d.__setitem__("step_index", True)),
+        _mut(lambda d: d.__setitem__("time", 999.0)),
+        _mut(lambda d: d["division_events_meta"][0].__setitem__("step_index", 1)),
+        _mut(lambda d: d["division_events_meta"][0].__setitem__("step_index", True)),
+        _mut(lambda d: d["division_events_meta"][0].__setitem__("step_index", "two")),
+        _mut(lambda d: d["division_events_meta"][0].__setitem__("daughter_cell_id", "cell_99")),
+        _mut(lambda d: d["division_events_meta"][0].__setitem__("mother_position_m", [0.0, 0.0])),
+        _mut(lambda d: d.__setitem__("division_work_rows", [{"time": 1e-3}])),
+        _mut(
+            lambda d: d.__setitem__(
+                "division_work_rows",
+                [{"time": 1e-3, "pre_pJ": [0.0], "post_pJ": [0.0]}],
+            )
+        ),
+        orig_meta_text.replace('"time": 0.003', '"time": NaN'),
+    ]
+    with monkeypatch.context() as mp_meta:
+        mp_meta.setattr(records_io, "load_snapshot", lambda _d: saved_off_bundle)
+        for bad_payload in extra_bad_payloads:
+            meta_file.write_text(bad_payload)
+            with pytest.raises(ConfigError, match="live_session_invalid_snapshot_meta"):
+                LiveMotorSession.load_snapshot(snap_off)
 
     meta_file.unlink()
     with LiveMotorSession.load_snapshot(snap_off) as rel_no_meta:
@@ -3147,6 +3304,41 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             (2, 1.0e-3),
             (4, 2.0e-3),
         ]
+
+    # Non-blocker (a): live_division=False tracks passed offline divisions in division_history
+    # and write_relations consistently before and after save_snapshot/load_snapshot.
+    import copy as _copy
+    from cells.operators import moving_slot_division as msd_op_local
+
+    raw_presc = _copy.deepcopy(raw_off)
+    raw_presc["experiment"]["end_time"] = 2e-3
+    raw_presc["experiment"]["observation_times"] = [0.0, 2e-3]
+    raw_presc["experiment"][msd_op_local.EVENTS_KEY] = [
+        dict(
+            time=1e-3,
+            mother="cell_0",
+            daughter="cell_1",
+            volume_fraction=0.5,
+            area_fraction=0.5,
+            rotor_fraction=0.5,
+        )
+    ]
+    spec_presc = parse_spec(raw_presc)
+    snap_presc = tmp_path / "snap_prescribed"
+    rel_presc = tmp_path / "rel_prescribed"
+    with LiveMotorSession(spec_presc) as sess_presc:
+        assert sess_presc.capabilities["division"] is False
+        sess_presc.advance_to(2e-3, observe=None)
+        assert sess_presc.active_cell_ids == ("cell_0", "cell_1")
+        assert len(sess_presc.division_history) == 1
+        assert sess_presc.division_history[0].step_index == 1
+        sess_presc.write_relations(rel_presc)
+        _, presc_tbls = rel.read(rel_presc, files=True)
+        assert len(presc_tbls["events"]) == 1
+        sess_presc.save_snapshot(snap_presc)
+    with LiveMotorSession.load_snapshot(snap_presc) as restored_presc:
+        assert len(restored_presc.division_history) == 1
+        assert restored_presc.division_history[0].step_index == 1
 
 
 
