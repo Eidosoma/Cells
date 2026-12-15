@@ -38,7 +38,7 @@
 //
 // The spelling.
 //
-//   charts  = part *( ";" part )
+//   charts  = "none" / part *( ";" part )
 //   part    = chart / window
 //   chart   = [ kind ] "(" series *( "," series ) ")" *( "!" option )
 //   series  = track [ "@" entity ] [ "/" member ] [ "~" worked ]
@@ -52,6 +52,9 @@
 //     id holds ("." "_" "-": an id of the contract is letters and digits joined by one of them), nor the colon, which
 //     the proposal docs/spatial_replay_v2/POPULATIONS.md gives to a member of a population (`<domain>:<number>`, an
 //     entity's id here), nor the address's own ("?" "&" "=" "#" "+" "%").
+//   - `none`, the whole value and nothing beside it, says that the charts are closed: no chart is open, and a package's
+//     hint opens none (as any value of `charts` keeps the hint's charts from being opened). A word with no brackets, it is
+//     never a chart, whose words are in brackets; among other parts it is no chart, and said so as any part not read is.
 //   - `window` is the stretch of time shown on every chart, on the playhead's clock, in seconds; without it, the whole
 //     of the runs. It is the address's, not a chart's.
 //   - A chart with no `id` has the id "chart-" and its place among the charts read, counted from one.
@@ -67,6 +70,8 @@ import { isId } from "../spatial/contract.js";
 
 /** What the viewer can work out of a series, by the name each has in the address. */
 export const WORKED = Object.freeze(["rate", "turns"]);
+/** The value of `charts` that says the charts are closed: `parseCharts` reads it as { closed: true } with no chart. */
+export const CLOSED = "none";
 const NUMBER = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
 const MEMBER_OF_POPULATION = /^(0|[1-9][0-9]*)$/;
 
@@ -147,9 +152,11 @@ function readChart(form, before, asks = "address") {
 /**
  * Read the value of `charts`: { charts, window, problems }. The charts are in the form (above), each read as
  * `readCharts` reads a chart an address asks for; `window` is null or [from, to]. A part that cannot be read is left
- * out, and `problems` says of each, in words, what was wrong with it.
+ * out, and `problems` says of each, in words, what was wrong with it. The value CLOSED alone is read as
+ * { charts: [], window: null, problems: [], closed: true }: the charts closed.
  */
 export function parseCharts(text) {
+  if (String(text ?? "").trim() === CLOSED) return { charts: [], window: null, problems: [], closed: true };
   const charts = [], problems = [];
   let window = null;
   for (const part of String(text ?? "").split(";").map((item) => item.trim()).filter(Boolean)) {
@@ -196,8 +203,9 @@ export function parseCharts(text) {
   return { charts, window, problems };
 }
 
-/** Write charts in the form, and a stretch of time, as the value of `charts`: what `parseCharts` reads back as the same. */
-export function formatCharts({ charts = [], window = null } = {}) {
+/** Write charts in the form, and a stretch of time, as the value of `charts`: what `parseCharts` reads back as the same; CLOSED where they are closed. */
+export function formatCharts({ charts = [], window = null, closed = false } = {}) {
+  if (closed) return CLOSED;
   const parts = charts.map((chart, place) => {
     const series = chart.series.map((one) => `${one.track_id}${one.entity_id ? `@${one.entity_id}` : ""}${one.member_id ? `/${one.member_id}` : ""}${one.worked ? `~${one.worked}` : ""}`).join(",");
     const options = [chart.chart_id && chart.chart_id !== idOfPlace(place) ? `!id(${chart.chart_id})` : "", chart.label ? `!label(${writeWords(chart.label)})` : "", chart.scale ? `!y(${writeNumber(chart.scale[0])},${writeNumber(chart.scale[1])})` : ""];

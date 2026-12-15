@@ -204,6 +204,20 @@ export async function cardRows(t) {
   dropped.delete("path");
   const lost = await linked(`?${dropped}`);
   check("card: a planted fault is caught: an address that lost a choice made on the card (its path)", !lost.ok && (await linked(address)).ok, JSON.stringify({ address: `?${dropped}` }));
+  // A colour chosen on the card is in the address at once, not only once the next choice writes it (VIEWER_AND_PACKAGER.md,
+  // section 18.26). Planted: the choice writing no address, as before.
+  const colourWritten = async (plant = null) => {
+    await open(`package=${FULL_TANK}`);
+    if (plant) await evaluate(plant);
+    const value = await choose("Colour by", 0);
+    await atRest();
+    const written = new URLSearchParams(await evaluate("location.search")).get("colour");
+    return { ok: Boolean(value) && written === value, value, written };
+  };
+  const colourNow = await colourWritten();
+  check("card: a colour chosen on the card is written into the address at once", colourNow.ok, JSON.stringify(colourNow));
+  const colourLate = await colourWritten(`(() => { ${LENS}.onAddress = () => {}; return true; })()`);
+  check("card: a planted fault is caught: a colour chosen on the card that writes no address", !colourLate.ok && (await colourWritten()).ok, JSON.stringify(colourLate));
 
   // ---- 5. Every value taken reads whole in its select, at the card's width on a wide window and on a phone's.
   const whole = () =>
