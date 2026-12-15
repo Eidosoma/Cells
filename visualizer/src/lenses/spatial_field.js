@@ -660,7 +660,9 @@ export class FieldVolume {
         u.uSpEatSize.value.fromArray(grid.shape);
         u.uSpEatHalf.value = valueOffset(grid); // where the grid's values stand: a cell's middle, or a node itself
       }
-      u.uSpChosenEnd.value = this.guest.eatenChoice?.chosen && eaten.ends?.own ? eaten.ends.own : 0;
+      // The chosen body's blue on its own scale, and on the bodies' middle while its own is being read (said).
+      const ends = eaten.ends;
+      u.uSpChosenEnd.value = this.guest.eatenChoice?.chosen && ends ? (ends.ownRead ? (ends.own ?? 0) : ends.body) : 0;
       u.uSpEatEnd.value = this.eatenEnd();
     }
   }
@@ -1650,7 +1652,9 @@ export function eatenWords(fields, states) {
   else {
     const stretch = guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch";
     lines.push(`How opaque and how deep a colour a cell is drawn follows its sum against the scale's end, to the power ${EATEN.power}: the most any cell takes over ${stretch}, every body together (${number(ends.group)}${unit}); with a body chosen or the picture close, the most one body takes (${number(ends.body)}${unit}, the middle of the ${ends.bodies} bodies' own), so that one body's track is seen. The picture's own, no amount.`);
-    if (guest.eatenChoice.chosen) lines.push(`The body chosen, ${guest.run.entities.get(guest.eatenChoice.chosen)?.label ?? guest.eatenChoice.chosen}, is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
+    const chosen = guest.eatenChoice.chosen ? (guest.run.entities.get(guest.eatenChoice.chosen)?.label ?? guest.eatenChoice.chosen) : null;
+    if (chosen && ends.ownRead) lines.push(`The body chosen, ${chosen}, is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
+    else if (chosen) lines.push(`The body chosen, ${chosen}, is drawn in blue on one body's scale (${number(ends.body)}${unit}) while its own is being read, every other body's lighter, in the warm scale.`);
   }
   // As the water is (section 20.10, item 5): thinner near the eye, and capped close up.
   lines.push(`Near the eye the cloud is drawn thinner, as the water is, from ${Math.round(100 * WATER.near.floor)}% of its opaqueness at the eye to all of it${nearFar(fields, states)}; close up, a line of sight takes less of it, at the closest no more than ${Math.round(100 * thinWater(0).most)}%: the picture's own.`);

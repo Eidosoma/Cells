@@ -4076,32 +4076,56 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
     volume.thin = thinWas;
     // A body chosen: its own sums apart, on its own scale, the others' on one body's; taken up through the selection's own
     // handler at rest (finding 1 of a review of main at 22af73fce: a choice made with the page paused stood unseen until
-    // something else drew), no clock moved and no frame placed, only its own reads waited on: a body chosen,
-    // another, and none, the legend's words with each. Planted: the choice not told to the fields, found.
+    // something else drew), no clock moved and no frame placed, only its own reads waited on: a body chosen, another, the
+    // first again, and none, the legend's words with each. The cloud is never taken away for a choice: the state "drawn"
+    // and every body's sums and scales held from the moment of the choice, the chosen body's blue on the bodies' middle
+    // scale until its own is read (said); the group's and the bodies' scales are not read again (they do not depend on the
+    // body chosen), a body's own is read once (a question to the reader for each of the S stretches), and the first chosen
+    // again, or none, reads none: the reader asked S + 2, S + 2, 2 and 1 times (the textures' every body's and own sums
+    // with each). Planted: the choice not told to the fields; the scales dropped at a choice, as they were, found.
     {
       const settled = async () => {
         for (let k = 0; k < 600 && (eaten.reading || eaten.endsReading); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
         await new Promise((resolve) => setTimeout(resolve, 0));
       };
+      const groupWas = eaten.ends.group, bodyWas = eaten.ends.body, S = eaten.saved.times.length, every = sums(0.25, 0.75);
       const now = () => ({ chosen: fguest.eatenChoice.chosen, own: [...eaten.own.data], end: u.uSpChosenEnd.value, ownEnd: eaten.ends?.own ?? null, status: eaten.state.status, scale: volume.eatenEnd(), said: many.chrome().legend.note.text.find((line) => line.startsWith("The body chosen")) ?? null });
-      const shows = many.show, seeks = many.player.seek;
-      let placed = 0;
+      const shows = many.show, seeks = many.player.seek, cells = run.exchangeCells;
+      let placed = 0, asked = 0, plant = null;
       many.show = (...args) => ((placed += 1), shows.apply(many, args));
       many.player.seek = (...args) => ((placed += 1), seeks.apply(many.player, args));
-      const choose = async (id) => (many.setSelection(id), await settled(), now());
-      const [first, second, none] = [await choose("spatial:side-by-side:body-0"), await choose("spatial:side-by-side:body-1"), await choose(null)];
+      run.exchangeCells = (...args) => ((asked += 1), cells.apply(run, args));
+      const choose = async (id) => {
+        plant?.();
+        asked = 0;
+        many.setSelection(id);
+        // At once, before any read is waited on: the cloud drawn, every body's sums and scales held, the blue on a scale.
+        const atOnce = { status: eaten.state.status, loading: u.uSpLoading.value, every: same(eaten.all.data, every), held: eaten.ends?.group === groupWas && eaten.ends?.body === bodyWas, blue: u.uSpChosenEnd.value, said: many.chrome().legend.note.text.find((line) => line.startsWith("The body chosen")) ?? null };
+        await settled();
+        return { ...now(), atOnce, asked, every: same(eaten.all.data, every), held: eaten.ends?.group === groupWas && eaten.ends?.body === bodyWas };
+      };
+      const [first, second, again, none] = [await choose("spatial:side-by-side:body-0"), await choose("spatial:side-by-side:body-1"), await choose("spatial:side-by-side:body-0"), await choose(null)];
       const told = many.fields.chosenChanged;
       many.fields.chosenChanged = () => {};
       const stale = await choose("spatial:side-by-side:body-2");
       many.fields.chosenChanged = told;
+      plant = () => (eaten.scales.clear(), eaten.owns.clear()); // as it was: every scale read again for every choice
+      const dropped = await choose("spatial:side-by-side:body-3");
+      plant = null;
       many.show = shows;
       many.player.seek = seeks;
+      run.exchangeCells = cells;
+      const steady = (found) => found.atOnce.status === "drawn" && found.atOnce.loading === 0 && found.atOnce.every && found.atOnce.held && found.every && found.held;
       const own = (found, body) => found.chosen === body && same(found.own, sums(0.25, 0.75, body)) && found.ownEnd > 0 && found.end === found.ownEnd && found.status === "drawn" && found.scale === eaten.ends.body;
-      assert.ok(own(first, "body-0") && /^The body chosen, Body 1, is drawn in blue on its own scale/.test(first.said ?? ""), JSON.stringify({ ...first, own: undefined }));
-      assert.ok(own(second, "body-1") && !same(second.own, first.own) && /^The body chosen, Body 2, is drawn in blue/.test(second.said ?? ""), JSON.stringify({ ...second, own: undefined }));
-      assert.ok(none.chosen === null && none.own.every((value) => value === 0) && none.end === 0 && none.status === "drawn" && none.scale === (volume.thin.near < EATEN.close ? eaten.ends.body : eaten.ends.group) && none.said === null, JSON.stringify({ ...none, own: undefined }));
+      const brief = (found) => JSON.stringify({ ...found, own: undefined });
+      assert.ok(steady(first) && own(first, "body-0") && first.atOnce.blue === bodyWas && /^The body chosen, Body 1, is drawn in blue on one body's scale .* while its own is being read/.test(first.atOnce.said ?? "") && /^The body chosen, Body 1, is drawn in blue on its own scale/.test(first.said ?? "") && first.asked === S + 2, brief(first));
+      assert.ok(steady(second) && own(second, "body-1") && !same(second.own, first.own) && /^The body chosen, Body 2, is drawn in blue/.test(second.said ?? "") && second.asked === S + 2, brief(second));
+      assert.ok(steady(again) && own(again, "body-0") && again.atOnce.blue === first.ownEnd && again.asked === 2, brief(again));
+      assert.ok(steady(none) && none.chosen === null && none.own.every((value) => value === 0) && none.end === 0 && none.status === "drawn" && none.scale === (volume.thin.near < EATEN.close ? eaten.ends.body : eaten.ends.group) && none.said === null && none.asked === 1, brief(none));
       assert.equal(placed, 0, "nothing placed the playhead again: the choice alone");
       assert.equal(stale.chosen === "body-2" && own(stale, "body-2"), false, "planted: the choice not told to the fields, found");
+      assert.equal(steady(dropped) && dropped.asked === S + 2, false, `planted: the scales dropped at a choice, found (${dropped.atOnce.status}, asked ${dropped.asked} times)`);
+      assert.ok(dropped.asked >= S * 33, "as it was, a choice asked the reader for every body's scale again");
     }
     many.setSelection(null);
     many.setFieldWay(null);

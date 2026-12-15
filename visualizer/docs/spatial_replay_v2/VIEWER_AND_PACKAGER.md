@@ -5942,7 +5942,8 @@ from what spread.
    body takes, each body's own most so and their middle. The cloud is drawn against every body's scale, and against one
    body's where a body is chosen or the picture is close (its closeness under a half, 20.10 item 5), so that one body's
    track is seen and not drowned in the group's. A population's members, never named one by one, have no body scale; the
-   group's stands for it.
+   group's stands for it. Neither depends on the body chosen: each is read once for the stretch's kind and length and the
+   member, and kept (`EatenCells.scales`); a body's own most is read the first time it is chosen, and kept (`owns`).
 3. **The body chosen** stands apart: its own sums in blue (`EATEN.chosen`) on its own scale (its own most), every other
    body's lighter (half the opacity) in the warm scale, and the legend names it ("The body chosen, Body 1, is drawn in
    blue …"). A choice is taken up at once, however it is made (a press, the card, ] and [) and when none is chosen, at
@@ -5951,6 +5952,13 @@ from what spread.
    with no other frame placed. Until 15 December 2026 Eaten took the body chosen only at a frame placed, so that with the
    run paused a choice left the last body's sums and scale standing until the camera or the clock moved (finding 1 of a
    review of main at 22af73fce, on the 32 bodies' exchange at 0.75 s).
+   **A choice never takes the cloud away.** Every body's cloud stays drawn on the scales already read; the chosen body's
+   blue is drawn at once, on its own scale where it has been read, else on one body's scale (the bodies' middle, the scale
+   one body's track is seen on) while its own is being read, and the legend says so ("… is drawn in blue on one body's
+   scale (…) while its own is being read"). A body chosen again, or the choice cleared, reads nothing. Until 15 December
+   2026 every scale was kept by the body chosen as well, so that each choice read the group's and every body's scales
+   again, and the cloud was not drawn while they were read: each choice with the run paused cost what the first read
+   of the scales costs (item 6), and more on a run of more saved times and bodies.
 4. **The look.** A warm scale from pale to deep rose (`EATEN.stops`: #ffe7b0, #ff9a2e, #d4145a) on clear water; each step
    as opaque as its sum's share of the end, to the power 0.5, with the water's opacity, its thinness near the eye and its
    cap on a line of sight close up (20.10 item 5), and the page's glow; no light from one side (the sums are no surface). The colour bar is Eaten's own: from nothing to the end
@@ -5963,21 +5971,33 @@ from what spread.
    takes less of it, at the closest no more than 64%: the picture's own.").
 6. **What a frame costs.** A search among the exchange's saved times for the stretch's first and last row; where they are
    the rows the textures hold, nothing more. Where they changed, the reader sums the rows and the two textures are written
-   once. The scales cost a sum for each stretch and each body once (on the full tank, 61 stretches and 28 bodies), a body
-   at a time between frames; a quicker way (the reader's running sums) waits for the costs of (c).
+   once. The scales cost a question to the reader for each stretch (each stretch ending at a saved time, or one for the
+   whole run) and each body, and as many for every body together: S × (B + 1) questions, each summing the rows of its
+   stretch, a few hundred at a time between frames; a body's own, S more, the first time it is chosen. Measured on the
+   full tank (481 saved times, 28 bodies, the last 2 s: about 31 rows to a stretch), opened paused at 15 s in Node: the
+   first read 13,951 questions summing 432,048 rows, 3.1 s in the reader (3.9 s in all); a body chosen the first time
+   483 questions, 0.1 s; again, 2; none, 1. A quicker first read would take every body's sums in one pass along the saved
+   rows, a window sliding over them (each row added once and taken away once, for every body at once), in place of a
+   pass for each body: it needs each row's amounts by body, which the reader gives only through a pass of its own
+   (`each`), and sums added and taken away round differently from sums made afresh. Left for a round of its own.
 7. **Rows.** Node, on the many bodies' exchange: each cell the reader's own sum from the run's start and over the last
    half second; the scales (every body's the most any cell takes over the whole run; one body's the middle of 32); the
    body chosen apart on its own scale; one body's scale close up and every body's from afar; the address, the legend, and
-   water again (planted: sums written a cell off). A body chosen, another and none through the selection's handler at
-   rest, nothing placed again, each with its sums, its scale and the legend's words (planted: the choice not told to the
-   field). On `field-exchange-drawn` (the fixture with a sphere drawn, `tools/lib/spatial_test_packages.py`), opened as
+   water again (planted: sums written a cell off). A body chosen, another, the first again and none through the
+   selection's handler at rest, nothing placed again, each with its sums, its scale and the legend's words; the state
+   drawn and every body's sums and scales held from the moment of each choice, the blue at once on the bodies' middle
+   scale until its own is read, and the reader asked S + 2, S + 2, 2 and 1 times (planted: the choice not told to the
+   field; the scales dropped at a choice, as they were: about 34 S questions). On `field-exchange-drawn` (the fixture with a sphere drawn, `tools/lib/spatial_test_packages.py`), opened as
    a link names member m1: every node m1's sum, its scale m1's, the legend and the address m1's, m0's another's (planted:
    the member left out of the reader's questions); node 28's value by the volume's own uniforms through `eatenAt`, the
    reader's 2.5, and a cell's middle on the cell grid its cell's sum (planted: the cells' half step on the node grid,
    0.5). Browser (the grids part, on the whole picture's medium): offered on the
    card, each cell the reader's own sum over the last seconds, the cloud drawn, the address carrying it (planted: the sums
    left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
-   drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).
+   drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught). A body
+   chosen with the run paused through the page's own choice, two in turn, the first again and none: the cloud drawn and
+   every body's scales held at once, each body's own scale read the first time only, the questions counted (planted: the
+   choice not told to the field; the scales dropped at a choice).
 
 ### 20.12 The experiments card: the visitor's choices first, the long words folded
 
