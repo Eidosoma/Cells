@@ -297,11 +297,15 @@ Notice how the telescoping sum over ALL five sub-steps equals the exact physical
 
 As a motile microbe elongates during continuous growth (e.g., rod length $L_i(t) = L_{i,0} + \Delta V_i / (\pi R_i^2)$ at constant radius $R_i$, aspect ratio $p_i(t) = L_i(t) / (2 R_i)$ growing from $p \approx 2$ to $p \approx 4$ before division), its low-Reynolds-number body mobility drops substantially:
 
-1. **Exact prolate-spheroid / spherocylinder body resistance $R_{BB,i}(L_i, R_i; \eta)$** (Happel & Brenner / Tirado–de la Torre closed-form Stokes resistance in viscosity $\eta$, evaluated on the host at each exchange boundary `step_index % K_exch == 0`):
-   - Longitudinal drag $\gamma_{\parallel}(L, R) \approx \frac{2\pi \eta L}{\ln(L/R) - 0.207 + 0.980(R/L) - 0.133(R/L)^2}$,
-   - Transverse drag $\gamma_{\perp}(L, R) \approx \frac{4\pi \eta L}{\ln(L/R) + 0.839 + 0.185(R/L) + 0.233(R/L)^2}$,
-   - Roll rotational drag $\gamma_{r,\parallel}(L, R) \approx 4\pi \eta R^2 L$,
-   - Pitch/yaw rotational drag $\gamma_{r,\perp}(L, R) \approx \frac{\pi \eta L^3}{3[\ln(L/R) - 0.662 + 0.917(R/L) - 0.050(R/L)^2]}$.
+1. **Closed-form spherocylinder body resistance $R_{BB,i}(L_i, R_i; \eta)$** (Tirado & García de la Torre 1979, 1980 diameter-based cylinder Stokes resistance in viscosity $\eta$ with diameter-based aspect ratio $p = L / (2R)$, evaluated on the host at each exchange boundary `step_index % K_exch == 0`):
+   - **Exact isotropic Stokes sphere limit** at $L = 2R$ ($|p - 1| \le 10^{-12}$):
+     $\gamma_{\parallel} = \gamma_{\perp} = 6\pi \eta R$, $\gamma_{r,\parallel} = \gamma_{r,\perp} = 8\pi \eta R^3$ (strictly invariant under any unit body axis).
+   - **Tirado & García de la Torre cylinder correlation range** $p = L / (2R) \in [2, 30]$ (with $10^{-12}$ endpoint tolerance):
+     - Longitudinal drag $\gamma_{\parallel}(L, R) = \frac{2\pi \eta L}{\ln p - 0.207 + 0.980/p - 0.133/p^2}$,
+     - Transverse drag $\gamma_{\perp}(L, R) = \frac{4\pi \eta L}{\ln p + 0.839 + 0.185/p + 0.233/p^2}$,
+     - Cylinder axial roll rotational drag $\gamma_{r,\parallel}(L, R) = 4\pi \eta R^2 L$,
+     - Pitch/yaw rotational drag $\gamma_{r,\perp}(L, R) = \frac{\pi \eta L^3}{3[\ln p - 0.662 + 0.917/p - 0.050/p^2]}$.
+   - **Domain refusal:** Aspect ratios outside $\{p = 1\} \cup [2, 30]$ (i.e. $L < 2R$, $1 < p < 2$, or $p > 30$) are refused fail-closed with `ConfigError`.
 2. **Coupled Grand Resistance Matrix Update (`GrandResistanceCoupling`):**
    Given body block $R_{BB,i}(L_i, R_i) \in \mathbb{R}^{6\times 6}$, shaft-body coupling $R_{BW,i} \in \mathbb{R}^{6\times G_i}$, and shaft-shaft block $R_{WW,i} \in \mathbb{R}^{G_i\times G_i}$ (all SPD), the equilibrated effective rotor resistance seen by the engine's `overdamped_rotor.solve_coupled` is the exact Schur complement:
    $$R_{\text{eff},i}(t) = R_{WW,i} - R_{BW,i}^T R_{BB,i}(L_i(t), R_i(t))^{-1} R_{BW,i} \succ 0.$$

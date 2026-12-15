@@ -610,21 +610,71 @@ def test_cell_growth_declarations_inactive_mask_and_spherocylinder_drag():
     assert float(state1.growth_volume_work_pJ[0]) == 0.0
     assert float(state1.growth_cap_dissipated_energy_pJ[0]) == 0.0
 
-    # 4. Spherocylinder closed-form Stokes resistance & GrandResistanceCoupling helper (§2.5).
+    # 4. Spherocylinder closed-form Stokes resistance & GrandResistanceCoupling helper (§2.5, Tirado p=L/(2R)).
     eta = 1.0e-3
     R = 0.5e-6
-    L1, L2 = 2.0e-6, 4.0e-6
+    L1, L_mid, L2 = 2.0e-6, 3.0e-6, 4.0e-6
     rbb1 = spherocylinder_body_resistance_si(L1, R, eta)
+    rbb_mid = spherocylinder_body_resistance_si(L_mid, R, eta)
     rbb2 = spherocylinder_body_resistance_si(L2, R, eta)
-    # Exact analytical check at L1 = 2 um, R = 0.5 um (q = 0.25).
-    q1 = R / L1
-    ln1 = math.log(L1 / R)
-    g_par_ref = (2.0 * math.pi * eta * L1) / (ln1 - 0.207 + 0.980 * q1 - 0.133 * q1 * q1)
-    g_perp_ref = (4.0 * math.pi * eta * L1) / (ln1 + 0.839 + 0.185 * q1 + 0.233 * q1 * q1)
-    g_rpar_ref = 4.0 * math.pi * eta * R * R * L1
-    g_rperp_ref = (math.pi * eta * L1**3) / (3.0 * (ln1 - 0.662 + 0.917 * q1 - 0.050 * q1 * q1))
-    assert np.allclose(np.diag(rbb1), [g_perp_ref, g_perp_ref, g_par_ref, g_rperp_ref, g_rperp_ref, g_rpar_ref], rtol=1e-14)
+    # Independent 50-digit Decimal precomputed Tirado & Garcia de la Torre (1979/1980) references
+    # (no tautological formula repetition):
+    # p = 3.0 (L = 3 um, R = 0.5 um, eta = 1e-3 Pa*s):
+    ref_p3 = np.array(
+        [
+            1.8615302405973775e-08,
+            1.8615302405973775e-08,
+            1.5662266288597820e-08,
+            3.8378493055577319e-20,
+            3.8378493055577319e-20,
+            9.4247779607693804e-21,
+        ],
+        dtype=np.float64,
+    )
+    np.testing.assert_allclose(np.diag(rbb_mid), ref_p3, rtol=1e-12, atol=0.0)
+    # p = 2.0 (L1 = 2 um) and p = 4.0 (L2 = 4 um) + strict monotonicity with length:
+    ref_p2 = np.array(
+        [
+            1.4934210787824842e-08,
+            1.4934210787824842e-08,
+            1.3327402895506122e-08,
+            1.7557644162837683e-20,
+            1.7557644162837683e-20,
+            6.2831853071795867e-21,
+        ],
+        dtype=np.float64,
+    )
+    ref_p4 = np.array(
+        [
+            2.1987372205695248e-08,
+            2.1987372205695248e-08,
+            1.7749338405254024e-08,
+            7.0516917077121639e-20,
+            7.0516917077121639e-20,
+            1.2566370614359173e-20,
+        ],
+        dtype=np.float64,
+    )
+    np.testing.assert_allclose(np.diag(rbb1), ref_p2, rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(np.diag(rbb2), ref_p4, rtol=1e-12, atol=0.0)
     assert np.all(np.diag(rbb2) > np.diag(rbb1))  # strictly monotonic with length
+    assert np.all(np.diag(spherocylinder_body_resistance_si(30.0 * 2.0 * R, R, eta)) > np.diag(rbb2))
+
+    # Exact Stokes sphere isotropy at L = 2*R (p = 1) invariant under rotated body_axis.
+    g_sph_trans = 6.0 * math.pi * eta * R
+    g_sph_rot = 8.0 * math.pi * eta * (R**3)
+    ref_sph = np.diag([g_sph_trans, g_sph_trans, g_sph_trans, g_sph_rot, g_sph_rot, g_sph_rot])
+    for ax in ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (1.0, 2.0, -3.0)):
+        rbb_sph = spherocylinder_body_resistance_si(2.0 * R, R, eta, body_axis=ax)
+        np.testing.assert_allclose(np.diag(rbb_sph), np.diag(ref_sph), rtol=1e-14, atol=0.0)
+        assert float(np.max(np.abs(rbb_sph - np.diag(np.diag(rbb_sph))))) == 0.0
+
+    # Refusal of L < 2R and unsupported aspect ratios p = 1.5 and p = 35.0.
+    with pytest.raises(ConfigError, match="length_m"):
+        spherocylinder_body_resistance_si(1.5 * R, R, eta)
+    for bad_p in (1.5, 35.0):
+        with pytest.raises(ConfigError, match=r"\[2, 30\]"):
+            spherocylinder_body_resistance_si(bad_p * 2.0 * R, R, eta)
 
     # GrandResistanceCoupling Schur complement & mobility check (single mapping & sequence forms).
     r_bw = np.array([[0.0], [0.0], [-1.5e-15], [0.0], [0.0], [2.5e-21]])
@@ -633,17 +683,17 @@ def test_cell_growth_declarations_inactive_mask_and_spherocylinder_drag():
     c1_seq = spherocylinder_grand_resistance(L1, R, eta, [{"rotor_id": "r0", "R_BW": r_bw[:, 0], "R_WW": 4.0e-21}])
     assert np.array_equal(c1.effective_shaft_resistance_pN_nm_s_per_rad(), c1_seq.effective_shaft_resistance_pN_nm_s_per_rad())
     c2 = spherocylinder_grand_resistance(L2, R, eta, {"rotor_ids": ("r0",), "R_BW": r_bw, "R_WW": r_ww})
-    r_eff1_ref = 1e21 * (4.0e-21 - (1.5e-15) ** 2 / g_par_ref - (2.5e-21) ** 2 / g_rpar_ref)
-    assert abs(float(c1.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0]) - r_eff1_ref) < 1e-13
+    r_eff1_ref = 2.8364565151729368
+    mv_z1_ref = 1.1255006033514499e-07
+    mo_z1_ref = -3.9788735772973832e-01
+    np.testing.assert_allclose(float(c1.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0]), r_eff1_ref, rtol=1e-12, atol=0.0)
     # Longer rod -> larger R_eff (stiffer shaft load) and smaller forward mobility M_v[2, 0].
     assert float(c2.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0]) > float(c1.effective_shaft_resistance_pN_nm_s_per_rad()[0, 0])
     mv1, mo1 = c1.propulsion_mobility()
     mv2, _ = c2.propulsion_mobility()
-    assert abs(float(mv1[2, 0]) - (1.5e-15 / g_par_ref)) < 1e-18
-    assert abs(float(mo1[2, 0]) - (-2.5e-21 / g_rpar_ref)) < 1e-14
+    np.testing.assert_allclose(float(mv1[2, 0]), mv_z1_ref, rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(float(mo1[2, 0]), mo_z1_ref, rtol=1e-12, atol=0.0)
     assert float(mv2[2, 0]) < float(mv1[2, 0])
-    with pytest.raises(ConfigError, match="length_m"):
-        spherocylinder_body_resistance_si(1.5 * R, R, eta)
     # Sequence-form R_BW rejects non-numeric entries and 2D arrays with ConfigError (not ValueError).
     for bad_bw in (["a", "b", "c", "d", "e", "f"], np.zeros((3, 2))):
         with pytest.raises(ConfigError, match="R_BW"):
@@ -754,6 +804,140 @@ def test_cell_growth_declarations_inactive_mask_and_spherocylinder_drag():
         assert abs(phi_tot - phi_ref) < 1e-15
         assert abs(phi_inc - phi_ref) < 1e-15
         assert phi_none == 0.0
+
+    # 7. LiveMotorSession Finding 3 (live growth IMEX explicit-rate stability bound + atomic rollback)
+    # and Finding 13 (off-grid growth event step_index reconstruction on save_snapshot/load_snapshot).
+    import os
+    import tempfile
+    from dataclasses import replace as dc_replace
+
+    from cells.execution import grid as event_grid
+    from cells.execution import schedule as exec_schedule
+    from cells.execution.live_session import LiveMotorSession, _reconstruct_growth_history
+    from cells.execution.state import initialise
+    from cells.execution.windows import WindowPolicy
+    from cells.kinds import transporter as tr_kind
+
+    a0_rod = float(2.0 * math.pi * r_rod * 2.0e-6)
+    c0_rod = 0.01 * a0_rod
+    raw_f3 = _cg_grounded_phase2b_world(
+        area_coupling="rod_constant_radius",
+        v_cell=float((10.0 / 3.0) * math.pi * (r_rod**3) * 1e15),
+        area_m2=a0_rod,
+        cap_F=c0_rod,
+        radius_m=r_rod,
+        volume_rate=0.0,
+        with_continuum=False,
+        dt=1e-3,
+        end_time=1e-3,
+    )
+    raw_f3["model"]["membranes"][0]["permeability_m_per_s"]["K"] = 1.2e-8
+    raw_f3["model"][tr_kind.MODEL_KEY] = dict(
+        populations=[],
+        rotors=[
+            dict(
+                id="r0",
+                host="m_0",
+                count=1,
+                drag=dict(value=1.0, per="rad_per_s"),
+                external_source="agent_0",
+            )
+        ],
+    )
+    spec_f3 = parse_spec(raw_f3)
+    host_policy = WindowPolicy(window_steps=16, row_checks="host")
+    with LiveMotorSession(spec_f3, policy=host_policy) as sess_f3:
+        with pytest.raises(ConfigError, match="IMEX step exceeds the explicit-rate stability bound"):
+            sess_f3.set_growth_rates({"cell_0": {"volume_rate_pL_per_s": 2.0}})
+        assert sess_f3.current_growth_rates.volume_rates_pL_per_s["cell_0"] == 0.0
+        assert len(sess_f3.growth_rate_history) == 1
+        assert sess_f3.time == 0.0 and sess_f3.step_index == 0
+        # Combined set_controls rolls back rotor drag AND growth atomically on stability refusal.
+        with pytest.raises(ConfigError, match="IMEX step exceeds the explicit-rate stability bound"):
+            sess_f3.set_controls(
+                drag={"r0": 2.5},
+                growth_rates={"cell_0": {"volume_rate_pL_per_s": 2.0}},
+            )
+        assert sess_f3.current_controls.drag["r0"] == 1.0
+        assert sess_f3.current_growth_rates.volume_rates_pL_per_s["cell_0"] == 0.0
+        # Safe live growth rate passes both live session preflight and offline checked_grid.
+        sess_f3.set_growth_rates({"cell_0": {"volume_rate_pL_per_s": 0.5}})
+        sess_f3._segment_times(1e-3)
+        event_grid.checked_grid(sess_f3.export_replay_spec(exact_grid=True))
+
+    # Finding 13: off-grid growth rate change at t=0.3 ms (dt=1 ms) preserves step_index=1 on reload.
+    raw_f13 = _cg_grounded_phase2b_world(
+        area_coupling="rod_constant_radius",
+        v_cell=float((10.0 / 3.0) * math.pi * (r_rod**3) * 1e15),
+        area_m2=a0_rod,
+        cap_F=c0_rod,
+        radius_m=r_rod,
+        volume_rate=0.0,
+        with_continuum=False,
+        dt=1e-3,
+        end_time=2e-3,
+    )
+    raw_f13["model"][tr_kind.MODEL_KEY] = dict(
+        populations=[],
+        rotors=[
+            dict(
+                id="r0",
+                host="m_0",
+                count=1,
+                drag=dict(value=1.0, per="rad_per_s"),
+                external_source="agent_0",
+            )
+        ],
+    )
+    raw_f13["experiment"][tr_kind.ROTOR_SCHEDULE_KEY] = [
+        dict(rotor_id="r0", lock=[dict(time=0.0, locked=0), dict(time=0.3e-3, locked=0)])
+    ]
+    spec_f13 = parse_spec(raw_f13)
+    ckpt_off = dc_replace(
+        initialise(spec_f13),
+        time=0.3e-3,
+        step_index=1,
+        event_index=exec_schedule.event_index(spec_f13, 0.3e-3),
+    )
+    with tempfile.TemporaryDirectory() as td:
+        snap_dir = os.path.join(td, "offgrid_growth_snap")
+        with LiveMotorSession(
+            spec_f13, policy=host_policy, live_drag=False, checkpoint=ckpt_off
+        ) as sess_f13:
+            assert sess_f13.step_index == 1 and sess_f13.time == 0.3e-3
+            sess_f13.set_growth_rates({"cell_0": {"volume_rate_pL_per_s": 1e-4}})
+            assert sess_f13.growth_rate_history[-1].step_index == 1
+            sess_f13.save_snapshot(snap_dir)
+        with LiveMotorSession.load_snapshot(snap_dir, policy=host_policy) as rel_f13:
+            assert rel_f13.step_index == 1
+            assert rel_f13.time == 0.3e-3
+            assert len(rel_f13.growth_rate_history) == 2
+            assert rel_f13.growth_rate_history[0].step_index == 0
+            assert rel_f13.growth_rate_history[1].step_index == 1
+            assert rel_f13.growth_rate_history[1].time == 0.3e-3
+            assert rel_f13.growth_rate_history[1].volume_rates_pL_per_s["cell_0"] == 1e-4
+    # Multi-off-grid history reconstruction assigns exact EventGrid indices (0, 1, 2, 3).
+    raw_f13["experiment"][cg_op.CONTROLS_KEY] = [
+        dict(
+            cell_id="cell_0",
+            schedule=[
+                dict(time=0.0, volume_rate_pL_per_s=0.0),
+                dict(time=0.3e-3, volume_rate_pL_per_s=1e-4),
+                dict(time=0.7e-3, volume_rate_pL_per_s=2e-4),
+                dict(time=1.0e-3, volume_rate_pL_per_s=3e-4),
+            ],
+        )
+    ]
+    spec_multi = parse_spec(raw_f13)
+    g_decl = next(d for d in spec_multi.model.operators if d.law == cg_op.LAW_ID)
+    g_sched = next(s.data for s in spec_multi.experiment.operators if s.law == cg_op.LAW_ID)
+    h_multi = _reconstruct_growth_history(g_decl, g_sched, 1.0e-3, event_grid.EventGrid(spec_multi))
+    assert [(h.step_index, h.time) for h in h_multi] == [
+        (0, 0.0),
+        (1, 0.3e-3),
+        (2, 0.7e-3),
+        (3, 1.0e-3),
+    ]
 
 
 def _cg_host_rollout(spec, *, observe=True):

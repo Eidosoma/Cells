@@ -557,9 +557,17 @@ def spherocylinder_body_resistance_si(
     body_axis: Sequence[float] | np.ndarray = (0.0, 0.0, 1.0),
 ) -> np.ndarray:
     """Pure deterministic closed-form Stokes resistance tensor R_BB(L, R; eta) [6, 6] in SI units
-    for a rod / spherocylinder of total length L >= 2 R and radius R (Happel & Brenner /
-    Tirado-de la Torre, Design §2.5).
+    for a rod / spherocylinder of total length L and radius R (Tirado & Garcia de la Torre
+    1979, 1980; Design §2.5).
 
+    Supported diameter-based aspect ratios p = L / (2 * R):
+    - Exact isotropic Stokes sphere limit at L = 2 * R (|p - 1| <= 1e-12):
+      gamma_par = gamma_perp = 6 * pi * eta * R,
+      gamma_r_par = gamma_r_perp = 8 * pi * eta * R^3.
+    - Tirado & Garcia de la Torre cylinder range p in [2, 30] (with 1e-12 endpoint tolerance),
+      with cylinder axial roll resistance gamma_r_par = 4 * pi * eta * R^2 * L.
+
+    Aspect ratios outside {p = 1} U [2, 30] are refused with ConfigError.
     Basis: (v_x, v_y, v_z [m/s], Omega_x, Omega_y, Omega_z [rad/s]).
     """
     L = _positive_real(length_m, "length_m", prefix="live_session_invalid_propulsion")
@@ -567,7 +575,8 @@ def spherocylinder_body_resistance_si(
     eta = _positive_real(viscosity_Pa_s, "viscosity_Pa_s", prefix="live_session_invalid_propulsion")
     if L < 2.0 * R * (1.0 - 1e-12):
         raise ConfigError(
-            f"live_session_invalid_propulsion: spherocylinder length_m={L!r} must be >= 2*radius_m={2.0 * R!r}"
+            f"live_session_invalid_propulsion: spherocylinder length_m={L!r} must satisfy "
+            f"exact sphere limit L = 2*radius_m={2.0 * R!r} or Tirado range p = L/(2R) in [2, 30]"
         )
     axis_t = _parse_vec3(body_axis, "body_axis", prefix="live_session_invalid_propulsion")
     axis = np.asarray(axis_t, dtype=np.float64)
@@ -576,14 +585,31 @@ def spherocylinder_body_resistance_si(
         raise ConfigError("live_session_invalid_propulsion: body_axis must be a non-zero 3-vector")
     e = axis / norm
 
-    q = R / L
-    ln_lr = math.log(L / R)
-    d_par = ln_lr - 0.207 + 0.980 * q - 0.133 * q * q
-    d_perp = ln_lr + 0.839 + 0.185 * q + 0.233 * q * q
-    d_rperp = ln_lr - 0.662 + 0.917 * q - 0.050 * q * q
+    p = L / (2.0 * R)
+    if abs(p - 1.0) <= 1e-12:
+        gamma_trans = 6.0 * math.pi * eta * R
+        gamma_rot = 8.0 * math.pi * eta * (R**3)
+        r_bb = np.zeros((6, 6), dtype=np.float64)
+        r_bb[:3, :3] = gamma_trans * np.eye(3, dtype=np.float64)
+        r_bb[3:, 3:] = gamma_rot * np.eye(3, dtype=np.float64)
+        return _readonly_copy(r_bb)
+
+    if p < 2.0 - 1e-12 or p > 30.0 * (1.0 + 1e-12):
+        raise ConfigError(
+            f"live_session_invalid_propulsion: spherocylinder aspect ratio p = L/(2R) = {p!r} "
+            f"(length_m={L!r}, radius_m={R!r}) is outside the supported Tirado range "
+            "p = L/(2R) in [2, 30] and exact sphere limit L = 2R"
+        )
+
+    inv_p = 1.0 / p
+    ln_p = math.log(p)
+    d_par = ln_p - 0.207 + 0.980 * inv_p - 0.133 * inv_p * inv_p
+    d_perp = ln_p + 0.839 + 0.185 * inv_p + 0.233 * inv_p * inv_p
+    d_rperp = ln_p - 0.662 + 0.917 * inv_p - 0.050 * inv_p * inv_p
     if d_par <= 0.0 or d_perp <= 0.0 or d_rperp <= 0.0:
         raise ConfigError(
-            f"live_session_invalid_propulsion: invalid aspect ratio L/R={L / R!r} yields non-positive drag denominator"
+            f"live_session_invalid_propulsion: invalid aspect ratio p=L/(2R)={p!r} yields "
+            "non-positive drag denominator"
         )
     gamma_par = (2.0 * math.pi * eta * L) / d_par
     gamma_perp = (4.0 * math.pi * eta * L) / d_perp
@@ -1069,7 +1095,7 @@ def _reconstruct_growth_history(
     declaration: growth_op_mod.CellGrowthDeclaration,
     schedules: tuple[growth_op_mod.CellGrowthSchedule, ...],
     start_time: float,
-    dt: float,
+    grid: event_grid.EventGrid,
 ) -> list[LiveGrowthRateSnapshot]:
     times: set[float] = {0.0}
     for s in schedules:
@@ -1079,22 +1105,25 @@ def _reconstruct_growth_history(
     ordered = sorted(times)
     sched_by_cell = {s.cell_id: s for s in schedules}
     history: list[LiveGrowthRateSnapshot] = []
-    for idx_t, t_val in enumerate(ordered):
+    for t_val in ordered:
+        step_k = int(grid.exact_index(t_val))
+        if history and history[-1].step_index == step_k:
+            continue
+        t_exact = float(grid[step_k])
         vols: dict[str, float] = {}
         areas: dict[str, float] = {}
         for c in declaration.cells:
-            vr, ar = growth_op_mod.rates_at(sched_by_cell[c.cell_id], t_val)
+            vr, ar = growth_op_mod.rates_at(sched_by_cell[c.cell_id], t_exact)
             vols[c.cell_id] = _norm_zero(float(vr))
             areas[c.cell_id] = _norm_zero(float(ar))
-        step_k = int(round(t_val / dt)) if dt > 0.0 else 0
         is_change = (
-            idx_t == 0
+            not history
             or vols != dict(history[-1].volume_rates_pL_per_s)
             or areas != dict(history[-1].area_rates_m2_per_s)
         )
         history.append(
             LiveGrowthRateSnapshot(
-                time=float(t_val),
+                time=t_exact,
                 step_index=step_k,
                 volume_rates_pL_per_s=MappingProxyType(vols),
                 area_rates_m2_per_s=MappingProxyType(areas),
@@ -1681,6 +1710,9 @@ class LiveMotorSession:
         self._step_checks: Any = step_checks
 
         self._checkpoint: Checkpoint = ckpt
+        self._max_executed_step: float = (
+            self._max_grid_step_between(0.0, float(ckpt.time)) if ckpt.step_index > 0 else 0.0
+        )
         self._host_layout: Any = host_layout
         self._inner_host_layout: Any = (
             model.inner.inner_layout(host_layout) if self._is_composite else host_layout
@@ -1780,7 +1812,7 @@ class LiveMotorSession:
         self._growth_overlay: dict[str, np.ndarray] = {}
         if self._growth_decl is not None and self._growth_schedule is not None:
             g_hist = _reconstruct_growth_history(
-                self._growth_decl, self._growth_schedule, ckpt.time, self.dt
+                self._growth_decl, self._growth_schedule, ckpt.time, self._base_grid
             )
             self._growth_history = g_hist
             self._current_growth_vol_rates = dict(g_hist[-1].volume_rates_pL_per_s)
@@ -3300,12 +3332,184 @@ class LiveMotorSession:
         new_ov = self._assemble_growth_overlay(new_vols, new_areas)
         return new_vols, new_areas, snap, new_ov
 
+    def _max_grid_step_between(self, t_start: float, t_stop: float) -> float:
+        """Exact maximum integration step on the zero-anchored lattice over `[t_start, t_stop]`
+        in O(len(base_clock)) time without allocating a horizon array."""
+        if t_stop <= t_start:
+            return 0.0
+        dt = float(self._base_spec.execution.dt)
+        nominal = int(self._base_grid.last_nominal) + 1
+        b_lo = bisect_right(self._base_clock, t_start)
+        b_hi = bisect_left(self._base_clock, t_stop)
+        boundaries = [float(t_start)]
+        if b_lo < b_hi:
+            boundaries.extend(float(self._base_clock[i]) for i in range(b_lo, b_hi))
+        boundaries.append(float(t_stop))
+        best = 0.0
+        for a, b in zip(boundaries, boundaries[1:], strict=False):
+            if b <= a:
+                continue
+            lo_a, hi_a = 0, nominal
+            while lo_a < hi_a:
+                mid = (lo_a + hi_a) // 2
+                if mid * dt <= a:
+                    lo_a = mid + 1
+                else:
+                    hi_a = mid
+            lo_b, hi_b = 0, nominal
+            while lo_b < hi_b:
+                mid = (lo_b + hi_b) // 2
+                if mid * dt < b:
+                    lo_b = mid + 1
+                else:
+                    hi_b = mid
+            k_first = lo_a
+            k_last = lo_b - 1
+            if k_first <= k_last:
+                lead = float(k_first * dt - a)
+                trail = float(b - k_last * dt)
+                mid_step = (
+                    max(dt, float(k_last * dt - (k_last - 1) * dt)) if k_last > k_first else 0.0
+                )
+                best = max(best, lead, trail, mid_step)
+            else:
+                best = max(best, float(b - a))
+        return best
+
+    def _candidate_growth_history(
+        self, snap: LiveGrowthRateSnapshot
+    ) -> list[LiveGrowthRateSnapshot]:
+        cand = list(self._growth_history)
+        if cand and clock_instants.same_instant(cand[-1].time, snap.time):
+            cand[-1] = snap
+        else:
+            cand.append(snap)
+        return cand
+
+    def _growth_schedules_from_history(
+        self,
+        history: Sequence[LiveGrowthRateSnapshot],
+        *,
+        stop_time: float | None = None,
+    ) -> tuple[growth_op_mod.CellGrowthSchedule, ...]:
+        assert self._growth_decl is not None
+        schedules: list[growth_op_mod.CellGrowthSchedule] = []
+        for cell_decl in self._growth_decl.cells:
+            cid = cell_decl.cell_id
+            changes: list[growth_op_mod.GrowthRateChange] = []
+            for snap in history:
+                t_val = float(snap.time)
+                if (
+                    stop_time is not None
+                    and t_val > stop_time
+                    and not clock_instants.same_instant(t_val, stop_time)
+                ):
+                    break
+                vr = float(snap.volume_rates_pL_per_s[cid])
+                ar = float(snap.area_rates_m2_per_s[cid])
+                if (
+                    not changes
+                    or vr != changes[-1].volume_rate_pL_per_s
+                    or ar != changes[-1].area_rate_m2_per_s
+                ):
+                    changes.append(
+                        growth_op_mod.GrowthRateChange(
+                            time=t_val,
+                            volume_rate_pL_per_s=vr,
+                            area_rate_m2_per_s=ar,
+                            explicit_area_rate=(
+                                cell_decl.area_coupling == growth_op_mod.AREA_COUPLING_EXPLICIT
+                                and ar != 0.0
+                            ),
+                        )
+                    )
+            if (
+                stop_time is not None
+                and stop_time < self.end_time
+                and not clock_instants.same_instant(stop_time, self.end_time)
+                and (
+                    changes[-1].volume_rate_pL_per_s != 0.0
+                    or changes[-1].area_rate_m2_per_s != 0.0
+                )
+            ):
+                if clock_instants.same_instant(changes[-1].time, stop_time):
+                    changes[-1] = growth_op_mod.GrowthRateChange(
+                        time=float(stop_time),
+                        volume_rate_pL_per_s=0.0,
+                        area_rate_m2_per_s=0.0,
+                        explicit_area_rate=False,
+                    )
+                else:
+                    changes.append(
+                        growth_op_mod.GrowthRateChange(
+                            time=float(stop_time),
+                            volume_rate_pL_per_s=0.0,
+                            area_rate_m2_per_s=0.0,
+                            explicit_area_rate=False,
+                        )
+                    )
+            schedules.append(growth_op_mod.CellGrowthSchedule(cid, tuple(changes)))
+        return tuple(schedules)
+
+    def _validate_growth_step_checks(
+        self,
+        history: Sequence[LiveGrowthRateSnapshot],
+        *,
+        steps: np.ndarray | None = None,
+        stop_time: float | None = None,
+    ) -> Any:
+        """Bind and execute the exact model `bind_step_checks` (including area-scaled
+        explicit-rate stability bounds from `cell_growth.inner_check_spec`) over the realized
+        growth schedule before committing a live growth update or segment."""
+        sched = self._growth_schedules_from_history(history, stop_time=stop_time)
+        base_exp = self._base_spec.experiment
+        new_ops = tuple(
+            composite_spec.OperatorSchedule(op_s.law, sched)
+            if op_s.law == growth_op_mod.LAW_ID
+            else op_s
+            for op_s in base_exp.operators
+        )
+        check_exp = replace(base_exp, operators=new_ops, observation_times=(0.0,))
+        check_exec = replace(
+            self._base_spec.execution,
+            max_steps=max(
+                int(self._base_spec.execution.max_steps),
+                int(self._base_grid.last_nominal) + len(history) + 5,
+            ),
+        )
+        check_spec = replace(self._base_spec, experiment=check_exp, execution=check_exec)
+        bound = self._model.bind_step_checks(check_spec)
+        if steps is None:
+            max_rem = self._max_grid_step_between(self.time, self.end_time)
+            max_h = max(self._max_executed_step, max_rem)
+            steps_arr = (
+                np.asarray([max_h], dtype=np.float64)
+                if max_h > 0.0
+                else np.empty(0, dtype=np.float64)
+            )
+        else:
+            if self._max_executed_step > 0.0:
+                steps_arr = np.concatenate(
+                    (
+                        np.asarray([self._max_executed_step], dtype=np.float64),
+                        np.asarray(steps, dtype=np.float64),
+                    )
+                )
+            else:
+                steps_arr = np.asarray(steps, dtype=np.float64)
+        try:
+            bound(steps_arr)
+        except OverflowError as exc:
+            raise ConfigError("IMEX step exceeds the explicit-rate stability bound") from exc
+        return bound
+
     def _commit_growth_update(
         self,
         new_vols: dict[str, float],
         new_areas: dict[str, float],
         snap: LiveGrowthRateSnapshot,
         new_overlay: dict[str, np.ndarray],
+        step_checks: Any = None,
     ) -> LiveGrowthRateSnapshot:
         self._current_growth_vol_rates = new_vols
         self._current_growth_area_rates = new_areas
@@ -3316,6 +3520,8 @@ class LiveMotorSession:
             self._growth_history[-1] = snap
         else:
             self._growth_history.append(snap)
+        if step_checks is not None:
+            self._step_checks = step_checks
         return snap
 
     def set_growth_rates(
@@ -3325,7 +3531,8 @@ class LiveMotorSession:
         self._require_open()
         new_vols, new_areas, snap, new_ov = self._prepare_growth_update(growth_rates)
         self._verify_control_domain(self._rotor_overlay | self._port_overlay | new_ov, self.time)
-        return self._commit_growth_update(new_vols, new_areas, snap, new_ov)
+        cand_step_checks = self._validate_growth_step_checks(self._candidate_growth_history(snap))
+        return self._commit_growth_update(new_vols, new_areas, snap, new_ov, cand_step_checks)
 
     def set_propulsion_couplings(
         self, propulsion: Mapping[str, PropulsionCoupling]
@@ -3429,6 +3636,11 @@ class LiveMotorSession:
             cand_propulsion = self._propulsion
 
         self._verify_control_domain(new_rotor_ov | new_port_ov | new_growth_ov, self.time)
+        cand_growth_step_checks = (
+            self._validate_growth_step_checks(self._candidate_growth_history(growth_snap))
+            if has_growth and growth_snap is not None
+            else None
+        )
 
         # Atomic commit.
         rotor_snap = (
@@ -3444,7 +3656,9 @@ class LiveMotorSession:
             else None
         )
         committed_growth_snap = (
-            self._commit_growth_update(new_g_vols, new_g_areas, growth_snap, new_growth_ov)
+            self._commit_growth_update(
+                new_g_vols, new_g_areas, growth_snap, new_growth_ov, cand_growth_step_checks
+            )
             if has_growth and growth_snap is not None
             else None
         )
@@ -3607,7 +3821,18 @@ class LiveMotorSession:
                 f"execution.max_steps={self._base_spec.execution.max_steps}"
             )
 
-        self._step_checks(seg_steps)
+        check_steps = (
+            np.concatenate(
+                (np.asarray([self._max_executed_step], dtype=np.float64), seg_steps)
+            )
+            if self._max_executed_step > 0.0
+            else seg_steps
+        )
+        if self._live_growth:
+            self._validate_growth_step_checks(
+                self._growth_history, steps=seg_steps, stop_time=float(t_applied)
+            )
+        self._step_checks(check_steps)
         return float(t_applied), seg_times, seg_steps, tuple(snaps)
 
     # ------------------------------------------------------------------ advancement
@@ -4005,6 +4230,9 @@ class LiveMotorSession:
             schedule.event_index(self._base_spec, float(t_applied)),
         )
         self._checkpoint = new_checkpoint
+        self._max_executed_step = max(
+            self._max_executed_step, float(np.max(seg_steps, initial=0.0))
+        )
         windows.merge_diagnostics(self._diagnostics, seg_diagnostics)
         if use_device_checks:
             assert self._row_checks_report is not None
