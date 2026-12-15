@@ -16,6 +16,7 @@ import CellsProofs.Chemistry.ReactionCycles
 import CellsProofs.Chemistry.ReactionDivision
 import CellsProofs.Chemistry.ReactionSpectralBound
 import CellsProofs.Chemistry.SaturableReaction
+import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
 import CellsProofs.Chemistry.ArrivalCohort
@@ -73,6 +74,7 @@ import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.CellGrowth
 import CellsProofs.Tissue.GroundedCapacitor
 import CellsProofs.Tissue.VoxelVolumeFraction
+import CellsProofs.Tissue.FieldObservations
 import CellsProofs.Tissue.OverlappingFieldHeat
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
