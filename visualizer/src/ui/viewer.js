@@ -1925,7 +1925,7 @@ class CellsViewer extends HTMLElement {
   }
 
   /** A view's own summary: headline numbers, what the data is, and where it came from. */
-  card({ heading, species, organism, modes, find, notice, open, stats, text, check, marks, choices, method, extra, extraOpen, sources, notCopied, own }) {
+  card({ heading, species, organism, organismEnd = null, modes, find, notice, open, stats, text, check, marks, choices, method, extra, extraOpen, sources, notCopied, own }) {
     const outside = (url) => /^https:\/\//.test(url || "");
     const read = (date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDate(date) : date);
     const lens = this.current;
@@ -1991,7 +1991,10 @@ class CellsViewer extends HTMLElement {
       species && !this.speciesInBar ? this.speciesRow(species) : null,
       // A model system's card (src/lenses/entry_card.js) gives its word under the switch, as the Cell view's card does a species'.
       species?.model && !this.speciesInBar ? h("p", { class: "species-line" }, this.speciesState(species)) : null,
-      organism ? h("p", { class: "card-organism" }, organism) : null,
+      organism && !organismEnd ? h("p", { class: "card-organism" }, organism) : null,
+      // A control a view puts at the right end of that line (the experiments card's "Copy link": spatial_card.js, linkHead),
+      // the line's words beside it, its whole words its title; the line alone where the view names no organism.
+      organismEnd ? h("p", { class: "card-organism card-organism-end", title: organism || null }, organism ? h("span", { class: "card-organism-words" }, organism) : null, organismEnd) : null,
       // The protein atlas: the units of Cells' law inventory, or the species' own proteins.
       modes
         ? h(

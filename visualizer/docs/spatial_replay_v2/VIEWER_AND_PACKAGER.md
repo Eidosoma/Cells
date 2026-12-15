@@ -4769,7 +4769,8 @@ address opened cold, and what stands compared (1440 by 813; `medium-compared`, `
    changed room only while the camera still stands where it was fitted, its target and up included (`watch`): a camera
    moved aside alone kept its azimuth, polar angle and distance, and was fitted back.
 6. **"Copy a link to this view"** (`spatial_card.js`, `linkControl`; `spatial.js`, `link`; `viewer.js`, `linkAddress`): a
-   control under the choices, by the camera's line, never inside or above `[data-choices]`. It writes the page's address
+   control under the choices, by the camera's line, never inside or above `[data-choices]` (since 18.27, "Copy link" in the
+   card's head, and what a press did under the choices). It writes the page's address
    with `opening=viewer` and every choice stated outright: the runs or the comparison and the space, the time and its
    side (the link opens paused there, as any address's time does), the body, the field, the colour, what moved, the
    trails, the path, the population's choices, the charts (open, with their stretch; absent where the bench is closed),
@@ -4815,6 +4816,42 @@ colour chosen on the card is in the address at once, planted: a choice that writ
 
 **Left for a later round** (each listed above as not carried): lining the runs up, a preset by its name, the path's view
 brought to the body, the bench laid wide, the steps' stop, the card's own chart, measuring.
+
+### 18.27 "Copy link" in the card's head
+
+Found on 15 December 2026: on a card with many choices, a hint and a long check line, "Copy a link to this view"
+stood under the standing lines and the check's words, below what is held at the column's foot and a window's height
+from where the card opens, so that a visitor who does not scroll the column never met it.
+
+1. **In the card's head, in view as the card opens** (`spatial_card.js`, `linkHead`): "Copy link", its whole words ("Copy
+   a link to this view") its title and its accessible name, at the right end of a line the head already has, adding no
+   height above or among the choices:
+   - **the unlisted line, where there is one** (`spatial.js`, `unlistedWords`): laid over the line's own room at its
+     right end (`.sp-unlisted-line`), the line's words kept clear of it;
+   - **else the subjects' line** (`viewer.js`, the card's `organismEnd`): the control at its right end, the subjects'
+     words beside it held to one row, cut with an ellipsis where they would run under it, their whole the line's own
+     title and a press away in the first fold ("The experiment and its question"), as the title's whole name is (section
+     20.12, point 5). On the full tank, whose subjects' line took two rows, it now takes one, and its choices stand 18
+     pixels higher;
+   - **with neither** (a public package whose manifest names no subject, which the contract allows and no package of the
+     lane's has): the control alone at the right of the subjects' line's place, one row.
+2. **What a press did stands under the choices, as before** (`linkControl`): copied or not, the link's text to copy by
+   hand, and what the link does not carry, folded under it (`LINK_LEAVES`). Where it stands out of the window (more than
+   six tenths down it, or above it), the column is brought to it, its middle, clear of what is held at the column's foot,
+   so that the press is seen to have done something.
+3. **Measured** (1440 by 813, the column at its head): on `medium-compared` and `medium-compared-models`, opened as
+   unlisted, the control at 192 to 208 pixels on the unlisted line (189 to 212), the choices from 233 to 668 and from 233
+   to 666, as before; on bodies-in-medium, the full tank and comparisons (public), the control on the subjects' line (164 to
+   180, 164 to 180, 143 to 159), the first choice at 189, 189 and 274. On a phone's window (390 by 844, the card opened) it
+   stands at the right end of the same line, as large as a thumb (44 pixels, the page's rule for every press there), so
+   that a public package's subjects' line takes 44 pixels where it took 18; the unlisted line is 44 pixels tall there
+   already. A press at its middle reaches it on each.
+4. **Rows** (the pages part): "Copy link" in the window at 813 pixels as the card opens, at the right end of the
+   subjects' line on the full tank and of the unlisted line on `medium-compared` and `medium-compared-models`, above every
+   choice, a press at its middle reaching it (planted: the control put back below the standing lines); on a phone's
+   window as large as a thumb (the full tank and bodies-in-medium); a real press brings what it did into the column's view
+   on `medium-compared-models`, the list of what the link does not carry folded (planted: no bringing). Sections 20.12 to
+   20.14's rows hold as they were.
 
 ## 19. Flagella that stop, start and reverse as the run's motors do
 

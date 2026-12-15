@@ -2161,7 +2161,9 @@ export class SpatialLens {
     const pkg = this.pkg, experiment = pkg?.experiment ?? {};
     // The package's own terms, as it states them: who may see it, and its licence.
     const terms = pkg?.licence ? [{ name: `The package's own files · ${pkg.visibility === "private" ? "private" : "public"}`, licence: pkg.licence }] : [];
-    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.unlistedWords(), this.card.own()].filter(Boolean), sources: terms };
+    // "Copy link" in the card's head (spatial_card.js, linkHead): at the right end of the unlisted line where there is one,
+    // else of the subjects' line, so that it is in view as the card opens and adds no height above the choices.
+    const card = { heading: this.name, organism: this.subjectsWords(), organismEnd: this.unlisted ? null : this.card.linkHead(), stats: [], own: () => [this.unlistedWords(), this.card.own()].filter(Boolean), sources: terms };
     if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.idle ? null : this.status, stamp: experiment.status || "", quiet: true };
     return this.chromeWith(card, experiment, legendOf(this));
   }
@@ -2170,13 +2172,22 @@ export class SpatialLens {
    * On an unlisted experiment's page, what it is, first on its card: opened by its link, not part of the public site; and
    * the package's own visibility and licence as its manifest gives them. Null on any other page.
    */
+  /** The subjects' line of the card's head: what the runs are of, by the manifest's labels. */
+  subjectsWords() {
+    return (this.pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · ");
+  }
+
   unlistedWords() {
     if (!this.unlisted) return null;
     const manifest = this.pkg?.manifest;
     const terms = manifest ? ` Its manifest marks it ${typeof manifest.visibility === "string" ? manifest.visibility : "with no visibility"}, and ${typeof manifest.licence === "string" && manifest.licence.trim() ? `states the licence ${manifest.licence}` : "states no licence"}.` : "";
     // One line in view, first on the card; its whole words a press away under it (docs/HOSTING_AND_API.md, section 11), so
     // that the card's choices stand in the window (VIEWER_AND_PACKAGER.md, section 20.13).
-    return h("details", { class: "sp-unlisted", role: "note" }, h("summary", {}, "Unlisted, opened by its link"), h("p", {}, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`));
+    // "Copy link" stands at the right end of its line (spatial_card.js, linkHead), laid over the line's own room and taking
+    // no height of its own.
+    const details = h("details", { class: "sp-unlisted", role: "note" }, h("summary", {}, "Unlisted, opened by its link"), h("p", {}, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`));
+    const link = this.card.linkHead();
+    return link ? h("div", { class: "sp-unlisted-line" }, details, link) : details;
   }
 
   /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */
