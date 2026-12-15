@@ -773,23 +773,33 @@ try {
         const take = (name) => { try { looks[name] = ${LOOK}; } catch (error) { looks[name] = { error: String(error) }; } };
         const after = (name, ms) => { const wait = ms - performance.now(); if (wait > 0) setTimeout(() => after(name, ms), wait); else take(name); };
         const onCover = (name, ms) => { const began = document.getAnimations?.().find((item) => item.animationName === "cells-site-gone")?.startTime; if (began === undefined || began === null || began < 0) setTimeout(() => onCover(name, ms), 25); else after(name, began + ms); };
-        // The first look, on the page's own frames and not on a count of milliseconds: the first frame after the cover's
-        // element stands, or the page's first paint where that comes first; it says which (by), when the cover stood
-        // (coverAt) and when the page first painted (paint), so that a paint before the cover is seen as one.
+        // The first look, on the page's own frames and not on a count of milliseconds: the first frame after the cover
+        // stands whole (its element, and the words of its status), or the page's first paint where that comes while no
+        // cover stands; it says which (by), when the cover's element stood (coverAt), when it was whole (wholeAt) and when
+        // the page first painted (paint), so that a paint before the cover is seen as one. A page's text arrives in pieces,
+        // and a piece may end inside the cover's own few lines (15 December 2026: one build's first piece ended after the
+        // cover's element and before its status's words, on every load, and the look taken on the next frame found no
+        // status): the look waits for those words, and a paint that comes meanwhile is a paint of the cover as far as it
+        // is read, never of the page. A cover that stood and was taken away before it was whole ends the look as gone.
         const onFirst = (name) => {
-          let done = false, coverAt = null;
+          let done = false, coverAt = null, wholeAt = null;
           const paintAt = () => performance.getEntriesByType("paint").find((entry) => entry.name === "first-paint")?.startTime ?? null;
           const finish = (by) => {
             if (done) return;
             done = true;
             take(name);
             const paint = paintAt();
-            if (looks[name] && !looks[name].error) Object.assign(looks[name], { by, coverAt: coverAt === null ? null : Math.round(coverAt), paint: paint === null ? null : Math.round(paint) });
+            if (looks[name] && !looks[name].error) Object.assign(looks[name], { by, coverAt: coverAt === null ? null : Math.round(coverAt), wholeAt: wholeAt === null ? null : Math.round(wholeAt), paint: paint === null ? null : Math.round(paint) });
           };
           const standing = () => { const cover = document.getElementById("cells-cover"); return Boolean(cover && !cover.hidden); };
-          const watch = new MutationObserver(() => { if (coverAt === null && standing()) { coverAt = performance.now(); watch.disconnect(); requestAnimationFrame(() => finish("cover")); } });
-          watch.observe(document, { childList: true, subtree: true, attributes: true });
-          try { new PerformanceObserver((list) => { if (list.getEntries().some((entry) => entry.name === "first-paint")) finish("paint"); }).observe({ type: "paint", buffered: true }); } catch {}
+          const whole = () => { const cover = document.getElementById("cells-cover"); return Boolean(cover && !cover.hidden && document.getElementById(cover.getAttribute("aria-labelledby") || "")?.textContent); };
+          const watch = new MutationObserver(() => {
+            if (coverAt === null) { if (standing()) coverAt = performance.now(); }
+            else if (!standing()) { watch.disconnect(); return void finish("gone"); }
+            if (coverAt !== null && wholeAt === null && whole()) { wholeAt = performance.now(); watch.disconnect(); requestAnimationFrame(() => finish("cover")); }
+          });
+          watch.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+          try { new PerformanceObserver((list) => { if (!standing() && list.getEntries().some((entry) => entry.name === "first-paint")) finish("paint"); }).observe({ type: "paint", buffered: true }); } catch {}
         };
         for (const [name, ms, from] of ${JSON.stringify(marks)}) (from === "first" ? onFirst : from === "cover" ? onCover : after)(name, ms);
       })();`,
