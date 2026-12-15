@@ -62,7 +62,7 @@ import { hasEnds } from "../spatial/range.js";
 import { fieldId as probeId, parseId } from "./spatial_ids.js";
 import { exchangesWith } from "./spatial_exchange.js";
 import { number, stopped } from "./spatial_words.js";
-import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, NONE, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel } from "./spatial_field_grid.js";
+import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, NONE, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel, valueOffset } from "./spatial_field_grid.js";
 import { CLOUD_ORDER, OVER_BODY } from "./spatial_cloud.js";
 import { EATEN, EatenCells, exchangeOfField } from "./spatial_eaten.js";
 
@@ -550,7 +550,7 @@ export class FieldVolume {
     // own grid and their scales, and the way's colours.
     const linear = (hex) => new T.Color(hex);
     const eaten = {
-      uSpWay: { value: 0 }, uSpEaten: { value: guest.source.empty }, uSpChosen: { value: guest.source.empty }, uSpEatLow: { value: new T.Vector3() }, uSpEatStep: { value: new T.Vector3(1, 1, 1) }, uSpEatSize: { value: new T.Vector3(1, 1, 1) },
+      uSpWay: { value: 0 }, uSpEaten: { value: guest.source.empty }, uSpChosen: { value: guest.source.empty }, uSpEatLow: { value: new T.Vector3() }, uSpEatStep: { value: new T.Vector3(1, 1, 1) }, uSpEatSize: { value: new T.Vector3(1, 1, 1) }, uSpEatHalf: { value: 0.5 },
       uSpEatEnd: { value: 1 }, uSpChosenEnd: { value: 0 }, uSpEatPower: { value: EATEN.power }, uSpEatOthers: { value: EATEN.others },
       uSpEatC0: { value: linear(EATEN.stops[0]) }, uSpEatC1: { value: linear(EATEN.stops[1]) }, uSpEatC2: { value: linear(EATEN.stops[2]) }, uSpEatMine: { value: linear(EATEN.chosen) },
     };
@@ -658,6 +658,7 @@ export class FieldVolume {
         u.uSpEatLow.value.set(grid.low[0] - base[0], grid.low[1] - base[1], grid.low[2] - base[2]);
         u.uSpEatStep.value.fromArray(grid.spacing);
         u.uSpEatSize.value.fromArray(grid.shape);
+        u.uSpEatHalf.value = valueOffset(grid); // where the grid's values stand: a cell's middle, or a node itself
       }
       u.uSpChosenEnd.value = this.guest.eatenChoice?.chosen && eaten.ends?.own ? eaten.ends.own : 0;
       u.uSpEatEnd.value = this.eatenEnd();
@@ -825,12 +826,14 @@ export class FieldGuest {
     this.opening = null;
     this.openingRead = null; // the read in flight, or null
     // How the volume is drawn (sections 20.10 and 20.11): "water" (water that clears) or "eaten" (Eaten, as recorded, from
-    // the field's exchange: EatenCells, made once it is asked for); Eaten's stretch, its length and the body chosen
-    // ({ stretch: "last" | "all", length, chosen }); the lens's charts' samples (for the exchange's saved times); and
-    // what tells the body chosen now, the lens's (a body of the exchange, or null).
+    // the field's exchange: EatenCells, made the first time the way is drawn); Eaten's stretch, its length, the body chosen and the
+    // member drawn ({ stretch: "last" | "all", length, chosen, member: its place }); the lens's charts' samples (for the
+    // exchange's saved times); what tells the body chosen now, the lens's (a body of the exchange, or null); and the time
+    // the guest was last placed at, where a body chosen at rest is taken up (takeEaten).
     this.way = "water";
     this.eaten = null;
-    this.eatenChoice = { stretch: "last", length: EATEN.length, chosen: null };
+    this.eatenChoice = { stretch: "last", length: EATEN.length, chosen: null, member: 0 };
+    this.placedAt = null;
     this.series = null;
     this.chosen = null;
     this.pose = { position: new T.Vector3(), quaternion: new T.Quaternion() };
@@ -927,6 +930,27 @@ export class FieldGuest {
   }
 
   /**
+   * Eaten, as recorded (section 20.11), brought to the time the guest was last placed at (place, at each frame drawn) for
+   * the body chosen now and the member drawn: made the first time, its sums written where they changed, its volume laid
+   * again. A body chosen at rest is taken up so (FieldChoice.chosenChanged), and once its scale is read (EatenCells), with
+   * no frame drawn. Returns whether the volume is drawn as Eaten here.
+   */
+  takeEaten() {
+    const epoch = this.epoch, time = this.placedAt;
+    if (this.way !== "eaten" || !this.drawings.has("volume") || !epoch?.grid || time === null) return false;
+    const track = this.eaten ? this.eaten.track : exchangeOfField(this.run, this.field.field_id);
+    if (track && !this.eaten && this.series) this.eaten = new EatenCells(this, track, this.series);
+    if (this.eaten) {
+      this.eatenChoice.chosen = this.chosen?.() ?? null;
+      this.eatenChoice.member = this.source.member ?? 0;
+      const was = this.eaten.state.status, now = this.eaten.update(time, epoch, this.eatenChoice).status;
+      if (was !== now) queueMicrotask(() => this.onSaid?.());
+    }
+    this.drawings.get("volume")?.lay();
+    return true;
+  }
+
+  /**
    * Place at a time: the epoch the reader's own rule puts the time in, on its side (each drawing told where it changes,
    * never blended), and the group where the field's frame and the picture's origin put it, at the scene's scale.
    */
@@ -943,16 +967,8 @@ export class FieldGuest {
       // A volume's water follows how the field starts: its first saved row read once, where it is not yet.
       if (this.drawings.has("volume") && !this.opening && !this.openingRead) this.readOpening(epoch);
       // Eaten, as recorded: the exchange's sums by cell for the stretch at the playhead (EatenCells.update).
-      if (this.way === "eaten" && this.drawings.has("volume")) {
-        const track = this.eaten ? this.eaten.track : exchangeOfField(this.run, this.field.field_id);
-        if (track && !this.eaten && this.series) this.eaten = new EatenCells(this, track, this.series);
-        if (this.eaten) {
-          this.eatenChoice.chosen = this.chosen?.() ?? null;
-          const was = this.eaten.state.status, now = this.eaten.update(time, epoch, this.eatenChoice).status;
-          if (was !== now) queueMicrotask(() => this.onSaid?.());
-        }
-        this.drawings.get("volume")?.lay();
-      }
+      this.placedAt = time;
+      this.takeEaten();
       const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
       // Being read: asked for. Being checked (or refused): nothing of the playhead's rows is read, only the newest saved row
       // at or before it that the check holds, where the card lacks it (`reads`: GridSource.behind); the check shows the
@@ -1329,6 +1345,16 @@ export class FieldChoice {
   }
 
   /**
+   * The part chosen changed (SpatialLens.setSelection: a press, the card, ] and [, or none chosen): Eaten, as recorded,
+   * takes it up at once in every arm that draws it, at rest as at a frame (section 20.11), and the picture is drawn again.
+   */
+  chosenChanged() {
+    let drawn = false;
+    for (const guest of this.guests.values()) drawn = guest.takeEaten() || drawn;
+    if (drawn) this.view.stage?.invalidate?.();
+  }
+
+  /**
    * Whether a field on a grid is being read in some arm (a read in flight, or the look of loading or the picture drawn
    * last standing while it is read): the lens is not at rest, though nothing waits for it (section 18.9). A row its run's check has not held yet is the check's to wait for (spatial_checks.js, `pending`).
    */
@@ -1369,7 +1395,7 @@ export class FieldChoice {
     const guest = [...this.guests.values()].find((one) => one.eaten), eaten = guest?.eaten, track = eaten?.track;
     const unit = track?.amount?.unit && track.amount.unit !== "1" ? track.amount.unit : "", end = guest?.drawings.get("volume")?.eatenEnd() ?? null;
     const gradient = `linear-gradient(90deg, ${EATEN.stops[0]}, ${EATEN.stops[1]}, ${EATEN.stops[2]})`;
-    const label = `${track?.label ?? "Eaten, as recorded"}, summed by cell`;
+    const label = `${track?.label ?? "Eaten, as recorded"}${eatenMember(guest)}, summed by cell`;
     return eaten?.ends && end ? { label, unit, gradient, ticks: [{ at: 0, text: "0" }, { at: 1, text: number(end) }], marks: [], said: "From nothing to the end of the scale the cloud is drawn against now: the reader's sums, nothing worked out." } : { label, unit, gradient, ticks: [], marks: [], said: "Its scale is being read." };
   }
 
@@ -1607,18 +1633,24 @@ function nearFar(fields, states) {
  * The legend's lines of Eaten, as recorded (section 20.11): what is summed, from what, over what stretch, on what scale,
  * and how the chosen body's stands apart; or that it is being read. `states` as waterWords'.
  */
+/** The member Eaten is drawn of, for a field that lists members, in words (", of “Second”"), else nothing. */
+export function eatenMember(guest) {
+  const members = guest?.field?.quantity?.members ?? [], member = members[guest?.eatenChoice?.member ?? 0];
+  return members.length > 1 && member ? `, of “${member.label ?? member.member_id}”` : "";
+}
+
 export function eatenWords(fields, states) {
   const guests = states.map(({ guest }) => guest).filter((guest) => guest.eaten), guest = guests[0];
   if (!guest) return ["Eaten, as recorded: the run's exchange of this field is being read."];
   const track = guest.eaten.track, unit = track.amount?.unit && track.amount.unit !== "1" ? ` ${track.amount.unit}` : "", ends = guest.eaten.ends;
   const way = track.amount?.positive === "from_field" ? "took from" : "gave to";
   const over = guest.eatenChoice.stretch === "all" ? "the whole run so far" : `the last ${number(guest.eatenChoice.length)} s before the playhead`;
-  const lines = [`Eaten, as recorded: what every body ${way} the field, the exchange “${track.label ?? track.track_id}”, summed by cell over ${over}, from the run's own rows: nothing worked out and nothing spread; between two saved rows the picture holds.`];
+  const lines = [`Eaten, as recorded: what every body ${way} the field, the exchange “${track.label ?? track.track_id}”${eatenMember(guest)}, summed by cell over ${over}, from the run's own rows: nothing worked out and nothing spread; between two saved rows the picture holds.`];
   if (!ends) lines.push(`Its scale is being read (the most any cell takes over ${guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch"}, and the most one body takes): the cloud is drawn once it is.`);
   else {
     const stretch = guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch";
     lines.push(`How opaque and how deep a colour a cell is drawn follows its sum against the scale's end, to the power ${EATEN.power}: the most any cell takes over ${stretch}, every body together (${number(ends.group)}${unit}); with a body chosen or the picture close, the most one body takes (${number(ends.body)}${unit}, the middle of the ${ends.bodies} bodies' own), so that one body's track is seen. The picture's own, no amount.`);
-    if (guest.eatenChoice.chosen) lines.push(`The body chosen is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
+    if (guest.eatenChoice.chosen) lines.push(`The body chosen, ${guest.run.entities.get(guest.eatenChoice.chosen)?.label ?? guest.eatenChoice.chosen}, is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
   }
   // As the water is (section 20.10, item 5): thinner near the eye, and capped close up.
   lines.push(`Near the eye the cloud is drawn thinner, as the water is, from ${Math.round(100 * WATER.near.floor)}% of its opaqueness at the eye to all of it${nearFar(fields, states)}; close up, a line of sight takes less of it, at the closest no more than ${Math.round(100 * thinWater(0).most)}%: the picture's own.`);

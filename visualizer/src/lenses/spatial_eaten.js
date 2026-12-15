@@ -3,7 +3,8 @@
 //
 //   EATEN        the way's look and defaults, the picture's own and said in the legend
 //   EatenCells   one arm's sums: over a recent stretch before the playhead (the default, its length a setting) or the
-//                whole run so far; every body's, and the chosen body's apart; written into two textures on the field's
+//                whole run so far, of the field's member drawn where it lists members; every body's, and the chosen
+//                body's apart (taken up at once when a body is chosen, at rest too); written into two textures on the field's
 //                own grid (level 0, the reader's cells); and the scales: the most any cell takes over such a stretch,
 //                and the most one body takes (each body's own most, their middle), read once in the background
 //
@@ -104,10 +105,11 @@ export class EatenCells {
   }
 
   /**
-   * Bring the textures to the playhead (FieldGuest.place, each frame the way is drawn): the stretch's rows found among the
-   * saved times; where they are the rows held, nothing; where the reader holds them, summed and written; where it does
-   * not, read (the cloud waits, said), and `onRead` once read. `choice`: { stretch, length, chosen } (the chosen body's id
-   * or null). Returns the state: { status: "drawn" | "loading" | "none", reason }.
+   * Bring the textures to the playhead (FieldGuest.takeEaten: each frame the way is drawn, and a body chosen at rest): the
+   * stretch's rows found among the saved times; where they are the rows held, nothing; where the reader holds them,
+   * summed and written; where it does not, read (the cloud waits, said), and `onRead` once read. `choice`: { stretch,
+   * length, chosen, member } (the chosen body's id or null; the member's place, for a field that lists members). Returns
+   * the state: { status: "drawn" | "loading" | "none", reason }.
    */
   update(time, epoch, choice) {
     if (!this.saved) return (this.state = { status: "loading", reason: "Its saved times are being read." });
@@ -115,7 +117,7 @@ export class EatenCells {
     this.textures(epoch.grid);
     this.readEnds(choice);
     const { from, to } = this.stretchAt(time, choice), [first, last] = stretchRows(this.saved.times, from, to);
-    const key = `${first},${last}|${choice.stretch}|${choice.chosen ?? ""}`;
+    const member = choice.member ?? 0, key = `${first},${last}|${choice.stretch}|${choice.chosen ?? ""}|${member}`;
     if (key === this.key) return this.state;
     const id = this.track.track_id, need = this.run.exchangeNeeds(id, from, to);
     if (need.status === "exchange" && need.bytes > 0) {
@@ -123,13 +125,13 @@ export class EatenCells {
       this.reading ??= this.run.prepareExchange(id, from, to).finally(() => ((this.reading = null), this.guest.onRead?.()));
       return this.state;
     }
-    const every = this.run.exchangeCells(id, from, to);
+    const every = this.run.exchangeCells(id, from, to, { member });
     if (every.status === "loading") return (this.state = { status: "loading", reason: "Its rows are being read." });
     if (every.status !== "summed") return (this.state = { status: "none", reason: every.reason ?? every.why ?? every.status });
     writeSums(every, this.all.data);
     this.all.texture.needsUpdate = true;
     if (choice.chosen) {
-      const mine = this.run.exchangeCells(id, from, to, { entity: choice.chosen });
+      const mine = this.run.exchangeCells(id, from, to, { entity: choice.chosen, member });
       writeSums(mine.status === "summed" ? mine : null, this.own.data);
     } else this.own.data.fill(0);
     this.own.texture.needsUpdate = true;
@@ -139,13 +141,13 @@ export class EatenCells {
   }
 
   /**
-   * The scales, read once for the stretch's kind and length and the body chosen, after the first picture: the most any
+   * The scales, read once for the stretch's kind and length, the member and the body chosen, after the first picture: the most any
    * cell takes over any such stretch ending at a saved time (or over the whole run), every body together (`group`); each
    * body's own most so, their middle (`body`), the scale one body's track is seen on; and the chosen body's own (`own`).
    * Bodies a population lists, never named one by one, have no `body` scale: the group's stands for it, said.
    */
   readEnds(choice) {
-    const key = `${choice.stretch}|${choice.stretch === "all" ? "" : choice.length}|${choice.chosen ?? ""}`;
+    const member = choice.member ?? 0, key = `${choice.stretch}|${choice.stretch === "all" ? "" : choice.length}|${choice.chosen ?? ""}|${member}`;
     if (key === this.endsKey) return;
     this.endsKey = key;
     this.ends = null;
@@ -155,7 +157,7 @@ export class EatenCells {
     const mostOf = (entity) => {
       let most = 0;
       for (const [from, to] of stretches) {
-        const found = run.exchangeCells(id, from, to, entity ? { entity } : {});
+        const found = run.exchangeCells(id, from, to, entity ? { entity, member } : { member });
         if (found.status === "summed") {
           const sums = new Map();
           for (let k = 0; k < found.cells.length; k += 1) sums.set(found.cells[k], (sums.get(found.cells[k]) ?? 0) + found.amounts[k]);
@@ -184,6 +186,8 @@ export class EatenCells {
       .finally(() => {
         if (this.endsKey === key) this.endsReading = null;
         this.guest.onRead?.();
+        // Drawn with its scale now, whether or not a frame follows (a body chosen at rest: nothing else draws).
+        this.guest.takeEaten?.();
         queueMicrotask(() => this.guest.onSaid?.());
       });
   }

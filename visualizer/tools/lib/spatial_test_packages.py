@@ -623,6 +623,20 @@ def junctions_recorded(out):
     return folder
 
 
+def field_exchange_drawn(out):
+    """The fixture tool's field-exchange (tools/make_replay_fixtures.py, `field_exchange`), written by that tool's own
+    function, with one sphere drawn for context at the origin of its run "taken" (on the medium, which has no place): the
+    fixture's runs record no shape, and where none is recorded the view traces their values on the card and draws no
+    field. With it the view draws the fields, and Eaten, as recorded, of the node grid of two members (two-levels) and of
+    the cell grid (level). Nothing else differs but the package's name and title."""
+    folder = renamed(F.field_exchange(out / "field-exchange-drawn-source"), out / "field-exchange-drawn", "Bodies that take from and give to a field, with a sphere drawn (a test's own package)")
+    view_file = folder / "runs" / "taken" / "view.json"
+    view = json.loads(view_file.read_text())
+    view["representations"].append({"representation_id": "medium-mark", "entity_id": "medium", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN})
+    F.write_json(view_file, view)
+    return folder
+
+
 def exchange_many(out, count=32):
     """`count` bodies side by side in one medium, each taking from the cells it passes, with its place, a shape and the
     level it met (docs/spatial_replay_v2/FIELDS.md, "An exchange between bodies and a field"; the fixture field-exchange's
@@ -708,7 +722,7 @@ def exchange_many(out, count=32):
     return folder
 
 
-PACKAGES = {"exchange-many": exchange_many, "exchange-many-256": lambda out: exchange_many(out, 256), "exchange-many-2000": lambda out: exchange_many(out, 2000), "sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium, "rods-many": rods_many}
+PACKAGES = {"field-exchange-drawn": field_exchange_drawn, "exchange-many": exchange_many, "exchange-many-256": lambda out: exchange_many(out, 256), "exchange-many-2000": lambda out: exchange_many(out, 2000), "sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium, "rods-many": rods_many}
 
 
 def main(argv):

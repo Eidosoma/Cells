@@ -5771,7 +5771,19 @@ from what spread.
    nothing worked out and nothing spread; between two saved rows the picture holds. The stretch is the last seconds before
    the playhead (the view's own, 2 s, `EATEN.length`; the visitor sets the length on the card and in the address,
    `last=`), or the whole run so far (`stretch=all`): a busy tank fills with the whole run's tracks, the last seconds
-   never do.
+   never do. Of a field that lists members, the sums are those of the member drawn (the card's "Member", the address's
+   `member=`), every one of the reader's questions and both scales asked of it, and the legend's lines and the colour
+   bar's title name it (", of “Second”"). Until 15 December 2026 the member was left out of the questions and of what
+   the textures and scales were kept by, so that every member was drawn with the first member's sums (finding 2 of a
+   review of main at 22af73fce: on `field-exchange`'s node grid, member m1 drawn with m0's 16 amol, its most 1.25, in
+   place of its own 32 amol, its most 2.5).
+   **Where a sum stands.** On a grid of cells a sum stands at its cell's middle; on a grid of nodes, at its node, as an
+   exchange's mark does and as the field's own values do (`valueOffset`, by the grid's `values_at`): the sampler on the
+   graphics card (spEatAt) blends between those places (`uSpEatHalf`: half a step on a grid of cells, none on one of
+   nodes), and the same rule on the processor (`eatenAt`) is what the rows read. Until 15 December 2026 the sampler took
+   half a step off on a grid of nodes too, a node's sum drawn half a spacing off and blended with its neighbours'
+   (finding 3: node 28 of `field-exchange`'s m0 at [20, -10, 0] nm, 1.25 amol, drawn as 0.25). The water, the slice, the
+   level surface, a press and the marks already placed a value by `values_at`.
 2. **The scales**, read once in the background after the first picture, the cloud waiting meanwhile, said: the most any
    cell takes over any such stretch ending at a saved time, every body together (or over the whole run); and the most one
    body takes, each body's own most so and their middle. The cloud is drawn against every body's scale, and against one
@@ -5779,7 +5791,13 @@ from what spread.
    track is seen and not drowned in the group's. A population's members, never named one by one, have no body scale; the
    group's stands for it.
 3. **The body chosen** stands apart: its own sums in blue (`EATEN.chosen`) on its own scale (its own most), every other
-   body's lighter (half the opacity) in the warm scale.
+   body's lighter (half the opacity) in the warm scale, and the legend names it ("The body chosen, Body 1, is drawn in
+   blue …"). A choice is taken up at once, however it is made (a press, the card, ] and [) and when none is chosen, at
+   rest as while the run plays: the selection's own handler tells the field (`FieldChoice.chosenChanged`), which brings
+   Eaten to the time last placed (`FieldGuest.takeEaten`), and once the chosen body's scale is read the picture takes it
+   with no other frame placed. Until 15 December 2026 Eaten took the body chosen only at a frame placed, so that with the
+   run paused a choice left the last body's sums and scale standing until the camera or the clock moved (finding 1 of a
+   review of main at 22af73fce, on the 32 bodies' exchange at 0.75 s).
 4. **The look.** A warm scale from pale to deep rose (`EATEN.stops`: #ffe7b0, #ff9a2e, #d4145a) on clear water; each step
    as opaque as its sum's share of the end, to the power 0.5, with the water's opacity, its thinness near the eye and its
    cap on a line of sight close up (20.10 item 5), and the page's glow; no light from one side (the sums are no surface). The colour bar is Eaten's own: from nothing to the end
@@ -5797,7 +5815,13 @@ from what spread.
 7. **Rows.** Node, on the many bodies' exchange: each cell the reader's own sum from the run's start and over the last
    half second; the scales (every body's the most any cell takes over the whole run; one body's the middle of 32); the
    body chosen apart on its own scale; one body's scale close up and every body's from afar; the address, the legend, and
-   water again (planted: sums written a cell off). Browser (the grids part, on the whole picture's medium): offered on the
+   water again (planted: sums written a cell off). A body chosen, another and none through the selection's handler at
+   rest, nothing placed again, each with its sums, its scale and the legend's words (planted: the choice not told to the
+   field). On `field-exchange-drawn` (the fixture with a sphere drawn, `tools/lib/spatial_test_packages.py`), opened as
+   a link names member m1: every node m1's sum, its scale m1's, the legend and the address m1's, m0's another's (planted:
+   the member left out of the reader's questions); node 28's value by the volume's own uniforms through `eatenAt`, the
+   reader's 2.5, and a cell's middle on the cell grid its cell's sum (planted: the cells' half step on the node grid,
+   0.5). Browser (the grids part, on the whole picture's medium): offered on the
    card, each cell the reader's own sum over the last seconds, the cloud drawn, the address carrying it (planted: the sums
    left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
    drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).

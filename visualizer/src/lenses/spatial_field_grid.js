@@ -48,6 +48,13 @@ export const MODES = Object.freeze({ cell: 0, nearest: 1, linear: 2, smooth: 3 }
 /** A grid's mode: cells, nodes known at the node only, or nodes blended between. */
 export const modeOf = (grid) => (grid.values_at === "cell" ? MODES.cell : grid.between === "linear" ? MODES.linear : MODES.nearest);
 
+/**
+ * Where a grid's values stand, in its own steps from its low corner: a grid of cells at its cells' middles, half a step
+ * in; one of nodes at its nodes. The one rule for a value's place (an exchange's mark, Eaten's sums on the graphics card
+ * and on the processor: VIEWER_AND_PACKAGER.md, section 20.11).
+ */
+export const valueOffset = (grid) => (grid?.values_at === "cell" ? 0.5 : 0);
+
 /** The box a grid covers in its field's frame: a grid of cells to the far face of its last cell; one of nodes to its last node. */
 export function gridBox(grid) {
   const reach = grid.values_at === "cell" ? grid.shape : grid.shape.map((n) => n - 1);
@@ -729,6 +736,23 @@ export function gridRule(g, mode, box, fetch) {
   return v;
 }
 
+/**
+ * The shader's spEatAt on the processor (Eaten, as recorded: VIEWER_AND_PACKAGER.md, section 20.11): the value at a place
+ * `p` (in the guest's frame, as the shader's), from `data` (the grid's sums, x fastest) and the volume's uniforms' values
+ * (`low`, `step`, `size`, `half`: uSpEatLow, uSpEatStep, uSpEatSize, uSpEatHalf), blended between the eight places about
+ * it, held at the grid's edge.
+ */
+export function eatenAt(data, { low, step, size, half }, p) {
+  const m = p.map((c, a) => (c - low[a]) / step[a] - half), last = size.map((n) => n - 1);
+  const i0 = m.map((c, a) => Math.min(Math.max(Math.floor(c), 0), Math.max(0, last[a] - 1))), f = m.map((c, a) => Math.min(1, Math.max(0, c - i0[a])));
+  let v = 0;
+  for (let n = 0; n < 8; n += 1) {
+    const o = [n & 1, (n >> 1) & 1, (n >> 2) & 1], c = i0.map((i, a) => Math.min(i + o[a], last[a]));
+    v += o.reduce((product, bit, a) => product * (bit ? f[a] : 1 - f[a]), 1) * data[c[0] + size[0] * (c[1] + size[1] * c[2])];
+  }
+  return v;
+}
+
 /** The volume's and the level surface's box, in the guest's frame about its base: the grid's box. */
 export function boxGeometry(grid, base) {
   const box = gridBox(grid), size = box.high.map((h, a) => Math.max(h - box.low[a], 1e-9));
@@ -796,14 +820,16 @@ float spToLight(vec3 p) {
   return max(0.0, min(min(hi.x, hi.y), hi.z));
 }
 // Eaten, as recorded (section 20.11, spatial_eaten.js): the exchange's sums by cell on the field's own grid (level 0:
-// uSpEatLow, uSpEatStep, uSpEatSize), every body's (uSpEaten) and the chosen body's (uSpChosen), blended between the cells'
-// middles; each over its scale's end; drawn in a warm scale (uSpEatC0 to uSpEatC2), the chosen body's in its own colour.
+// uSpEatLow, uSpEatStep, uSpEatSize), every body's (uSpEaten) and the chosen body's (uSpChosen), blended between the places
+// the values stand at (uSpEatHalf, valueOffset: a cell's middle, or a node itself); each over its scale's end; drawn in a
+// warm scale (uSpEatC0 to uSpEatC2), the chosen body's in its own colour. eatenAt is the same rule on the processor.
 uniform int uSpWay;
 uniform highp sampler3D uSpEaten;
 uniform highp sampler3D uSpChosen;
 uniform vec3 uSpEatLow;
 uniform vec3 uSpEatStep;
 uniform ivec3 uSpEatSize;
+uniform float uSpEatHalf;
 uniform float uSpEatEnd;
 uniform float uSpChosenEnd;
 uniform float uSpEatPower;
@@ -813,7 +839,7 @@ uniform vec3 uSpEatC1;
 uniform vec3 uSpEatC2;
 uniform vec3 uSpEatMine;
 float spEatAt(highp sampler3D cells, vec3 p) {
-  vec3 m = (p - uSpEatLow) / uSpEatStep - 0.5;
+  vec3 m = (p - uSpEatLow) / uSpEatStep - uSpEatHalf;
   ivec3 last = uSpEatSize - 1, i0 = clamp(ivec3(floor(m)), ivec3(0), max(ivec3(0), last - 1));
   vec3 f = clamp(m - vec3(i0), 0.0, 1.0);
   float v = 0.0;
