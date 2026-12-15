@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-15 UTC (post-D511).
+Last updated: 2026-12-15 UTC (post-D512).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D511; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D512; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-15 (D511)
+## Active tracks as of 2026-12-15 (D512)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 15 December 2026
+
+- **External review Species Reactions fixes (`bff63f365` → `588d11c36`, Findings 4, 11, 12) landed (D512) — completing 18/18 external review findings:**
+  - `2` files (`src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions.py`, `+1` lean ID `4.17 s` cold, `0` new test files): nonnegative mixed passive half-step heat safeguard in classic `LocalSpeciesReactions` (Finding 4), explicit-zero vs underflow passive kinetics guard + `_safe_scale_product` & extreme-regime masking (Finding 11), and smooth differentiable equilibrium JAX AD (Finding 12; Round 2 [REVIEW.md](/mnt/workspaces/Cells/review-reactions-audit-20261215/REVIEW.md) **`APPROVE`**, `0/872` D148 bitwise diffs).
+  - **[Solo D148 Lane B full `src/` gate](/mnt/workspaces/Cells/gate-review-reactions-20261215/out3/gate.log) PASS (`done = 0`, `23.5 min`, `LANE=B`, `PRELOCK=lane`, exact tree `763835cb405c`):** `ruff` 0 (`2` files), IDs `12,328 → 12,329` (`+1`), pre-lock `8/8` (`63 s`), `crossrev` `8/11` identical + `3/11` exact match to all 14 declared `.checked_step.txt` files (`106 s`), Tiers 1+2 `526/526` `0 changed` (`1,037 s`), G1 `113/113` equal (`203 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` head 6 (`8d966a80e` → `383585ebf`, External Review Findings 16–18, cached Eaten scales, self-contained view links, site-check cover wait) landed (D511):**
   - `23` files strictly under `visualizer/` (`0` `src/` files, `0` watched files): closes External Review Findings 16 (paused Eaten selection refresh), 17 (multi-member reader query & cache keys), and 18 (cell-centred-only half-spacing offset), caches Eaten scales, adds `"Copy link"` + view URL parameters, and fixes `check_site.mjs` cover wait (`129/129` browser `3,571/3,571`, `1,191` `npm run test:release`, `240/240` site check).
