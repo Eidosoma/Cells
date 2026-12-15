@@ -24,6 +24,7 @@ import { parseId } from "./spatial_ids.js";
 import { entryCardId, eventEntries, listOf, sourceWords } from "./spatial_modelled.js";
 import { exchangesWith } from "./spatial_exchange.js";
 import { EATEN } from "./spatial_eaten.js";
+import { LINK_LEAVES } from "./spatial_link.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
 const BUDGET_MIB = 256;
@@ -65,6 +66,7 @@ export class SpatialCard {
     this.crowdChoices = []; // a population's choices, among the card's (populationControl)
     this.fieldWords = []; // the field's lines at the playhead and along a path, in its fold (fieldControl)
     this.choiceWords = []; // what the choices say, in view under them (choices)
+    this.linked = null; // the last link to the view copied: { href, copied, time } (linkControl)
   }
 
   /**
@@ -140,7 +142,8 @@ export class SpatialCard {
         this.exchangeControl(),
         this.pathControl(),
         this.followChoice(),
-        this.crowdChoices
+        this.crowdChoices,
+        this.addressRefusals()
       ),
       // In view under the choices, so that the choices stand still whatever these say (a check that ends, a refusal that
       // comes): the traces where nothing is drawn, what the choices say (choices), the experiment's standing, each run's
@@ -151,6 +154,7 @@ export class SpatialCard {
       h("p", { class: "sp-standing sp-experiment-standing" }, `${experiment.status} · ${judged}`),
       ...checked.top,
       this.cameraWords(),
+      this.linkControl(),
       this.sideNote,
       this.measureSection(),
       // The long words, folded: how the package asked to be first shown, and what of it was applied, left or kept by the
@@ -273,6 +277,62 @@ export class SpatialCard {
     );
   }
 
+  /**
+   * What the address asked of the view and could not be given (spatial_link.js): a part to keep in the middle that no run
+   * shown declares, or that has no frame of its own, and runs the package has not; in view under the choices, until the
+   * visitor chooses there.
+   */
+  addressRefusals() {
+    const view = this.view;
+    return [view.centreRefusal, view.runsRefusal].filter(Boolean).map((words) => h("p", { class: "sp-refused sp-address-refused", role: "status" }, words));
+  }
+
+  /**
+   * "Copy a link to this view": the page's address with the viewer's own opening and every choice stated outright, the
+   * time (opened paused there) and the camera as it stands (spatial_link.js, linkWords; src/ui/viewer.js, linkAddress),
+   * copied; nothing is written into the page's own address. The link's text stands under the control, to be copied by
+   * hand where the page may not write to the clipboard, with what it cannot carry. Only where the page gives the view an
+   * address (a package of its server's): a folder of this machine's has none.
+   */
+  linkControl() {
+    const view = this.view, linked = this.linked;
+    if (!view.onLink) return null;
+    const leaves = `It does not carry ${LINK_LEAVES.slice(0, -1).join(", ")} or ${LINK_LEAVES.at(-1)}.`;
+    return h(
+      "div",
+      { class: "sp-link" },
+      h("button", { type: "button", class: "pill-button sp-link-copy", title: `A link that opens this picture: these runs at this time, paused, the camera where it stands, and every choice of the card, with nothing of the package's own suggestion. ${leaves}`, onclick: () => this.copyLink() }, "Copy a link to this view"),
+      linked
+        ? h(
+            "p",
+            { class: "sp-standing sp-link-said", role: "status" },
+            `${linked.copied === true ? "Copied" : linked.copied === false ? "Not copied: the page may not write to the clipboard here. Copy it from here" : "Copying"}: a link to the view as it stood at ${seconds(linked.time)}. ${leaves} `,
+            h("code", { class: "sp-link-href" }, linked.href)
+          )
+        : null
+    );
+  }
+
+  /** Make the link to the view as it stands, and copy it (linkControl). */
+  copyLink() {
+    const view = this.view, href = view.onLink?.();
+    if (!href) return;
+    const linked = (this.linked = { href, copied: null, time: view.player.time });
+    const said = (copied) => {
+      if (this.linked !== linked) return;
+      linked.copied = copied;
+      view.onChrome?.();
+    };
+    view.onChrome?.();
+    try {
+      const writing = globalThis.navigator?.clipboard?.writeText?.(href);
+      if (writing?.then) writing.then(() => said(true), () => said(false));
+      else said(false);
+    } catch {
+      said(false);
+    }
+  }
+
   /** Where the camera looks from, and what of it the visitor should know (a part let go for it), in view under the choices. */
   cameraWords() {
     const hints = this.view.hints;
@@ -294,7 +354,10 @@ export class SpatialCard {
       const ids = view.arms.map((arm) => arm.run.id);
       ids[k] = id;
       const kept = ids.filter((item, n, all) => item && all.indexOf(item) === n);
-      if (kept.length) view.setArms(kept);
+      if (!kept.length) return;
+      view.runsRefusal = null; // the visitor's own runs now, whatever the address asked
+      view.setArms(kept);
+      view.onAddress?.(); // the runs shown (`runs`: spatial_link.js)
     };
     return h(
       "div",
@@ -443,7 +506,7 @@ export class SpatialCard {
       h("span", {}, "Colour by"),
       h(
         "select",
-        { class: "run-select", "aria-label": "Colour by", "aria-busy": view.reading ? "true" : null, onchange: (event) => view.setColour(event.target.value) },
+        { class: "run-select", "aria-label": "Colour by", "aria-busy": view.reading ? "true" : null, onchange: (event) => (view.setColour(event.target.value), view.onAddress?.()) },
         h("option", { value: "", selected: !view.colourChoice }, "Nothing"),
         ...choices.map((choice) => h("option", { value: choice.id, selected: view.colourChoice === choice.id, disabled: !choice.offered, title: choice.why || choice.label }, words(choice)))
       )
@@ -875,7 +938,7 @@ export class SpatialCard {
       "label",
       { class: `sp-choice ${className}` },
       h("span", {}, words),
-      h("select", { class: "run-select", "aria-label": words, "aria-busy": view.reading ? "true" : null, onchange: (event) => view.setMember(trackId, event.target.value) }, ...members.map((member) => h("option", { value: member.member_id, selected: member.member_id === chosen }, member.label)))
+      h("select", { class: "run-select", "aria-label": words, "aria-busy": view.reading ? "true" : null, onchange: (event) => (view.setMember(trackId, event.target.value), view.onAddress?.()) }, ...members.map((member) => h("option", { value: member.member_id, selected: member.member_id === chosen }, member.label)))
     );
   }
 
@@ -1298,6 +1361,9 @@ const CHOICE_STYLES = `
 .view-card:has(> .sp-controls) > .stats:empty{display:none}
 .sp-choices .run-select{padding:1px 5px;font-size:12px}
 .sp-choice-words{display:grid;gap:4px}
+.sp-link{display:grid;gap:4px;justify-items:start}
+.sp-link-copy{font-size:12px;padding:3px 10px}
+.sp-link-href{display:block;margin-top:3px;font-size:11px;overflow-wrap:anywhere;user-select:all;color:var(--fg)}
 .sp-unlisted{font-size:12px;line-height:1.35}
 .sp-unlisted>summary{cursor:pointer;font-weight:650}
 .sp-unlisted>p{margin:4px 0 0}

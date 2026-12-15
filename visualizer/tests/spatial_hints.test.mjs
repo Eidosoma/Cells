@@ -98,8 +98,10 @@ const NEVER = {
     if (asked.time !== undefined && lens.player.time !== asked.time) found.push("time");
     if (asked.colour !== undefined && lens.colourChoice !== asked.colour) found.push("colour");
     if (asked.field !== undefined && lens.fields.id !== asked.field) found.push("field");
-    if (asked.charts !== undefined && JSON.stringify(lens.workbench.charts.map((chart) => chart.chart_id)) !== JSON.stringify(parseCharts(asked.charts).charts.map((chart) => chart.chart_id))) found.push("charts");
+    if (asked.charts !== undefined && (JSON.stringify(lens.workbench.charts.map((chart) => chart.chart_id)) !== JSON.stringify(parseCharts(asked.charts).charts.map((chart) => chart.chart_id)) || (parseCharts(asked.charts).closed && lens.workbench.open))) found.push("charts");
     if (asked.camera && lens.hints.camera.chosen) found.push("camera");
+    if (asked.centre !== undefined && lens.follow !== (asked.centre === "origin" ? null : asked.centre)) found.push("centre");
+    if (asked.runs !== undefined && JSON.stringify(lens.arms.map((arm) => arm.run.id)) !== JSON.stringify(asked.runs.split(","))) found.push("runs");
     return found;
   },
   /** A hint's chart with a scale, or with a stretch of time: every chart the hint put on the bench has none, and the bench no window. */
@@ -237,6 +239,69 @@ test("the address wins word by word: what it names stands, and the hint gives th
   const blind = () => ({ runs: false, time: false, preset: false, colour: false, field: false, charts: false });
   const over = await lensOf("bodies-in-medium", { before: (lens) => (lens.seek(0.25), lens.setColourBy(asked.colour), lens.setCharts(asked.charts), lens.setOpening(null, { camera: true }), (lens.hints.given = blind)) });
   assert.deepEqual(NEVER.overAddress(over, { time: 0.25, ...asked }).sort(), ["camera", "charts", "colour", "time"]);
+  // The charts closed (`charts=none`), the part kept in the middle (`centre`; `origin` for none) and the runs shown
+  // (`runs`), each the address's (VIEWER_AND_PACKAGER.md, section 18.26), the hint's own kept and said; and written back.
+  const closed = { charts: "none", centre: "body-1" };
+  const shut = await lensOf("bodies-in-medium", { before: (lens) => (lens.setCharts(closed.charts), lens.setCentre(closed.centre)) });
+  assert.deepEqual([NEVER.overAddress(shut, closed), shut.workbench.open, shut.workbench.charts.length, shut.follow, shut.centreRefusal], [[], false, 0, "body-1", null]);
+  assert.deepEqual(shut.hints.kept, ["centre", "charts"]);
+  assert.match(shut.hints.words().kept, /^The address chose the part kept in the middle and the charts itself: the package's are not applied\.$/);
+  assert.deepEqual([shut.address().charts, shut.address().centre], ["none", "body-1"]);
+  shut.workbench.toggle(true); // the visitor opens the bench: the closed word goes, the charts are written
+  assert.match(shut.address().charts, /^line\(/);
+  shut.workbench.toggle(false);
+  assert.equal(shut.address().charts, "none", "closed again by the visitor, over a hint that asks for charts");
+  const origin = await lensOf("bodies-in-medium", { before: (lens) => lens.setCentre("origin") });
+  assert.deepEqual([NEVER.overAddress(origin, { centre: "origin" }), origin.follow, origin.centreRefusal, origin.address().centre], [[], null, null, "origin"]);
+  // An id no run shown declares is said, and not applied (nor the hint's in its place); one with no frame of its own likewise.
+  const unknown = await lensOf("bodies-in-medium", { before: (lens) => lens.setCentre("no-such-body") });
+  assert.deepEqual([unknown.follow, /“no-such-body” in the middle, which no run shown declares: it is not applied\.$/.test(unknown.centreRefusal ?? "")], [null, true]);
+  const frameless = await lensOf("bodies-in-medium", { before: (lens) => lens.setCentre("medium") });
+  assert.deepEqual([frameless.follow, /which has no frame of its own to keep there: it is not applied\.$/.test(frameless.centreRefusal ?? "")], [null, true]);
+  // Where no hint asks for charts or a centre, a closed bench and nothing kept in the middle stay unsaid, as before.
+  const bare = await lensOf("bodies-in-medium", { hints: false, before: (lens) => lens.setCharts("none") });
+  assert.deepEqual([bare.address().charts, bare.address().centre], [null, null]);
+  // The runs: those the address names, the hint's comparison kept; one the package has not is said.
+  const ran = await lensOf("comparisons", { before: (lens) => lens.setRuns("drag-doubled,with-inertia") });
+  assert.deepEqual([NEVER.overAddress(ran, { runs: "drag-doubled,with-inertia" }), ran.hints.kept.includes("runs"), ran.address().runs], [[], true, "drag-doubled,with-inertia"]);
+  const strange = await lensOf("comparisons", { before: (lens) => lens.setRuns("no-such-run,with-inertia") });
+  assert.deepEqual([strange.arms.map((arm) => arm.run.id), /“no-such-run”/.test(strange.runsRefusal ?? "")], [["with-inertia"], true]);
+  // The planted fault: the hint applied over these words (each ignored).
+  const blinder = () => ({ runs: false, time: false, preset: false, colour: false, field: false, charts: false, centre: false });
+  const overShut = await lensOf("bodies-in-medium", { before: (lens) => (lens.setCharts(closed.charts), lens.setCentre(closed.centre), (lens.hints.given = blinder)) });
+  assert.deepEqual(NEVER.overAddress(overShut, closed).sort(), ["centre", "charts"]);
+  const overRan = await lensOf("comparisons", { before: (lens) => (lens.setRuns("drag-doubled,with-inertia"), (lens.runsShown = (ids) => ids)) });
+  assert.deepEqual(NEVER.overAddress(overRan, { runs: "drag-doubled,with-inertia" }), ["runs"]);
+  // The link to the view as it stands opens the same view cold, with nothing of the hint coming back. The visitor lets go of what the hint set (the field, the colour, what moved, the trails, the charts), keeps another
+  // part in the middle and moves the playhead; the link's words (spatial_link.js, linkWords) are told to a new lens as the
+  // page tells an address's (src/ui/viewer.js, packageWords).
+  const sender = await lensOf("bodies-in-medium");
+  sender.setField(null);
+  await sender.setColour(null);
+  sender.setExchange(null);
+  sender.setTrails(null);
+  sender.workbench.toggle(false);
+  sender.setFollow("body-2");
+  sender.seek(0.75, "at");
+  await rest(sender);
+  // With no page there is no camera: the camera's words are the browser check's (the rows that begin "link:"), and so is
+  // the preset, which a lens with no stage holds chosen. The charts a closed bench keeps are not the link's to carry.
+  const held = (lens) => ({ ...stateOf(lens), preset: undefined, charts: lens.workbench.open ? stateOf(lens).charts : [], exchange: lens.exchanges.id, trails: lens.trails.mode, path: lens.paths.mode, body: lens.bodies.address() });
+  const words = sender.link();
+  assert.deepEqual([words.opening, words.field, words.colour, words.exchange, words.trails, words.charts, words.centre, words.time], ["viewer", null, null, null, null, null, "body-2", "0.75"]);
+  const told = (link) => (lens) => {
+    for (const [name, value] of Object.entries({ body: "setBody", path: "setPath", field: "setField", exchange: "setExchange", trails: "setTrails", population: "setPopulation", charts: "setCharts", compare: "setComparison", space: "setSpace", runs: "setRuns", centre: "setCentre" })) if (link[name]) lens[value](link[name]);
+    if (link.colour) lens.setColourBy(link.colour);
+    if (link.time) lens.seek(Number(link.time), link.side === "before" ? "before" : "at");
+    lens.setOpening(link.opening ?? null, { camera: null, select: Boolean(link.select) });
+  };
+  const receiver = await lensOf("bodies-in-medium", { before: told(words) });
+  assert.deepEqual(held(receiver), held(sender));
+  assert.equal(receiver.hints.words().status, "read");
+  assert.equal(receiver.hints.declined, "address");
+  // The planted fault: the link without the viewer's own opening; the hint gives back what the visitor let go.
+  const { opening: _opening, ...lacking } = words;
+  assert.notDeepEqual(held(await lensOf("bodies-in-medium", { before: told(lacking) })), held(sender), "planted: the link without opening=viewer");
 });
 
 test("applied once: never again after the visitor's change, a rebuild, a comparison chosen, or a settle asked again", async () => {
