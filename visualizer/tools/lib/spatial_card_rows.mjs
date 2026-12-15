@@ -57,6 +57,21 @@ export async function cardRows(t) {
       return { ok: true, controls, folds: folds.map((fold) => [fold.dataset.fold, fold.open]), foot: Math.round(foot), blocks, stacked, height: innerHeight, whole: card.scrollHeight };
     })()`);
 
+  /**
+   * "Copy link" in the card's head (VIEWER_AND_PACKAGER.md, section 18.27), as the card opens: in the window with the column
+   * and the card at their heads, at the right end of the subjects' line or of the unlisted line, above every choice, a press
+   * at its middle reaching it, its short words and its whole name; on a phone as large as a thumb.
+   */
+  const headControl = (phone = false) =>
+    evaluate(`(() => {
+      const root = ${ROOT_}, card = root.querySelector("#cells-view"), column = card?.closest(".cards-left"), control = card?.querySelector(".sp-link-copy"), group = card?.querySelector("[data-choices]");
+      if (!control || !group) return { ok: false, why: "no control, or no choices" };
+      const b = control.getBoundingClientRect(), g = group.getBoundingClientRect(), line = control.closest(".card-organism-end, .sp-unlisted-line"), at = root.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      const ok = (column?.scrollTop ?? 0) === 0 && card.scrollTop === 0 && control.checkVisibility() && b.top >= 0 && b.bottom <= innerHeight && b.right <= card.getBoundingClientRect().right && b.bottom <= g.top && Boolean(line) && Boolean(at) && control.contains(at) && control.textContent === "Copy link" && control.getAttribute("aria-label") === "Copy a link to this view" && (!${phone} || b.height >= 44);
+      return { ok, top: Math.round(b.top), bottom: Math.round(b.bottom), height: Math.round(b.height), choices: Math.round(g.top), line: line ? String(line.className) : null };
+    })()`);
+  const putBack = `(() => { const root = ${ROOT_}, control = root.querySelector("#cells-view .sp-link-copy"), standing = root.querySelector("#cells-view .sp-experiment-standing"); standing.after(control); return true; })()`;
+
   // ---- 1. Every choice in the window of 813 pixels on the full tank, without scrolling the column, above the long words.
   await size(WIDTH, 813);
   await open(`package=${FULL_TANK}`);
@@ -71,6 +86,9 @@ export async function cardRows(t) {
   check("card: on the full tank in a window 813 pixels high, every choice of the card stands in the window above the legend's blocks held at the column's foot, without scrolling the column, among the choices and above the long words, each fold closed", tank.ok, JSON.stringify(tank.found).slice(0, 1500));
   await picture("spatial-card-choices-tank");
   await caught("a choice held below the window (the choices pushed down by 400 pixels)", async () => (await inWindow()).ok, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = "400px"; return true; })()`, `(() => { ${ROOT_}.querySelector(".sp-choices").style.marginTop = ""; return true; })()`);
+  const tankHead = await headControl();
+  check("card: on the full tank (a public package, with no unlisted line) at 813 pixels, as the card opens, “Copy link” stands in the window at the right end of the subjects' line, above every choice, and a press at its middle reaches it", tankHead.ok && /card-organism-end/.test(tankHead.line ?? ""), JSON.stringify(tankHead));
+  await caught("“Copy link” put back below the standing lines", async () => (await headControl()).ok, putBack, `(() => { ${LENS}.onChrome(); return true; })()`);
 
   // ---- 1b. What an example's note and the model's key say stands in view elsewhere (sections 20.12, point 6, 20.13 and
   // 20.14): the picture's words that the numbers are invented and that the bodies' form is the viewer's model, an
@@ -102,7 +120,8 @@ export async function cardRows(t) {
       const found = await inWindow(wanted), unlistedLine = await evaluate(`(() => { const line = ${ROOT_}.querySelector("#cells-view .sp-unlisted"); return Boolean(line) && line.checkVisibility() && /^Unlisted/.test(line.querySelector("summary")?.textContent ?? ""); })()`);
       return { ok: found.ok && unlistedLine, found, tops: found.found.controls?.map((item) => [item.name, item.top]) ?? [] };
     };
-    const whileChecked = await comparedFits(), checking = await evaluate(`${ROOT_}.querySelectorAll("#cells-view .sp-check-checking").length`);
+    const whileChecked = await comparedFits(), checking = await evaluate(`${ROOT_}.querySelectorAll("#cells-view .sp-check-checking").length`), headed = await headControl();
+    check(`card: on a two-run comparison opened as an unlisted experiment's${tag}, at 813 pixels as the card opens, “Copy link” stands in the window at the right end of the unlisted line, above every choice, and a press at its middle reaches it`, headed.ok && /sp-unlisted-line/.test(headed.line ?? ""), JSON.stringify(headed));
     check(`card: on a two-run comparison opened as an unlisted experiment's${tag}, in a window 813 pixels high, while its runs are being checked, every choice stands in the window above the legend's blocks held at the column's foot, without scrolling the column, the unlisted line in view`, whileChecked.ok && checking === 2, JSON.stringify({ checking, ...whileChecked.found }).slice(0, 1500));
     await picture(`spatial-card-choices-unlisted${name === COMPARED_MODELS ? "-models" : ""}-checking`);
     // Planted: the lines of a check under way put back above the choices, as they stood.
@@ -128,6 +147,25 @@ export async function cardRows(t) {
         `(() => { const root = ${ROOT_}, column = root.querySelector(".cards-left"), last = [...root.querySelectorAll(".sp-choices select")].filter((el) => el.checkVisibility()).pop(), key = root.querySelector("cells-legend .legend-item"); key.dataset.planted = "1"; Object.assign(key.style, { position: "sticky", zIndex: "2", bottom: Math.round(column.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom + 6) + "px" }); return true; })()`,
         `(() => { const key = ${ROOT_}.querySelector('cells-legend .legend-item[data-planted="1"]'); delete key.dataset.planted; Object.assign(key.style, { position: "", zIndex: "", bottom: "" }); ${VIEWER}.liftCards(); return true; })()`
       );
+    // A real press on "Copy link": what it did (copied or not, the link's text, what it does not carry, folded) stands under
+    // the choices, out of the window with the column at its head, and the column is brought to it. Planted: no bringing.
+    if (name === COMPARED_MODELS) {
+      const pressedLink = async (plant = null) => {
+        await evaluate(`(() => { const root = ${ROOT_}, column = root.querySelector(".cards-left"); if (column) column.scrollTop = 0; ${LENS}.card.linked = null; ${LENS}.onChrome(); return true; })()`);
+        if (plant) await evaluate(plant);
+        const at = await evaluate(`(() => { const box = ${ROOT_}.querySelector("#cells-view .sp-link-copy").getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()`);
+        for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+        await until(`Boolean(${ROOT_}.querySelector("#cells-view .sp-link-href")?.textContent)`, 10000);
+        await pause(400);
+        return evaluate(`(() => { const root = ${ROOT_}, said = root.querySelector("#cells-view .sp-link"), group = root.querySelector("[data-choices]"), b = said.getBoundingClientRect(), at = root.elementFromPoint(b.left + 8, b.top + 6), leaves = said.querySelector("details.sp-link-leaves"); return { ok: b.top >= 0 && b.bottom <= innerHeight && Boolean(at) && said.contains(at) && b.top >= group.getBoundingClientRect().bottom && Boolean(leaves) && !leaves.open && leaves.querySelectorAll("li").length >= 7, top: Math.round(b.top), bottom: Math.round(b.bottom), scrolled: root.querySelector(".cards-left")?.scrollTop ?? null }; })()`);
+      };
+      const brought = await pressedLink();
+      check("card: a press on “Copy link” brings what it did into the column's view, under the choices: the link's text, and what the link does not carry folded under it", brought.ok, JSON.stringify(brought));
+      const notBrought = await pressedLink(`(() => { const own = Element.prototype.scrollIntoView; Element.prototype.keptScroll = own; Element.prototype.scrollIntoView = function () {}; return true; })()`);
+      await evaluate(`(() => { Element.prototype.scrollIntoView = Element.prototype.keptScroll; delete Element.prototype.keptScroll; return true; })()`);
+      const broughtAgain = await pressedLink();
+      check("card: a planted fault is caught: a press on “Copy link” whose words stay out of view (the column not brought to them)", !notBrought.ok && broughtAgain.ok, JSON.stringify({ failedWithTheFault: !notBrought.ok, heldAgain: broughtAgain.ok }));
+    }
   }
   await open(`package=${FULL_TANK}`); // the rows that follow, on the full tank as before
 
@@ -204,6 +242,20 @@ export async function cardRows(t) {
   dropped.delete("path");
   const lost = await linked(`?${dropped}`);
   check("card: a planted fault is caught: an address that lost a choice made on the card (its path)", !lost.ok && (await linked(address)).ok, JSON.stringify({ address: `?${dropped}` }));
+  // A colour chosen on the card is in the address at once, not only once the next choice writes it (VIEWER_AND_PACKAGER.md,
+  // section 18.26). Planted: the choice writing no address, as before.
+  const colourWritten = async (plant = null) => {
+    await open(`package=${FULL_TANK}`);
+    if (plant) await evaluate(plant);
+    const value = await choose("Colour by", 0);
+    await atRest();
+    const written = new URLSearchParams(await evaluate("location.search")).get("colour");
+    return { ok: Boolean(value) && written === value, value, written };
+  };
+  const colourNow = await colourWritten();
+  check("card: a colour chosen on the card is written into the address at once", colourNow.ok, JSON.stringify(colourNow));
+  const colourLate = await colourWritten(`(() => { ${LENS}.onAddress = () => {}; return true; })()`);
+  check("card: a planted fault is caught: a colour chosen on the card that writes no address", !colourLate.ok && (await colourWritten()).ok, JSON.stringify(colourLate));
 
   // ---- 5. Every value taken reads whole in its select, at the card's width on a wide window and on a phone's.
   const whole = () =>
@@ -217,7 +269,7 @@ export async function cardRows(t) {
       });
       return { ok: cut.length > 0 && cut.every(([, , width, room]) => width <= room), cut };
     })()`);
-  const widths = {};
+  const widths = {}, phoneHead = {};
   for (const [name, query] of [["tank", `package=${FULL_TANK}`], ["medium", `package=${MEDIUM}`]]) {
     await open(query);
     widths[`${name}-wide`] = await whole();
@@ -230,8 +282,10 @@ export async function cardRows(t) {
     await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
     await atRest();
     widths[`${name}-phone`] = await whole();
+    phoneHead[name] = await headControl(true);
     if (name === "tank") await picture("spatial-card-choices-phone");
   }
   check("card: every value taken reads whole in its select, at the card's width on a wide window and on a phone's (the full tank and bodies in a medium)", Object.values(widths).every((item) => item.ok), JSON.stringify(widths).slice(0, 1500));
+  check("card: on a phone's window, the card opened, “Copy link” stands at the right end of the subjects' line above every choice, as large as a thumb, and a press at its middle reaches it (the full tank and bodies in a medium)", Object.values(phoneHead).every((item) => item.ok), JSON.stringify(phoneHead));
   await size(WIDTH, HEIGHT);
 }

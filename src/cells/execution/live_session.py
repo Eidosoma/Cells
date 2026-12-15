@@ -592,9 +592,17 @@ def spherocylinder_body_resistance_si(
     body_axis: Sequence[float] | np.ndarray = (0.0, 0.0, 1.0),
 ) -> np.ndarray:
     """Pure deterministic closed-form Stokes resistance tensor R_BB(L, R; eta) [6, 6] in SI units
-    for a rod / spherocylinder of total length L >= 2 R and radius R (Happel & Brenner /
-    Tirado-de la Torre, Design §2.5).
+    for a rod / spherocylinder of total length L and radius R (Tirado & Garcia de la Torre
+    1979, 1980; Design §2.5).
 
+    Supported diameter-based aspect ratios p = L / (2 * R):
+    - Exact isotropic Stokes sphere limit at L = 2 * R (|p - 1| <= 1e-12):
+      gamma_par = gamma_perp = 6 * pi * eta * R,
+      gamma_r_par = gamma_r_perp = 8 * pi * eta * R^3.
+    - Tirado & Garcia de la Torre cylinder range p in [2, 30] (with 1e-12 endpoint tolerance),
+      with cylinder axial roll resistance gamma_r_par = 4 * pi * eta * R^2 * L.
+
+    Aspect ratios outside {p = 1} U [2, 30] are refused with ConfigError.
     Basis: (v_x, v_y, v_z [m/s], Omega_x, Omega_y, Omega_z [rad/s]).
     """
     L = _positive_real(length_m, "length_m", prefix="live_session_invalid_propulsion")
@@ -602,7 +610,8 @@ def spherocylinder_body_resistance_si(
     eta = _positive_real(viscosity_Pa_s, "viscosity_Pa_s", prefix="live_session_invalid_propulsion")
     if L < 2.0 * R * (1.0 - 1e-12):
         raise ConfigError(
-            f"live_session_invalid_propulsion: spherocylinder length_m={L!r} must be >= 2*radius_m={2.0 * R!r}"
+            f"live_session_invalid_propulsion: spherocylinder length_m={L!r} must satisfy "
+            f"exact sphere limit L = 2*radius_m={2.0 * R!r} or Tirado range p = L/(2R) in [2, 30]"
         )
     axis_t = _parse_vec3(body_axis, "body_axis", prefix="live_session_invalid_propulsion")
     axis = np.asarray(axis_t, dtype=np.float64)
@@ -611,14 +620,31 @@ def spherocylinder_body_resistance_si(
         raise ConfigError("live_session_invalid_propulsion: body_axis must be a non-zero 3-vector")
     e = axis / norm
 
-    q = R / L
-    ln_lr = math.log(L / R)
-    d_par = ln_lr - 0.207 + 0.980 * q - 0.133 * q * q
-    d_perp = ln_lr + 0.839 + 0.185 * q + 0.233 * q * q
-    d_rperp = ln_lr - 0.662 + 0.917 * q - 0.050 * q * q
+    p = L / (2.0 * R)
+    if abs(p - 1.0) <= 1e-12:
+        gamma_trans = 6.0 * math.pi * eta * R
+        gamma_rot = 8.0 * math.pi * eta * (R**3)
+        r_bb = np.zeros((6, 6), dtype=np.float64)
+        r_bb[:3, :3] = gamma_trans * np.eye(3, dtype=np.float64)
+        r_bb[3:, 3:] = gamma_rot * np.eye(3, dtype=np.float64)
+        return _readonly_copy(r_bb)
+
+    if p < 2.0 - 1e-12 or p > 30.0 * (1.0 + 1e-12):
+        raise ConfigError(
+            f"live_session_invalid_propulsion: spherocylinder aspect ratio p = L/(2R) = {p!r} "
+            f"(length_m={L!r}, radius_m={R!r}) is outside the supported Tirado range "
+            "p = L/(2R) in [2, 30] and exact sphere limit L = 2R"
+        )
+
+    inv_p = 1.0 / p
+    ln_p = math.log(p)
+    d_par = ln_p - 0.207 + 0.980 * inv_p - 0.133 * inv_p * inv_p
+    d_perp = ln_p + 0.839 + 0.185 * inv_p + 0.233 * inv_p * inv_p
+    d_rperp = ln_p - 0.662 + 0.917 * inv_p - 0.050 * inv_p * inv_p
     if d_par <= 0.0 or d_perp <= 0.0 or d_rperp <= 0.0:
         raise ConfigError(
-            f"live_session_invalid_propulsion: invalid aspect ratio L/R={L / R!r} yields non-positive drag denominator"
+            f"live_session_invalid_propulsion: invalid aspect ratio p=L/(2R)={p!r} yields "
+            "non-positive drag denominator"
         )
     gamma_par = (2.0 * math.pi * eta * L) / d_par
     gamma_perp = (4.0 * math.pi * eta * L) / d_perp
@@ -1221,7 +1247,7 @@ def _reconstruct_growth_history(
     declaration: growth_op_mod.CellGrowthDeclaration,
     schedules: tuple[growth_op_mod.CellGrowthSchedule, ...],
     start_time: float,
-    dt: float,
+    grid: event_grid.EventGrid,
 ) -> list[LiveGrowthRateSnapshot]:
     times: set[float] = {0.0}
     for s in schedules:
@@ -1231,22 +1257,25 @@ def _reconstruct_growth_history(
     ordered = sorted(times)
     sched_by_cell = {s.cell_id: s for s in schedules}
     history: list[LiveGrowthRateSnapshot] = []
-    for idx_t, t_val in enumerate(ordered):
+    for t_val in ordered:
+        step_k = int(grid.exact_index(t_val))
+        if history and history[-1].step_index == step_k:
+            continue
+        t_exact = float(grid[step_k])
         vols: dict[str, float] = {}
         areas: dict[str, float] = {}
         for c in declaration.cells:
-            vr, ar = growth_op_mod.rates_at(sched_by_cell[c.cell_id], t_val)
+            vr, ar = growth_op_mod.rates_at(sched_by_cell[c.cell_id], t_exact)
             vols[c.cell_id] = _norm_zero(float(vr))
             areas[c.cell_id] = _norm_zero(float(ar))
-        step_k = int(round(t_val / dt)) if dt > 0.0 else 0
         is_change = (
-            idx_t == 0
+            not history
             or vols != dict(history[-1].volume_rates_pL_per_s)
             or areas != dict(history[-1].area_rates_m2_per_s)
         )
         history.append(
             LiveGrowthRateSnapshot(
-                time=float(t_val),
+                time=t_exact,
                 step_index=step_k,
                 volume_rates_pL_per_s=MappingProxyType(vols),
                 area_rates_m2_per_s=MappingProxyType(areas),
@@ -1875,6 +1904,9 @@ class LiveMotorSession:
         self._step_checks: Any = step_checks
 
         self._checkpoint: Checkpoint = ckpt
+        self._max_executed_step: float = (
+            self._max_grid_step_between(0.0, float(ckpt.time)) if ckpt.step_index > 0 else 0.0
+        )
         self._host_layout: Any = host_layout
         self._inner_host_layout: Any = (
             model.inner.inner_layout(host_layout) if self._is_composite else host_layout
@@ -1974,7 +2006,7 @@ class LiveMotorSession:
         self._growth_overlay: dict[str, np.ndarray] = {}
         if self._growth_decl is not None and self._growth_schedule is not None:
             g_hist = _reconstruct_growth_history(
-                self._growth_decl, self._growth_schedule, ckpt.time, self.dt
+                self._growth_decl, self._growth_schedule, ckpt.time, self._base_grid
             )
             self._growth_history = g_hist
             self._current_growth_vol_rates = dict(g_hist[-1].volume_rates_pL_per_s)
@@ -2457,21 +2489,14 @@ class LiveMotorSession:
             arr.setflags(write=False)
         return overlay
 
-    def _grid_step_index_for_time(self, t_val: float) -> int:
-        grid = self._base_grid
-        t_f = float(t_val)
-        pos = bisect_left(grid, t_f)
-        for cand in (pos, pos - 1, pos + 1):
-            if 0 <= cand < len(grid) and clock_instants.same_instant(float(grid[cand]), t_f):
-                return int(cand)
-        dt = self.dt
-        snapped = clock_instants.on_grid(t_f, dt)
-        return int(round((t_f if snapped is None else snapped) / dt)) if dt > 0.0 else 0
-
     def _reconstruct_division_events(
-        self, raw_events: Sequence[msd_op.DivisionEvent]
+        self,
+        raw_events: Sequence[msd_op.DivisionEvent],
+        *,
+        step_indices_by_daughter: Mapping[str, int] | None = None,
     ) -> list[LiveDivisionEvent]:
-        """Deterministically assign lineage carrier & event IDs via `relations.Keys`."""
+        """Deterministically assign lineage carrier & event IDs via `relations.Keys` and
+        reconstruct exact step indices from `self._base_grid.exact_index` (Finding 13)."""
         keys = rel.Keys()
         dormant_set = set(self._dormant_cell_ids)
         occupant: dict[str, tuple[int, int]] = {}
@@ -2489,7 +2514,12 @@ class LiveMotorSession:
             (k1, lin1), (k2, lin2) = keys.split(parent_lin, [True, True], continues=0)
             occupant[ev.mother] = (k1, lin1)
             occupant[ev.daughter] = (k2, lin2)
-            step_i = self._grid_step_index_for_time(ev.time)
+            if step_indices_by_daughter is not None and ev.daughter in step_indices_by_daughter:
+                step_i = int(step_indices_by_daughter[ev.daughter])
+                t_exact = float(ev.time)
+            else:
+                step_i = int(self._base_grid.exact_index(ev.time))
+                t_exact = float(self._base_grid[step_i])
             m_pos = None
             d_pos = None
             if self._has_continuum_field and self._orig_port_waypoints:
@@ -2501,7 +2531,7 @@ class LiveMotorSession:
                     d_pos = _eval_waypoints_at_step(self._orig_port_waypoints[d_pid], step_i, dt)
             out.append(
                 LiveDivisionEvent(
-                    time=float(ev.time),
+                    time=t_exact,
                     step_index=step_i,
                     mother_cell_id=ev.mother,
                     daughter_cell_id=ev.daughter,
@@ -3892,12 +3922,235 @@ class LiveMotorSession:
         new_ov = self._assemble_growth_overlay(new_vols, new_areas)
         return new_vols, new_areas, snap, new_ov
 
+    def _max_grid_step_between(self, t_start: float, t_stop: float) -> float:
+        """Exact maximum integration step on the zero-anchored lattice over `[t_start, t_stop]`
+        in O(len(base_clock)) time without allocating a horizon array."""
+        if t_stop <= t_start:
+            return 0.0
+        dt = float(self._base_spec.execution.dt)
+        nominal = int(self._base_grid.last_nominal) + 1
+        b_lo = bisect_right(self._base_clock, t_start)
+        b_hi = bisect_left(self._base_clock, t_stop)
+        boundaries = [float(t_start)]
+        if b_lo < b_hi:
+            boundaries.extend(float(self._base_clock[i]) for i in range(b_lo, b_hi))
+        boundaries.append(float(t_stop))
+        best = 0.0
+        for a, b in zip(boundaries, boundaries[1:], strict=False):
+            if b <= a:
+                continue
+            lo_a, hi_a = 0, nominal
+            while lo_a < hi_a:
+                mid = (lo_a + hi_a) // 2
+                if mid * dt <= a:
+                    lo_a = mid + 1
+                else:
+                    hi_a = mid
+            lo_b, hi_b = 0, nominal
+            while lo_b < hi_b:
+                mid = (lo_b + hi_b) // 2
+                if mid * dt < b:
+                    lo_b = mid + 1
+                else:
+                    hi_b = mid
+            k_first = lo_a
+            k_last = lo_b - 1
+            if k_first <= k_last:
+                lead = float(k_first * dt - a)
+                trail = float(b - k_last * dt)
+                mid_step = (
+                    max(dt, float(k_last * dt - (k_last - 1) * dt)) if k_last > k_first else 0.0
+                )
+                best = max(best, lead, trail, mid_step)
+            else:
+                best = max(best, float(b - a))
+        return best
+
+    def _candidate_growth_history(
+        self, snap: LiveGrowthRateSnapshot
+    ) -> list[LiveGrowthRateSnapshot]:
+        cand = list(self._growth_history)
+        if cand and clock_instants.same_instant(cand[-1].time, snap.time):
+            cand[-1] = snap
+        else:
+            cand.append(snap)
+        return cand
+
+    def _growth_schedules_from_history(
+        self,
+        history: Sequence[LiveGrowthRateSnapshot],
+        *,
+        stop_time: float | None = None,
+    ) -> tuple[growth_op_mod.CellGrowthSchedule, ...]:
+        assert self._growth_decl is not None
+        schedules: list[growth_op_mod.CellGrowthSchedule] = []
+        for cell_decl in self._growth_decl.cells:
+            cid = cell_decl.cell_id
+            changes: list[growth_op_mod.GrowthRateChange] = []
+            for snap in history:
+                t_val = float(snap.time)
+                if (
+                    stop_time is not None
+                    and t_val > stop_time
+                    and not clock_instants.same_instant(t_val, stop_time)
+                ):
+                    break
+                vr = float(snap.volume_rates_pL_per_s[cid])
+                ar = float(snap.area_rates_m2_per_s[cid])
+                if (
+                    not changes
+                    or vr != changes[-1].volume_rate_pL_per_s
+                    or ar != changes[-1].area_rate_m2_per_s
+                ):
+                    changes.append(
+                        growth_op_mod.GrowthRateChange(
+                            time=t_val,
+                            volume_rate_pL_per_s=vr,
+                            area_rate_m2_per_s=ar,
+                            explicit_area_rate=(
+                                cell_decl.area_coupling == growth_op_mod.AREA_COUPLING_EXPLICIT
+                                and ar != 0.0
+                            ),
+                        )
+                    )
+            if (
+                stop_time is not None
+                and stop_time < self.end_time
+                and not clock_instants.same_instant(stop_time, self.end_time)
+                and (
+                    changes[-1].volume_rate_pL_per_s != 0.0
+                    or changes[-1].area_rate_m2_per_s != 0.0
+                )
+            ):
+                if clock_instants.same_instant(changes[-1].time, stop_time):
+                    changes[-1] = growth_op_mod.GrowthRateChange(
+                        time=float(stop_time),
+                        volume_rate_pL_per_s=0.0,
+                        area_rate_m2_per_s=0.0,
+                        explicit_area_rate=False,
+                    )
+                else:
+                    changes.append(
+                        growth_op_mod.GrowthRateChange(
+                            time=float(stop_time),
+                            volume_rate_pL_per_s=0.0,
+                            area_rate_m2_per_s=0.0,
+                            explicit_area_rate=False,
+                        )
+                    )
+            schedules.append(growth_op_mod.CellGrowthSchedule(cid, tuple(changes)))
+        return tuple(schedules)
+
+    def _division_schedule_from_events(
+        self,
+        events: Sequence[LiveDivisionEvent] | Sequence[msd_op.DivisionEvent],
+        *,
+        before_time: float | None = None,
+    ) -> tuple[msd_op.DivisionEvent, ...]:
+        raw: list[msd_op.DivisionEvent] = []
+        for ev in events:
+            t_ev = float(ev.time)
+            if before_time is not None and not (
+                t_ev < before_time and not clock_instants.same_instant(t_ev, before_time)
+            ):
+                continue
+            if isinstance(ev, msd_op.DivisionEvent):
+                raw.append(ev)
+            else:
+                raw.append(
+                    msd_op.DivisionEvent(
+                        time=t_ev,
+                        mother=ev.mother_cell_id,
+                        daughter=ev.daughter_cell_id,
+                        volume_fraction=float(ev.volume_fraction),
+                        area_fraction=float(ev.area_fraction),
+                        rotor_fraction=float(ev.rotor_fraction),
+                        explicit_area_fraction=(ev.area_fraction != ev.volume_fraction),
+                        explicit_rotor_fraction=(ev.rotor_fraction != ev.area_fraction),
+                    )
+                )
+        return tuple(raw)
+
+    def _validate_growth_step_checks(
+        self,
+        history: Sequence[LiveGrowthRateSnapshot] | None = None,
+        *,
+        division_events: Sequence[LiveDivisionEvent] | Sequence[msd_op.DivisionEvent] | None = None,
+        steps: np.ndarray | None = None,
+        stop_time: float | None = None,
+    ) -> Any:
+        """Bind and execute the exact model `bind_step_checks` (including area-scaled
+        explicit-rate stability bounds from `cell_growth.inner_check_spec` and realized
+        `moving_slot_division` events) over the realized schedule before committing a live
+        growth/division update or segment."""
+        use_growth = history is not None or self._live_growth
+        g_hist = self._growth_history if history is None else history
+        g_sched = (
+            self._growth_schedules_from_history(g_hist, stop_time=stop_time)
+            if use_growth and self._growth_decl is not None
+            else None
+        )
+        use_div = division_events is not None or self._live_division
+        d_src = self._division_events if division_events is None else division_events
+        d_before = self.end_time if stop_time is None else float(stop_time)
+        d_sched = (
+            self._division_schedule_from_events(d_src, before_time=d_before)
+            if use_div and self._division_decl is not None
+            else None
+        )
+        base_exp = self._base_spec.experiment
+        new_ops_list = []
+        for op_s in base_exp.operators:
+            if g_sched is not None and op_s.law == growth_op_mod.LAW_ID:
+                new_ops_list.append(composite_spec.OperatorSchedule(op_s.law, g_sched))
+            elif d_sched is not None and op_s.law == msd_op.LAW_ID:
+                new_ops_list.append(composite_spec.OperatorSchedule(op_s.law, d_sched))
+            else:
+                new_ops_list.append(op_s)
+        check_exp = replace(base_exp, operators=tuple(new_ops_list), observation_times=(0.0,))
+        extra_events = (len(g_hist) if g_sched is not None else 0) + (
+            len(d_sched) if d_sched is not None else 0
+        )
+        check_exec = replace(
+            self._base_spec.execution,
+            max_steps=max(
+                int(self._base_spec.execution.max_steps),
+                int(self._base_grid.last_nominal) + extra_events + 5,
+            ),
+        )
+        check_spec = replace(self._base_spec, experiment=check_exp, execution=check_exec)
+        bound = self._model.bind_step_checks(check_spec)
+        if steps is None:
+            max_rem = self._max_grid_step_between(self.time, self.end_time)
+            max_h = max(self._max_executed_step, max_rem)
+            steps_arr = (
+                np.asarray([max_h], dtype=np.float64)
+                if max_h > 0.0
+                else np.empty(0, dtype=np.float64)
+            )
+        else:
+            if self._max_executed_step > 0.0:
+                steps_arr = np.concatenate(
+                    (
+                        np.asarray([self._max_executed_step], dtype=np.float64),
+                        np.asarray(steps, dtype=np.float64),
+                    )
+                )
+            else:
+                steps_arr = np.asarray(steps, dtype=np.float64)
+        try:
+            bound(steps_arr)
+        except OverflowError as exc:
+            raise ConfigError("IMEX step exceeds the explicit-rate stability bound") from exc
+        return bound
+
     def _commit_growth_update(
         self,
         new_vols: dict[str, float],
         new_areas: dict[str, float],
         snap: LiveGrowthRateSnapshot,
         new_overlay: dict[str, np.ndarray],
+        step_checks: Any = None,
     ) -> LiveGrowthRateSnapshot:
         self._current_growth_vol_rates = new_vols
         self._current_growth_area_rates = new_areas
@@ -3908,6 +4161,8 @@ class LiveMotorSession:
             self._growth_history[-1] = snap
         else:
             self._growth_history.append(snap)
+        if step_checks is not None:
+            self._step_checks = step_checks
         return snap
 
     def set_growth_rates(
@@ -3918,7 +4173,8 @@ class LiveMotorSession:
         self._require_not_incomplete()
         new_vols, new_areas, snap, new_ov = self._prepare_growth_update(growth_rates)
         self._verify_control_domain(self._merge_overlays(growth=new_ov), self.time)
-        return self._commit_growth_update(new_vols, new_areas, snap, new_ov)
+        cand_step_checks = self._validate_growth_step_checks(self._candidate_growth_history(snap))
+        return self._commit_growth_update(new_vols, new_areas, snap, new_ov, cand_step_checks)
 
     def set_propulsion_couplings(
         self, propulsion: Mapping[str, PropulsionCoupling]
@@ -4027,6 +4283,11 @@ class LiveMotorSession:
             self._merge_overlays(rotor=new_rotor_ov, port=new_port_ov, growth=new_growth_ov),
             self.time,
         )
+        cand_growth_step_checks = (
+            self._validate_growth_step_checks(self._candidate_growth_history(growth_snap))
+            if has_growth and growth_snap is not None
+            else None
+        )
 
         # Atomic commit.
         rotor_snap = (
@@ -4042,7 +4303,9 @@ class LiveMotorSession:
             else None
         )
         committed_growth_snap = (
-            self._commit_growth_update(new_g_vols, new_g_areas, growth_snap, new_growth_ov)
+            self._commit_growth_update(
+                new_g_vols, new_g_areas, growth_snap, new_growth_ov, cand_growth_step_checks
+            )
             if has_growth and growth_snap is not None
             else None
         )
@@ -4172,6 +4435,78 @@ class LiveMotorSession:
             length_m = 0.0
         return vol_pL, area_m2, length_m
 
+    def _capture_mutable_state(self) -> dict[str, Any]:
+        """Lightweight snapshot of all mutable session staging & checkpoint state for atomic
+        rollback across multi-cell division triggers and auto-triggered advance segments."""
+        return {
+            "checkpoint": self._checkpoint,
+            "max_executed_step": self._max_executed_step,
+            "diagnostics": dict(self._diagnostics),
+            "row_checks_report": (
+                copy.deepcopy(self._row_checks_report)
+                if self._row_checks_report is not None
+                else None
+            ),
+            "snapped_events": list(self._snapped_events),
+            "control_history": list(self._control_history),
+            "current_directions": dict(self._current_directions),
+            "current_resistance": dict(self._current_resistance),
+            "current_drag": dict(self._current_drag),
+            "current_torque": dict(self._current_torque),
+            "current_locked": dict(self._current_locked),
+            "rotor_overlay": self._rotor_overlay,
+            "port_history": list(self._port_history),
+            "live_port_updates": list(self._live_port_updates),
+            "current_port_pos": dict(self._current_port_pos),
+            "port_overlay": self._port_overlay,
+            "cumulative_wraps": dict(self._cumulative_wraps),
+            "cumulative_reflections": dict(self._cumulative_reflections),
+            "growth_history": list(self._growth_history),
+            "current_growth_vol_rates": dict(self._current_growth_vol_rates),
+            "current_growth_area_rates": dict(self._current_growth_area_rates),
+            "growth_overlay": self._growth_overlay,
+            "step_checks": self._step_checks,
+            "division_events": list(self._division_events),
+            "division_overlay": self._division_overlay,
+            "division_work_rows": dict(self._division_work_rows),
+            "propulsion": self._propulsion,
+            "incomplete_reason": self._incomplete_reason,
+            "incomplete_detail": (
+                dict(self._incomplete_detail) if self._incomplete_detail is not None else None
+            ),
+        }
+
+    def _restore_mutable_state(self, snap: Mapping[str, Any]) -> None:
+        self._checkpoint = snap["checkpoint"]
+        self._max_executed_step = snap["max_executed_step"]
+        self._diagnostics = snap["diagnostics"]
+        self._row_checks_report = snap["row_checks_report"]
+        self._snapped_events = snap["snapped_events"]
+        self._control_history = snap["control_history"]
+        self._current_directions = snap["current_directions"]
+        self._current_resistance = snap["current_resistance"]
+        self._current_drag = snap["current_drag"]
+        self._current_torque = snap["current_torque"]
+        self._current_locked = snap["current_locked"]
+        self._rotor_overlay = snap["rotor_overlay"]
+        self._port_history = snap["port_history"]
+        self._live_port_updates = snap["live_port_updates"]
+        self._current_port_pos = snap["current_port_pos"]
+        self._port_overlay = snap["port_overlay"]
+        self._cumulative_wraps = snap["cumulative_wraps"]
+        self._cumulative_reflections = snap["cumulative_reflections"]
+        self._growth_history = snap["growth_history"]
+        self._current_growth_vol_rates = snap["current_growth_vol_rates"]
+        self._current_growth_area_rates = snap["current_growth_area_rates"]
+        self._growth_overlay = snap["growth_overlay"]
+        self._step_checks = snap["step_checks"]
+        self._division_events = snap["division_events"]
+        self._division_overlay = snap["division_overlay"]
+        self._division_work_rows = snap["division_work_rows"]
+        self._propulsion = snap["propulsion"]
+        self._incomplete_reason = snap["incomplete_reason"]
+        self._incomplete_detail = snap["incomplete_detail"]
+
     def divide_cell(
         self,
         mother_cell_id: str,
@@ -4240,6 +4575,11 @@ class LiveMotorSession:
             raise ConfigError(
                 "live_session_invalid_division: division is refused at step_index=0 (t=0.0 s); "
                 "advance to a positive boundary first"
+            )
+        if clock_instants.on_grid(self.time, self.dt) is None:
+            raise ConfigError(
+                f"live_session_off_grid_division: {msd_op.LAW_ID} event times must lie "
+                f"{clock_instants.ON_THE_GRID} (current time={self.time!r} s, dt={self.dt!r} s)"
             )
         if self._has_continuum_field and self._exchange_interval_steps is not None:
             k_exch = self._exchange_interval_steps
@@ -4649,7 +4989,13 @@ class LiveMotorSession:
             )
             for e in self._division_events
         ] + [raw_ev]
-        rebuilt_events = self._reconstruct_division_events(cand_raw_events)
+        step_indices_map = {
+            **{e.daughter_cell_id: int(e.step_index) for e in self._division_events},
+            d_cid: int(step),
+        }
+        rebuilt_events = self._reconstruct_division_events(
+            cand_raw_events, step_indices_by_daughter=step_indices_map
+        )
         prev_by_daughter = {e.daughter_cell_id: e for e in self._division_events}
         cand_events: list[LiveDivisionEvent] = []
         new_event: LiveDivisionEvent | None = None
@@ -4687,6 +5033,15 @@ class LiveMotorSession:
             ),
             self.time,
         )
+        cand_growth_hist = (
+            self._candidate_growth_history(growth_snap)
+            if has_growth_update and growth_snap is not None
+            else (self._growth_history if self._live_growth else None)
+        )
+        cand_step_checks = self._validate_growth_step_checks(
+            cand_growth_hist,
+            division_events=cand_events,
+        )
 
         # Atomic commit: all validations passed.
         t_key = float(self.time)
@@ -4712,11 +5067,13 @@ class LiveMotorSession:
             if has_port_update and port_snap is not None
             else None
         )
-        committed_growth_snap = (
-            self._commit_growth_update(new_g_vols, new_g_areas, growth_snap, new_growth_ov)
-            if has_growth_update and growth_snap is not None
-            else None
-        )
+        if has_growth_update and growth_snap is not None:
+            committed_growth_snap: LiveGrowthRateSnapshot | None = self._commit_growth_update(
+                new_g_vols, new_g_areas, growth_snap, new_growth_ov, cand_step_checks
+            )
+        else:
+            committed_growth_snap = None
+            self._step_checks = cand_step_checks
         if prop_changed:
             self._propulsion = cand_prop
 
@@ -4946,6 +5303,12 @@ class LiveMotorSession:
             raise ConfigError(
                 "live_session_invalid_division: division triggers cannot fire at step_index=0"
             )
+        if clock_instants.on_grid(self.time, self.dt) is None:
+            raise ConfigError(
+                f"live_session_off_grid_division: {msd_op.LAW_ID} division triggers require "
+                f"a clock grid boundary {clock_instants.ON_THE_GRID} "
+                f"(current time={self.time!r} s, dt={self.dt!r} s)"
+            )
         if self._has_continuum_field and self._exchange_interval_steps is not None:
             k_exch = self._exchange_interval_steps
             if step % k_exch != 0:
@@ -4994,97 +5357,104 @@ class LiveMotorSession:
             if growth_rate_factory is None
             else growth_rate_factory
         )
+        state_snap = self._capture_mutable_state()
         results: list[LiveDivisionResult] = []
-        for m_cid in triggered:
-            if self._incomplete_reason is not None:
-                break
-            free_now = self.dormant_cell_ids
-            m_prop = None
-            d_prop = None
-            m_gr = None
-            d_gr = None
-            if free_now and (p_factory is not None or g_factory is not None):
-                d_cid = free_now[0]
-                f_val = rule.volume_fraction
-                a_val = f_val if rule.area_fraction is None else rule.area_fraction
-                rf_val = a_val if rule.rotor_fraction is None else rule.rotor_fraction
-                pre_st = self._preview_state_with_pending_divisions()
-                m_idx = self._cell_index_by_id[m_cid]
-                d_idx = self._cell_index_by_id[d_cid]
-                pl = msd_op.DivisionEventPayload(
-                    mother_idx=int(m_idx),
-                    daughter_idx=int(d_idx),
-                    volume_fraction=float(f_val),
-                    area_fraction=float(a_val),
-                    rotor_fraction=float(rf_val),
-                    do_divide=True,
-                )
-                post_st, ok_pre = msd_op.apply_division_event(pre_st, self._host_layout, pl, xp=np)
-                if bool(ok_pre):
-                    v_m_p, a_m_p, l_m_p = self._cell_metrics_from_state(post_st, m_cid)
-                    v_d_p, a_d_p, l_d_p = self._cell_metrics_from_state(post_st, d_cid)
-                    if p_factory is not None:
-                        m_prop = p_factory(
-                            m_cid,
-                            volume_pL=v_m_p,
-                            area_m2=a_m_p,
-                            length_m=l_m_p,
-                            rotor_ids=self._cell_to_rotor_ids.get(m_cid, ()),
-                            coupling_id=self._cell_to_coupling_id.get(m_cid),
-                            is_daughter=False,
-                        )
-                        d_prop = p_factory(
-                            d_cid,
-                            volume_pL=v_d_p,
-                            area_m2=a_d_p,
-                            length_m=l_d_p,
-                            rotor_ids=self._cell_to_rotor_ids.get(d_cid, ()),
-                            coupling_id=self._cell_to_coupling_id.get(d_cid),
-                            is_daughter=True,
-                        )
-                    if g_factory is not None:
-                        m_gr = g_factory(
-                            m_cid,
-                            volume_pL=v_m_p,
-                            area_m2=a_m_p,
-                            length_m=l_m_p,
-                            is_daughter=False,
-                        )
-                        d_gr = g_factory(
-                            d_cid,
-                            volume_pL=v_d_p,
-                            area_m2=a_d_p,
-                            length_m=l_d_p,
-                            is_daughter=True,
-                        )
+        try:
+            for m_cid in triggered:
+                if self._incomplete_reason is not None:
+                    break
+                free_now = self.dormant_cell_ids
+                m_prop = None
+                d_prop = None
+                m_gr = None
+                d_gr = None
+                if free_now and (p_factory is not None or g_factory is not None):
+                    d_cid = free_now[0]
+                    f_val = rule.volume_fraction
+                    a_val = f_val if rule.area_fraction is None else rule.area_fraction
+                    rf_val = a_val if rule.rotor_fraction is None else rule.rotor_fraction
+                    pre_st = self._preview_state_with_pending_divisions()
+                    m_idx = self._cell_index_by_id[m_cid]
+                    d_idx = self._cell_index_by_id[d_cid]
+                    pl = msd_op.DivisionEventPayload(
+                        mother_idx=int(m_idx),
+                        daughter_idx=int(d_idx),
+                        volume_fraction=float(f_val),
+                        area_fraction=float(a_val),
+                        rotor_fraction=float(rf_val),
+                        do_divide=True,
+                    )
+                    post_st, ok_pre = msd_op.apply_division_event(
+                        pre_st, self._host_layout, pl, xp=np
+                    )
+                    if bool(ok_pre):
+                        v_m_p, a_m_p, l_m_p = self._cell_metrics_from_state(post_st, m_cid)
+                        v_d_p, a_d_p, l_d_p = self._cell_metrics_from_state(post_st, d_cid)
+                        if p_factory is not None:
+                            m_prop = p_factory(
+                                m_cid,
+                                volume_pL=v_m_p,
+                                area_m2=a_m_p,
+                                length_m=l_m_p,
+                                rotor_ids=self._cell_to_rotor_ids.get(m_cid, ()),
+                                coupling_id=self._cell_to_coupling_id.get(m_cid),
+                                is_daughter=False,
+                            )
+                            d_prop = p_factory(
+                                d_cid,
+                                volume_pL=v_d_p,
+                                area_m2=a_d_p,
+                                length_m=l_d_p,
+                                rotor_ids=self._cell_to_rotor_ids.get(d_cid, ()),
+                                coupling_id=self._cell_to_coupling_id.get(d_cid),
+                                is_daughter=True,
+                            )
+                        if g_factory is not None:
+                            m_gr = g_factory(
+                                m_cid,
+                                volume_pL=v_m_p,
+                                area_m2=a_m_p,
+                                length_m=l_m_p,
+                                is_daughter=False,
+                            )
+                            d_gr = g_factory(
+                                d_cid,
+                                volume_pL=v_d_p,
+                                area_m2=a_d_p,
+                                length_m=l_d_p,
+                                is_daughter=True,
+                            )
 
-            sep_ax = (
-                separation_axis_by_cell[m_cid]
-                if separation_axis_by_cell is not None and m_cid in separation_axis_by_cell
-                else rule.separation_axis
-            )
-            sep_m = (
-                separation_m_by_cell[m_cid]
-                if separation_m_by_cell is not None and m_cid in separation_m_by_cell
-                else rule.separation_m
-            )
-            res = self.divide_cell(
-                m_cid,
-                volume_fraction=rule.volume_fraction,
-                area_fraction=rule.area_fraction,
-                rotor_fraction=rule.rotor_fraction,
-                separation_axis=sep_ax,
-                separation_m=sep_m,
-                boundary_mode=rule.boundary_mode,
-                wall_margin_m=rule.wall_margin_m,
-                mother_propulsion=m_prop,
-                daughter_propulsion=d_prop,
-                mother_growth_rates=m_gr,
-                daughter_growth_rates=d_gr,
-            )
-            results.append(res)
-            if not res.executed:
-                break
+                sep_ax = (
+                    separation_axis_by_cell[m_cid]
+                    if separation_axis_by_cell is not None and m_cid in separation_axis_by_cell
+                    else rule.separation_axis
+                )
+                sep_m = (
+                    separation_m_by_cell[m_cid]
+                    if separation_m_by_cell is not None and m_cid in separation_m_by_cell
+                    else rule.separation_m
+                )
+                res = self.divide_cell(
+                    m_cid,
+                    volume_fraction=rule.volume_fraction,
+                    area_fraction=rule.area_fraction,
+                    rotor_fraction=rule.rotor_fraction,
+                    separation_axis=sep_ax,
+                    separation_m=sep_m,
+                    boundary_mode=rule.boundary_mode,
+                    wall_margin_m=rule.wall_margin_m,
+                    mother_propulsion=m_prop,
+                    daughter_propulsion=d_prop,
+                    mother_growth_rates=m_gr,
+                    daughter_growth_rates=d_gr,
+                )
+                results.append(res)
+                if not res.executed:
+                    break
+        except Exception:
+            self._restore_mutable_state(state_snap)
+            raise
         return tuple(results)
 
     # ------------------------------------------------------------------ zero-anchored time grid
@@ -5240,7 +5610,21 @@ class LiveMotorSession:
                 f"execution.max_steps={self._base_spec.execution.max_steps}"
             )
 
-        self._step_checks(seg_steps)
+        check_steps = (
+            np.concatenate(
+                (np.asarray([self._max_executed_step], dtype=np.float64), seg_steps)
+            )
+            if self._max_executed_step > 0.0
+            else seg_steps
+        )
+        if self._live_growth or self._live_division:
+            self._validate_growth_step_checks(
+                self._growth_history if self._live_growth else None,
+                division_events=self._division_events if self._live_division else None,
+                steps=seg_steps,
+                stop_time=float(t_applied),
+            )
+        self._step_checks(check_steps)
         return float(t_applied), seg_times, seg_steps, tuple(snaps)
 
     # ------------------------------------------------------------------ advancement
@@ -5327,12 +5711,13 @@ class LiveMotorSession:
     ) -> LiveSegmentResult:
         """Advance to `t_mark` in exchange-boundary segments while evaluating `auto_trigger=True`
         size-threshold division triggers at each boundary."""
-        t_applied, _, _, _ = self._segment_times(t_mark)
+        t_applied, full_seg_times, _, _ = self._segment_times(t_mark)
         k_exch = self._exchange_interval_steps if self._exchange_interval_steps is not None else 1
         dt = self.dt
         start_time = self.time
         start_step = self.step_index
         start_ext = self._extents_from_state(self._checkpoint.state, start_time)
+        state_snap = self._capture_mutable_state()
 
         all_times: list[np.ndarray] = []
         all_divs: list[LiveDivisionResult] = []
@@ -5344,44 +5729,69 @@ class LiveMotorSession:
         )
         last_seg: LiveSegmentResult | None = None
 
-        while self.time < t_applied and not clock_instants.same_instant(self.time, t_applied):
-            if self._incomplete_reason is not None:
-                break
-            next_k = ((self.step_index // k_exch) + 1) * k_exch
-            t_next = min(float(next_k) * dt, t_applied)
-            if clock_instants.same_instant(t_next, t_applied):
-                t_next = t_applied
-            seg_obs = observe if t_next == t_applied else None
-            seg = self._advance_single_segment(t_next, observe=seg_obs)
-            last_seg = seg
-            all_times.append(seg.times if not all_times else seg.times[1:])
-            all_snaps.extend(seg.snapped_events)
-            windows.merge_diagnostics(merged_diag, seg.diagnostics)
-            for tk, tv in seg.timings.items():
-                merged_timings[tk] = merged_timings.get(tk, 0.0) + float(tv)
-            if merged_rc is not None and seg.row_checks is not None:
-                merged_rc["windows"] += int(seg.row_checks.get("windows", 0))
-                if seg.row_checks.get("check_temp_bytes") is not None:
-                    merged_rc["check_temp_bytes"] = seg.row_checks["check_temp_bytes"]
-                for k_b, v_b in seg.row_checks.get("host_decided", {}).items():
-                    merged_rc["host_decided"][k_b] = merged_rc["host_decided"].get(k_b, 0) + int(v_b)
-                for k_r, v_r in seg.row_checks.get("max_ratios", {}).items():
-                    merged_rc["max_ratios"][k_r] = max(
-                        merged_rc["max_ratios"].get(k_r, 0.0), float(v_r)
+        try:
+            seg_cursor = 1
+            while self.time < t_applied and not clock_instants.same_instant(self.time, t_applied):
+                if self._incomplete_reason is not None:
+                    break
+                if self._exchange_interval_steps is not None:
+                    next_k = ((self.step_index // k_exch) + 1) * k_exch
+                    t_next = min(float(next_k) * dt, t_applied)
+                else:
+                    while seg_cursor < len(full_seg_times) and (
+                        float(full_seg_times[seg_cursor]) <= self.time
+                        or clock_instants.same_instant(
+                            float(full_seg_times[seg_cursor]), self.time
+                        )
+                    ):
+                        seg_cursor += 1
+                    t_next = (
+                        float(full_seg_times[seg_cursor])
+                        if seg_cursor < len(full_seg_times)
+                        else t_applied
                     )
+                if clock_instants.same_instant(t_next, t_applied):
+                    t_next = t_applied
+                seg_obs = observe if t_next == t_applied else None
+                seg = self._advance_single_segment(t_next, observe=seg_obs)
+                last_seg = seg
+                all_times.append(seg.times if not all_times else seg.times[1:])
+                all_snaps.extend(seg.snapped_events)
+                windows.merge_diagnostics(merged_diag, seg.diagnostics)
+                for tk, tv in seg.timings.items():
+                    merged_timings[tk] = merged_timings.get(tk, 0.0) + float(tv)
+                if merged_rc is not None and seg.row_checks is not None:
+                    merged_rc["windows"] += int(seg.row_checks.get("windows", 0))
+                    if seg.row_checks.get("check_temp_bytes") is not None:
+                        merged_rc["check_temp_bytes"] = seg.row_checks["check_temp_bytes"]
+                    for k_b, v_b in seg.row_checks.get("host_decided", {}).items():
+                        merged_rc["host_decided"][k_b] = (
+                            merged_rc["host_decided"].get(k_b, 0) + int(v_b)
+                        )
+                    for k_r, v_r in seg.row_checks.get("max_ratios", {}).items():
+                        merged_rc["max_ratios"][k_r] = max(
+                            merged_rc["max_ratios"].get(k_r, 0.0), float(v_r)
+                        )
 
-            at_boundary = (self.step_index % k_exch) == 0
-            if at_boundary and self.step_index > 0:
-                can_divide_or_exhaust = (
-                    self.time < self.end_time
-                    and not clock_instants.same_instant(self.time, self.end_time)
-                ) or not self.dormant_cell_ids
-                if can_divide_or_exhaust:
-                    div_res = self.evaluate_division_triggers()
-                    if div_res:
-                        all_divs.extend(div_res)
-                        if self._incomplete_reason is not None:
-                            break
+                at_boundary = (
+                    (self.step_index % k_exch) == 0
+                    if self._exchange_interval_steps is not None
+                    else clock_instants.on_grid(self.time, dt) is not None
+                )
+                if at_boundary and self.step_index > 0:
+                    can_divide_or_exhaust = (
+                        self.time < self.end_time
+                        and not clock_instants.same_instant(self.time, self.end_time)
+                    ) or not self.dormant_cell_ids
+                    if can_divide_or_exhaust:
+                        div_res = self.evaluate_division_triggers()
+                        if div_res:
+                            all_divs.extend(div_res)
+                            if self._incomplete_reason is not None:
+                                break
+        except Exception:
+            self._restore_mutable_state(state_snap)
+            raise
 
         assert last_seg is not None
         final_obs = last_seg.observations
@@ -5792,6 +6202,9 @@ class LiveMotorSession:
                 else ev
                 for ev in self._division_events
             ]
+        self._max_executed_step = max(
+            self._max_executed_step, float(np.max(seg_steps, initial=0.0))
+        )
         windows.merge_diagnostics(self._diagnostics, seg_diagnostics)
         if use_device_checks:
             assert self._row_checks_report is not None
@@ -7307,10 +7720,16 @@ class LiveMotorSession:
                             if m_rec.get("daughter_position_m") is not None
                             else ev.daughter_position_m
                         )
+                        if "step_index" in m_rec and int(m_rec["step_index"]) != ev.step_index:
+                            raise ConfigError(
+                                f"live_session_invalid_snapshot_meta: division event for "
+                                f"{ev.daughter_cell_id!r} at t={ev.time!r} s has meta "
+                                f"step_index={m_rec['step_index']!r} != EventGrid "
+                                f"exact_index={ev.step_index}"
+                            )
                         updated_evs.append(
                             replace(
                                 ev,
-                                step_index=int(m_rec.get("step_index", ev.step_index)),
                                 split_work_pJ=float(m_rec.get("split_work_pJ", ev.split_work_pJ)),
                                 mother_position_m=m_pos,  # type: ignore[arg-type]
                                 daughter_position_m=d_pos,  # type: ignore[arg-type]

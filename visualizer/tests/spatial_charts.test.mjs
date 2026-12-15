@@ -559,6 +559,10 @@ test("the address's grammar: charts, entities, what is worked out, a scale and a
   assert.equal(parseCharts(formatCharts({ charts: [{ chart_id: "chart-1", label: awkward, kind: null, series: [one("a")] }] })).charts[0].label, awkward);
   assert.equal(formatCharts({ charts: [], window: null }), "");
   assert.deepEqual(parseCharts(""), { charts: [], window: null, problems: [] });
+  // The charts closed (`none`, the whole value): no chart and no problem, read back as written; never a chart, whose
+  // words are in brackets; beside other parts it is a part not read, said in the words any such part has.
+  assert.deepEqual([parseCharts("none"), formatCharts({ closed: true }), formatCharts(parseCharts("none"))], [{ charts: [], window: null, problems: [], closed: true }, "none", "none"]);
+  assert.deepEqual(parseCharts("none;line(a)"), { charts: [{ chart_id: "chart-1", label: null, kind: "line", series: [one("a")], scale: null }], window: null, problems: ['"none" is not a chart: a kind, then in brackets what is charted, as in line(a-track).'] });
   // The ids the viewer gives follow the charts' places again when one is taken away; an id that was given is kept.
   assert.deepEqual(renumbered(read.charts.slice(1)).map((chart) => chart.chart_id), ["chart-1", "two-parts", "chart-3", "chart-4"]);
   // What cannot be read is left out and said, each in words, in the order written; the rest is read. A kind the viewer
@@ -700,8 +704,9 @@ test("the command line writes what the page draws: the same SVG and the same CSV
   const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(BUSY), document: null }));
   lens.setCharts(CHARTS);
   // The view's address carries its charts, and under keys of their own the body model its runs are drawn with, a path and a field: none here.
-  // And of its populations' choices (`population`): none here, a package with no population.
-  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, colour: null, path: null, field: null, exchange: null, trails: null, charts: CHARTS, population: null, select: null }]);
+  // And of its populations' choices (`population`): none here, a package with no population. And the part kept in the
+  // middle (`centre`) and the runs where no other word gives them (`runs`: spatial_link.js): none here either.
+  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, colour: null, path: null, field: null, exchange: null, trails: null, charts: CHARTS, population: null, centre: null, runs: null, select: null }]);
   // The command line's way: the package's folder, the runs it opens by itself (the first two, as the page), the same text.
   const { pkg, runs } = await openRuns(BUSY);
   for (const [theme, width, plotHeight] of [["light", 720, 110], ["dark", 390, 80]]) {

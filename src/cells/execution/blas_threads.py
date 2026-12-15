@@ -86,6 +86,81 @@ _DEFAULT_LIBRARIES = libraries
 _DEFAULT_REQUIRE_PINNED = require_pinned
 _CACHED_BLAS_CONTROLLERS = None
 _CACHED_TCTL_IDENTITY = None
+_CACHED_DL_GENERATION = None
+_DL_GEN_PROBE = False  # False = uninitialized, None = unsupported, else callable.
+
+
+def _init_dl_generation():
+    """Initialize an O(1) dynamic-linker load/unload counter via glibc `dl_iterate_phdr`.
+
+    Uses `ctypes.PyDLL(None)` + `PYFUNCTYPE` so the GIL stays held across the call (avoiding
+    GIL/dl-lock inversion) and returns 1 on the first object to read `(dlpi_adds, dlpi_subs)`.
+    Returns None on platforms without a populated `dlpi_adds`/`dlpi_subs` counter (fail closed).
+    """
+    if sys.platform != "linux":
+        return None
+    try:
+        import ctypes
+
+        class _DlPhdrInfo(ctypes.Structure):
+            _fields_ = [
+                ("dlpi_addr", ctypes.c_size_t),
+                ("dlpi_name", ctypes.c_char_p),
+                ("dlpi_phdr", ctypes.c_void_p),
+                ("dlpi_phnum", ctypes.c_uint16),
+                ("dlpi_adds", ctypes.c_ulonglong),
+                ("dlpi_subs", ctypes.c_ulonglong),
+            ]
+
+        class _GenBox(ctypes.Structure):
+            _fields_ = [
+                ("ok", ctypes.c_int),
+                ("adds", ctypes.c_ulonglong),
+                ("subs", ctypes.c_ulonglong),
+            ]
+
+        min_size = _DlPhdrInfo.dlpi_subs.offset + ctypes.sizeof(ctypes.c_ulonglong)
+        cb_type = ctypes.PYFUNCTYPE(
+            ctypes.c_int, ctypes.POINTER(_DlPhdrInfo), ctypes.c_size_t, ctypes.c_void_p
+        )
+        libc = ctypes.PyDLL(None)
+        dl_iterate_phdr = libc.dl_iterate_phdr
+        dl_iterate_phdr.argtypes = [cb_type, ctypes.c_void_p]
+        dl_iterate_phdr.restype = ctypes.c_int
+        gen_ptr_type = ctypes.POINTER(_GenBox)
+
+        def _cb(info, size, data):
+            if size >= min_size:
+                c = info.contents
+                box = ctypes.cast(data, gen_ptr_type).contents
+                box.ok = 1
+                box.adds = c.dlpi_adds
+                box.subs = c.dlpi_subs
+            return 1
+
+        static_cb = cb_type(_cb)
+
+        def _read():
+            box = _GenBox()
+            dl_iterate_phdr(static_cb, ctypes.byref(box))
+            return (box.adds, box.subs) if box.ok and box.adds > 0 else None
+
+        return _read if _read() is not None else None
+    except Exception:
+        return None
+
+
+def _dl_generation():
+    """Return `(dlpi_adds, dlpi_subs)` if supported, else None (forcing fail-closed rescan)."""
+    global _DL_GEN_PROBE
+    if _DL_GEN_PROBE is False:
+        _DL_GEN_PROBE = _init_dl_generation()
+    if _DL_GEN_PROBE is None:
+        return None
+    try:
+        return _DL_GEN_PROBE()
+    except Exception:
+        return None
 
 
 def _unpatched_threadpoolctl(mod):
@@ -118,36 +193,48 @@ def verify_pinned(where):
 
     After an initial full pin + read-back caches the loaded BLAS library handles, verifies live
     thread counts directly via each cached handle's C getter (`get_num_threads`) without re-parsing
-    `/proc/self/maps`. Falls back fail-closed to full `require_pinned(where)` whenever uncached,
-    if any BLAS library reads back != THREADS, if `OPENBLAS_NUM_THREADS` changed, or if
-    `blas_threads` / `threadpoolctl` hooks have been monkeypatched (including `@functools.wraps`).
+    `/proc/self/maps`, gated on the dynamic linker's `(dlpi_adds, dlpi_subs)` generation so any
+    newly `dlopen`'d or `dlclose`'d shared library immediately invalidates the cache. Falls back
+    fail-closed to full `require_pinned(where)` whenever uncached, if loaded shared libraries
+    changed or cannot be tracked, if any BLAS library reads back != THREADS, if
+    `OPENBLAS_NUM_THREADS` changed, or if `blas_threads` / `threadpoolctl` hooks have been
+    monkeypatched (including `@functools.wraps`).
     """
-    global _CACHED_BLAS_CONTROLLERS, _CACHED_TCTL_IDENTITY
+    global _CACHED_BLAS_CONTROLLERS, _CACHED_TCTL_IDENTITY, _CACHED_DL_GENERATION
     controllers = _CACHED_BLAS_CONTROLLERS
     tctl_id = _CACHED_TCTL_IDENTITY
+    cached_gen = _CACHED_DL_GENERATION
     if (
         controllers
         and tctl_id is not None
+        and cached_gen is not None
         and pin is _DEFAULT_PIN
         and libraries is _DEFAULT_LIBRARIES
         and require_pinned is _DEFAULT_REQUIRE_PINNED
         and os.environ.get("OPENBLAS_NUM_THREADS") == str(THREADS)
     ):
-        import threadpoolctl
+        gen = _dl_generation()
+        if gen is not None and gen == cached_gen:
+            import threadpoolctl
 
-        if (
-            threadpoolctl is tctl_id[0]
-            and getattr(threadpoolctl, "threadpool_info", None) is tctl_id[1]
-            and getattr(threadpoolctl, "threadpool_limits", None) is tctl_id[2]
-        ):
-            try:
-                if all(lc.get_num_threads() == THREADS for lc in controllers):
-                    return [
-                        {key: lc.info().get(key) for key in RECORD_KEYS} for lc in controllers
-                    ]
-            except Exception:
-                _CACHED_BLAS_CONTROLLERS = None
-                _CACHED_TCTL_IDENTITY = None
+            if (
+                threadpoolctl is tctl_id[0]
+                and getattr(threadpoolctl, "threadpool_info", None) is tctl_id[1]
+                and getattr(threadpoolctl, "threadpool_limits", None) is tctl_id[2]
+            ):
+                try:
+                    if all(lc.get_num_threads() == THREADS for lc in controllers):
+                        return [
+                            {key: lc.info().get(key) for key in RECORD_KEYS} for lc in controllers
+                        ]
+                except Exception:
+                    _CACHED_BLAS_CONTROLLERS = None
+                    _CACHED_TCTL_IDENTITY = None
+                    _CACHED_DL_GENERATION = None
+        else:
+            _CACHED_BLAS_CONTROLLERS = None
+            _CACHED_TCTL_IDENTITY = None
+            _CACHED_DL_GENERATION = None
     found = require_pinned(where)
     import threadpoolctl
 
@@ -157,15 +244,24 @@ def verify_pinned(where):
         and libraries is _DEFAULT_LIBRARIES
         and require_pinned is _DEFAULT_REQUIRE_PINNED
     ):
-        captured = _capture_blas_controllers(threadpoolctl)
-        if captured and all(lc.get_num_threads() == THREADS for lc in captured):
+        gen_before = _dl_generation()
+        captured = _capture_blas_controllers(threadpoolctl) if gen_before is not None else ()
+        gen_after = _dl_generation() if captured else None
+        if (
+            captured
+            and gen_before is not None
+            and gen_before == gen_after
+            and all(lc.get_num_threads() == THREADS for lc in captured)
+        ):
             _CACHED_BLAS_CONTROLLERS = captured
             _CACHED_TCTL_IDENTITY = (
                 threadpoolctl,
                 threadpoolctl.threadpool_info,
                 threadpoolctl.threadpool_limits,
             )
+            _CACHED_DL_GENERATION = gen_after
         else:
             _CACHED_BLAS_CONTROLLERS = None
             _CACHED_TCTL_IDENTITY = None
+            _CACHED_DL_GENERATION = None
     return found

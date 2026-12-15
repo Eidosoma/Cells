@@ -68,9 +68,12 @@ def control_values(spec, times):
     indices = np.searchsorted([p.time for p in changes], times, side="right") - 1
 
     def held(name, capacity):
-        values = np.asarray([getattr(p, name) for p in changes], dtype=np.float64)
-        padded = np.zeros((len(times), capacity))
-        padded[:, : values.shape[-1]] = values[indices]
+        padded = np.zeros((len(times), capacity), dtype=np.float64)
+        if len(times):
+            selected = np.asarray(
+                [getattr(changes[i], name) for i in indices], dtype=np.float64
+            )
+            padded[:, : selected.shape[-1]] = selected
         return padded
 
     x, first = spec.execution, changes[0] if changes else None
@@ -137,6 +140,15 @@ class PiecewiseControlTable:
     base_arrays: tuple[np.ndarray, ...]
     control_type: Any  # NamedTuple subclass, or None for single-ndarray controls.
 
+    @property
+    def nbytes(self) -> int:
+        return int(self.clock.nbytes + sum(arr.nbytes for arr in self.base_arrays))
+
+    @property
+    def row_nbytes(self) -> int:
+        n = len(self.clock)
+        return int(sum(arr.nbytes // n for arr in self.base_arrays)) if n else 0
+
     def single_regime_index(self, times) -> int | None:
         """Return the single change index governing all of strictly-increasing `times`, or None."""
         if not len(times):
@@ -186,13 +198,70 @@ class PiecewiseControlTable:
         return self.control_type(*arrays) if self.control_type is not None else arrays[0]
 
 
-def prepare_control_table(spec) -> PiecewiseControlTable | None:
+def _min_control_row_bytes(spec, first_change) -> int:
+    """Zero-allocation lower bound on the padded byte size of one control row."""
+    from cells.definitions import (
+        cell_replacement_spec,
+        pump_composite_spec,
+        surface_pump_v2_spec,
+        surface_pump_v3_spec,
+        surface_pump_water_spec,
+        surface_pump_water_v2_spec,
+    )
+
+    x, model = spec.execution, spec.model
+    if isinstance(model, cell_replacement_spec.CellReplacementModel):
+        return 8 * (
+            3 * x.membrane_capacity + x.edge_capacity + x.channel_capacity + 3 * x.capacity
+        )
+    if isinstance(
+        model,
+        (
+            pump_composite_spec.CompositeModel,
+            surface_pump_v2_spec.SurfacePumpModel,
+            surface_pump_v3_spec.SurfacePumpChannelModel,
+            surface_pump_water_spec.SurfacePumpWaterModel,
+            surface_pump_water_v2_spec.SurfacePumpRegulatedWaterModel,
+        ),
+    ):
+        return 8 * (3 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
+    if isinstance(first_change, SurfaceKineticChange):
+        return 8 * (2 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
+    if isinstance(first_change, SurfaceChange):
+        return 8 * (x.membrane_capacity + x.edge_capacity)
+    if isinstance(first_change, GraphContactChange):
+        return 8 * x.edge_capacity
+    return 0
+
+
+def _extract_control_arrays(base, expected_rows: int):
+    if isinstance(base, np.ndarray):
+        if base.ndim < 1 or base.shape[0] != expected_rows:
+            return None, None
+        return (base,), None
+    if isinstance(base, tuple) and hasattr(base, "_fields"):
+        arrays = tuple(np.asarray(v) for v in base)
+        if any(arr.ndim < 1 or arr.shape[0] != expected_rows for arr in arrays):
+            return None, None
+        return arrays, type(base)
+    return None, None
+
+
+def prepare_control_table(spec, *, max_bytes: int | None = None) -> PiecewiseControlTable | None:
     """Build a fail-closed PiecewiseControlTable when `control_values(spec, times)` is provably
-    right-continuous piecewise-constant on `spec.experiment.changes`; otherwise return None."""
+    right-continuous piecewise-constant on `spec.experiment.changes` and the padded table fits
+    within `max_bytes` (defaulting to `spec.execution.max_trace_bytes`); otherwise return None."""
     if control_values is not _DEFAULT_CONTROL_VALUES:
         return None
     changes = getattr(spec.experiment, "changes", None)
     if not changes:
+        return None
+    budget = spec.execution.max_trace_bytes if max_bytes is None else max_bytes
+    if budget <= 0:
+        return None
+    n_changes = len(changes)
+    # Zero-allocation pre-check before materializing clock or padded control arrays.
+    if 8 * n_changes + n_changes * _min_control_row_bytes(spec, changes[0]) > budget:
         return None
     clock_tuple = tuple(float(c.time) for c in changes)
     clock = np.asarray(clock_tuple, dtype=np.float64)
@@ -235,17 +304,23 @@ def prepare_control_table(spec) -> PiecewiseControlTable | None:
         if not isinstance(first, (SurfaceKineticChange, SurfaceChange, GraphContactChange)):
             return None
 
-    base = control_values(spec, clock)
-    if isinstance(base, np.ndarray):
-        if base.ndim < 1 or base.shape[0] != len(clock):
+    # Exact 1-row probe before full-clock allocation for multi-change schedules (covers composite,
+    # kind, and apical_vertex control fields beyond the capacity lower bound).
+    if len(clock) > 1:
+        sample_arrays, _ = _extract_control_arrays(control_values(spec, clock[:1]), 1)
+        if sample_arrays is None:
             return None
-        return PiecewiseControlTable(clock, clock_tuple, (base,), None)
-    if isinstance(base, tuple) and hasattr(base, "_fields"):
-        arrays = tuple(np.asarray(v) for v in base)
-        if any(arr.ndim < 1 or arr.shape[0] != len(clock) for arr in arrays):
+        row_bytes = sum(arr.nbytes for arr in sample_arrays)
+        if clock.nbytes + len(clock) * row_bytes > budget:
             return None
-        return PiecewiseControlTable(clock, clock_tuple, arrays, type(base))
-    return None
+
+    arrays, control_type = _extract_control_arrays(control_values(spec, clock), len(clock))
+    if arrays is None:
+        return None
+    table = PiecewiseControlTable(clock, clock_tuple, arrays, control_type)
+    if table.nbytes > budget:
+        return None
+    return table
 
 
 def array_signature(value):

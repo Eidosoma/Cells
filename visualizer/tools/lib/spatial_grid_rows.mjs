@@ -506,6 +506,53 @@ export async function gridRows(t) {
     `(() => { const e = [...${LENS}.fields.guests.values()][0].eaten; e.realData = [e.all.data.slice(), e.own.data.slice()]; for (const one of [e.all, e.own]) { one.data.fill(0); one.texture.needsUpdate = true; } ${LENS}.stage.invalidate(); return true; })()`,
     `(() => { const e = [...${LENS}.fields.guests.values()][0].eaten; [e.all, e.own].forEach((one, k) => { one.data.set(e.realData[k]); one.texture.needsUpdate = true; }); delete e.realData; ${LENS}.stage.invalidate(); return true; })()`
   );
+  // A body chosen with the run paused, through the page's own choice (the viewer's select, as a press, the card, ] and [
+  // give it), no clock moved and no frame drawn by the check: Eaten's chosen body's sums, its scale and the legend's words
+  // are that body's, two bodies in turn, the first again, and with none chosen nothing of one (finding 1 of a review of
+  // main at 22af73fce). The cloud is never taken away for a choice: drawn, and every body's scales held, from the moment
+  // of the choice; the reader asked for a body's own scale the first time it is chosen only (S + 2 questions, the S
+  // stretches' and the textures' two), and for none of the group's or the bodies' (2 for a body chosen again, 1 for
+  // none). Planted: the choice not told to the field; the scales dropped at a choice, as they were.
+  const chosenAtRest = () => evaluate(`(async () => {
+    const v = ${VIEWER}, lens = ${LENS}, g = [...lens.fields.guests.values()][0], e = g.eaten, u = g.drawings.get("volume").box.uniforms, run = lens.arms[0].run;
+    const bodies = e.track.entity_ids, time = lens.player.time, out = [], cells = run.exchangeCells, group = e.ends?.group, middle = e.ends?.body;
+    let asked = 0;
+    run.exchangeCells = (...args) => ((asked += 1), cells.apply(run, args));
+    try {
+      for (const body of [bodies[1], bodies[2], bodies[1], null]) {
+        asked = 0;
+        v.select(body ? "spatial:" + run.id + ":" + body : null);
+        const atOnce = { status: e.state.status, loading: u.uSpLoading.value, held: e.ends?.group === group && e.ends?.body === middle, blue: u.uSpChosenEnd.value };
+        for (let k = 0; k < 600 && (e.reading || e.endsReading); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const questions = asked, s = e.state, found = body ? cells.call(run, e.track.track_id, s.from, s.to, { entity: body, member: g.eatenChoice.member }) : null, sums = new Float64Array(e.own.data.length);
+        if (found?.status === "summed") for (let k = 0; k < found.cells.length; k += 1) sums[found.cells[k]] += found.amounts[k];
+        const words = [].concat(lens.chrome().legend.note?.text ?? []).join(" "), at = words.indexOf("The body chosen"), said = at >= 0 ? words.slice(at, at + 48) : null;
+        out.push({ body, chosen: g.eatenChoice.chosen, mine: e.own.data.every((x, k) => Math.abs(x - sums[k]) <= 1e-6 * Math.max(1, Math.abs(sums[k]))), any: sums.some((x) => x !== 0), end: u.uSpChosenEnd.value, ownEnd: e.ends?.own ?? null, status: s.status, said, atOnce, questions });
+      }
+    } finally {
+      run.exchangeCells = cells;
+    }
+    return { out, still: lens.player.time === time && !lens.player.playing, S: e.want.stretch === "all" ? 1 : e.saved.times.length };
+  })()`);
+  // `fresh`: the first time these bodies are chosen (each body's own scale then read once: S + 2 questions; else 2), or
+  // null where either may be (after a plant that dropped what was read).
+  const asked = (one, k, S, fresh) => (!one.body ? one.questions === 1 : k >= 2 || fresh === false ? one.questions === 2 : fresh ? one.questions === S + 2 : [S + 2, 2].includes(one.questions));
+  const chosenHeld = (found, fresh) => found.still && found.out.every((one, k) => one.chosen === one.body && one.mine && one.status === "drawn" && one.atOnce.status === "drawn" && one.atOnce.loading === 0 && one.atOnce.held && (one.body ? one.any && one.ownEnd > 0 && one.end === one.ownEnd && Boolean(one.said) : one.end === 0 && one.said === null) && asked(one, k, found.S, fresh));
+  const chosenFound = await chosenAtRest();
+  check("grids: 7. a body chosen with the run paused, through the page's own choice and nothing else: Eaten's own sums, its scale and the legend's words are that body's, two bodies in turn, the first again, and with none chosen nothing of one; the cloud drawn and every body's scales held throughout, a body's own scale read the first time it is chosen only", chosenHeld(chosenFound, true), JSON.stringify(chosenFound));
+  await caught(
+    "Eaten not told of a choice made at rest",
+    async () => chosenHeld(await chosenAtRest(), false),
+    `(() => { const f = ${LENS}.fields; f.chosenWas = f.chosenChanged; f.chosenChanged = () => {}; return true; })()`,
+    `(() => { const f = ${LENS}.fields; f.chosenChanged = f.chosenWas; delete f.chosenWas; return true; })()`
+  );
+  await caught(
+    "Eaten's scales dropped at a choice, every one read again",
+    async () => chosenHeld(await chosenAtRest(), null),
+    `(() => { const f = ${LENS}.fields; f.chosenWas = f.chosenChanged; f.chosenChanged = () => { for (const g of f.guests.values()) if (g.eaten) (g.eaten.scales.clear(), g.eaten.owns.clear()); f.chosenWas(); }; return true; })()`,
+    `(() => { const f = ${LENS}.fields; f.chosenChanged = f.chosenWas; delete f.chosenWas; return true; })()`
+  );
   await evaluate(`(${LENS}.setFieldWay(null), true)`);
   await atRest();
 

@@ -27,7 +27,7 @@
 import * as T from "../three.js";
 import { Ramp } from "../replay/ramp.js";
 import { divergingStops } from "./spatial_colour.js";
-import { gridBox } from "./spatial_field_grid.js";
+import { gridBox, valueOffset } from "./spatial_field_grid.js";
 import { number } from "./spatial_words.js";
 
 /** The reader's budget for what an exchange's stretch reads, in bytes (contract.js: grid_limits.held). */
@@ -104,7 +104,7 @@ export function stretchRows(times, from, to) {
 
 /** The place of a cell's mark in the field's frame: a cell's middle, or a node itself. */
 export function markPlace(grid, cell, out) {
-  const [nx, ny] = grid.shape, i = cell % nx, j = Math.floor(cell / nx) % ny, k = Math.floor(cell / (nx * ny)), half = grid.values_at === "cell" ? 0.5 : 0;
+  const [nx, ny] = grid.shape, i = cell % nx, j = Math.floor(cell / nx) % ny, k = Math.floor(cell / (nx * ny)), half = valueOffset(grid);
   out[0] = grid.low[0] + (i + half) * grid.spacing[0];
   out[1] = grid.low[1] + (j + half) * grid.spacing[1];
   out[2] = grid.low[2] + (k + half) * grid.spacing[2];

@@ -10,7 +10,9 @@
 //   pictureOf(pose, place, out)    where that puts the camera in the picture
 //   PresetCamera                   the one the hints hold (spatial_hints.js): `choose`, `leave`, `words`; it drives the
 //                                  camera from a tick of its own on the stage (core/stage.js, onTick), never through the
-//                                  lens's frame, and gives the camera the page's up back whenever it lets a preset go
+//                                  lens's frame, and gives the camera the page's up back whenever it lets a preset go;
+//                                  and `holdUp`, an up the page's address gives (`up`: spatial_link.js), held until the
+//                                  visitor moves the camera and then turned back to the page's as a preset's is
 //
 // With a part kept in the middle, the camera looks at the picture's middle, where that part is drawn, from the preset's
 // own direction, distance and up: the part stays in the middle, seen as the preset sees it (a preset in the world's frame
@@ -90,6 +92,7 @@ export class PresetCamera {
     this.clamped = false; // the preset's place lies past the rig's limits: the camera stands at the limit
     this.released = false; // the card's press let go of a part kept in the middle for this preset (a preset in the world's frame)
     this.none = null; // why the preset's frame has no state at the time shown, where it has none
+    this.upHeld = null; // the rig's view where the address's up was given (holdUp): a move from it turns the up back
     this.made = null; // the vectors one placing writes into, made once
     this.stop = null; // the stage's tick, while one is needed
   }
@@ -125,6 +128,7 @@ export class PresetCamera {
     this.clamped = false;
     this.held = null;
     this.upEase = null;
+    this.upHeld = null; // a preset chosen holds its own up
     this.waiting = true;
     this.flight = fly && camera && rig && !this.still ? { position: camera.position.clone(), target: rig.target.clone(), up: camera.up.clone(), elapsed: 0 } : null;
     this.listen();
@@ -146,6 +150,23 @@ export class PresetCamera {
       this.listen();
     }
     if (why) this.view.onChrome?.(); // the card says which preset was left, and why
+  }
+
+  /**
+   * An up the page's address gives (`up`: spatial_link.js, as a link to a view seen from a preset carries it), with no
+   * preset chosen: the camera takes it where it stands now, and keeps it until the visitor moves the camera, when it turns
+   * back to the page's over UP_MS, as at a preset left; leaving the view gives the page's up at once.
+   */
+  holdUp(up) {
+    const camera = this.view.stage?.camera, rig = this.view.stage?.rig;
+    if (!camera || !rig || this.chosen) return;
+    camera.up.set(up[0], up[1], up[2]).normalize();
+    camera.lookAt(rig.target);
+    camera.updateMatrixWorld();
+    this.upEase = null;
+    this.upHeld = { x: rig.target.x, y: rig.target.y, z: rig.target.z, distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar };
+    this.listen();
+    this.view.stage.invalidate?.();
   }
 
   /** The card's words of the preset chosen or left, or null. */
@@ -178,7 +199,7 @@ export class PresetCamera {
     if (!view.active) {
       // The view was left: the other views keep the page's up, at once.
       if (this.chosen) this.leave("the view was left, and comes back to its own opening view");
-      this.upEase = null;
+      this.upEase = this.upHeld = null;
       camera.up.set(...PAGE_UP);
       camera.lookAt(rig.target);
       camera.updateMatrixWorld();
@@ -189,9 +210,13 @@ export class PresetCamera {
       if (!view.arms.includes(this.chosen.arm) || !this.chosen.arm.scene) this.leave("the runs shown changed");
       else if (this.held && !same(rig, this.held)) this.leave("the camera was moved");
       else this.aim(dt);
+    } else if (this.upHeld && !same(rig, this.upHeld)) {
+      // The address's up, held until the camera was moved: turned back to the page's, as at a preset left.
+      this.upHeld = null;
+      this.leave(null);
     }
     const easing = this.easeUp(dt);
-    if (!this.chosen && !this.upEase) this.unlisten();
+    if (!this.chosen && !this.upEase && !this.upHeld) this.unlisten();
     return Boolean(this.flight) || easing;
   }
 
@@ -271,7 +296,7 @@ export class PresetCamera {
   dispose() {
     const camera = this.view.stage?.camera;
     if (camera && this.view.active) camera.up.set(...PAGE_UP);
-    this.chosen = this.flight = this.upEase = null;
+    this.chosen = this.flight = this.upEase = this.upHeld = null;
     this.unlisten();
   }
 }

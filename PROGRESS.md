@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-14 UTC (post-D506).
+Last updated: 2026-12-15 UTC (post-D511).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D506; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D511; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-14 (D506)
+## Active tracks as of 2026-12-15 (D511)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -34,7 +34,32 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
+## 15 December 2026
+
+- **`visualizer` head 6 (`8d966a80e` → `383585ebf`, External Review Findings 16–18, cached Eaten scales, self-contained view links, site-check cover wait) landed (D511):**
+  - `23` files strictly under `visualizer/` (`0` `src/` files, `0` watched files): closes External Review Findings 16 (paused Eaten selection refresh), 17 (multi-member reader query & cache keys), and 18 (cell-centred-only half-spacing offset), caches Eaten scales, adds `"Copy link"` + view URL parameters, and fixes `check_site.mjs` cover wait (`129/129` browser `3,571/3,571`, `1,191` `npm run test:release`, `240/240` site check).
+  - **[Governed non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-viz-8d966a80e-20261215/out/gate/gate.log) PASS (`done = 0`, `20.8 min`, `CHECKS=tiers`, exact tree `89687153e180`):** `preflight` 0, IDs `12,328 → 12,328`, `7/7` pre-lock (`128 s`), full Tiers 1+2 `526/526` `0 changed` (`1,082 s`), cold `0`, privacy `0/0/0/0`.
+
+- **External review Live Session fixes (`cc39c7353`, Findings 1, 3, 13) and Host Execution fixes (`6c6c381ca`, Findings 7, 8, 14, 15) landed (D510):**
+  - **Live Session fixes (`c6a839fb9` → `cc39c7353`, `3` files, `+0` IDs, `0` new test files):** Tirado $p = L/(2R)$ on `[2, 30]` + exact Stokes sphere at $L = 2R$ + fail-closed outside (Finding 1, 60-digit `Decimal` test `atol=0.0`), realized-schedule `bind_step_checks` validation with atomic rollback & 0-ULP offline replay parity (Finding 3), and `EventGrid.exact_index` for restored off-grid growth step indices (Finding 13; Round 1 [REVIEW.md](/mnt/workspaces/Cells/review-live-session-audit-20261215/REVIEW.md) **`APPROVE`**).
+  - **Host Execution fixes (`e959dd327` → `6c6c381ca`, `10` files, `+3` lean IDs, `0` new test files):** `EventGrid` departing-occupant rate lookup (Finding 7), pre-allocation `max_bytes` window control-table cap with $O(\text{window})$ fallback (Finding 8), frozen read-only cached host transporter arrays (Finding 14), and $O(1)$ glibc `dl_iterate_phdr` late-loaded OpenBLAS detection (Finding 15; Round 2 [REVIEW.md](/mnt/workspaces/Cells/review-host-execution-audit-20261215/REVIEW.md) **`APPROVE`**).
+  - **[2-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-review-wave2-20261215/out/gate/gate.log) PASS (`done = 0`, `37.5 min`, `LANE=B`, `PRELOCK=lane`, exact trees `f0727e52daed`/`64c2c8f1983f`):** `ruff` 0 (`12` `.py` files), IDs `12,325 → 12,328` (`+3`), pre-lock `11/11` (`306 s`), `crossrev` `11/11` identical (`210 s`), Tiers 1+2 `526/526` `0 changed` (`1,442 s`), G1 `113/113` equal (`228 s`), cold `0`, privacy `0/0/0/0`.
+
+- **FR-65/FR-73 Phase B1 `cells.operator.moving_slot_division@1` (`91414880c`) and Continuum/Replay/Lean-order review fixes (`434ed804d`) landed (D509):**
+  - **Phase B1 (`fa1716007` → `91414880c`, `25` files, `+11` IDs, `0` new test files):** static-shape Option-2 monotonic slot awakening (`moving_slot_division@1` + `operator.moving_slot_division@1.md`), exact conserved splits + exterior counter-ion plate-charge split (`H_div = 0`, `Q_c + Q_o = 0`), dormant-port `"total"` & `"increment"` 3D continuum exchange, dormant reaction/growth masking, `OPTIONAL_VIEW_FIELD_AXES` in `run_view.py` + `ALL_VIEW_FIELD_AXES` in `declarations.py`, `23 <= 31` device checks, `compile_count == 1`, 0-ULP checkpoint/restart parity, **7/7** 0-diff D148 JAXPRs (Round 2 [REVIEW.md](/mnt/workspaces/Cells/fr65-fr73-phase-b1-review-20261214/REVIEW.md) **`APPROVE`**).
+  - **Continuum/Replay review fixes + Lean `order` (`b60b27fb8` → `434ed804d`, `6` files, `+2` lean IDs, `0` new test files):** log-sum-exp `_gaussian_3x3x3_stencils` (Finding 2), standalone runtime `max_dilute_volume_fraction` + exact `Fraction` init & canonical segmented `TwoSum`/`TwoProd` runtime cap (Finding 5 + Lean `ce42d867e` `field_observations.py` **6/6 sections PASS** incl. `order` **`72/72`**, D505 `voxel-cap` **`60/60`**), live growth volume in `continuum_replay.py` concentrations & fallback pH (Finding 6), direct explicit-baseline trace preservation (Finding 9), and equal-$D$ buffered increment diffusion flux (Finding 10; Round 2 [REVIEW.md](/mnt/workspaces/Cells/review-continuum-replay-audit-20261215/REVIEW.md) **`APPROVE`**).
+  - **[2-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-b1-continuum-20261215/out2/gate/gate.log) PASS (`done = 0`, `23.5 min`, `LANE=B`, `PRELOCK=lane`, exact trees `deaba583176b`/`451171bb4596`):** `ruff` 0 (`22` `.py` files), IDs `12,312 → 12,325` (`+13`), pre-lock `12/12` (`87 s`), `crossrev` `11/11` identical (`107 s`), Tiers 1+2 `526/526` `0 changed` (`1,025 s`), G1 `113/113` equal (`154 s`), cold `0`, privacy `0/0/0/0`.
+  - **Cold nightly `20261215` (`22af73fce`):** `525/526` Tiers 1+2 passed (`0` assertion failures); `test_assembly_lineages_v2_kernel.py` (`88.98 s` cold) hit `300.13 s` under `strace`.
+
 ## 14 December 2026
+
+- **Tier-2 relocation of `test_rotary_load_free_rotors.py` to Tier 3 landed (`5309880ae`, D508):**
+  - Relocated `tests/unit/test_rotary_load_free_rotors.py` (`168.23 s` cold 1-CPU, `263–300 s` `strace`) from Tier 2 to Tier 3 in `tests/test_tiers.json` (`317 / 209 / 97`, `526` Tiers 1+2, `623/623` files) via direct non-`src/` [Lane A gate](/mnt/workspaces/Cells/gate-tier-relocate-20261214/out/gate.log) **PASS (`done = 0`, `22.5 min`, `CHECKS=tiers`, `SELECT=off`, exact tree `6e4699698144`):** `preflight` 0, IDs `12,312 → 12,312`, `7/7` prelock (`107 s`), full Tiers 1+2 `526/526` `0 changed` (`1,240 s`), cold `0`, privacy `0/0/0/0`.
+
+- **D506 docs sync (`2ca510ceb`) and `surface_pump_v3` `_STRUCTURE_CACHE` monkeypatch guard (`846d84d1a`) landed (D507):**
+  - **`docs-sync-d506` (`50b2d666e` → `2ca510ceb`, `2` files):** synced `docs/FEATURE_REQUESTS.md` and `docs/ROADMAP.md` through D506 (`189/189` links, `48/48` SHAs, `11/11` tags, `33/33` paths, spelling `1/1`).
+  - **`surface_pump_v3` `_STRUCTURE_CACHE` guard (`6d235bcfa` → `846d84d1a`, `1` file, `+9/-0`):** bypasses `_STRUCTURE_CACHE` when `crossing_junctions` or `first.floating_nodes` is monkeypatched (`0-diff` JAXPR unpatched; fixes `weekly/20261213` `test_surface_pump_v3_gates_equivalence.py[ARS222]` `3/3` pass; `test_rotary_load_free_rotors.py` → Tier 3 queued via direct non-`src/` `gate.sh`).
+  - **[2-head Lane A full `src/` stack gate](/mnt/workspaces/Cells/stack-hygiene-docs-20261214/out/gate/gate.log) PASS (`done = 0`, `24.8 min`, `PRELOCK=lane`, exact trees `7df71aa253a0`/`590050a42fc7`):** `ruff` 0, IDs `12,312 → 12,312`, `crossrev` `11/11` identical (`148 s`), Tiers 1+2 `527/527` `0 changed` (`1,066 s`), G1 `113/113` equal (`162 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Lean D505 verification (`1be032002`) and `visualizer` head 4+5 (`500012722`) landed (D506):**
   - **Lean D505 replay (`beedb149b` → `1be032002`, `37` `lean/`-only files):** passed 5/5 published D505 replays (`voxel_cap` `60/60`, `cell_growth_accounting` `8/8`, `volume_gauge` `5/5`, `reaction_division` `0.0 fmol` delta, `passive_cycles` `3.33e-16`), reaching **`171` claims** (`75/75` laws, `38/38` operators — 100%; `Lane B done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`).

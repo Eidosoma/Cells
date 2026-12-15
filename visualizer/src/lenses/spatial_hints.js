@@ -13,10 +13,12 @@
 //       comparison chosen, a change of the visitor's, or the way back from another view (the lens is kept, and its
 //       hint spent). The card says "Opened as the package suggests", with one press to the viewer's own opening, which
 //       the address also asks for by `opening=viewer`, so that a link asks for it and a reload keeps it.
-//   6   the address comes first, word by word: its `compare`, `time` (with `side`), camera (`azimuth`, `polar`,
-//       `distance`), `colour`, `field` (with the ways it is drawn), `exchange`, `trails`, `select` and `charts` each keep
-//       the hint's own from being applied. A part kept in the middle has no word of the address. What the address asked is read off the lens as the page left it before the package
-//       was read (each of its setters parks what it asks), and the camera's words are told by the page (`ask`).
+//   6   the address comes first, word by word: its `compare` and `runs`, `time` (with `side`), camera (`azimuth`, `polar`,
+//       `distance`, `target`, `up`), `colour`, `field` (with the ways it is drawn), `exchange`, `trails`, `select`,
+//       `charts` (also `charts=none`, the charts closed) and `centre` (also `centre=origin`, nothing kept in the middle)
+//       each keep the hint's own from being applied. What the address asked is read off the lens as the page left it
+//       before the package was read (each of its setters parks what it asks), and the camera's words are told by the page
+//       (`ask`).
 //   7   nothing is hidden: everything the hint applies is applied through the view's own setters, so every run, track,
 //       chart and colour stays offered as it is, and no honest mark is touched.
 // What one run shown cannot give is left out for that run and said where it would stand: the reader's own functions
@@ -49,9 +51,9 @@ import { PresetCamera, presetsOf } from "./spatial_presets.js";
 /** The address's word for the viewer's own opening (`opening=viewer`), as `body=shapes` is for the run's own shapes. */
 export const OWN_OPENING = "viewer";
 /** The address's words that state the camera (src/ui/viewer.js applies them once the package is read). */
-export const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance"]);
-/** What of a hint each of the address's words keeps from being applied, by the hint's item; the centre has none. */
-export const ADDRESS_WORDS = Object.freeze({ runs: ["compare"], time: ["time", "side"], preset: CAMERA_WORDS, colour: ["colour"], field: ["field"], exchange: ["exchange"], trails: ["trails"], select: ["select"], charts: ["charts"], centre: [] });
+export const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance", "target", "up"]);
+/** What of a hint each of the address's words keeps from being applied, by the hint's item. */
+export const ADDRESS_WORDS = Object.freeze({ runs: ["compare", "runs"], time: ["time", "side"], preset: CAMERA_WORDS, colour: ["colour"], field: ["field"], exchange: ["exchange"], trails: ["trails"], select: ["select"], charts: ["charts"], centre: ["centre"] });
 /**
  * How a hint's trails are drawn (`trails_of`): the viewer's own way, never the hint's (a trail's length is not a hint's):
  * the last stretch before the playhead, as long as the exchange's stretch (a quarter of the run unless the visitor sets it).
@@ -61,7 +63,7 @@ export const TRAIL_MODE = "last";
 const WAY_WORDS = Object.freeze({ slice: "a slice", level: "a level surface", volume: "a volume" });
 /** The page's width at and under which it lays its cards out for a phone, and the bench lies over the picture (spatial_workbench.js, room). */
 const NARROW = 760;
-const NOUNS = { runs: "the runs", time: "the time", preset: "the camera", colour: "the colour", field: "the field", exchange: "what moved", trails: "the trails", select: "the part chosen", charts: "the charts" };
+const NOUNS = { runs: "the runs", time: "the time", preset: "the camera", centre: "the part kept in the middle", colour: "the colour", field: "the field", exchange: "what moved", trails: "the trails", select: "the part chosen", charts: "the charts" };
 
 /**
  * The charts a hint opens, in the viewer's one form (src/charts/request.js), in the document's order: those it opens
@@ -123,7 +125,7 @@ export class HintChoice {
     if (!this.on) return;
     const view = this.view, bench = view.workbench;
     this.found = await view.pkg.hint();
-    this.asked = { compare: view.comparing.asked !== undefined, time: Boolean(view.wanted), colour: view.colourChoice !== null, field: Boolean(view.fields.wanted), exchange: Boolean(view.exchanges.wanted), trails: Boolean(view.trails.wanted), select: this.selectAsked || Boolean(view.selected), charts: Boolean(bench.open || bench.charts.length || bench.problems.length), camera: this.cameraAsked };
+    this.asked = { compare: view.comparing.asked !== undefined || Boolean(view.runsAsked), time: Boolean(view.wanted), colour: view.colourChoice !== null, field: Boolean(view.fields.wanted), exchange: Boolean(view.exchanges.wanted), trails: Boolean(view.trails.wanted), select: this.selectAsked || Boolean(view.selected), charts: Boolean(bench.open || bench.charts.length || bench.problems.length || bench.shut), camera: this.cameraAsked, centre: view.centreAsked !== undefined };
   }
 
   /**
@@ -132,7 +134,7 @@ export class HintChoice {
    */
   arms() {
     const view = this.view;
-    if (!this.applies() || view.comparing.asked !== undefined) return null;
+    if (!this.applies() || view.comparing.asked !== undefined || view.runsAsked) return null;
     const opening = this.found.opening, document = view.pkg.presentation.document, named = own(document, "opening") ? document.opening : {};
     if (opening.comparison_id !== null) return view.comparing.choose(opening.comparison_id);
     if (!own(named, "run_ids")) return null;
@@ -155,7 +157,17 @@ export class HintChoice {
   /** What the address asked, word by word, with what the lens holds as the arms are built (a time kept from a visit elsewhere). */
   given() {
     const view = this.view, asked = this.asked ?? {};
-    return { runs: Boolean(asked.compare), time: Boolean(asked.time || view.wanted), preset: Boolean(asked.camera || this.cameraAsked), colour: Boolean(asked.colour || view.colourChoice !== null), field: Boolean(asked.field || view.fields.id || view.fields.refusal), exchange: Boolean(asked.exchange || view.exchanges.id || view.exchanges.refusal), trails: Boolean(asked.trails || view.trails.mode || view.trails.refusal), select: Boolean(asked.select || this.selectAsked || view.selected), charts: Boolean(asked.charts || view.workbench.open || view.workbench.charts.length) };
+    return { runs: Boolean(asked.compare), time: Boolean(asked.time || view.wanted), preset: Boolean(asked.camera || this.cameraAsked), colour: Boolean(asked.colour || view.colourChoice !== null), field: Boolean(asked.field || view.fields.id || view.fields.refusal), exchange: Boolean(asked.exchange || view.exchanges.id || view.exchanges.refusal), trails: Boolean(asked.trails || view.trails.mode || view.trails.refusal), select: Boolean(asked.select || this.selectAsked || view.selected), charts: Boolean(asked.charts || view.workbench.open || view.workbench.charts.length || view.workbench.shut), centre: Boolean(asked.centre || view.centreAsked !== undefined) };
+  }
+
+  /** Whether the hint asks for charts that an address saying nothing of the charts would open: read, not let go, and naming one it opens. */
+  asksCharts() {
+    return this.applies() && this.found.charts.some((chart) => chart.opened);
+  }
+
+  /** Whether the hint asks for a part kept in the middle that an address saying nothing of it would keep there. */
+  asksCentre() {
+    return this.applies() && this.found.opening.centre_on !== null;
   }
 
   /**
@@ -201,7 +213,8 @@ export class HintChoice {
     if (opening.centre_on !== null) {
       const id = opening.centre_on, arm = arms.find((one) => viewDeclares(one.run.view, id));
       const entity = arm?.run.entities.get(id);
-      if (arm && entity && !entity.frame_id) say(arm, `${entity.label ?? id} has no frame of its own to keep in the middle`);
+      if (given.centre) kept.push("centre");
+      else if (arm && entity && !entity.frame_id) say(arm, `${entity.label ?? id} has no frame of its own to keep in the middle`);
       else if (arm) {
         view.follow = id;
         view.bodies.followed = null; // the package's choice, not a model's

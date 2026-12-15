@@ -24,6 +24,7 @@ import { parseId } from "./spatial_ids.js";
 import { entryCardId, eventEntries, listOf, sourceWords } from "./spatial_modelled.js";
 import { exchangesWith } from "./spatial_exchange.js";
 import { EATEN } from "./spatial_eaten.js";
+import { LINK_LEAVES } from "./spatial_link.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
 const BUDGET_MIB = 256;
@@ -65,6 +66,7 @@ export class SpatialCard {
     this.crowdChoices = []; // a population's choices, among the card's (populationControl)
     this.fieldWords = []; // the field's lines at the playhead and along a path, in its fold (fieldControl)
     this.choiceWords = []; // what the choices say, in view under them (choices)
+    this.linked = null; // the last link to the view copied: { href, copied, time } (linkControl)
   }
 
   /**
@@ -140,7 +142,8 @@ export class SpatialCard {
         this.exchangeControl(),
         this.pathControl(),
         this.followChoice(),
-        this.crowdChoices
+        this.crowdChoices,
+        this.addressRefusals()
       ),
       // In view under the choices, so that the choices stand still whatever these say (a check that ends, a refusal that
       // comes): the traces where nothing is drawn, what the choices say (choices), the experiment's standing, each run's
@@ -151,6 +154,7 @@ export class SpatialCard {
       h("p", { class: "sp-standing sp-experiment-standing" }, `${experiment.status} · ${judged}`),
       ...checked.top,
       this.cameraWords(),
+      this.linkControl(),
       this.sideNote,
       this.measureSection(),
       // The long words, folded: how the package asked to be first shown, and what of it was applied, left or kept by the
@@ -228,9 +232,15 @@ export class SpatialCard {
     return [
       warned ? hinted : null,
       // The experiment's whole name (the card's head holds it to two lines: CHOICE_STYLES) and its question.
-      this.fold("question", "The experiment and its question", this.view.name ? h("p", { class: "sp-title-whole" }, this.view.name) : null, experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null),
+      this.fold("question", "The experiment and its question", this.view.name ? h("p", { class: "sp-title-whole" }, this.view.name) : null, this.subjectsWhole(), experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null),
       warned ? null : this.fold("opening", "How the package opened", hinted),
     ];
+  }
+
+  /** The subjects' whole words, where the head holds their line to one row beside "Copy link" (linkHead). */
+  subjectsWhole() {
+    const view = this.view, words = view.subjectsWords?.();
+    return words && !view.unlisted && view.onLink && view.built ? h("p", { class: "sp-subjects-whole" }, words) : null;
   }
 
   /**
@@ -273,6 +283,75 @@ export class SpatialCard {
     );
   }
 
+  /**
+   * What the address asked of the view and could not be given (spatial_link.js): a part to keep in the middle that no run
+   * shown declares, or that has no frame of its own, and runs the package has not; in view under the choices, until the
+   * visitor chooses there.
+   */
+  addressRefusals() {
+    const view = this.view;
+    return [view.centreRefusal, view.runsRefusal].filter(Boolean).map((words) => h("p", { class: "sp-refused sp-address-refused", role: "status" }, words));
+  }
+
+  /**
+   * "Copy link" (its whole words, "Copy a link to this view", its title and its name): the link to the view as it stands,
+   * in the card's head, in view as the card opens (VIEWER_AND_PACKAGER.md, section 18.27): at the right end of the
+   * unlisted line where there is one (spatial.js, unlistedWords), else of the subjects' line (src/ui/viewer.js, card's
+   * `organismEnd`), which then holds its words to one row, their whole a press away in the first fold and as the line's
+   * title; with neither, alone in the subjects' line's place. It adds no height above or among the choices. Null where the
+   * page gives the view no address (a folder of this machine's has none), or before the runs are built.
+   */
+  linkHead() {
+    const view = this.view;
+    if (!view.onLink || !view.built) return null;
+    return h("button", { type: "button", class: "pill-button sp-link-copy", title: "Copy a link to this view", "aria-label": "Copy a link to this view", onclick: () => this.copyLink() }, "Copy link");
+  }
+
+  /**
+   * What a press of "Copy link" did, under the choices once it is pressed (linkHead, copyLink): copied or not, the link's
+   * text to copy by hand (the page's address with the viewer's own opening and every choice stated outright, the time,
+   * opened paused there, and the camera as it stands: spatial_link.js, linkWords; src/ui/viewer.js, linkAddress), and what
+   * it cannot carry, folded under it. Nothing is written into the page's own address.
+   */
+  linkControl() {
+    const view = this.view, linked = this.linked;
+    this.linkSaid = null;
+    if (!view.onLink || !linked) return null;
+    const said = linked.copied === true ? "Copied" : linked.copied === false ? "Not copied: the page may not write to the clipboard here. Copy it from here" : "Copying";
+    this.linkSaid = h(
+      "div",
+      { class: "sp-link", role: "status" },
+      h("p", { class: "sp-standing sp-link-said" }, `${said}: a link to the view as it stood at ${seconds(linked.time)}, which opens these runs at that time, paused, the camera where it stood and every choice of the card, with nothing of the package's own suggestion.`),
+      h("code", { class: "sp-link-href" }, linked.href),
+      h("details", { class: "sp-link-leaves" }, h("summary", {}, "What the link does not carry"), h("ul", {}, ...LINK_LEAVES.map((item) => h("li", {}, item))))
+    );
+    return this.linkSaid;
+  }
+
+  /** Make the link to the view as it stands, and copy it; what the press did is brought into the column's view (linkControl). */
+  copyLink() {
+    const view = this.view, href = view.onLink?.();
+    if (!href) return;
+    const linked = (this.linked = { href, copied: null, time: view.player.time });
+    const said = (copied) => {
+      if (this.linked !== linked) return;
+      linked.copied = copied;
+      view.onChrome?.();
+    };
+    view.onChrome?.();
+    // Where what the press did stands out of the window (under the choices, the column at its head), the column is brought
+    // to it, its middle, clear of what is held at the column's foot.
+    const shown = this.linkSaid, box = shown?.getBoundingClientRect?.(), tall = shown?.ownerDocument?.defaultView?.innerHeight ?? Infinity;
+    if (box && (box.top < 0 || box.bottom > tall * 0.6)) shown.scrollIntoView({ block: "center" });
+    try {
+      const writing = globalThis.navigator?.clipboard?.writeText?.(href);
+      if (writing?.then) writing.then(() => said(true), () => said(false));
+      else said(false);
+    } catch {
+      said(false);
+    }
+  }
+
   /** Where the camera looks from, and what of it the visitor should know (a part let go for it), in view under the choices. */
   cameraWords() {
     const hints = this.view.hints;
@@ -294,7 +373,10 @@ export class SpatialCard {
       const ids = view.arms.map((arm) => arm.run.id);
       ids[k] = id;
       const kept = ids.filter((item, n, all) => item && all.indexOf(item) === n);
-      if (kept.length) view.setArms(kept);
+      if (!kept.length) return;
+      view.runsRefusal = null; // the visitor's own runs now, whatever the address asked
+      view.setArms(kept);
+      view.onAddress?.(); // the runs shown (`runs`: spatial_link.js)
     };
     return h(
       "div",
@@ -443,7 +525,7 @@ export class SpatialCard {
       h("span", {}, "Colour by"),
       h(
         "select",
-        { class: "run-select", "aria-label": "Colour by", "aria-busy": view.reading ? "true" : null, onchange: (event) => view.setColour(event.target.value) },
+        { class: "run-select", "aria-label": "Colour by", "aria-busy": view.reading ? "true" : null, onchange: (event) => (view.setColour(event.target.value), view.onAddress?.()) },
         h("option", { value: "", selected: !view.colourChoice }, "Nothing"),
         ...choices.map((choice) => h("option", { value: choice.id, selected: view.colourChoice === choice.id, disabled: !choice.offered, title: choice.why || choice.label }, words(choice)))
       )
@@ -875,7 +957,7 @@ export class SpatialCard {
       "label",
       { class: `sp-choice ${className}` },
       h("span", {}, words),
-      h("select", { class: "run-select", "aria-label": words, "aria-busy": view.reading ? "true" : null, onchange: (event) => view.setMember(trackId, event.target.value) }, ...members.map((member) => h("option", { value: member.member_id, selected: member.member_id === chosen }, member.label)))
+      h("select", { class: "run-select", "aria-label": words, "aria-busy": view.reading ? "true" : null, onchange: (event) => (view.setMember(trackId, event.target.value), view.onAddress?.()) }, ...members.map((member) => h("option", { value: member.member_id, selected: member.member_id === chosen }, member.label)))
     );
   }
 
@@ -1298,6 +1380,19 @@ const CHOICE_STYLES = `
 .view-card:has(> .sp-controls) > .stats:empty{display:none}
 .sp-choices .run-select{padding:1px 5px;font-size:12px}
 .sp-choice-words{display:grid;gap:4px}
+.sp-link{display:grid;gap:4px;justify-items:start}
+.sp-link-href{display:block;font-size:11px;overflow-wrap:anywhere;user-select:all;color:var(--fg)}
+.sp-link-leaves{font-size:11px;color:var(--muted)}
+.sp-link-leaves>summary{cursor:pointer}
+.sp-link-leaves ul{margin:3px 0 0;padding-left:16px}
+.sp-link-copy{flex:none;font-size:11px;line-height:14px;padding:1px 8px;font-style:normal;font-weight:600;white-space:nowrap}
+.card-organism-end{display:flex;align-items:center;gap:6px;min-height:0}
+.card-organism-end>.sp-link-copy{margin-left:auto}
+.card-organism-words{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-unlisted-line{position:relative}
+.sp-unlisted-line>.sp-link-copy{position:absolute;top:3px;right:0}
+.sp-unlisted-line>.sp-unlisted>summary{padding-right:66px}
+@media (max-width: 760px){.sp-unlisted-line>.sp-link-copy{top:0}}
 .sp-unlisted{font-size:12px;line-height:1.35}
 .sp-unlisted>summary{cursor:pointer;font-weight:650}
 .sp-unlisted>p{margin:4px 0 0}

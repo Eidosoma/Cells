@@ -256,12 +256,12 @@ def _doc(piece, identifier, module):
 
 def unit(name, declared):
     """A field's unit as the run view resolves it (docs/RUN_VIEW_DESIGN.md §3): its owner's
-    declared unit; else, for a view field of the inner model, the run view's table
-    (run_view.VIEW_FIELD_AXES); else the run view's suffix rule (run_view.SUFFIX_UNITS); else
-    None, not stated."""
+    declared unit; else, for a view field of the inner model or an optional kind view field,
+    the run view's table (run_view.ALL_VIEW_FIELD_AXES); else the run view's suffix rule
+    (run_view.SUFFIX_UNITS); else None, not stated."""
     if name in declared:
         return declared[name]
-    view = run_view.VIEW_FIELD_AXES.get(name)
+    view = run_view.ALL_VIEW_FIELD_AXES.get(name)
     if view is not None:
         return view[1]
     for suffix, found in run_view.SUFFIX_UNITS:

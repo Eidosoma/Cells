@@ -14,9 +14,13 @@
 // alone what the document names) and the dropped document; and the whole picture
 // opened by the hint alone against the address that spells it out, at 32 bodies (TAXON) and at 256 (MANY, where served).
 //
+// The address says the view (VIEWER_AND_PACKAGER.md, section 18.26): the rows that begin "link:", on bodies-in-medium and
+// comparisons: the charts closed by `charts=none`, the part kept in the middle by `centre`, both written back, and the link
+// to the view as it stands ("Copy a link to this view") opened cold, with every thing the hint set let go or changed.
+//
 // `t.only`, where given, is a list of the sections to run (SECTIONS), for a run of some rows alone; the check runs all.
 
-export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "phone"]);
+export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "link", "phone"]);
 
 /** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }, and `sizes`, the sizes whose rows of the whole picture are run (the check's parts run those at 256 bodies in a part of their own). */
 export async function hintsRows(t) {
@@ -503,6 +507,179 @@ export async function hintsRows(t) {
       const alike = same(picturesOf(byHint), picturesOf(byAddress)) && byHint.arms[0].marks > 0 && byHint.arms[0].sum !== 0 && byHint.arms[0].trails > 0 && byHint.selected !== null && /The address chose the field, what moved, the trails and the part chosen itself/.test(spelledSaid.kept ?? "");
       check(`whole: at ${n} bodies, the picture the hint alone opens is the one the address that spells out its four opens: the same field drawn the same ways, the same marks (their count and sum in each arm), the same trails, the same card`, alike, JSON.stringify({ byHint: picturesOf(byHint), byAddress: picturesOf(byAddress), kept: spelledSaid.kept }));
     }
+  }
+
+  // ---- 10. The address says the view (VIEWER_AND_PACKAGER.md, section 18.26): `charts=none` and `centre`, read and written,
+  // and the link to the view as it stands opened cold.
+  if (runs("link")) {
+    // A fault of the page's own planted before its scripts run: a word of its address it does not read (its reading of the
+    // query passes the word by), so that the view is made as if the address had not said it.
+    const ignoring = async (word, reading) => {
+      await page("Page.enable"); // a script is given to new documents only while the protocol's Page domain is on
+      const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const get = URLSearchParams.prototype.get; URLSearchParams.prototype.get = function (name) { return name === ${JSON.stringify(word)} ? null : get.call(this, name); }; })()` });
+      try {
+        return await reading();
+      } finally {
+        await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page("Page.disable");
+      }
+    };
+    const search = () => evaluate("location.search");
+    const choose = (label, value) => evaluate(`(() => { const select = ${ROOT_}.querySelector('.sp-choices select[aria-label=${JSON.stringify(label)}]'); if (!select) return null; select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); return select.value; })()`);
+    const benchDoor = async () => {
+      await evaluate(`${ROOT_}.querySelector(".sp-bench-open").click()`);
+      await atRest();
+    };
+
+    // The charts closed by the address, over a hint that asks for charts; planted: the word not read.
+    const closedRead = async () => {
+      await open(`package=${MEDIUM}&charts=none`);
+      const s = await state(), said = await section(), doc = await documentOf();
+      return { ok: !s.bench && s.charts.length === 0 && doc.charts.length > 0 && s.field === doc.opening.fields[0]?.field_id && s.follow === doc.opening.centre_on && /^The address chose the charts itself: the package's is not applied\.$/.test(said.kept ?? ""), s, kept: said.kept };
+    };
+    const closed = await closedRead();
+    check("link: an address with charts=none opens with the charts closed although the package's hint asks for two, the rest of the hint applied, and the card says the address chose the charts itself", closed.ok, JSON.stringify(closed));
+    const closedIgnored = (await ignoring("charts", closedRead)).ok, closedAgain = (await closedRead()).ok;
+    check("link: a planted fault is caught: charts=none not read (the hint's charts opened over it)", !closedIgnored && closedAgain, JSON.stringify({ failedWithTheFault: !closedIgnored, heldAgain: closedAgain }));
+    // The bench closed by the visitor over the hint's charts says so in the address; opened again, its charts are written.
+    await open(`package=${MEDIUM}`);
+    await benchDoor();
+    const shut = new URLSearchParams(await search()).get("charts");
+    await benchDoor();
+    const reopened = new URLSearchParams(await search()).get("charts");
+    check("link: the bench closed by the visitor over the hint's charts writes charts=none, and opened again writes its charts", shut === "none" && /^line\(/.test(reopened ?? ""), JSON.stringify({ shut, reopened }));
+
+    // The part kept in the middle by the address, over the hint's: the picture centred on it, the card's choice showing it,
+    // and said; planted: the word not read. One no run shown declares: said under the choices, and not applied.
+    const centred = async (id) => {
+      await open(`package=${MEDIUM}&centre=${id}`);
+      const s = await state(), said = await section();
+      const place = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], entity = arm.run.entities.get(${JSON.stringify(id)}), at = lens.timeOf(arm), frame = entity?.frame_id ? arm.run.frame(entity.frame_id, at, lens.player.side) : null; return { origin: lens.originOf(arm, at, lens.player.side), frame: frame?.available ? frame.position : null, chosen: ${ROOT_}.querySelector('.sp-choices select[aria-label="Keep in the middle"]')?.value ?? null }; })()`);
+      return { ok: s.follow === id && same(place.origin, place.frame) && place.chosen === id && /the part kept in the middle/.test(said.kept ?? ""), s, place, kept: said.kept };
+    };
+    const centre = await centred("body-3");
+    check("link: an address with centre=body-3 opens with that part kept in the middle, over the hint's body-0: the picture's middle at its recorded place, the card's choice showing it, and the card saying the address chose it", centre.ok, JSON.stringify(centre));
+    const centreIgnored = (await ignoring("centre", () => centred("body-3"))).ok, centreAgain = (await centred("body-3")).ok;
+    check("link: a planted fault is caught: centre not read (the hint's part kept in the middle over it)", !centreIgnored && centreAgain, JSON.stringify({ failedWithTheFault: !centreIgnored, heldAgain: centreAgain }));
+    await open(`package=${MEDIUM}&centre=no-such-body`);
+    const strange = await evaluate(`(() => { const root = ${ROOT_}, line = root.querySelector(".sp-address-refused"), group = root.querySelector("[data-choices]"); return { follow: ${LENS}.follow, words: line?.textContent ?? null, inside: Boolean(line && group.contains(line)), below: Boolean(line) && line.getBoundingClientRect().top >= group.getBoundingClientRect().bottom }; })()`);
+    check("link: an address with a centre no run shown declares is said in words under the choices, never among them, and not applied (nor the hint's in its place)", strange.follow === null && /“no-such-body” in the middle, which no run shown declares: it is not applied\.$/.test(strange.words ?? "") && !strange.inside && strange.below, JSON.stringify(strange));
+    // Written where the visitor chooses one; the run's own origin written `origin`, where the hint would keep one.
+    await open(`package=${MEDIUM}`);
+    await choose("Keep in the middle", "body-5");
+    await atRest();
+    const kept5 = new URLSearchParams(await search()).get("centre");
+    await choose("Keep in the middle", "");
+    await atRest();
+    const origin = new URLSearchParams(await search()).get("centre");
+    check("link: a part chosen on the card under “Keep in the middle” is written as centre=<its id>, and the run's own origin as centre=origin where the hint keeps a part there", kept5 === "body-5" && origin === "origin", JSON.stringify({ kept5, origin }));
+
+    // The link to the view as it stands, opened cold: the same runs, time, camera (where it stands, what it looks at, its
+    // up, each to the number), part kept in the middle, colour, field, what moved, trails, part chosen and bench.
+    const view = () =>
+      evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, c = stage.camera, r = stage.rig; return { arms: lens.arms.map((arm) => arm.run.id), comparison: lens.comparing.id, space: lens.comparing.space, lineup: lens.lining.choice?.id ?? null, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, follow: lens.follow, scale: lens.scale, body: lens.bodies.id, colour: lens.colourChoice, field: lens.fields.address(), exchange: lens.exchanges.address(), trails: lens.trails.address(), path: lens.paths.address(), selected: ${VIEWER}.state.selected, bench: lens.workbench.open, charts: lens.workbench.open ? lens.workbench.address() : null, camera: { position: [c.position.x, c.position.y, c.position.z], target: [r.target.x, r.target.y, r.target.z], up: [c.up.x, c.up.y, c.up.z] } }; })()`);
+    const copied = async () => {
+      await evaluate(`${ROOT_}.querySelector(".sp-link-copy").click()`);
+      await until(`Boolean(${ROOT_}.querySelector(".sp-link-href")?.textContent)`, 10000);
+      await atRest();
+      return evaluate(`${ROOT_}.querySelector(".sp-link-href").textContent`);
+    };
+    const openCold = async (href) => {
+      await page("Page.navigate", { url: href });
+      await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000);
+      await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+      await atRest();
+      return view();
+    };
+    const noCamera = (href) => {
+      const url = new URL(href);
+      for (const key of ["azimuth", "polar", "distance", "target", "up"]) url.searchParams.delete(key);
+      return url.href;
+    };
+    // bodies-in-medium: everything its hint set let go or changed: no field, no colour, nothing moved, no trails, no part
+    // chosen, the bench closed, another part kept in the middle, the time moved, the camera turned and moved aside.
+    await open(`package=${MEDIUM}`);
+    await choose("Field", "");
+    await atRest();
+    await choose("Colour by", "");
+    await choose("What moved", "");
+    await choose("Trails", "");
+    await atRest();
+    await evaluate(`(${VIEWER}.select(null), true)`);
+    await choose("Keep in the middle", "body-2");
+    await benchDoor();
+    await evaluate(`(() => { const lens = ${LENS}, rig = ${VIEWER}.stage.rig; lens.player.pause(); lens.seek(0.75, "at"); rig.setView({ target: rig.target.clone().set(0.4, -0.25, 0.125), azimuth: 0.9, polar: 0.7, distance: rig.distance * 0.8 }); return true; })()`);
+    await atRest();
+    // Where the control stands, at 1440 by 813 with the column at its head: in the card's head, above the choices
+    // (VIEWER_AND_PACKAGER.md, section 18.27; said in the row's detail).
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 813, deviceScaleFactor: 1, mobile: false });
+    await atRest();
+    const control = await evaluate(`(() => { const root = ${ROOT_}, box = root.querySelector(".sp-link-copy").getBoundingClientRect(), group = root.querySelector("[data-choices]").getBoundingClientRect(), held = [...root.querySelector("cells-legend").querySelectorAll("*")].filter((el) => getComputedStyle(el).position === "sticky" && el.checkVisibility()).map((el) => Math.round(el.getBoundingClientRect().top)); return { top: Math.round(box.top), bottom: Math.round(box.bottom), choicesStart: Math.round(group.top), choicesEnd: Math.round(group.bottom), foot: held.length ? Math.min(...held) : null }; })()`);
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+    await atRest();
+    const letGo = await view(), letGoHref = await copied(), letGoLink = new URL(letGoHref).searchParams;
+    const letGoCold = await openCold(letGoHref);
+    check("link: on bodies-in-medium with everything its hint set let go or changed, the link copied from the card (the viewer's own opening, every choice stated) opens cold on the same view: the same run, time, part kept in the middle, no field, colour, what moved, trails, part chosen or chart, and the camera where it stood, what it looked at and its up, each to the number", same(letGoCold, letGo) && letGoLink.get("opening") === "viewer" && !letGoLink.has("field") && !letGoLink.has("charts") && letGoLink.get("centre") === "body-2" && control.bottom <= control.choicesStart, JSON.stringify({ control, letGo, letGoCold, link: letGoHref }));
+    await picture("spatial-link-let-go");
+    const plantedCamera = await openCold(noCamera(letGoHref)), againCamera = await openCold(letGoHref);
+    check("link: a planted fault is caught: the link with the camera's words left out (the camera not where it stood)", !same(plantedCamera.camera, letGo.camera) && same(againCamera, letGo), JSON.stringify({ failedWithTheFault: !same(plantedCamera.camera, letGo.camera), heldAgain: same(againCamera, letGo) }));
+    // comparisons: another run chosen by hand under "Run", the hint's preset (whose up is the package's, not the page's)
+    // looked from again, the hint's charts kept open with a stretch of time.
+    await open(`package=${COMPARED}`);
+    const doc = await documentOf(), presetId = doc.opening.camera_preset_id;
+    const second = await evaluate(`${LENS}.arms[1].run.id`), other = await evaluate(`${LENS}.runs.map((run) => run.id).find((id) => !${LENS}.arms.some((arm) => arm.run.id === id) && id !== ${JSON.stringify(second)})`);
+    await choose("Run", other);
+    await until(`${LENS}.built && ${LENS}.arms[0].run.id === ${JSON.stringify(other)}`, 30000);
+    await atRest();
+    await lookFrom(`${other}/${presetId}`);
+    await atRest();
+    await evaluate(`(${LENS}.workbench.setWindow([0.25, 0.75]), true)`);
+    await atRest();
+    const byHand = await view(), byHandHref = await copied(), byHandLink = new URL(byHandHref).searchParams;
+    const byHandCold = await openCold(byHandHref);
+    check("link: on comparisons with a run chosen by hand, its preset's own up held and the hint's charts open over a stretch of time, the link copied opens cold on the same runs (runs=), comparison, time and side, the camera to the number with the preset's up, and the same charts and stretch", same(byHandCold, byHand) && byHandLink.get("runs") === `${other},${second}` && same(byHand.camera.up, doc.camera_presets.find((item) => item.preset_id === presetId).up) && /t\(0\.25,0\.75\)$/.test(byHand.charts ?? ""), JSON.stringify({ byHand, byHandCold, link: byHandHref }));
+    // The address's up is held until the visitor moves the camera, then turned back to the page's, as at a preset left.
+    await drag();
+    const upAfter = await evaluate(`[${VIEWER}.stage.camera.up.x, ${VIEWER}.stage.camera.up.y, ${VIEWER}.stage.camera.up.z]`);
+    check("link: the up a link gives is held until the visitor moves the camera, and then is the page's again", same(upAfter, [0, 1, 0]), JSON.stringify({ upAfter }));
+    // medium-taxon (its bodies drawn by the viewer's model): what its hint set changed rather than let go: the field drawn
+    // a second way, the trails over the whole run, what moved of one body's share, a path, and another part chosen with
+    // its card open; the hint's preset held.
+    await open(`package=${TAXON}`);
+    await readied();
+    await evaluate(`${ROOT_}.querySelector(".sp-choices input.sp-field-slice")?.click()`);
+    await atRest();
+    await choose("Trails", "whole");
+    await choose("Whose", "body-1");
+    await atRest();
+    await evaluate(`(${VIEWER}.select("spatial:swimming:body-4"), true)`);
+    await atRest();
+    await choose("Path", "sofar");
+    await readied();
+    const changed = await view(), changedHref = await copied();
+    const changedCold = await openCold(changedHref);
+    await readied();
+    const changedAgain = await view();
+    check("link: on medium-taxon with what its hint set changed (the field drawn a second way, the trails over the whole run, one body's share of what moved, a path, another part chosen with its card open) and its preset held, the link copied opens cold on the same view: the same body model, field and ways, colour, exchange, trails, path, part chosen, scale and camera to the number", same(changedAgain, changed) && changed.selected === "spatial:swimming:body-4" && /drawn=/.test(changed.field ?? "") && /whose=body-1/.test(changed.exchange ?? "") && changed.body !== null, JSON.stringify({ changed, changedAgain, cold: changedCold, link: changedHref }));
+    // A camera moved aside alone (a pan from the opening view: its azimuth, polar angle and distance the fitted ones), on a
+    // package with no hint: the link's target stands through a change of the picture's room (the bench opened), which
+    // fits the opening view again only where the camera still stands as fitted. Planted: the fit's old test, which looked
+    // at the three numbers alone.
+    const panned = async (plant = null) => {
+      await open(`package=driven-shaft`);
+      await evaluate(`(() => { const rig = ${VIEWER}.stage.rig; rig.pan(70, -35); rig.apply(); rig.onChange(); return true; })()`);
+      await atRest();
+      const before = await view(), href = await copied();
+      await openCold(href);
+      if (plant) await evaluate(plant);
+      await benchDoor();
+      const after = await view();
+      return { ok: same(after.camera.target, before.camera.target) && same(after.camera.position, before.camera.position) && before.camera.target.some((value) => value !== 0), before: before.camera, after: after.camera };
+    };
+    const pan = await panned();
+    check("link: a link to a camera moved aside alone keeps what it looks at, also once the picture's room changes (the bench opened)", pan.ok, JSON.stringify(pan));
+    const panPlanted = await panned(`(() => { const lens = ${LENS}, own = lens.watch; lens.watch = function () { const rig = this.stage.rig; if (this.fitted && this.fitted.room !== this.room() && Math.abs(rig.distance - this.fitted.distance) < 1e-6 && rig.azimuth === 0 && rig.polar === 1.12) this.fit(); return own.call(this); }; return true; })()`), panAgain = await panned();
+    check("link: a planted fault is caught: the opening view fitted again over a camera moved aside (the fit's test of the three numbers alone)", !panPlanted.ok && panAgain.ok, JSON.stringify({ failedWithTheFault: !panPlanted.ok, heldAgain: panAgain.ok }));
   }
 
   // ---- 9. On a phone's window in the dark look: the card's lines of the hints, its press and its presets, each in the window.

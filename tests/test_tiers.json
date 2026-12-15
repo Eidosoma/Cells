@@ -7630,14 +7630,6 @@
     }
    },
    {
-    "file": "tests/unit/test_rotary_load_free_rotors.py",
-    "seconds": 31.65,
-    "exit_code": 0,
-    "counts": {
-     "passed": 1
-    }
-   },
-   {
     "file": "tests/unit/test_rotary_load_runs.py",
     "seconds": 80.18,
     "exit_code": 0,
@@ -8399,6 +8391,14 @@
     "seconds": 90.1,
     "exit_code": null,
     "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_free_rotors.py",
+    "seconds": 31.65,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
    },
    {
     "file": "tests/unit/test_rotary_load_restart.py",
