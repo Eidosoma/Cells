@@ -2,28 +2,41 @@
 
 # Solute amount and water volume determine concentration during swelling
 
-The change in concentration between two samples separates into a net amount change and dilution of the initial pool. Along a differentiable trajectory, the concentration slope depends on gross production minus gross loss and on the rate of volume change.
+The concentration ratio equals the retained solute fraction divided by the water fraction. The concentration change separates into amount and volume terms. Along a differentiable trajectory its slope depends on gross production minus gross loss and the rate of volume change.
 
 ## Assumptions
 
 - Amount and water volume refer to the same compartment, and each volume is positive. The unit conversion between amount per volume and reported concentration is fixed.
 - For the rate identity, the amount and volume are differentiable at the observation time. The amount rate includes all routes of gain and loss for that pool.
 - To interpret the two gross rates separately requires another observation, such as a measured release or cohort tracer. Each comparison identifies which material and preparation the experiment followed.
+- Relative readouts require a positive starting amount. The water-balance calculation also assumes two ideal isosmotic endpoints in the same bath, zero pressure difference and a complete change in the number of osmotically active particles.
 
 ## Lean proof
 
 **Proved**
 
-- [CellsProofs.Chemistry.TurnoverVolume.endpoint_change](../CellsProofs/Chemistry/TurnoverVolume.lean#L11)
-- [CellsProofs.Chemistry.TurnoverVolume.concentration_rate](../CellsProofs/Chemistry/TurnoverVolume.lean#L17)
+- [CellsProofs.Chemistry.TurnoverVolume.endpoint_change](../CellsProofs/Chemistry/TurnoverVolume.lean#L40)
+- [CellsProofs.Chemistry.TurnoverVolume.concentration_rate](../CellsProofs/Chemistry/TurnoverVolume.lean#L46)
+- [CellsProofs.Chemistry.TurnoverVolume.relative_concentration](../CellsProofs/Chemistry/TurnoverVolume.lean#L12)
+- [CellsProofs.Chemistry.TurnoverVolume.falls_iff](../CellsProofs/Chemistry/TurnoverVolume.lean#L18)
+- [CellsProofs.Chemistry.TurnoverVolume.loss_with_water_gain](../CellsProofs/Chemistry/TurnoverVolume.lean#L24)
+- [CellsProofs.Chemistry.TurnoverVolume.isosmotic_change](../CellsProofs/Chemistry/TurnoverVolume.lean#L32)
 
-Proof sources [Mathlib quotient derivative, imported and specialized to amount over water volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Inv.lean#L143-L146)
+Proof sources [Mathlib quotient derivative, imported and specialized to amount over water volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Inv.lean#L143-L146) · [Mathlib div_div_div_comm, imported for relative concentration](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Group/Basic.lean#L602) · [Mathlib div_lt_div_iff₀, specialized to positive pools](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1366) · [Mathlib div_eq_iff, used in the local isosmotic balance](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L299)
 
 Uses [Production and first-order clearance preserve a positive pool and account for gross turnover](scheduled-species-turnover.md) · [Two processes spending and replenishing one finite pool](fr43-shared-writers.md)
 
 ## Numerical comparison
 
-**Open.** On 796f04fa the definition-time refusal control passed. FR-65 landed at ae349721 and admits scheduled turnover with osmotic water. The engine’s saved-run check verifies separate amount, volume and concentration observations. A replay matched to a swelling experiment remains open.
+**Checked.** The D508 compiled run matched all six synthetic amount and gross turnover samples to 10⁻¹⁴ fmol. The concentration change closed within 6.94 × 10⁻¹⁷ mM. Holding volume or amount fixed failed at every later sample. Applying the host observer to the two studies checks the readout conditional on their inputs. A prediction of biological clearance remains open.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.scheduled_species_turnover@1`, `cells.operator.ideal_osmosis_linear_compliance_water@1`
+
+[Scheduled production and loss](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/operators/species_turnover.py#L292) · [Turnover half-step](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/operators/species_turnover.py#L335) · [Changing water volume](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/operators/osmotic_water.py#L364) · [Water half-step](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/operators/osmotic_water.py#L1054) · [Concentration readout](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/operators/osmotic_water.py#L1132) · [Composite observations](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/models/pump_composite.py#L3231) · [Water-flow zero](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/numerics/osmotic_water.py#L223) · [Coupled fixture](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/validation/tissue/shared_inventory_fixtures.py#L219) · [Tracer schedules](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/validation/tissue/secreted_species_fixtures.py#L234) · [Trajectory runner](https://github.com/Eidosoma/Cells/blob/22af73fcef1e754d98f67995a91d497ce642df77/src/cells/execution/runner.py#L469) · [Amount and volume identities](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/CellsProofs/Chemistry/TurnoverVolume.lean) · [Water equilibrium solver](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/checks/osmometry.py) · [Flounder measurements](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/checks/data/fugelli1986_flounder_taurine.json) · [Trout measurements](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/checks/data/guizouarn2000_water_solutes.json) · [Additional baseline readings](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/checks/data/fish_volume_replay.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/checks/turnover_volume.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/1642ac12c36c594d0a30224a5af5c422a225df34/lean/PROGRESS.md#d508-turnover)
+
+[Tested engine 22af73fcef1e](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77) · [Evidence checkpoint 1642ac12c36c](https://github.com/Eidosoma/Cells/commit/1642ac12c36c594d0a30224a5af5c422a225df34)
 
 ## Biological evidence
 
