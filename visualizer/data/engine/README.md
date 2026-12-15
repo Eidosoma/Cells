@@ -231,6 +231,18 @@ engine files are new: `src/cells/operators/cell_growth.py` (its operator's part)
 `src/cells/records/continuum_replay.py` (the spatial replay recorder's part). Its rename map is the
 same as the 12 December one's.
 
+The 15 December refresh uses clean main revision `33a36e88a8ce844c006f250b9f78c36bf0fbb3c8`, after
+D506 to D511. Its export lists 75 laws, six kinds, 39 operators and 14 active models: one operator
+was added, `cells.operator.moving_slot_division@1` (FR-65 and FR-73's Phase B1, D509), which the
+composite model now lists among its rows. The continuum field exchange's entry reads
+`outside_active` as it now stands and at the step's end, and `extracellular_amount_reference` at its
+reference as well. Six declaration lines moved (the proton buffer
+kind, the transporter kind, cell growth, the exchange, liquid routing and the reactions). One engine
+file is new, `src/cells/operators/moving_slot_division.py`, in its operator's part; and
+`src/cells/numerics/buffered_volume_gauge.py`, which the 14 December refresh left among the map's
+other numerics, now has a part of its own, which cell growth and osmotic water both use. Its rename
+map is the same as the 14 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
