@@ -123,7 +123,7 @@ from cells.laws.electrochemistry import R
 from cells.laws.reactions import rapid_binding as binding
 from cells.laws.reactions import rapid_proton_buffer as closure
 from cells.registry import species_registry
-from cells.modules import KindFields, finite_number
+from cells.modules import KindFields, PartitionRole, finite_number
 from cells.registry.kind_registry import BUILTIN, ConfigError, Kind, KindView
 
 KIND_ID = "cells.kind.rapid_proton_buffer@1"
@@ -1381,6 +1381,94 @@ VIEW = KindView(
 )
 
 
+# Lifecycle metadata (FR-65/FR-73 Phase B1; docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §3.2.1):
+# pure declarations on Kind (zero runtime or layout change for non-dividing worlds, D148 0-diff).
+# The combined "node" axis (cells concatenated with outside nodes) is already gated directly by
+# view.active / view.outside_active inside _nodes(p, xp) in stage_read, stage_values, stage_check,
+# and readouts, so every axis of proton_buffer is internal to the closure.
+_STRUCTURAL = {
+    "proton_buffer_rows": 0,
+    "proton_buffer_member": False,
+    "binding_rows": 0,
+    "binding_counts": 0.0,
+    "binding_present": False,
+    "binding_member": False,
+    "binding_held": False,
+    "binding_comp_ligand": 0.0,
+    "binding_comp_binder": 0.0,
+    "binding_margin_vertices": 0.0,
+    "binding_step_matrix": 0.0,
+    "binding_step_from": 0,
+    "binding_step_ligand": 0,
+    "binding_conservation": 0.0,
+}
+_INTENSIVE = (
+    "proton_buffer_k_mM",
+    "proton_buffer_k_on",
+    "proton_buffer_mu_RT",
+    "proton_buffer_proton_mu_RT",
+    "proton_buffer_c0_mM",
+    "proton_buffer_initial_pJ",
+    "binding_log_beta",
+    "binding_step_kon",
+    "binding_mu0p",
+    "binding_initial_pJ",
+    "binding_initial_u",
+)
+PARTITION_ROLES = MappingProxyType(
+    {
+        **{name: PartitionRole("history") for name, _ in (*V1_STATE_AXES, *GENERAL_STATE_AXES)},
+        **{name: PartitionRole("structural", fill) for name, fill in _STRUCTURAL.items()},
+        **{name: PartitionRole("intensive") for name in _INTENSIVE},
+    }
+)
+FIELD_AXES = MappingProxyType(
+    {
+        "proton_buffer_rows": ("proton_buffer_row",),
+        "proton_buffer_member": ("proton_buffer_binder", "node"),
+        "proton_buffer_k_mM": ("proton_buffer_binder",),
+        "proton_buffer_k_on": ("proton_buffer_binder",),
+        "proton_buffer_mu_RT": ("proton_buffer_form", "proton_buffer_binder"),
+        "proton_buffer_proton_mu_RT": (),
+        "proton_buffer_c0_mM": (),
+        "proton_buffer_initial_pJ": ("node",),
+        "binding_rows": ("binding_row",),
+        "binding_counts": ("binding_binder", "binding_form", "binding_ligand"),
+        "binding_present": ("binding_binder", "binding_form"),
+        "binding_log_beta": ("binding_binder", "binding_form"),
+        "binding_member": ("binding_binder", "node"),
+        "binding_held": ("binding_ligand", "node"),
+        "binding_comp_ligand": ("binding_ligand", "binding_ligand_partner", "node"),
+        "binding_comp_binder": ("binding_ligand", "binding_binder", "node"),
+        "binding_margin_vertices": ("binding_vertex", "binding_ligand"),
+        "binding_step_matrix": ("binding_step_species", "binding_step"),
+        "binding_step_from": ("binding_step",),
+        "binding_step_ligand": ("binding_step",),
+        "binding_step_kon": ("binding_step",),
+        "binding_conservation": ("binding_row", "binding_step_species"),
+        "binding_mu0p": ("binding_row",),
+        "binding_initial_pJ": ("node",),
+        "binding_initial_u": ("binding_ligand", "node"),
+    }
+)
+INTERNAL_AXES = (
+    "node",
+    "proton_buffer_row",
+    "proton_buffer_binder",
+    "proton_buffer_form",
+    "binding_ligand",
+    "binding_ligand_partner",
+    "binding_binder",
+    "binding_form",
+    "binding_row",
+    "binding_vertex",
+    "binding_step_species",
+    "binding_step",
+)
+AXIS_HOSTS = MappingProxyType({})
+PRESENCE = MappingProxyType({})
+
+
 PROTON_BUFFER = BUILTIN.register(
     Kind(
         kind_id=KIND_ID,
@@ -1410,6 +1498,11 @@ PROTON_BUFFER = BUILTIN.register(
         readouts=readouts,
         check_definition=check_definition,
         declared_fields=declared_fields,
+        partition_roles=PARTITION_ROLES,
+        field_axes=FIELD_AXES,
+        axis_hosts=AXIS_HOSTS,
+        internal_axes=INTERNAL_AXES,
+        presence=PRESENCE,
         view=VIEW,
         view_sets=view_sets,
     )

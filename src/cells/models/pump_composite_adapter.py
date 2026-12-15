@@ -468,6 +468,14 @@ def lifecycle_retire(values, table, masks, records, *, xp, internal=MappingProxy
     return out, kept
 
 
+_KIND_VIEW_FIELDS = (
+    "cycle_capacity_fmol_s",
+    "rotor_count",
+    "rotor_present",
+    "cycle_rotor_scale",
+)
+
+
 def structure_names(implementation):
     """{name: value} of TYPE_NAMES, KINDS and KIND_FIELDS for one implementation object (schema A).
 
@@ -490,6 +498,8 @@ def structure_names(implementation):
         owned |= dict.fromkeys(  # Its fields for the declaration (§7.4 (n) 5).
             (*kind.state_fields, *kind.layout_fields, *kind.control_fields), kind_id
         )
+    layout_fields = implementation.LAYOUT_TYPE._fields
+    kind_views = tuple(k for k in _KIND_VIEW_FIELDS if k in layout_fields)
     return dict(
         STATE_AXES=implementation.STATE_AXES,
         STATE_TYPE=state_type,
@@ -499,6 +509,7 @@ def structure_names(implementation):
         CONTROL_TYPE=control_type,
         STATE_FIELDS=state_type._fields,
         CONTROL_FIELDS=control_type._fields,
+        VIEW_FIELDS=(*VIEW_FIELDS, *kind_views) if kind_views else VIEW_FIELDS,
         OBSERVATION_FIELDS=implementation.OBSERVATION_FIELDS,
         DISSIPATION_FIELDS=(*DISSIPATION_FIELDS, *heat) if heat else DISSIPATION_FIELDS,
         HEAT_FIELDS=(*HEAT_FIELDS, *heat) if heat else HEAT_FIELDS,

@@ -244,6 +244,8 @@ REFUSED = {
     "ports and a 3D continuum grid; neither tool reads its voxel inventories or restage increments",
     "cells.operator.cell_growth@1": "expands cell volume and membrane state; neither tool reads "
     "its volume or membrane increments",
+    "cells.operator.moving_slot_division@1": "awakens dormant cell slots and splits contents "
+    "conservatively; neither tool reads its division transfers or active-slot transitions",
 }
 
 

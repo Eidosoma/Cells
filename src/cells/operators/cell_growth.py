@@ -726,8 +726,12 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
     )
     weights = _port_cell_weight_matrix(spec, field_decl)
     vols = np.zeros(spec.execution.capacity, dtype=np.float64)
+    dormant_ids = set()
+    for decl in getattr(spec.model, "operators", ()):
+        if getattr(decl, "law", None) == "cells.operator.moving_slot_division@1":
+            dormant_ids.update(getattr(decl, "dormant_cells", ()))
     for i, c in enumerate(spec.model.cells):
-        vols[i] = float(c.volume_pL)
+        vols[i] = 0.0 if c.id in dormant_ids else float(c.volume_pL)
     port_vol = weights @ vols
     vox_vol = np.zeros(n_vox, dtype=np.float64)
     np.add.at(vox_vol, idx.reshape(-1), (w * port_vol[:, None]).reshape(-1))
@@ -1099,17 +1103,22 @@ def cell_lengths_m(state, p, *, xp):
     - rod_constant_radius: L_0 + (1e-15 dV_i) / (pi R_i^2);
     - isotropic_sphere: sphere diameter 2 * (3 * 1e-15 V_i / (4 pi))^(1/3);
     - explicit / non-growing: 0.0."""
+    active_c = (
+        state.division_active_cell_mask > 0
+        if "division_active_cell_mask" in type(state)._fields
+        else p.active
+    )
     v = p.volume + state.growth_volume_increment_pL
     dv_m3 = 1e-15 * state.growth_volume_increment_pL
     rod_len = p.growth_initial_length_m + dv_m3 / (math.pi * p.growth_radius_m**2)
-    safe_v_m3 = xp.where(p.active & (v > 0.0), 1e-15 * v, 0.0)
+    safe_v_m3 = xp.where(active_c & (v > 0.0), 1e-15 * v, 0.0)
     sph_diam = 2.0 * ((3.0 * safe_v_m3) / (4.0 * math.pi)) ** (1.0 / 3.0)
     out = xp.where(
         p.growth_area_coupling == 1,
         rod_len,
         xp.where(p.growth_area_coupling == 2, sph_diam, 0.0),
     )
-    return xp.where(p.active & p.growth_cell, out, 0.0)
+    return xp.where(active_c & p.growth_cell, out, 0.0)
 
 
 # ------------------------------------------------------------------ step & domain logic
@@ -1137,9 +1146,10 @@ def grow_half_step(state, h, control, p, view, *, xp):
         )
     )
 
+    has_div = "division_active_cell_mask" in type(state)._fields
     live_grow = p.growth_cell & active_c
     v_inc_raw = state.growth_volume_increment_pL
-    v_inc_ok = xp.isfinite(v_inc_raw) & (v_inc_raw >= 0.0)
+    v_inc_ok = xp.isfinite(v_inc_raw) if has_div else (xp.isfinite(v_inc_raw) & (v_inc_raw >= 0.0))
     valid &= xp.all(xp.where(active_c, v_inc_ok, True))
     safe_v_inc_old = xp.where(v_inc_ok, v_inc_raw, 0.0)
     v_old_raw = p.volume + safe_v_inc_old
@@ -1162,7 +1172,11 @@ def grow_half_step(state, h, control, p, view, *, xp):
     # validity, dilution gauge work, dilute-cap checks, and the stored state/ledger share the
     # exact same representable volume endpoints (telescoping cleanly even for sub-ULP dv).
     v_inc_new_raw = safe_v_inc_old + dv
-    v_inc_new_ok = xp.isfinite(v_inc_new_raw) & (v_inc_new_raw >= 0.0)
+    v_inc_new_ok = (
+        xp.isfinite(v_inc_new_raw)
+        if has_div
+        else (xp.isfinite(v_inc_new_raw) & (v_inc_new_raw >= 0.0))
+    )
     valid &= xp.all(xp.where(active_c, v_inc_new_ok, True))
     safe_v_inc_new = xp.where(v_inc_new_ok, v_inc_new_raw, safe_v_inc_old)
     v_new_raw = p.volume + safe_v_inc_new
@@ -1293,9 +1307,11 @@ def grow_half_step(state, h, control, p, view, *, xp):
 
 
 def own_valid(state, p, *, xp):
+    has_div = "division_active_cell_mask" in type(state)._fields
+    active_c = (state.division_active_cell_mask > 0) if has_div else p.active
     valid = xp.asarray(True)
     for name, mask, nonneg in (
-        ("growth_volume_increment_pL", p.growth_cell, True),
+        ("growth_volume_increment_pL", active_c if has_div else p.growth_cell, not has_div),
         ("growth_booked_volume_pL", p.growth_cell, True),
         ("growth_inserted_area_m2", p.growth_patch, True),
         ("growth_inserted_capacitance_F", p.growth_patch, True),
@@ -1314,9 +1330,9 @@ def own_valid(state, p, *, xp):
         valid &= xp.all(xp.where(mask, True, value == 0.0))
     vols = p.volume + state.growth_volume_increment_pL
     vols_ok = xp.isfinite(vols) & (vols > 0.0)
-    valid &= xp.all(xp.where(p.active, vols_ok, True))
-    safe_vols = xp.where(p.active & vols_ok, vols, 0.0)
-    max_phi = max_voxel_volume_fraction(state, safe_vols, p.active, p, xp=xp)
+    valid &= xp.all(xp.where(active_c, vols_ok, True))
+    safe_vols = xp.where(active_c & vols_ok, vols, 0.0)
+    max_phi = max_voxel_volume_fraction(state, safe_vols, active_c, p, xp=xp)
     valid &= xp.isfinite(max_phi) & (max_phi <= p.growth_max_dilute_volume_fraction)
     return valid
 
@@ -1533,9 +1549,14 @@ class CellGrowth(Operator):
     # ------------------------------------------------------------ ledgers
 
     def ledger_terms(self, result, row, p, *, xp):
+        active_c = (
+            row.division_active_cell_mask > 0
+            if "division_active_cell_mask" in type(row)._fields
+            else p.active
+        )
         n_sc = p.amount_reference + row.amount_increment
         v_cur = p.volume + row.growth_volume_increment_pL
-        psi_bridge, _, psi_ok = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, p.active, xp=xp)
+        psi_bridge, _, psi_ok = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, active_c, xp=xp)
         psi_bridge = xp.where(psi_ok, psi_bridge, xp.nan)
         cap_energy = xp.asarray(0.0, dtype=xp.float64)
         cap_electrode = xp.zeros_like(p.boundary_V)
@@ -1554,9 +1575,14 @@ class CellGrowth(Operator):
         return result, self.own_ledgers(row, p, xp=xp)
 
     def magnitude_terms(self, magnitudes, row, p, *, xp):
+        active_c = (
+            row.division_active_cell_mask > 0
+            if "division_active_cell_mask" in type(row)._fields
+            else p.active
+        )
         n_sc = p.amount_reference + row.amount_increment
         v_cur = p.volume + row.growth_volume_increment_pL
-        _, psi_mag, _ = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, p.active, xp=xp)
+        _, psi_mag, _ = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, active_c, xp=xp)
         cap_e_mag = xp.asarray(0.0, dtype=xp.float64)
         cap_q_mag = xp.zeros_like(p.boundary_V)
         if "view_energy_reference_pJ" not in type(p)._fields:
@@ -1604,11 +1630,16 @@ class CellGrowth(Operator):
     # ------------------------------------------------------------ observations
 
     def observe(self, row, state, control, p, view, model, spec):
+        active_c = (
+            state.division_active_cell_mask > 0
+            if "division_active_cell_mask" in type(state)._fields
+            else p.active
+        )
         vols = np.asarray(p.volume + state.growth_volume_increment_pL, dtype=np.float64)
         lengths = np.asarray(cell_lengths_m(state, p, xp=np), dtype=np.float64)
         cap_heat = np.asarray(state.growth_cap_dissipated_energy_pJ, dtype=np.float64)
         cap_work = np.asarray(state.growth_cap_work_pJ, dtype=np.float64)
-        max_phi = float(max_voxel_volume_fraction(state, vols, p.active, p, xp=np))
+        max_phi = float(max_voxel_volume_fraction(state, vols, active_c, p, xp=np))
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         columns.update(
             growth_cell_volume_pL=vols,
