@@ -1422,7 +1422,7 @@ export class SpatialLens {
     const before = this.selected;
     this.selected = this.has(id) ? id : null;
     if (this.selected !== this.hints.part) this.hints.part = null; // another part chosen, or none: the visitor's from now on
-    if (before !== this.selected && this.built) (this.onChrome?.(), this.onAddress?.());
+    if (before !== this.selected && this.built) (this.fields.chosenChanged(), this.onChrome?.(), this.onAddress?.()); // Eaten takes the choice up at rest too
     // Every body's trail drawn: the one chosen now stands out among them.
     if (before !== this.selected && this.built && this.trails.mode) for (const arm of this.arms) this.trails.of(arm);
     this.outlined();
