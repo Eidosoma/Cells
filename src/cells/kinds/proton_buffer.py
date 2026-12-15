@@ -123,8 +123,8 @@ from cells.laws.electrochemistry import R
 from cells.laws.reactions import rapid_binding as binding
 from cells.laws.reactions import rapid_proton_buffer as closure
 from cells.registry import species_registry
-from cells.modules import KindFields, finite_number
-from cells.registry.kind_registry import BUILTIN, ConfigError, Kind, KindView, PartitionRole
+from cells.modules import KindFields, PartitionRole, finite_number
+from cells.registry.kind_registry import BUILTIN, ConfigError, Kind, KindView
 
 KIND_ID = "cells.kind.rapid_proton_buffer@1"
 MODEL_KEY = "stage_reads"
