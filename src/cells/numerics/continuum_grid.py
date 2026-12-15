@@ -1844,43 +1844,85 @@ def _trilinear_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, *, xp):
 
 
 def _gaussian_3x3x3_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, sigmas_m, *, xp):
-    """Truncated 3x3x3 Gaussian stencil [P, 27] (indices, weights), merged & normalized."""
+    """Truncated 3x3x3 Gaussian stencil [P, 27] (indices, weights), merged & normalized.
+
+    Uses a per-axis minimum squared-distance shift (log-sum-exp stabilization over the
+    Cartesian product of in-box offsets) before exponentiating so narrow Gaussians on
+    anisotropic grids never underflow to all-zero weights and collapse onto voxel 0.
+    Rows with no in-box voxel, non-positive/non-finite sigma, or non-positive/non-finite
+    total weight receive NaN weights so downstream validity checks fail closed.
+    """
     nx, ny, nz = shape_xyz
-    xi_raw = xp.floor((pos_m - low_m[None, :]) / dx_m[None, :]).astype(xp.int64)
+    safe_pos = xp.where(xp.isfinite(pos_m), pos_m, low_m[None, :])
+    xi_raw = xp.floor((safe_pos - low_m[None, :]) / dx_m[None, :]).astype(xp.int64)
     # Raw nearest-cell coordinate index (clamped for non-periodic, unwrapped for minimum-image periodic)
     cx = xp.where(periodic_xyz[0], xi_raw[:, 0], xp.clip(xi_raw[:, 0], 0, nx - 1))
     cy = xp.where(periodic_xyz[1], xi_raw[:, 1], xp.clip(xi_raw[:, 1], 0, ny - 1))
     cz = xp.where(periodic_xyz[2], xi_raw[:, 2], xp.clip(xi_raw[:, 2], 0, nz - 1))
-    inv_2s2 = 0.5 / (sigmas_m * sigmas_m)
+    sigma_ok = xp.isfinite(sigmas_m) & (sigmas_m > 0.0)
+    safe_sigma = xp.where(sigma_ok, sigmas_m, 1.0)
+    inv_2s2 = 0.5 / (safe_sigma * safe_sigma)
+
+    def _axis_offsets(c_idx, n_dim, is_per, pos_d, low_d, dx_d):
+        k_list, in_list, d2_list = [], [], []
+        for off in (-1, 0, 1):
+            raw_k = c_idx + off
+            in_d = is_per | ((raw_k >= 0) & (raw_k < n_dim))
+            wrapped = xp.where(is_per, xp.mod(raw_k, n_dim), xp.clip(raw_k, 0, n_dim - 1))
+            delta = pos_d - (low_d + (raw_k.astype(xp.float64) + 0.5) * dx_d)
+            d2 = delta * delta
+            k_list.append(wrapped)
+            in_list.append(in_d & xp.isfinite(d2))
+            d2_list.append(d2)
+        in_arr = xp.stack(in_list, axis=1)
+        d2_arr = xp.stack(d2_list, axis=1)
+        min_d2 = xp.min(xp.where(in_arr, d2_arr, xp.inf), axis=1, keepdims=True)
+        has_d = xp.isfinite(min_d2)
+        safe_min = xp.where(has_d, min_d2, 0.0)
+        safe_d2 = xp.where(in_arr & has_d, d2_arr, safe_min)
+        shifted_d2 = safe_d2 - safe_min  # >= 0.0, 0.0 at argmin, never inf - inf
+        return k_list, in_list, shifted_d2, min_d2
+
+    ix_list, inx_list, sdx2, min_dx2 = _axis_offsets(
+        cx, nx, periodic_xyz[0], pos_m[:, 0], low_m[0], dx_m[0]
+    )
+    iy_list, iny_list, sdy2, min_dy2 = _axis_offsets(
+        cy, ny, periodic_xyz[1], pos_m[:, 1], low_m[1], dx_m[1]
+    )
+    iz_list, inz_list, sdz2, min_dz2 = _axis_offsets(
+        cz, nz, periodic_xyz[2], pos_m[:, 2], low_m[2], dx_m[2]
+    )
+    min_dist2 = min_dx2 + min_dy2 + min_dz2
+    has_in_box = xp.isfinite(min_dist2)
 
     idx_list = []
     w_list = []
-    for dk in (-1, 0, 1):
-        kz = cz + dk
-        in_z = periodic_xyz[2] | ((kz >= 0) & (kz < nz))
-        k = xp.where(periodic_xyz[2], xp.mod(kz, nz), xp.clip(kz, 0, nz - 1))
-        dz = pos_m[:, 2] - (low_m[2] + (kz.astype(xp.float64) + 0.5) * dx_m[2])
-        for dj in (-1, 0, 1):
-            jy = cy + dj
-            in_y = periodic_xyz[1] | ((jy >= 0) & (jy < ny))
-            j = xp.where(periodic_xyz[1], xp.mod(jy, ny), xp.clip(jy, 0, ny - 1))
-            dy = pos_m[:, 1] - (low_m[1] + (jy.astype(xp.float64) + 0.5) * dx_m[1])
-            for di in (-1, 0, 1):
-                ix_raw = cx + di
-                in_x = periodic_xyz[0] | ((ix_raw >= 0) & (ix_raw < nx))
-                i = xp.where(periodic_xyz[0], xp.mod(ix_raw, nx), xp.clip(ix_raw, 0, nx - 1))
-                dx = pos_m[:, 0] - (low_m[0] + (ix_raw.astype(xp.float64) + 0.5) * dx_m[0])
-                in_box = in_x & in_y & in_z
-                dist2 = dx * dx + dy * dy + dz * dz
-                w_raw = xp.where(in_box, xp.exp(-dist2 * inv_2s2), 0.0)
+    for lk in range(3):
+        k = iz_list[lk]
+        in_z = inz_list[lk]
+        dz2_s = sdz2[:, lk]
+        for lj in range(3):
+            j = iy_list[lj]
+            in_y = iny_list[lj]
+            dy2_s = sdy2[:, lj]
+            for li in range(3):
+                i = ix_list[li]
+                in_x = inx_list[li]
+                dx2_s = sdx2[:, li]
+                in_box = in_x & in_y & in_z & has_in_box[:, 0]
+                shifted = xp.where(in_box, -(dx2_s + dy2_s + dz2_s) * inv_2s2, 0.0)
+                w_raw = xp.where(in_box, xp.exp(shifted), 0.0)
                 idx_list.append(i + nx * (j + ny * k))
                 w_list.append(w_raw)
     indices = xp.stack(idx_list, axis=1)
     weights = xp.stack(w_list, axis=1)
     total = xp.sum(weights, axis=1, keepdims=True)
-    safe_total = xp.where(total > 0.0, total, 1.0)
-    weights = weights / safe_total
-    return _merge_and_normalize_stencils(indices, weights, xp=xp)
+    row_ok = sigma_ok[:, None] & has_in_box & xp.isfinite(total) & (total > 0.0)
+    safe_total = xp.where(row_ok, total, 1.0)
+    weights = xp.where(row_ok, weights / safe_total, 0.0)
+    indices, w_norm = _merge_and_normalize_stencils(indices, weights, xp=xp)
+    w_norm = xp.where(row_ok, w_norm, xp.nan)
+    return indices, w_norm
 
 
 def _pad_stencil(indices, weights, target_k: int, *, xp):
@@ -8460,10 +8502,33 @@ def _diffusion_1d_cn_substep_buffered_increment(
         m_low_B_ee = xp.sum(xp.where(p_mask, m_low_f, 0.0), axis=1)
         m_high_B_ee = xp.sum(xp.where(p_mask, m_high_f, 0.0), axis=1)
 
-    m_int_tot_ee = xp.concatenate((m_int_L_ee, m_int_B_ee), axis=0)
-    m_wrap_tot_ee = xp.concatenate((m_wrap_L_ee, m_wrap_B_ee), axis=0)
-    m_low_ee = xp.concatenate((m_low_L_ee, m_low_B_ee), axis=0)
-    m_high_ee = xp.concatenate((m_high_L_ee, m_high_B_ee), axis=0)
+    m_int_tot_ee_sp = xp.concatenate((m_int_L_ee, m_int_B_ee), axis=0)
+    m_wrap_tot_ee_sp = xp.concatenate((m_wrap_L_ee, m_wrap_B_ee), axis=0)
+    m_low_ee_sp = xp.concatenate((m_low_L_ee, m_low_B_ee), axis=0)
+    m_high_ee_sp = xp.concatenate((m_high_L_ee, m_high_B_ee), axis=0)
+
+    # When all buffered ligands and binders share one diffusivity (equal_d), every form
+    # diffuses with the same Courant number r so the total explicit-Euler transfers are linear
+    # in total inventories and depend strictly on increments d_buf (zero bulk nb_4 cancellation).
+    r_all_ee = xp.concatenate((r_l, r_b), axis=0)
+    r_4_ee = r_all_ee[:, None, None, None]
+    r_bc_l_ee = xp.where(has_dir_low, 2.0 * r_4_ee, 0.0)
+    r_bc_h_ee = xp.where(has_dir_high, 2.0 * r_4_ee, 0.0)
+    d_bc_l_ee = dn_bc_l[:, None, None, None]
+    d_bc_h_ee = dn_bc_h[:, None, None, None]
+    m_low_eq = xp.where(has_dir_low, r_bc_l_ee * (d_bc_l_ee - d_buf[..., :1]), 0.0)
+    m_high_eq = xp.where(has_dir_high, r_bc_h_ee * (d_bc_h_ee - d_buf[..., -1:]), 0.0)
+    if n == 1:
+        m_int_eq = xp.zeros((l_g + b_g, b1, b2, 1), dtype=xp.float64)
+        m_wrap_eq = xp.zeros_like(m_low_eq)
+    else:
+        m_int_eq = r_4_ee * (d_buf[..., :-1] - d_buf[..., 1:])
+        m_wrap_eq = xp.where(is_periodic, r_4_ee * (d_buf[..., -1:] - d_buf[..., :1]), 0.0)
+
+    m_int_tot_ee = xp.where(equal_d, m_int_eq, m_int_tot_ee_sp)
+    m_wrap_tot_ee = xp.where(equal_d, m_wrap_eq, m_wrap_tot_ee_sp)
+    m_low_ee = xp.where(equal_d, m_low_eq, m_low_ee_sp)
+    m_high_ee = xp.where(equal_d, m_high_eq, m_high_ee_sp)
     d_star = d_buf + _divergence_1d(m_int_tot_ee, m_wrap_tot_ee, m_low_ee, m_high_ee, n, xp=xp)
     n_star = nb_4 + d_star
     ee_pos_ok = xp.all(_increment_pos_ok(nb_4[:l_g], d_star[:l_g], xp=xp)) & xp.all(

@@ -4052,3 +4052,161 @@ def test_continuum_replay_increment_storage_parity_debits_and_refusals(tmp_path,
         with crep.ContinuumReplayRecorder(ref_root / "nonpos", spec_p1, metadata=meta) as r:
             r.record_initial(0.0, s0_p1._replace(field_amount_increment_fmol=d_bad))
     assert list(ref_root.iterdir()) == []
+
+
+def test_continuum_replay_live_growth_volume_and_fallback_pH(tmp_path):
+    """Finding 6 regression: ContinuumReplayRecorder uses live cell volumes
+    (growth_volume_increment_pL / volume_increment_pL) for both intracellular concentrations and
+    fallback cell pH, handles dormant division slots without dividing by zero, and refuses
+    non-positive active cell volumes."""
+    import copy
+    import math
+
+    kb_mM = 0.1  # pK_b = 4.0 at standard_concentration_mM = 1000.0
+    bounds = {fk: {"kind": "neumann"} for fk in ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high")}
+    spec = {
+        "model": {
+            "id": "cells.model.resolved_pump_composite@1",
+            "inner_model": "cells.model.resolved_pump_tissue@3",
+            "standard_concentration_mM": 1000.0,
+            "species": [
+                {"id": "S"},
+                {"id": "H", "standard_mu_RT": 0.0},
+                {"id": "B", "standard_mu_RT": 0.0, "protonated_standard_mu_RT": -4.0 * math.log(10.0)},
+            ],
+            "stage_reads": [
+                {
+                    "read_id": "cells.kind.rapid_proton_buffer@1",
+                    "proton_row": "H",
+                    "buffers": {"cell_0": ["B"]},
+                }
+            ],
+            "cells": [
+                {
+                    "id": "cell_0",
+                    "volume_pL": 0.002,
+                    "initial_amount_fmol": {"S": 0.004, "H": 0.0012, "B": 0.002},
+                }
+            ],
+            "membranes": [{"id": "mem_0", "inside": "cell_0", "outside": "port_0"}],
+            "operators": [
+                {
+                    "law": "cells.operator.continuum_field_exchange@1",
+                    "overlap_mode": "disjoint_only",
+                    "grid": {
+                        "shape": [2, 2, 2],
+                        "low_m": [0.0, 0.0, 0.0],
+                        "spacing_m": [5e-6, 5e-6, 5e-6],
+                        "boundaries": bounds,
+                    },
+                    "species": [{"id": "S"}],
+                    "ports": [
+                        {
+                            "id": "p_0",
+                            "outside_node": "port_0",
+                            "exchange_interval_steps": 1,
+                            "initial_position_m": [2.5e-6, 2.5e-6, 2.5e-6],
+                        }
+                    ],
+                }
+            ],
+        },
+        "experiment": {"end_time": 2e-3},
+        "execution": {
+            "dt": 1e-3,
+            "solver": "cells.solver.imex_ars222_face_electromigration@1",
+            "precision": "float64",
+            "backend": "cpu",
+            "jit": False,
+        },
+    }
+    v_vox = 0.125  # 5 um cube -> 0.125 pL
+    grid_amt = np.full((1, 2, 2, 2), 2.0 * v_vox, dtype=np.float64)
+
+    def _grow_state(step_k, dv_pL, *, attr="growth_volume_increment_pL"):
+        kw = {
+            "field_step_count": np.array([step_k], dtype=np.int64),
+            "field_amount_fmol": grid_amt,
+            "field_sampled_concentration_mM": np.array([[2.0]], dtype=np.float64),
+            "field_anchored_voxels": np.array([[0]], dtype=np.int64),
+            "field_anchored_weights": np.array([[1.0]], dtype=np.float64),
+            "field_stage_in_amount_fmol": np.array([[2.0 * v_vox]], dtype=np.float64),
+            "field_last_interval_uptake_fmol": np.zeros((1, 1), dtype=np.float64),
+            "amount_increment": np.zeros((3, 1), dtype=np.float64),
+            attr: np.array([dv_pL], dtype=np.float64),
+        }
+        return SimpleNamespace(**kw)
+
+    opts = crep.ContinuumReplayOptions(
+        run_id="growth-live-vol",
+        run_label="Live growth volume replay",
+        include_intracellular_species=("S",),
+        primary_field_species="S",
+    )
+    meta = _continuum_metadata()
+    for attr in ("growth_volume_increment_pL", "volume_increment_pL"):
+        pkg = tmp_path / f"pkg-{attr}"
+        states = [_grow_state(k, 0.001 * k, attr=attr) for k in (0, 1, 2)]
+        with crep.ContinuumReplayRecorder(pkg, spec, metadata=meta, options=opts) as r:
+            r.record_initial(0.0, states[0])
+            for k in (1, 2):
+                r.record_live_segment(
+                    SimpleNamespace(
+                        end_time=k * 1e-3,
+                        end_step=k,
+                        checkpoint=SimpleNamespace(state=states[k]),
+                        propulsion=None,
+                        observations=None,
+                        field_readout=None,
+                        port_positions=None,
+                    )
+                )
+            rep = r.finalize()
+        assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+        checked = V.check(pkg)
+        assert [checked["readable"], checked["problems"], checked["notes"]] == [True, [], []]
+
+        tracks, _ = entries(pkg, "growth-live-vol")
+        got_s = stored(pkg, tracks["cell-conc-S"][0]["arrays"]["value"], "growth-live-vol").ravel()
+        assert np.allclose(got_s, [2.0, 4.0 / 3.0, 1.0], rtol=1e-12, atol=0.0)
+        got_ph = stored(pkg, tracks["cell-pH"][0]["arrays"]["value"], "growth-live-vol").ravel()
+        expected_ph = []
+        for vol in (0.002, 0.003, 0.004):
+            h_tot = 0.0012 / vol
+            b_tot = 0.002 / vol
+            b_coef = kb_mM + b_tot - h_tot
+            h_free = 0.5 * (-b_coef + math.sqrt(b_coef * b_coef + 4.0 * kb_mM * h_tot))
+            expected_ph.append(-math.log10(h_free / 1000.0))
+        assert np.allclose(got_ph, expected_ph, rtol=1e-12, atol=0.0)
+        assert got_ph[0] < got_ph[1] < got_ph[2]
+
+    # Dormant cell with zero live volume must not divide by zero; non-positive active cell is refused.
+    spec_2c = copy.deepcopy(spec)
+    spec_2c["model"]["cells"].append(
+        {"id": "cell_1", "volume_pL": 0.002, "initial_amount_fmol": {"S": 0.0, "H": 0.0, "B": 0.0}}
+    )
+    spec_2c["model"]["stage_reads"][0]["buffers"]["cell_1"] = ["B"]
+    pkg_dorm = tmp_path / "pkg-dormant"
+    with crep.ContinuumReplayRecorder(pkg_dorm, spec_2c, metadata=meta, options=opts) as r:
+        st_dorm = SimpleNamespace(
+            field_step_count=np.array([0], dtype=np.int64),
+            field_amount_fmol=grid_amt,
+            field_sampled_concentration_mM=np.array([[2.0]], dtype=np.float64),
+            field_anchored_voxels=np.array([[0]], dtype=np.int64),
+            field_anchored_weights=np.array([[1.0]], dtype=np.float64),
+            field_stage_in_amount_fmol=np.array([[2.0 * v_vox]], dtype=np.float64),
+            field_last_interval_uptake_fmol=np.zeros((1, 1), dtype=np.float64),
+            amount_increment=np.zeros((3, 2), dtype=np.float64),
+            growth_volume_increment_pL=np.array([0.002, -0.002], dtype=np.float64),
+            division_active_cell_mask=np.array([1, 0], dtype=np.int64),
+        )
+        r.record_initial(0.0, st_dorm)
+        rep_d = r.finalize()
+    assert [rep_d["readable"], rep_d["problems"], rep_d["notes"]] == [True, [], []]
+    tracks_d, _ = entries(pkg_dorm, "growth-live-vol")
+    got_sd = stored(pkg_dorm, tracks_d["cell-conc-S"][0]["arrays"]["value"], "growth-live-vol")[0]
+    assert np.allclose(got_sd, [1.0, 0.0], rtol=1e-12, atol=0.0)
+
+    with pytest.raises(crep.RecordingRefused, match="non-positive active cell volumes"):
+        with crep.ContinuumReplayRecorder(tmp_path / "pkg-bad-vol", spec, metadata=meta, options=opts) as r:
+            r.record_initial(0.0, _grow_state(0, -0.002))
