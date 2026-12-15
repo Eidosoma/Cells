@@ -42,6 +42,229 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d508-ideal-mixed-heat": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1",
+        "cells.operator.isopotential_partition@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Four-species partition world": "tests/partition_fixtures.py#L192",
+        "Ideal allocation": "src/cells/operators/species_reactions.py#L1900",
+        "Extended allocation for comparison": "src/cells/operators/species_reactions.py#L3479",
+        "Native reaction half-step": "src/cells/operators/species_reactions.py#L2568",
+        "Full run": "src/cells/execution/runner.py#L469"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+        "Mixed-node concentrations and rates": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d508-ideal-mixed-heat"
+    },
+    "d508-ideal-positive-rate": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Test fixture": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Ideal reaction inputs": "validation/tissue/species_reactions_fixtures.py#L105",
+        "Product forming the scale": "src/cells/operators/species_reactions.py#L1416",
+        "Guard on the rounded scale": "src/cells/operators/species_reactions.py#L1496",
+        "Signed flux": "src/cells/laws/reactions/mass_action.py#L8"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d508-ideal-positive-rate"
+    },
+    "d508-ideal-extent-tangent": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Test fixture": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Ideal reaction inputs": "validation/tissue/species_reactions_fixtures.py#L105",
+        "Signed exponential difference": "src/cells/laws/reactions/mass_action.py#L8",
+        "Three-stage extent": "src/cells/operators/species_reactions.py#L1798",
+        "Reaction update": "src/cells/operators/species_reactions.py#L2568"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d508-ideal-extent-tangent"
+    },
+    "d508-gaussian-single-layer": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Neutral field fixture": "tests/unit/test_species_exchange.py#L300",
+        "Gaussian footprint": "src/cells/numerics/continuum_grid.py#L1846",
+        "Normalization": "src/cells/numerics/continuum_grid.py#L1785",
+        "Port sample": "src/cells/numerics/continuum_grid.py#L1942",
+        "Host trajectory": "tests/unit/test_pump_composite_writers.py#L759"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Tissue/FieldObservations.lean"
+      },
+      "driver": "lean/checks/field_observations.py",
+      "record": "lean/PROGRESS.md#d508-gaussian-single-layer"
+    },
+    "d508-explicit-field-baseline": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Field fixture": "tests/unit/test_species_exchange.py#L300",
+        "Mean subtraction and baseline shift": "src/cells/operators/continuum_field_exchange.py#L699"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Tissue/FieldObservations.lean"
+      },
+      "driver": "lean/checks/field_observations.py",
+      "record": "lean/PROGRESS.md#d508-explicit-field-baseline"
+    },
+    "d508-two-voxel-decay": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Buffered fixture": "tests/unit/test_species_exchange.py#L2726",
+        "Neutral sweep": "src/cells/numerics/continuum_grid.py#L6346",
+        "Explicit buffered update": "src/cells/numerics/continuum_grid.py#L8242",
+        "Implicit buffered update": "src/cells/numerics/continuum_grid.py#L8308",
+        "Buffered face readout": "src/cells/numerics/continuum_grid.py#L8693"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Tissue/FieldObservations.lean"
+      },
+      "driver": "lean/checks/field_observations.py",
+      "record": "lean/PROGRESS.md#d508-two-voxel-decay"
+    },
+    "d508-moving-voxel-limit": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1",
+        "cells.operator.cell_growth@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Moving cell fixture": "tests/unit/test_pump_composite_writers.py#L258",
+        "Initial limit": "src/cells/operators/continuum_field_exchange.py#L2056",
+        "Total footprint": "src/cells/operators/continuum_field_exchange.py#L2500",
+        "Increment footprint": "src/cells/operators/continuum_field_exchange.py#L6028",
+        "Growth check": "src/cells/operators/cell_growth.py#L1268"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Tissue/FieldObservations.lean"
+      },
+      "driver": "lean/checks/field_observations.py",
+      "record": "lean/PROGRESS.md#d508-moving-voxel-limit"
+    },
+    "d508-growth-replay-concentration": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.cell_growth@1",
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Cell growth fixture": "tests/unit/test_pump_composite_writers.py#L258",
+        "Growth increment": "src/cells/operators/cell_growth.py#L1272",
+        "Concentration denominator": "src/cells/records/continuum_replay.py#L2452",
+        "Final export": "src/cells/records/continuum_replay.py#L6177",
+        "Independent byte reader": "tests/unit/test_spatial_replay_recorder.py#L994"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Tissue/FieldObservations.lean"
+      },
+      "driver": "lean/checks/field_observations.py",
+      "record": "lean/PROGRESS.md#d508-growth-replay-concentration"
+    },
+    "d508-port-order-limit": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "22af73fcef1e754d98f67995a91d497ce642df77",
+      "record_revision": "ec8334dd5ea5b3701003e046f9d1153ebf7567fa",
+      "sources": {
+        "Neutral field fixture": "tests/unit/test_species_exchange.py#L300",
+        "Standalone initialization": "src/cells/operators/continuum_field_exchange.py#L2064",
+        "Initial volume sum": "src/cells/operators/cell_growth.py#L731",
+        "Total overlap event": "src/cells/operators/continuum_field_exchange.py#L3413",
+        "Increment overlap event": "src/cells/operators/continuum_field_exchange.py#L6783"
+      },
+      "record_inputs": {
+        "Lean specialization": "lean/CellsProofs/Tissue/FieldObservations.lean"
+      },
+      "driver": "lean/checks/field_observations.py",
+      "record": "lean/PROGRESS.md#d508-port-order-limit"
+    },
     "passive-cycle-roots": {
       "kind": "engine",
       "models": [
@@ -6040,6 +6263,350 @@
   },
   "claims": [
     {
+      "id": "ideal-mixed-heat",
+      "category": "reactions-and-binding",
+      "title": "Passive heat on a mixed node with ideal kinetics",
+      "statement": "For each enabled passive route, use the endpoint allocation only when the sampled signs agree and the allocation is nonnegative. Otherwise sum the three stage dissipations with SSPRK weights. Summing these guarded contributions over the node gives nonnegative heat. Equal changes in work and heat preserve the ledger residual.",
+      "assumptions": [
+        "Nonnegative temperature, step duration and stage dissipations. The node has both driven and passive reactions.",
+        "The sign test concerns sampled states. It gives no guarantee about reversals between samples or the accuracy of the heat integral."
+      ],
+      "uses": [
+        "mixed-reaction-stage-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.IdealReactionLimits.sign_only_failure": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+          "CellsProofs.Chemistry.IdealReactionLimits.mixed_node_heat": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+          "CellsProofs.Chemistry.IdealReactionLimits.residual_blind": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+        },
+        "sources": {
+          "Imported Cells stage and guarded allocation lemmas": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "Mathlib finite sum of nonnegative terms, specialized locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L115"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-ideal-mixed-heat"
+        ],
+        "result": "On D508 the ideal branch booked −1.17674 × 10⁻⁵ pJ before the first split in NumPy and compiled CPU JAX. The stage rule gives +1.60112 × 10⁻⁵ pJ. Independent integration finds two reversals within 500 µs and +1.96633 × 10⁻⁴ pJ. Refining the native operator to 256 substeps brings the relative error below 0.004%."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Passive-route dissipation separated from work by other reactions on the same interval",
+        "unit": "pJ",
+        "evidence": []
+      }
+    },
+    {
+      "id": "ideal-positive-rate",
+      "category": "reactions-and-binding",
+      "title": "Positive factors can give a finite reverse rate after compensation",
+      "statement": "For positive rate and multiplier the reverse turnover is the exponential of their combined logs plus the reverse drive. A drive cancelling the two log factors gives unit turnover.",
+      "assumptions": [
+        "Unit volume, reference concentration and activities in the example. Rate and multiplier are expressed in fixed units. A deliberately disabled route is a separate control."
+      ],
+      "uses": [
+        "passive-reaction-cycles"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.IdealReactionLimits.combined_reverse": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+          "CellsProofs.Chemistry.IdealReactionLimits.compensated_reverse": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+        },
+        "sources": {
+          "Mathlib Real.exp_log imported for positive factors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Mathlib Real.exp_add imported for the combined drive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L199"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-ideal-positive-rate"
+        ],
+        "result": "On D508 a rate and multiplier of 10⁻²⁰⁰ with reverse drive 400 ln 10 left the route enabled but gave zero signed flux in both CPU backends. The 60-digit reference gives approximately −1 fmol/s. A less extreme positive pair and a zero multiplier served as controls."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Forward and reverse turnover with independently measured activities and catalysis",
+        "unit": "fmol/s",
+        "evidence": []
+      }
+    },
+    {
+      "id": "ideal-extent-tangent",
+      "category": "reactions-and-binding",
+      "title": "Equilibrium derivative of the ideal reaction extent",
+      "statement": "At fixed B, the derivative of the three-stage extent with respect to starting A is c(1 − c + 2c²/3), even at A = B.",
+      "assumptions": [
+        "A ⇌ B has equal first-order coefficients k and unit equilibrium ratio. The fixed dimensionless step is c = hk. The tested step uses c = 0.05."
+      ],
+      "uses": [
+        "reaction-equilibrium-spectral-bound"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.IdealReactionLimits.extent_slope": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+        },
+        "sources": {
+          "Imported Cells signed extent identity": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "Mathlib HasDerivAt.mul_const specialized to the step polynomial": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L230"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-ideal-extent-tangent"
+        ],
+        "result": "D508 returned the correct zero extent at equal stocks. Compiled CPU JAX differentiated it as zero. The exact derivative and centered differences both gave 0.04758333. At A = 0.99 and 1.01 fmol with B = 1 fmol the derivatives agreed."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Sensitivity of net conversion to a small change in the initial reactant pool",
+        "unit": "fmol/fmol",
+        "evidence": []
+      }
+    },
+    {
+      "id": "gaussian-single-layer",
+      "category": "tissue-and-conservation",
+      "title": "A common log-weight shift preserves a Gaussian sample",
+      "statement": "Every normalized weight is strictly positive and unchanged by a common log-weight shift. Motion normal to a one-layer grid therefore preserves a Gaussian sample when the eligible voxels stay the same.",
+      "assumptions": [
+        "Finite nonempty set of eligible voxels, positive width, uniform layer height and a fixed field. Padded stencil entries are excluded."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.FieldObservations.shifted_weight": "lean/CellsProofs/Tissue/FieldObservations.lean",
+          "CellsProofs.Tissue.FieldObservations.positive_weight": "lean/CellsProofs/Tissue/FieldObservations.lean"
+        },
+        "sources": {
+          "Imported Mathlib exponential addition": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L199",
+          "Imported Mathlib cancellation of a common nonzero factor": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L317"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-gaussian-single-layer"
+        ],
+        "result": "At fixed x and y, moving from z = 25 to 1 µm in a 50 µm layer reduced the nonzero support from nine voxels to one on D508. NumPy and compiled CPU JAX sampled 1 mM instead of 2. Both storage modes reproduced the drop in trajectory checks."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Local concentration sampled across the thickness of a field uniform along one axis",
+        "unit": "mM",
+        "evidence": []
+      }
+    },
+    {
+      "id": "explicit-field-baseline",
+      "category": "tissue-and-conservation",
+      "title": "Preserving an explicit trace concentration on initialization",
+      "statement": "Subtracting a supplied concentration baseline directly or via a spatial mean gives the same exact increment. Restoring the baseline amount and dividing by the voxel volume recovers the declared concentration.",
+      "assumptions": [
+        "Positive voxel volume. The increment and baseline use a common reference. The numerical comparison specifies a zero baseline explicitly."
+      ],
+      "uses": [
+        "field-increment"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.FieldObservations.explicit_baseline": "lean/CellsProofs/Tissue/FieldObservations.lean"
+        },
+        "sources": {
+          "Mathlib positive-volume cancellation specialized locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L178"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-explicit-field-baseline"
+        ],
+        "result": "D508 increment storage initialized 3 × 10⁻¹⁷ mM as 5.55112 × 10⁻¹⁷ mM and refused 10⁻¹⁸ mM beside a 1 mM voxel. Total storage preserved both positive inputs."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Calibrated initial concentration of a trace solute in adjacent equal-volume samples",
+        "unit": "mM",
+        "evidence": []
+      }
+    },
+    {
+      "id": "two-voxel-decay",
+      "category": "tissue-and-conservation",
+      "title": "Two reflecting voxels have a known diffusion decay factor",
+      "statement": "Two Crank–Nicolson sweeps preserve the total and multiply the difference by ((1 − 2r)/(1 + 2r))². Fluxes of two forms with the same diffusivity add to the same sweep equation for total binder.",
+      "assumptions": [
+        "Two equal voxels, reflecting ends, no membrane transfer and a nonnegative sweep coefficient r. The binder forms have equal diffusivity. The transverse axes have one voxel each."
+      ],
+      "uses": [
+        "field-increment"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.FieldObservations.add_sweeps": "lean/CellsProofs/Tissue/FieldObservations.lean",
+          "CellsProofs.Tissue.FieldObservations.sweep_mode": "lean/CellsProofs/Tissue/FieldObservations.lean",
+          "CellsProofs.Tissue.FieldObservations.two_sweeps": "lean/CellsProofs/Tissue/FieldObservations.lean"
+        },
+        "sources": {
+          "Local elimination of the sweep equations using Mathlib eq_div_iff": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L301"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-two-voxel-decay"
+        ],
+        "result": "At r = 0.1 and ±5 × 10⁻¹⁷ fmol, D508 retained 0.694444 of the buffered gradient instead of 4/9 on both CPU backends. The discrete balance still closed. The neutral control and the larger ±5 × 10⁻⁴ fmol perturbation gave 4/9."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Time course of total binder and concentration contrast in two exchanging compartments",
+        "unit": "fmol",
+        "evidence": []
+      }
+    },
+    {
+      "id": "moving-voxel-limit",
+      "category": "tissue-and-conservation",
+      "title": "The voxel volume limit follows the moving footprint",
+      "statement": "The maximum local fraction respects the limit throughout a trajectory exactly when every assignment at every sampled footprint respects it. A fixed volume spread over eight voxels can exceed the cap when assigned to one.",
+      "assumptions": [
+        "Uniform positive voxel volume. The example uses one trilinear port moving from the junction of eight voxels to one voxel center. The configured limit is inclusive."
+      ],
+      "uses": [
+        "growth-voxel-limit"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.FieldObservations.moving_cap": "lean/CellsProofs/Tissue/FieldObservations.lean",
+          "CellsProofs.Tissue.FieldObservations.eight_to_one": "lean/CellsProofs/Tissue/FieldObservations.lean"
+        },
+        "sources": {
+          "Imported Cells pointwise volume criterion": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean",
+          "Mathlib division inequality specialized locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-moving-voxel-limit"
+        ],
+        "result": "D508 admitted a 2% to 16% move under a 10% limit with the standalone field. Adding idle growth refused the same move during 2–3 ms. Both storage modes agreed and all four exact-limit controls passed."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Cell volume and position relative to the exterior sampling volume",
+        "unit": "volume fraction",
+        "evidence": []
+      }
+    },
+    {
+      "id": "growth-replay-concentration",
+      "category": "cell-physiology",
+      "title": "Saved concentration must recover the amount at the current volume",
+      "statement": "A stored concentration agrees with current amount per volume exactly when multiplying by current volume recovers that amount. At fixed amount, using the starting volume creates a bias n(V₁ − V₀)/(V₀ V₁).",
+      "assumptions": [
+        "Positive starting and current volumes. The replay uses one active cell and a solute with constant inventory. Only the saved solute track is scored."
+      ],
+      "uses": [
+        "fr65-turnover-volume"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.FieldObservations.readback": "lean/CellsProofs/Tissue/FieldObservations.lean",
+          "CellsProofs.Tissue.FieldObservations.stale_bias": "lean/CellsProofs/Tissue/FieldObservations.lean"
+        },
+        "sources": {
+          "Mathlib eq_div_iff specialized locally to the saved inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L301"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-growth-replay-concentration"
+        ],
+        "result": "In a finalized D508 package at 0, 1 and 2 ms, S remained at 2 mM instead of 2, 1.33333 and 1 mM. Its amount was 0.004 fmol. The structural check passed. A constant-volume run recovered the correct concentration."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Simultaneous solute amount, cell water volume and independently calibrated concentration",
+        "unit": "fmol, pL and mM",
+        "evidence": []
+      }
+    },
+    {
+      "id": "port-order-limit",
+      "category": "tissue-and-conservation",
+      "title": "Reordering ports preserves the voxel volume limit",
+      "statement": "Reordering the ports together with their volume contributions and footprint weights preserves every voxel’s assigned volume and the decision at an inclusive cap.",
+      "assumptions": [
+        "Finite set of ports and nonempty finite grid of uniform positive voxel volume. The relabeling is a bijection and preserves each port’s cell and stencil. The proof uses real arithmetic.",
+        "The numerical check uses three nearest ports on one 1 pL voxel. Exact rational sums of the supplied binary64 volumes determine the expected decision at the limit and its immediate neighbors."
+      ],
+      "uses": [
+        "moving-voxel-limit"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.FieldObservations.reindex_shares": "lean/CellsProofs/Tissue/FieldObservations.lean",
+          "CellsProofs.Tissue.FieldObservations.reindex_cap": "lean/CellsProofs/Tissue/FieldObservations.lean"
+        },
+        "sources": {
+          "Imported Mathlib Equiv.sum_comp generated from Equiv.prod_comp": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L659",
+          "Imported Cells pointwise volume criterion": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d508-port-order-limit"
+        ],
+        "result": "At initialization on D508 two of six port orders refused a fraction exactly at the 0.085 cap. Four of six accepted 0.0241 at the next lower cap. Both storage modes agreed. Moving the cells together at 10 ms bypassed the standalone limit in NumPy and compiled CPU JAX. Across initial and moving checks, 44 of 72 rows met every expectation."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Local volume occupied by the same cells under a change in record order",
+        "unit": "volume fraction",
+        "evidence": []
+      }
+    },
+    {
       "id": "saturable-reaction-balance",
       "category": "reactions-and-binding",
       "title": "A saturable passive reaction keeps its Haldane equilibrium and flux direction",
@@ -6266,11 +6833,12 @@
     {
       "id": "mixed-reaction-stage-heat",
       "category": "reactions-and-binding",
-      "title": "A negative endpoint share selects positive stage heat at a mixed reaction node",
-      "statement": "A passive route at a mixed driven/passive node books its endpoint share only if the affinity keeps its sign and the share is nonnegative. Otherwise the three nonnegative stage dissipations give a nonnegative quadrature.",
+      "title": "FR-89 extended reactions use nonnegative stage heat for a negative endpoint share",
+      "statement": "On the extended path a passive route at a mixed node books its endpoint share only if the sampled signs agree and the share is nonnegative. Otherwise the three stage dissipations give a nonnegative quadrature.",
       "assumptions": [
         "Temperature and step duration are nonnegative. Each passive stage uses the local signed flux and its own affinity.",
-        "The claim concerns the mixed-node selection and stage weights. Attribution on a passive-only node follows a separate rule."
+        "The claim concerns the mixed-node selection and stage weights. Attribution on a passive-only node follows a separate rule.",
+        "[Ideal kinetics](ideal-mixed-heat.md) uses a separate implementation. Agreement at sampled times leaves open the possibility of a reversal between samples."
       ],
       "uses": [
         "saturable-reaction-balance"
@@ -6295,7 +6863,7 @@
           "fr89-repaired-reaction-parity",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "A four-species nonreversing passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
+        "result": "In the four-species example the sampled signs agreed. The passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
       },
       "biology": {
         "status": "open",
@@ -6365,7 +6933,8 @@
       "statement": "The shaft Schur complement of a symmetric positive-definite resistance is positive definite. At the force-free body velocity, the full body-and-shaft power equals the power computed from the effective shaft resistance for every shaft speed.",
       "assumptions": [
         "The real resistance is symmetric positive definite in conjugate force and velocity units. The body is free of applied force and torque.",
-        "This mechanical reduction is instantaneous. The engine comparison runs the public CPU resistance coupling used by LiveMotorSession."
+        "This mechanical reduction is instantaneous. The engine comparison runs the public CPU resistance coupling used by LiveMotorSession.",
+        "The proof assumes a supplied resistance matrix. It does not check the geometric approximation used to construct one."
       ],
       "formal": {
         "status": "proved",
@@ -7480,7 +8049,8 @@
       "assumptions": [
         "Use a nonempty finite grid with the same positive volume in pL at every voxel. Each active cell has nonnegative shares across its ports and their stencils that sum to one. Supply zero volume for inactive cells.",
         "Only equality of the voxel volumes and their positivity are needed to move the division. Equality with the cap is allowed. The proof uses real arithmetic.",
-        "The replay uses one active cell, one nearest-voxel port and a 2 × 2 × 2 grid. The decision applies to one growth half-step. Physical displacement of exterior fluid and the accuracy of a chosen dilution limit are separate questions."
+        "The replay uses one active cell, one nearest-voxel port and a 2 × 2 × 2 grid. The decision applies to one growth half-step. Physical displacement of exterior fluid and the accuracy of a chosen dilution limit are separate questions.",
+        "The [moving footprint](moving-voxel-limit.md) and [port order](port-order-limit.md) have separate comparisons."
       ],
       "formal": {
         "status": "proved",
@@ -7632,7 +8202,8 @@
         "The stage has positive initial and final stocks and fixed effective volume. Its ideal energy divided by RT is n (ln(n/V) − 1) with concentration expressed numerically in mM. The minimum at 1 mM is specific to this convention.",
         "The logarithm splits only for a positive baseline and an increment of magnitude at most half that baseline. The centered expression is an exact alternative near unit concentration.",
         "The rounding result models one nearest rounding on a locally uniform grid. The strict half-spacing bound avoids ties. It gives no error bound for a sequence of accumulated entries.",
-        "The sign theorem takes the log error as a hypothesis. The centered expression is zero at unit concentration when the baseline lies between half and twice the numerical volume. Neither proof assumes a particular implementation of log."
+        "The sign theorem takes the log error as a hypothesis. The centered expression is zero at unit concentration when the baseline lies between half and twice the numerical volume. Neither proof assumes a particular implementation of log.",
+        "See the independent checks of [initial concentrations](explicit-field-baseline.md) and [two-voxel diffusion](two-voxel-decay.md)."
       ],
       "uses": [
         "overlapping-field-exchange",
@@ -8565,7 +9136,8 @@
         "Amount and water volume refer to the same compartment, and each volume is positive. The unit conversion between amount per volume and reported concentration is fixed.",
         "For the rate identity, the amount and volume are differentiable at the observation time. The amount rate includes all routes of gain and loss for that pool.",
         "To interpret the two gross rates separately requires another observation, such as a measured release or cohort tracer. Each comparison identifies which material and preparation the experiment followed.",
-        "Relative readouts require a positive starting amount. The water-balance calculation also assumes two ideal isosmotic endpoints in the same bath, zero pressure difference and a complete change in the number of osmotically active particles."
+        "Relative readouts require a positive starting amount. The water-balance calculation also assumes two ideal isosmotic endpoints in the same bath, zero pressure difference and a complete change in the number of osmotically active particles.",
+        "The [saved concentration](growth-replay-concentration.md) in a finalized package is checked separately from this turnover readout."
       ],
       "uses": [
         "scheduled-species-turnover",
@@ -15943,7 +16515,8 @@
         "Positive volume in pL and amounts in fmol. The exact split sends half of each amount and half of the volume to each daughter. No mismatch carriers, asymmetric membranes or bridge closure enter this comparison.",
         "Every species derivative has the form V F(n/V) at fixed volume. Both daughters and the continued parent use the same F, step duration, standard state, factors and controls throughout the accepted reaction step. Other exchanges are held fixed.",
         "For one nonzero rate, matching the average of the two multipliers to the parent multiplier preserves its instantaneous sum. With unequal multipliers this does not imply identical later concentrations.",
-        "Each path takes the same number of SSPRK(3,3) half-steps. The two branches may split at different step boundaries. Count live stocks only. Retired slots retain their extents once and each new slot starts at zero. The proof assumes accepted splits and exact arithmetic."
+        "Each path takes the same number of SSPRK(3,3) half-steps. The two branches may split at different step boundaries. Count live stocks only. Retired slots retain their extents once and each new slot starts at zero. The proof assumes accepted splits and exact arithmetic.",
+        "The inventory and extent proof leaves [passive heat allocation](ideal-mixed-heat.md) as a separate check."
       ],
       "uses": [
         "isopotential-division",

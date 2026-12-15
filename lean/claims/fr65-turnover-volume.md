@@ -10,6 +10,7 @@ The concentration ratio equals the retained solute fraction divided by the water
 - For the rate identity, the amount and volume are differentiable at the observation time. The amount rate includes all routes of gain and loss for that pool.
 - To interpret the two gross rates separately requires another observation, such as a measured release or cohort tracer. Each comparison identifies which material and preparation the experiment followed.
 - Relative readouts require a positive starting amount. The water-balance calculation also assumes two ideal isosmotic endpoints in the same bath, zero pressure difference and a complete change in the number of osmotically active particles.
+- The [saved concentration](growth-replay-concentration.md) in a finalized package is checked separately from this turnover readout.
 
 ## Lean proof
 

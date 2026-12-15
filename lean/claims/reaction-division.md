@@ -10,6 +10,7 @@ Halving every amount and the volume preserves concentrations, passive stall and 
 - Every species derivative has the form V F(n/V) at fixed volume. Both daughters and the continued parent use the same F, step duration, standard state, factors and controls throughout the accepted reaction step. Other exchanges are held fixed.
 - For one nonzero rate, matching the average of the two multipliers to the parent multiplier preserves its instantaneous sum. With unequal multipliers this does not imply identical later concentrations.
 - Each path takes the same number of SSPRK(3,3) half-steps. The two branches may split at different step boundaries. Count live stocks only. Retired slots retain their extents once and each new slot starts at zero. The proof assumes accepted splits and exact arithmetic.
+- The inventory and extent proof leaves [passive heat allocation](ideal-mixed-heat.md) as a separate check.
 
 ## Lean proof
 

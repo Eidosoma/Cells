@@ -9,6 +9,7 @@ With normalized shares, assigning cell volumes to voxels preserves their sum. Di
 - Use a nonempty finite grid with the same positive volume in pL at every voxel. Each active cell has nonnegative shares across its ports and their stencils that sum to one. Supply zero volume for inactive cells.
 - Only equality of the voxel volumes and their positivity are needed to move the division. Equality with the cap is allowed. The proof uses real arithmetic.
 - The replay uses one active cell, one nearest-voxel port and a 2 × 2 × 2 grid. The decision applies to one growth half-step. Physical displacement of exterior fluid and the accuracy of a chosen dilution limit are separate questions.
+- The [moving footprint](moving-voxel-limit.md) and [port order](port-order-limit.md) have separate comparisons.
 
 ## Lean proof
 
