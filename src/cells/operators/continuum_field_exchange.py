@@ -74,6 +74,7 @@ from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
 from cells.numerics.compensated_sum import add_total_term, compensated_axis_sum
+from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Change, Operator, Read, check_declarations
@@ -417,6 +418,10 @@ INCREMENT_EXTRA_LAYOUT_FIELDS = (
     "field_port_baseline_offset_fmol",
 )
 INCREMENT_RESERVOIR_EXTRA_LAYOUT_FIELDS = ("field_bc_reservoir_base_increment_fmol",)
+DILUTE_CAP_LAYOUT_FIELDS = (
+    "field_port_cell_weights",
+    "field_max_dilute_volume_fraction",
+)
 AXIS_TOTALS_ORIENTATION = MappingProxyType(
     {
         "field_last_interval_plane_transfer_x_fmol": {
@@ -697,17 +702,22 @@ def _evaluate_initial_increment_grid(
         dc_nat = (gx * dx_c[None, None, :] + gy * dy_c[None, :, None]) + gz * dz_c[:, None, None]
     elif init.form == "explicit_array":
         arr = np.asarray(init.explicit_values_mM, dtype=np.float64).reshape((nz, ny, nx))
-        c_nat = float(math.fsum(init.explicit_values_mM) / (nx * ny * nz))
-        dc_nat = arr - c_nat
+        if sp.baseline_concentration_mM is not None:
+            c_base = float(sp.baseline_concentration_mM)
+            dc_0 = arr - c_base
+        else:
+            c_base = float(math.fsum(init.explicit_values_mM) / (nx * ny * nz))
+            dc_0 = arr - c_base
     else:
         raise refusal(INVALID_GRID, f"unknown initial form {init.form!r}")
 
-    if sp.baseline_concentration_mM is not None:
-        c_base = float(sp.baseline_concentration_mM)
-        dc_0 = (c_nat - c_base) + dc_nat
-    else:
-        c_base = c_nat
-        dc_0 = dc_nat
+    if init.form != "explicit_array":
+        if sp.baseline_concentration_mM is not None:
+            c_base = float(sp.baseline_concentration_mM)
+            dc_0 = (c_nat - c_base) + dc_nat
+        else:
+            c_base = c_nat
+            dc_0 = dc_nat
 
     c_tot = c_base + dc_0
     if not (
@@ -1468,10 +1478,11 @@ def uses_buffered_staging(spec_model) -> bool:
 
 
 def phase2c_variant_key(spec_model):
-    """Return `(base_mode, face_flux_readout, has_finite_reservoir)` iff spec_model declares
-    a Phase 2c opt-in feature (`grid.face_flux_readout != 'none'` or any `finite_reservoir` box
-    boundary face), else `None` so every non-field, Phase 1, Phase 2a, and Phase 2b world keeps
-    exact D148 static-absence (0-diff jaxprs and 0 extra state/layout bytes)."""
+    """Return `(base_mode, face_flux_readout, has_finite_reservoir[, True])` iff spec_model
+    declares a Phase 2c opt-in feature (`grid.face_flux_readout != 'none'`, any
+    `finite_reservoir` box boundary face, or standalone `max_dilute_volume_fraction`), else
+    `None` so every non-field, Phase 1, Phase 2a, and Phase 2b world keeps exact D148
+    static-absence (0-diff jaxprs and 0 extra state/layout bytes)."""
     for decl in getattr(spec_model, "operators", ()):
         if getattr(decl, "law", None) == LAW_ID:
             grid = getattr(decl, "grid", None)
@@ -1479,7 +1490,8 @@ def phase2c_variant_key(spec_model):
                 return None
             readout = getattr(grid, "face_flux_readout", FACE_FLUX_NONE)
             has_res = any(bc.kind == "finite_reservoir" for bc in grid.boundaries)
-            if readout == FACE_FLUX_NONE and not has_res:
+            has_dilute_cap = getattr(decl, "max_dilute_volume_fraction", None) is not None
+            if readout == FACE_FLUX_NONE and not has_res and not has_dilute_cap:
                 return None
             if getattr(decl, "electrolyte", None) is not None:
                 base_mode = "buffered"
@@ -1487,14 +1499,16 @@ def phase2c_variant_key(spec_model):
                 base_mode = "overlapping"
             else:
                 base_mode = "disjoint"
+            if has_dilute_cap:
+                return (base_mode, readout, has_res, True)
             return (base_mode, readout, has_res)
     return None
 
 
 def increment_variant_key(spec_model):
-    """Return `(base_mode, face_flux_readout, has_finite_reservoir)` iff spec_model declares
-    `cells.operator.continuum_field_exchange@1` with `grid.storage_mode == 'increment'`, else
-    `None` so every non-field and `storage_mode == 'total'` world (Phases 1/2a/2b/2c) keeps
+    """Return `(base_mode, face_flux_readout, has_finite_reservoir[, True])` iff spec_model
+    declares `cells.operator.continuum_field_exchange@1` with `grid.storage_mode == 'increment'`,
+    else `None` so every non-field and `storage_mode == 'total'` world (Phases 1/2a/2b/2c) keeps
     exact D148 static-absence (0-diff jaxprs and 0 extra state/layout bytes)."""
     for decl in getattr(spec_model, "operators", ()):
         if getattr(decl, "law", None) == LAW_ID:
@@ -1503,12 +1517,15 @@ def increment_variant_key(spec_model):
                 return None
             readout = getattr(grid, "face_flux_readout", FACE_FLUX_NONE)
             has_res = any(bc.kind == "finite_reservoir" for bc in grid.boundaries)
+            has_dilute_cap = getattr(decl, "max_dilute_volume_fraction", None) is not None
             if getattr(decl, "electrolyte", None) is not None:
                 base_mode = "buffered"
             elif getattr(decl, "overlap_mode", OVERLAP_DISJOINT) == OVERLAP_PARTITIONED:
                 base_mode = "overlapping"
             else:
                 base_mode = "disjoint"
+            if has_dilute_cap:
+                return (base_mode, readout, has_res, True)
             return (base_mode, readout, has_res)
     return None
 
@@ -1533,6 +1550,101 @@ def _initial_port_active(spec, declaration: ContinuumFieldDeclaration):
 
     dormant_out = moving_slot_division.initial_dormant_outside_nodes(spec)
     return np.asarray([pt.outside_node not in dormant_out for pt in declaration.ports], dtype=bool)
+
+
+def _port_cell_weight_matrix(spec, declaration: ContinuumFieldDeclaration) -> np.ndarray:
+    """[P, cell_capacity] float64 mapping active cell volumes to continuum ports without
+    double-counting a cell that attaches multiple continuum ports (matching cell_growth@1)."""
+    n = spec.execution.capacity
+    p_cnt = len(declaration.ports)
+    port_by_out = {pt.outside_node: idx for idx, pt in enumerate(declaration.ports)}
+    cell_idx = {c.id: idx for idx, c in enumerate(spec.model.cells)}
+    cell_ports: dict[int, set[int]] = {}
+    for patch in spec.model.membranes:
+        p_i = port_by_out.get(patch.outside)
+        if p_i is not None:
+            c_i = cell_idx[patch.inside]
+            cell_ports.setdefault(c_i, set()).add(p_i)
+    weights = np.zeros((p_cnt, n), dtype=np.float64)
+    for c_i, p_set in cell_ports.items():
+        w = 1.0 / len(p_set)
+        for p_i in p_set:
+            weights[p_i, c_i] = w
+    return weights
+
+
+def _has_dilute_cap(p) -> bool:
+    """Static trace-time predicate: True iff layout `p` carries an active dilute-cap bound."""
+    if not hasattr(p, "field_max_dilute_volume_fraction"):
+        return False
+    cap = p.field_max_dilute_volume_fraction
+    return not (cap.ndim > 0 and cap.shape[0] == 0)
+
+
+def _bind_dilute_cap_layout(
+    layout: dict,
+    spec,
+    declaration: ContinuumFieldDeclaration,
+    *,
+    allow_empty: bool = False,
+) -> None:
+    """Populate dilute-volume-fraction layout arrays on `layout`."""
+    if declaration.max_dilute_volume_fraction is not None:
+        layout["field_port_cell_weights"] = _port_cell_weight_matrix(spec, declaration)
+        cap_val = float(declaration.max_dilute_volume_fraction)
+        layout["field_max_dilute_volume_fraction"] = (
+            np.asarray([cap_val], dtype=np.float64)
+            if allow_empty
+            else np.asarray(cap_val, dtype=np.float64)
+        )
+    elif allow_empty:
+        layout["field_port_cell_weights"] = np.zeros(
+            (0, spec.execution.capacity), dtype=np.float64
+        )
+        layout["field_max_dilute_volume_fraction"] = np.zeros((0,), dtype=np.float64)
+
+
+def _dilute_volume_fraction_ok(state, idx, w, n_vox: int, p, *, active_port_mask=None, xp):
+    """Fail-closed dilute-suspension voxel volume fraction check (D505 barrier-guarded).
+
+    Reuses the exact barrier-guarded scalar `xp.max(vox_vol) / denom` with
+    `jax.lax.optimization_barrier(denom)` on JAX so exact-at-cap (`max_phi == cap`) matches
+    host NumPy bitwise. Respects active cell and active port masks on dormant-port worlds
+    and live cell volumes when `growth_volume_increment_pL` is present.
+    """
+    cap_arr = p.field_max_dilute_volume_fraction
+    cap = cap_arr[0] if cap_arr.ndim > 0 else cap_arr
+    has_div = "division_active_cell_mask" in type(state)._fields
+    active_c = (state.division_active_cell_mask > 0) if has_div else p.active
+    if "growth_volume_increment_pL" in type(state)._fields:
+        volumes_c = p.volume + state.growth_volume_increment_pL
+    else:
+        volumes_c = p.volume
+    vols_ok = xp.isfinite(volumes_c) & (volumes_c > 0.0)
+    safe_vols = xp.where(active_c & vols_ok, volumes_c, 0.0)
+    port_vol = xp.matmul(p.field_port_cell_weights, safe_vols)  # [P]
+    if active_port_mask is not None:
+        port_act = xp.asarray(active_port_mask, dtype=bool)
+        port_vol = xp.where(port_act, port_vol, 0.0)
+        w_eff = xp.where(port_act[:, None], w, 0.0)
+    else:
+        w_eff = w
+    idx_ok = (idx >= 0) & (idx < n_vox)
+    safe_idx_flat = xp.where(idx_ok, idx, 0).reshape(-1)
+    contrib_flat = xp.where(idx_ok, w_eff * port_vol[:, None], 0.0).reshape(-1)
+    vox_vol = scatter(contrib_flat, xp.zeros(n_vox, dtype=xp.float64), (safe_idx_flat,), xp=xp)
+    denom = xp.asarray(p.field_voxel_volume_pL, dtype=xp.float64)
+    if xp is not np:
+        import jax
+
+        denom = jax.lax.optimization_barrier(denom)
+    max_phi = xp.max(vox_vol) / denom
+    return (
+        xp.all(xp.where(active_c, vols_ok, True))
+        & xp.all(idx_ok)
+        & xp.isfinite(max_phi)
+        & (max_phi <= cap)
+    )
 
 
 # ------------------------------------------------------------------ definition & rotor checks
@@ -2313,6 +2425,8 @@ def _bind_base(
     if initial_port_active is not None:
         idx0 = np.where(initial_port_active[:, None], idx0, 0)
         w0 = np.where(initial_port_active[:, None], w0, 0.0)
+    if not bool(np.all(np.isfinite(w0))):
+        raise refusal(INVALID_GRID, "initial port footprint stencil produced non-finite weights")
     if check_initial_overlap and bool(cg.footprints_overlap(idx0, w0, xp=np)):
         raise refusal(
             OVERLAPPING_PORTS,
@@ -2602,6 +2716,8 @@ def apply_event(state, control, p, *, xp):
     )
 
     start_ok = disjoint_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, nx * ny * nz, p, xp=xp)
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -2817,6 +2933,8 @@ def apply_event_overlapping(state, control, p, *, xp):
     )
 
     start_ok = sigma_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, n_vox, p, xp=xp)
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -2990,6 +3108,10 @@ def own_valid(state, p, *, xp):
         xp.abs(w_sum - 1.0) <= WEIGHT_SUM_ULPS * np.finfo(float).eps
     )
     ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+    if _has_dilute_cap(p):
+        ok &= _dilute_volume_fraction_ok(
+            state, state.field_anchored_voxels, state.field_anchored_weights, n_vox, p, xp=xp
+        )
     return ok
 
 
@@ -4078,6 +4200,8 @@ def apply_event_buffered(state, control, p, *, xp):
     )
 
     start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok & staged_pos_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, n_vox, p, xp=xp)
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -4546,6 +4670,7 @@ def bind_phase2c(
     base_mode: str,
     face_flux_readout: str,
     has_finite_reservoir: bool,
+    has_dilute_cap: bool = False,
 ):
     """Phase 2c binding extending Phase 1/2a/2b state and layout with opt-in face-flux readout
     arrays and/or finite_reservoir boundary inventories and Rank-2 Schur precomputed factors."""
@@ -4661,6 +4786,9 @@ def bind_phase2c(
         layout["field_reservoir_volume_pL"] = res_volume_pL
         layout["field_reservoir_initial_amount_fmol"] = res_init_fmol.copy()
         layout["field_bc_reservoir_volume_pL"] = bc_res_vol_3x2
+
+    if has_dilute_cap:
+        _bind_dilute_cap_layout(layout, spec, declaration, allow_empty=False)
 
     return state, layout
 
@@ -5034,11 +5162,16 @@ def own_valid_phase2c(state, p, *, face_flux_readout: str, has_finite_reservoir:
 
 
 @cache
-def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoir: bool):
+def phase2c_operator(
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    has_dilute_cap: bool = False,
+):
     """Return the cached static Phase 2c variant operator for
-    `(base_mode, face_flux_readout, has_finite_reservoir)` when at least one Phase 2c feature
-    is enabled. Preserves exact D148 static-absence on all non-field, Phase 1, Phase 2a, and
-    Phase 2b worlds."""
+    `(base_mode, face_flux_readout, has_finite_reservoir[, has_dilute_cap])` when at least one
+    Phase 2c feature or standalone `max_dilute_volume_fraction` is enabled. Preserves exact
+    D148 static-absence on all non-field, Phase 1, Phase 2a, and Phase 2b worlds."""
     if base_mode not in ("disjoint", "overlapping", "buffered"):
         raise ConfigError(f"Unknown continuum base_mode {base_mode!r}")
     if face_flux_readout not in FACE_FLUX_READOUTS:
@@ -5078,11 +5211,21 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
         record_references.update(RESERVOIR_RECORD_REFERENCES)
         layout_fields.extend(RESERVOIR_LAYOUT_FIELDS)
 
+    if has_dilute_cap:
+        layout_fields.extend(DILUTE_CAP_LAYOUT_FIELDS)
+
+    has_p2c_features = face_flux_readout != FACE_FLUX_NONE or has_finite_reservoir
+
     class Phase2cContinuumFieldExchange(base_cls):
-        _PHASE2C_KEY = (base_mode, face_flux_readout, has_finite_reservoir)
+        _PHASE2C_KEY = (
+            (base_mode, face_flux_readout, has_finite_reservoir, True)
+            if has_dilute_cap
+            else (base_mode, face_flux_readout, has_finite_reservoir)
+        )
         _BASE_MODE = base_mode
         _FACE_FLUX_READOUT = face_flux_readout
         _HAS_FINITE_RESERVOIR = has_finite_reservoir
+        _HAS_DILUTE_CAP = has_dilute_cap
 
         STATE_AXES = state_axes
         LAYOUT_FIELDS = tuple(layout_fields)
@@ -5117,11 +5260,14 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
             return sets
 
         def batch_signature(self, declaration):
-            return (
+            sig = (
                 *super().batch_signature(declaration),
                 declaration.grid.face_flux_readout,
                 tuple(bc.kind for bc in declaration.grid.boundaries),
             )
+            if has_dilute_cap:
+                sig = (*sig, ("dilute_cap", True))
+            return sig
 
         def working_size(self, spec):
             declaration, _ = _own_entry(spec)
@@ -5139,12 +5285,17 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
 
         def fixed_working_size(self, spec):
             extra = 0
-            if has_finite_reservoir:
+            if has_finite_reservoir or has_dilute_cap:
                 declaration, _ = _own_entry(spec)
-                nx, ny, nz = declaration.grid.shape
-                s_g = len(declaration.species)
-                n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
-                extra += s_g * n_res + 2 * n_res + 6 + s_g * (2 * (nx + ny + nz) + 12)
+                if has_finite_reservoir:
+                    nx, ny, nz = declaration.grid.shape
+                    s_g = len(declaration.species)
+                    n_res = sum(
+                        1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir"
+                    )
+                    extra += s_g * n_res + 2 * n_res + 6 + s_g * (2 * (nx + ny + nz) + 12)
+                if has_dilute_cap:
+                    extra += len(declaration.ports) * spec.execution.capacity + 1
             return super().fixed_working_size(spec) + extra
 
         def summary(self, spec, declaration, schedule, history):
@@ -5174,38 +5325,41 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
                 base_mode=base_mode,
                 face_flux_readout=face_flux_readout,
                 has_finite_reservoir=has_finite_reservoir,
+                has_dilute_cap=has_dilute_cap,
             )
 
-        def half_step(self, state, h, control, p, *, xp):
-            return apply_half_step_phase2c(
-                state,
-                h,
-                control,
-                p,
-                base_mode=base_mode,
-                face_flux_readout=face_flux_readout,
-                has_finite_reservoir=has_finite_reservoir,
-                xp=xp,
-            )
+        if has_p2c_features:
 
-        def rate_checks(self, state, control, p, valid, *, xp):
-            return super().rate_checks(state, control, p, valid, xp=xp) & own_valid_phase2c(
-                state,
-                p,
-                face_flux_readout=face_flux_readout,
-                has_finite_reservoir=has_finite_reservoir,
-                xp=xp,
-            )
+            def half_step(self, state, h, control, p, *, xp):
+                return apply_half_step_phase2c(
+                    state,
+                    h,
+                    control,
+                    p,
+                    base_mode=base_mode,
+                    face_flux_readout=face_flux_readout,
+                    has_finite_reservoir=has_finite_reservoir,
+                    xp=xp,
+                )
 
-        def domain_valid(self, state, p, valid, *, xp):
-            base_ok = super().domain_valid(state, p, valid, xp=xp)
-            return base_ok & own_valid_phase2c(
-                state,
-                p,
-                face_flux_readout=face_flux_readout,
-                has_finite_reservoir=has_finite_reservoir,
-                xp=xp,
-            )
+            def rate_checks(self, state, control, p, valid, *, xp):
+                return super().rate_checks(state, control, p, valid, xp=xp) & own_valid_phase2c(
+                    state,
+                    p,
+                    face_flux_readout=face_flux_readout,
+                    has_finite_reservoir=has_finite_reservoir,
+                    xp=xp,
+                )
+
+            def domain_valid(self, state, p, valid, *, xp):
+                base_ok = super().domain_valid(state, p, valid, xp=xp)
+                return base_ok & own_valid_phase2c(
+                    state,
+                    p,
+                    face_flux_readout=face_flux_readout,
+                    has_finite_reservoir=has_finite_reservoir,
+                    xp=xp,
+                )
 
         if has_finite_reservoir:
 
@@ -5242,11 +5396,12 @@ def phase2c_operator(base_mode: str, face_flux_readout: str, has_finite_reservoi
                 )
 
     res_tag = "Res" if has_finite_reservoir else ""
+    cap_tag = "Cap" if has_dilute_cap else ""
     readout_tag = {"none": "", "axis_totals": "AxisTotals", "full_faces": "FullFaces"}[
         face_flux_readout
     ]
     Phase2cContinuumFieldExchange.__name__ = (
-        f"Phase2c{base_mode.title()}{readout_tag}{res_tag}ContinuumFieldExchange"
+        f"Phase2c{base_mode.title()}{readout_tag}{res_tag}{cap_tag}ContinuumFieldExchange"
     )
     return check_declarations(Phase2cContinuumFieldExchange)()
 
@@ -5383,6 +5538,8 @@ def _bind_increment_base(
     if initial_port_active is not None:
         idx0 = np.where(initial_port_active[:, None], idx0, 0)
         w0 = np.where(initial_port_active[:, None], w0, 0.0)
+    if not bool(np.all(np.isfinite(w0))):
+        raise refusal(INVALID_GRID, "initial port footprint stencil produced non-finite weights")
     if check_initial_overlap and bool(cg.footprints_overlap(idx0, w0, xp=np)):
         raise refusal(
             OVERLAPPING_PORTS,
@@ -5500,6 +5657,7 @@ def bind_increment(
     base_mode: str,
     face_flux_readout: str,
     has_finite_reservoir: bool,
+    has_dilute_cap: bool = False,
     initial_port_active=None,
 ):
     """FR-84 Phase 2d increment-form binding covering all 15 valid combinations of
@@ -5938,6 +6096,9 @@ def bind_increment(
         layout["field_bc_reservoir_volume_pL"] = bc_res_vol_3x2
         layout["field_bc_reservoir_base_increment_fmol"] = bc_res_base_inc
 
+    if has_dilute_cap:
+        _bind_dilute_cap_layout(layout, spec, declaration, allow_empty=False)
+
     return state, layout
 
 
@@ -6200,6 +6361,8 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
         )
     )
     start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, n_vox, p, xp=xp)
     valid = clock_ok & pos_ok & grid_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -6674,6 +6837,10 @@ def own_valid_increment(
         has_finite_reservoir=has_finite_reservoir,
         xp=xp,
     )
+    if _has_dilute_cap(p):
+        ok &= _dilute_volume_fraction_ok(
+            state, state.field_anchored_voxels, state.field_anchored_weights, n_vox, p, xp=xp
+        )
     return ok
 
 
@@ -6778,10 +6945,16 @@ def _live_volume_gauge_bridge_buffered_increment_pJ(row, p, *, xp):
 
 
 @cache
-def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reservoir: bool):
+def increment_operator(
+    base_mode: str,
+    face_flux_readout: str,
+    has_finite_reservoir: bool,
+    has_dilute_cap: bool = False,
+):
     """Return the cached static FR-84 Phase 2d increment-form variant operator for
-    `(base_mode, face_flux_readout, has_finite_reservoir)` when `grid.storage_mode == 'increment'`.
-    Preserves exact D148 static-absence (0-diff jaxprs) on all non-field and `'total'`-mode worlds."""
+    `(base_mode, face_flux_readout, has_finite_reservoir[, has_dilute_cap])` when
+    `grid.storage_mode == 'increment'`. Preserves exact D148 static-absence (0-diff jaxprs) on
+    all non-field and `'total'`-mode worlds."""
     if base_mode not in ("disjoint", "overlapping", "buffered"):
         raise ConfigError(f"Unknown continuum base_mode {base_mode!r}")
     if face_flux_readout not in FACE_FLUX_READOUTS:
@@ -6841,12 +7014,20 @@ def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reserv
         layout_fields.extend(RESERVOIR_LAYOUT_FIELDS)
         layout_fields.extend(INCREMENT_RESERVOIR_EXTRA_LAYOUT_FIELDS)
 
+    if has_dilute_cap:
+        layout_fields.extend(DILUTE_CAP_LAYOUT_FIELDS)
+
     class IncrementContinuumFieldExchange(base_cls):
-        _INCREMENT_KEY = (base_mode, face_flux_readout, has_finite_reservoir)
+        _INCREMENT_KEY = (
+            (base_mode, face_flux_readout, has_finite_reservoir, True)
+            if has_dilute_cap
+            else (base_mode, face_flux_readout, has_finite_reservoir)
+        )
         _STORAGE_MODE = STORAGE_INCREMENT
         _BASE_MODE = base_mode
         _FACE_FLUX_READOUT = face_flux_readout
         _HAS_FINITE_RESERVOIR = has_finite_reservoir
+        _HAS_DILUTE_CAP = has_dilute_cap
 
         STATE_AXES = state_axes
         LAYOUT_FIELDS = tuple(layout_fields)
@@ -6881,12 +7062,15 @@ def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reserv
             return sets
 
         def batch_signature(self, declaration):
-            return (
+            sig = (
                 *super().batch_signature(declaration),
                 declaration.grid.storage_mode,
                 declaration.grid.face_flux_readout,
                 tuple(bc.kind for bc in declaration.grid.boundaries),
             )
+            if has_dilute_cap:
+                sig = (*sig, ("dilute_cap", True))
+            return sig
 
         def working_size(self, spec):
             declaration, _ = _own_entry(spec)
@@ -6912,6 +7096,8 @@ def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reserv
             if has_finite_reservoir:
                 n_res = sum(1 for bc in declaration.grid.boundaries if bc.kind == "finite_reservoir")
                 extra += s_g * n_res + 2 * n_res + 6 + s_g * (2 * (nx + ny + nz) + 12) + 6 * s_g
+            if has_dilute_cap:
+                extra += p_cnt * spec.execution.capacity + 1
             return super().fixed_working_size(spec) + extra
 
         def summary(self, spec, declaration, schedule, history):
@@ -6942,6 +7128,7 @@ def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reserv
                 base_mode=base_mode,
                 face_flux_readout=face_flux_readout,
                 has_finite_reservoir=has_finite_reservoir,
+                has_dilute_cap=has_dilute_cap,
             )
 
         def event(self, state, control, p, *, xp):
@@ -7142,11 +7329,12 @@ def increment_operator(base_mode: str, face_flux_readout: str, has_finite_reserv
             return (mat_mag, sync_mag, e_mag)
 
     res_tag = "Res" if has_finite_reservoir else ""
+    cap_tag = "Cap" if has_dilute_cap else ""
     readout_tag = {"none": "", "axis_totals": "AxisTotals", "full_faces": "FullFaces"}[
         face_flux_readout
     ]
     IncrementContinuumFieldExchange.__name__ = (
-        f"Increment{base_mode.title()}{readout_tag}{res_tag}ContinuumFieldExchange"
+        f"Increment{base_mode.title()}{readout_tag}{res_tag}{cap_tag}ContinuumFieldExchange"
     )
     return check_declarations(IncrementContinuumFieldExchange)()
 
@@ -7262,6 +7450,10 @@ def apply_event_dormant(state, control, p, active_port_mask, *, xp):
     )
 
     start_ok = disjoint_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(
+            state, idx, w, nx * ny * nz, p, active_port_mask=port_act, xp=xp
+        )
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -7469,6 +7661,10 @@ def apply_event_overlapping_dormant(state, control, p, active_port_mask, *, xp):
     )
 
     start_ok = sigma_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(
+            state, idx, w, n_vox, p, active_port_mask=port_act, xp=xp
+        )
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -7800,6 +7996,10 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
     )
 
     start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok & staged_pos_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(
+            state, idx, w, n_vox, p, active_port_mask=port_act, xp=xp
+        )
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -8049,6 +8249,16 @@ def own_valid_dormant(state, p, *, xp):
         )
     )
     ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+    if _has_dilute_cap(p):
+        ok &= _dilute_volume_fraction_ok(
+            state,
+            state.field_anchored_voxels,
+            state.field_anchored_weights,
+            n_vox,
+            p,
+            active_port_mask=port_act,
+            xp=xp,
+        )
     return ok
 
 
@@ -8155,24 +8365,43 @@ def dormant_ports_operator(base_mode: str):
 
     class DormantContinuumFieldExchange(base_cls):
         _DORMANT_KEY = (STORAGE_TOTAL, base_mode)
+        LAYOUT_FIELDS = (*base_cls.LAYOUT_FIELDS, *DILUTE_CAP_LAYOUT_FIELDS)
         CONFLICTS_VIEW = conflicts_view
         VIEW_READS = ("outside_active",)
         SCOPED_READS = scoped_reads
 
         def batch_signature(self, declaration):
-            return (*super().batch_signature(declaration), "dormant_ports")
+            return (
+                *super().batch_signature(declaration),
+                "dormant_ports",
+                declaration.max_dilute_volume_fraction is not None,
+            )
+
+        def fixed_working_size(self, spec):
+            declaration, _ = _own_entry(spec)
+            extra = (
+                len(declaration.ports) * spec.execution.capacity + 1
+                if declaration.max_dilute_volume_fraction is not None
+                else 0
+            )
+            return super().fixed_working_size(spec) + extra
 
         def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
             init_act = _initial_port_active(spec, declaration)
             if base_mode == "buffered":
-                return bind_buffered(
+                state, layout = bind_buffered(
                     spec, declaration, schedule, inner_layout, initial_port_active=init_act
                 )
-            if base_mode == "overlapping":
-                return bind_overlapping(
+            elif base_mode == "overlapping":
+                state, layout = bind_overlapping(
                     spec, declaration, schedule, inner_layout, initial_port_active=init_act
                 )
-            return bind(spec, declaration, schedule, inner_layout, initial_port_active=init_act)
+            else:
+                state, layout = bind(
+                    spec, declaration, schedule, inner_layout, initial_port_active=init_act
+                )
+            _bind_dilute_cap_layout(layout, spec, declaration, allow_empty=True)
+            return state, layout
 
         def event(self, state, control, p, *, xp, view=None):
             port_act = _resolve_active_ports(state, p, view)
@@ -8583,6 +8812,10 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
         )
     )
     start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok
+    if _has_dilute_cap(p):
+        start_ok = start_ok & _dilute_volume_fraction_ok(
+            state, idx, w, n_vox, p, active_port_mask=port_act, xp=xp
+        )
     valid = clock_ok & pos_ok & grid_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -8993,6 +9226,16 @@ def own_valid_increment_dormant(state, p, *, base_mode: str, check_voxels: bool,
                     xp=xp,
                 )
                 ok &= xp.all(ok_vox)
+    if _has_dilute_cap(p):
+        ok &= _dilute_volume_fraction_ok(
+            state,
+            state.field_anchored_voxels,
+            state.field_anchored_weights,
+            n_vox,
+            p,
+            active_port_mask=port_act,
+            xp=xp,
+        )
     return ok
 
 
@@ -9037,16 +9280,30 @@ def dormant_increment_operator(base_mode: str):
 
     class DormantIncrementContinuumFieldExchange(inc_cls):
         _DORMANT_KEY = (STORAGE_INCREMENT, base_mode)
+        LAYOUT_FIELDS = (*inc_cls.LAYOUT_FIELDS, *DILUTE_CAP_LAYOUT_FIELDS)
         CONFLICTS_VIEW = conflicts_view
         VIEW_READS = ("outside_active",)
         SCOPED_READS = scoped_reads
 
         def batch_signature(self, declaration):
-            return (*super().batch_signature(declaration), "dormant_ports")
+            return (
+                *super().batch_signature(declaration),
+                "dormant_ports",
+                declaration.max_dilute_volume_fraction is not None,
+            )
+
+        def fixed_working_size(self, spec):
+            declaration, _ = _own_entry(spec)
+            extra = (
+                len(declaration.ports) * spec.execution.capacity + 1
+                if declaration.max_dilute_volume_fraction is not None
+                else 0
+            )
+            return super().fixed_working_size(spec) + extra
 
         def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
             init_act = _initial_port_active(spec, declaration)
-            return bind_increment(
+            state, layout = bind_increment(
                 spec,
                 declaration,
                 schedule,
@@ -9056,6 +9313,8 @@ def dormant_increment_operator(base_mode: str):
                 has_finite_reservoir=False,
                 initial_port_active=init_act,
             )
+            _bind_dilute_cap_layout(layout, spec, declaration, allow_empty=True)
+            return state, layout
 
         def event(self, state, control, p, *, xp, view=None):
             port_act = _resolve_active_ports(state, p, view)

@@ -2449,7 +2449,30 @@ class _RunBuilder:
             tot_amt = self._parsed.cell_initial_amount_fmol.copy()
         if not bool(np.all(np.isfinite(tot_amt))):
             raise RecordingRefused("non-finite intracellular cell amounts")
-        conc_all = tot_amt / self._parsed.cell_volumes_pL[None, :]
+        div_mask = getattr(state, "division_active_cell_mask", None)
+        if div_mask is not None:
+            active_c = np.asarray(div_mask, dtype=np.int64)[:c_cnt] > 0
+            if active_c.shape != (c_cnt,):
+                raise RecordingRefused("invalid division_active_cell_mask shape")
+        else:
+            active_c = np.ones(c_cnt, dtype=bool)
+        vol_pL = self._parsed.cell_volumes_pL.copy()
+        growth_inc = getattr(state, "growth_volume_increment_pL", None)
+        vol_inc = getattr(state, "volume_increment_pL", None)
+        if growth_inc is not None:
+            inc_v = np.asarray(growth_inc, dtype=np.float64)[:c_cnt]
+            if inc_v.shape != (c_cnt,) or not bool(np.all(np.isfinite(inc_v))):
+                raise RecordingRefused("invalid or non-finite growth_volume_increment_pL")
+            vol_pL = vol_pL + inc_v
+        elif vol_inc is not None:
+            inc_v = np.asarray(vol_inc, dtype=np.float64)[:c_cnt]
+            if inc_v.shape != (c_cnt,) or not bool(np.all(np.isfinite(inc_v))):
+                raise RecordingRefused("invalid or non-finite volume_increment_pL")
+            vol_pL = vol_pL + inc_v
+        if not bool(np.all(np.isfinite(vol_pL[active_c]) & (vol_pL[active_c] > 0.0))):
+            raise RecordingRefused("non-finite or non-positive active cell volumes")
+        safe_vol = np.where(active_c, vol_pL, 1.0)
+        conc_all = np.where(active_c[None, :], tot_amt / safe_vol[None, :], 0.0)
         intra = (
             _norm_zero_array(conc_all[self._intra_all_idx])
             if self._intra_all_idx
@@ -2462,7 +2485,15 @@ class _RunBuilder:
                 raise RecordingRefused("non-finite live_cell_pH")
             cell_ph = _norm_zero_array(arr)
         elif self._parsed.cell_closure is not None and self._parsed.cell_closure.proton_name:
-            _, cell_ph = self._parsed.cell_closure.solve_free(conc_all)
+            if bool(np.all(active_c)):
+                _, cell_ph = self._parsed.cell_closure.solve_free(conc_all)
+            elif bool(np.any(active_c)):
+                _, ph_act = self._parsed.cell_closure.solve_free(conc_all[:, active_c])
+                if ph_act is not None:
+                    cell_ph = np.zeros(c_cnt, dtype=np.float64)
+                    cell_ph[active_c] = ph_act
+            else:
+                cell_ph = np.zeros(c_cnt, dtype=np.float64)
         return intra, cell_ph
 
     def _append_bodies_row(

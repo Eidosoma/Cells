@@ -5368,6 +5368,371 @@ def test_continuum_field_exchange_phase2d_increment_grid_precision_equivalence_a
     assert "field_amount_increment_fmol" not in jaxpr_omit
 
 
+def test_continuum_review_regressions_gaussian_dilute_cap_zero_baseline_and_equal_d(tmp_path):
+    """Compact independent regressions for external review Findings 2, 5, 6 (real cell_growth@1),
+    9, and 10 (fast pure-NumPy host-step + direct kernel checks, plus tiny compiled-JAX
+    exact-at-cap D505 barrier parity)."""
+    import jax
+    import jax.numpy as jnp
+
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.records import continuum_replay as crep
+    from cells.records import spatial_replay as srec
+    from cells.records import spatial_replay_validate as V
+    from tests.unit.test_spatial_replay_recorder import entries as replay_entries
+    from tests.unit.test_spatial_replay_recorder import stored as replay_stored
+
+    def _run_ops_host(spec):
+        m = get_model(spec.model)
+        st, p = m.initial_values(spec)
+        dt_h = float(spec.execution.dt)
+        n_st = round(float(spec.experiment.end_time) / dt_h)
+        times = [round(k * dt_h, 10) for k in range(n_st + 1)]
+        ctrls_all = control_values(spec, times)
+        hist = [st]
+        for k in range(n_st):
+            ctrl = m.CONTROL_TYPE(*(np.asarray(v)[k] for v in ctrls_all))
+            for op in m.events:
+                st, ok = op.event(st, ctrl, p, xp=np)
+                if not bool(ok):
+                    return False, k, hist, p, m
+            for op in m.splits:
+                st, ok = m._half_step(op, st, 0.5 * dt_h, ctrl, p, xp=np)
+                if not bool(ok):
+                    return False, k, hist, p, m
+            for op in reversed(m.splits):
+                st, ok = m._half_step(op, st, 0.5 * dt_h, ctrl, p, xp=np)
+                if not bool(ok):
+                    return False, k, hist, p, m
+            for op in m.operators:
+                if not bool(op.domain_valid(st, p, True, xp=np)):
+                    return False, k, hist, p, m
+            hist.append(st)
+        return True, n_st, hist, p, m
+
+    # 1. Finding 2: narrow Gaussian stencil (3x3x1, (1, 1, 50) um, sigma=0.5 um, z: 25 -> 1 um)
+    vals_2 = np.array([[[1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [3.0, 3.0, 3.0]]], dtype=float).ravel().tolist()
+    for mode in ("total", "increment"):
+        raw2 = _fr84_raw(
+            grid_shape=(3, 3, 1),
+            spacing_m=(1e-6, 1e-6, 50e-6),
+            c_grid_init={"form": "explicit_array", "concentration_mM": vals_2},
+            footprint="gaussian_3x3x3",
+            sigma_m=0.5e-6,
+            init_pos=(1.5e-6, 1.5e-6, 25e-6),
+            waypoints=[
+                {"time": 0.0, "position_m": [1.5e-6, 1.5e-6, 25e-6]},
+                {"time": 1e-3, "position_m": [1.5e-6, 1.5e-6, 1e-6]},
+                {"time": 2e-3, "position_m": [1.5e-6, 1.5e-6, 1e-6]},
+            ],
+            diffusivity=0.0,
+            permeability=0.0,
+            dt=1e-3,
+            end=2e-3,
+            k_exch=1,
+        )
+        raw2["model"]["operators"][0]["grid"]["storage_mode"] = mode
+        ok2, _, hist2, _, _ = _run_ops_host(parse_spec(raw2))
+        assert ok2
+        for st in hist2:
+            assert np.isclose(float(st.field_sampled_concentration_mM[0, 0]), 2.0, rtol=1e-14, atol=0.0)
+        w_fin = np.asarray(hist2[-1].field_anchored_weights[0])
+        v_fin = np.asarray(hist2[-1].field_anchored_voxels[0])
+        active_map = {int(v): float(w) for v, w in zip(v_fin, w_fin, strict=True) if w > 0.0}
+        assert set(active_map) == set(range(9)) and max(active_map, key=active_map.get) == 4
+        assert abs(sum(active_map.values()) - 1.0) <= 16.0 * np.finfo(float).eps
+    # Invalid Gaussian rows fail closed with NaN weights (never silent voxel-0 fallback)
+    _, w_bad = cg.compute_stencils(
+        np.array([[1.5e-6, 1.5e-6, 1.0e-6]], dtype=np.float64),
+        np.zeros(3, dtype=np.float64),
+        np.array([1e-6, 1e-6, 50e-6], dtype=np.float64),
+        (3, 3, 1),
+        np.zeros(3, dtype=bool),
+        np.array([cg.FOOTPRINT_GAUSSIAN], dtype=np.int64),
+        np.array([0.0], dtype=np.float64),
+        27,
+        xp=np,
+    )
+    assert np.all(np.isnan(w_bad))
+
+    # 2. Finding 5: standalone max_dilute_volume_fraction=0.10 moving 2% -> 16% (with & without cell_growth)
+    for storage, om, with_g in (
+        ("total", "disjoint_only", False),
+        ("total", "disjoint_only", True),
+        ("total", "volume_partitioned", False),
+        ("increment", "disjoint_only", False),
+        ("increment", "volume_partitioned", False),
+    ):
+        raw5 = _fr84_raw(
+            grid_shape=(2, 2, 2),
+            spacing_m=(1e-6, 1e-6, 1e-6),
+            c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+            footprint="trilinear",
+            init_pos=(1.0e-6, 1.0e-6, 1.0e-6),
+            waypoints=[
+                {"time": 0.0, "position_m": [1.0e-6, 1.0e-6, 1.0e-6]},
+                {"time": 2e-3, "position_m": [0.5e-6, 0.5e-6, 0.5e-6]},
+                {"time": 3e-3, "position_m": [0.5e-6, 0.5e-6, 0.5e-6]},
+            ],
+            diffusivity=0.0,
+            permeability=0.0,
+            dt=1e-3,
+            end=3e-3,
+            k_exch=1,
+        )
+        raw5["model"]["cells"][0]["volume_pL"] = 0.00016
+        raw5["model"]["operators"][0]["overlap_mode"] = om
+        raw5["model"]["operators"][0]["grid"]["storage_mode"] = storage
+        raw5["model"]["operators"][0]["max_dilute_volume_fraction"] = 0.10
+        if with_g:
+            raw5["model"]["operators"].insert(
+                0, {"law": "cells.operator.membrane_entity_state@1", "populations": []}
+            )
+            raw5["model"]["operators"].append(
+                {
+                    "law": "cells.operator.cell_growth@1",
+                    "cells": [
+                        {
+                            "cell_id": "cell_0",
+                            "patches": [{"membrane_id": "mem_0", "specific_capacitance_F_per_m2": 0.01}],
+                            "area_coupling": "explicit",
+                        }
+                    ],
+                    "max_dilute_volume_fraction": 0.10,
+                }
+            )
+            raw5["experiment"]["growth_controls"] = [
+                {
+                    "cell_id": "cell_0",
+                    "schedule": [{"time": 0.0, "volume_rate_pL_per_s": 0.0, "area_rate_m2_per_s": 0.0}],
+                }
+            ]
+        ok5, stopped5, _, _, _ = _run_ops_host(parse_spec(raw5))
+        assert (not ok5) and stopped5 == 2, (storage, om, with_g, ok5, stopped5)
+
+    # Exact-at-cap (== 0.10, non-dyadic V_vox=0.003 pL, V_cell=0.0003 pL) acceptance in NumPy & compiled JAX
+    raw5_eq = _fr84_raw(
+        grid_shape=(2, 2, 2),
+        spacing_m=(1e-6, 1e-6, 3e-6),
+        c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+        footprint="trilinear",
+        init_pos=(1.0e-6, 1.0e-6, 3.0e-6),
+        waypoints=[
+            {"time": 0.0, "position_m": [1.0e-6, 1.0e-6, 3.0e-6]},
+            {"time": 1e-3, "position_m": [0.5e-6, 0.5e-6, 1.5e-6]},
+            {"time": 2e-3, "position_m": [0.5e-6, 0.5e-6, 1.5e-6]},
+        ],
+        diffusivity=0.0,
+        permeability=0.0,
+        dt=1e-3,
+        end=2e-3,
+        k_exch=1,
+    )
+    raw5_eq["model"]["cells"][0]["volume_pL"] = 0.0003
+    raw5_eq["model"]["operators"][0]["max_dilute_volume_fraction"] = 0.10
+    ok5_eq, _, hist5_eq, p5_eq, _ = _run_ops_host(parse_spec(raw5_eq))
+    assert ok5_eq
+    st_cap = hist5_eq[-1]
+    from typing import NamedTuple
+
+    class _CapState(NamedTuple):
+        field_anchored_voxels: object
+        field_anchored_weights: object
+
+    class _CapLayout(NamedTuple):
+        volume: object
+        active: object
+        field_port_cell_weights: object
+        field_voxel_volume_pL: object
+        field_max_dilute_volume_fraction: object
+
+    s_cap = _CapState(st_cap.field_anchored_voxels, st_cap.field_anchored_weights)
+    q_cap = _CapLayout(
+        p5_eq.volume,
+        p5_eq.active,
+        p5_eq.field_port_cell_weights,
+        p5_eq.field_voxel_volume_pL,
+        p5_eq.field_max_dilute_volume_fraction,
+    )
+    assert bool(
+        cfe._dilute_volume_fraction_ok(
+            s_cap, s_cap.field_anchored_voxels, s_cap.field_anchored_weights, 8, q_cap, xp=np
+        )
+    )
+    j_cap = jax.jit(
+        lambda s, q: cfe._dilute_volume_fraction_ok(
+            s, s.field_anchored_voxels, s.field_anchored_weights, 8, q, xp=jnp
+        )
+    )
+    s_cap_j = jax.tree.map(jnp.asarray, s_cap)
+    q_cap_j = jax.tree.map(jnp.asarray, q_cap)
+    assert bool(j_cap(s_cap_j, q_cap_j))
+    q_over = q_cap._replace(volume=np.asarray(q_cap.volume) * (1.0 + 1e-12))
+    assert not bool(
+        cfe._dilute_volume_fraction_ok(
+            s_cap, s_cap.field_anchored_voxels, s_cap.field_anchored_weights, 8, q_over, xp=np
+        )
+    )
+    assert not bool(j_cap(s_cap_j, jax.tree.map(jnp.asarray, q_over)))
+
+    # 3. Finding 6 end-to-end check: real cell_growth@1 states (0.002 -> 0.003 -> 0.004 pL) into ContinuumReplayRecorder
+    raw6 = _fr84_raw(
+        grid_shape=(2, 2, 2),
+        spacing_m=(5e-6, 5e-6, 5e-6),
+        c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+        footprint="nearest",
+        init_pos=(2.5e-6, 2.5e-6, 2.5e-6),
+        diffusivity=0.0,
+        permeability=0.0,
+        dt=1e-3,
+        end=2e-3,
+        k_exch=1,
+    )
+    raw6["model"]["cells"][0]["volume_pL"] = 0.002
+    raw6["model"]["cells"][0]["initial_amount_fmol"]["S"] = 0.004
+    raw6["model"]["operators"].insert(
+        0, {"law": "cells.operator.membrane_entity_state@1", "populations": []}
+    )
+    raw6["model"]["operators"].append(
+        {
+            "law": "cells.operator.cell_growth@1",
+            "cells": [
+                {
+                    "cell_id": "cell_0",
+                    "patches": [{"membrane_id": "mem_0", "specific_capacitance_F_per_m2": 0.01}],
+                    "area_coupling": "explicit",
+                }
+            ],
+            "max_dilute_volume_fraction": 0.10,
+        }
+    )
+    raw6["experiment"]["growth_controls"] = [
+        {
+            "cell_id": "cell_0",
+            "schedule": [{"time": 0.0, "volume_rate_pL_per_s": 1.0, "area_rate_m2_per_s": 0.0}],
+        }
+    ]
+    spec6 = parse_spec(raw6)
+    ok6, _, hist6, p6, _ = _run_ops_host(spec6)
+    assert ok6 and np.allclose([float(p6.volume[0] + s.growth_volume_increment_pL[0]) for s in hist6], [0.002, 0.003, 0.004], rtol=1e-14)
+    pkg6 = tmp_path / "growth-e2e-pkg"
+    meta6 = crep.ContinuumPackageMetadata(
+        experiment={
+            "id": "growth-e2e",
+            "title": "Growth e2e",
+            "question": "Does ContinuumReplayRecorder track real cell_growth@1 volumes?",
+            "description": "Real cell_growth@1 host states exported to Spatial Replay v2.",
+            "status": "Synthetic unit test fixture: not judged",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": "cell_0", "label": "Growing cell", "taxon": 83333}],
+        provenance={"says": "Written by tests/unit/test_species_exchange.py."},
+        visibility="public",
+        licence="MIT",
+        created_utc="2026-12-15T00:00:00Z",
+        source=srec.producer_source("Growth e2e test", "1.0", clean=True),
+    )
+    opts6 = crep.ContinuumReplayOptions(
+        run_id="growth-e2e",
+        run_label="Growth e2e",
+        include_intracellular_species=("S",),
+        primary_field_species="S",
+    )
+    with crep.ContinuumReplayRecorder(pkg6, spec6, metadata=meta6, options=opts6) as r6:
+        r6.record_initial(0.0, hist6[0])
+        for k in (1, 2):
+            r6.record_live_segment(
+                SimpleNamespace(
+                    end_time=k * 1e-3,
+                    end_step=k,
+                    checkpoint=SimpleNamespace(state=hist6[k]),
+                    propulsion=None,
+                    observations=None,
+                    field_readout=None,
+                    port_positions=None,
+                )
+            )
+        rep6 = r6.finalize()
+    assert [rep6["readable"], rep6["problems"], rep6["notes"]] == [True, [], []]
+    assert V.check(pkg6)["problems"] == []
+    tracks6, _ = replay_entries(pkg6, "growth-e2e")
+    got6 = replay_stored(pkg6, tracks6["cell-conc-S"][0]["arrays"]["value"], "growth-e2e").ravel()
+    assert np.allclose(got6, [2.0, 4.0 / 3.0, 1.0], rtol=1e-12, atol=0.0)
+
+    # 4. Finding 9: explicit zero baseline preserves [3e-17, 1.0] and [1e-18, 1.0] mM (neutral & buffered)
+    for trace in (3e-17, 1e-18):
+        raw9 = _fr84_raw(
+            grid_shape=(2, 1, 1),
+            spacing_m=(1e-6, 1e-6, 1e-6),
+            c_grid_init={"form": "explicit_array", "concentration_mM": [trace, 1.0]},
+            footprint="nearest",
+            init_pos=(0.5e-6, 0.5e-6, 0.5e-6),
+            diffusivity=0.0,
+            permeability=0.0,
+            dt=1e-3,
+            end=1e-3,
+            k_exch=1,
+        )
+        raw9["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+        raw9["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 0.0
+        sp9 = parse_spec(raw9)
+        m9 = get_model(sp9.model)
+        st9, p9 = m9.initial_values(sp9)
+        c0_9 = float(
+            (p9.field_baseline_amount_fmol[0] + st9.field_amount_increment_fmol[0, 0, 0, 0])
+            / p9.field_voxel_volume_pL
+        )
+        assert np.isclose(c0_9, trace, rtol=1e-14, atol=0.0)
+
+    # 5. Finding 10: equal-D buffered increment diffusion tiny ±5e-17 fmol gradient (r=0.1 -> 4/9 * 5e-17)
+    raw10 = _fr84_phase2b_raw(
+        buffered_outside=True,
+        buffered_cell=False,
+        n_cells=1,
+        grid_shape=(2, 1, 1),
+        spacing_m=(1e-5, 1e-5, 1e-5),
+        d_h=4e-8,
+        d_b=4e-8,
+        leak_perm=0.0,
+        k_exch=1,
+        dt=1e-3,
+        n_steps=1,
+    )
+    cfe10 = next(o for o in raw10["model"]["operators"] if o["law"] == cfe.LAW_ID)
+    cfe10["grid"]["storage_mode"] = "increment"
+    cfe10["grid"]["face_flux_readout"] = cfe.FACE_FLUX_FULL_FACES
+    sp10 = parse_spec(raw10)
+    m10 = get_model(sp10.model)
+    st10, p10 = m10.initial_values(sp10)
+    bp10 = cfe._closure_params_from_layout(p10)
+    d10_init = np.zeros_like(st10.field_amount_increment_fmol)
+    d10_init[:, 0, 0, 0] = +5e-17
+    d10_init[:, 0, 0, 1] = -5e-17
+    p10_init = p10._replace(field_initial_increment_fmol=d10_init.copy())
+    d10_out, q10, src10, sink10, work10, mag10, flx10, ok10 = (
+        cg.adi_cn_3d_step_buffered_readout_increment(
+            d10_init, p10_init, p10_init.temperature, bp10, face_flux_readout=cfe.FACE_FLUX_FULL_FACES, xp=np
+        )
+    )
+    expected10 = (4.0 / 9.0) * 5e-17
+    assert bool(ok10)
+    assert np.allclose(d10_out[:, 0, 0, 0], expected10, rtol=1e-12, atol=0.0)
+    assert np.allclose(d10_out[:, 0, 0, 1], -expected10, rtol=1e-12, atol=0.0)
+    assert np.allclose(flx10[0][..., :-1] - flx10[0][..., 1:], d10_out - d10_init, rtol=1e-14, atol=0.0)
+    row10 = st10._replace(
+        field_amount_increment_fmol=d10_out,
+        field_diff_dissipated_energy_pJ=q10,
+        field_bc_source_fmol=src10,
+        field_bc_sink_fmol=sink10,
+        field_bc_work_pJ=work10,
+        field_energy_magnitude_pJ=mag10,
+    )
+    led10 = m10.operators[0].own_ledgers(row10, p10_init, xp=np)
+    assert float(np.max(np.abs(led10["field_material"]))) <= 1e-30
+    assert abs(float(led10["field_grid_energy"])) <= 1e-20
+
+
 
 
 
