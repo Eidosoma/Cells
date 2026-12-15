@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 6c43294d",
+  "read": "Read from the engine's declarations at main 33a36e88",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
-   "short": "6c43294d",
+   "revision": "33a36e88a8ce844c006f250b9f78c36bf0fbb3c8",
+   "short": "33a36e88",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -580,7 +580,7 @@
      "cells.binding.rapid_binding@1"
     ],
     "ledgers": null,
-    "line": 1385,
+    "line": 1473,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -885,7 +885,7 @@
      "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
     ],
     "ledgers": null,
-    "line": 5619,
+    "line": 5630,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -12786,7 +12786,7 @@
     "ledgers": [
      "growth_volume"
     ],
-    "line": 1334,
+    "line": 1682,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13132,7 +13132,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 2949,
+    "line": 3175,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13304,6 +13304,30 @@
       "mode": "fixed",
       "name": "outside_active",
       "scoped": true,
+      "stage": "event"
+     },
+     {
+      "mode": "current",
+      "name": "outside_active",
+      "scoped": false,
+      "stage": "event"
+     },
+     {
+      "mode": "current",
+      "name": "outside_active",
+      "scoped": false,
+      "stage": "split"
+     },
+     {
+      "mode": "reference",
+      "name": "outside_active",
+      "scoped": false,
+      "stage": "end"
+     },
+     {
+      "mode": "reference",
+      "name": "extracellular_amount_reference",
+      "scoped": false,
       "stage": "event"
      }
     ],
@@ -14415,7 +14439,7 @@
      "routing_volume",
      "routing_ions"
     ],
-    "line": 2303,
+    "line": 2307,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14692,7 +14716,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 2195,
+    "line": 2259,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14948,6 +14972,209 @@
     },
     "version": 1,
     "writes": {}
+   }
+  },
+  {
+   "id": "cells.operator.moving_slot_division@1",
+   "family": "event",
+   "where": "declared",
+   "box": null,
+   "declared": {
+    "changes": null,
+    "controls": [
+     "division_due",
+     "division_mother_slot",
+     "division_volume_fraction",
+     "division_area_fraction",
+     "division_rotor_fraction"
+    ],
+    "declared_host": "cells.model.resolved_pump_composite@1",
+    "declared_id": "cells.operator.moving_slot_division@1",
+    "doc": null,
+    "energy": {
+     "heat": [],
+     "work": [
+      "division_split_work_pJ"
+     ]
+    },
+    "family": "cells.model.resolved_pump_composite@1",
+    "fields": {
+     "class_name": "MovingSlotDivision",
+     "closes": [
+      "active",
+      "outside_active"
+     ],
+     "declaration_only": false,
+     "experiment_keys": [
+      "moving_slot_division_events"
+     ],
+     "parts": [
+      "event"
+     ],
+     "record_kinds": {
+      "division_active_cell_mask": "level",
+      "division_active_outside_mask": "level",
+      "division_area_moved_m2": "cumulative",
+      "division_capacitance_moved_F": "cumulative",
+      "division_cycle_capacity_increment_fmol_s": "amount",
+      "division_energy_magnitude_pJ": "cumulative",
+      "division_event_count": "cumulative",
+      "division_ext_moved_fmol": "cumulative",
+      "division_fixed_charge_increment_C": "amount",
+      "division_moved_fmol": "cumulative",
+      "division_rotor_count_increment": "amount",
+      "division_rotor_turns_offset_rad": "cumulative",
+      "division_split_work_pJ": "cumulative",
+      "division_units_moved": "cumulative",
+      "division_volume_moved_pL": "cumulative"
+     },
+     "record_layers": {},
+     "retires": false,
+     "step_method": "exact_moving_slot_division_events@1"
+    },
+    "host": "cells.model.resolved_pump_composite@1",
+    "id": "cells.operator.moving_slot_division@1",
+    "interface": "cells.operator@1",
+    "kernels": null,
+    "laws": null,
+    "ledgers": [
+     "division_material_split",
+     "division_geometry_split"
+    ],
+    "line": 1658,
+    "models": [
+     "cells.model.resolved_pump_composite@1"
+    ],
+    "module": "cells.operators.moving_slot_division",
+    "module_path": "src/cells/operators/moving_slot_division.py",
+    "name": "moving_slot_division",
+    "namespace": "cells",
+    "owns": {
+     "division_active_cell_mask": [
+      "cell_slot"
+     ],
+     "division_active_outside_mask": [
+      "extracellular_slot"
+     ],
+     "division_area_moved_m2": [
+      "membrane_slot"
+     ],
+     "division_capacitance_moved_F": [
+      "membrane_slot"
+     ],
+     "division_cycle_capacity_increment_fmol_s": [
+      "cycle_population"
+     ],
+     "division_energy_magnitude_pJ": [
+      "cell_slot"
+     ],
+     "division_event_count": [
+      "cell_slot"
+     ],
+     "division_ext_moved_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "division_fixed_charge_increment_C": [
+      "cell_slot"
+     ],
+     "division_moved_fmol": [
+      "species",
+      "cell_slot"
+     ],
+     "division_rotor_count_increment": [
+      "cycle_rotor"
+     ],
+     "division_rotor_turns_offset_rad": [
+      "cycle_rotor"
+     ],
+     "division_split_work_pJ": [
+      "cell_slot"
+     ],
+     "division_units_moved": [
+      "channel_slot"
+     ],
+     "division_volume_moved_pL": [
+      "cell_slot"
+     ]
+    },
+    "piece": "operator",
+    "provenance": null,
+    "provides": [
+     "initial_cell_charge_C",
+     "cycle_capacity_fmol_s",
+     "rotor_count",
+     "rotor_present",
+     "cycle_rotor_scale"
+    ],
+    "reads": [],
+    "requires": {
+     "kinds": [
+      "cells.kind.transporter@1"
+     ],
+     "laws": [
+      "cells.operator.membrane_entity_state@1",
+      "cells.operator.cell_growth@1"
+     ]
+    },
+    "signs": {},
+    "status": null,
+    "status_source": null,
+    "test": null,
+    "units": {
+     "amount_increment": null,
+     "cycle_capacity_fmol_s": "fmol/s",
+     "cycle_rotor_scale": "1/fmol",
+     "division_active_cell_mask": "1",
+     "division_active_outside_mask": "1",
+     "division_area_fraction": null,
+     "division_area_moved_m2": "m2",
+     "division_capacitance_moved_F": "F",
+     "division_cycle_capacity_increment_fmol_s": "fmol/s",
+     "division_due": null,
+     "division_energy_magnitude_pJ": "pJ",
+     "division_event_count": "1",
+     "division_ext_moved_fmol": "fmol",
+     "division_fixed_charge_increment_C": "C",
+     "division_mother_slot": null,
+     "division_moved_fmol": "fmol",
+     "division_rotor_count_increment": "1",
+     "division_rotor_fraction": null,
+     "division_rotor_turns_offset_rad": null,
+     "division_split_work_pJ": "pJ",
+     "division_units_moved": "units",
+     "division_volume_fraction": null,
+     "division_volume_moved_pL": "pL",
+     "extracellular_amount_increment": null,
+     "growth_volume_increment_pL": "pL",
+     "initial_cell_charge_C": "C",
+     "membrane_area_increment_m2": "m2",
+     "membrane_capacitance_increment_F": "F",
+     "population_abundance_increment": null,
+     "rotor_count": "1",
+     "rotor_present": "1"
+    },
+    "version": 1,
+    "writes": {
+     "amount_increment": [
+      "division_moved_fmol"
+     ],
+     "extracellular_amount_increment": [
+      "division_ext_moved_fmol"
+     ],
+     "growth_volume_increment_pL": [
+      "division_volume_moved_pL"
+     ],
+     "membrane_area_increment_m2": [
+      "division_area_moved_m2"
+     ],
+     "membrane_capacitance_increment_F": [
+      "division_capacitance_moved_F"
+     ],
+     "population_abundance_increment": [
+      "division_units_moved"
+     ]
+    }
    }
   },
   {
@@ -19007,6 +19234,13 @@
       "slot": null
      },
      {
+      "declared_id": "cells.operator.moving_slot_division@1",
+      "id": "cells.operator.moving_slot_division@1",
+      "piece": "operator",
+      "role": "operator",
+      "slot": null
+     },
+     {
       "declared_id": "cells.operator.neutral_arrival_labels@1",
       "id": "cells.operator.neutral_arrival_labels@1",
       "piece": "operator",
@@ -19721,7 +19955,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+  "revision": "33a36e88a8ce844c006f250b9f78c36bf0fbb3c8",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -20339,11 +20573,11 @@
   }
  },
  "counts": {
-  "pieces": 119,
+  "pieces": 120,
   "by_piece": {
    "kind": 6,
    "law": 75,
-   "operator": 38
+   "operator": 39
   },
   "by_interface": {
    "cells.assembly_geometry@1": 2,
@@ -20361,7 +20595,7 @@
    "cells.junction_law@1": 2,
    "cells.kind@1": 6,
    "cells.lineage_operator@1": 2,
-   "cells.operator@1": 29,
+   "cells.operator@1": 30,
    "cells.operator_representation@1": 1,
    "cells.population_structure@1": 1,
    "cells.rate_factor_law@1": 3,
@@ -20383,7 +20617,7 @@
    "kind": 6,
    "split": 13,
    "event-split": 9,
-   "event": 3,
+   "event": 4,
    "process": 1,
    "no-part": 3,
    "operator": 9,
