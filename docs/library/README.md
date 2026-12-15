@@ -72,6 +72,7 @@ how to write one, the [glossary](GLOSSARY.md) defines the words, and
 | [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md) | Water crosses each cell membrane toward the side with more dissolved particles, so cells swell or shrink until an elastic back-pressure balances that pull. | Not stated |
 | [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) | A few membrane machines switch on and off one at a time, each working machine moves a dissolved substance across the membrane, and switching depends on how much is there. | Not stated |
 | [`cells.operator.local_species_reactions@1`](cells/operators/operator.local_species_reactions@1.md) | Local reactions convert dissolved substances within cells and finite outside spaces on the shared inventory, conserving matter, charge, and free energy across driven and reversible enzymatic networks. | Not stated |
+| [`cells.operator.moving_slot_division@1`](cells/operators/operator.moving_slot_division@1.md) | Splits a growing cell in place while awakening a dormant daughter slot, conserving volume, membrane, solutes, charge, and motors across diffusing fields with exact free-energy accounting. | Not stated |
 | [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md) | It follows when material of one substance arrived, by keeping each pool's shares of older and newer material, without changing how the substance behaves. | Not stated |
 
 ## Models

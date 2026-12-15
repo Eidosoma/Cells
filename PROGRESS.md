@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-14 UTC (post-D508).
+Last updated: 2026-12-15 UTC (post-D509).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D508; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D509; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-14 (D508)
+## Active tracks as of 2026-12-15 (D509)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,14 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `beedb149b` (`1be032002`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`171`** verified claims (`164` numerical checked, `46` axiom checks; **`75/75` standalone laws & `38/38` operators — 100% coverage**), covering D502–D505 (increment grid, grounded capacitor, buffered volume gauge, FR-91 wash+uptake, FR-65 `cell_growth@1` + `60/60` voxel-cap fix, FR-90 reactions+partition) alongside FR-89, FR-84 Phase 2b/2c, FR-88 `GrandResistance`, and reservoir solvability.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 15 December 2026
+
+- **FR-65/FR-73 Phase B1 `cells.operator.moving_slot_division@1` (`91414880c`) and Continuum/Replay/Lean-order review fixes (`434ed804d`) landed (D509):**
+  - **Phase B1 (`fa1716007` → `91414880c`, `25` files, `+11` IDs, `0` new test files):** static-shape Option-2 monotonic slot awakening (`moving_slot_division@1` + `operator.moving_slot_division@1.md`), exact conserved splits + exterior counter-ion plate-charge split (`H_div = 0`, `Q_c + Q_o = 0`), dormant-port `"total"` & `"increment"` 3D continuum exchange, dormant reaction/growth masking, `OPTIONAL_VIEW_FIELD_AXES` in `run_view.py` + `ALL_VIEW_FIELD_AXES` in `declarations.py`, `23 <= 31` device checks, `compile_count == 1`, 0-ULP checkpoint/restart parity, **7/7** 0-diff D148 JAXPRs (Round 2 [REVIEW.md](/mnt/workspaces/Cells/fr65-fr73-phase-b1-review-20261214/REVIEW.md) **`APPROVE`**).
+  - **Continuum/Replay review fixes + Lean `order` (`b60b27fb8` → `434ed804d`, `6` files, `+2` lean IDs, `0` new test files):** log-sum-exp `_gaussian_3x3x3_stencils` (Finding 2), standalone runtime `max_dilute_volume_fraction` + exact `Fraction` init & canonical segmented `TwoSum`/`TwoProd` runtime cap (Finding 5 + Lean `ce42d867e` `field_observations.py` **6/6 sections PASS** incl. `order` **`72/72`**, D505 `voxel-cap` **`60/60`**), live growth volume in `continuum_replay.py` concentrations & fallback pH (Finding 6), direct explicit-baseline trace preservation (Finding 9), and equal-$D$ buffered increment diffusion flux (Finding 10; Round 2 [REVIEW.md](/mnt/workspaces/Cells/review-continuum-replay-audit-20261215/REVIEW.md) **`APPROVE`**).
+  - **[2-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-b1-continuum-20261215/out2/gate/gate.log) PASS (`done = 0`, `23.5 min`, `LANE=B`, `PRELOCK=lane`, exact trees `deaba583176b`/`451171bb4596`):** `ruff` 0 (`22` `.py` files), IDs `12,312 → 12,325` (`+13`), pre-lock `12/12` (`87 s`), `crossrev` `11/11` identical (`107 s`), Tiers 1+2 `526/526` `0 changed` (`1,025 s`), G1 `113/113` equal (`154 s`), cold `0`, privacy `0/0/0/0`.
+  - **Cold nightly `20261215` (`22af73fce`):** `525/526` Tiers 1+2 passed (`0` assertion failures); `test_assembly_lineages_v2_kernel.py` (`88.98 s` cold) hit `300.13 s` under `strace`.
 
 ## 14 December 2026
 

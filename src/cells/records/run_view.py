@@ -350,6 +350,17 @@ VIEW_FIELD_AXES = MappingProxyType(
         "extracellular_amount_reference": (("species", "extracellular_slot"), "fmol"),
     }
 )
+# Kind-owned view fields that only exist on layouts declaring the corresponding kind/feature
+# (for example cells.kind.transporter@1 and its rotary load arrays).
+OPTIONAL_VIEW_FIELD_AXES = MappingProxyType(
+    {
+        "cycle_capacity_fmol_s": (("cycle_population",), "fmol/s"),
+        "rotor_count": (("cycle_rotor",), "1"),
+        "rotor_present": (("cycle_rotor",), "1"),
+        "cycle_rotor_scale": (("cycle_population",), "1/fmol"),
+    }
+)
+ALL_VIEW_FIELD_AXES = MappingProxyType({**VIEW_FIELD_AXES, **OPTIONAL_VIEW_FIELD_AXES})
 # The inner model's axis names and the view's sets.
 AXIS_SETS = MappingProxyType(
     {
@@ -473,6 +484,10 @@ def _finite_list(value, what, problems):
     if not np.all(np.isfinite(array)):
         problems.append(f"{what} is not finite")
     return array.tolist()
+
+
+def _has_layout_value(layout, name):
+    return name in layout if isinstance(layout, dict) else hasattr(layout, name)
 
 
 def _layout_value(layout, name):
@@ -1209,7 +1224,7 @@ class Plan:
             for name in (*adapter.MASK_FIELDS, *adapter.PADDED_FIELDS):
                 if name in VIEW_FIELD_AXES:
                     chains[name] = [*chains.get(name, []), *closers]
-        unknown = sorted(set(chains) - set(VIEW_FIELD_AXES))
+        unknown = sorted(set(chains) - set(ALL_VIEW_FIELD_AXES))
         if unknown:
             self.problems.append("changed view fields the view cannot place: " + ", ".join(unknown))
         if not chains:
@@ -1225,7 +1240,7 @@ class Plan:
             )
         operators = {op.LAW_ID: op for op, _, _ in self.entries}
         out = {}
-        for name, (axes, unit) in VIEW_FIELD_AXES.items():
+        for name, (axes, unit) in ALL_VIEW_FIELD_AXES.items():
             if name not in chains:
                 continue
             chain = chains[name]
@@ -1246,7 +1261,9 @@ class Plan:
 
     def _constants(self, layout):
         out = []
-        for name, (axes, unit) in VIEW_FIELD_AXES.items():
+        for name, (axes, unit) in ALL_VIEW_FIELD_AXES.items():
+            if name in OPTIONAL_VIEW_FIELD_AXES and not _has_layout_value(layout, name):
+                continue
             if name in self.changes:  # A record (door S), unless the run is already on disk.
                 if not self.recompute:
                     self.unstated.append(
@@ -1294,6 +1311,7 @@ class Plan:
             if (
                 reference is None
                 or reference in VIEW_FIELD_AXES
+                or (reference in OPTIONAL_VIEW_FIELD_AXES and _has_layout_value(layout, reference))
                 or reference in self.references
                 or any(c["id"] == reference for c in out)
             ):
@@ -1669,7 +1687,11 @@ class Plan:
                 + (f"arrays {clash} exist already" if clash else f"no observed state {missing}")
             )
         p = self.layout
-        bound = {k: np.asarray(getattr(p, k)) for k in VIEW_FIELD_AXES if k not in self.changes}
+        bound = {
+            k: np.asarray(getattr(p, k))
+            for k in ALL_VIEW_FIELD_AXES
+            if k not in self.changes and _has_layout_value(p, k)
+        }
         observed = {k: np.asarray(arrays[f"observed_{k}"]) for k in fields}
         rows, differing = {k: [] for k in self.changes}, set()
         for j in range(len(arrays["observation_times"])):

@@ -1844,43 +1844,85 @@ def _trilinear_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, *, xp):
 
 
 def _gaussian_3x3x3_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, sigmas_m, *, xp):
-    """Truncated 3x3x3 Gaussian stencil [P, 27] (indices, weights), merged & normalized."""
+    """Truncated 3x3x3 Gaussian stencil [P, 27] (indices, weights), merged & normalized.
+
+    Uses a per-axis minimum squared-distance shift (log-sum-exp stabilization over the
+    Cartesian product of in-box offsets) before exponentiating so narrow Gaussians on
+    anisotropic grids never underflow to all-zero weights and collapse onto voxel 0.
+    Rows with no in-box voxel, non-positive/non-finite sigma, or non-positive/non-finite
+    total weight receive NaN weights so downstream validity checks fail closed.
+    """
     nx, ny, nz = shape_xyz
-    xi_raw = xp.floor((pos_m - low_m[None, :]) / dx_m[None, :]).astype(xp.int64)
+    safe_pos = xp.where(xp.isfinite(pos_m), pos_m, low_m[None, :])
+    xi_raw = xp.floor((safe_pos - low_m[None, :]) / dx_m[None, :]).astype(xp.int64)
     # Raw nearest-cell coordinate index (clamped for non-periodic, unwrapped for minimum-image periodic)
     cx = xp.where(periodic_xyz[0], xi_raw[:, 0], xp.clip(xi_raw[:, 0], 0, nx - 1))
     cy = xp.where(periodic_xyz[1], xi_raw[:, 1], xp.clip(xi_raw[:, 1], 0, ny - 1))
     cz = xp.where(periodic_xyz[2], xi_raw[:, 2], xp.clip(xi_raw[:, 2], 0, nz - 1))
-    inv_2s2 = 0.5 / (sigmas_m * sigmas_m)
+    sigma_ok = xp.isfinite(sigmas_m) & (sigmas_m > 0.0)
+    safe_sigma = xp.where(sigma_ok, sigmas_m, 1.0)
+    inv_2s2 = 0.5 / (safe_sigma * safe_sigma)
+
+    def _axis_offsets(c_idx, n_dim, is_per, pos_d, low_d, dx_d):
+        k_list, in_list, d2_list = [], [], []
+        for off in (-1, 0, 1):
+            raw_k = c_idx + off
+            in_d = is_per | ((raw_k >= 0) & (raw_k < n_dim))
+            wrapped = xp.where(is_per, xp.mod(raw_k, n_dim), xp.clip(raw_k, 0, n_dim - 1))
+            delta = pos_d - (low_d + (raw_k.astype(xp.float64) + 0.5) * dx_d)
+            d2 = delta * delta
+            k_list.append(wrapped)
+            in_list.append(in_d & xp.isfinite(d2))
+            d2_list.append(d2)
+        in_arr = xp.stack(in_list, axis=1)
+        d2_arr = xp.stack(d2_list, axis=1)
+        min_d2 = xp.min(xp.where(in_arr, d2_arr, xp.inf), axis=1, keepdims=True)
+        has_d = xp.isfinite(min_d2)
+        safe_min = xp.where(has_d, min_d2, 0.0)
+        safe_d2 = xp.where(in_arr & has_d, d2_arr, safe_min)
+        shifted_d2 = safe_d2 - safe_min  # >= 0.0, 0.0 at argmin, never inf - inf
+        return k_list, in_list, shifted_d2, min_d2
+
+    ix_list, inx_list, sdx2, min_dx2 = _axis_offsets(
+        cx, nx, periodic_xyz[0], pos_m[:, 0], low_m[0], dx_m[0]
+    )
+    iy_list, iny_list, sdy2, min_dy2 = _axis_offsets(
+        cy, ny, periodic_xyz[1], pos_m[:, 1], low_m[1], dx_m[1]
+    )
+    iz_list, inz_list, sdz2, min_dz2 = _axis_offsets(
+        cz, nz, periodic_xyz[2], pos_m[:, 2], low_m[2], dx_m[2]
+    )
+    min_dist2 = min_dx2 + min_dy2 + min_dz2
+    has_in_box = xp.isfinite(min_dist2)
 
     idx_list = []
     w_list = []
-    for dk in (-1, 0, 1):
-        kz = cz + dk
-        in_z = periodic_xyz[2] | ((kz >= 0) & (kz < nz))
-        k = xp.where(periodic_xyz[2], xp.mod(kz, nz), xp.clip(kz, 0, nz - 1))
-        dz = pos_m[:, 2] - (low_m[2] + (kz.astype(xp.float64) + 0.5) * dx_m[2])
-        for dj in (-1, 0, 1):
-            jy = cy + dj
-            in_y = periodic_xyz[1] | ((jy >= 0) & (jy < ny))
-            j = xp.where(periodic_xyz[1], xp.mod(jy, ny), xp.clip(jy, 0, ny - 1))
-            dy = pos_m[:, 1] - (low_m[1] + (jy.astype(xp.float64) + 0.5) * dx_m[1])
-            for di in (-1, 0, 1):
-                ix_raw = cx + di
-                in_x = periodic_xyz[0] | ((ix_raw >= 0) & (ix_raw < nx))
-                i = xp.where(periodic_xyz[0], xp.mod(ix_raw, nx), xp.clip(ix_raw, 0, nx - 1))
-                dx = pos_m[:, 0] - (low_m[0] + (ix_raw.astype(xp.float64) + 0.5) * dx_m[0])
-                in_box = in_x & in_y & in_z
-                dist2 = dx * dx + dy * dy + dz * dz
-                w_raw = xp.where(in_box, xp.exp(-dist2 * inv_2s2), 0.0)
+    for lk in range(3):
+        k = iz_list[lk]
+        in_z = inz_list[lk]
+        dz2_s = sdz2[:, lk]
+        for lj in range(3):
+            j = iy_list[lj]
+            in_y = iny_list[lj]
+            dy2_s = sdy2[:, lj]
+            for li in range(3):
+                i = ix_list[li]
+                in_x = inx_list[li]
+                dx2_s = sdx2[:, li]
+                in_box = in_x & in_y & in_z & has_in_box[:, 0]
+                shifted = xp.where(in_box, -(dx2_s + dy2_s + dz2_s) * inv_2s2, 0.0)
+                w_raw = xp.where(in_box, xp.exp(shifted), 0.0)
                 idx_list.append(i + nx * (j + ny * k))
                 w_list.append(w_raw)
     indices = xp.stack(idx_list, axis=1)
     weights = xp.stack(w_list, axis=1)
     total = xp.sum(weights, axis=1, keepdims=True)
-    safe_total = xp.where(total > 0.0, total, 1.0)
-    weights = weights / safe_total
-    return _merge_and_normalize_stencils(indices, weights, xp=xp)
+    row_ok = sigma_ok[:, None] & has_in_box & xp.isfinite(total) & (total > 0.0)
+    safe_total = xp.where(row_ok, total, 1.0)
+    weights = xp.where(row_ok, weights / safe_total, 0.0)
+    indices, w_norm = _merge_and_normalize_stencils(indices, weights, xp=xp)
+    w_norm = xp.where(row_ok, w_norm, xp.nan)
+    return indices, w_norm
 
 
 def _pad_stencil(indices, weights, target_k: int, *, xp):
@@ -1959,6 +2001,7 @@ def unstage_ports(
     voxel_volume_pL,
     temperature_K,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Unstage signed net transfers dS = n_stage_in - n_stage_out onto anchored footprint voxels
@@ -1972,20 +2015,46 @@ def unstage_ports(
     rt = 1e-3 * R * temperature_K
     flat = grid.reshape((s_g, -1))
     n0 = flat[:, indices]  # [S_g, P, K]
-    w = weights[None, :, :]  # [1, P, K]
-    active_w = w > 0.0
+    if active_port_mask is None:
+        w = weights[None, :, :]  # [1, P, K]
+        active_w = w > 0.0
 
-    ds = n_stage_in - n_stage_out  # [S_g, P], > 0 uptake, < 0 secretion
-    nonzero = ds != 0.0
-    is_up = ds > 0.0
-    is_sec = ds < 0.0
+        ds = n_stage_in - n_stage_out  # [S_g, P], > 0 uptake, < 0 secretion
+        nonzero = ds != 0.0
+        is_up = ds > 0.0
+        is_sec = ds < 0.0
 
-    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
-    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
-    n0_ok = xp.all(xp.isfinite(n0) & (n0 > 0.0))
-    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
-    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
-    safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
+        in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+        out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+        n0_ok = xp.all(xp.isfinite(n0) & (n0 > 0.0))
+        safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+        safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
+    else:
+        port_act = xp.asarray(active_port_mask, dtype=bool)
+        act_sp = port_act[None, :]
+        w = xp.where(port_act[None, :, None], weights[None, :, :], 0.0)
+        active_w = w > 0.0
+
+        ds = xp.where(act_sp, n_stage_in - n_stage_out, 0.0)
+        nonzero = ds != 0.0
+        is_up = ds > 0.0
+        is_sec = ds < 0.0
+
+        in_ok = xp.all(
+            xp.where(act_sp, xp.isfinite(n_stage_in) & (n_stage_in > 0.0), xp.isfinite(n_stage_in))
+        )
+        out_ok = xp.all(
+            xp.where(
+                act_sp, xp.isfinite(n_stage_out) & (n_stage_out > 0.0), xp.isfinite(n_stage_out)
+            )
+        )
+        n0_ok = xp.all(xp.isfinite(n0) & (n0 > 0.0))
+        safe_in = xp.where(act_sp & xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_out = xp.where(
+            act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
+        )
+        safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
 
     # Exact staging-node inner free-energy change F_o(n_out) - F_o(n_in)
     df_stage_sp = xp.where(
@@ -2253,6 +2322,7 @@ def unstage_ports_overlapping(
     voxel_volume_pL,
     temperature_K,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Simultaneous 0-ULP permutation-invariant multi-port unstaging under Law A*
@@ -2274,14 +2344,34 @@ def unstage_ports_overlapping(
     w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
     sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
     grid_in_ok = xp.all(xp.isfinite(grid) & (grid > 0.0))
-    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
-    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+    if active_port_mask is None:
+        in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+        out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
 
-    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
-    safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
-    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
-    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
-    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+    else:
+        port_act = xp.asarray(active_port_mask, dtype=bool)
+        act_sp = port_act[None, :]
+        in_ok = xp.all(
+            xp.where(act_sp, xp.isfinite(n_stage_in) & (n_stage_in > 0.0), xp.isfinite(n_stage_in))
+        )
+        out_ok = xp.all(
+            xp.where(
+                act_sp, xp.isfinite(n_stage_out) & (n_stage_out > 0.0), xp.isfinite(n_stage_out)
+            )
+        )
+
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(port_act[:, None] & xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(act_sp & xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_out = xp.where(
+            act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
+        )
 
     flat = grid.reshape((s_g, n_vox))
     safe_flat = xp.where(xp.isfinite(flat) & (flat > 0.0), flat, 1.0)
@@ -3138,6 +3228,7 @@ def volume_gauge_bridge_diff_pJ(
     temperature_K,
     bp: BufferedClosureParams,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Exact change-scale volume-gauge bridge change per port `[P]` over an interval or live
@@ -3163,11 +3254,14 @@ def volume_gauge_bridge_diff_pJ(
     d_psi = xp.zeros((p_cnt,), dtype=xp.float64)
     mag = xp.zeros((p_cnt,), dtype=xp.float64)
     ok = sig_ok
+    port_act = None if active_port_mask is None else xp.asarray(active_port_mask, dtype=bool)
 
     if u_g > 0:
         ds_u = _gather_rows(n_in_sg_p, bp.unheld_idx, xp=xp) - _gather_rows(
             n_out_sg_p, bp.unheld_idx, xp=xp
         )
+        if port_act is not None:
+            ds_u = xp.where(port_act[None, :], ds_u, 0.0)
         d_psi = d_psi + rt * species_sum(ds_u, xp=xp) * log_sig
         mag = mag + rt * species_sum(xp.abs(ds_u), xp=xp) * xp.abs(log_sig)
 
@@ -3183,6 +3277,8 @@ def volume_gauge_bridge_diff_pJ(
             & (sigma_p != 1.0)
             & sig_ok
         )
+        if port_act is not None:
+            buf_changed = buf_changed & port_act
         pos_in = xp.all(xp.isfinite(n_l_in) & (n_l_in > 0.0), axis=0) & xp.all(
             xp.isfinite(n_b_in) & (n_b_in >= 0.0), axis=0
         )
@@ -3255,6 +3351,11 @@ def volume_gauge_bridge_diff_pJ(
         mag = mag + xp.where(buf_changed, mag_b, 0.0)
         ok = ok & xp.where(buf_changed, ok_b, True)
 
+    if port_act is not None:
+        d_psi = xp.where(port_act, d_psi, 0.0)
+        mag = xp.where(port_act, mag, 0.0)
+        ok = xp.where(port_act, ok & xp.isfinite(d_psi) & xp.isfinite(mag), True)
+        return d_psi, mag, ok
     return d_psi, mag, ok & xp.isfinite(d_psi) & xp.isfinite(mag)
 
 
@@ -3375,6 +3476,7 @@ def unstage_ports_buffered(
     temperature_K,
     bp: BufferedClosureParams,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Exact Fractional-Volume Well-Mixed Return for Phase 2b buffered/mixed continuum grids
@@ -3401,6 +3503,7 @@ def unstage_ports_buffered(
             n_stage_out,
             voxel_volume_pL,
             temperature_K,
+            active_port_mask=active_port_mask,
             xp=xp,
         )
 
@@ -3416,14 +3519,34 @@ def unstage_ports_buffered(
     w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
     sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
     grid_in_ok = xp.all(xp.isfinite(grid) & (grid > 0.0))
-    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
-    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+    port_act = None if active_port_mask is None else xp.asarray(active_port_mask, dtype=bool)
+    if port_act is None:
+        in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+        out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
 
-    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
-    safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
-    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
-    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
-    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+    else:
+        act_sp = port_act[None, :]
+        in_ok = xp.all(
+            xp.where(act_sp, xp.isfinite(n_stage_in) & (n_stage_in > 0.0), xp.isfinite(n_stage_in))
+        )
+        out_ok = xp.all(
+            xp.where(
+                act_sp, xp.isfinite(n_stage_out) & (n_stage_out > 0.0), xp.isfinite(n_stage_out)
+            )
+        )
+
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(port_act[:, None] & xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(act_sp & xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_out = xp.where(
+            act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
+        )
 
     active_w_pk = safe_w > 0.0  # [P, K]
     w_tilde_pk = safe_sigma[:, None] * safe_w  # [P, K]
@@ -3435,8 +3558,14 @@ def unstage_ports_buffered(
     flat_buf = _gather_rows(safe_flat_all, buf_idx, xp=xp)  # [S_buf, V]
     n_in_buf = _gather_rows(safe_in, buf_idx, xp=xp)  # [S_buf, P]
     n_out_buf = _gather_rows(safe_out, buf_idx, xp=xp)  # [S_buf, P]
+    if port_act is not None:
+        fallback_buf = (v_eff[None, :] / voxel_volume_pL) * flat_buf[:, :1]
+        n_in_buf = xp.where(port_act[None, :], n_in_buf, fallback_buf)
+        n_out_buf = xp.where(port_act[None, :], n_out_buf, fallback_buf)
     ds_buf = n_in_buf - n_out_buf  # [S_buf, P]
     port_buf_active = xp.any(ds_buf != 0.0, axis=0)  # [P]
+    if port_act is not None:
+        port_buf_active = port_buf_active & port_act
     any_buf_active = xp.any(port_buf_active)
 
     # Equilibrium on pre-exchange voxels, staged_in ports, and staged_out ports
@@ -3482,6 +3611,11 @@ def unstage_ports_buffered(
         bp,
         xp=xp,
     )
+    if port_act is not None:
+        d_sc_stage_p = xp.where(port_buf_active, d_sc_stage_p, 0.0)
+        ok_in_eq = xp.where(port_act, ok_in_eq, True)
+        ok_out_eq = xp.where(port_act, ok_out_eq, True)
+        ok_sc_stage = xp.where(port_buf_active, ok_sc_stage, True)
     df_stage_buf_p = xp.where(port_buf_active, species_sum(df_ideal_buf_sp, xp=xp) + d_sc_stage_p, 0.0)
 
     # Pre-mixing heat Q_pre,p^buf = rt * V_eff * sum_k w_{p,k} * Phi_spec(c_{v_{p,k}} || c_{o_p}^{in})
@@ -3610,6 +3744,7 @@ def unstage_ports_buffered(
             nout_u,
             voxel_volume_pL,
             temperature_K,
+            active_port_mask=active_port_mask,
             xp=xp,
         )
         flat_new_all = _place_rows(
@@ -6566,6 +6701,7 @@ def unstage_ports_overlapping_increment(
     voxel_volume_pL,
     temperature_K,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Simultaneous 0-ULP permutation-invariant multi-port unstaging under Law A* in exact
@@ -6589,17 +6725,44 @@ def unstage_ports_overlapping_increment(
     w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
     sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
     grid_in_ok = xp.all(_increment_pos_ok(nb_4d, d_grid, xp=xp))
-    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
-    ds_fin_ok = xp.all(xp.isfinite(ds))
-    n_stage_out = n_stage_in - ds
-    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+    if active_port_mask is None:
+        in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+        ds_fin_ok = xp.all(xp.isfinite(ds))
+        n_stage_out = n_stage_in - ds
+        out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
 
-    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
-    safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
-    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
-    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
-    safe_ds = xp.where(xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0)
-    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_ds = xp.where(
+            xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0
+        )
+        safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+    else:
+        port_act = xp.asarray(active_port_mask, dtype=bool)
+        act_sp = port_act[None, :]
+        in_ok = xp.all(
+            xp.where(act_sp, xp.isfinite(n_stage_in) & (n_stage_in > 0.0), xp.isfinite(n_stage_in))
+        )
+        ds_fin_ok = xp.all(xp.isfinite(ds))
+        n_stage_out = xp.where(act_sp, n_stage_in - ds, 0.0)
+        out_ok = xp.all(
+            xp.where(
+                act_sp, xp.isfinite(n_stage_out) & (n_stage_out > 0.0), xp.isfinite(n_stage_out)
+            )
+        )
+
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(port_act[:, None] & xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(act_sp & xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_ds = xp.where(
+            act_sp & xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0
+        )
+        safe_out = xp.where(
+            act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
+        )
 
     flat_d = d_grid.reshape((s_g, n_vox))
     flat_pos = _increment_pos_ok(nb_2d, flat_d, xp=xp)
@@ -6937,6 +7100,7 @@ def unstage_ports_increment(
     voxel_volume_pL,
     temperature_K,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Increment-form disjoint multi-voxel unstaging (Phase 1 / disjoint_only).
@@ -6953,6 +7117,7 @@ def unstage_ports_increment(
         ds,
         voxel_volume_pL,
         temperature_K,
+        active_port_mask=active_port_mask,
         xp=xp,
     )
     return d_out, q_p, df_p, mag_s, ok
@@ -7207,6 +7372,7 @@ def volume_gauge_bridge_diff_increment_pJ(
     temperature_K,
     bp: BufferedClosureParams,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Exact change-scale volume-gauge bridge change per port `[P]` accepting `ds = n_in - n_out`
@@ -7228,9 +7394,12 @@ def volume_gauge_bridge_diff_increment_pJ(
     d_psi = xp.zeros((p_cnt,), dtype=xp.float64)
     mag = xp.zeros((p_cnt,), dtype=xp.float64)
     ok = sig_ok & ds_ok
+    port_act = None if active_port_mask is None else xp.asarray(active_port_mask, dtype=bool)
 
     if u_g > 0:
         ds_u = _gather_rows(ds_sg_p, bp.unheld_idx, xp=xp)
+        if port_act is not None:
+            ds_u = xp.where(port_act[None, :], ds_u, 0.0)
         d_psi = d_psi + rt * species_sum(ds_u, xp=xp) * log_sig
         mag = mag + rt * species_sum(xp.abs(ds_u), xp=xp) * xp.abs(log_sig)
 
@@ -7247,6 +7416,8 @@ def volume_gauge_bridge_diff_increment_pJ(
             & sig_ok
             & ds_ok
         )
+        if port_act is not None:
+            buf_changed = buf_changed & port_act
         pos_in = xp.all(xp.isfinite(n_l_in) & (n_l_in > 0.0), axis=0) & xp.all(
             xp.isfinite(n_b_in) & (n_b_in >= 0.0), axis=0
         )
@@ -7328,6 +7499,11 @@ def volume_gauge_bridge_diff_increment_pJ(
         mag = mag + xp.where(buf_changed, mag_b, 0.0)
         ok = ok & xp.where(buf_changed, ok_b, True)
 
+    if port_act is not None:
+        d_psi = xp.where(port_act, d_psi, 0.0)
+        mag = xp.where(port_act, mag, 0.0)
+        ok = xp.where(port_act, ok & xp.isfinite(d_psi) & xp.isfinite(mag), True)
+        return d_psi, mag, ok
     return d_psi, mag, ok & xp.isfinite(d_psi) & xp.isfinite(mag)
 
 
@@ -7343,6 +7519,7 @@ def unstage_ports_buffered_increment(
     temperature_K,
     bp: BufferedClosureParams,
     *,
+    active_port_mask=None,
     xp,
 ):
     """Exact Fractional-Volume Well-Mixed Return for Phase 2b buffered/mixed continuum grids in
@@ -7364,6 +7541,7 @@ def unstage_ports_buffered_increment(
             ds,
             voxel_volume_pL,
             temperature_K,
+            active_port_mask=active_port_mask,
             xp=xp,
         )
 
@@ -7380,17 +7558,44 @@ def unstage_ports_buffered_increment(
     w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
     sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
     grid_in_ok = xp.all(_increment_pos_ok(nb_4d, d_grid, xp=xp))
-    in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
-    ds_fin_ok = xp.all(xp.isfinite(ds))
-    n_stage_out = n_stage_in - ds
-    out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+    port_act = None if active_port_mask is None else xp.asarray(active_port_mask, dtype=bool)
+    if port_act is None:
+        in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
+        ds_fin_ok = xp.all(xp.isfinite(ds))
+        n_stage_out = n_stage_in - ds
+        out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
 
-    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
-    safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
-    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
-    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
-    safe_ds = xp.where(xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0)
-    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_ds = xp.where(
+            xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0
+        )
+        safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+    else:
+        act_sp = port_act[None, :]
+        in_ok = xp.all(
+            xp.where(act_sp, xp.isfinite(n_stage_in) & (n_stage_in > 0.0), xp.isfinite(n_stage_in))
+        )
+        ds_fin_ok = xp.all(xp.isfinite(ds))
+        n_stage_out = xp.where(act_sp, n_stage_in - ds, 0.0)
+        out_ok = xp.all(
+            xp.where(
+                act_sp, xp.isfinite(n_stage_out) & (n_stage_out > 0.0), xp.isfinite(n_stage_out)
+            )
+        )
+
+        safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+        safe_w = xp.where(port_act[:, None] & xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
+        safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+        safe_in = xp.where(act_sp & xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+        safe_ds = xp.where(
+            act_sp & xp.isfinite(ds) & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), ds, 0.0
+        )
+        safe_out = xp.where(
+            act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
+        )
 
     active_w_pk = safe_w > 0.0
     w_tilde_pk = safe_sigma[:, None] * safe_w
@@ -7405,7 +7610,14 @@ def unstage_ports_buffered_increment(
     n_in_buf = _gather_rows(safe_in, buf_idx, xp=xp)
     ds_buf = _gather_rows(safe_ds, buf_idx, xp=xp)
     n_out_buf = _gather_rows(safe_out, buf_idx, xp=xp)
+    if port_act is not None:
+        fallback_buf = (v_eff[None, :] / voxel_volume_pL) * safe_flat_n_buf[:, :1]
+        n_in_buf = xp.where(port_act[None, :], n_in_buf, fallback_buf)
+        n_out_buf = xp.where(port_act[None, :], n_out_buf, fallback_buf)
+        ds_buf = xp.where(port_act[None, :], ds_buf, 0.0)
     port_buf_active = xp.any(ds_buf != 0.0, axis=0)
+    if port_act is not None:
+        port_buf_active = port_buf_active & port_act
     any_buf_active = xp.any(port_buf_active)
 
     _, x_vox0, forms_vox0, ok_vox0 = solve_buffered_equilibrium(
@@ -7449,6 +7661,11 @@ def unstage_ports_buffered_increment(
         bp,
         xp=xp,
     )
+    if port_act is not None:
+        d_sc_stage_p = xp.where(port_buf_active, d_sc_stage_p, 0.0)
+        ok_in_eq = xp.where(port_act, ok_in_eq, True)
+        ok_out_eq = xp.where(port_act, ok_out_eq, True)
+        ok_sc_stage = xp.where(port_buf_active, ok_sc_stage, True)
     df_stage_buf_p = xp.where(port_buf_active, species_sum(df_ideal_buf_sp, xp=xp) + d_sc_stage_p, 0.0)
 
     x_v0_pk = x_vox0[:, safe_idx]
@@ -7585,6 +7802,7 @@ def unstage_ports_buffered_increment(
             ds_u,
             voxel_volume_pL,
             temperature_K,
+            active_port_mask=active_port_mask,
             xp=xp,
         )
         flat_d_new_all = _place_rows(
@@ -8284,10 +8502,33 @@ def _diffusion_1d_cn_substep_buffered_increment(
         m_low_B_ee = xp.sum(xp.where(p_mask, m_low_f, 0.0), axis=1)
         m_high_B_ee = xp.sum(xp.where(p_mask, m_high_f, 0.0), axis=1)
 
-    m_int_tot_ee = xp.concatenate((m_int_L_ee, m_int_B_ee), axis=0)
-    m_wrap_tot_ee = xp.concatenate((m_wrap_L_ee, m_wrap_B_ee), axis=0)
-    m_low_ee = xp.concatenate((m_low_L_ee, m_low_B_ee), axis=0)
-    m_high_ee = xp.concatenate((m_high_L_ee, m_high_B_ee), axis=0)
+    m_int_tot_ee_sp = xp.concatenate((m_int_L_ee, m_int_B_ee), axis=0)
+    m_wrap_tot_ee_sp = xp.concatenate((m_wrap_L_ee, m_wrap_B_ee), axis=0)
+    m_low_ee_sp = xp.concatenate((m_low_L_ee, m_low_B_ee), axis=0)
+    m_high_ee_sp = xp.concatenate((m_high_L_ee, m_high_B_ee), axis=0)
+
+    # When all buffered ligands and binders share one diffusivity (equal_d), every form
+    # diffuses with the same Courant number r so the total explicit-Euler transfers are linear
+    # in total inventories and depend strictly on increments d_buf (zero bulk nb_4 cancellation).
+    r_all_ee = xp.concatenate((r_l, r_b), axis=0)
+    r_4_ee = r_all_ee[:, None, None, None]
+    r_bc_l_ee = xp.where(has_dir_low, 2.0 * r_4_ee, 0.0)
+    r_bc_h_ee = xp.where(has_dir_high, 2.0 * r_4_ee, 0.0)
+    d_bc_l_ee = dn_bc_l[:, None, None, None]
+    d_bc_h_ee = dn_bc_h[:, None, None, None]
+    m_low_eq = xp.where(has_dir_low, r_bc_l_ee * (d_bc_l_ee - d_buf[..., :1]), 0.0)
+    m_high_eq = xp.where(has_dir_high, r_bc_h_ee * (d_bc_h_ee - d_buf[..., -1:]), 0.0)
+    if n == 1:
+        m_int_eq = xp.zeros((l_g + b_g, b1, b2, 1), dtype=xp.float64)
+        m_wrap_eq = xp.zeros_like(m_low_eq)
+    else:
+        m_int_eq = r_4_ee * (d_buf[..., :-1] - d_buf[..., 1:])
+        m_wrap_eq = xp.where(is_periodic, r_4_ee * (d_buf[..., -1:] - d_buf[..., :1]), 0.0)
+
+    m_int_tot_ee = xp.where(equal_d, m_int_eq, m_int_tot_ee_sp)
+    m_wrap_tot_ee = xp.where(equal_d, m_wrap_eq, m_wrap_tot_ee_sp)
+    m_low_ee = xp.where(equal_d, m_low_eq, m_low_ee_sp)
+    m_high_ee = xp.where(equal_d, m_high_eq, m_high_ee_sp)
     d_star = d_buf + _divergence_1d(m_int_tot_ee, m_wrap_tot_ee, m_low_ee, m_high_ee, n, xp=xp)
     n_star = nb_4 + d_star
     ee_pos_ok = xp.all(_increment_pos_ok(nb_4[:l_g], d_star[:l_g], xp=xp)) & xp.all(

@@ -569,7 +569,8 @@ def test_an_operator_that_changes_slots_is_refused_beside_a_loop(monkeypatch):
     refusal = "opens, closes or retires slots, and a routed slot closes a loop on its own gate"
 
     def errors(world, op):
-        return pump_composite.structure_errors(world, (units, op))
+        prereqs = tuple(OPERATORS[r] for r in op.REQUIRES if r != units.LAW_ID)
+        return pump_composite.structure_errors(world, (units, *prereqs, op))
 
     for op in changers.values():
         assert any(refusal in e for e in errors(loop, op))

@@ -1,5 +1,5 @@
 {
- "_note": "A7's frozen allow-list of entity sums (tests/unit/test_species_sum_sites.py; the summation SPEC.md section 4): every entity_sum call in models/surface_pump_v3.py, operators/*.py and kinds/*.py as [module (its path under src/cells, the folders of D188 move 2), enclosing function, expression text]. Each sums entity axes only, never the species axis (the tag's site classification, operators/summation/SITES.md, regenerated on integration-d172, and the kinds' seams; the core, 16 November 2026), except the three entries of partition's summary: its host-only end-of-run figures (live, record and total) reduce each retired field whole (axis=None), so on the [species, slot] transfer fields they sum over species too, while the heat fields are [slot]. Those figures enter no ledger, check or program, and G1 compares none of them (the lead's ruling, 16 November 2026: the wording fixed, the sums kept). A full reduce over a species-leading array is entity_sum(species_sum(...)). A new entry is reviewed once before it is added. The population axis of kinds/transporter.py (seam A) sums over its own law-internal axes only (its modes, its law's rows, a net-flow mode's terms and a diagram's edge directions) and, for the kind's produced record, over nodes, never over the species axis (the kinds owner, 19 November 2026). Reviewed for calcium step 5 (25 November 2026): _material_slopes sums |nu dJ/d ln c| over the modes (cycle_mode, axis 0 of [M, K, P]) and a population's own rate over its moved rows (cycle_row, axis 0 of [K, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES). Reviewed for FR-52 (26 November 2026): cohort_readout's five host-only sums run over a site's unit states (its subunits; a route's conductance times the record), over one state's four cohort labels, or over the class's states; the record [cohort, state, label] holds no species axis, and nothing in a program, ledger or check reads them. Reviewed for liquid routing (28 November 2026): cells.operator.liquid_routing@1's sums run over its holders' axes (a moved amount's destination or source, a holder's portions, an inlet's links) and over whole [node], [collector], [sink] or [inlet] records, never the species axis, which its species_sum folds. Its label report (label_report, c8 of the same day) sums the labelled rows' portions over their destinations (into sinks) and over the inlets that feed a node, axes 1 and 2 of [labelled row, destination, node or inlet], never the labelled-row axis. Reviewed for FR-61 and FR-62 (29 November 2026): _evaluate's two new sums form a turning mode's argument parts for the rotor axis's domain refusal, over a law's rows (cycle_row, axis 1 of [M, K, P]) and over a monomial form's free slots (cycle_read, axis 1 of [M, R, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES), never the species axis. Reviewed for FR-59's landing 1 (30 November 2026, the lead's gate): balances' and device_balances' sums of exact_heat_excess_pJ and exact_identity_bound's of exact_heat_terms_pJ each reduce a [membrane_slot] field of per-patch energies (pJ) to a scalar, over the patch axis alone. exact_patch_heat folds the species axis of each mover's terms with species_sum before the patch sums are booked, so none of the three sums the species axis. Reviewed for FR-58's L2 (30 November 2026, the lead's stack gate): label_transfers' sum of the P-end counts, under conversions=True alone, reduces axis 2 of [labelled row, mode, form row, population], the population's form rows K of cycle_nu [M, K, P] (an internal axis of the kind, transporter.INTERNAL_AXES), as its at_n twin does; never the species axis. Reviewed for compensated global material summation (6 December 2026): the 14 global total-ledger axis=1 entity_sum calls (transporter._population_ledger_terms and 9 operators) moved to cells.numerics.compensated_sum (add_total_term, hardcoded axis=1, and transporter._population_ledger_terms compensated_axis_pair(nodes, axis=1, xp=xp), listed in entity_sums and guarded alongside entity_sum by test_species_sum_sites.py). Reviewed for FR-78 (7 December 2026): _turning_coupled's four sums and _coupled_cross_material's three sums reduce only law-internal axes (cycle_row, cycle_read) and coupled partner-rotor axes (cycle_rotor / cycle_rotor_partner), never the species axis. Reviewed for FR-79 (8 December 2026): _HostInitialValidator.check's 13 host-only sums mirror readouts's already-allowlisted non-species entity sums (per-patch/junction/face/kind/outside energy and power rates, and cell/outside node arrays already reduced over species by species_sum). Reviewed for FR-89 (10 December 2026): species_reactions._extended_route_rates reduces log_f along the reaction factor axis (axis=1, identical to route_rates) and _log_sum_exp_share reduces exp_terms along the static affinity-share axis of length 8 (axis=1); neither sums the species axis. Reviewed for FR-65 Phase A1 (12 December 2026): operators/cell_growth.py's 10 entity_sum calls reduce only entity axes (cell_slot, membrane_slot, extracellular_slot) for active-patch counts, electrode work spread, volume-dilution bridge/work/magnitude, and capacitance heat/work/image-charge ledgers; all species reductions use species_sum.",
+ "_note": "A7's frozen allow-list of entity sums (tests/unit/test_species_sum_sites.py; the summation SPEC.md section 4): every entity_sum call in models/surface_pump_v3.py, operators/*.py and kinds/*.py as [module (its path under src/cells, the folders of D188 move 2), enclosing function, expression text]. Each sums entity axes only, never the species axis (the tag's site classification, operators/summation/SITES.md, regenerated on integration-d172, and the kinds' seams; the core, 16 November 2026), except the three entries of partition's summary: its host-only end-of-run figures (live, record and total) reduce each retired field whole (axis=None), so on the [species, slot] transfer fields they sum over species too, while the heat fields are [slot]. Those figures enter no ledger, check or program, and G1 compares none of them (the lead's ruling, 16 November 2026: the wording fixed, the sums kept). A full reduce over a species-leading array is entity_sum(species_sum(...)). A new entry is reviewed once before it is added. The population axis of kinds/transporter.py (seam A) sums over its own law-internal axes only (its modes, its law's rows, a net-flow mode's terms and a diagram's edge directions) and, for the kind's produced record, over nodes, never over the species axis (the kinds owner, 19 November 2026). Reviewed for calcium step 5 (25 November 2026): _material_slopes sums |nu dJ/d ln c| over the modes (cycle_mode, axis 0 of [M, K, P]) and a population's own rate over its moved rows (cycle_row, axis 0 of [K, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES). Reviewed for FR-52 (26 November 2026): cohort_readout's five host-only sums run over a site's unit states (its subunits; a route's conductance times the record), over one state's four cohort labels, or over the class's states; the record [cohort, state, label] holds no species axis, and nothing in a program, ledger or check reads them. Reviewed for liquid routing (28 November 2026): cells.operator.liquid_routing@1's sums run over its holders' axes (a moved amount's destination or source, a holder's portions, an inlet's links) and over whole [node], [collector], [sink] or [inlet] records, never the species axis, which its species_sum folds. Its label report (label_report, c8 of the same day) sums the labelled rows' portions over their destinations (into sinks) and over the inlets that feed a node, axes 1 and 2 of [labelled row, destination, node or inlet], never the labelled-row axis. Reviewed for FR-61 and FR-62 (29 November 2026): _evaluate's two new sums form a turning mode's argument parts for the rotor axis's domain refusal, over a law's rows (cycle_row, axis 1 of [M, K, P]) and over a monomial form's free slots (cycle_read, axis 1 of [M, R, P]), both law-internal axes of the kind (transporter.INTERNAL_AXES), never the species axis. Reviewed for FR-59's landing 1 (30 November 2026, the lead's gate): balances' and device_balances' sums of exact_heat_excess_pJ and exact_identity_bound's of exact_heat_terms_pJ each reduce a [membrane_slot] field of per-patch energies (pJ) to a scalar, over the patch axis alone. exact_patch_heat folds the species axis of each mover's terms with species_sum before the patch sums are booked, so none of the three sums the species axis. Reviewed for FR-58's L2 (30 November 2026, the lead's stack gate): label_transfers' sum of the P-end counts, under conversions=True alone, reduces axis 2 of [labelled row, mode, form row, population], the population's form rows K of cycle_nu [M, K, P] (an internal axis of the kind, transporter.INTERNAL_AXES), as its at_n twin does; never the species axis. Reviewed for compensated global material summation (6 December 2026): the 14 global total-ledger axis=1 entity_sum calls (transporter._population_ledger_terms and 9 operators) moved to cells.numerics.compensated_sum (add_total_term, hardcoded axis=1, and transporter._population_ledger_terms compensated_axis_pair(nodes, axis=1, xp=xp), listed in entity_sums and guarded alongside entity_sum by test_species_sum_sites.py). Reviewed for FR-78 (7 December 2026): _turning_coupled's four sums and _coupled_cross_material's three sums reduce only law-internal axes (cycle_row, cycle_read) and coupled partner-rotor axes (cycle_rotor / cycle_rotor_partner), never the species axis. Reviewed for FR-79 (8 December 2026): _HostInitialValidator.check's 13 host-only sums mirror readouts's already-allowlisted non-species entity sums (per-patch/junction/face/kind/outside energy and power rates, and cell/outside node arrays already reduced over species by species_sum). Reviewed for FR-89 (10 December 2026): species_reactions._extended_route_rates reduces log_f along the reaction factor axis (axis=1, identical to route_rates) and _log_sum_exp_share reduces exp_terms along the static affinity-share axis of length 8 (axis=1); neither sums the species axis. Reviewed for FR-65 Phase A1 (12 December 2026): operators/cell_growth.py's 10 entity_sum calls reduce only entity axes (cell_slot, membrane_slot, extracellular_slot) for active-patch counts, electrode work spread, volume-dilution bridge/work/magnitude, and capacitance heat/work/image-charge ledgers; all species reductions use species_sum. Reviewed for FR-65/FR-73 Phase B1 (14 December 2026): operators/continuum_field_exchange.py dormant-port total and increment variants (25 calls) mirror the existing port/stencil/outside-slot reductions over [P], [S_g, P] axis=1, [P, K] axis=1, and [S, O] axis=1, never species; operators/moving_slot_division.py (33 calls) reduce only cell_slot, membrane_slot, channel_slot, extracellular_slot (axis=1 on [S, slot]), and cycle_mode (axis=0 on [M, P]); all species reductions use species_sum.",
  "entity_sums": [
   [
    "kinds/passive_routes.py",
@@ -8,28 +8,8 @@
   ],
   [
    "kinds/transporter.py",
-   "_evaluate",
-   "entity_sum(j * x, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_conductance",
-   "entity_sum(p.cycle_charge_moved * e.d_j_d_psi, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_material_slopes",
-   "entity_sum(xp.abs(p.cycle_nu * e.d_j_d_ln_c), axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_material_slopes",
-   "entity_sum(xp.where(moved, slope, 0.0), axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_closure_slopes",
-   "entity_sum(xp.abs(e.d_j_d_ln_c)[:, :, None, :] * cross[None], axis=1, xp=xp)"
+   "_charge_current",
+   "entity_sum(p.cycle_charge_moved * e.j, axis=0, xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -39,37 +19,32 @@
   [
    "kinds/transporter.py",
    "_closure_slopes",
+   "entity_sum(xp.abs(e.d_j_d_ln_c)[:, :, None, :] * cross[None], axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_closure_slopes",
    "entity_sum(xp.abs(p.cycle_nu) * through, axis=0, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_population_ledger_terms",
-   "entity_sum(p.cycle_nu * state.cycle_count[:, None, :], axis=0, xp=xp)"
+   "_conductance",
+   "entity_sum(p.cycle_charge_moved * e.d_j_d_psi, axis=0, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "probe",
-   "entity_sum(p.cycle_nu * e.j[:, None, :], axis=0, xp=xp)"
+   "_coupled_cross_material",
+   "entity_sum(slot_slopes[:, None, :] * xp.where(at_node, slot_cross, 0.0), axis=0, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_diagram_layout",
-   "entity_sum(o['orders'][o['term_slots'][:, :, j], :, j], axis=1, xp=np)"
+   "_coupled_cross_material",
+   "entity_sum(xp.abs(b_lnc_p)[:, None, :] * cross, axis=0, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_diagram_layout",
-   "entity_sum(o['zeta'][o['term_slots'][:, :, j], j], axis=1, xp=np)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_diagram_layout",
-   "entity_sum(o['orders'][o['plus_slots'][:, :, j], :, j], axis=1, xp=np)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_diagram_layout",
-   "entity_sum(o['zeta'][o['plus_slots'][:, :, j], j], axis=1, xp=np)"
+   "_coupled_cross_material",
+   "entity_sum(xp.where(unmatched, xp.abs(op_a)[None, :, :] * u_w[:, None, :], 0.0), axis=(0, 2), xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -79,27 +54,32 @@
   [
    "kinds/transporter.py",
    "_diagram_layout",
+   "entity_sum(o['orders'][o['plus_slots'][:, :, j], :, j], axis=1, xp=np)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_diagram_layout",
+   "entity_sum(o['orders'][o['term_slots'][:, :, j], :, j], axis=1, xp=np)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_diagram_layout",
    "entity_sum(o['zeta'][o['cut_slots'][:, :, :, j], j], axis=2, xp=np)"
   ],
   [
    "kinds/transporter.py",
-   "_evaluate",
-   "entity_sum(xp.where(held_rows, nu * ln_c[None], 0.0), axis=1, xp=xp)"
+   "_diagram_layout",
+   "entity_sum(o['zeta'][o['plus_slots'][:, :, j], j], axis=1, xp=np)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_diagram_layout",
+   "entity_sum(o['zeta'][o['term_slots'][:, :, j], j], axis=1, xp=np)"
   ],
   [
    "kinds/transporter.py",
    "_evaluate",
-   "entity_sum(weight * -xp.expm1(xp.where(nf.present, y, 0.0)), axis=1, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_evaluate",
-   "entity_sum(xp.abs(weight) * (1.0 + e_y), axis=1, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_evaluate",
-   "entity_sum(present, axis=0, xp=xp)"
+   "entity_sum(j * x, axis=0, xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -109,42 +89,12 @@
   [
    "kinds/transporter.py",
    "_evaluate",
-   "entity_sum(xp.where(on, scale * coefficient, 0.0), axis=0, xp=xp)"
+   "entity_sum(nf.counts * ln_c[None, None], axis=2, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_population_rates",
-   "entity_sum(p.cycle_nu * e.j[:, None, :], axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_population_rates",
-   "entity_sum(e.j * e.x, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_population_rates",
-   "entity_sum(e.j * e.held_x, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_population_rates",
-   "entity_sum(e.j * p.cycle_moved_standard_RT, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_population_ledger_terms",
-   "entity_sum(state.cycle_count * p.cycle_moved_standard_RT, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "probe",
-   "entity_sum(p.cycle_charge_moved * e.j, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_charge_current",
-   "entity_sum(p.cycle_charge_moved * e.j, axis=0, xp=xp)"
+   "_evaluate",
+   "entity_sum(nf.present, axis=1, xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -154,7 +104,12 @@
   [
    "kinds/transporter.py",
    "_evaluate",
-   "entity_sum(xp.abs(nu) * (xp.abs(ln_c[None]) + 1.0), axis=1, xp=xp)"
+   "entity_sum(present, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_evaluate",
+   "entity_sum(weight * -xp.expm1(xp.where(nf.present, y, 0.0)), axis=1, xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -164,42 +119,7 @@
   [
    "kinds/transporter.py",
    "_evaluate",
-   "entity_sum(nf.present, axis=1, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_population_rates",
-   "entity_sum(p.cycle_nu * e.j[:, None, :], axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_evaluate",
    "entity_sum(weight[:, :, None, :] * e_y[:, :, None, :] * nf.counts, axis=1, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "probe",
-   "entity_sum(per_mode, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "probe",
-   "entity_sum(e.j * e.x, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "probe",
-   "entity_sum(e.j * e.held_x, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "probe",
-   "entity_sum(e.j * p.cycle_moved_standard_RT, axis=0, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_evaluate",
-   "entity_sum(nf.counts * ln_c[None, None], axis=2, xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -208,23 +128,8 @@
   ],
   [
    "kinds/transporter.py",
-   "label_transfers",
-   "entity_sum(xp.where(at_n[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "label_transfers",
-   "entity_sum(xp.where(at_p[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "label_transfers",
-   "entity_sum(leaves * forward[None] + enters * backward[None], axis=1, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "label_transfers",
-   "entity_sum(enters * forward[None] + leaves * backward[None], axis=1, xp=xp)"
+   "_evaluate",
+   "entity_sum(xp.abs(nu) * (xp.abs(ln_c[None]) + 1.0), axis=1, xp=xp)"
   ],
   [
    "kinds/transporter.py",
@@ -238,6 +143,81 @@
   ],
   [
    "kinds/transporter.py",
+   "_evaluate",
+   "entity_sum(xp.abs(weight) * (1.0 + e_y), axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_evaluate",
+   "entity_sum(xp.where(held_rows, nu * ln_c[None], 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_evaluate",
+   "entity_sum(xp.where(on, scale * coefficient, 0.0), axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_material_slopes",
+   "entity_sum(xp.abs(p.cycle_nu * e.d_j_d_ln_c), axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_material_slopes",
+   "entity_sum(xp.where(moved, slope, 0.0), axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_ledger_terms",
+   "compensated_axis_pair(nodes, axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_ledger_terms",
+   "entity_sum(p.cycle_nu * state.cycle_count[:, None, :], axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_ledger_terms",
+   "entity_sum(state.cycle_count * p.cycle_moved_standard_RT, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_rates",
+   "entity_sum(e.j * e.held_x, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_rates",
+   "entity_sum(e.j * e.x, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_rates",
+   "entity_sum(e.j * p.cycle_moved_standard_RT, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_rates",
+   "entity_sum(p.cycle_nu * e.j[:, None, :], axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_population_rates",
+   "entity_sum(p.cycle_nu * e.j[:, None, :], axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_turning_coupled",
+   "entity_sum(op_a[None, :, :] * b_matched, axis=2, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "_turning_coupled",
+   "entity_sum(xp.where(match, b_lnc_w[None, :, None, :], 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
    "_turning_coupled",
    "entity_sum(xp.where(same_host, op_a * b_v_w[None, :], 0.0), axis=1, xp=xp)"
   ],
@@ -248,28 +228,248 @@
   ],
   [
    "kinds/transporter.py",
-   "_turning_coupled",
-   "entity_sum(xp.where(match, b_lnc_w[None, :, None, :], 0.0), axis=1, xp=xp)"
+   "label_transfers",
+   "entity_sum(enters * forward[None] + leaves * backward[None], axis=1, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_turning_coupled",
-   "entity_sum(op_a[None, :, :] * b_matched, axis=2, xp=xp)"
+   "label_transfers",
+   "entity_sum(leaves * forward[None] + enters * backward[None], axis=1, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_coupled_cross_material",
-   "entity_sum(xp.abs(b_lnc_p)[:, None, :] * cross, axis=0, xp=xp)"
+   "label_transfers",
+   "entity_sum(xp.where(at_n[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_coupled_cross_material",
-   "entity_sum(slot_slopes[:, None, :] * xp.where(at_node, slot_cross, 0.0), axis=0, xp=xp)"
+   "label_transfers",
+   "entity_sum(xp.where(at_p[:, None], p.cycle_nu[None], 0.0), axis=2, xp=xp)"
   ],
   [
    "kinds/transporter.py",
-   "_coupled_cross_material",
-   "entity_sum(xp.where(unmatched, xp.abs(op_a)[None, :, :] * u_w[:, None, :], 0.0), axis=(0, 2), xp=xp)"
+   "probe",
+   "entity_sum(e.j * e.held_x, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "probe",
+   "entity_sum(e.j * e.x, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "probe",
+   "entity_sum(e.j * p.cycle_moved_standard_RT, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "probe",
+   "entity_sum(p.cycle_charge_moved * e.j, axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "probe",
+   "entity_sum(p.cycle_nu * e.j[:, None, :], axis=0, xp=xp)"
+  ],
+  [
+   "kinds/transporter.py",
+   "probe",
+   "entity_sum(per_mode, axis=0, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "_fold_forms_ledgers",
+   "entity_sum(state.forms_face_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "_fold_kind_ledgers",
+   "entity_sum(terms['heat_pJ'], axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "_fold_kind_ledgers",
+   "entity_sum(terms['stored_pJ'], axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "_fold_kind_ledgers",
+   "entity_sum(terms['work_pJ'], axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "balances",
+   "entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "balances",
+   "entity_sum(species_sum(state.channel_dissipated_energy_pJ, xp=np), axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(ca_metabolic, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(forms_res[0].dissipation_pJ_s, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(kr.heat_pJ_s, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(kr.stored_pJ_s, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(kr.work_pJ_s, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(metabolic, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(p.membrane_capacitance * r.membrane_voltage_V * dvm, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(r.face_dissipation_pJ_s, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(r.junction_dissipation_pJ_s, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(reservoir_work + electrode_work, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(species_sum(self.log_ci * cell, xp=np), axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(species_sum(self.log_co * outside, xp=np), axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "check",
+   "entity_sum(total_membrane_d, axis=None, xp=np)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "device_balances",
+   "entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=jnp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "device_balances",
+   "entity_sum(species_sum(state.channel_dissipated_energy_pJ, xp=jnp), axis=None, xp=jnp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "exact_identity_bound",
+   "entity_sum(getattr(row, EXACT_TERMS), axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "imex_step",
+   "entity_sum(explicit_matrix[i], axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "imex_step",
+   "entity_sum(explicit_matrix[i], axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(ca_metabolic, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(electrode_work, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(forms.dissipation_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(kr.heat_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(kr.stored_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(kr.work_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(metabolic, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(p.membrane_capacitance * r.membrane_voltage_V * dvm, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(r.face_dissipation_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(r.junction_dissipation_pJ_s, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(reservoir_work + electrode_work, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(reservoir_work, axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(species_sum(xp.log(ci) * cell, xp=xp), axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(species_sum(xp.log(co) * outside, xp=xp), axis=None, xp=xp)"
+  ],
+  [
+   "models/surface_pump_v3.py",
+   "readouts",
+   "entity_sum(total_membrane_d, axis=None, xp=xp)"
   ],
   [
    "operators/bath_schedule.py",
@@ -280,6 +480,56 @@
    "operators/bath_schedule.py",
    "check_isosmotic",
    "entity_sum(species_sum(np.asarray(amounts) - declared, xp=np), axis=None, xp=np)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "grow_half_step",
+   "entity_sum(active_m, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "grow_half_step",
+   "entity_sum(xp.abs(work_elec), axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "ledger_terms",
+   "entity_sum(psi_bridge, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "ledger_terms",
+   "entity_sum(row.growth_cap_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "ledger_terms",
+   "entity_sum(row.growth_cap_work_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "ledger_terms",
+   "entity_sum(row.growth_volume_work_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "magnitude_terms",
+   "entity_sum(psi_mag, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "magnitude_terms",
+   "entity_sum(row.growth_cap_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "magnitude_terms",
+   "entity_sum(row.growth_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/cell_growth.py",
+   "magnitude_terms",
+   "entity_sum(row.growth_image_charge_C, axis=None, xp=xp)"
   ],
   [
    "operators/cell_replacement.py",
@@ -342,6 +592,456 @@
    "entity_sum(row.replacement_water_energy_magnitude_pJ, axis=None, xp=xp)"
   ],
   [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude",
+   "entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered_increment",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_buffered_increment",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_increment",
+   "entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_increment",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude_increment",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual",
+   "compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered_increment",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_buffered_increment",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_increment",
+   "compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_increment",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual_increment",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_dormant_pJ",
+   "entity_sum(d_psi_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_dormant_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_increment_pJ",
+   "entity_sum(d_psi_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_increment_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_pJ",
+   "entity_sum(d_psi_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_dormant_pJ",
+   "entity_sum(bridge_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_dormant_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_pJ",
+   "entity_sum(bridge_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "compensated_axis_sum(dn.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "compensated_axis_sum(dn_init.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "entity_sum(row.field_debited_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "entity_sum(row.field_debited_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_energy_delta_pJ",
+   "entity_sum(df_res_sr, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_energy_magnitude_pJ",
+   "entity_sum(df_res_mag_sr, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_material_delta",
+   "entity_sum(row.field_reservoir_amount_increment_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_reservoir_material_magnitude",
+   "entity_sum(xp.abs(row.field_reservoir_amount_increment_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_buffered",
+   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_buffered",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_buffered_dormant",
+   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_buffered_dormant",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_dormant",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment",
+   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_overlapping",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_overlapping_dormant",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_amount_fmol) + xp.abs(p.field_initial_amount_fmol), axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_amount_increment_fmol) + xp.abs(p.field_initial_increment_fmol), axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_valid",
+   "entity_sum(w, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_valid_dormant",
+   "entity_sum(w, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_valid_increment",
+   "entity_sum(w, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_increment_dormant_pJ",
+   "entity_sum(d_psi_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_buffered_increment_dormant_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment_dormant",
+   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment_dormant",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event_increment_dormant",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_valid_increment_dormant",
+   "entity_sum(w, axis=1, xp=xp)"
+  ],
+  [
    "operators/current_injection.py",
    "injected",
    "entity_sum(cells, axis=None, xp=xp)"
@@ -385,6 +1085,31 @@
    "operators/integer_unit_population.py",
    "_flow",
    "entity_sum(p.integer_conductance_pL_per_s * counts[:, None, :].astype(jnp.float64), axis=2, xp=jnp)"
+  ],
+  [
+   "operators/integer_unit_population.py",
+   "cohort_readout",
+   "entity_sum(g[i, x, :, None] * record, axis=0, xp=np)"
+  ],
+  [
+   "operators/integer_unit_population.py",
+   "cohort_readout",
+   "entity_sum(record[conducting, cohort_kernel.INITIAL], axis=None, xp=np)"
+  ],
+  [
+   "operators/integer_unit_population.py",
+   "cohort_readout",
+   "entity_sum(record[k], axis=None, xp=np)"
+  ],
+  [
+   "operators/integer_unit_population.py",
+   "cohort_readout",
+   "entity_sum(record[members, cohort_kernel.INSIDE], axis=None, xp=np)"
+  ],
+  [
+   "operators/integer_unit_population.py",
+   "cohort_readout",
+   "entity_sum(weights[i] * counts[i], axis=None, xp=np)"
   ],
   [
    "operators/integer_unit_population.py",
@@ -452,34 +1177,229 @@
    "entity_sum(p.integer_weights * counts, axis=-1, xp=xp)"
   ],
   [
-   "operators/integer_unit_population.py",
-   "cohort_readout",
-   "entity_sum(weights[i] * counts[i], axis=None, xp=np)"
-  ],
-  [
-   "operators/integer_unit_population.py",
-   "cohort_readout",
-   "entity_sum(record[k], axis=None, xp=np)"
-  ],
-  [
-   "operators/integer_unit_population.py",
-   "cohort_readout",
-   "entity_sum(g[i, x, :, None] * record, axis=0, xp=np)"
-  ],
-  [
-   "operators/integer_unit_population.py",
-   "cohort_readout",
-   "entity_sum(record[conducting, cohort_kernel.INITIAL], axis=None, xp=np)"
-  ],
-  [
-   "operators/integer_unit_population.py",
-   "cohort_readout",
-   "entity_sum(record[members, cohort_kernel.INSIDE], axis=None, xp=np)"
-  ],
-  [
    "operators/k_anion_symport.py",
    "ledger_terms",
    "entity_sum(row.symport_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "label_report",
+   "entity_sum(a[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "label_report",
+   "entity_sum(m[:, r + c:, :], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "ledger_terms",
+   "entity_sum(pooled, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "ledger_terms",
+   "entity_sum(row.routing_mixing_heat_pJ - exchanged, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "magnitude_terms",
+   "entity_sum(moved, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "magnitude_terms",
+   "entity_sum(row.routing_collector_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "magnitude_terms",
+   "entity_sum(row.routing_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_collector_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_collector_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_inlet_supplied_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_sink_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_ledgers",
+   "entity_sum(xp.where(on & neutral, booked, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_collector_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_collector_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_inlet_supplied_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_sink_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "own_magnitudes",
+   "entity_sum(xp.where(on & neutral, moved, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "portion_heat",
+   "entity_sum(per_portion, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "portion_heat",
+   "entity_sum(volume, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "portion_heat",
+   "entity_sum(weight[None] * delta, axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a[:, r:r + c, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a_energy, axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a_energy[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(a_energy[:, r:r + c, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(inlet_part, axis=0, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(inlet_part[:r], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(inlet_part[r:r + c], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, :r, :], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, :r, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r + c:, :] * g_node[:, None, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r + c:, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r:, :], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r:r + c, :] * g_node[:, None, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(m[:, r:r + c, :], axis=2, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(portion_volume[:r], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(portion_volume[r + c:], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(portion_volume[r:r + c], axis=1, xp=xp)"
+  ],
+  [
+   "operators/liquid_routing.py",
+   "route",
+   "entity_sum(terms[r:, 1:], axis=1, xp=xp)"
   ],
   [
    "operators/membrane_insertion.py",
@@ -617,6 +1537,176 @@
    "entity_sum(xp.abs(reservoir_work), axis=None, xp=xp)"
   ],
   [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(a_ref_aw, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(c_ref_aw, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(cell_ref_awakened, axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(row.division_area_moved_m2, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(row.division_capacitance_moved_F, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(row.division_ext_moved_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(row.division_moved_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(row.division_units_moved, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(row.division_volume_moved_pL, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(u_ref_aw, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(v_ref_aw, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(a_ref_aw), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(c_ref_aw), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(cell_ref_awakened), axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(row.division_area_moved_m2), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(row.division_capacitance_moved_F), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(row.division_ext_moved_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(row.division_moved_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(row.division_units_moved), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(row.division_volume_moved_pL), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(u_ref_aw), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.abs(v_ref_aw), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.where(p.active, p.volume, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.where(p.channel_active, u_decl, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.where(p.membrane_active, p.membrane_area, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_own_ledgers_and_magnitudes",
+   "entity_sum(xp.where(p.membrane_active, p.membrane_capacitance, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "_turning_cycles_for_rotor",
+   "entity_sum(xp.where(mode_oh, state.cycle_count, 0.0), axis=0, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "ledger_terms",
+   "entity_sum(row.division_split_work_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "ledger_terms",
+   "entity_sum(xp.where(awakened_cell, p.division_anchor_energy_pJ, 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "magnitude_terms",
+   "entity_sum(ext_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "magnitude_terms",
+   "entity_sum(mov_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.division_split_work_pJ) + row.division_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/moving_slot_division.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(xp.where(awakened_cell, p.division_anchor_energy_pJ, 0.0)), axis=None, xp=xp)"
+  ],
+  [
+   "operators/osmotic_water.py",
+   "magnitude_terms",
+   "entity_sum(xp.where(finite, mag_buf, 0.0), axis=None, xp=xp)"
+  ],
+  [
    "operators/osmotic_water.py",
    "water_energy_rate",
    "entity_sum((e.hydrostatic_pressure_Pa - e.osmotic_pressure_Pa) * rate, axis=None, xp=xp)"
@@ -668,6 +1758,11 @@
   ],
   [
    "operators/osmotic_water.py",
+   "water_ledgers",
+   "entity_sum(xp.where(finite, xp.where(ok_buf, psi_node, xp.nan), 0.0), axis=None, xp=xp)"
+  ],
+  [
+   "operators/osmotic_water.py",
    "water_magnitudes",
    "entity_sum(supplied, axis=None, xp=xp)"
   ],
@@ -680,16 +1775,6 @@
    "operators/osmotic_water.py",
    "water_magnitudes",
    "entity_sum(xp.abs(dve), axis=None, xp=xp)"
-  ],
-  [
-   "operators/osmotic_water.py",
-   "magnitude_terms",
-   "entity_sum(xp.where(finite, mag_buf, 0.0), axis=None, xp=xp)"
-  ],
-  [
-   "operators/osmotic_water.py",
-   "water_ledgers",
-   "entity_sum(xp.where(finite, xp.where(ok_buf, psi_node, xp.nan), 0.0), axis=None, xp=xp)"
   ],
   [
    "operators/partition.py",
@@ -787,6 +1872,31 @@
    "entity_sum(kept, axis=None, xp=np)"
   ],
   [
+   "operators/population_unit_turnover.py",
+   "ledger_terms",
+   "entity_sum(row.unit_turnover_work_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/population_unit_turnover.py",
+   "magnitude_terms",
+   "entity_sum(consumed, axis=1, xp=xp)"
+  ],
+  [
+   "operators/population_unit_turnover.py",
+   "magnitude_terms",
+   "entity_sum(row.unit_turnover_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/population_unit_turnover.py",
+   "own_ledgers",
+   "entity_sum(row.unit_pool_units, axis=1, xp=xp)"
+  ],
+  [
+   "operators/population_unit_turnover.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.unit_pool_units), axis=1, xp=xp)"
+  ],
+  [
    "operators/restricted_lumen.py",
    "dilution",
    "entity_sum(xp.where(p.lumen_node, total * xp.log1p(ratio), 0.0), axis=None, xp=xp)"
@@ -869,6 +1979,11 @@
   [
    "operators/site_occupancy.py",
    "ledger_terms",
+   "entity_sum(row.site_replacement_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/site_occupancy.py",
+   "ledger_terms",
    "entity_sum(row.site_work_pJ, axis=None, xp=xp)"
   ],
   [
@@ -888,13 +2003,13 @@
   ],
   [
    "operators/site_occupancy.py",
-   "site_energy",
-   "entity_sum(dg_b + dg_r, axis=None, xp=xp)"
+   "magnitude_terms",
+   "entity_sum(row.site_replacement_energy_magnitude_pJ, axis=None, xp=xp)"
   ],
   [
    "operators/site_occupancy.py",
    "site_energy",
-   "entity_sum(terms_b + terms_r, axis=None, xp=xp)"
+   "entity_sum(dg_b + dg_r, axis=None, xp=xp)"
   ],
   [
    "operators/site_occupancy.py",
@@ -905,6 +2020,11 @@
    "operators/site_occupancy.py",
    "site_energy",
    "entity_sum(dg_r, axis=None, xp=xp)"
+  ],
+  [
+   "operators/site_occupancy.py",
+   "site_energy",
+   "entity_sum(terms_b + terms_r, axis=None, xp=xp)"
   ],
   [
    "operators/site_occupancy.py",
@@ -928,8 +2048,8 @@
   ],
   [
    "operators/species_labels.py",
-   "advance_pools",
-   "entity_sum(fixed + arriving, axis=1, xp=xp)"
+   "advance",
+   "entity_sum(i, axis=1, xp=xp)"
   ],
   [
    "operators/species_labels.py",
@@ -938,8 +2058,8 @@
   ],
   [
    "operators/species_labels.py",
-   "advance",
-   "entity_sum(i, axis=1, xp=xp)"
+   "advance_pools",
+   "entity_sum(fixed + arriving, axis=1, xp=xp)"
   ],
   [
    "operators/species_reactions.py",
@@ -1042,559 +2162,29 @@
    "entity_sum(row.turnover_outside_energy_magnitude_pJ, axis=None, xp=xp)"
   ],
   [
-   "models/surface_pump_v3.py",
-   "_fold_kind_ledgers",
-   "entity_sum(terms['heat_pJ'], axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "_fold_kind_ledgers",
-   "entity_sum(terms['stored_pJ'], axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "_fold_kind_ledgers",
-   "entity_sum(terms['work_pJ'], axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "balances",
-   "entity_sum(species_sum(state.channel_dissipated_energy_pJ, xp=np), axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "device_balances",
-   "entity_sum(species_sum(state.channel_dissipated_energy_pJ, xp=jnp), axis=None, xp=jnp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "balances",
-   "entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "device_balances",
-   "entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=jnp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "exact_identity_bound",
-   "entity_sum(getattr(row, EXACT_TERMS), axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(ca_metabolic, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(forms_res[0].dissipation_pJ_s, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(kr.heat_pJ_s, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(kr.stored_pJ_s, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(kr.work_pJ_s, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(metabolic, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(p.membrane_capacitance * r.membrane_voltage_V * dvm, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(r.face_dissipation_pJ_s, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(r.junction_dissipation_pJ_s, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(reservoir_work + electrode_work, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(species_sum(self.log_ci * cell, xp=np), axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(species_sum(self.log_co * outside, xp=np), axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "check",
-   "entity_sum(total_membrane_d, axis=None, xp=np)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "imex_step",
-   "entity_sum(explicit_matrix[i], axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "imex_step",
-   "entity_sum(explicit_matrix[i], axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(ca_metabolic, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(electrode_work, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(kr.heat_pJ_s, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(kr.work_pJ_s, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(kr.stored_pJ_s, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(metabolic, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(p.membrane_capacitance * r.membrane_voltage_V * dvm, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(r.face_dissipation_pJ_s, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(r.junction_dissipation_pJ_s, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(reservoir_work + electrode_work, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(reservoir_work, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(species_sum(xp.log(ci) * cell, xp=xp), axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(species_sum(xp.log(co) * outside, xp=xp), axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(total_membrane_d, axis=None, xp=xp)"
-  ],
-  [
-   "operators/population_unit_turnover.py",
-   "ledger_terms",
-   "entity_sum(row.unit_turnover_work_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/population_unit_turnover.py",
-   "magnitude_terms",
-   "entity_sum(consumed, axis=1, xp=xp)"
-  ],
-  [
-   "operators/population_unit_turnover.py",
-   "magnitude_terms",
-   "entity_sum(row.unit_turnover_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/population_unit_turnover.py",
-   "own_ledgers",
-   "entity_sum(row.unit_pool_units, axis=1, xp=xp)"
-  ],
-  [
-   "operators/population_unit_turnover.py",
-   "own_magnitudes",
-   "entity_sum(xp.abs(row.unit_pool_units), axis=1, xp=xp)"
-  ],
-  [
-   "operators/site_occupancy.py",
-   "ledger_terms",
-   "entity_sum(row.site_replacement_free_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/site_occupancy.py",
-   "magnitude_terms",
-   "entity_sum(row.site_replacement_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "portion_heat",
-   "entity_sum(volume, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "portion_heat",
-   "entity_sum(weight[None] * delta, axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, :r, :], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, :r, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, r:, :], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(a[:, :r, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, r + c:, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(portion_volume[r + c:], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(a, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(inlet_part, axis=0, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "portion_heat",
-   "entity_sum(per_portion, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, r:r + c, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(a[:, r:r + c, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(portion_volume[r:r + c], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(inlet_part[r:r + c], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(portion_volume[:r], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(inlet_part[:r], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "magnitude_terms",
-   "entity_sum(row.routing_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(a_energy[:, :r, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, r + c:, :] * g_node[:, None, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(a_energy, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(terms[r:, 1:], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "ledger_terms",
-   "entity_sum(row.routing_mixing_heat_pJ - exchanged, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "magnitude_terms",
-   "entity_sum(moved, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(row.routing_inlet_supplied_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(row.routing_inlet_supplied_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(row.routing_inlet_volume_pL, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(m[:, r:r + c, :] * g_node[:, None, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "route",
-   "entity_sum(a_energy[:, r:r + c, :], axis=2, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "ledger_terms",
-   "entity_sum(pooled, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "magnitude_terms",
-   "entity_sum(row.routing_collector_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(row.routing_sink_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(row.routing_collector_volume_pL, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(row.routing_sink_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(row.routing_collector_volume_pL, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(row.routing_sink_volume_pL, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(xp.where(on & neutral, booked, 0.0), axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_ledgers",
-   "entity_sum(row.routing_collector_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(xp.where(on & neutral, moved, 0.0), axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "own_magnitudes",
-   "entity_sum(row.routing_collector_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "fluxes",
-   "entity_sum(j_stage, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "changes",
-   "entity_sum(j_stage, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "changes",
-   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "route_heats",
-   "entity_sum(j_stage, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "route_heats",
-   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "poly_half_step",
-   "entity_sum(p.poly_chain_held * d_complexes, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "magnitude_terms",
-   "entity_sum(row.poly_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "own_ledgers",
-   "entity_sum(p.poly_chain_held * row.poly_complexes_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "own_magnitudes",
-   "entity_sum(p.poly_chain_held * xp.abs(row.poly_complexes_fmol), axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "fluxes",
-   "entity_sum(complexes, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "ledger_terms",
-   "entity_sum(row.poly_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "magnitude_terms",
-   "entity_sum(cell, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "own_ledgers",
-   "entity_sum(row.poly_complexes_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "own_magnitudes",
-   "entity_sum(xp.abs(row.poly_complexes_fmol), axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "poly_half_step",
-   "entity_sum(j_stage, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "poly_half_step",
-   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "ledger_terms",
-   "entity_sum(row.poly_standard_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
    "operators/templated_polymerisation.py",
    "_bind_releases",
    "entity_sum(hold0, axis=1, xp=np)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "_with_release",
-   "entity_sum(p.poly_rel_chain, axis=0, xp=xp)"
+   "_export_moves",
+   "entity_sum(hit, axis=0, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "release_flux",
-   "entity_sum(hold, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "changes",
-   "entity_sum(j_rel, axis=(1, 2), xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "changes",
-   "entity_sum(j_rel[..., None] * p.poly_rel_fate, axis=(1, 2), xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "changes",
-   "entity_sum(j_rel, axis=2, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "poly_half_step",
-   "entity_sum(d_hold, axis=1, xp=xp)"
+   "_export_moves",
+   "entity_sum(xp.arange(hit.shape[0], dtype=float)[:, None] * hit, axis=0, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
    "_held",
    "entity_sum(hold, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "_hold_removed",
+   "entity_sum(removed, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
@@ -1608,28 +2198,93 @@
   ],
   [
    "operators/templated_polymerisation.py",
+   "_with_release",
+   "entity_sum(p.poly_rel_chain, axis=0, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "changes",
+   "entity_sum(j_rel, axis=(1, 2), xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "changes",
+   "entity_sum(j_rel, axis=2, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "changes",
+   "entity_sum(j_rel[..., None] * p.poly_rel_fate, axis=(1, 2), xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "changes",
+   "entity_sum(j_stage, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "changes",
+   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
    "control_valid",
    "entity_sum(xp.where(p.poly_rel_classes, 1.0, 0.0), axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "own_ledgers",
-   "entity_sum(p.poly_rel_hold0_fmol, axis=1, xp=xp)"
+   "fluxes",
+   "entity_sum(complexes, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "own_magnitudes",
-   "entity_sum(p.poly_rel_hold0_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/templated_polymerisation.py",
-   "one_way_moves",
+   "fluxes",
    "entity_sum(j_stage, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "one_way_moves",
-   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
+   "hold_report",
+   "entity_sum(state.poly_hold_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "ledger_terms",
+   "entity_sum(row.poly_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "ledger_terms",
+   "entity_sum(row.poly_outside_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "ledger_terms",
+   "entity_sum(row.poly_outside_standard_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "ledger_terms",
+   "entity_sum(row.poly_standard_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "magnitude_terms",
+   "entity_sum(cell, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "magnitude_terms",
+   "entity_sum(node, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "magnitude_terms",
+   "entity_sum(row.poly_energy_magnitude_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "magnitude_terms",
+   "entity_sum(row.poly_outside_energy_magnitude_pJ, axis=None, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
@@ -1639,7 +2294,7 @@
   [
    "operators/templated_polymerisation.py",
    "one_way_moves",
-   "entity_sum(xp.arange(m, dtype=float)[:, None, None] * hit, axis=0, xp=xp)"
+   "entity_sum(j_stage, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
@@ -1648,13 +2303,43 @@
   ],
   [
    "operators/templated_polymerisation.py",
-   "_hold_removed",
-   "entity_sum(removed, axis=1, xp=xp)"
+   "one_way_moves",
+   "entity_sum(xp.arange(m, dtype=float)[:, None, None] * hit, axis=0, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "hold_report",
-   "entity_sum(state.poly_hold_fmol, axis=1, xp=xp)"
+   "one_way_moves",
+   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "own_ledgers",
+   "entity_sum(p.poly_chain_held * row.poly_complexes_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "own_ledgers",
+   "entity_sum(p.poly_rel_hold0_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "own_ledgers",
+   "entity_sum(row.poly_complexes_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "own_magnitudes",
+   "entity_sum(p.poly_chain_held * xp.abs(row.poly_complexes_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "own_magnitudes",
+   "entity_sum(p.poly_rel_hold0_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/templated_polymerisation.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.poly_complexes_fmol), axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
@@ -1673,433 +2358,38 @@
   ],
   [
    "operators/templated_polymerisation.py",
-   "_export_moves",
-   "entity_sum(hit, axis=0, xp=xp)"
+   "poly_half_step",
+   "entity_sum(d_hold, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "_export_moves",
-   "entity_sum(xp.arange(hit.shape[0], dtype=float)[:, None] * hit, axis=0, xp=xp)"
+   "poly_half_step",
+   "entity_sum(j_stage, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "ledger_terms",
-   "entity_sum(row.poly_outside_dissipated_energy_pJ, axis=None, xp=xp)"
+   "poly_half_step",
+   "entity_sum(p.poly_chain_held * d_complexes, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "ledger_terms",
-   "entity_sum(row.poly_outside_standard_energy_pJ, axis=None, xp=xp)"
+   "poly_half_step",
+   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "magnitude_terms",
-   "entity_sum(node, axis=1, xp=xp)"
+   "release_flux",
+   "entity_sum(hold, axis=1, xp=xp)"
   ],
   [
    "operators/templated_polymerisation.py",
-   "magnitude_terms",
-   "entity_sum(row.poly_outside_energy_magnitude_pJ, axis=None, xp=xp)"
+   "route_heats",
+   "entity_sum(j_stage, axis=1, xp=xp)"
   ],
   [
-   "models/surface_pump_v3.py",
-   "_fold_forms_ledgers",
-   "entity_sum(state.forms_face_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "models/surface_pump_v3.py",
-   "readouts",
-   "entity_sum(forms.dissipation_pJ_s, axis=None, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "label_report",
-   "entity_sum(m[:, r + c:, :], axis=1, xp=xp)"
-  ],
-  [
-   "operators/liquid_routing.py",
-   "label_report",
-   "entity_sum(a[:, :r, :], axis=2, xp=xp)"
-  ],
-  [
-   "kinds/transporter.py",
-   "_population_ledger_terms",
-   "compensated_axis_pair(nodes, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude",
-   "entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude",
-   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude",
-   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual",
-   "compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual",
-   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual",
-   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_live_volume_gauge_bridge_pJ",
-   "entity_sum(bridge_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_live_volume_gauge_bridge_pJ",
-   "entity_sum(mag_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_own_ledgers_with_energy",
-   "compensated_axis_sum(dn.reshape((s_g, -1)), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_own_ledgers_with_energy",
-   "entity_sum(row.field_debited_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event",
-   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event_overlapping",
-   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(out_abs, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "own_magnitudes",
-   "entity_sum(xp.abs(row.field_amount_fmol) + xp.abs(p.field_initial_amount_fmol), axis=(1, 2, 3), xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "own_magnitudes",
-   "entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "own_valid",
-   "entity_sum(w, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_buffered",
-   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_buffered",
-   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_buffered",
-   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_buffered",
-   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_live_volume_gauge_bridge_buffered_pJ",
-   "entity_sum(d_psi_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_live_volume_gauge_bridge_buffered_pJ",
-   "entity_sum(mag_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event_buffered",
-   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event_buffered",
-   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(out_abs, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_reservoir_material_delta",
-   "entity_sum(row.field_reservoir_amount_increment_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_reservoir_material_magnitude",
-   "entity_sum(xp.abs(row.field_reservoir_amount_increment_fmol), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_reservoir_energy_delta_pJ",
-   "entity_sum(df_res_sr, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_reservoir_energy_magnitude_pJ",
-   "entity_sum(df_res_mag_sr, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_buffered_increment",
-   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_buffered_increment",
-   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_increment",
-   "entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_increment",
-   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_magnitude_increment",
-   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_buffered_increment",
-   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_buffered_increment",
-   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_increment",
-   "compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_increment",
-   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_grid_energy_residual_increment",
-   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_live_volume_gauge_bridge_buffered_increment_pJ",
-   "entity_sum(d_psi_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_live_volume_gauge_bridge_buffered_increment_pJ",
-   "entity_sum(mag_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_own_ledgers_with_energy",
-   "compensated_axis_sum(dn_init.reshape((s_g, -1)), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "_own_ledgers_with_energy",
-   "entity_sum(row.field_debited_fmol, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event_increment",
-   "entity_sum(mag_restage_bg + mag_sc_tot_p, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event_increment",
-   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "apply_event_increment",
-   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "ledger_terms",
-   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(out_abs, axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "magnitude_terms",
-   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "own_magnitudes",
-   "entity_sum(xp.abs(row.field_amount_increment_fmol) + xp.abs(p.field_initial_increment_fmol), axis=(1, 2, 3), xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "own_magnitudes",
-   "entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)"
-  ],
-  [
-   "operators/continuum_field_exchange.py",
-   "own_valid_increment",
-   "entity_sum(w, axis=1, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "grow_half_step",
-   "entity_sum(active_m, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "grow_half_step",
-   "entity_sum(xp.abs(work_elec), axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "ledger_terms",
-   "entity_sum(psi_bridge, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "ledger_terms",
-   "entity_sum(row.growth_cap_dissipated_energy_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "ledger_terms",
-   "entity_sum(row.growth_cap_work_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "ledger_terms",
-   "entity_sum(row.growth_volume_work_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "magnitude_terms",
-   "entity_sum(psi_mag, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "magnitude_terms",
-   "entity_sum(row.growth_cap_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "magnitude_terms",
-   "entity_sum(row.growth_energy_magnitude_pJ, axis=None, xp=xp)"
-  ],
-  [
-   "operators/cell_growth.py",
-   "magnitude_terms",
-   "entity_sum(row.growth_image_charge_C, axis=None, xp=xp)"
+   "operators/templated_polymerisation.py",
+   "route_heats",
+   "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
   ]
  ]
 }

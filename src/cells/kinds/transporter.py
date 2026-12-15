@@ -5442,7 +5442,7 @@ _STRUCTURAL = {
     "cycle_serial_inh_present": False,
     "rotor_group_matrix": 0.0,
 }
-_EXTENSIVE = ("transporter_capacity_fmol_s", "cycle_capacity_fmol_s")
+_EXTENSIVE = ("transporter_capacity_fmol_s", "cycle_capacity_fmol_s", "rotor_count")
 _PER_ENTITY = (
     *LAYOUT_FIELDS, *CONTROL_FIELDS, *GENERAL_LAYOUT_FIELDS, *MONOMIAL_FIELDS,
     *SERIAL_LOADED_FIELDS, *PROTON_READOUT_FIELDS, *END_CHEMISTRY_FIELDS, *CURRENT_READOUT_FIELDS,

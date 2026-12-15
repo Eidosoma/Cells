@@ -226,6 +226,10 @@ REFUSED = {
         "expands cell volume, membrane area and capacitance; refused beside liquid routing in "
         "FR-65 Phase A1"
     ),
+    "cells.operator.moving_slot_division@1": (
+        "awakens dormant cell and outside slots and splits contents conservatively; refused "
+        "beside liquid routing in FR-65/FR-73 Phase B1"
+    ),
 }
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"

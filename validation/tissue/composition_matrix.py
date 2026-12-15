@@ -49,6 +49,7 @@ from cells.operators import compartments as compartments_operator
 from cells.operators import continuum_field_exchange as continuum_operator
 from cells.operators import liquid_routing as routing_operator
 from cells.operators import membrane_trafficking as trafficking_operator
+from cells.operators import moving_slot_division as division_operator
 from cells.operators import partition as partition_operator
 from cells.operators import species_labels as labels_operator
 from cells.operators.contract import (
@@ -105,6 +106,7 @@ LABELS = labels_operator.LAW_ID
 ROUTER = routing_operator.LAW_ID  # FR-54 and FR-57's liquid routing.
 CONTINUUM = continuum_operator.LAW_ID  # FR-84: moving-cell <-> 3D continuum field exchange.
 CELL_GROWTH = growth_operator.LAW_ID  # FR-65 Phase A1: continuous cell volume & membrane growth.
+MOVING_SLOT_DIVISION = division_operator.LAW_ID  # FR-65/FR-73 Phase B1: Option-2 moving-slot division.
 
 OPS = "src/cells/operators/"
 TESTS = "tests/unit/"
@@ -166,7 +168,11 @@ def refusals(laws, messages):
             found.add(("reads" if how == "provides" else "reads-closed", reader, other, name))
         elif m := MASK.match(message):
             name, provider = m.groups()
-            found |= {("mask", provider, op.LAW_ID, name) for op in ops if op.CLOSES}
+            found |= {
+                ("mask", provider, op.LAW_ID, name)
+                for op in ops
+                if op.CLOSES and op.LAW_ID != provider
+            }
         elif m := PROVIDERS.match(message):
             providers = [op.LAW_ID for op in ops if m.group(1) in op.VIEW_FIELDS]
             for i, a in enumerate(providers):
@@ -1083,6 +1089,91 @@ def _tags():
             "increments at its own split part (C2's order rule)",
             (),
         )
+    # cells.operator.moving_slot_division@1 (FR-65/FR-73 Phase B1;
+    # docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §3): Option-2 monotonic-awakening closer on
+    # (active, outside_active) that also provides initial_cell_charge_C for split immobile charge.
+    for other_closer in (PARTITION, INSERTION_2):
+        tags[("mask", MOVING_SLOT_DIVISION, other_closer, "initial_cell_charge_C")] = (
+            REAL,
+            f"cells.operator.moving_slot_division@1 provides initial_cell_charge_C as sole "
+            f"closer and cannot compose with second closer {other_closer}",
+            (),
+        )
+    tags[("mask", BATH, MOVING_SLOT_DIVISION, "extracellular_amount_reference")] = (
+        REAL,
+        "Bath schedule provides extracellular_amount_reference while moving_slot_division@1 "
+        "closes dormant outside slots (padded anchors cannot share a closer and provider)",
+        (),
+    )
+    for name in (
+        "extracellular_amount_reference",
+        "face_active",
+        "membrane_active",
+        "outside_active",
+    ):
+        tags[("mask", INSERTION_1, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            f"Insertion@1 provides {name} while moving_slot_division@1 closes activity masks",
+            (),
+        )
+    for name in (
+        "active",
+        "channel_active",
+        "face_active",
+        "junction_active",
+        "membrane_active",
+        "outside_active",
+    ):
+        tags[("reads-closed", COMPARTMENTS, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            "Compartments read activity masks as declared; moving_slot_division@1 closes dormant "
+            "cell and outside slots until division",
+            (),
+        )
+    for name in ("extracellular_amount_reference", "outside_active"):
+        tags[("reads-closed", CONTINUUM, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            "Base cells.operator.continuum_field_exchange@1 reads declared outside masks/anchors "
+            "(at runtime, pump_composite_spec dispatches the dormant-port static variant when "
+            "cells.operator.moving_slot_division@1 precedes cells.operator.continuum_field_exchange@1)",
+            (),
+        )
+        tags[("reads-closed", ROUTER, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            "Liquid routing reads declared outside masks/anchors and refuses "
+            "cells.operator.moving_slot_division@1",
+            (),
+        )
+        tags[("reads-closed", REACTIONS, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            "Base cells.operator.local_species_reactions@1 reads declared outside masks/anchors "
+            "(at runtime, pump_composite_spec dispatches the dormant-aware static variant beside "
+            "cells.operator.moving_slot_division@1)",
+            (),
+        )
+    for reader in (PRODUCER, EXCHANGE, COUPLING, COUPLING_2, poly):
+        for name in ("active", "membrane_active", "outside_active"):
+            tags[("reads-closed", reader, MOVING_SLOT_DIVISION, name)] = (
+                REAL,
+                f"{reader} reads {name} as declared; moving_slot_division@1 closes dormant slots "
+                "until awakening",
+                (),
+            )
+    for name in ("active", "channel_active", "junction_active", "membrane_active", "outside_active"):
+        tags[("reads-closed", REPLACEMENT_2, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            "Replacement@2 reads activity masks as declared; moving_slot_division@1 closes "
+            "dormant slots until awakening",
+            (),
+        )
+    for reader in (TRAFFICKING, SITES):
+        for name in ("active", "extracellular_amount_reference", "membrane_active", "outside_active"):
+            tags[("reads-closed", reader, MOVING_SLOT_DIVISION, name)] = (
+                REAL,
+                f"{reader} reads {name} as declared; moving_slot_division@1 closes dormant slots "
+                "and pads closed anchors until awakening",
+                (),
+            )
     return tags
 
 
@@ -2280,6 +2371,22 @@ RULES = (
         "projective mode, fine windows, extracellular faces touching staging ports, and unqualified "
         "partner operators are refused fail-closed at definition or bind time",
         solver=(SolverRefusal((CONTINUUM,), under(RK4)),),
+    ),
+    dict(
+        rule=f"{MOVING_SLOT_DIVISION} refuses RK4, non-CPU backends, X2, projective mode, fine "
+        "windows, floating capacitor components, other closers/retirers, buffered mismatch "
+        "carriers, off-boundary continuum division times, non-neutral dormant anchors, and "
+        "intercellular junctions on dormant slots",
+        laws=(MOVING_SLOT_DIVISION,),
+        level="data",
+        check=OPS + "moving_slot_division.py::check_definition",
+        test=TESTS + "test_pump_composite_writers.py::test_moving_slot_division_definition_refusals",
+        tag=REAL,
+        why="FR-65/FR-73 Phase B1 (docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md §3–§4): Option-2 "
+        "monotonic-awakening moving-slot division runs on CPU FP64 IMEX solvers only, requires "
+        "grounded capacitor components and exchange-boundary division ordering before "
+        "continuum_field_exchange@1, and refuses non-homologous slots or buffered mismatch carriers",
+        solver=(SolverRefusal((MOVING_SLOT_DIVISION,), under(RK4)),),
     ),
 )
 

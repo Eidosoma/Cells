@@ -41,6 +41,7 @@ from __future__ import annotations
 import math
 from bisect import bisect_right
 from dataclasses import dataclass, replace
+from fractions import Fraction
 
 import jax
 import jax.numpy as jnp
@@ -54,6 +55,7 @@ from cells.models import surface_pump as first
 from cells.models import surface_tissue as tissue
 from cells.numerics import buffered_volume_gauge as bvg
 from cells.numerics import surface_field as field
+from cells.numerics.compensated_sum import pair_add, two_sum
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import membrane_insertion as insertion_v1
@@ -83,6 +85,7 @@ DEFAULT_MAX_DILUTE_VOLUME_FRACTION = 0.10
 # (36 * pi)^(1/3) * (10^-15 m^3 / pL)^(2/3) = (36 * pi)^(1/3) * 10^-10 m^2 / pL^(2/3)
 SPHERE_AREA_COEFF = float((36.0 * math.pi) ** (1.0 / 3.0) * 1e-10)
 _RATIO_ABOVE = insertion_v1.RATIO_ABOVE
+_VELTKAMP_SPLIT = 134217729.0  # 2**27 + 1 (exact binary64 Veltkamp splitter)
 
 STATE_AXES = {
     "growth_volume_increment_pL": ["cell_slot"],
@@ -657,6 +660,273 @@ def _port_cell_weight_matrix(spec, field_decl) -> np.ndarray:
     return weights
 
 
+def _barrier(value, xp):
+    """jax.lax.optimization_barrier on JAX; identity on NumPy."""
+    if xp is np:
+        return value
+    return jax.lax.optimization_barrier(value)
+
+
+def _veltkamp_split(a, *, xp):
+    c = _barrier(_VELTKAMP_SPLIT * a, xp)
+    a_hi = _barrier(c - _barrier(c - a, xp), xp)
+    a_lo = _barrier(a - a_hi, xp)
+    return a_hi, a_lo
+
+
+def _two_prod(a, b, *, xp):
+    """Exact Veltkamp-Dekker error-free product (p, e) with p + e == a * b in binary64."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            p = a * b
+            ca = _VELTKAMP_SPLIT * a
+            a_hi = ca - (ca - a)
+            a_lo = a - a_hi
+            cb = _VELTKAMP_SPLIT * b
+            b_hi = cb - (cb - b)
+            b_lo = b - b_hi
+            e = ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+        return p, e
+    a_b = _barrier(a, xp)
+    b_b = _barrier(b, xp)
+    p = _barrier(a_b * b_b, xp)
+    a_hi, a_lo = _veltkamp_split(a_b, xp=xp)
+    b_hi, b_lo = _veltkamp_split(b_b, xp=xp)
+    t1 = _barrier(_barrier(a_hi * b_hi, xp) - p, xp)
+    t2 = _barrier(t1 + _barrier(a_hi * b_lo, xp), xp)
+    t3 = _barrier(t2 + _barrier(a_lo * b_hi, xp), xp)
+    e = _barrier(t3 + _barrier(a_lo * b_lo, xp), xp)
+    return p, e
+
+
+def _pair_add_scalar(sa: float, ca: float, sb: float, cb: float) -> tuple[float, float]:
+    """Scalar binary64 pair_add matching cells.numerics.compensated_sum.pair_add bitwise."""
+    s = sa + sb
+    v = s - sa
+    e = (sa - (s - v)) + (sb - v)
+    c = (ca + cb) + e
+    s2 = s + c
+    v2 = s2 - s
+    e2 = (s - (s2 - v2)) + (c - v2)
+    return s2, e2
+
+
+def _compensated_pair_axis_reduce(s, c, *, xp):
+    """Fixed-depth O(log2 N) binary pair_add tree reduction over axis=-1."""
+    n = s.shape[-1]
+    if n == 0:
+        z = xp.zeros(s.shape[:-1], dtype=xp.float64)
+        return z, z
+    if n == 1:
+        return s[..., 0], c[..., 0]
+    while s.shape[-1] > 1:
+        w = s.shape[-1]
+        half = w // 2
+        sn, cn = pair_add(
+            (s[..., : 2 * half : 2], c[..., : 2 * half : 2]),
+            (s[..., 1 : 2 * half : 2], c[..., 1 : 2 * half : 2]),
+            xp=xp,
+        )
+        if w % 2 == 1:
+            sn = xp.concatenate((sn, s[..., -1:]), axis=-1)
+            cn = xp.concatenate((cn, c[..., -1:]), axis=-1)
+        s, c = sn, cn
+    return s[..., 0], c[..., 0]
+
+
+def _compensated_voxel_volumes(
+    port_cell_weights,
+    volumes_c,
+    active_c,
+    idx,
+    w,
+    n_vox: int,
+    *,
+    active_port_mask=None,
+    xp,
+):
+    """Canonical O(M log M) compensated TwoSum voxel volume accumulation (M = P * K).
+
+    Sorts flattened (voxel_idx, val_hi, val_lo) canonically so every permutation of
+    ports yields the exact same sequence, then runs a segmented TwoSum scan returning
+    normalized (seg_hi, seg_lo) pairs with non-segment-end slots zeroed. Never
+    allocates [n_vox, P, K].
+    """
+    pcw = xp.asarray(port_cell_weights, dtype=xp.float64)
+    vols = xp.asarray(volumes_c, dtype=xp.float64)
+    act_c = xp.asarray(active_c, dtype=bool)
+    idx_arr = xp.asarray(idx, dtype=xp.int64)
+    w_arr = xp.asarray(w, dtype=xp.float64)
+
+    vols_finite = xp.isfinite(vols) & (vols >= 0.0)
+    vols_pos = xp.isfinite(vols) & (vols > 0.0)
+    pcw_ok = xp.all(xp.isfinite(pcw) & (pcw >= 0.0))
+    safe_pcw = xp.where(xp.isfinite(pcw) & (pcw >= 0.0), pcw, 0.0)
+    safe_vols = xp.where(act_c & vols_finite, vols, 0.0)
+
+    term_hi, term_lo = _two_prod(safe_pcw, safe_vols[None, :], xp=xp)
+    pv_hi, pv_lo = _compensated_pair_axis_reduce(term_hi, term_lo, xp=xp)
+
+    if active_port_mask is not None:
+        port_act = xp.asarray(active_port_mask, dtype=bool)
+        pv_hi = xp.where(port_act, pv_hi, 0.0)
+        pv_lo = xp.where(port_act, pv_lo, 0.0)
+        w_eff = xp.where(port_act[:, None], w_arr, 0.0)
+    else:
+        w_eff = w_arr
+
+    w_ok = xp.isfinite(w_eff) & (w_eff >= 0.0)
+    idx_ok = (idx_arr >= 0) & (idx_arr < n_vox)
+    safe_w = xp.where(w_ok, w_eff, 0.0)
+    safe_idx = xp.where(idx_ok, idx_arr, 0)
+
+    prod_hi, prod_lo = _two_prod(pv_hi[:, None], safe_w, xp=xp)
+    tail = _barrier(prod_lo + _barrier(pv_lo[:, None] * safe_w, xp), xp)
+    val_hi_raw, val_lo_raw = two_sum(prod_hi, tail, xp=xp)
+    val_finite = xp.isfinite(val_hi_raw) & xp.isfinite(val_lo_raw)
+
+    base_ok = pcw_ok & xp.all(w_ok) & xp.all(idx_ok) & xp.all(val_finite)
+    finite_ok = xp.all(xp.where(act_c, vols_finite, True)) & base_ok
+    inputs_ok = xp.all(xp.where(act_c, vols_pos, True)) & base_ok
+
+    keep = idx_ok & val_finite
+    # Normalize -0.0 -> +0.0 so NumPy lexsort and JAX lax.sort agree identically on zeros.
+    val_hi = xp.where(keep, val_hi_raw, 0.0).reshape(-1) + 0.0
+    val_lo = xp.where(keep, val_lo_raw, 0.0).reshape(-1) + 0.0
+    idx_flat = safe_idx.reshape(-1)
+
+    m = idx_flat.size
+    if m == 0:
+        z = xp.zeros((0,), dtype=xp.float64)
+        return z, z, inputs_ok, finite_ok
+    if m == 1:
+        return val_hi, val_lo, inputs_ok, finite_ok
+
+    if xp is np:
+        order = np.lexsort((val_lo, val_hi, idx_flat))
+        s_idx = idx_flat[order]
+        s_hi = val_hi[order]
+        s_lo = val_lo[order]
+        same_prev = s_idx[1:] == s_idx[:-1]
+        if not np.any(same_prev):
+            return s_hi, s_lo, inputs_ok, finite_ok
+        seg_hi = s_hi.copy()
+        seg_lo = s_lo.copy()
+        run_starts = np.flatnonzero(np.concatenate(([True], ~same_prev)))
+        run_ends = np.concatenate((run_starts[1:], [m]))
+        with np.errstate(invalid="ignore", over="ignore"):
+            for start, end in zip(run_starts.tolist(), run_ends.tolist(), strict=True):
+                if end - start > 1:
+                    ahi = float(s_hi[start])
+                    alo = float(s_lo[start])
+                    seg_hi[start] = 0.0
+                    seg_lo[start] = 0.0
+                    for j in range(start + 1, end):
+                        ahi, alo = _pair_add_scalar(ahi, alo, float(s_hi[j]), float(s_lo[j]))
+                        seg_hi[j] = 0.0
+                        seg_lo[j] = 0.0
+                    seg_hi[end - 1] = ahi
+                    seg_lo[end - 1] = alo
+        return seg_hi, seg_lo, inputs_ok, finite_ok
+
+    s_idx, s_hi, s_lo = jax.lax.sort((idx_flat, val_hi, val_lo), num_keys=3)
+
+    def _seg_step(carry, elem):
+        prev_idx, acc_hi, acc_lo = carry
+        cur_idx, x_hi, x_lo = elem
+        same = cur_idx == prev_idx
+        sum_hi, sum_lo = pair_add((acc_hi, acc_lo), (x_hi, x_lo), xp=jnp)
+        new_hi = jnp.where(same, sum_hi, x_hi)
+        new_lo = jnp.where(same, sum_lo, x_lo)
+        return (cur_idx, new_hi, new_lo), (new_hi, new_lo)
+
+    init = (
+        jnp.asarray(-1, dtype=jnp.int64),
+        jnp.asarray(0.0, dtype=jnp.float64),
+        jnp.asarray(0.0, dtype=jnp.float64),
+    )
+    _, (scan_hi, scan_lo) = jax.lax.scan(_seg_step, init, (s_idx, s_hi, s_lo))
+    is_seg_end = jnp.concatenate((s_idx[:-1] != s_idx[1:], jnp.asarray([True])))
+    seg_hi = jnp.where(is_seg_end, scan_hi, 0.0)
+    seg_lo = jnp.where(is_seg_end, scan_lo, 0.0)
+    return seg_hi, seg_lo, inputs_ok, finite_ok
+
+
+def dilute_volume_fraction_ok(
+    port_cell_weights,
+    volumes_c,
+    active_c,
+    idx,
+    w,
+    n_vox: int,
+    voxel_volume_pL,
+    cap,
+    *,
+    active_port_mask=None,
+    xp,
+):
+    """Fail-closed canonical compensated dilute-suspension voxel volume cap check.
+
+    Compares each voxel's normalized compensated cellular volume (seg_hi, seg_lo)
+    against exact Veltkamp TwoProd(cap, V_vox) -> (cap_hi, cap_lo), ensuring
+    order-independent admission across NumPy and compiled CPU JAX.
+    """
+    cap_arr = xp.asarray(cap, dtype=xp.float64)
+    vox_arr = xp.asarray(voxel_volume_pL, dtype=xp.float64)
+    cap_ok = xp.isfinite(cap_arr) & (cap_arr > 0.0) & (cap_arr <= 1.0)
+    vox_ok = xp.isfinite(vox_arr) & (vox_arr > 0.0)
+    safe_cap = xp.where(cap_ok, cap_arr, 0.0)
+    safe_vox = xp.where(vox_ok, vox_arr, 1.0)
+    cap_hi, cap_lo = _two_prod(safe_cap, safe_vox, xp=xp)
+    cap_prod_ok = xp.isfinite(cap_hi) & xp.isfinite(cap_lo)
+
+    seg_hi, seg_lo, inputs_ok, _ = _compensated_voxel_volumes(
+        port_cell_weights,
+        volumes_c,
+        active_c,
+        idx,
+        w,
+        n_vox,
+        active_port_mask=active_port_mask,
+        xp=xp,
+    )
+    seg_finite = xp.all(xp.isfinite(seg_hi) & xp.isfinite(seg_lo))
+    within_cap = xp.all((seg_hi < cap_hi) | ((seg_hi == cap_hi) & (seg_lo <= cap_lo)))
+    return inputs_ok & cap_ok & vox_ok & cap_prod_ok & seg_finite & within_cap
+
+
+def _growth_dilute_cap_ok(state, volumes_c, active_c, p, *, xp):
+    """Exact compensated dilute-suspension cap check for cell_growth@1 runtime admission."""
+    if not hasattr(p, "field_voxel_volume_pL") or p.growth_port_cell_weights.shape[0] == 0:
+        return xp.asarray(True)
+    field_grid = getattr(state, "field_amount_fmol", None)
+    if field_grid is None:
+        field_grid = getattr(state, "field_amount_increment_fmol", None)
+    if field_grid is None:
+        return xp.asarray(True)
+    _, nz, ny, nx = field_grid.shape
+    active_port_mask = (
+        state.division_active_outside_mask[p.field_port_outside_slots] > 0
+        if (
+            "division_active_outside_mask" in type(state)._fields
+            and hasattr(p, "field_port_outside_slots")
+        )
+        else None
+    )
+    return dilute_volume_fraction_ok(
+        p.growth_port_cell_weights,
+        volumes_c,
+        active_c,
+        state.field_anchored_voxels,
+        state.field_anchored_weights,
+        nx * ny * nz,
+        p.field_voxel_volume_pL,
+        p.growth_max_dilute_volume_fraction,
+        active_port_mask=active_port_mask,
+        xp=xp,
+    )
+
+
 def max_voxel_volume_fraction(state, volumes_c, active_c, p, *, xp):
     """Maximum local cellular volume fraction phi_vol(v, t) = V_vox^-1 sum_{p} w_{p,v} V_port(p)
     across all continuum voxels; 0.0 when no continuum field is composed."""
@@ -669,15 +939,29 @@ def max_voxel_volume_fraction(state, volumes_c, active_c, p, *, xp):
         return xp.asarray(0.0, dtype=xp.float64)
     _, nz, ny, nx = field_grid.shape
     n_vox = nx * ny * nz
-    act_vol = xp.where(active_c, volumes_c, 0.0)
-    port_vol = xp.matmul(p.growth_port_cell_weights, act_vol)  # [P]
-    idx_flat = state.field_anchored_voxels.reshape(-1)
-    contrib_flat = (state.field_anchored_weights * port_vol[:, None]).reshape(-1)
-    vox_vol = scatter(contrib_flat, xp.zeros(n_vox, dtype=xp.float64), (idx_flat,), xp=xp)
-    denom = xp.asarray(p.field_voxel_volume_pL, dtype=xp.float64)
-    if xp is jnp:
-        denom = jax.lax.optimization_barrier(denom)
-    return xp.max(vox_vol) / denom
+    active_port_mask = (
+        state.division_active_outside_mask[p.field_port_outside_slots] > 0
+        if (
+            "division_active_outside_mask" in type(state)._fields
+            and hasattr(p, "field_port_outside_slots")
+        )
+        else None
+    )
+    seg_hi, _, _, finite_ok = _compensated_voxel_volumes(
+        p.growth_port_cell_weights,
+        volumes_c,
+        active_c,
+        state.field_anchored_voxels,
+        state.field_anchored_weights,
+        n_vox,
+        active_port_mask=active_port_mask,
+        xp=xp,
+    )
+    if seg_hi.size == 0:
+        return xp.asarray(0.0, dtype=xp.float64)
+    denom = _barrier(xp.asarray(p.field_voxel_volume_pL, dtype=xp.float64), xp)
+    max_hi = xp.max(seg_hi)
+    return xp.where(finite_ok & xp.isfinite(max_hi), max_hi / denom, xp.nan)
 
 
 def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaration, field_decl):
@@ -689,6 +973,17 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
         return
     cap = effective_dilute_cap(growth_decl, field_decl)
     g = field_decl.grid
+    v_vox = float(g.voxel_volume_pL)
+    if not (math.isfinite(cap) and 0.0 < cap <= 1.0):
+        raise ConfigError(
+            f"{LAW_ID}: initial voxel cellular volume fraction check requires finite "
+            f"max_dilute_volume_fraction in (0, 1], got {cap!r}"
+        )
+    if not (math.isfinite(v_vox) and v_vox > 0.0):
+        raise ConfigError(
+            f"{LAW_ID}: initial voxel cellular volume fraction check requires positive finite "
+            f"voxel volume, got {v_vox!r}"
+        )
     nx, ny, nz = g.shape
     n_vox = nx * ny * nz
     k_st = cfe._max_stencil_size(field_decl)
@@ -709,7 +1004,7 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
             pos0[i] = g.low_m
     fp_kinds = np.array([cg.FOOTPRINT_NAMES[pt.footprint.law] for pt in field_decl.ports], dtype=np.int64)
     fp_sigmas = np.array(
-        [0.0 if pt.footprint.sigma_m is None else pt.footprint.sigma_m for pt in field_decl.ports],
+        [1.0 if pt.footprint.sigma_m is None else pt.footprint.sigma_m for pt in field_decl.ports],
         dtype=np.float64,
     )
     periodic = np.array([g.boundaries[2 * d].kind == "periodic" for d in range(3)], dtype=bool)
@@ -724,15 +1019,59 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
         k_st,
         xp=np,
     )
+    initial_port_active = cfe._initial_port_active(spec, field_decl)
+    if initial_port_active is not None:
+        idx = np.where(initial_port_active[:, None], idx, 0)
+        w = np.where(initial_port_active[:, None], w, 0.0)
+    if not (
+        bool(np.all(np.isfinite(w)))
+        and bool(np.all(w >= 0.0))
+        and bool(np.all((idx >= 0) & (idx < n_vox)))
+    ):
+        raise ConfigError(
+            f"{LAW_ID}: initial voxel cellular volume fraction check encountered invalid "
+            "initial port footprint stencil"
+        )
     weights = _port_cell_weight_matrix(spec, field_decl)
     vols = np.zeros(spec.execution.capacity, dtype=np.float64)
+    dormant_ids = set()
+    for decl in getattr(spec.model, "operators", ()):
+        if getattr(decl, "law", None) == "cells.operator.moving_slot_division@1":
+            dormant_ids.update(getattr(decl, "dormant_cells", ()))
     for i, c in enumerate(spec.model.cells):
-        vols[i] = float(c.volume_pL)
-    port_vol = weights @ vols
-    vox_vol = np.zeros(n_vox, dtype=np.float64)
-    np.add.at(vox_vol, idx.reshape(-1), (w * port_vol[:, None]).reshape(-1))
-    max_phi = float(np.max(vox_vol) / g.voxel_volume_pL) if n_vox > 0 else 0.0
-    if not math.isfinite(max_phi) or max_phi > cap:
+        if c.id in dormant_ids:
+            vols[i] = 0.0
+        else:
+            vc = float(c.volume_pL)
+            if not (math.isfinite(vc) and vc > 0.0):
+                raise ConfigError(
+                    f"{LAW_ID}: initial voxel cellular volume fraction check requires positive "
+                    f"finite cell volume for {c.id!r}, got {vc!r}"
+                )
+            vols[i] = vc
+    # Exact rational accumulation per voxel (order-independent across all port permutations).
+    vox_exact: dict[int, Fraction] = {}
+    for p_i in range(p_cnt):
+        if initial_port_active is not None and not bool(initial_port_active[p_i]):
+            continue
+        p_vol = Fraction(0)
+        row_w = weights[p_i]
+        for c_i in range(len(spec.model.cells)):
+            wc = float(row_w[c_i])
+            vc = float(vols[c_i])
+            if wc != 0.0 and vc != 0.0:
+                p_vol += Fraction(wc) * Fraction(vc)
+        if p_vol == 0:
+            continue
+        for k_i in range(k_st):
+            wk = float(w[p_i, k_i])
+            if wk != 0.0:
+                v_i = int(idx[p_i, k_i])
+                vox_exact[v_i] = vox_exact.get(v_i, Fraction(0)) + p_vol * Fraction(wk)
+    max_exact = max(vox_exact.values(), default=Fraction(0))
+    cap_limit = Fraction(float(cap)) * Fraction(v_vox)
+    if max_exact > cap_limit:
+        max_phi = float(max_exact / Fraction(v_vox))
         raise ConfigError(
             f"{LAW_ID}: initial voxel cellular volume fraction {max_phi:.6g} exceeds "
             f"max_dilute_volume_fraction={cap:.6g} (dilute-suspension validity cap)"
@@ -1099,17 +1438,22 @@ def cell_lengths_m(state, p, *, xp):
     - rod_constant_radius: L_0 + (1e-15 dV_i) / (pi R_i^2);
     - isotropic_sphere: sphere diameter 2 * (3 * 1e-15 V_i / (4 pi))^(1/3);
     - explicit / non-growing: 0.0."""
+    active_c = (
+        state.division_active_cell_mask > 0
+        if "division_active_cell_mask" in type(state)._fields
+        else p.active
+    )
     v = p.volume + state.growth_volume_increment_pL
     dv_m3 = 1e-15 * state.growth_volume_increment_pL
     rod_len = p.growth_initial_length_m + dv_m3 / (math.pi * p.growth_radius_m**2)
-    safe_v_m3 = xp.where(p.active & (v > 0.0), 1e-15 * v, 0.0)
+    safe_v_m3 = xp.where(active_c & (v > 0.0), 1e-15 * v, 0.0)
     sph_diam = 2.0 * ((3.0 * safe_v_m3) / (4.0 * math.pi)) ** (1.0 / 3.0)
     out = xp.where(
         p.growth_area_coupling == 1,
         rod_len,
         xp.where(p.growth_area_coupling == 2, sph_diam, 0.0),
     )
-    return xp.where(p.active & p.growth_cell, out, 0.0)
+    return xp.where(active_c & p.growth_cell, out, 0.0)
 
 
 # ------------------------------------------------------------------ step & domain logic
@@ -1137,9 +1481,10 @@ def grow_half_step(state, h, control, p, view, *, xp):
         )
     )
 
+    has_div = "division_active_cell_mask" in type(state)._fields
     live_grow = p.growth_cell & active_c
     v_inc_raw = state.growth_volume_increment_pL
-    v_inc_ok = xp.isfinite(v_inc_raw) & (v_inc_raw >= 0.0)
+    v_inc_ok = xp.isfinite(v_inc_raw) if has_div else (xp.isfinite(v_inc_raw) & (v_inc_raw >= 0.0))
     valid &= xp.all(xp.where(active_c, v_inc_ok, True))
     safe_v_inc_old = xp.where(v_inc_ok, v_inc_raw, 0.0)
     v_old_raw = p.volume + safe_v_inc_old
@@ -1162,7 +1507,11 @@ def grow_half_step(state, h, control, p, view, *, xp):
     # validity, dilution gauge work, dilute-cap checks, and the stored state/ledger share the
     # exact same representable volume endpoints (telescoping cleanly even for sub-ULP dv).
     v_inc_new_raw = safe_v_inc_old + dv
-    v_inc_new_ok = xp.isfinite(v_inc_new_raw) & (v_inc_new_raw >= 0.0)
+    v_inc_new_ok = (
+        xp.isfinite(v_inc_new_raw)
+        if has_div
+        else (xp.isfinite(v_inc_new_raw) & (v_inc_new_raw >= 0.0))
+    )
     valid &= xp.all(xp.where(active_c, v_inc_new_ok, True))
     safe_v_inc_new = xp.where(v_inc_new_ok, v_inc_new_raw, safe_v_inc_old)
     v_new_raw = p.volume + safe_v_inc_new
@@ -1266,8 +1615,7 @@ def grow_half_step(state, h, control, p, view, *, xp):
     )
 
     # Enforce dilute-suspension volume fraction cap when composed with continuum_field_exchange@1.
-    max_phi = max_voxel_volume_fraction(state, safe_v_new, active_c, p, xp=xp)
-    valid &= xp.isfinite(max_phi) & (max_phi <= p.growth_max_dilute_volume_fraction)
+    valid &= _growth_dilute_cap_ok(state, safe_v_new, active_c, p, xp=xp)
 
     new = state._replace(
         growth_volume_increment_pL=safe_v_inc_new,
@@ -1293,9 +1641,11 @@ def grow_half_step(state, h, control, p, view, *, xp):
 
 
 def own_valid(state, p, *, xp):
+    has_div = "division_active_cell_mask" in type(state)._fields
+    active_c = (state.division_active_cell_mask > 0) if has_div else p.active
     valid = xp.asarray(True)
     for name, mask, nonneg in (
-        ("growth_volume_increment_pL", p.growth_cell, True),
+        ("growth_volume_increment_pL", active_c if has_div else p.growth_cell, not has_div),
         ("growth_booked_volume_pL", p.growth_cell, True),
         ("growth_inserted_area_m2", p.growth_patch, True),
         ("growth_inserted_capacitance_F", p.growth_patch, True),
@@ -1314,10 +1664,8 @@ def own_valid(state, p, *, xp):
         valid &= xp.all(xp.where(mask, True, value == 0.0))
     vols = p.volume + state.growth_volume_increment_pL
     vols_ok = xp.isfinite(vols) & (vols > 0.0)
-    valid &= xp.all(xp.where(p.active, vols_ok, True))
-    safe_vols = xp.where(p.active & vols_ok, vols, 0.0)
-    max_phi = max_voxel_volume_fraction(state, safe_vols, p.active, p, xp=xp)
-    valid &= xp.isfinite(max_phi) & (max_phi <= p.growth_max_dilute_volume_fraction)
+    valid &= xp.all(xp.where(active_c, vols_ok, True))
+    valid &= _growth_dilute_cap_ok(state, vols, active_c, p, xp=xp)
     return valid
 
 
@@ -1533,9 +1881,14 @@ class CellGrowth(Operator):
     # ------------------------------------------------------------ ledgers
 
     def ledger_terms(self, result, row, p, *, xp):
+        active_c = (
+            row.division_active_cell_mask > 0
+            if "division_active_cell_mask" in type(row)._fields
+            else p.active
+        )
         n_sc = p.amount_reference + row.amount_increment
         v_cur = p.volume + row.growth_volume_increment_pL
-        psi_bridge, _, psi_ok = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, p.active, xp=xp)
+        psi_bridge, _, psi_ok = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, active_c, xp=xp)
         psi_bridge = xp.where(psi_ok, psi_bridge, xp.nan)
         cap_energy = xp.asarray(0.0, dtype=xp.float64)
         cap_electrode = xp.zeros_like(p.boundary_V)
@@ -1554,9 +1907,14 @@ class CellGrowth(Operator):
         return result, self.own_ledgers(row, p, xp=xp)
 
     def magnitude_terms(self, magnitudes, row, p, *, xp):
+        active_c = (
+            row.division_active_cell_mask > 0
+            if "division_active_cell_mask" in type(row)._fields
+            else p.active
+        )
         n_sc = p.amount_reference + row.amount_increment
         v_cur = p.volume + row.growth_volume_increment_pL
-        _, psi_mag, _ = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, p.active, xp=xp)
+        _, psi_mag, _ = cell_volume_change_pJ(n_sc, p.volume, v_cur, p, active_c, xp=xp)
         cap_e_mag = xp.asarray(0.0, dtype=xp.float64)
         cap_q_mag = xp.zeros_like(p.boundary_V)
         if "view_energy_reference_pJ" not in type(p)._fields:
@@ -1604,11 +1962,16 @@ class CellGrowth(Operator):
     # ------------------------------------------------------------ observations
 
     def observe(self, row, state, control, p, view, model, spec):
+        active_c = (
+            state.division_active_cell_mask > 0
+            if "division_active_cell_mask" in type(state)._fields
+            else p.active
+        )
         vols = np.asarray(p.volume + state.growth_volume_increment_pL, dtype=np.float64)
         lengths = np.asarray(cell_lengths_m(state, p, xp=np), dtype=np.float64)
         cap_heat = np.asarray(state.growth_cap_dissipated_energy_pJ, dtype=np.float64)
         cap_work = np.asarray(state.growth_cap_work_pJ, dtype=np.float64)
-        max_phi = float(max_voxel_volume_fraction(state, vols, p.active, p, xp=np))
+        max_phi = float(max_voxel_volume_fraction(state, vols, active_c, p, xp=np))
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         columns.update(
             growth_cell_volume_pL=vols,
