@@ -5576,6 +5576,94 @@ def test_continuum_review_regressions_gaussian_dilute_cap_zero_baseline_and_equa
     )
     assert not bool(j_cap(s_cap_j, jax.tree.map(jnp.asarray, q_over)))
 
+    # Shared-voxel port-order invariance (Lean ce42d867e): [0.008, 0.035, 0.042] at 0.085 and
+    # [0.0075, 0.0082, 0.0084] at nextafter(0.0241, 0.0) across all 6 permutations (init, NumPy, JAX)
+    import math
+    from itertools import permutations
+
+    s_ord = _CapState(
+        np.ones((3, 1), dtype=np.int64),
+        np.ones((3, 1), dtype=np.float64),
+    )
+    s_ord_j = jax.tree.map(jnp.asarray, s_ord)
+    j_ord = jax.jit(
+        lambda s, q: cfe._dilute_volume_fraction_ok(
+            s, s.field_anchored_voxels, s.field_anchored_weights, 4, q, xp=jnp
+        )
+    )
+    for vols_ord, lim_ord in (
+        ((0.008, 0.035, 0.042), 0.085),
+        ((0.0075, 0.0082, 0.0084), 0.0241),
+    ):
+        for cap_ord, exp_ord in (
+            (math.nextafter(lim_ord, 0.0), False),
+            (lim_ord, True),
+            (math.nextafter(lim_ord, 1.0), True),
+        ):
+            for perm in permutations(range(3)):
+                pcw = np.eye(3, dtype=np.float64)[list(perm)]
+                q_ord = _CapLayout(
+                    np.asarray(vols_ord, dtype=np.float64),
+                    np.ones(3, dtype=bool),
+                    pcw,
+                    np.asarray(1.0, dtype=np.float64),
+                    np.asarray(cap_ord, dtype=np.float64),
+                )
+                assert (
+                    bool(
+                        cfe._dilute_volume_fraction_ok(
+                            s_ord, s_ord.field_anchored_voxels, s_ord.field_anchored_weights, 4, q_ord, xp=np
+                        )
+                    )
+                    is exp_ord
+                )
+                assert bool(j_ord(s_ord_j, jax.tree.map(jnp.asarray, q_ord))) is exp_ord
+    # Host init exact-rational check on 3 shared-voxel nearest ports (V_vox = 1.0 pL):
+    for vols_ord, cap_ord, perm, exp_ord in (
+        ((0.008, 0.035, 0.042), 0.085, (1, 2, 0), True),
+        ((0.0075, 0.0082, 0.0084), math.nextafter(0.0241, 0.0), (0, 1, 2), False),
+    ):
+        raw_ord = _fr84_raw(
+            grid_shape=(4, 1, 1),
+            spacing_m=(1e-4, 1e-5, 1e-6),
+            c_grid_init={"form": "uniform", "concentration_mM": 1.0},
+            footprint="nearest",
+            init_pos=(1.5e-4, 5e-6, 5e-7),
+            diffusivity=0.0,
+            permeability=0.0,
+            dt=1e-2,
+            end=2e-2,
+            k_exch=1,
+            extra_ports=[
+                {"id": f"p{i}", "outside_node": f"port_{i}", "initial_position_m": [1.5e-4, 5e-6, 5e-7]}
+                for i in (1, 2)
+            ],
+        )
+        proto_c = raw_ord["model"]["cells"].pop()
+        for i, v_i in enumerate(vols_ord):
+            raw_ord["model"]["cells"].append(
+                {
+                    **proto_c,
+                    "id": f"cell_{i}",
+                    "volume_pL": v_i,
+                    "initial_amount_fmol": {k: n * v_i for k, n in proto_c["initial_amount_fmol"].items()},
+                }
+            )
+            raw_ord["model"]["membranes"][i]["inside"] = f"cell_{i}"
+        raw_ord["model"]["closure"].update(
+            gauge_reference=None, gauge_references=[f"port_{i}" for i in range(3)]
+        )
+        raw_ord["execution"]["capacity"] = 3
+        op_ord = raw_ord["model"]["operators"][0]
+        op_ord.update(overlap_mode=cfe.OVERLAP_PARTITIONED, max_dilute_volume_fraction=cap_ord)
+        op_ord["ports"] = [op_ord["ports"][i] for i in perm]
+        if exp_ord:
+            sp_ord = parse_spec(raw_ord)
+            get_model(sp_ord.model).initial_values(sp_ord)
+        else:
+            with pytest.raises(ConfigError, match="initial voxel cellular volume fraction"):
+                parse_spec(raw_ord)
+
     # 3. Finding 6 end-to-end check: real cell_growth@1 states (0.002 -> 0.003 -> 0.004 pL) into ContinuumReplayRecorder
     raw6 = _fr84_raw(
         grid_shape=(2, 2, 2),

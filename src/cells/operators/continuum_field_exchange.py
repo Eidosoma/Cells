@@ -74,7 +74,6 @@ from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
 from cells.numerics.compensated_sum import add_total_term, compensated_axis_sum
-from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Change, Operator, Read, check_declarations
@@ -1590,6 +1589,14 @@ def _bind_dilute_cap_layout(
 ) -> None:
     """Populate dilute-volume-fraction layout arrays on `layout`."""
     if declaration.max_dilute_volume_fraction is not None:
+        from cells.operators import cell_growth
+
+        cap_decl = cell_growth.CellGrowthDeclaration(
+            law=cell_growth.LAW_ID,
+            cells=(),
+            max_dilute_volume_fraction=declaration.max_dilute_volume_fraction,
+        )
+        cell_growth.check_dilute_volume_fraction_at_init(spec, cap_decl, declaration)
         layout["field_port_cell_weights"] = _port_cell_weight_matrix(spec, declaration)
         cap_val = float(declaration.max_dilute_volume_fraction)
         layout["field_max_dilute_volume_fraction"] = (
@@ -1605,13 +1612,16 @@ def _bind_dilute_cap_layout(
 
 
 def _dilute_volume_fraction_ok(state, idx, w, n_vox: int, p, *, active_port_mask=None, xp):
-    """Fail-closed dilute-suspension voxel volume fraction check (D505 barrier-guarded).
+    """Fail-closed canonical compensated dilute-suspension voxel volume fraction check.
 
-    Reuses the exact barrier-guarded scalar `xp.max(vox_vol) / denom` with
-    `jax.lax.optimization_barrier(denom)` on JAX so exact-at-cap (`max_phi == cap`) matches
-    host NumPy bitwise. Respects active cell and active port masks on dormant-port worlds
-    and live cell volumes when `growth_volume_increment_pL` is present.
+    Delegates to the shared cell_growth.dilute_volume_fraction_ok helper (sorted
+    TwoSum/TwoProd with JAX optimization barriers) so host init, NumPy, and compiled
+    CPU JAX agree across every port permutation and cap neighbor. Respects active cell
+    and active port masks on dormant-port worlds and live cell volumes when
+    `growth_volume_increment_pL` is present.
     """
+    from cells.operators import cell_growth
+
     cap_arr = p.field_max_dilute_volume_fraction
     cap = cap_arr[0] if cap_arr.ndim > 0 else cap_arr
     has_div = "division_active_cell_mask" in type(state)._fields
@@ -1620,30 +1630,17 @@ def _dilute_volume_fraction_ok(state, idx, w, n_vox: int, p, *, active_port_mask
         volumes_c = p.volume + state.growth_volume_increment_pL
     else:
         volumes_c = p.volume
-    vols_ok = xp.isfinite(volumes_c) & (volumes_c > 0.0)
-    safe_vols = xp.where(active_c & vols_ok, volumes_c, 0.0)
-    port_vol = xp.matmul(p.field_port_cell_weights, safe_vols)  # [P]
-    if active_port_mask is not None:
-        port_act = xp.asarray(active_port_mask, dtype=bool)
-        port_vol = xp.where(port_act, port_vol, 0.0)
-        w_eff = xp.where(port_act[:, None], w, 0.0)
-    else:
-        w_eff = w
-    idx_ok = (idx >= 0) & (idx < n_vox)
-    safe_idx_flat = xp.where(idx_ok, idx, 0).reshape(-1)
-    contrib_flat = xp.where(idx_ok, w_eff * port_vol[:, None], 0.0).reshape(-1)
-    vox_vol = scatter(contrib_flat, xp.zeros(n_vox, dtype=xp.float64), (safe_idx_flat,), xp=xp)
-    denom = xp.asarray(p.field_voxel_volume_pL, dtype=xp.float64)
-    if xp is not np:
-        import jax
-
-        denom = jax.lax.optimization_barrier(denom)
-    max_phi = xp.max(vox_vol) / denom
-    return (
-        xp.all(xp.where(active_c, vols_ok, True))
-        & xp.all(idx_ok)
-        & xp.isfinite(max_phi)
-        & (max_phi <= cap)
+    return cell_growth.dilute_volume_fraction_ok(
+        p.field_port_cell_weights,
+        volumes_c,
+        active_c,
+        idx,
+        w,
+        n_vox,
+        p.field_voxel_volume_pL,
+        cap,
+        active_port_mask=active_port_mask,
+        xp=xp,
     )
 
 
@@ -2333,6 +2330,13 @@ def admitted_beside_rotors(spec, declaration: ContinuumFieldDeclaration) -> tupl
                 )
         if growth_decl is not None:
             cell_growth.check_dilute_volume_fraction_at_init(spec, growth_decl, declaration)
+        elif declaration.max_dilute_volume_fraction is not None:
+            cap_decl = cell_growth.CellGrowthDeclaration(
+                law=cell_growth.LAW_ID,
+                cells=(),
+                max_dilute_volume_fraction=declaration.max_dilute_volume_fraction,
+            )
+            cell_growth.check_dilute_volume_fraction_at_init(spec, cap_decl, declaration)
     except ConfigError as exc:
         return False, str(exc)
     return True, None
