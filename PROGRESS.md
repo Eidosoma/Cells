@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-15 UTC (post-D509).
+Last updated: 2026-12-15 UTC (post-D510).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D509; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D510; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-15 (D509)
+## Active tracks as of 2026-12-15 (D510)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 15 December 2026
+
+- **External review Live Session fixes (`cc39c7353`, Findings 1, 3, 13) and Host Execution fixes (`6c6c381ca`, Findings 7, 8, 14, 15) landed (D510):**
+  - **Live Session fixes (`c6a839fb9` → `cc39c7353`, `3` files, `+0` IDs, `0` new test files):** Tirado $p = L/(2R)$ on `[2, 30]` + exact Stokes sphere at $L = 2R$ + fail-closed outside (Finding 1, 60-digit `Decimal` test `atol=0.0`), realized-schedule `bind_step_checks` validation with atomic rollback & 0-ULP offline replay parity (Finding 3), and `EventGrid.exact_index` for restored off-grid growth step indices (Finding 13; Round 1 [REVIEW.md](/mnt/workspaces/Cells/review-live-session-audit-20261215/REVIEW.md) **`APPROVE`**).
+  - **Host Execution fixes (`e959dd327` → `6c6c381ca`, `10` files, `+3` lean IDs, `0` new test files):** `EventGrid` departing-occupant rate lookup (Finding 7), pre-allocation `max_bytes` window control-table cap with $O(\text{window})$ fallback (Finding 8), frozen read-only cached host transporter arrays (Finding 14), and $O(1)$ glibc `dl_iterate_phdr` late-loaded OpenBLAS detection (Finding 15; Round 2 [REVIEW.md](/mnt/workspaces/Cells/review-host-execution-audit-20261215/REVIEW.md) **`APPROVE`**).
+  - **[2-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-review-wave2-20261215/out/gate/gate.log) PASS (`done = 0`, `37.5 min`, `LANE=B`, `PRELOCK=lane`, exact trees `f0727e52daed`/`64c2c8f1983f`):** `ruff` 0 (`12` `.py` files), IDs `12,325 → 12,328` (`+3`), pre-lock `11/11` (`306 s`), `crossrev` `11/11` identical (`210 s`), Tiers 1+2 `526/526` `0 changed` (`1,442 s`), G1 `113/113` equal (`228 s`), cold `0`, privacy `0/0/0/0`.
 
 - **FR-65/FR-73 Phase B1 `cells.operator.moving_slot_division@1` (`91414880c`) and Continuum/Replay/Lean-order review fixes (`434ed804d`) landed (D509):**
   - **Phase B1 (`fa1716007` → `91414880c`, `25` files, `+11` IDs, `0` new test files):** static-shape Option-2 monotonic slot awakening (`moving_slot_division@1` + `operator.moving_slot_division@1.md`), exact conserved splits + exterior counter-ion plate-charge split (`H_div = 0`, `Q_c + Q_o = 0`), dormant-port `"total"` & `"increment"` 3D continuum exchange, dormant reaction/growth masking, `OPTIONAL_VIEW_FIELD_AXES` in `run_view.py` + `ALL_VIEW_FIELD_AXES` in `declarations.py`, `23 <= 31` device checks, `compile_count == 1`, 0-ULP checkpoint/restart parity, **7/7** 0-diff D148 JAXPRs (Round 2 [REVIEW.md](/mnt/workspaces/Cells/fr65-fr73-phase-b1-review-20261214/REVIEW.md) **`APPROVE`**).
