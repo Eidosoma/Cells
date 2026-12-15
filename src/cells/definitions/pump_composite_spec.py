@@ -181,18 +181,23 @@ def operator_for(model, law):
     if law == moving_slot_division.LAW_ID:
         return moving_slot_division.operator_for(model)
     if law == continuum_field_exchange.LAW_ID:
+        if continuum_field_exchange.uses_dormant_ports(model):
+            base_mode = (
+                "buffered"
+                if continuum_field_exchange.uses_buffered_staging(model)
+                else "overlapping"
+                if continuum_field_exchange.uses_overlapping_staging(model)
+                else "disjoint"
+            )
+            if continuum_field_exchange.increment_variant_key(model) is not None:
+                return continuum_field_exchange.dormant_increment_operator(base_mode)
+            return continuum_field_exchange.dormant_ports_operator(base_mode)
         inc = continuum_field_exchange.increment_variant_key(model)
         if inc is not None:
             return continuum_field_exchange.increment_operator(*inc)
         p2c = continuum_field_exchange.phase2c_variant_key(model)
         if p2c is not None:
             return continuum_field_exchange.phase2c_operator(*p2c)
-        if continuum_field_exchange.uses_dormant_ports(model):
-            if continuum_field_exchange.uses_buffered_staging(model):
-                return continuum_field_exchange.dormant_ports_operator("buffered")
-            if continuum_field_exchange.uses_overlapping_staging(model):
-                return continuum_field_exchange.dormant_ports_operator("overlapping")
-            return continuum_field_exchange.dormant_ports_operator("disjoint")
         if continuum_field_exchange.uses_buffered_staging(model):
             return continuum_field_exchange.BUFFERED_OPERATOR
         if continuum_field_exchange.uses_overlapping_staging(model):

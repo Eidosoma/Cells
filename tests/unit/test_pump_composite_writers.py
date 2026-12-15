@@ -1734,9 +1734,57 @@ def test_moving_slot_division_definition_refusals():
     assert bool(v_nm.rotor_present[0]) is True and bool(v_nm.rotor_present[1]) is False
     assert float(st_nm.rotor_angle_rad[1]) == 0.0
 
-    # 11. D148 static absence: non-dividing worlds carry zero division_* fields and untouched operators.
+    # 11. Clean UNSUPPORTED_COMP refusals for unsupported Phase 2c options (never structure_errors).
     from cells.operators import continuum_field_exchange as cfe_op
 
+    for storage_mode, tweak, with_elec, with_rot in (
+        ("total", lambda g: g.update({"face_flux_readout": "axis_totals"}), True, False),
+        ("increment", lambda g: g.update({"face_flux_readout": "axis_totals"}), True, False),
+        ("increment", lambda g: g.update({"face_flux_readout": "axis_totals"}), True, True),
+        (
+            "total",
+            lambda g: g["boundaries"].update(
+                {
+                    "x_high": {
+                        "kind": "finite_reservoir",
+                        "volume_pL": 10.0,
+                        "initial_concentration_mM": {"S": 2.0},
+                    }
+                }
+            ),
+            False,
+            False,
+        ),
+        (
+            "increment",
+            lambda g: g["boundaries"].update(
+                {
+                    "x_high": {
+                        "kind": "finite_reservoir",
+                        "volume_pL": 10.0,
+                        "initial_concentration_mM": {"S": 2.0},
+                    }
+                }
+            ),
+            False,
+            False,
+        ),
+    ):
+        raw_p2c_bad = _msd_phase2b_world(
+            buffered_v1=with_elec,
+            with_electrolyte=with_elec,
+            with_rotor=with_rot,
+            events=[],
+        )
+        cfe_decl = next(o for o in raw_p2c_bad["model"]["operators"] if o["law"] == cfe_op.LAW_ID)
+        if storage_mode != "total":
+            cfe_decl["grid"]["storage_mode"] = storage_mode
+        tweak(cfe_decl["grid"])
+        with pytest.raises(ConfigError, match="face_flux_readout='none'") as exc_info:
+            parse_spec(raw_p2c_bad)
+        assert "reads outside_active" not in str(exc_info.value)
+
+    # 12. D148 static absence: non-dividing worlds carry zero division_* fields and untouched operators.
     spec_ng = parse_spec(_cg_grounded_phase2b_world(with_continuum=True))
     m_ng = get_model(spec_ng.model)
     assert not any(f.startswith("division_") for f in m_ng.STATE_TYPE._fields)
@@ -1932,6 +1980,262 @@ def test_moving_slot_division_reference4a_4b_and_zero_transfer_conservation():
     s_row = list(spec_zt.model.species_ids).index("S")
     act_cells_s = float(np.sum(p_zt.amount_reference[s_row] + st_zt.amount_increment[s_row]))
     assert abs(act_cells_s - float(p_zt.amount_reference[s_row, 0])) < 1e-15
+
+    # --- Blocker 1 regression: q_fix_m == 0.0 with electroneutral dormant slot q_fix_d0 != 0.0.
+    raw_qf = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        area_m2=2e-11,
+        cap_F=2e-13,
+        v_m0=0.0,
+        buffered_v1=False,
+        with_electrolyte=True,
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.004,
+    )
+    c1_qf = raw_qf["model"]["cells"][1]
+    c1_qf["initial_amount_fmol"]["Cl"] = 100.0 * c1_qf["volume_pL"]
+    c1_qf["fixed_charge_equivalent_fmol"] = -40.0 * c1_qf["volume_pL"]
+    c1_qf["initial_charge_C"] = 0.0
+    spec_qf = parse_spec(raw_qf)
+    m_qf = get_model(spec_qf.model)
+    st0_qf, p_qf = m_qf.initial_values(spec_qf)
+    st1_qf, ok_qf = msd_op.apply_division_event(
+        st0_qf,
+        p_qf,
+        msd_op.DivisionEventPayload(0, 1, 0.5, 0.5, 0.5, True),
+        xp=np,
+    )
+    assert bool(ok_qf)
+    v1_qf = m_qf.view(p_qf, st1_qf, xp=np)
+    qc_qf = np.asarray(v1_qf.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(
+        np.asarray(p_qf.valence, dtype=np.float64) * np.asarray(st1_qf.amount_increment), axis=0
+    )
+    assert float(np.max(np.abs(qc_qf))) < 1e-25
+    st_qf_end, p_qf_end, _ = _cg_host_rollout(spec_qf, observe=False)
+    bal_qf = m_qf.balances(st_qf_end, p_qf_end)
+    assert float(np.max(np.abs(bal_qf["charge"]))) < 1e-25
+    assert abs(float(bal_qf["energy"])) < 1e-12
+
+    # --- Blocker 3 regression: 4x2x2 (16-voxel) 140 mM K+ buffered trilinear grid + growth +
+    #     moving_slot_division@1 under storage_mode="increment" (overlapping daughters).
+    from cells.operators import continuum_field_exchange as cfe_op
+
+    dx_inc = 1e-5
+    pos_inc = [1.5 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc]
+    raw_inc = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        v_m0=-0.060,
+        buffered_v1=True,
+        with_channels=True,
+        volume_rate=0.05,
+        grid_shape=(4, 2, 2),
+        port_positions=[pos_inc, pos_inc],
+        port_trajectories={
+            "p_0": [
+                dict(time=0.0, position_m=pos_inc),
+                dict(time=0.002, position_m=pos_inc),
+                dict(time=0.006, position_m=[1.2 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc]),
+            ],
+            "p_1": [
+                dict(time=0.0, position_m=pos_inc),
+                dict(time=0.002, position_m=pos_inc),
+                dict(time=0.006, position_m=[1.8 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc]),
+            ],
+        },
+        events=[dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.006,
+    )
+    for op in raw_inc["model"]["operators"]:
+        if op["law"] == cfe_op.LAW_ID:
+            op["grid"]["storage_mode"] = "increment"
+            for pt in op["ports"]:
+                pt["footprint"] = dict(law="trilinear")
+    spec_inc = parse_spec(raw_inc)
+    m_inc = get_model(spec_inc.model)
+    assert any(
+        type(o).__name__ == "DormantIncrementBufferedContinuumFieldExchange" for o in m_inc.operators
+    )
+    st_inc, p_inc, _ = _cg_host_rollout(spec_inc, observe=False)
+    bal_inc = m_inc.balances(st_inc, p_inc)
+    assert abs(float(bal_inc["field_grid_energy"])) < 1e-12
+    assert abs(float(bal_inc["energy"])) < 1e-12
+    # sigma: 1.0 -> 0.5 restages ~70 fmol of 140 mM K+ (~6.75e-9 C; 1 ULP ~ 1.5e-24 C).
+    assert float(np.max(np.abs(bal_inc["charge"]))) < 1e-23
+    assert float(np.max(np.abs(bal_inc["division_material_split"]))) < 1e-14
+    v_inc = m_inc.view(p_inc, st_inc, xp=np)
+    z_inc = np.asarray(p_inc.valence, dtype=np.float64)
+    qc_inc = np.asarray(v_inc.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(
+        z_inc * np.asarray(st_inc.amount_increment), axis=0
+    )
+    qo_inc = np.asarray(v_inc.initial_outside_charge_C) + CHARGE_PER_FMOL * np.sum(
+        z_inc * np.asarray(st_inc.extracellular_amount_increment), axis=0
+    )
+    assert float(np.max(np.abs(qc_inc + qo_inc))) < 1e-23
+
+    # --- General cells.binding.rapid_binding@1 multi-ligand (H, Mg, ATP) + increment continuum.
+    from cells.kinds import proton_buffer as pb_kind
+
+    c0_rb = 1000.0
+    k_h_rb = c0_rb * 10.0 ** (-6.5)
+    k_mg_rb = c0_rb * 10.0 ** (-4.0)
+    h0_c, mg0_c, atp0_c = 1e-4, 1.0, 5.0
+    den_c = 1.0 + h0_c / k_h_rb + mg0_c / k_mg_rb
+    h_tot_c = h0_c + atp0_c * (h0_c / k_h_rb) / den_c
+    mg_tot_c = mg0_c + atp0_c * (mg0_c / k_mg_rb) / den_c
+    h0_o, mg0_o, atp0_o = 3e-4, 1.5, 2.0
+    den_o = 1.0 + h0_o / k_h_rb + mg0_o / k_mg_rb
+    h_tot_o = h0_o + atp0_o * (h0_o / k_h_rb) / den_o
+    mg_tot_o = mg0_o + atp0_o * (mg0_o / k_mg_rb) / den_o
+    v_vox_rb = float(1e15 * (dx_inc**3))
+    rb_val = {"K": 1, "Cl": -1, "H": 1, "Mg": 2, "ATP": -4}
+    rb_c = {"K": 140.0, "Cl": 120.0, "H": h_tot_c, "Mg": mg_tot_c, "ATP": atp0_c}
+    rb_o = {"K": 140.0, "Cl": 140.0, "H": h_tot_o, "Mg": mg_tot_o, "ATP": atp0_o}
+    raw_rb = _msd_phase2b_world(
+        n_slots=2,
+        n_init=1,
+        v_cell=4e-3,
+        area_m2=2e-11,
+        cap_F=2e-13,
+        v_m0=-0.060,
+        buffered_v1=False,
+        with_electrolyte=True,
+        volume_rate=0.04,
+        grid_shape=(2, 1, 1),
+        port_positions=[
+            [0.5 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc],
+            [1.5 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc],
+        ],
+        events=[dict(time=0.001, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+        k_exch=1,
+        dt=1e-3,
+        end_time=0.002,
+    )
+    raw_rb["model"]["species"] = [
+        dict(id="K", valence=1, standard_mu_RT=0.0),
+        dict(id="Cl", valence=-1, standard_mu_RT=0.0),
+        dict(id="H", valence=1, standard_mu_RT=0.0),
+        dict(id="Mg", valence=2, standard_mu_RT=0.0),
+        dict(
+            id="ATP",
+            valence=-4,
+            standard_mu_RT=0.0,
+            forms=[
+                dict(id="HATP", counts=dict(H=1), standard_mu_RT=math.log(k_h_rb / c0_rb)),
+                dict(id="MgATP", counts=dict(Mg=1), standard_mu_RT=math.log(k_mg_rb / c0_rb)),
+            ],
+        ),
+    ]
+    for ci, cell_d in enumerate(raw_rb["model"]["cells"]):
+        vi = cell_d["volume_pL"]
+        qi = cell_d["initial_charge_C"]
+        cell_d["initial_amount_fmol"] = {s: rb_c[s] * vi for s in rb_val}
+        cell_d["fixed_charge_equivalent_fmol"] = (qi / CHARGE_PER_FMOL) - sum(
+            rb_val[s] * cell_d["initial_amount_fmol"][s] for s in rb_val
+        )
+        ex_d = raw_rb["model"]["extracellular"][ci]
+        ex_d["initial_amount_fmol"] = {s: rb_o[s] * v_vox_rb for s in rb_val}
+        ex_d["fixed_charge_equivalent_fmol"] = (ex_d["initial_charge_C"] / CHARGE_PER_FMOL) - sum(
+            rb_val[s] * ex_d["initial_amount_fmol"][s] for s in rb_val
+        )
+        raw_rb["model"]["membranes"][ci]["permeability_m_per_s"] = dict.fromkeys(rb_val, 0.0)
+    raw_rb["model"][pb_kind.MODEL_KEY] = [
+        dict(
+            read_id=pb_kind.GENERAL_READ_ID,
+            ligand_rows=["H", "Mg"],
+            proton_row="H",
+            binders={"cell_0": ["ATP"], "cell_1": ["ATP"], "port_0": ["ATP"], "port_1": ["ATP"]},
+            k_on_per_mM_s={"ATP": {"H": 1e7, "Mg": 1e5}},
+        )
+    ]
+    for op in raw_rb["model"]["operators"]:
+        if op["law"] == cfe_op.LAW_ID:
+            op["grid"]["storage_mode"] = "increment"
+            op["species"] = [
+                dict(
+                    id="H",
+                    diffusivity_m2_per_s=1.6e-9,
+                    initial=dict(form="uniform", concentration_mM=h_tot_o),
+                    catalogue=None,
+                    evidence=None,
+                ),
+                dict(
+                    id="Mg",
+                    diffusivity_m2_per_s=5e-10,
+                    initial=dict(form="uniform", concentration_mM=mg_tot_o),
+                    catalogue=None,
+                    evidence=None,
+                ),
+                dict(
+                    id="ATP",
+                    diffusivity_m2_per_s=0.0,
+                    initial=dict(form="uniform", concentration_mM=atp0_o),
+                    catalogue=None,
+                    evidence=None,
+                ),
+            ]
+    raw_rb["execution"]["material_balance_atol_fmol"] = dict.fromkeys(rb_val, 1e-12)
+    spec_rb = parse_spec(raw_rb)
+    st_rb, p_rb, obs_rb = _cg_host_rollout(spec_rb, observe=True)
+    m_rb = get_model(spec_rb.model)
+    bal_rb = m_rb.balances(st_rb, p_rb)
+    assert abs(float(bal_rb["energy"])) < 1e-12
+    assert float(np.max(np.abs(bal_rb["charge"]))) < 1e-25
+    assert abs(float(bal_rb["field_grid_energy"])) < 1e-12
+    free_end = np.asarray(obs_rb.free_ligand_mM)[-1]
+    assert abs(float(free_end[0, 0] - free_end[0, 1])) < 1e-15
+    assert abs(float(free_end[1, 0] - free_end[1, 1])) < 1e-14
+
+    # --- N_max = 4 simultaneous divisions (0->1 at t=0.002; 0->2 and 1->3 simultaneously at t=0.004).
+    pos4 = [
+        [0.5 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc],
+        [1.5 * dx_inc, 0.5 * dx_inc, 0.5 * dx_inc],
+        [0.5 * dx_inc, 1.5 * dx_inc, 0.5 * dx_inc],
+        [1.5 * dx_inc, 1.5 * dx_inc, 0.5 * dx_inc],
+    ]
+    raw_n4 = _msd_phase2b_world(
+        n_slots=4,
+        n_init=1,
+        v_cell=4e-3,
+        area_m2=2e-11,
+        cap_F=2e-13,
+        v_m0=-0.060,
+        buffered_v1=True,
+        with_rotor=True,
+        rotor_count=4,
+        rotor_split_mode="integer",
+        volume_rate=0.05,
+        port_positions=pos4,
+        events=[
+            dict(time=0.002, mother="cell_0", daughter="cell_1", volume_fraction=0.5),
+            dict(time=0.004, mother="cell_0", daughter="cell_2", volume_fraction=0.5),
+            dict(time=0.004, mother="cell_1", daughter="cell_3", volume_fraction=0.5),
+        ],
+        k_exch=2,
+        dt=1e-3,
+        end_time=0.006,
+    )
+    for op in raw_n4["model"]["operators"]:
+        if op["law"] == cfe_op.LAW_ID:
+            op["grid"]["storage_mode"] = "increment"
+    spec_n4 = parse_spec(raw_n4)
+    st_n4, p_n4, _ = _cg_host_rollout(spec_n4, observe=False)
+    m_n4 = get_model(spec_n4.model)
+    bal_n4 = m_n4.balances(st_n4, p_n4)
+    assert [int(x) for x in st_n4.division_active_cell_mask] == [1, 1, 1, 1]
+    assert [int(x) for x in st_n4.division_event_count] == [2, 2, 1, 1]
+    assert [float(x) for x in m_n4.view(p_n4, st_n4, xp=np).rotor_count] == [1.0, 1.0, 1.0, 1.0]
+    assert abs(float(bal_n4["energy"])) < 1e-12
+    assert abs(float(bal_n4["field_grid_energy"])) < 1e-12
+    assert float(np.max(np.abs(bal_n4["charge"]))) < 1e-25
+    assert float(np.max(np.abs(bal_n4["rotor_turns"]))) < 1e-12
 
 
 def test_moving_slot_division_dormant_isolation_and_planted_failures():

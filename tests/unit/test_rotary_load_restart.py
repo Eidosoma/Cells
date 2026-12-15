@@ -3864,7 +3864,7 @@ def test_demo_a_increment_grid_1pL_diffusing_water_closes_energy_and_replays_bit
     n_checks = len(model.inner.LEDGERS) + sum(len(op.LEDGERS) for op in model.operators)
     assert n_checks == 15 and n_checks <= 31
 
-    policy = WindowPolicy(window_steps=8, row_checks="device")
+    policy = WindowPolicy(window_steps=2, row_checks="device")
     counts = {"rollout_lower": 0, "checks_lower": 0}
     orig_r = runner._compiled_window_rollout
     orig_c = row_checks._compiled_window_checks
@@ -5300,6 +5300,7 @@ def _msd_tier3_compiled_world(
 
 def test_moving_slot_division_compiled_growth_buffer_fr89_rotor_symmetric_and_asymmetric(
     monkeypatch,
+    tmp_path,
 ):
     """FR-65/FR-73 Phase B1 compiled Tier-3 verification:
     Full 5-operator + proton_buffer + coupled ion_rotary_serial@1 rotor stack under
@@ -5335,7 +5336,7 @@ def test_moving_slot_division_compiled_growth_buffer_fr89_rotor_symmetric_and_as
             dict(time=0.010, position_m=[2.8 * dx, 0.5 * dx, 0.5 * dx]),
         ],
     }
-    policy = WindowPolicy(window_steps=8, row_checks="device")
+    policy = WindowPolicy(window_steps=2, row_checks="device")
 
     # 1. Symmetric integer rotor split 2 -> (1, 1) with compile_count == 1 verification.
     raw_sym_int = _msd_tier3_compiled_world(
@@ -5524,4 +5525,88 @@ def test_moving_slot_division_compiled_growth_buffer_fr89_rotor_symmetric_and_as
         z_col * np.asarray(st_a.extracellular_amount_increment), axis=0
     )
     assert float(np.max(np.abs(qc_a + qo_a))) < 1e-25
+
+    # 4. Checkpoint/restart 0-ULP bitwise parity before (0.002), at (0.004), and after (0.006)
+    #    the division boundary on the full 5-operator asymmetric world (0 extra XLA compiles).
+    from cells.records.io import load_snapshot, write_snapshot
+
+    whole_final = wins_asym[-1].final
+    for label_ck, win_idx in (("pre_div", 0), ("at_div", 1), ("post_div", 2)):
+        ck = wins_asym[win_idx].final
+        snap_dir = tmp_path / label_ck
+        write_snapshot(snap_dir, spec_asym, ck)
+        saved_ck = load_snapshot(snap_dir)
+        counts["rollout_lower"] = 0
+        counts["checks_lower"] = 0
+        resumed_wins = list(iter_windows(saved_ck.spec, policy, checkpoint=saved_ck.checkpoint))
+        assert counts["rollout_lower"] == 1
+        assert counts["checks_lower"] == 1
+        assert all(w.row_checks.decided_by == "device" and not w.row_checks.failing for w in resumed_wins)
+        resumed_final = resumed_wins[-1].final
+        assert resumed_final.step_index == whole_final.step_index
+        assert same_state(whole_final.state, resumed_final.state)
+        for fname in type(whole_final.state)._fields:
+            assert (
+                np.asarray(getattr(whole_final.state, fname)).tobytes()
+                == np.asarray(getattr(resumed_final.state, fname)).tobytes()
+            ), f"{label_ck}: byte mismatch in {fname}"
+
+    # 5. Blocker 3 compiled 4x2x2 (16-voxel) 140 mM K+ buffered trilinear grid + moving_slot_division@1
+    #    under storage_mode="increment": compile_count == 1, len(DEVICE_CHECKS) <= 31,
+    #    field_grid_energy < 1e-12 pJ, exact material/charge conservation.
+    from cells.operators import continuum_field_exchange as cfe_op
+
+    raw_inc = _msd_tier3_compiled_world(
+        events=[
+            dict(
+                time=0.004,
+                mother="cell_0",
+                daughter="cell_1",
+                volume_fraction=0.5,
+                area_fraction=0.5,
+                rotor_fraction=0.5,
+            )
+        ],
+        rotor_split_mode="integer",
+        port_positions=sym_pos,
+        port_trajectories=sym_traj,
+        volume_rate_pL_per_s=0.08,
+        dt=1e-3,
+        end_time=0.010,
+        k_exch=2,
+        jit=True,
+    )
+    for op in raw_inc["model"]["operators"]:
+        if op["law"] == cfe_op.LAW_ID:
+            op["grid"]["shape"] = [4, 2, 2]
+            op["grid"]["storage_mode"] = "increment"
+    spec_inc = parse_spec(raw_inc)
+    model_inc = get_model(spec_inc.model)
+    assert any(
+        type(o).__name__ == "DormantIncrementBufferedContinuumFieldExchange"
+        for o in model_inc.operators
+    )
+    assert len(model_inc.DEVICE_CHECKS) <= 31
+    counts["rollout_lower"] = 0
+    counts["checks_lower"] = 0
+    wins_inc = list(iter_windows(spec_inc, WindowPolicy(window_steps=5, row_checks="device")))
+    assert counts["rollout_lower"] == 1
+    assert counts["checks_lower"] == 1
+    assert all(w.row_checks.decided_by == "device" and not w.row_checks.failing for w in wins_inc)
+    st_inc = model_inc.STATE_TYPE(*(np.asarray(v) for v in wins_inc[-1].final.state))
+    p_inc = type(wins_inc[-1].final.layout)(*(np.asarray(v) for v in wins_inc[-1].final.layout))
+    bal_inc = model_inc.balances(st_inc, p_inc)
+    assert abs(float(bal_inc["field_grid_energy"])) < 1e-12
+    assert abs(float(bal_inc["energy"])) < 1e-12
+    assert float(np.max(np.abs(bal_inc["charge"]))) < 1e-25
+    assert float(np.max(np.abs(bal_inc["division_material_split"]))) < 1e-14
+    assert float(np.max(np.abs(bal_inc["rotor_turns"]))) < 1e-12
+    view_inc = model_inc.view(p_inc, st_inc, xp=np)
+    qc_inc = np.asarray(view_inc.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(
+        z_col * np.asarray(st_inc.amount_increment), axis=0
+    )
+    qo_inc = np.asarray(view_inc.initial_outside_charge_C) + CHARGE_PER_FMOL * np.sum(
+        z_col * np.asarray(st_inc.extracellular_amount_increment), axis=0
+    )
+    assert float(np.max(np.abs(qc_inc + qo_inc))) < 1e-25
 

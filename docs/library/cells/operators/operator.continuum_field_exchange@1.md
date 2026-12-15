@@ -57,6 +57,10 @@ cell volume change or division.
 | `extracellular_volume` | Reads (fixed, at the event stage) | | pL | |
 | `extracellular_amount_reference` | Reads (fixed, at the event stage) | | fmol | |
 | `outside_active` | Reads (fixed, at the event stage) | | 1 | |
+| `outside_active` | Reads (current, at the event stage) | | 1 | |
+| `outside_active` | Reads (current, at the split stage) | | 1 | |
+| `outside_active` | Reads (reference, at the end stage) | | 1 | |
+| `extracellular_amount_reference` | Reads (reference, at the event stage) | | fmol | |
 | `field_amount_fmol` | Owns | field_species, field_z, field_y, field_x | fmol | Not stated |
 | `field_bc_source_fmol` | Owns | field_species | fmol | Not stated |
 | `field_bc_sink_fmol` | Owns | field_species | fmol | Not stated |

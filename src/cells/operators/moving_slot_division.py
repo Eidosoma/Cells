@@ -1227,8 +1227,8 @@ def apply_division_event(
     q_fix_d0 = p.initial_cell_charge_C[safe_d] - CHARGE_PER_FMOL * species_sum(
         z_vec * n_d_ref, xp=xp
     )
-    fix_inc_m_new = xp.where(q_fix_m == 0.0, 0.0, q_fix_m_new - q_fix_m0)
-    fix_inc_d_new = xp.where(q_fix_m == 0.0, 0.0, q_fix_d_new - q_fix_d0)
+    fix_inc_m_new = xp.where((q_fix_m == 0.0) & (q_fix_m0 == 0.0), 0.0, q_fix_m_new - q_fix_m0)
+    fix_inc_d_new = xp.where((q_fix_m == 0.0) & (q_fix_d0 == 0.0), 0.0, q_fix_d_new - q_fix_d0)
     fix_inc = _set_1d(
         _set_1d(state.division_fixed_charge_increment_C, safe_m, fix_inc_m_new, xp=xp),
         safe_d,

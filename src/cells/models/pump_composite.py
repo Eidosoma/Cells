@@ -234,18 +234,22 @@ def _implementation(
             else moving_slot_division.OPERATOR
         )
         if law == moving_slot_division.LAW_ID
+        else (
+            continuum_field_exchange.dormant_increment_operator(continuum_field_increment[0])
+            if continuum_field_increment is not None
+            else continuum_field_exchange.dormant_ports_operator(
+                "buffered"
+                if buffered_continuum_field
+                else "overlapping"
+                if overlapping_continuum_field
+                else "disjoint"
+            )
+        )
+        if dormant_continuum_ports and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.increment_operator(*continuum_field_increment)
         if continuum_field_increment is not None and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.phase2c_operator(*continuum_field_phase2c)
         if continuum_field_phase2c is not None and law == continuum_field_exchange.LAW_ID
-        else continuum_field_exchange.dormant_ports_operator(
-            "buffered"
-            if buffered_continuum_field
-            else "overlapping"
-            if overlapping_continuum_field
-            else "disjoint"
-        )
-        if dormant_continuum_ports and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.BUFFERED_OPERATOR
         if buffered_continuum_field and law == continuum_field_exchange.LAW_ID
         else continuum_field_exchange.OVERLAP_OPERATOR
@@ -274,20 +278,19 @@ def model_for(spec_model):
 
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
+    dormant_continuum = continuum_field_exchange.uses_dormant_ports(spec_model)
     inc_continuum = continuum_field_exchange.increment_variant_key(spec_model)
     p2c_continuum = (
         None
-        if inc_continuum is not None
+        if (inc_continuum is not None or dormant_continuum)
         else continuum_field_exchange.phase2c_variant_key(spec_model)
     )
     buffered_continuum = (
-        inc_continuum is None
-        and p2c_continuum is None
+        (dormant_continuum or (inc_continuum is None and p2c_continuum is None))
         and continuum_field_exchange.uses_buffered_staging(spec_model)
     )
     overlapping_continuum = (
-        inc_continuum is None
-        and p2c_continuum is None
+        (dormant_continuum or (inc_continuum is None and p2c_continuum is None))
         and not buffered_continuum
         and continuum_field_exchange.uses_overlapping_staging(spec_model)
     )
@@ -302,7 +305,7 @@ def model_for(spec_model):
         continuum_field_phase2c=p2c_continuum,
         extended_species_reactions=species_reactions.uses_extended_passive_kinetics(spec_model),
         continuum_field_increment=inc_continuum,
-        dormant_continuum_ports=continuum_field_exchange.uses_dormant_ports(spec_model),
+        dormant_continuum_ports=dormant_continuum,
         dormant_species_reactions=species_reactions.uses_dormant_outside_active(spec_model),
         moving_slot_division_variant=moving_slot_division.variant_key(spec_model),
     )
@@ -1706,6 +1709,10 @@ class Composition:
 
         if any(op is bath_schedule.BUFFERED_OPERATOR for op in operators):
             self.structure_key += (("buffered_bath_schedule", True),)
+        dorm_op = next(
+            (op for op in operators if getattr(op, "_DORMANT_KEY", None) is not None),
+            None,
+        )
         inc_op = next(
             (op for op in operators if getattr(op, "_INCREMENT_KEY", None) is not None),
             None,
@@ -1714,7 +1721,9 @@ class Composition:
             (op for op in operators if getattr(op, "_PHASE2C_KEY", None) is not None),
             None,
         )
-        if inc_op is not None:
+        if dorm_op is not None:
+            self.structure_key += (("continuum_field_dormant", dorm_op._DORMANT_KEY),)
+        elif inc_op is not None:
             self.structure_key += (("continuum_field_increment", inc_op._INCREMENT_KEY),)
         elif p2c_op is not None:
             self.structure_key += (("continuum_field_phase2c", p2c_op._PHASE2C_KEY),)
@@ -1722,7 +1731,10 @@ class Composition:
             self.structure_key += (("buffered_continuum_field", True),)
         elif any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
             self.structure_key += (("overlapping_continuum_field", True),)
-        if any(op is species_reactions.EXTENDED_OPERATOR for op in operators):
+        if any(
+            op in (species_reactions.EXTENDED_OPERATOR, species_reactions.DORMANT_EXTENDED_OPERATOR)
+            for op in operators
+        ):
             self.structure_key += (("extended_species_reactions", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).

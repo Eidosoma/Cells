@@ -3733,7 +3733,7 @@ def _extended_reactions_half_step(
     heat, work = _split(step.heat, n), _split(step.work, n)
     standard, magnitude = _split(step.standard, n), _split(step.magnitude, n)
     route_on = (
-        multiplier > 0
+        None
         if (active is None and outside_active is None)
         else (
             (multiplier > 0)
@@ -3758,10 +3758,12 @@ def _extended_reactions_half_step(
             state.extracellular_amount_increment, outside_rows, outside_dn
         ),
         reaction_extent_fmol=xp.where(
-            route_on, state.reaction_extent_fmol + step.extent, state.reaction_extent_fmol
+            multiplier > 0 if route_on is None else route_on,
+            state.reaction_extent_fmol + step.extent,
+            state.reaction_extent_fmol,
         ),
         reaction_route_heat_pJ=xp.where(
-            route_on,
+            multiplier > 0 if route_on is None else route_on,
             state.reaction_route_heat_pJ + step.route_heat,
             state.reaction_route_heat_pJ,
         ),
