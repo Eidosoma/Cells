@@ -4712,24 +4712,26 @@ Built on 15 December 2026 on the branch `visualizer-address-view`, from main at 
 contract, the reader, the format, the schemas, the packagers or the fixtures, nor how a hint's camera preset is applied.
 Placed here, after the hints' rounds, since what it adds is words of the address and what each keeps of a hint (18.1).
 
-**What the address carried before, measured.** Each choice of the experiments card made on the page, `location.search`
-read, that address opened cold, and what stands compared (1440 by 813; `medium-compared`, `medium-compared-models`,
-`comparisons`, `driven-shaft`):
+**What the address carried before.** Each choice of the experiments card made on the page, `location.search` read, that
+address opened cold, and what stands compared (1440 by 813; `medium-compared`, `medium-compared-models`, `comparisons`,
+`driven-shaft`); where the page's trial made nothing or was not run, by the code alone, and said so:
 
 | Choice | Word (read / written) | Opened cold |
 | --- | --- | --- |
 | Comparison; Side by side / In one space | `compare`; `space=one` | Held |
-| Field and its settings; Drawn as, Threads; Trails; What moved and its settings; Path; a population's choices | `field=…`; `body=…[;threads=rigid]`; `trails`; `exchange=…`; `path`; `population` | Held |
-| The part chosen | `select`, with `time` and `side` | Held |
+| Field and its settings; Drawn as, Threads; Trails; What moved and its settings; Path | `field=…`; `body=…[;threads=rigid]`; `trails`; `exchange=…`; `path` | Held |
+| A population's choices | `population` | Held, by the code |
+| The part chosen | `select`, with `time` and `side` | Held, by the code and the hints' rows |
 | The bench open, and its stretch of time | `charts=…;t(…)` | Held while open |
-| Colour by, and its member | `colour` (read; written only by the next choice that wrote the address) | Not carried alone |
+| Colour by, and its member | `colour` (read; written only by the next choice that wrote the address) | Not carried alone (by the code: `setColour` wrote no address; the page's trial was confounded by a field let go before it) |
 | Keep in the middle | none | The hint's part, or none |
 | The bench closed over a hint's charts | none | The hint's charts, the bench open |
 | Run and Beside it chosen by hand; a repeat chosen | none | The hint's or the opening's runs |
 | The time, with no part chosen | `time`, `side` (read; written only with `select`) | The hint's time, or the start |
 | The camera turned or moved aside | `azimuth`, `polar`, `distance` (read only); what it looks at, no word | The opening view, or the hint's preset |
 | Field "None", Colour by "Nothing", What moved "Nothing", Trails "None", the part let go, over a hint's | none | The hint's, back |
-| Line the runs up; Look from by its name; the path's view brought to the body; the bench laid wide; the steps' stop; the card's own chart; measuring | none | Not carried |
+| Look from by its name; the bench laid wide; the steps' stop; the card's own chart | none | Not carried |
+| Line the runs up; the path's view brought to the body; measuring | none | Not carried, by the code (the page's trial made nothing) |
 
 **Built.**
 
@@ -4747,7 +4749,9 @@ read, that address opened cold, and what stands compared (1440 by 813; `medium-c
    the hint's in its place, as a refused field still keeps the hint's). Written where the visitor chooses one, and, as for
    every item of a hint, the hint's own once the visitor's first change writes the address; `origin` only where none is
    kept and a hint would keep one; none where a body model keeps the part by itself and no hint asks for another. A part
-   whose id is `origin` is not named by the word.
+   whose id is `origin` is not named by the word. The page's own address is now also written where a part kept in the
+   middle changes by the visitor's other presses: a preset in the world's frame that lets the part go, and the keys that
+   step to the next body of its kind.
 3. **The runs, by the address** (`runs=<run id>[,<run id>]`: `spatial_link.js`, `runsWord`, `openedRuns`; `spatial.js`,
    `setRuns`, `runsShown`): the runs shown, first and beside it, written only where they differ from those the rest of
    the address opens on (a comparison's arms, or the hint's, or the package's opening): a run or a repeat chosen by hand.
@@ -4758,7 +4762,8 @@ read, that address opened cold, and what stands compared (1440 by 813; `medium-c
    hint's colour also goes through, writes nothing by itself, so a hint still writes no address (18.1).
 5. **The camera's target and up** (`target=<x>,<y>,<z>`, what the camera looks at, in the picture's own units; `up=<x>,
    <y>,<z>`, where it is not the page's: `spatial_link.js`, `cameraOf`, `cameraWords`), read by the same path as the three
-   (`viewer.js`, `packageWords`; `spatial.js`, `setOpening`, `fit`); a word that is no number is not read. An address's
+   (`viewer.js`, `packageWords`; `spatial.js`, `setOpening`, `fit`); a word that is no number is not read, here and where
+   the page gives every view the three (`viewer.js`, the address's last word, which set a camera of no number). An address's
    up is held until the visitor moves the camera, then turned back to the page's over 0.4 s, as at a preset left
    (`spatial_presets.js`, `holdUp`); leaving the view gives the page's up at once. The opening view is fitted again to a
    changed room only while the camera still stands where it was fitted, its target and up included (`watch`): a camera
@@ -4778,8 +4783,12 @@ read, that address opened cold, and what stands compared (1440 by 813; `medium-c
    its name (the link carries where the camera stands, so a preset in a moving frame no longer goes with it, and "Look
    from" opens on "As it stands"), the path's view brought to the body (its scale), the charts laid wide, what the steps
    stop at, the card's own chart, measuring from a part, and the charts a closed bench keeps. Under `opening=viewer` the
-   card's head says that the address asks for the viewer's own opening, which is true of such a link; nothing else of the
-   picture differs for it.
+   card's head says that the address asks for the viewer's own opening, which is true of such a link, and offers no press
+   to it; measured on the three packages of the rows below, nothing else of the picture differs (the runs, the comparison
+   and its space, the lineup, the time and its side, paused, the scale, the body model, the field and its ways, the
+   colour, what moved, the trails, the path, the part kept in the middle, the part chosen, the charts and their stretch,
+   and the camera). Where a body model keeps a part in the middle by itself, the link leaves it to the model, and says
+   `origin` where none is kept: by the code, with no row (no package of the rows has one body a model keeps).
 
 **Rows.** Node (`tests/spatial_hints.test.mjs`, "the address wins word by word"): `charts=none` and `centre` kept over
 the hint, said, and written back (the bench opened and closed again by the visitor); `centre=origin`; a centre no run
@@ -4793,11 +4802,16 @@ word not read (a script before the page's own that passes the word by); the benc
 `charts=none`, opened again its charts; `centre=body-3` over the hint's body-0, the picture's middle at its recorded
 place, planted: the word not read; an unknown centre said under the choices, never among them; `centre=<id>` and
 `centre=origin` written from the card; the copied link opened cold, on bodies-in-medium with everything its hint set let
-go or changed and on comparisons with a run chosen by hand, the preset's own up held and the charts open over a stretch:
-the same runs, comparison, time and side, part kept in the middle, colour, field, what moved, trails, part chosen,
+go or changed, on comparisons with a run chosen by hand, the preset's own up held and the charts open over a stretch,
+and on medium-taxon with what its hint set changed (the field drawn a second way, the trails over the whole run, one
+body's share of what moved, a path, another part chosen with its card open): the same runs, comparison and space, lineup,
+time and side, scale, body model, part kept in the middle, colour, field and ways, what moved, trails, path, part chosen,
 charts and stretch, and the camera's place, target and up each to the number; planted: the camera's words left out; the
-link's up turned to the page's at the visitor's move. The pages part: a colour chosen on the card is in the address at
-once, planted: a choice that writes no address. Sections 20.12 to 20.14's rows hold as they were.
+link's up turned to the page's at the visitor's move; a link to a camera moved aside alone keeps its target through a
+change of the picture's room, planted: the fit's old test of the three numbers alone. The control stands under the
+choices (on bodies-in-medium at 1440 by 813, from 597 to 620 pixels, the choices ending at 419). The pages part: a
+colour chosen on the card is in the address at once, planted: a choice that writes no address. Sections 20.12 to
+20.14's rows hold as they were.
 
 **Left for a later round** (each listed above as not carried): lining the runs up, a preset by its name, the path's view
 brought to the body, the bench laid wide, the steps' stop, the card's own chart, measuring.

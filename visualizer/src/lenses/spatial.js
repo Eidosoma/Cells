@@ -1970,6 +1970,7 @@ export class SpatialLens {
   /** Show another repeat of an arm's case in that arm's place (a run's id): the lining up of the arms is kept. */
   setRepeat(k, runId) {
     if (!this.arms[k] || this.arms[k].run.id === runId) return;
+    this.runsRefusal = null; // the visitor's own runs now, whatever the address asked
     this.setArms(this.arms.map((arm, n) => (n === k ? runId : arm.run.id)), { lineup: this.lining.choice?.id ?? null });
     this.onAddress?.(); // the runs shown (`runs`: spatial_link.js)
   }

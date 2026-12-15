@@ -354,7 +354,10 @@ export class SpatialCard {
       const ids = view.arms.map((arm) => arm.run.id);
       ids[k] = id;
       const kept = ids.filter((item, n, all) => item && all.indexOf(item) === n);
-      if (kept.length) (view.setArms(kept), view.onAddress?.()); // the runs shown (`runs`: spatial_link.js)
+      if (!kept.length) return;
+      view.runsRefusal = null; // the visitor's own runs now, whatever the address asked
+      view.setArms(kept);
+      view.onAddress?.(); // the runs shown (`runs`: spatial_link.js)
     };
     return h(
       "div",

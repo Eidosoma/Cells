@@ -42,6 +42,7 @@ export const LINK_LEAVES = Object.freeze([
   "what the steps stop at",
   "the card's own chart",
   "measuring from a part",
+  "the charts a closed bench keeps",
 ]);
 
 const NUMBER = /^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/;

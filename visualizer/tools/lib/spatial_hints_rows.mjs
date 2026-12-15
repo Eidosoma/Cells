@@ -577,7 +577,7 @@ export async function hintsRows(t) {
     // The link to the view as it stands, opened cold: the same runs, time, camera (where it stands, what it looks at, its
     // up, each to the number), part kept in the middle, colour, field, what moved, trails, part chosen and bench.
     const view = () =>
-      evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, c = stage.camera, r = stage.rig; return { arms: lens.arms.map((arm) => arm.run.id), comparison: lens.comparing.id, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, follow: lens.follow, colour: lens.colourChoice, field: lens.fields.id, exchange: lens.exchanges.id, trails: lens.trails.mode, selected: ${VIEWER}.state.selected, bench: lens.workbench.open, charts: lens.workbench.open ? lens.workbench.address() : null, camera: { position: [c.position.x, c.position.y, c.position.z], target: [r.target.x, r.target.y, r.target.z], up: [c.up.x, c.up.y, c.up.z] } }; })()`);
+      evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, c = stage.camera, r = stage.rig; return { arms: lens.arms.map((arm) => arm.run.id), comparison: lens.comparing.id, space: lens.comparing.space, lineup: lens.lining.choice?.id ?? null, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, follow: lens.follow, scale: lens.scale, body: lens.bodies.id, colour: lens.colourChoice, field: lens.fields.address(), exchange: lens.exchanges.address(), trails: lens.trails.address(), path: lens.paths.address(), selected: ${VIEWER}.state.selected, bench: lens.workbench.open, charts: lens.workbench.open ? lens.workbench.address() : null, camera: { position: [c.position.x, c.position.y, c.position.z], target: [r.target.x, r.target.y, r.target.z], up: [c.up.x, c.up.y, c.up.z] } }; })()`);
     const copied = async () => {
       await evaluate(`${ROOT_}.querySelector(".sp-link-copy").click()`);
       await until(`Boolean(${ROOT_}.querySelector(".sp-link-href")?.textContent)`, 10000);
@@ -610,9 +610,15 @@ export async function hintsRows(t) {
     await benchDoor();
     await evaluate(`(() => { const lens = ${LENS}, rig = ${VIEWER}.stage.rig; lens.player.pause(); lens.seek(0.75, "at"); rig.setView({ target: rig.target.clone().set(0.4, -0.25, 0.125), azimuth: 0.9, polar: 0.7, distance: rig.distance * 0.8 }); return true; })()`);
     await atRest();
+    // Where the control stands, at 1440 by 813 with the column at its head: under the choices (said in the row's detail).
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 813, deviceScaleFactor: 1, mobile: false });
+    await atRest();
+    const control = await evaluate(`(() => { const root = ${ROOT_}, box = root.querySelector(".sp-link-copy").getBoundingClientRect(), group = root.querySelector("[data-choices]").getBoundingClientRect(), held = [...root.querySelector("cells-legend").querySelectorAll("*")].filter((el) => getComputedStyle(el).position === "sticky" && el.checkVisibility()).map((el) => Math.round(el.getBoundingClientRect().top)); return { top: Math.round(box.top), bottom: Math.round(box.bottom), choicesEnd: Math.round(group.bottom), foot: held.length ? Math.min(...held) : null }; })()`);
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+    await atRest();
     const letGo = await view(), letGoHref = await copied(), letGoLink = new URL(letGoHref).searchParams;
     const letGoCold = await openCold(letGoHref);
-    check("link: on bodies-in-medium with everything its hint set let go or changed, the link copied from the card (the viewer's own opening, every choice stated) opens cold on the same view: the same run, time, part kept in the middle, no field, colour, what moved, trails, part chosen or chart, and the camera where it stood, what it looked at and its up, each to the number", same(letGoCold, letGo) && letGoLink.get("opening") === "viewer" && !letGoLink.has("field") && !letGoLink.has("charts") && letGoLink.get("centre") === "body-2", JSON.stringify({ letGo, letGoCold, link: letGoHref }));
+    check("link: on bodies-in-medium with everything its hint set let go or changed, the link copied from the card (the viewer's own opening, every choice stated) opens cold on the same view: the same run, time, part kept in the middle, no field, colour, what moved, trails, part chosen or chart, and the camera where it stood, what it looked at and its up, each to the number", same(letGoCold, letGo) && letGoLink.get("opening") === "viewer" && !letGoLink.has("field") && !letGoLink.has("charts") && letGoLink.get("centre") === "body-2" && control.top >= control.choicesEnd, JSON.stringify({ control, letGo, letGoCold, link: letGoHref }));
     await picture("spatial-link-let-go");
     const plantedCamera = await openCold(noCamera(letGoHref)), againCamera = await openCold(letGoHref);
     check("link: a planted fault is caught: the link with the camera's words left out (the camera not where it stood)", !same(plantedCamera.camera, letGo.camera) && same(againCamera, letGo), JSON.stringify({ failedWithTheFault: !same(plantedCamera.camera, letGo.camera), heldAgain: same(againCamera, letGo) }));
@@ -635,6 +641,44 @@ export async function hintsRows(t) {
     await drag();
     const upAfter = await evaluate(`[${VIEWER}.stage.camera.up.x, ${VIEWER}.stage.camera.up.y, ${VIEWER}.stage.camera.up.z]`);
     check("link: the up a link gives is held until the visitor moves the camera, and then is the page's again", same(upAfter, [0, 1, 0]), JSON.stringify({ upAfter }));
+    // medium-taxon (its bodies drawn by the viewer's model): what its hint set changed rather than let go: the field drawn
+    // a second way, the trails over the whole run, what moved of one body's share, a path, and another part chosen with
+    // its card open; the hint's preset held.
+    await open(`package=${TAXON}`);
+    await readied();
+    await evaluate(`${ROOT_}.querySelector(".sp-choices input.sp-field-slice")?.click()`);
+    await atRest();
+    await choose("Trails", "whole");
+    await choose("Whose", "body-1");
+    await atRest();
+    await evaluate(`(${VIEWER}.select("spatial:swimming:body-4"), true)`);
+    await atRest();
+    await choose("Path", "sofar");
+    await readied();
+    const changed = await view(), changedHref = await copied();
+    const changedCold = await openCold(changedHref);
+    await readied();
+    const changedAgain = await view();
+    check("link: on medium-taxon with what its hint set changed (the field drawn a second way, the trails over the whole run, one body's share of what moved, a path, another part chosen with its card open) and its preset held, the link copied opens cold on the same view: the same body model, field and ways, colour, exchange, trails, path, part chosen, scale and camera to the number", same(changedAgain, changed) && changed.selected === "spatial:swimming:body-4" && /drawn=/.test(changed.field ?? "") && /whose=body-1/.test(changed.exchange ?? "") && changed.body !== null, JSON.stringify({ changed, changedAgain, cold: changedCold, link: changedHref }));
+    // A camera moved aside alone (a pan from the opening view: its azimuth, polar angle and distance the fitted ones), on a
+    // package with no hint: the link's target stands through a change of the picture's room (the bench opened), which
+    // fits the opening view again only where the camera still stands as fitted. Planted: the fit's old test, which looked
+    // at the three numbers alone.
+    const panned = async (plant = null) => {
+      await open(`package=driven-shaft`);
+      await evaluate(`(() => { const rig = ${VIEWER}.stage.rig; rig.pan(70, -35); rig.apply(); rig.onChange(); return true; })()`);
+      await atRest();
+      const before = await view(), href = await copied();
+      await openCold(href);
+      if (plant) await evaluate(plant);
+      await benchDoor();
+      const after = await view();
+      return { ok: same(after.camera.target, before.camera.target) && same(after.camera.position, before.camera.position) && before.camera.target.some((value) => value !== 0), before: before.camera, after: after.camera };
+    };
+    const pan = await panned();
+    check("link: a link to a camera moved aside alone keeps what it looks at, also once the picture's room changes (the bench opened)", pan.ok, JSON.stringify(pan));
+    const panPlanted = await panned(`(() => { const lens = ${LENS}, own = lens.watch; lens.watch = function () { const rig = this.stage.rig; if (this.fitted && this.fitted.room !== this.room() && Math.abs(rig.distance - this.fitted.distance) < 1e-6 && rig.azimuth === 0 && rig.polar === 1.12) this.fit(); return own.call(this); }; return true; })()`), panAgain = await panned();
+    check("link: a planted fault is caught: the opening view fitted again over a camera moved aside (the fit's test of the three numbers alone)", !panPlanted.ok && panAgain.ok, JSON.stringify({ failedWithTheFault: !panPlanted.ok, heldAgain: panAgain.ok }));
   }
 
   // ---- 9. On a phone's window in the dark look: the card's lines of the hints, its press and its presets, each in the window.

@@ -438,12 +438,10 @@ class CellsViewer extends HTMLElement {
           // A part the address names is chosen as the page opens; what a view shows only at a visitor's own choice (flux in the Cell view) waits for one.
           this.current?.openedWith?.(this.state.selected);
         }
-        // A stated camera angle or distance has the last word, also over the flight to a selected part.
-        if (this.stage && (query.get("azimuth") || query.get("polar") || query.get("distance"))) {
-          const view = {};
-          for (const name of ["azimuth", "polar", "distance"]) if (query.get(name)) view[name] = Number(query.get(name));
-          this.stage.rig.setView(view);
-        }
+        // A stated camera angle or distance has the last word, also over the flight to a selected part; a word that is no
+        // number is not read (src/lenses/spatial_link.js, cameraOf). A play package's target and up are its view's (fit).
+        const { target: _target, up: _up, ...view } = cameraOf((key) => query.get(key)) ?? {};
+        if (this.stage && Object.keys(view).length) this.stage.rig.setView(view);
       };
       // A machine's closer view (schema/MACHINES.md): "machine=<id>", with "detail=1|2|3". It stands until the visitor chooses.
       const machine = query.get("machine") && this.current?.lookCloser ? this.current.lookCloser(query.get("machine"), { address: true, detail: query.get("detail") }) : null;
@@ -1109,7 +1107,7 @@ class CellsViewer extends HTMLElement {
    */
   linkAddress(own) {
     const url = new URL(location.href);
-    for (const key of [...VIEW_WORDS, "charts", "select", ...CAMERA_WORDS]) url.searchParams.delete(key);
+    for (const key of [...VIEW_WORDS, "charts", "colour", "select", ...CAMERA_WORDS]) url.searchParams.delete(key);
     for (const [key, value] of Object.entries(own || {})) if (value) url.searchParams.set(key, value);
     return url.href;
   }
