@@ -139,17 +139,17 @@ def test_verify_pinned_caches_handles_detects_unpinned_and_fails_closed(monkeypa
         with pytest.raises(ConfigError, match="D190"):
             blas_threads.verify_pinned("unit-wrapped-d190")
 
-    # Fail closed to require_pinned when _dl_generation reports unsupported (None).
-    seen_fallback = []
+    # Fail closed to unpatched require_pinned when _dl_generation reports unsupported (None).
+    assert blas_threads.verify_pinned("unit-warm-dlgen") == first
+    assert blas_threads._CACHED_DL_GENERATION is not None
+    dlgen_calls = []
     with monkeypatch.context() as patch:
-        patch.setattr(blas_threads, "_dl_generation", lambda: None)
-        patch.setattr(
-            blas_threads,
-            "require_pinned",
-            lambda where: seen_fallback.append(where) or first,
-        )
+        patch.setattr(blas_threads, "_dl_generation", lambda: dlgen_calls.append(1) or None)
         assert blas_threads.verify_pinned("unit-no-dlgen") == first
-    assert seen_fallback == ["unit-no-dlgen"]
+    assert len(dlgen_calls) == 2
+    assert blas_threads._CACHED_BLAS_CONTROLLERS is None
+    assert blas_threads._CACHED_TCTL_IDENTITY is None
+    assert blas_threads._CACHED_DL_GENERATION is None
 
 
 def test_verify_pinned_detects_newly_dlopened_openblas_library(tmp_path):
