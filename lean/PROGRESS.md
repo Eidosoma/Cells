@@ -1,5 +1,52 @@
 # Cells proof comparisons
 
+<a id="d508-lineage"></a>
+
+## 15 December 2026 · Reaction history across two generations
+
+When each daughter starts with half the volume and half of every species, the [Lean proof](CellsProofs/Chemistry/ReactionDivision.lean) lets either daughter divide again at any step boundary. Every path has the same number of chemical half-steps. The local kinetics and step duration stay fixed. Summing stocks over the living cells and signed route extents over **all** cells gives the undivided cell’s totals, including any history before the first split. This holds for finite trees of arbitrary depth in exact arithmetic.
+
+On [D508](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77), [`reaction_division.py`](checks/reaction_division.py) reproduced the [single split](#d505-division) byte for byte. With `--lineage` the founder divided at 2 ms. Its daughters divided together at 4 ms or separately at 4 and 6 ms. Each run used 16 reaction half-steps of 0.5 ms. Initial C at 0.1 or 0.8 mM gave opposite signs for A + B ⇌ C, alongside driven 2A → C.
+
+NumPy and compiled CPU JAX each ran both schedules, both directions and both operator orders. The 16 cases passed at all 24 checks per case, after event processing and after each half-step. We compared the partition event and chemistry directly, with other exchanges held fixed. Pending slots had zero extent. Retired histories stayed frozen. The frozen CPU replay took about 84 seconds for the two-generation comparisons and 14 seconds for the single split.
+
+| Quantity | Largest absolute difference (fmol) |
+| --- | ---: |
+| Summed live stock against the continued founder | 0 |
+| Individual stock against the founder scaled by volume | 0 |
+| Summed signed extent against the continued founder | 2.17 × 10⁻¹⁸ |
+| Independent reconstruction from species changes | 1.67 × 10⁻¹⁶ |
+
+The tolerance was 10⁻¹⁴ fmol. The loss of B determines the first route’s extent. The gain of C minus that extent determines the second. A supplies a third stock check. Counting only the live cells’ extents missed 0.00179 to 0.00331 fmol per route. [Sibling measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance) still lack matched volumes and reaction rates.
+
+<a id="d508-turnover"></a>
+
+## 15 December 2026 · Solute loss and changing water volume
+
+The [FR-65 driver](checks/turnover_volume.py) checks three distinct quantities on [D508](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77). The [Lean results](CellsProofs/Chemistry/TurnoverVolume.lean) separate solute loss from water movement and give the water change for two isosmotic endpoints in the same bath. The frozen CPU replay took about 39 seconds including compilation of the coupled trajectory.
+
+**Compiled turnover.** In the synthetic 1 pL cell, production was 0.015 fmol/s and first-order clearance was 0.3/s. Six observations over 1 s matched the closed-form amount and both gross totals within 10⁻¹⁴ fmol. Starting from 1 fmol, the cell finished with 0.753777 fmol in 1.174468 pL, giving 0.641803 mM. The largest error in the concentration-change identity was 6.94 × 10⁻¹⁷ mM. Holding either amount or volume fixed missed every later observation by more than 0.01 mM.
+
+**Fish concentration readouts.** The Cells observer read pairs of normalized amount and water states supplied from each experiment. These are ratios reconstructed from summary measurements. No independent concentration series or gross rate was supplied. The two baselines answer different questions.
+
+| Study and endpoint | Relative to pre-shock control | Relative to early swelling | Water change alone, relative to pre-shock control |
+| --- | ---: | ---: | ---: |
+| [Flounder, Fig. 1](https://doi.org/10.1113/jphysiol.1986.sp016077), 240 min | ≈0.48 | ≈0.66 | ≈0.94 |
+| [Trout, sodium bath, Fig. 1 and Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269780/#tbl1), 60 min | ≈0.46 | ≈0.63 | ≈0.87 |
+
+- Flounder graph means were about 67, 59 and 34 µmol taurine/g dry cells with water at 100%, 122% and 106% of control. The first hypotonic marker supplies the early baseline. The graph shows SD across three fish.
+- Trout sodium values are conditional. We estimated pre-shock water as 2.36/1.36 g/g, used 52.9 mM before shock and assumed negligible taurine loss during initial swelling. With 1 g water per mL, the estimated pool fell from about 92 to 49 µmol/g. Water fell by 0.37 g/g from the swollen state. As a cross-check, chloride fell from 115 by 17.85 µmol/g, leaving its concentration ratio near 1.002.
+- Trout in potassium lost 37.30 µmol taurine/g while gaining 0.06 g water/g. This fixes the direction of concentration change. A numeric ratio needs the starting pools. Different sampling times, preparations and missing covariances preclude a shared rate or a confidence interval for the ratios.
+
+**Water predicted from solute changes.** We found the zero of the [Cells water flow](checks/osmometry.py) at 215 mOsm/kg water, zero pressure difference and zero elastic modulus. The four solute changes were inputs. Measured water changes were held out of the calculation. Starting with either 1 or 2 g water/g dry solids gave the same change to rounding, as expected under the isosmotic assumption.
+
+| Trout bath | Sum of Na, K, Cl and taurine changes (µmol/g) | Cells water change (g/g) | Measured change ± SEM (g/g) | Omitting taurine (g/g) |
+| --- | ---: | ---: | ---: | ---: |
+| Sodium, 21 experiments | −81.07 | −0.377 | −0.37 ± 0.02 | −0.177 |
+| Potassium, 3 experiments | +16.86 | +0.078 | +0.06 ± 0.02 | +0.252 |
+
+The sodium sum differs from the paper’s reported aggregate of −80.69 µmol/g. We kept both values and used the sum for the calculation. The agreement tests an ideal endpoint balance. It leaves the transport mechanisms and kinetics open. [Trout data](checks/data/guizouarn2000_water_solutes.json) · [Flounder data](checks/data/fugelli1986_flounder_taurine.json) · [Baseline sources](checks/data/fish_volume_replay.json) · [Paired evidence](WET_LAB_EVIDENCE.md#pair-fish-taurine-recovery)
+
 <a id="d505-growth"></a>
 
 ## 14 December 2026 · Growth at the voxel limit on D505
