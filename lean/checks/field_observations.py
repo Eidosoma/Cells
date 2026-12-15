@@ -8,6 +8,9 @@ are controls independent of the stored concentration and gradient checks.
 import argparse
 import json
 import math
+from fractions import Fraction
+from functools import partial
+from itertools import permutations, product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -15,6 +18,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from cells.definitions.pump_composite_spec import control_values
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.execution.errors import NumericalError
 from cells.execution.runner import run
@@ -290,6 +294,108 @@ def cap():
     return rows
 
 
+# The first triple can round up. The second can round down even in ascending order.
+PORT_CASES = (((0.008, 0.035, 0.042), 0.085), ((0.0075, 0.0082, 0.0084), 0.0241))
+
+
+def three_ports(volumes, permutation, storage, cap, moving):
+    """Only the order of the ports changes. Cell, membrane and schedule IDs stay fixed."""
+    spacing = (1e-4, 1e-5, 1e-6)
+    pos = [[(i + 0.5) * spacing[0], spacing[1] / 2, spacing[2] / 2] for i in range(3)]
+    start = pos if moving else [pos[1]] * 3
+    raw = neutral(
+        (4, 1, 1),
+        spacing,
+        [1.0] * 4,
+        start[0],
+        diffusivity=0.0,
+        footprint="nearest",
+        k_exch=1,
+        dt=0.01,
+        end=0.02,
+        extra_ports=[
+            dict(id=f"p{i}", outside_node=f"port_{i}", initial_position_m=start[i]) for i in (1, 2)
+        ],
+    )
+    model = raw["model"]
+    prototype = model["cells"].pop()
+    for i, v in enumerate(volumes):
+        amounts = {k: n * v for k, n in prototype["initial_amount_fmol"].items()}
+        model["cells"].append(
+            dict(prototype, id=f"cell_{i}", volume_pL=v, initial_amount_fmol=amounts)
+        )
+        model["membranes"][i]["inside"] = f"cell_{i}"
+    model["closure"].update(gauge_reference=None, gauge_references=[f"port_{i}" for i in range(3)])
+    raw["execution"]["capacity"] = 3
+    op = field_op(raw)
+    op.update(overlap_mode=exchange.OVERLAP_PARTITIONED, max_dilute_volume_fraction=cap)
+    op["ports"] = [op["ports"][i] for i in permutation]
+    op["grid"]["storage_mode"] = storage
+    raw["experiment"][exchange.TRAJECTORIES_KEY] = {
+        f"p{i}": [dict(time=0.0, position_m=start[i]), dict(time=0.01, position_m=pos[1])]
+        for i in range(3)
+    }
+    spec = parse_spec(raw)
+    bound = get_model(spec.model)
+    state, layout = bound.initial_values(spec)
+    assert layout.field_voxel_volume_pL == 1.0
+    return spec, bound.operators[0], state, layout
+
+
+def order():
+    """Check the inclusive cap and its two neighboring floats at bind and restaging."""
+    rows = []
+    for storage, (volumes, limit) in product(("total", "increment"), PORT_CASES):
+        exact = sum(map(Fraction, volumes))
+        assert exact == Fraction(limit)
+        caps = (math.nextafter(limit, 0.0), limit, math.nextafter(limit, 1.0))
+        compiled = None
+        for cap, ids in product(caps, permutations(range(3))):
+            expected = exact <= Fraction(cap)
+            row = dict(
+                storage=storage,
+                volumes_pL=volumes,
+                exact_fraction=limit,
+                cap=cap,
+                ports=list(ids),
+                expected=expected,
+            )
+            try:
+                three_ports(volumes, ids, storage, cap, False)
+                accepted = True
+            except ConfigError as exc:
+                if not any(
+                    msg in str(exc)
+                    for msg in (
+                        "initial voxel cellular volume fraction",
+                        "Initial composite domain invalid",
+                    )
+                ):
+                    raise
+                accepted = False
+            row["initial"] = accepted
+
+            spec, op, state, p = three_ports(volumes, ids, storage, cap, True)
+            controls = control_values(spec, [0.0, 0.01])
+            first, second = [type(controls)(*(v[i] for v in controls)) for i in range(2)]
+            state, valid = op.event(state, first, p, xp=np)
+            assert valid
+            for _ in range(2):
+                state, valid = op.half_step(state, 0.005, first, p, xp=np)
+                assert valid
+            # Both backends see the identical pre-event state and control.
+            if compiled is None:
+                compiled = jax.jit(partial(op.event, xp=jnp))
+            for backend, event in (("numpy", partial(op.event, xp=np)), ("jax", compiled)):
+                after, valid = event(state, second, p)
+                if valid:
+                    assert np.all(np.asarray(after.field_anchored_voxels) == 1)
+                row[backend] = bool(valid)
+            row["passed"] = all(row[key] == expected for key in ("initial", "numpy", "jax"))
+            rows.append(row)
+    return rows
+
+
 def concentration():
     rows = []
     for rate in (0.0, 1.0):
@@ -341,7 +447,7 @@ def concentration():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    checks = (gaussian, trace, diffusion, cap, concentration)
+    checks = (gaussian, trace, diffusion, cap, concentration, order)
     parser.add_argument("section", nargs="?", choices=[f.__name__ for f in checks])
     selected = parser.parse_args().section
     assert jax.config.x64_enabled and jax.default_backend() == "cpu"

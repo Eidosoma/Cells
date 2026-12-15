@@ -82,6 +82,23 @@ For two equal reflecting voxels with equal diffusivities, the free and bound for
 
 A 0.02 pL cell moved from a junction of eight 0.125 pL voxels to one center. With a 10% cap the local fraction rose from 2% to 16%. The standalone field accepted this. Adding `cells.operator.cell_growth@1` at zero rate refused the interval from 2 to 3 ms. The 0.0125 pL control ended exactly at the cap and passed in all four combinations of storage and growth. The [D505 growth comparison](#d505-growth) checked fixed weights at a growth half-step.
 
+<a id="d508-port-order-limit"></a>
+
+### Port declaration order at the volume limit
+
+A separate [follow-up check](checks/field_observations.py) on the [same D508 engine](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77) used three cells with one nearest port each in a shared 1 pL voxel. Only the port declarations were permuted. Cell IDs, links to membranes and schedules were fixed. [The exact sum and the inclusive decision](CellsProofs/Tissue/FieldObservations.lean) are invariant under this permutation.
+
+The reference sums the binary64 inputs as exact rationals. Each sum below equals its stated binary64 fraction exactly. Test all six orders at that limit and at its two immediate neighbors. The table gives **accepted orders at initialization** in each storage mode.
+
+| Cell volumes in pL, in ID order | Fraction | Limit one float lower · expect 0 | Equal limit · expect 6 | Limit one float higher · expect 6 |
+| --- | ---: | ---: | ---: | ---: |
+| 0.008, 0.035, 0.042 | 0.085 | 0 | 4 | 6 |
+| 0.0075, 0.0082, 0.0084 | 0.0241 | 4 | 6 | 6 |
+
+For the first triple, adding ports 1 and 2 first gives 0.08500000000000002 and wrongly refuses equality. For the second triple the ascending order gives 0.024099999999999996 and accepts at that lower cap. A fixed order alone can preserve an incorrect decision. A tolerance large enough to accept the first example can also hide a genuine excess.
+
+The motion control starts the same cells in separate voxels and brings them together at 10 ms. NumPy and compiled CPU JAX received identical pre-event states. The standalone D508 field accepted every move, including those above the configured limit. Across both triples and both storage modes, 44 of 72 rows matched all three expectations for initialization and the two event calls. Run `field_observations.py order` to check both sides of the limit.
+
 <a id="d508-growth-replay-concentration"></a>
 
 ### Concentration read back from a finalized package

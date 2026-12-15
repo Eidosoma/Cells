@@ -37,6 +37,22 @@ theorem eight_to_one {v voxel cap : ℝ} (hv : 0 < voxel)
   rw [div_le_iff₀ hv, lt_div_iff₀ hv]
   exact ⟨by linarith, finish⟩
 
+omit [Fintype V] [Nonempty V] in
+/-- Reordering the ports and their weights together preserves every assigned volume. -/
+theorem reindex_shares {P Q : Type*} [Fintype P] [Fintype Q] (e : Q ≃ P)
+    (volume : P → ℝ) (share : P → V → ℝ) :
+    (fun j => ∑ i, volume (e i) * share (e i) j) =
+    (fun j => ∑ i, volume i * share i j) :=
+  funext fun j => e.sum_comp (fun i => volume i * share i j)
+
+/-- Apply the inclusive local limit to either declaration order. -/
+theorem reindex_cap {P Q : Type*} [Fintype P] [Fintype Q] (e : Q ≃ P)
+    (volume : P → ℝ) (share : P → V → ℝ) {voxel : ℝ} (hv : 0 < voxel) (cap : ℝ) :
+    Finset.univ.sup' Finset.univ_nonempty
+      (fun j => ∑ i, volume (e i) * share (e i) j) / voxel ≤ cap ↔
+    ∀ j, (∑ i, volume i * share i j) ≤ cap * voxel := by
+  rw [reindex_shares, VoxelVolumeFraction.admit_iff _ hv]
+
 /-- A stored concentration is faithful precisely when its current-volume
 inventory is the measured amount. The old volume gives a signed bias. -/
 theorem readback {v : ℝ} (hv : 0 < v) (stored amount : ℝ) :
