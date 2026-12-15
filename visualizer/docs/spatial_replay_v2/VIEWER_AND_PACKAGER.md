@@ -637,7 +637,7 @@ is read and charted. What section 8 left for that, and where each stands:
 The address spells the same charts in its parameter `charts`:
 
 ```
-charts  = part *( ";" part )
+charts  = "none" / part *( ";" part )
 part    = chart / window
 chart   = [ kind ] "(" series *( "," series ) ")" *( "!" option )
 series  = track [ "@" entity ] [ "/" member ] [ "~" worked ]
@@ -651,6 +651,10 @@ window  = "t(" number "," number ")"
 ```
 
 - **Its own marks are eight:** `;` `(` `)` `,` `@` `/` `~` `!`. None is a mark an id holds (`.` `_` `-`), nor the colon, which a member of a population's id holds (`<population>:<number>`, the contract's form since revision 2.0's populations; written here where an entity's id is), nor one of the address's own (`?` `&` `=` `#` `+` `%`).
+- **`none`**, the whole value and nothing beside it, says that the charts are closed: no chart is open, and a package's
+  hint opens none, as any value of `charts` keeps the hint's from being opened (section 18.26). It has no brackets, so it
+  is never a chart; among other parts it is a part not read, said in the words any such part has. The page writes it
+  where the bench is closed over a hint that asks for charts, and only there.
 - **`t(from,to)`** is the stretch of time shown on every chart, on the playhead's clock, in seconds. It is the
   address's, not a chart's.
 - **A label's words** are written with every character but letters, digits, `.` `_` `-` as `%` and its code.
@@ -663,7 +667,8 @@ window  = "t(" number "," number ")"
 
 - **It opens from the card** ("Open the charts' workbench"), with the chart the card charts; by an address that has
   `charts`; or with the charts a package's hints name, where the address names none (section 18.1; on a phone's window
-  they wait on the bench, a press away). A package opened with none of these shows the card's one chart as before.
+  they wait on the bench, a press away). A package opened with none of these shows the card's one chart as before. An
+  address's `charts=none` keeps it closed over a hint's charts (section 18.26).
 - **Where it stands.** On a wide window, at the picture's right, and the picture is fitted to the room it leaves;
   "Wide" lays it over the picture. On a phone it lies over the picture. It sets its own foot above the timeline's
   head, wherever the page has put the timeline, so it never covers it.
@@ -3017,8 +3022,9 @@ picture its one scale, so a hint's colour not sampled from it is not applied, an
   stands on the card as the package's words, in quotes, under "The package's own words on its opening", never as a
   finding.
 - **The address wins, word by word.** Each word the address gives keeps the hint's own from being applied: `compare` (the runs), `time` with `side`, the camera (`azimuth`, `polar`, `distance`), `colour`, `field` and `charts`; and since 18.19 the field's
-  ways (in `field`), `exchange`, `trails` and `select`. A part
-  kept in the middle has no word of the address, and the hint's always applies where a run shown has it. The lens
+  ways (in `field`), `exchange`, `trails` and `select`; and since 18.26 `runs` (the runs), the camera's `target` and
+  `up`, `charts=none` (the charts closed) and `centre` (the part kept in the middle; `centre=origin`, none). Until 18.26 a
+  part kept in the middle had no word of the address, and the hint's always applied where a run shown had it. The lens
   knows what the address gave from what the page asked of it as it was made, before the package was read (each
   setter parks what it asks), and the page tells it the camera's words and the opening's word. A time kept from a
   visit elsewhere (the browser's back) wins too. With a comparison named by the address, the hint's time is applied
@@ -4700,6 +4706,153 @@ its spans (it asked the reader's `lives` for each pose row and each phase track 
 their models, 64 as shapes, counted in Node); a population's members' lives as spans, and their places in one read;
 `touchAll` for a run of populations. Still to come: the field's upload by `fieldRowView` and `fieldRowChanges`.
 
+### 18.26 The address says the view: the charts closed, the part kept in the middle, the runs, and a link to the view as it stands
+
+Built on 15 December 2026 on the branch `visualizer-address-view`, from main at `22af73fce`. It changes nothing in the
+contract, the reader, the format, the schemas, the packagers or the fixtures, nor how a hint's camera preset is applied.
+Placed here, after the hints' rounds, since what it adds is words of the address and what each keeps of a hint (18.1).
+
+**What the address carried before.** Each choice of the experiments card made on the page, `location.search` read, that
+address opened cold, and what stands compared (1440 by 813; `medium-compared`, `medium-compared-models`, `comparisons`,
+`driven-shaft`); where the page's trial made nothing or was not run, by the code alone, and said so:
+
+| Choice | Word (read / written) | Opened cold |
+| --- | --- | --- |
+| Comparison; Side by side / In one space | `compare`; `space=one` | Held |
+| Field and its settings; Drawn as, Threads; Trails; What moved and its settings; Path | `field=…`; `body=…[;threads=rigid]`; `trails`; `exchange=…`; `path` | Held |
+| A population's choices | `population` | Held, by the code |
+| The part chosen | `select`, with `time` and `side` | Held, by the code and the hints' rows |
+| The bench open, and its stretch of time | `charts=…;t(…)` | Held while open |
+| Colour by, and its member | `colour` (read; written only by the next choice that wrote the address) | Not carried alone (by the code: `setColour` wrote no address; the page's trial was confounded by a field let go before it) |
+| Keep in the middle | none | The hint's part, or none |
+| The bench closed over a hint's charts | none | The hint's charts, the bench open |
+| Run and Beside it chosen by hand; a repeat chosen | none | The hint's or the opening's runs |
+| The time, with no part chosen | `time`, `side` (read; written only with `select`) | The hint's time, or the start |
+| The camera turned or moved aside | `azimuth`, `polar`, `distance` (read only); what it looks at, no word | The opening view, or the hint's preset |
+| Field "None", Colour by "Nothing", What moved "Nothing", Trails "None", the part let go, over a hint's | none | The hint's, back |
+| Look from by its name; the bench laid wide; the steps' stop; the card's own chart | none | Not carried |
+| Line the runs up; the path's view brought to the body; measuring | none | Not carried, by the code (the page's trial made nothing) |
+
+**Built.**
+
+1. **The charts closed, by the address** (`charts=none`: section 8's spelling; `src/charts/request.js`, `CLOSED`): read, it
+   opens no chart and keeps a hint's from being opened (the card says the address chose the charts itself); written
+   where the bench is closed, by the visitor's press or by the word, over a hint that asks for charts
+   (`spatial_workbench.js`, `shut`, `address`; `spatial_hints.js`, `asksCharts`), and taken away where it is opened again.
+   Where no hint asks for charts a closed bench stays unsaid, as before. The reader's words for what is wrong in an
+   address are as they were.
+2. **The part kept in the middle, by the address** (`centre=<entity id>`, a member of a population as
+   `<population>:<number>` as a chart's series names one; `centre=origin`, the card's "The run's own origin", for none:
+   `src/lenses/spatial_link.js`, `centreFor`; `spatial.js`, `setCentre`, `settleCentre`). Read as the package opens, after a
+   body model's own choice and before the hint, it keeps the hint's `centre_on` from being applied (`ADDRESS_WORDS.centre`).
+   An id no run shown declares, or one with no frame of its own, is said under the choices in words and not applied (nor
+   the hint's in its place, as a refused field still keeps the hint's). Written where the visitor chooses one, and, as for
+   every item of a hint, the hint's own once the visitor's first change writes the address; `origin` only where none is
+   kept and a hint would keep one; none where a body model keeps the part by itself and no hint asks for another. A part
+   whose id is `origin` is not named by the word. The page's own address is now also written where a part kept in the
+   middle changes by the visitor's other presses: a preset in the world's frame that lets the part go, and the keys that
+   step to the next body of its kind.
+3. **The runs, by the address** (`runs=<run id>[,<run id>]`: `spatial_link.js`, `runsWord`, `openedRuns`; `spatial.js`,
+   `setRuns`, `runsShown`): the runs shown, first and beside it, written only where they differ from those the rest of
+   the address opens on (a comparison's arms, or the hint's, or the package's opening): a run or a repeat chosen by hand.
+   Read before the package's arms are chosen, it keeps the hint's runs from being applied; a run the package has not is
+   said under the choices.
+4. **The colour written when it is chosen.** The card's "Colour by" and its member wrote nothing until the next choice
+   that wrote the address. The card's choice now writes it at once (`spatial_card.js`); the lens's `setColour`, which a
+   hint's colour also goes through, writes nothing by itself, so a hint still writes no address (18.1).
+5. **The camera's target and up** (`target=<x>,<y>,<z>`, what the camera looks at, in the picture's own units; `up=<x>,
+   <y>,<z>`, where it is not the page's: `spatial_link.js`, `cameraOf`, `cameraWords`), read by the same path as the three
+   (`viewer.js`, `packageWords`; `spatial.js`, `setOpening`, `fit`); a word that is no number is not read, here and where
+   the page gives every view the three (`viewer.js`, the address's last word, which set a camera of no number). An address's
+   up is held until the visitor moves the camera, then turned back to the page's over 0.4 s, as at a preset left
+   (`spatial_presets.js`, `holdUp`); leaving the view gives the page's up at once. The opening view is fitted again to a
+   changed room only while the camera still stands where it was fitted, its target and up included (`watch`): a camera
+   moved aside alone kept its azimuth, polar angle and distance, and was fitted back.
+6. **"Copy a link to this view"** (`spatial_card.js`, `linkControl`; `spatial.js`, `link`; `viewer.js`, `linkAddress`): a
+   control under the choices, by the camera's line, never inside or above `[data-choices]` (since 18.27, "Copy link" in the
+   card's head, and what a press did under the choices). It writes the page's address
+   with `opening=viewer` and every choice stated outright: the runs or the comparison and the space, the time and its
+   side (the link opens paused there, as any address's time does), the body, the field, the colour, what moved, the
+   trails, the path, the population's choices, the charts (open, with their stretch; absent where the bench is closed),
+   the part kept in the middle (and `origin` where a body model would keep one by itself), the part chosen, and the
+   camera's five words as it stands. `opening=viewer` lets no item of a hint be applied, so that what the visitor let go
+   of stays let go and a word absent is none. It copies the link where the page may write to the clipboard, and stands
+   its text under the control in any case, with what it cannot carry. It writes nothing into the page's own address,
+   and the rows that hold the address after each choice did not change for it. A folder of this machine's has no address,
+   and no control.
+7. **What the link cannot carry** (`LINK_LEAVES`, said under the control): how the runs are lined up, a camera preset by
+   its name (the link carries where the camera stands, so a preset in a moving frame no longer goes with it, and "Look
+   from" opens on "As it stands"), the path's view brought to the body (its scale), the charts laid wide, what the steps
+   stop at, the card's own chart, measuring from a part, and the charts a closed bench keeps. Under `opening=viewer` the
+   card's head says that the address asks for the viewer's own opening, which is true of such a link, and offers no press
+   to it; measured on the three packages of the rows below, nothing else of the picture differs (the runs, the comparison
+   and its space, the lineup, the time and its side, paused, the scale, the body model, the field and its ways, the
+   colour, what moved, the trails, the path, the part kept in the middle, the part chosen, the charts and their stretch,
+   and the camera). Where a body model keeps a part in the middle by itself, the link leaves it to the model, and says
+   `origin` where none is kept: by the code, with no row (no package of the rows has one body a model keeps).
+
+**Rows.** Node (`tests/spatial_hints.test.mjs`, "the address wins word by word"): `charts=none` and `centre` kept over
+the hint, said, and written back (the bench opened and closed again by the visitor); `centre=origin`; a centre no run
+shown declares and one with no frame, each said and not applied; neither word written where no hint asks; `runs` over
+the hint's comparison, and a run the package has not said; the link's words told to a new lens give the same view with
+everything the hint set let go. Planted: the hint applied over `charts=none`, `centre` and `runs`; the link without
+`opening=viewer`. (`tests/spatial_charts.test.mjs`): `none` read and written back, and among other parts a part not
+read; the row that holds the lens's whole address brought level with its two new keys (`centre`, `runs`: null there).
+Browser (the hints part, the rows that begin "link:"): `charts=none` over bodies-in-medium's two charts, planted: the
+word not read (a script before the page's own that passes the word by); the bench closed by the visitor writes
+`charts=none`, opened again its charts; `centre=body-3` over the hint's body-0, the picture's middle at its recorded
+place, planted: the word not read; an unknown centre said under the choices, never among them; `centre=<id>` and
+`centre=origin` written from the card; the copied link opened cold, on bodies-in-medium with everything its hint set let
+go or changed, on comparisons with a run chosen by hand, the preset's own up held and the charts open over a stretch,
+and on medium-taxon with what its hint set changed (the field drawn a second way, the trails over the whole run, one
+body's share of what moved, a path, another part chosen with its card open): the same runs, comparison and space, lineup,
+time and side, scale, body model, part kept in the middle, colour, field and ways, what moved, trails, path, part chosen,
+charts and stretch, and the camera's place, target and up each to the number; planted: the camera's words left out; the
+link's up turned to the page's at the visitor's move; a link to a camera moved aside alone keeps its target through a
+change of the picture's room, planted: the fit's old test of the three numbers alone. The control stands under the
+choices (on bodies-in-medium at 1440 by 813, from 597 to 620 pixels, the choices ending at 419). The pages part: a
+colour chosen on the card is in the address at once, planted: a choice that writes no address. Sections 20.12 to
+20.14's rows hold as they were.
+
+**Left for a later round** (each listed above as not carried): lining the runs up, a preset by its name, the path's view
+brought to the body, the bench laid wide, the steps' stop, the card's own chart, measuring.
+
+### 18.27 "Copy link" in the card's head
+
+Found on 15 December 2026: on a card with many choices, a hint and a long check line, "Copy a link to this view"
+stood under the standing lines and the check's words, below what is held at the column's foot and a window's height
+from where the card opens, so that a visitor who does not scroll the column never met it.
+
+1. **In the card's head, in view as the card opens** (`spatial_card.js`, `linkHead`): "Copy link", its whole words ("Copy
+   a link to this view") its title and its accessible name, at the right end of a line the head already has, adding no
+   height above or among the choices:
+   - **the unlisted line, where there is one** (`spatial.js`, `unlistedWords`): laid over the line's own room at its
+     right end (`.sp-unlisted-line`), the line's words kept clear of it;
+   - **else the subjects' line** (`viewer.js`, the card's `organismEnd`): the control at its right end, the subjects'
+     words beside it held to one row, cut with an ellipsis where they would run under it, their whole the line's own
+     title and a press away in the first fold ("The experiment and its question"), as the title's whole name is (section
+     20.12, point 5). On the full tank, whose subjects' line took two rows, it now takes one, and its choices stand 18
+     pixels higher;
+   - **with neither** (a public package whose manifest names no subject, which the contract allows and no package of the
+     lane's has): the control alone at the right of the subjects' line's place, one row.
+2. **What a press did stands under the choices, as before** (`linkControl`): copied or not, the link's text to copy by
+   hand, and what the link does not carry, folded under it (`LINK_LEAVES`). Where it stands out of the window (more than
+   six tenths down it, or above it), the column is brought to it, its middle, clear of what is held at the column's foot,
+   so that the press is seen to have done something.
+3. **Measured** (1440 by 813, the column at its head): on `medium-compared` and `medium-compared-models`, opened as
+   unlisted, the control at 192 to 208 pixels on the unlisted line (189 to 212), the choices from 233 to 668 and from 233
+   to 666, as before; on bodies-in-medium, the full tank and comparisons (public), the control on the subjects' line (164 to
+   180, 164 to 180, 143 to 159), the first choice at 189, 189 and 274. On a phone's window (390 by 844, the card opened) it
+   stands at the right end of the same line, as large as a thumb (44 pixels, the page's rule for every press there), so
+   that a public package's subjects' line takes 44 pixels where it took 18; the unlisted line is 44 pixels tall there
+   already. A press at its middle reaches it on each.
+4. **Rows** (the pages part): "Copy link" in the window at 813 pixels as the card opens, at the right end of the
+   subjects' line on the full tank and of the unlisted line on `medium-compared` and `medium-compared-models`, above every
+   choice, a press at its middle reaching it (planted: the control put back below the standing lines); on a phone's
+   window as large as a thumb (the full tank and bodies-in-medium); a real press brings what it did into the column's view
+   on `medium-compared-models`, the list of what the link does not carry folded (planted: no bringing). Sections 20.12 to
+   20.14's rows hold as they were.
+
 ## 19. Flagella that stop, start and reverse as the run's motors do
 
 Designed on 12 December 2026 on the branch `visualizer-flagella-1`, made from the lane's `visualizer-speed-3` at
@@ -5771,15 +5924,41 @@ from what spread.
    nothing worked out and nothing spread; between two saved rows the picture holds. The stretch is the last seconds before
    the playhead (the view's own, 2 s, `EATEN.length`; the visitor sets the length on the card and in the address,
    `last=`), or the whole run so far (`stretch=all`): a busy tank fills with the whole run's tracks, the last seconds
-   never do.
+   never do. Of a field that lists members, the sums are those of the member drawn (the card's "Member", the address's
+   `member=`), every one of the reader's questions and both scales asked of it, and the legend's lines and the colour
+   bar's title name it (", of “Second”"). Until 15 December 2026 the member was left out of the questions and of what
+   the textures and scales were kept by, so that every member was drawn with the first member's sums (finding 2 of a
+   review of main at 22af73fce: on `field-exchange`'s node grid, member m1 drawn with m0's 16 amol, its most 1.25, in
+   place of its own 32 amol, its most 2.5).
+   **Where a sum stands.** On a grid of cells a sum stands at its cell's middle; on a grid of nodes, at its node, as an
+   exchange's mark does and as the field's own values do (`valueOffset`, by the grid's `values_at`): the sampler on the
+   graphics card (spEatAt) blends between those places (`uSpEatHalf`: half a step on a grid of cells, none on one of
+   nodes), and the same rule on the processor (`eatenAt`) is what the rows read. Until 15 December 2026 the sampler took
+   half a step off on a grid of nodes too, a node's sum drawn half a spacing off and blended with its neighbours'
+   (finding 3: node 28 of `field-exchange`'s m0 at [20, -10, 0] nm, 1.25 amol, drawn as 0.25). The water, the slice, the
+   level surface, a press and the marks already placed a value by `values_at`.
 2. **The scales**, read once in the background after the first picture, the cloud waiting meanwhile, said: the most any
    cell takes over any such stretch ending at a saved time, every body together (or over the whole run); and the most one
    body takes, each body's own most so and their middle. The cloud is drawn against every body's scale, and against one
    body's where a body is chosen or the picture is close (its closeness under a half, 20.10 item 5), so that one body's
    track is seen and not drowned in the group's. A population's members, never named one by one, have no body scale; the
-   group's stands for it.
+   group's stands for it. Neither depends on the body chosen: each is read once for the stretch's kind and length and the
+   member, and kept (`EatenCells.scales`); a body's own most is read the first time it is chosen, and kept (`owns`).
 3. **The body chosen** stands apart: its own sums in blue (`EATEN.chosen`) on its own scale (its own most), every other
-   body's lighter (half the opacity) in the warm scale.
+   body's lighter (half the opacity) in the warm scale, and the legend names it ("The body chosen, Body 1, is drawn in
+   blue …"). A choice is taken up at once, however it is made (a press, the card, ] and [) and when none is chosen, at
+   rest as while the run plays: the selection's own handler tells the field (`FieldChoice.chosenChanged`), which brings
+   Eaten to the time last placed (`FieldGuest.takeEaten`), and once the chosen body's scale is read the picture takes it
+   with no other frame placed. Until 15 December 2026 Eaten took the body chosen only at a frame placed, so that with the
+   run paused a choice left the last body's sums and scale standing until the camera or the clock moved (finding 1 of a
+   review of main at 22af73fce, on the 32 bodies' exchange at 0.75 s).
+   **A choice never takes the cloud away.** Every body's cloud stays drawn on the scales already read; the chosen body's
+   blue is drawn at once, on its own scale where it has been read, else on one body's scale (the bodies' middle, the scale
+   one body's track is seen on) while its own is being read, and the legend says so ("… is drawn in blue on one body's
+   scale (…) while its own is being read"). A body chosen again, or the choice cleared, reads nothing. Until 15 December
+   2026 every scale was kept by the body chosen as well, so that each choice read the group's and every body's scales
+   again, and the cloud was not drawn while they were read: each choice with the run paused cost what the first read
+   of the scales costs (item 6), and more on a run of more saved times and bodies.
 4. **The look.** A warm scale from pale to deep rose (`EATEN.stops`: #ffe7b0, #ff9a2e, #d4145a) on clear water; each step
    as opaque as its sum's share of the end, to the power 0.5, with the water's opacity, its thinness near the eye and its
    cap on a line of sight close up (20.10 item 5), and the page's glow; no light from one side (the sums are no surface). The colour bar is Eaten's own: from nothing to the end
@@ -5792,15 +5971,33 @@ from what spread.
    takes less of it, at the closest no more than 64%: the picture's own.").
 6. **What a frame costs.** A search among the exchange's saved times for the stretch's first and last row; where they are
    the rows the textures hold, nothing more. Where they changed, the reader sums the rows and the two textures are written
-   once. The scales cost a sum for each stretch and each body once (on the full tank, 61 stretches and 28 bodies), a body
-   at a time between frames; a quicker way (the reader's running sums) waits for the costs of (c).
+   once. The scales cost a question to the reader for each stretch (each stretch ending at a saved time, or one for the
+   whole run) and each body, and as many for every body together: S × (B + 1) questions, each summing the rows of its
+   stretch, a few hundred at a time between frames; a body's own, S more, the first time it is chosen. Measured on the
+   full tank (481 saved times, 28 bodies, the last 2 s: about 31 rows to a stretch), opened paused at 15 s in Node: the
+   first read 13,951 questions summing 432,048 rows, 3.1 s in the reader (3.9 s in all); a body chosen the first time
+   483 questions, 0.1 s; again, 2; none, 1. A quicker first read would take every body's sums in one pass along the saved
+   rows, a window sliding over them (each row added once and taken away once, for every body at once), in place of a
+   pass for each body: it needs each row's amounts by body, which the reader gives only through a pass of its own
+   (`each`), and sums added and taken away round differently from sums made afresh. Left for a round of its own.
 7. **Rows.** Node, on the many bodies' exchange: each cell the reader's own sum from the run's start and over the last
    half second; the scales (every body's the most any cell takes over the whole run; one body's the middle of 32); the
    body chosen apart on its own scale; one body's scale close up and every body's from afar; the address, the legend, and
-   water again (planted: sums written a cell off). Browser (the grids part, on the whole picture's medium): offered on the
+   water again (planted: sums written a cell off). A body chosen, another, the first again and none through the
+   selection's handler at rest, nothing placed again, each with its sums, its scale and the legend's words; the state
+   drawn and every body's sums and scales held from the moment of each choice, the blue at once on the bodies' middle
+   scale until its own is read, and the reader asked S + 2, S + 2, 2 and 1 times (planted: the choice not told to the
+   field; the scales dropped at a choice, as they were: about 34 S questions). On `field-exchange-drawn` (the fixture with a sphere drawn, `tools/lib/spatial_test_packages.py`), opened as
+   a link names member m1: every node m1's sum, its scale m1's, the legend and the address m1's, m0's another's (planted:
+   the member left out of the reader's questions); node 28's value by the volume's own uniforms through `eatenAt`, the
+   reader's 2.5, and a cell's middle on the cell grid its cell's sum (planted: the cells' half step on the node grid,
+   0.5). Browser (the grids part, on the whole picture's medium): offered on the
    card, each cell the reader's own sum over the last seconds, the cloud drawn, the address carrying it (planted: the sums
    left at nothing, every body's and the chosen body's both: the medium opens with a body chosen, and its own sums,
-   drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught).
+   drawn apart, alone still draw its track, so a plant that empties every body's sums alone is not caught). A body
+   chosen with the run paused through the page's own choice, two in turn, the first again and none: the cloud drawn and
+   every body's scales held at once, each body's own scale read the first time only, the questions counted (planted: the
+   choice not told to the field; the scales dropped at a choice).
 
 ### 20.12 The experiments card: the visitor's choices first, the long words folded
 

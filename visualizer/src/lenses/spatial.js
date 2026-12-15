@@ -122,6 +122,7 @@ import { Outline } from "./spatial_outline.js";
 import { EXCHANGE_STYLES, ExchangeChoice } from "./spatial_exchange.js";
 import { TrailsChoice, parseTrails } from "./spatial_trails.js";
 import { HintChoice } from "./spatial_hints.js";
+import { CENTRE_ORIGIN, centreFor, linkWords, parseRuns, runsWord } from "./spatial_link.js";
 import { RunChecks } from "./spatial_checks.js";
 import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
@@ -223,6 +224,10 @@ export class SpatialLens {
     this.lining = new Lineup(); // how each arm's own time is read from the playhead's (src/spatial/lineup.js)
     this.stretch = { from: 0, to: 0 }; // the stretch of an arm's run a drawn frame covers, written in place at each frame
     this.follow = null; // an entity id whose frame the picture is centred on, or null
+    this.centreAsked = undefined; // the address's `centre` (spatial_link.js), parked until the runs are built
+    this.centreRefusal = null; // why the address's centre is not applied, in words, until the visitor chooses one
+    this.runsAsked = null; // the address's `runs`: the run ids to show, parked until the package is read
+    this.runsRefusal = null; // what of the address's runs the package has not, in words
     this.bodies = new BodyChoice(this, species, { load: machines }); // what the runs' bodies are drawn as: their own recorded shapes, or one of the viewer's body models (spatial_body.js)
     this.paths = new PathChoice(this); // the path a part has taken, where one is drawn: so far, or whole (spatial_path.js)
     this.close = false; // whether a press of a path's brought the picture to the body (`seePath`)
@@ -314,7 +319,7 @@ export class SpatialLens {
       await this.hints.read();
       const hinted = this.hints.arms();
       this.opening = hinted ? this.hints.opening() : this.pkg.opening;
-      const shown = hinted ?? this.comparing.settle();
+      const shown = this.runsShown(hinted ?? this.comparing.settle());
       this.comparing.fresh = true;
       this.status = null;
       if (!shown.length) {
@@ -344,6 +349,19 @@ export class SpatialLens {
     const label = typeof comparison.label === "string" ? comparison.label : comparison.comparison_id;
     const arm = (item) => (item.run_id !== null ? `“${this.runs.find((run) => run.id === item.run_id)?.label ?? item.run_id}”` : `${item.case_id}, a pick a check refused before it ran, which is no run and is not shown`);
     return [`Opened on the package's first comparison, “${label}” (${kindWords(comparison)}): ${this.opening.arms.map(arm).join(", and ")}.`];
+  }
+
+  /**
+   * The runs the package opens on: those the address names (`runs`: spatial_link.js), where it names runs the package
+   * has (any it has not said on the card); else `ids`, the opening's, the hint's or a comparison's the address asked for.
+   */
+  runsShown(ids) {
+    const asked = this.runsAsked;
+    this.runsAsked = null;
+    if (!asked) return ids;
+    const known = asked.filter((id) => this.runs.some((run) => run.id === id)).slice(0, 2), unknown = asked.filter((id) => !this.runs.some((run) => run.id === id));
+    this.runsRefusal = unknown.length ? `The address names ${unknown.length === 1 ? "a run" : "runs"} this package has not (${unknown.map((id) => `“${id}”`).join(", ")})${known.length ? "" : ": it opens as it would without them"}.` : null;
+    return known.length ? known : ids;
   }
 
   /**
@@ -455,6 +473,7 @@ export class SpatialLens {
     this.fields.settle(); // and a field
     this.exchanges.settle(); // and an exchange
     this.trails.settle(); // and every body's trail
+    this.settleCentre(); // and the part the address keeps in the middle, over one a body model keeps there
     this.hints.settle(); // and what the package's hint asks of these arms, once
     this.scale = this.scaleNow();
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
@@ -962,9 +981,12 @@ export class SpatialLens {
     const distance = Math.min(stage.rig.limits?.maxDistance ?? 80, Math.max(RADIUS / (FILL * half), reach / (FILL * half * aspect)));
     stage.rig.setView({ target: new T.Vector3(), distance, azimuth: 0, polar: 1.12 });
     this.fitted = { room: this.room(), distance };
-    // The address's camera words, at the first fit only: they stand as a visitor's move of the camera does.
+    // The address's camera words, at the first fit only: they stand as a visitor's move of the camera does. Its target is
+    // in the picture's units; its up, where it gives one, is held until the visitor moves the camera (spatial_presets.js).
     if (this.addressView) {
-      stage.rig.setView(this.addressView);
+      const { target, up, ...view } = this.addressView;
+      stage.rig.setView(target ? { ...view, target: new T.Vector3(...target) } : view);
+      if (up) this.hints.camera.holdUp(up);
       this.addressView = null;
     }
     // Where the words that the numbers are invented stand on the screen in this view (the page's view offset for its
@@ -1011,7 +1033,7 @@ export class SpatialLens {
   watch() {
     const stage = this.stage, camera = stage?.camera;
     if (!camera || !this.built) return;
-    if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
+    if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12 && stage.rig.target.lengthSq() === 0 && camera.up.x === 0 && camera.up.y === 1 && camera.up.z === 0) this.fit();
     if (this.noteRoom !== this.noteRoomOf()) this.fitNotes();
     const now = viewKey(camera, stage, (this.viewNow ??= new Float64Array(VIEW_KEY))), seen = this.seen;
     if (seen && now.every((value, k) => value === seen[k])) return;
@@ -1400,7 +1422,7 @@ export class SpatialLens {
     const before = this.selected;
     this.selected = this.has(id) ? id : null;
     if (this.selected !== this.hints.part) this.hints.part = null; // another part chosen, or none: the visitor's from now on
-    if (before !== this.selected && this.built) (this.onChrome?.(), this.onAddress?.());
+    if (before !== this.selected && this.built) (this.fields.chosenChanged(), this.onChrome?.(), this.onAddress?.()); // Eaten takes the choice up at rest too
     // Every body's trail drawn: the one chosen now stands out among them.
     if (before !== this.selected && this.built && this.trails.mode) for (const arm of this.arms) this.trails.of(arm);
     this.outlined();
@@ -1559,6 +1581,7 @@ export class SpatialLens {
 
   setFollow(id) {
     this.follow = id || null;
+    this.centreRefusal = null; // the visitor's own choice now, whatever the address asked
     this.close = false; // the visitor's own choice of what is kept in the middle: no press of a path's brought the picture to it
     if (this.ease) {
       this.ease = null;
@@ -1566,7 +1589,49 @@ export class SpatialLens {
     }
     this.bodies.followed = null; // the visitor's own choice now, whatever a model had kept in the middle
     if (!this.rescale()) this.show(true);
+    if (this.built) this.onAddress?.(); // the address carries it (`centre`: spatial_link.js)
     this.onChrome?.();
+  }
+
+  /**
+   * The part the page's address keeps in the middle (`centre=<entity id>`, or `centre=origin` for none: spatial_link.js):
+   * parked until the runs are built, then taken up over one a body model keeps there; one no run shown declares, or one
+   * with no frame of its own, is said on the card and not applied.
+   */
+  setCentre(word) {
+    this.centreAsked = String(word ?? "");
+    if (this.built) {
+      this.settleCentre();
+      if (!this.rescale()) this.show(true);
+      this.onChrome?.();
+    }
+  }
+
+  /** The address's centre taken up, once the arms are built (build: after the body, before the hint). */
+  settleCentre() {
+    const word = this.centreAsked;
+    if (word === undefined) return;
+    this.centreAsked = undefined;
+    const found = centreFor(word, this.arms);
+    this.centreRefusal = found.refusal ?? null;
+    if (found.refusal) return;
+    this.follow = found.follow;
+    this.close = false;
+    this.bodies.followed = null; // the address's choice, not a model's
+  }
+
+  /** The runs the page's address names (`runs=<id>[,<id>]`: spatial_link.js), told before the package is read. */
+  setRuns(words) {
+    if (!this.opening) this.runsAsked = parseRuns(words);
+  }
+
+  /**
+   * The link to the view as it stands (the card's "Copy a link to this view"): its words (spatial_link.js, linkWords),
+   * with the viewer's own opening and every choice stated outright; the page makes it a whole address (onLink). Nothing
+   * is written into the page's own address.
+   */
+  link() {
+    return linkWords(this);
   }
 
   // ------------------------------------------------------------ a body drawn with a model (spatial_body.js)
@@ -1647,12 +1712,25 @@ export class SpatialLens {
   address() {
     // Written once by any change: the part the hint chose writes the address at its time from now on, as any part does (onTime).
     this.hints.part = null;
+    return this.addressWords();
+  }
+
+  /**
+   * The words `address` gives, read with no change to what it writes next: the page's own address, and the copied link's
+   * (spatial_link.js, linkWords). Beside the choices' own words: the part kept in the middle (`centre`; `origin` where
+   * none is and a package's hint would keep one) and the runs shown where no other word gives them (`runs`).
+   */
+  addressWords() {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
     // The part or the entry chosen (`select`), and the playhead's time (`time`, and `side=before` just before an event).
     const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };
     // What colours the picture (`colour=<track id>`, with "@<member id>" for a quantity that lists members).
     const member = this.colourChoice ? this.memberChoice.get(this.colourChoice) : null, colour = this.colourChoice ? `${this.colourChoice}${member ? `@${member}` : ""}` : null;
-    return { body: this.bodies.address(), colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.hints.address() ? { opening: this.hints.address() } : {}), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
+    // The part kept in the middle: none written where a body model keeps it by itself (and would again), unless a hint asks
+    // for another; `origin` where none is and the hint would keep one.
+    const compared = this.pkg && this.comparing.list().length ? this.comparing.address() : {}, asks = this.hints.asksCentre();
+    const centre = this.follow ? (this.follow === this.bodies.followed && !asks ? null : this.follow) : asks ? CENTRE_ORIGIN : null;
+    return { body: this.bodies.address(), colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.hints.address() ? { opening: this.hints.address() } : {}), ...compared, centre, runs: runsWord(this, { compare: compared.compare || null, hinted: true }), ...chosen };
   }
 
   // ------------------------------------------------------------ a population (spatial_population.js)
@@ -1892,7 +1970,9 @@ export class SpatialLens {
   /** Show another repeat of an arm's case in that arm's place (a run's id): the lining up of the arms is kept. */
   setRepeat(k, runId) {
     if (!this.arms[k] || this.arms[k].run.id === runId) return;
+    this.runsRefusal = null; // the visitor's own runs now, whatever the address asked
     this.setArms(this.arms.map((arm, n) => (n === k ? runId : arm.run.id)), { lineup: this.lining.choice?.id ?? null });
+    this.onAddress?.(); // the runs shown (`runs`: spatial_link.js)
   }
 
   /**
@@ -2081,7 +2161,9 @@ export class SpatialLens {
     const pkg = this.pkg, experiment = pkg?.experiment ?? {};
     // The package's own terms, as it states them: who may see it, and its licence.
     const terms = pkg?.licence ? [{ name: `The package's own files · ${pkg.visibility === "private" ? "private" : "public"}`, licence: pkg.licence }] : [];
-    const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.unlistedWords(), this.card.own()].filter(Boolean), sources: terms };
+    // "Copy link" in the card's head (spatial_card.js, linkHead): at the right end of the unlisted line where there is one,
+    // else of the subjects' line, so that it is in view as the card opens and adds no height above the choices.
+    const card = { heading: this.name, organism: this.subjectsWords(), organismEnd: this.unlisted ? null : this.card.linkHead(), stats: [], own: () => [this.unlistedWords(), this.card.own()].filter(Boolean), sources: terms };
     if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.idle ? null : this.status, stamp: experiment.status || "", quiet: true };
     return this.chromeWith(card, experiment, legendOf(this));
   }
@@ -2090,13 +2172,22 @@ export class SpatialLens {
    * On an unlisted experiment's page, what it is, first on its card: opened by its link, not part of the public site; and
    * the package's own visibility and licence as its manifest gives them. Null on any other page.
    */
+  /** The subjects' line of the card's head: what the runs are of, by the manifest's labels. */
+  subjectsWords() {
+    return (this.pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · ");
+  }
+
   unlistedWords() {
     if (!this.unlisted) return null;
     const manifest = this.pkg?.manifest;
     const terms = manifest ? ` Its manifest marks it ${typeof manifest.visibility === "string" ? manifest.visibility : "with no visibility"}, and ${typeof manifest.licence === "string" && manifest.licence.trim() ? `states the licence ${manifest.licence}` : "states no licence"}.` : "";
     // One line in view, first on the card; its whole words a press away under it (docs/HOSTING_AND_API.md, section 11), so
     // that the card's choices stand in the window (VIEWER_AND_PACKAGER.md, section 20.13).
-    return h("details", { class: "sp-unlisted", role: "note" }, h("summary", {}, "Unlisted, opened by its link"), h("p", {}, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`));
+    // "Copy link" stands at the right end of its line (spatial_card.js, linkHead), laid over the line's own room and taking
+    // no height of its own.
+    const details = h("details", { class: "sp-unlisted", role: "note" }, h("summary", {}, "Unlisted, opened by its link"), h("p", {}, `An unlisted experiment, opened by its link: it is not part of the public site, and nothing on the site leads to it.${terms}`));
+    const link = this.card.linkHead();
+    return link ? h("div", { class: "sp-unlisted-line" }, details, link) : details;
   }
 
   /** What the page shows round the picture once it stands: the card, the legend (with a scale, where colour carries a quantity: src/ui/legend.js) and the timeline. */

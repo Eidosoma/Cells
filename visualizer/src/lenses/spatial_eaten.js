@@ -3,7 +3,8 @@
 //
 //   EATEN        the way's look and defaults, the picture's own and said in the legend
 //   EatenCells   one arm's sums: over a recent stretch before the playhead (the default, its length a setting) or the
-//                whole run so far; every body's, and the chosen body's apart; written into two textures on the field's
+//                whole run so far, of the field's member drawn where it lists members; every body's, and the chosen
+//                body's apart (taken up at once when a body is chosen, at rest too); written into two textures on the field's
 //                own grid (level 0, the reader's cells); and the scales: the most any cell takes over such a stretch,
 //                and the most one body takes (each body's own most, their middle), read once in the background
 //
@@ -72,9 +73,15 @@ export class EatenCells {
     this.own = null; // the chosen body's sums
     this.key = null; // what the textures hold
     this.reading = null; // a read in flight
-    this.ends = null; // the scales: { group, body, own, key }
-    this.endsKey = null;
-    this.endsReading = null;
+    // The scales the picture is drawn on now: { group, body, bodies, own, ownRead }, or null until the group's and the
+    // bodies' are read (endsNow). What does not depend on the body chosen (the group's and the bodies' middle) is kept by
+    // the stretch's kind and length and the member (`scales`); each body's own by the same and the body (`owns`): each
+    // read once, in the background, and never read again for a choice.
+    this.ends = null;
+    this.want = null; // the scales wanted now: { shared, stretch, length, member, chosen }
+    this.scales = new Map();
+    this.owns = new Map();
+    this.endsReading = null; // the read in flight
     this.state = { status: "loading", reason: "Its saved times are being read." };
   }
 
@@ -104,10 +111,11 @@ export class EatenCells {
   }
 
   /**
-   * Bring the textures to the playhead (FieldGuest.place, each frame the way is drawn): the stretch's rows found among the
-   * saved times; where they are the rows held, nothing; where the reader holds them, summed and written; where it does
-   * not, read (the cloud waits, said), and `onRead` once read. `choice`: { stretch, length, chosen } (the chosen body's id
-   * or null). Returns the state: { status: "drawn" | "loading" | "none", reason }.
+   * Bring the textures to the playhead (FieldGuest.takeEaten: each frame the way is drawn, and a body chosen at rest): the
+   * stretch's rows found among the saved times; where they are the rows held, nothing; where the reader holds them,
+   * summed and written; where it does not, read (the cloud waits, said), and `onRead` once read. `choice`: { stretch,
+   * length, chosen, member } (the chosen body's id or null; the member's place, for a field that lists members). Returns
+   * the state: { status: "drawn" | "loading" | "none", reason }.
    */
   update(time, epoch, choice) {
     if (!this.saved) return (this.state = { status: "loading", reason: "Its saved times are being read." });
@@ -115,7 +123,7 @@ export class EatenCells {
     this.textures(epoch.grid);
     this.readEnds(choice);
     const { from, to } = this.stretchAt(time, choice), [first, last] = stretchRows(this.saved.times, from, to);
-    const key = `${first},${last}|${choice.stretch}|${choice.chosen ?? ""}`;
+    const member = choice.member ?? 0, key = `${first},${last}|${choice.stretch}|${choice.chosen ?? ""}|${member}`;
     if (key === this.key) return this.state;
     const id = this.track.track_id, need = this.run.exchangeNeeds(id, from, to);
     if (need.status === "exchange" && need.bytes > 0) {
@@ -123,13 +131,13 @@ export class EatenCells {
       this.reading ??= this.run.prepareExchange(id, from, to).finally(() => ((this.reading = null), this.guest.onRead?.()));
       return this.state;
     }
-    const every = this.run.exchangeCells(id, from, to);
+    const every = this.run.exchangeCells(id, from, to, { member });
     if (every.status === "loading") return (this.state = { status: "loading", reason: "Its rows are being read." });
     if (every.status !== "summed") return (this.state = { status: "none", reason: every.reason ?? every.why ?? every.status });
     writeSums(every, this.all.data);
     this.all.texture.needsUpdate = true;
     if (choice.chosen) {
-      const mine = this.run.exchangeCells(id, from, to, { entity: choice.chosen });
+      const mine = this.run.exchangeCells(id, from, to, { entity: choice.chosen, member });
       writeSums(mine.status === "summed" ? mine : null, this.own.data);
     } else this.own.data.fill(0);
     this.own.texture.needsUpdate = true;
@@ -139,53 +147,104 @@ export class EatenCells {
   }
 
   /**
-   * The scales, read once for the stretch's kind and length and the body chosen, after the first picture: the most any
-   * cell takes over any such stretch ending at a saved time (or over the whole run), every body together (`group`); each
-   * body's own most so, their middle (`body`), the scale one body's track is seen on; and the chosen body's own (`own`).
-   * Bodies a population lists, never named one by one, have no `body` scale: the group's stands for it, said.
+   * The scales (section 20.11), for the stretch's kind and length, the member and the body chosen: the most any cell takes
+   * over any such stretch ending at a saved time (or over the whole run), every body together (`group`); each body's own
+   * most so, their middle (`body`), the scale one body's track is seen on; and the chosen body's own (`own`). The group's
+   * and the bodies' do not depend on the body chosen: read once for the stretch and the member, after the first picture
+   * (the cloud waits for them, said), and kept; a body chosen reads its own alone, and only the first time (meanwhile its
+   * blue is drawn on the bodies' middle scale, said: `ownRead` false), so that a choice never takes the cloud away. Bodies
+   * a population lists, never named one by one, have no `body` scale: the group's stands for it, said.
    */
   readEnds(choice) {
-    const key = `${choice.stretch}|${choice.stretch === "all" ? "" : choice.length}|${choice.chosen ?? ""}`;
-    if (key === this.endsKey) return;
-    this.endsKey = key;
-    this.ends = null;
+    const member = choice.member ?? 0, length = choice.stretch === "all" ? null : choice.length;
+    this.want = { shared: `${choice.stretch}|${length ?? ""}|${member}`, stretch: choice.stretch, length, member, chosen: choice.chosen ?? null };
+    this.ends = this.endsNow();
+    if (!this.ends || !this.ends.ownRead) this.readScales();
+  }
+
+  /** The scales held for what is wanted now, or null where the group's and the bodies' are not. */
+  endsNow() {
+    const want = this.want, scales = want ? this.scales.get(want.shared) : null;
+    if (!scales) return null;
+    const own = want.chosen ? this.owns.get(`${want.shared}|${want.chosen}`) : null;
+    return { ...scales, own: own ?? null, ownRead: !want.chosen || own !== undefined };
+  }
+
+  /**
+   * Read what is wanted and not held, in the background, one scale after another, each kept as it is read and the
+   * picture drawn on it at once (taken): the group's and the bodies', then the chosen body's own. A body's most is a
+   * question to the reader for each stretch (exchangeCells), a few hundred stretches at a time between frames; where what
+   * is wanted changes meanwhile, a read no longer wanted is left and the one wanted read.
+   */
+  readScales() {
+    if (this.endsReading) return; // the read in flight looks again at what is wanted after each scale
     const run = this.run, id = this.track.track_id, times = this.saved.times, end = times.length ? times[times.length - 1] : run.end;
-    const stretches = choice.stretch === "all" ? [[run.start - 1, end]] : Array.from(times, (t) => [t - choice.length, t]);
     const bodies = Array.isArray(this.track.entity_ids) ? this.track.entity_ids : [];
-    const mostOf = (entity) => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    // A body's most (or every body's, `entity` null) over the stretches of `want`; null where `still` stops holding.
+    const mostOf = async (want, entity, still) => {
+      const stretches = want.stretch === "all" ? [[run.start - 1, end]] : Array.from(times, (t) => [t - want.length, t]);
       let most = 0;
-      for (const [from, to] of stretches) {
-        const found = run.exchangeCells(id, from, to, entity ? { entity } : {});
+      for (let k = 0; k < stretches.length; k += 1) {
+        const [from, to] = stretches[k], found = run.exchangeCells(id, from, to, entity ? { entity, member: want.member } : { member: want.member });
         if (found.status === "summed") {
           const sums = new Map();
-          for (let k = 0; k < found.cells.length; k += 1) sums.set(found.cells[k], (sums.get(found.cells[k]) ?? 0) + found.amounts[k]);
+          for (let n = 0; n < found.cells.length; n += 1) sums.set(found.cells[n], (sums.get(found.cells[n]) ?? 0) + found.amounts[n]);
           for (const value of sums.values()) if (value > most) most = value;
+        }
+        if (k % 256 === 255) {
+          await pause(); // the frames go on meanwhile
+          if (!still()) return null;
         }
       }
       return most;
     };
     this.endsReading = (async () => {
       await run.prepareExchange(id, run.start - 1, end);
-      const group = mostOf(null);
-      const each = [];
-      for (const body of bodies) {
-        each.push(mostOf(body));
-        await new Promise((resolve) => setTimeout(resolve, 0)); // a body at a time: the frames go on meanwhile
-        if (this.endsKey !== key) return;
+      for (;;) {
+        const want = this.want, mine = want.chosen ? `${want.shared}|${want.chosen}` : null;
+        if (!this.scales.has(want.shared)) {
+          const still = () => this.want.shared === want.shared, group = await mostOf(want, null, still), each = [];
+          if (group === null) continue;
+          for (const body of bodies) {
+            const most = await mostOf(want, body, still);
+            if (most === null) break;
+            each.push(most);
+            await pause(); // a body at a time: the frames go on meanwhile
+            if (!still()) break;
+          }
+          if (!still() || each.length < bodies.length) continue;
+          this.scales.set(want.shared, { group: group || 1, body: middleOf(each) || group || 1, bodies: each.length });
+          this.taken(true);
+        } else if (mine && !this.owns.has(mine)) {
+          const own = await mostOf(want, want.chosen, () => this.want.shared === want.shared && this.want.chosen === want.chosen);
+          if (own === null) continue;
+          this.owns.set(mine, own || null);
+          this.taken(false);
+        } else return;
       }
-      const own = choice.chosen ? mostOf(choice.chosen) : null;
-      if (this.endsKey !== key) return;
-      this.ends = { group: group || 1, body: middleOf(each) || group || 1, own: own || null, bodies: each.length, key };
-      this.key = null; // drawn again with its scale
     })()
       .catch(() => {
-        if (this.endsKey === key) this.ends = { group: 1, body: 1, own: null, bodies: 0, key, unread: true };
+        // Unread: the cloud drawn on a scale of 1, said; nothing kept for a read that has not happened.
+        const want = this.want;
+        if (!this.scales.has(want.shared)) this.scales.set(want.shared, { group: 1, body: 1, bodies: 0, unread: true });
+        if (want.chosen) this.owns.set(`${want.shared}|${want.chosen}`, null);
+        this.taken(true);
       })
       .finally(() => {
-        if (this.endsKey === key) this.endsReading = null;
+        this.endsReading = null;
+        const want = this.want; // wanted while the last was being kept, and not held: read too
+        if (want && (!this.scales.has(want.shared) || (want.chosen && !this.owns.has(`${want.shared}|${want.chosen}`)))) this.readScales();
         this.guest.onRead?.();
-        queueMicrotask(() => this.guest.onSaid?.());
       });
+  }
+
+  /** A scale read and kept: the picture drawn on it now, whether or not a frame follows (at rest, nothing else draws). */
+  taken(shared) {
+    this.ends = this.endsNow();
+    if (shared) this.key = null; // the cloud drawn again, now with its scale
+    this.guest.takeEaten?.();
+    queueMicrotask(() => this.guest.onSaid?.());
   }
 
   dispose() {

@@ -48,7 +48,7 @@ import { WATER, cutBox, levelOf, parseField, sliceNormal, thinWater, waterOpenin
 import { CLOUD_ORDER, OVER_BODY, OVER_CLOUD, stopsCloud } from "../src/lenses/spatial_cloud.js";
 import { GLASS_ORDER, Outline } from "../src/lenses/spatial_outline.js";
 import { EATEN } from "../src/lenses/spatial_eaten.js";
-import { BUDGET, MODES, NONE, gridBox, gridRule, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
+import { BUDGET, MODES, NONE, VOLUME_FRAGMENT, eatenAt, gridBox, gridRule, levelNote, marchLevel, valueOffset } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
 import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
 import { sampledName } from "../src/spatial/fields.js";
@@ -3900,7 +3900,8 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
 // 32 bodies side by side (tools/lib/spatial_test_packages.py, exchange-many): each mark the reader's own sum on its cell
 // over the stretch, every body's added or one body's own share, nothing between two saved rows, the sign as recorded; a
 // body's row-by-row amounts the reader's; each trail joined only within its body's unbroken stretches. The browser check
-// reads the picture itself (tools/lib/spatial_exchange_rows.mjs). About 2 s: two small packages packed, two lenses opened.
+// reads the picture itself (tools/lib/spatial_exchange_rows.mjs). About 3.5 s (3.4 s measured on 15 December 2026): three
+// small packages packed, three lenses opened, the third (field-exchange-drawn) for Eaten's member and where its sums stand.
 test("an exchange drawn: each mark the reader's sum on its cell over the stretch, every body's or one body's own, nothing between saved rows; every body's trail joined only where the run has it", async () => {
   assert.ok(DRAWS.includes("field_exchange@1"));
   const folder = path.join(scratch, "exchange");
@@ -4073,17 +4074,127 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
     assert.deepEqual([closeEnd, volume.eatenEnd()], [eaten.ends.body, eaten.ends.group]);
     assert.ok(thinWater(0.2).near < EATEN.close && !(thinWater(0.2).near < 0), "planted: no closeness ever switches the scale, found");
     volume.thin = thinWas;
-    // A body chosen: its own sums apart, on its own scale, the others' on one body's.
-    many.setSelection("spatial:side-by-side:body-0");
-    eaten.key = null;
-    await ready(0.75);
-    assert.ok(fguest.eatenChoice.chosen === "body-0" && same(eaten.own.data, sums(0.25, 0.75, "body-0")) && eaten.ends.own > 0 && u.uSpChosenEnd.value === eaten.ends.own && volume.eatenEnd() === eaten.ends.body);
+    // A body chosen: its own sums apart, on its own scale, the others' on one body's; taken up through the selection's own
+    // handler at rest (finding 1 of a review of main at 22af73fce: a choice made with the page paused stood unseen until
+    // something else drew), no clock moved and no frame placed, only its own reads waited on: a body chosen, another, the
+    // first again, and none, the legend's words with each. The cloud is never taken away for a choice: the state "drawn"
+    // and every body's sums and scales held from the moment of the choice, the chosen body's blue on the bodies' middle
+    // scale until its own is read (said); the group's and the bodies' scales are not read again (they do not depend on the
+    // body chosen), a body's own is read once (a question to the reader for each of the S stretches), and the first chosen
+    // again, or none, reads none: the reader asked S + 2, S + 2, 2 and 1 times (the textures' every body's and own sums
+    // with each). Planted: the choice not told to the fields; the scales dropped at a choice, as they were, found.
+    {
+      const settled = async () => {
+        for (let k = 0; k < 600 && (eaten.reading || eaten.endsReading); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+      const groupWas = eaten.ends.group, bodyWas = eaten.ends.body, S = eaten.saved.times.length, every = sums(0.25, 0.75);
+      const now = () => ({ chosen: fguest.eatenChoice.chosen, own: [...eaten.own.data], end: u.uSpChosenEnd.value, ownEnd: eaten.ends?.own ?? null, status: eaten.state.status, scale: volume.eatenEnd(), said: many.chrome().legend.note.text.find((line) => line.startsWith("The body chosen")) ?? null });
+      const shows = many.show, seeks = many.player.seek, cells = run.exchangeCells;
+      let placed = 0, asked = 0, plant = null;
+      many.show = (...args) => ((placed += 1), shows.apply(many, args));
+      many.player.seek = (...args) => ((placed += 1), seeks.apply(many.player, args));
+      run.exchangeCells = (...args) => ((asked += 1), cells.apply(run, args));
+      const choose = async (id) => {
+        plant?.();
+        asked = 0;
+        many.setSelection(id);
+        // At once, before any read is waited on: the cloud drawn, every body's sums and scales held, the blue on a scale.
+        const atOnce = { status: eaten.state.status, loading: u.uSpLoading.value, every: same(eaten.all.data, every), held: eaten.ends?.group === groupWas && eaten.ends?.body === bodyWas, blue: u.uSpChosenEnd.value, said: many.chrome().legend.note.text.find((line) => line.startsWith("The body chosen")) ?? null };
+        await settled();
+        return { ...now(), atOnce, asked, every: same(eaten.all.data, every), held: eaten.ends?.group === groupWas && eaten.ends?.body === bodyWas };
+      };
+      const [first, second, again, none] = [await choose("spatial:side-by-side:body-0"), await choose("spatial:side-by-side:body-1"), await choose("spatial:side-by-side:body-0"), await choose(null)];
+      const told = many.fields.chosenChanged;
+      many.fields.chosenChanged = () => {};
+      const stale = await choose("spatial:side-by-side:body-2");
+      many.fields.chosenChanged = told;
+      plant = () => (eaten.scales.clear(), eaten.owns.clear()); // as it was: every scale read again for every choice
+      const dropped = await choose("spatial:side-by-side:body-3");
+      plant = null;
+      many.show = shows;
+      many.player.seek = seeks;
+      run.exchangeCells = cells;
+      const steady = (found) => found.atOnce.status === "drawn" && found.atOnce.loading === 0 && found.atOnce.every && found.atOnce.held && found.every && found.held;
+      const own = (found, body) => found.chosen === body && same(found.own, sums(0.25, 0.75, body)) && found.ownEnd > 0 && found.end === found.ownEnd && found.status === "drawn" && found.scale === eaten.ends.body;
+      const brief = (found) => JSON.stringify({ ...found, own: undefined });
+      assert.ok(steady(first) && own(first, "body-0") && first.atOnce.blue === bodyWas && /^The body chosen, Body 1, is drawn in blue on one body's scale .* while its own is being read/.test(first.atOnce.said ?? "") && /^The body chosen, Body 1, is drawn in blue on its own scale/.test(first.said ?? "") && first.asked === S + 2, brief(first));
+      assert.ok(steady(second) && own(second, "body-1") && !same(second.own, first.own) && /^The body chosen, Body 2, is drawn in blue/.test(second.said ?? "") && second.asked === S + 2, brief(second));
+      assert.ok(steady(again) && own(again, "body-0") && again.atOnce.blue === first.ownEnd && again.asked === 2, brief(again));
+      assert.ok(steady(none) && none.chosen === null && none.own.every((value) => value === 0) && none.end === 0 && none.status === "drawn" && none.scale === (volume.thin.near < EATEN.close ? eaten.ends.body : eaten.ends.group) && none.said === null && none.asked === 1, brief(none));
+      assert.equal(placed, 0, "nothing placed the playhead again: the choice alone");
+      assert.equal(stale.chosen === "body-2" && own(stale, "body-2"), false, "planted: the choice not told to the fields, found");
+      assert.equal(steady(dropped) && dropped.asked === S + 2, false, `planted: the scales dropped at a choice, found (${dropped.atOnce.status}, asked ${dropped.asked} times)`);
+      assert.ok(dropped.asked >= S * 33, "as it was, a choice asked the reader for every body's scale again");
+    }
     many.setSelection(null);
     many.setFieldWay(null);
     many.show(true);
     assert.equal(many.fields.of(fieldArm).drawings.get("volume").box.uniforms.uSpWay.value, 0, "water again");
   }
   many.dispose();
+  // Eaten of a field that lists members, and where its values stand (findings 2 and 3 of a review of main at 22af73fce),
+  // on the fixture field-exchange with a sphere drawn (tools/lib/spatial_test_packages.py, field-exchange-drawn; the
+  // fixture records no shape, and the view draws no field where none is). Opened as a link names it, member m1 over the
+  // whole run at 1 s: every node the reader's own sum of m1, its scale m1's, the legend's words and the address m1's; m0's
+  // sums another's. The value at a known node of the node grid (two-levels, node 28 at [20, -10, 0] nm) and at a known
+  // cell's middle of the cell grid (level), by the volume's own uniforms through the sampler's rule on the processor
+  // (eatenAt, the rule the shader's spEatAt is written with), each the reader's own. Planted: the member left out of the
+  // reader's questions, found by m1's sums; the cells' half step put on the node grid, found at node 28 (0.5, not 2.5).
+  {
+    writeTestPackages(ROOT, ["field-exchange-drawn"], fixtures, folder);
+    const drawn = await viewOf(path.join(folder, "field-exchange-drawn"));
+    const arm = drawn.arms.find((one) => one.run.id === "taken"), run = arm.run, guestNow = () => drawn.fields.of(arm);
+    const at = async (address) => {
+      drawn.setField(address);
+      for (let k = 0; k < 600; k += 1) {
+        drawn.player.seek(1, "at");
+        drawn.show(true);
+        const e = guestNow()?.eaten;
+        if (e?.state.status === "drawn" && !e.endsReading && !e.reading) break;
+        await pause(5);
+      }
+      return guestNow();
+    };
+    const alike = (a, b) => a.length === b.length && Array.prototype.every.call(a, (value, k) => Math.abs(value - b[k]) <= 1e-6 * Math.max(1, Math.abs(b[k])));
+    const summed = (track, cells, member = 0) => {
+      const found = run.exchangeCells(track, run.start - 1, 1, { member }), out = new Float32Array(cells);
+      for (let k = 0; k < found.cells.length; k += 1) out[found.cells[k]] += found.amounts[k];
+      return out;
+    };
+    const guest = await at("two-levels;drawn=volume;member=m1;way=eaten;stretch=all"), e = guest.eaten, u = guest.drawings.get("volume").box.uniforms;
+    const m0 = summed("two-levels-exchange", e.all.data.length, 0), m1 = summed("two-levels-exchange", e.all.data.length, 1);
+    assert.ok(guest.eatenChoice.member === 1 && alike(e.all.data, m1) && e.ends.group === Math.max(...m1) && Math.max(...m1) === 2.5, JSON.stringify({ member: guest.eatenChoice.member, ends: e.ends, most: Math.max(...e.all.data) }));
+    assert.ok(!alike(m0, m1) && Math.max(...m0) === 1.25 && m1.reduce((a, b) => a + b, 0) === 32 && m0.reduce((a, b) => a + b, 0) === 16, "m0's sums another's");
+    assert.ok(drawn.chrome().legend.note.text.some((line) => line.includes("“What body-0 gave to the two levels”, of “Second”")) && drawn.fields.legendScale()?.label.includes(", of “Second”") && /member=m1/.test(drawn.address().field), JSON.stringify(drawn.fields.legendScale()));
+    {
+      const cells = run.exchangeCells;
+      run.exchangeCells = (track, from, to, options = {}) => cells.call(run, track, from, to, { entity: options.entity ?? null });
+      e.key = null;
+      guest.takeEaten();
+      const blind = [...e.all.data];
+      run.exchangeCells = cells;
+      e.key = null;
+      guest.takeEaten();
+      assert.ok(!alike(blind, m1) && alike(blind, m0) && alike(e.all.data, m1), "planted: the member left out of the reader's questions, found");
+    }
+    // Node 28, (3, 1, 1), at [20, -10, 0] nm: the shader's rule, by the volume's own uniforms, gives the reader's own sum.
+    const base = guest.base, rule = () => ({ low: u.uSpEatLow.value.toArray(), step: u.uSpEatStep.value.toArray(), size: u.uSpEatSize.value.toArray(), half: u.uSpEatHalf.value });
+    const node = [20, -10, 0].map((c, a) => c - base[a]);
+    assert.ok(VOLUME_FRAGMENT.includes("vec3 m = (p - uSpEatLow) / uSpEatStep - uSpEatHalf;"), "the shader's spEatAt takes the offset the processor's rule does");
+    assert.deepEqual([guest.epoch.grid.values_at, u.uSpEatHalf.value, valueOffset(guest.epoch.grid), m1[28], eatenAt(e.all.data, rule(), node)], ["node", 0, 0, 2.5, 2.5]);
+    u.uSpEatHalf.value = 0.5;
+    const off = eatenAt(e.all.data, rule(), node);
+    u.uSpEatHalf.value = 0;
+    assert.ok(Math.abs(off - 2.5) > 1, `planted: the cells' half step on the node grid, found (${off})`);
+    // A cell's middle on the cell grid (level, 10 by 7 by 5 cells of 10 nm from [-50, -35, -25] nm): the cell that took most.
+    const cellGuest = await at("level;drawn=volume;way=eaten;stretch=all"), ce = cellGuest.eaten, cu = cellGuest.drawings.get("volume").box.uniforms, grid = cellGuest.epoch.grid;
+    const level = summed("level-exchange", ce.all.data.length), cell = level.indexOf(Math.max(...level)), [nx, ny] = grid.shape;
+    const middle = [cell % nx, Math.floor(cell / nx) % ny, Math.floor(cell / (nx * ny))].map((i, a) => grid.low[a] + (i + 0.5) * grid.spacing[a] - cellGuest.base[a]);
+    const cellRule = { low: cu.uSpEatLow.value.toArray(), step: cu.uSpEatStep.value.toArray(), size: cu.uSpEatSize.value.toArray(), half: cu.uSpEatHalf.value };
+    assert.ok(grid.values_at === "cell" && cellRule.half === 0.5 && level[cell] > 0 && Math.abs(eatenAt(ce.all.data, cellRule, middle) - level[cell]) <= 1e-6 * level[cell], JSON.stringify({ cell, value: level[cell], drawn: eatenAt(ce.all.data, cellRule, middle), half: cellRule.half }));
+    drawn.dispose();
+  }
 });
 
 // A frame's touch of the reader (VIEWER_AND_PACKAGER.md, sections 18.23 and 18.25): the view asks the reader's touchAll,

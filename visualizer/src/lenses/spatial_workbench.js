@@ -65,6 +65,9 @@ export class SpatialWorkbench {
     this.charts = [];
     this.window = null;
     this.problems = []; // what of an address's `charts` could not be read, in words
+    // The charts closed by the address's word (`charts=none`: src/charts/request.js, CLOSED) or by the visitor's press: the
+    // address then says so where a package's hint asks for charts, which a link without it would open (`address`).
+    this.shut = false;
     this.steps = new StepChoice(view);
     this.saver = new Saver({ document, win: document?.defaultView ?? globalThis });
     this.box = null;
@@ -96,15 +99,21 @@ export class SpatialWorkbench {
     this.charts = read.charts;
     this.window = read.window;
     this.problems = read.problems;
+    this.shut = Boolean(read.closed);
     this.open = this.charts.length > 0 || this.problems.length > 0;
     this.specs = this.readFor = null;
     if (this.view.built) this.view.onChrome?.();
     return read;
   }
 
-  /** What the address carries of the bench: the value of `charts`, or null where the bench is closed or holds no chart. */
+  /**
+   * What the address carries of the bench: the value of `charts`, or null where the bench is closed or holds no chart;
+   * but `charts=none` where it was closed by the address's word or the visitor's press and a package's hint asks for
+   * charts (spatial_hints.js, asksCharts), which an address that says nothing of the charts would open.
+   */
   address() {
-    return this.open && this.charts.length ? formatCharts({ charts: this.charts, window: this.window }) : null;
+    if (this.open && this.charts.length) return formatCharts({ charts: this.charts, window: this.window });
+    return !this.open && this.shut && this.view.hints?.asksCharts?.() ? formatCharts({ closed: true }) : null;
   }
 
   /** What the runs shown offer to chart (src/charts/sheet.js: offered). */
@@ -169,6 +178,7 @@ export class SpatialWorkbench {
   /** Open the bench, or close it. Opened with no chart chosen, it starts with the one the card charts. */
   toggle(open = !this.open) {
     this.open = Boolean(open);
+    this.shut = !this.open; // the visitor's press: closed, the address says so where a hint asks for charts
     if (this.open && !this.charts.length) {
       // Of a quantity that lists members the card charts the member chosen, and so does the bench's first chart.
       const plotted = this.view.arms[0]?.run.tracks.get(this.view.plot), member = plotted?.members ? this.view.memberOf?.(plotted.id) : null;

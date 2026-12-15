@@ -37,6 +37,7 @@ import { SpatialLens } from "../lenses/spatial.js";
 import { MANIFEST_FILE, ReplayProblem } from "../spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
 import { FetchWaits } from "../lenses/spatial_fetch.js";
+import { cameraOf } from "../lenses/spatial_link.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
 import { LandingLens, LANDING_CSS } from "./landing.js";
@@ -57,6 +58,11 @@ const SPECIES_IN_BAR = 1000;
 // In a wide window's left column, what is pinned at its foot (liftCards) is together at most this share of the column's
 // height, so that the card above is never wholly covered.
 const PINNED_MOST = 0.6;
+
+/** A view's words of the page's address, taken away on the way back to the landing (writeAddress) and from a copied link before its own are set (linkAddress). */
+const VIEW_WORDS = Object.freeze(["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "centre", "runs", "time", "side", "record", "layers", "strength", "play"]);
+/** The camera's words of a play package's address (src/lenses/spatial_link.js, cameraOf). */
+const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance", "target", "up"]);
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
@@ -432,12 +438,10 @@ class CellsViewer extends HTMLElement {
           // A part the address names is chosen as the page opens; what a view shows only at a visitor's own choice (flux in the Cell view) waits for one.
           this.current?.openedWith?.(this.state.selected);
         }
-        // A stated camera angle or distance has the last word, also over the flight to a selected part.
-        if (this.stage && (query.get("azimuth") || query.get("polar") || query.get("distance"))) {
-          const view = {};
-          for (const name of ["azimuth", "polar", "distance"]) if (query.get(name)) view[name] = Number(query.get(name));
-          this.stage.rig.setView(view);
-        }
+        // A stated camera angle or distance has the last word, also over the flight to a selected part; a word that is no
+        // number is not read (src/lenses/spatial_link.js, cameraOf). A play package's target and up are its view's (fit).
+        const { target: _target, up: _up, ...view } = cameraOf((key) => query.get(key)) ?? {};
+        if (this.stage && Object.keys(view).length) this.stage.rig.setView(view);
       };
       // A machine's closer view (schema/MACHINES.md): "machine=<id>", with "detail=1|2|3". It stands until the visitor chooses.
       const machine = query.get("machine") && this.current?.lookCloser ? this.current.lookCloser(query.get("machine"), { address: true, detail: query.get("detail") }) : null;
@@ -539,8 +543,11 @@ class CellsViewer extends HTMLElement {
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
           // An unlisted experiment's page names its package by its own path, never by a word of the address.
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: !pack.unlisted && (own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select) ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: !pack.unlisted && (own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.opening || own.select || own.centre || own.runs) ? pack.id : undefined } });
         };
+        // And the link to the view as it stands (the card's "Copy a link to this view": spatial_link.js), made whole here and
+        // never written into the page's own address.
+        if (pack && pack.resolver?.kind === "http" && lens.link) lens.onLink = () => (this.current === lens ? this.linkAddress({ ...lens.link(), package: pack.unlisted ? undefined : pack.id }) : null);
         // A package's hint that opens a part's card (spatial_hints.js, `select`): the part is chosen as the page chooses any,
         // without a flight (the hint's camera and the part it keeps in the middle stand).
         if (pack) lens.onSelect = (chosen) => this.current === lens && this.select(chosen);
@@ -1067,7 +1074,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "time", "side", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of VIEW_WORDS) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");
@@ -1091,6 +1098,18 @@ class CellsViewer extends HTMLElement {
       // A frame that keeps its address: the choice holds while the page is open.
       if (lens && location.hash.slice(1) !== lens) location.hash = lens;
     }
+  }
+
+  /**
+   * A link to a play package's view as it stands (spatial_link.js, linkWords): this page's address with every word of a
+   * view and the camera's taken away and `own`'s set, where each gives a value. Nothing is written into the page's own
+   * address. Returns the whole address.
+   */
+  linkAddress(own) {
+    const url = new URL(location.href);
+    for (const key of [...VIEW_WORDS, "charts", "colour", "select", ...CAMERA_WORDS]) url.searchParams.delete(key);
+    for (const [key, value] of Object.entries(own || {})) if (value) url.searchParams.set(key, value);
+    return url.href;
   }
 
   /** The entry of the switch shown, as `setEntry` takes it: a model system, or a species with the cell type chosen of it. */
@@ -1138,12 +1157,16 @@ class CellsViewer extends HTMLElement {
     // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
     if (query.get("compare")) this.current?.setComparison?.(query.get("compare"));
     if (query.get("space")) this.current?.setSpace?.(query.get("space"));
+    // And the runs shown where no other word gives them (`runs=<id>[,<id>]`), and the part kept in the middle
+    // (`centre=<entity id>`, or `origin` for none; src/lenses/spatial_link.js).
+    if (query.get("runs")) this.current?.setRuns?.(query.get("runs"));
+    if (query.get("centre")) this.current?.setCentre?.(query.get("centre"));
     // And how it is first shown: `opening=viewer` asks for the viewer's own opening, whatever the package's hints suggest;
     // and whether the address states the camera, which a hint's camera preset then leaves as it is (spatial_hints.js).
-    // The camera's words are told as numbers: a view fitted once its runs are built takes them up then (spatial.js, fit).
-    // And whether it chooses a part (`select`, chosen once the runs are read), which a hint's part then leaves as it is.
-    const camera = Object.fromEntries(["azimuth", "polar", "distance"].filter((key) => query.get(key)).map((key) => [key, Number(query.get(key))]));
-    this.current?.setOpening?.(query.get("opening"), { camera: Object.keys(camera).length ? camera : null, select: Boolean(query.get("select")) });
+    // The camera's words are told as numbers (`target` and `up` as three each; a word that is no number is not told): a
+    // view fitted once its runs are built takes them up then (spatial.js, fit). And whether it chooses a part (`select`,
+    // chosen once the runs are read), which a hint's part then leaves as it is.
+    this.current?.setOpening?.(query.get("opening"), { camera: cameraOf((key) => query.get(key)), select: Boolean(query.get("select")) });
   }
 
   /**
@@ -1902,7 +1925,7 @@ class CellsViewer extends HTMLElement {
   }
 
   /** A view's own summary: headline numbers, what the data is, and where it came from. */
-  card({ heading, species, organism, modes, find, notice, open, stats, text, check, marks, choices, method, extra, extraOpen, sources, notCopied, own }) {
+  card({ heading, species, organism, organismEnd = null, modes, find, notice, open, stats, text, check, marks, choices, method, extra, extraOpen, sources, notCopied, own }) {
     const outside = (url) => /^https:\/\//.test(url || "");
     const read = (date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDate(date) : date);
     const lens = this.current;
@@ -1968,7 +1991,10 @@ class CellsViewer extends HTMLElement {
       species && !this.speciesInBar ? this.speciesRow(species) : null,
       // A model system's card (src/lenses/entry_card.js) gives its word under the switch, as the Cell view's card does a species'.
       species?.model && !this.speciesInBar ? h("p", { class: "species-line" }, this.speciesState(species)) : null,
-      organism ? h("p", { class: "card-organism" }, organism) : null,
+      organism && !organismEnd ? h("p", { class: "card-organism" }, organism) : null,
+      // A control a view puts at the right end of that line (the experiments card's "Copy link": spatial_card.js, linkHead),
+      // the line's words beside it, its whole words its title; the line alone where the view names no organism.
+      organismEnd ? h("p", { class: "card-organism card-organism-end", title: organism || null }, organism ? h("span", { class: "card-organism-words" }, organism) : null, organismEnd) : null,
       // The protein atlas: the units of Cells' law inventory, or the species' own proteins.
       modes
         ? h(
