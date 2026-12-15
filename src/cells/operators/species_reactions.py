@@ -1387,6 +1387,31 @@ class Network(NamedTuple):
     RT: object  # pJ/fmol.
 
 
+def _safe_scale_product(*factors, xp):
+    """Exact left-to-right product on finite representable scales; masks only entries whose
+    partial or final float64 product would exceed exp(LOG_EXP_MAX - 1e-6), returning 0.0 when any
+    finite factor is zero and +inf otherwise (zero-diff & AD-preserving everywhere else)."""
+    limit = LOG_EXP_MAX - 1e-6
+    f0 = factors[0]
+    all_finite = xp.isfinite(f0)
+    any_zero = f0 == 0.0
+    nz0 = all_finite & (f0 != 0.0)
+    acc = xp.log(xp.where(nz0, xp.abs(f0), 1.0))
+    ovf = all_finite & (acc > limit)
+    for f in factors[1:]:
+        fin = xp.isfinite(f)
+        nz = fin & (f != 0.0)
+        all_finite = all_finite & fin
+        any_zero = any_zero | (f == 0.0)
+        acc = acc + xp.log(xp.where(nz, xp.abs(f), 1.0))
+        ovf = ovf | (all_finite & (acc > limit))
+    ovf = ovf & all_finite
+    prod = xp.where(ovf, 1.0, f0)
+    for f in factors[1:]:
+        prod = prod * xp.where(ovf, 1.0, f)
+    return xp.where(ovf, xp.where(any_zero, 0.0, xp.inf), prod)
+
+
 def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None):
     """volumes: (cell, outside) pL, the view's current volumes where an operator of the composition
     changes them (FR-43 / D315), else None: the declared ones bound at the definition (C1's
@@ -1430,8 +1455,8 @@ def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None
         saturable=law == DRIVEN_MICHAELIS_MENTEN,
         on=multiplier > 0,
         multiplier=multiplier,
-        driven_scale=multiplier * rate * route_volume,
-        passive_scale=multiplier * route_volume * c0 * rate,
+        driven_scale=_safe_scale_product(multiplier, rate, route_volume, xp=xp),
+        passive_scale=_safe_scale_product(multiplier, route_volume, c0, rate, xp=xp),
         delta_mu_RT=delta_mu_RT,
         standard_pJ=RT * (p.reaction_standard_mu_RT - xp.log(c0)),
         RT=RT,
@@ -1518,9 +1543,10 @@ def _passive_ideal_flux(
 
     use_fwd = passive_explicit & (affinity >= 0.0)
     use_rev = passive_explicit & (affinity < 0.0)
-    safe_fwd = xp.where(use_fwd & (affinity == 0.0) & ~xp.isfinite(forward), 0.0, forward)
+    safe_fwd = xp.where(use_fwd & ~((affinity == 0.0) & ~xp.isfinite(forward)), forward, 0.0)
+    safe_rev = xp.where(use_rev, reverse, 0.0)
     rate_fwd = safe_fwd * (-xp.expm1(xp.where(use_fwd, -affinity, 0.0)))
-    rate_rev = reverse * xp.expm1(xp.where(use_rev, affinity, 0.0))
+    rate_rev = safe_rev * xp.expm1(xp.where(use_rev, affinity, 0.0))
     active_rate = xp.where(affinity >= 0.0, rate_fwd, rate_rev)
     if signed_zero_idle:
         idle_rate = xp.where(xp.isnan(affinity), affinity, xp.where(affinity < 0.0, -0.0, 0.0))
@@ -1620,14 +1646,17 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
     sign = xp.where(kind.reshape(-1)[slots] == 1, -1.0, 1.0)
     log_f = _placed(-xp.logaddexp(0.0, sign * z), slots, kind.shape, xp=xp)
     factor = xp.exp(entity_sum(log_f, axis=1, xp=xp))
+    driven_mask = ~net.passive
     substrate = safe_amounts[p.reaction_route_substrate, net.node]
-    c_s = substrate / net.route_volume
+    c_s = xp.where(net.saturable, substrate, 0.0) / net.route_volume
     saturation = xp.where(net.saturable, p.reaction_saturation_mM + c_s, 1.0)
     log_c_cat = log_n[net.catalyst, net.node] - log_vol
-    catalysis_log = species_sum(xp.moveaxis(net.entry_alpha * entry_log_c, 1, 0), xp=xp) + xp.where(
-        net.has_catalyst, log_c_cat, 0.0
-    )
-    driven = net.driven_scale * factor * xp.exp(catalysis_log) / saturation
+    driven_log_c = xp.where(driven_mask[:, None], entry_log_c, 0.0)
+    catalysis_log = species_sum(
+        xp.moveaxis(net.entry_alpha * driven_log_c, 1, 0), xp=xp
+    ) + xp.where(driven_mask & net.has_catalyst, log_c_cat, 0.0)
+    driven_scale = xp.where(driven_mask, net.driven_scale, 0.0)
+    driven = driven_scale * factor * xp.exp(catalysis_log) / saturation
     rate = xp.where(net.passive, net_rate, driven)
     consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
     consumption = xp.where(
@@ -1844,8 +1873,9 @@ def divided_potential(n, dn, net, *, xp):
     over the half-step, in its stable form (§3.3; the series 1 + x/2 - x^2/6 for |x| < 1e-6)."""
     x = dn / n
     small = xp.abs(x) < SERIES_BELOW
+    xs = xp.where(small, x, 0.0)
     ratio = xp.where(
-        small, 1.0 + x / 2 - x * x / 6, (1.0 + x) * xp.log1p(x) / xp.where(small, 1.0, x)
+        small, 1.0 + xs / 2 - xs * xs / 6, (1.0 + x) * xp.log1p(x) / xp.where(small, 1.0, x)
     )
     mean = xp.log(n / net.volume[None, :]) + ratio - 1.0
     out = net.RT * mean + net.standard_pJ[:, None]
@@ -3034,8 +3064,8 @@ def _extended_network(p, multiplier, *, xp, volumes=None, active=None, outside_a
         saturable=law == DRIVEN_MICHAELIS_MENTEN,
         on=multiplier > 0,
         multiplier=multiplier,
-        driven_scale=multiplier * driven_rate * route_volume,
-        passive_scale=multiplier * route_volume * c0 * ideal_rate_k,
+        driven_scale=_safe_scale_product(multiplier, driven_rate, route_volume, xp=xp),
+        passive_scale=_safe_scale_product(multiplier, route_volume, c0, ideal_rate_k, xp=xp),
         delta_mu_RT=delta_mu_RT,
         standard_pJ=RT * (p.reaction_standard_mu_RT - xp.log(c0)),
         sigma=sigma,
@@ -3189,9 +3219,10 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     )
     use_fwd = ps_active & (ps_x <= 0.0)
     use_rev = ps_active & (ps_x > 0.0)
-    safe_ps_fwd = xp.where(use_fwd & (ps_x == 0.0) & ~xp.isfinite(ps_forward), 0.0, ps_forward)
+    safe_ps_fwd = xp.where(use_fwd & ~((ps_x == 0.0) & ~xp.isfinite(ps_forward)), ps_forward, 0.0)
+    safe_ps_rev = xp.where(use_rev, ps_reverse, 0.0)
     ps_net_fwd = -safe_ps_fwd * xp.expm1(xp.where(use_fwd, ps_x, 0.0))
-    ps_net_rev = ps_reverse * xp.expm1(xp.where(use_rev, -ps_x, 0.0))
+    ps_net_rev = safe_ps_rev * xp.expm1(xp.where(use_rev, -ps_x, 0.0))
     ps_net = xp.where(ps_active, xp.where(ps_x <= 0.0, ps_net_fwd, ps_net_rev), 0.0)
 
     # Driven branch (mass_action and michaelis_menten, masked to ~net.passive).
@@ -3556,9 +3587,9 @@ def _extended_half_step_terms(
 
     change = xp.where(written, dn, 0.0)
     # Guard invalid rejected steps where end <= 0 so log1p never raises under np.errstate.
-    safe_n = xp.where(n > 0.0, n, 1.0)
+    safe_n = xp.where((n > 0.0) & xp.isfinite(n), n, 1.0)
     safe_change = xp.where(
-        (n > 0.0) & xp.isfinite(change) & ((n + change) > 0.0), change, 0.0
+        (n > 0.0) & xp.isfinite(n) & xp.isfinite(change) & ((n + change) > 0.0), change, 0.0
     )
     chemical = adapter.species_chemical_free_energy_pJ(
         safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
@@ -3573,9 +3604,9 @@ def _extended_half_step_terms(
 
     potential = divided_potential(safe_n, safe_change, net, xp=xp)
     if buf is None:
-        end_for_affinity = xp.where(end > 0.0, end, 1.0)
+        end_for_affinity = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
     else:
-        safe_end_total = xp.where(end > 0.0, end, 1.0)
+        safe_end_total = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
         end_for_affinity, h_end, end_free_ok = _free_proton_amounts(
             safe_end_total, buf, net, xp=xp
         )
@@ -3602,7 +3633,9 @@ def _extended_half_step_terms(
 
     log_vol = xp.log(xp.where(net.route_volume > 0.0, net.route_volume, 1.0))
     log_c0 = xp.log(p.reaction_standard_concentration_mM)
-    safe_end_aff = xp.where(end_for_affinity > 0.0, end_for_affinity, 1.0)
+    safe_end_aff = xp.where(
+        (end_for_affinity > 0.0) & xp.isfinite(end_for_affinity), end_for_affinity, 1.0
+    )
     end_log_a = xp.log(safe_end_aff[net.entry_row, net.node[:, None]]) - log_vol[:, None] - log_c0
     end_affinity = -(
         net.delta_mu_RT + species_sum(xp.moveaxis(net.entry_nu * end_log_a, 1, 0), xp=xp)
@@ -3616,14 +3649,17 @@ def _extended_half_step_terms(
         & (xp.sign(end_affinity) == sign)
     )
     entry_potential = potential[net.entry_row, net.node[:, None]]
-    share = -extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
-    q_big = (
+    safe_extent = xp.where(xp.isfinite(extent), extent, 0.0)
+    share = -safe_extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
+    q_mask = net.passive & net.on
+    q_big = q_mask & (
         (xp.abs(s1.rate) > 1e290)
         | (xp.abs(s2.rate) > 1e290)
         | (xp.abs(s3.rate) > 1e290)
         | extreme_h
     )
     h_q_norm = xp.where(q_big, 0.0, h)
+    q_norm = q_mask & ~q_big
     quadrature = xp.where(
         q_big,
         net.RT
@@ -3639,9 +3675,9 @@ def _extended_half_step_terms(
         h_q_norm
         * net.RT
         * (
-            xp.where(q_big, 0.0, s1.rate) * s1.affinity
-            + xp.where(q_big, 0.0, s2.rate) * s2.affinity
-            + 4.0 * xp.where(q_big, 0.0, s3.rate) * s3.affinity
+            xp.where(q_norm, s1.rate, 0.0) * xp.where(q_norm, s1.affinity, 0.0)
+            + xp.where(q_norm, s2.rate, 0.0) * xp.where(q_norm, s2.affinity, 0.0)
+            + 4.0 * xp.where(q_norm, s3.rate, 0.0) * xp.where(q_norm, s3.affinity, 0.0)
         )
         / 6.0,
     )
@@ -3675,14 +3711,15 @@ def _extended_half_step_terms(
     route_node_heat = (-free_energy)[net.node]
     route_quad_sum = quad_node_sum[net.node]
     route_passive_count = passive_count_node[net.node]
-    safe_quad_sum = xp.where(route_quad_sum > 0.0, route_quad_sum, 1.0)
+    finite_quad = xp.isfinite(quad_passive) & xp.isfinite(route_quad_sum) & (route_quad_sum > 0.0)
+    safe_quad_sum = xp.where(finite_quad, route_quad_sum, 1.0)
     safe_count = xp.where(route_passive_count > 0.0, route_passive_count, 1.0)
     passive_only_route_heat = xp.where(
         route_all_clean,
         share,
         xp.where(
-            route_quad_sum > 0.0,
-            route_node_heat * (quad_passive / safe_quad_sum),
+            finite_quad,
+            route_node_heat * (xp.where(finite_quad, quad_passive, 0.0) / safe_quad_sum),
             route_node_heat / safe_count,
         ),
     )

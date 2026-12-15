@@ -1576,14 +1576,21 @@ def test_driven_only_large_delta_mu_masks_passive_exponentials(bound):
 
 
 def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
-    """Regressions for Findings 4 & 12 on classic LocalSpeciesReactions:
+    """Regressions for Findings 4, 11 (extreme edge blockers) & 12 on classic and FR-89 reactions:
     (1) On the 4-species mixed passive+driven counterexample where nonreversing == True yet raw
         endpoint share < 0, the FIRST half-step books non-negative stage quadrature (never negative
         share), checked directly on route_heat independently of full-step energy closure;
     (2) On S <-> P with unit amounts and rates (h = 0.05 s), jax.grad of the half-step extent wrt
         initial S matches centered finite differences and the exact 3rd-order SSPRK(3,3) tangent
         h * (1 - h + 2/3 h^2) = 0.04758333333 at exact equilibrium (S == P, flux == 0.0) and on
-        both sides (S < P, S > P)."""
+        both sides (S < P, S > P);
+    (3) Under warnings.simplefilter("error"): compiled CPU JAX value_and_grad on log-space
+        2S <-> P equilibrium (S = 1e200, P = 1, k = m = 1e-200, dmu0 = 400*ln(10) -> (2e-200, -1)),
+        plus host NumPy checks for FR-89 half_step and stage_report at dmu0 = 2000 / -400*ln(10)
+        (common_modular & independent), both-inf passive and passive-saturable fluxes for all three
+        affinity signs (+ scale-product overflow), classic passive masking of driven exp/multiply
+        (V = 1e-200, S = k = 1e200), and divided_potential extreme-activity steps (S = 1e-200,
+        P = 1e200)."""
     import jax
     import jax.numpy as jnp
 
@@ -1667,22 +1674,54 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
         c0=1.0,
     )
     spec12 = parse_spec(raw12)
-    st12, p12 = get_model(spec12.model).initial_values(spec12)
+    model12 = get_model(spec12.model)
+    op12 = model12.operators[0]
+    st12, p12 = model12.initial_values(spec12)
     st12_j = type(st12)(*(jnp.asarray(v) for v in st12))
     p12_j = type(p12)(*(jnp.asarray(v) for v in p12))
-    s_row = row(spec12, "S")
+    s_row, p_row = row(spec12, "S"), row(spec12, "P")
     h12 = 0.05
     exact_tangent = h12 * (1.0 - h12 + (2.0 / 3.0) * h12 * h12)
 
     @jax.jit
-    def val_and_grad_extent(s0):
+    def eval_classic_jax(s0, s2, p2):
         def ext(x):
             pj = p12_j._replace(amount_reference=p12_j.amount_reference.at[s_row, 0].set(x))
             return species_reactions.half_step_terms(
                 st12_j, jnp.array([1.0], dtype=jnp.float64), h12, pj, xp=jnp
             ).extent[0]
 
-        return jax.value_and_grad(ext)(s0)
+        def rate_2sp(sv, pv):
+            pj = p_2j._replace(
+                amount_reference=p_2j.amount_reference.at[s2_row, 0].set(sv).at[p2_row, 0].set(pv)
+            )
+            n = species_reactions.node_amounts(st_2j, pj, xp=jnp)
+            net = species_reactions.network(pj, jnp.array([1e-200], dtype=jnp.float64), xp=jnp)
+            return species_reactions.route_rates(n, net, pj, xp=jnp).rate[0]
+
+        return jax.value_and_grad(ext)(s0), jax.value_and_grad(rate_2sp, argnums=(0, 1))(s2, p2)
+
+    dmu_400 = 400.0 * math.log(10.0)
+    raw_2sp = rfx.face_free_network(
+        ("P",),
+        [
+            rfx.species("S", moieties={"m": 1}, mu=0.0),
+            rfx.species("P", moieties={"m": 2}, mu=dmu_400),
+        ],
+        [rfx.passive("dim", cell, {"S": 2}, {"P": 1}, 1e-200)],
+        [("dim", None, [(0.0, 1e-200)])],
+        profile=dict(S=dict(cell_0=1e200), P=dict(cell_0=1.0)),
+        end=0.1,
+        dt=0.1,
+        c0=1.0,
+    )
+    spec_2sp = parse_spec(raw_2sp)
+    model_2sp = get_model(spec_2sp.model)
+    op_2sp = model_2sp.operators[0]
+    st_2sp, p_2sp = model_2sp.initial_values(spec_2sp)
+    s2_row, p2_row = row(spec_2sp, "S"), row(spec_2sp, "P")
+    st_2j = type(st_2sp)(*(jnp.asarray(v) for v in st_2sp))
+    p_2j = type(p_2sp)(*(jnp.asarray(v) for v in p_2sp))
 
     eq_rate = species_reactions.route_rates(
         species_reactions.node_amounts(st12, p12, xp=np),
@@ -1692,12 +1731,188 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
     ).rate[0]
     assert float(eq_rate) == 0.0
     eps = 1e-6
-    for s_val in (0.8, 1.0, 1.2):
-        ext_val, grad_val = val_and_grad_extent(jnp.float64(s_val))
-        ext_p, _ = val_and_grad_extent(jnp.float64(s_val + eps))
-        ext_m, _ = val_and_grad_extent(jnp.float64(s_val - eps))
-        fd = (float(ext_p) - float(ext_m)) / (2.0 * eps)
-        if s_val == 1.0:
-            assert float(ext_val) == 0.0
-        assert abs(float(grad_val) - exact_tangent) < 1e-10
-        assert abs(float(grad_val) - fd) < 1e-10
+    s2_eq, p2_eq = jnp.float64(1e200), jnp.float64(1.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for s_val in (0.8, 1.0, 1.2):
+            (ext_val, grad_val), (val_2sp, (gs_2sp, gp_2sp)) = eval_classic_jax(
+                jnp.float64(s_val), s2_eq, p2_eq
+            )
+            (ext_p, _), _ = eval_classic_jax(jnp.float64(s_val + eps), s2_eq, p2_eq)
+            (ext_m, _), _ = eval_classic_jax(jnp.float64(s_val - eps), s2_eq, p2_eq)
+            fd = (float(ext_p) - float(ext_m)) / (2.0 * eps)
+            if s_val == 1.0:
+                assert float(ext_val) == 0.0
+                # Blocker 3: log-space 2S <-> P equilibrium JAX AD (no driven-branch NaN poisoning).
+                assert float(val_2sp) == 0.0
+                assert float(gs_2sp) == pytest.approx(2e-200, rel=1e-12)
+                assert float(gp_2sp) == pytest.approx(-1.0, rel=1e-12)
+            assert abs(float(grad_val) - exact_tangent) < 1e-10
+            assert abs(float(grad_val) - fd) < 1e-10
+
+    # --- Extreme edge regressions (Blockers 1-4 + scale overflow) under strict warnings ---
+    def _ctrl(vals):
+        return SimpleNamespace(reaction_multiplier=np.asarray(vals, dtype=np.float64))
+
+    def _p12(s_amt, p_amt, k_val, dmu=0.0, vol=1.0):
+        amt_ref = p12.amount_reference.copy()
+        amt_ref[s_row, 0] = s_amt
+        amt_ref[p_row, 0] = p_amt
+        return p12._replace(
+            amount_reference=amt_ref,
+            volume=np.array([vol], dtype=np.float64),
+            reaction_rate_constant=np.array([k_val], dtype=np.float64),
+            reaction_standard_mu_RT=np.array([0.0, dmu], dtype=np.float64),
+        )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+
+        # Blocker 4 (classic): divided_potential x*x overflow guard on extreme activity step.
+        p_ext_act = _p12(1e-200, 1e200, 1e-200)
+        st_ea, ok_ea = op12.half_step(st12, h12, _ctrl([1.0]), p_ext_act, xp=np)
+        assert bool(ok_ea)
+        assert float(st_ea.amount_increment[s_row, 0]) == pytest.approx(0.05, rel=1e-12)
+        assert float(st_ea.amount_increment[p_row, 0]) == pytest.approx(-0.05, rel=1e-12)
+
+        # Blocker 2 (classic) + scale-product overflow guard: both_inf across all 3 affinity signs.
+        for k_bi, m_bi in ((1e150, 1e100), (1e200, 1e200)):
+            for s_bi, p_bi, exp_sign in (
+                (2e200, 1e200, 1.0),
+                (1e200, 2e200, -1.0),
+                (1e200, 1e200, 0.0),
+            ):
+                p_bi_c = _p12(s_bi, p_bi, k_bi)
+                net_bi = species_reactions.network(p_bi_c, np.array([m_bi]), xp=np)
+                r_bi = species_reactions.route_rates(
+                    species_reactions.node_amounts(st12, p_bi_c, xp=np), net_bi, p_bi_c, xp=np
+                )
+                _, ok_bi = op12.half_step(st12, h12, _ctrl([m_bi]), p_bi_c, xp=np)
+                assert not bool(ok_bi)
+                if exp_sign == 0.0:
+                    assert float(r_bi.rate[0]) == 0.0
+                else:
+                    assert (
+                        math.isinf(float(r_bi.rate[0])) and np.sign(float(r_bi.rate[0])) == exp_sign
+                    )
+
+        # Blocker 3 (classic host): mask driven catalysis_log/scale on passive routes.
+        p_ov_cat = _p12(1e200, 1.0, 1e200)
+        r_ovc = species_reactions.route_rates(
+            species_reactions.node_amounts(st12, p_ov_cat, xp=np),
+            species_reactions.network(p_ov_cat, np.array([1.0]), xp=np),
+            p_ov_cat,
+            xp=np,
+        )
+        assert math.isinf(float(r_ovc.rate[0])) and float(r_ovc.rate[0]) > 0.0
+        _, ok_ovc = op12.half_step(st12, h12, _ctrl([1.0]), p_ov_cat, xp=np)
+        assert not bool(ok_ovc)
+
+        # V = 1e-200, 2S <-> P passive (S=1, P=1, k=1e-200, m=1): unmasked exp(2*log(1e200)) overflows.
+        amt_v = p_2sp.amount_reference.copy()
+        amt_v[s2_row, 0] = 1.0
+        amt_v[p2_row, 0] = 1.0
+        p_2sp_v = p_2sp._replace(
+            amount_reference=amt_v,
+            volume=np.array([1e-200], dtype=np.float64),
+            reaction_standard_mu_RT=np.array([0.0, 0.0], dtype=np.float64),
+        )
+        r_2v = species_reactions.route_rates(
+            species_reactions.node_amounts(st_2sp, p_2sp_v, xp=np),
+            species_reactions.network(p_2sp_v, np.array([1.0]), xp=np),
+            p_2sp_v,
+            xp=np,
+        )
+        assert float(r_2v.rate[0]) == pytest.approx(1.0, rel=1e-12)
+        _, ok_2v = op_2sp.half_step(st_2sp, h12, _ctrl([1.0]), p_2sp_v, xp=np)
+        assert bool(ok_2v)
+
+        # Blockers 1, 2, 4 (FR-89 ExtendedLocalSpeciesReactions, common_modular & independent).
+        raw_ext = rfx.face_free_network(
+            ("P",),
+            [
+                rfx.species("S", moieties={"m": 1}, mu=0.0),
+                rfx.species("P", moieties={"m": 1}, mu=0.0),
+            ],
+            [
+                rfx.passive("rev_id", cell, {"S": 1}, {"P": 1}, 1e-200),
+                {
+                    "id": "rev_ps",
+                    "sites": cell,
+                    "reactants": {"S": 1},
+                    "products": {"P": 1},
+                    "law": species_reactions.PASSIVE_SATURABLE_LAW,
+                    "catalyst": None,
+                    "max_rate_mM_per_s": 1e-200,
+                    "saturation_mM": {},
+                    "denominator": "common_modular",
+                    "affinity_share": 1,
+                    "factors": [],
+                },
+            ],
+            [("rev_id", None, [(0.0, 1e-200)]), ("rev_ps", None, [(0.0, 1e-200)])],
+            profile=dict(S=dict(cell_0=1.0), P=dict(cell_0=1.0)),
+            end=0.1,
+            dt=0.1,
+            c0=1.0,
+        )
+        spec_ext = parse_spec(raw_ext)
+        model_ext = get_model(spec_ext.model)
+        op_ext = model_ext.operators[0]
+        assert type(op_ext) is species_reactions.ExtendedLocalSpeciesReactions
+        st_ext, p_ext = model_ext.initial_values(spec_ext)
+        se_row, pe_row = row(spec_ext, "S"), row(spec_ext, "P")
+
+        for denom_ind in (False, True):
+            # Blocker 1: dmu0 = 2000 (inf/inf fail-closed) and dmu0 = -400*ln(10) (valid underflow).
+            for dmu_e, exp_ok in ((2000.0, False), (-dmu_400, True)):
+                pe = p_ext._replace(
+                    reaction_rate_constant=np.array([1e-200, 1e-200], dtype=np.float64),
+                    reaction_standard_mu_RT=np.array([0.0, dmu_e], dtype=np.float64),
+                    reaction_route_gamma0=np.array([0.0, dmu_e], dtype=np.float64),
+                    reaction_route_denom_independent=np.array([False, denom_ind], dtype=bool),
+                )
+                m_e = np.array([1e-200, 1e-200], dtype=np.float64)
+                _, ok_e = op_ext.half_step(st_ext, h12, _ctrl(m_e), pe, xp=np)
+                rep_e = species_reactions.stage_report(st_ext, _ctrl(m_e), pe, 2.0 * h12)
+                assert bool(ok_e) is exp_ok and bool(rep_e["valid"]) is exp_ok
+                assert bool(rep_e["admitted"]) is exp_ok
+
+            # Blocker 2 (extended): both_inf on PASSIVE_LAW + PASSIVE_SATURABLE_LAW (all 3 signs).
+            for s_bi, p_bi, exp_sign in (
+                (2e200, 1e200, 1.0),
+                (1e200, 2e200, -1.0),
+                (1e200, 1e200, 0.0),
+            ):
+                amt_e = p_ext.amount_reference.copy()
+                amt_e[se_row, 0] = s_bi
+                amt_e[pe_row, 0] = p_bi
+                pe_bi = p_ext._replace(
+                    amount_reference=amt_e,
+                    reaction_rate_constant=np.array([1e150, 1e150], dtype=np.float64),
+                    reaction_route_denom_independent=np.array([False, denom_ind], dtype=bool),
+                )
+                m_bi_e = np.array([1e100, 1e100], dtype=np.float64)
+                r_ebi, _ = species_reactions._extended_route_rates(
+                    species_reactions.node_amounts(st_ext, pe_bi, xp=np),
+                    species_reactions._extended_network(pe_bi, m_bi_e, xp=np),
+                    pe_bi,
+                    xp=np,
+                )
+                _, ok_ebi = op_ext.half_step(st_ext, h12, _ctrl(m_bi_e), pe_bi, xp=np)
+                assert not bool(ok_ebi)
+                if exp_sign == 0.0:
+                    assert np.all(r_ebi.rate == 0.0)
+                else:
+                    assert np.all(np.isinf(r_ebi.rate)) and np.all(np.sign(r_ebi.rate) == exp_sign)
+
+            # Blocker 4 (extended): divided_potential x*x overflow guard on extreme activity.
+            amt_ea = p_ext.amount_reference.copy()
+            amt_ea[se_row, 0] = 1e-200
+            amt_ea[pe_row, 0] = 1e200
+            pe_ea = p_ext._replace(
+                amount_reference=amt_ea,
+                reaction_rate_constant=np.array([1e-200, 1e-200], dtype=np.float64),
+                reaction_route_denom_independent=np.array([False, denom_ind], dtype=bool),
+            )
+            op_ext.half_step(st_ext, h12, _ctrl([1.0, 1.0]), pe_ea, xp=np)
