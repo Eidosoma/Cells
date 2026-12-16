@@ -871,14 +871,20 @@ try {
       await shot(`${NAME}-${species}-bench`);
       const bench = await evaluate(`(() => { const lens = ${L}, item = lens.layout.items.find((value) => value.id === ${JSON.stringify(idOf)}); return { type: item?.type, tray: lens.layout.trays.some((tray) => tray.group === "unknown"), scale: Boolean(lens.scaleBar), cost: lens.cost(), long: item?.long_nm ?? null }; })()`);
       check(`${species}: the vault stands drawn to scale in a tray of its own group, with the 100 nm bar, within the ceiling (40 draws, 120,000 triangles)`, bench.type === "shape" && bench.tray && bench.scale && bench.cost.draws <= CEILING.draws && bench.cost.triangles <= CEILING.triangles, JSON.stringify(bench));
-      // At the opening view the vault hides no unit of the law inventory: its tray stands behind theirs (its group's `stands: "behind"`), and a
-      // press at the middle of each unit's shape reaches that unit. The vault stood in the row before the units' tray at first, and hid them.
+      // At the opening view the vault hides no unit of the law inventory: its tray stands behind theirs (its group's `stands: "behind"`), and
+      // each unit's shape is reached by a press on it (its middle first, else another point of its box), none reaching the vault. The vault
+      // stood in the row before the units' tray at first, and hid them. Since 16 December 2026 (the filaments' tray) a neighbour unit may
+      // stand in front of a unit's middle on a phone, and a press there reaches the neighbour, as it should.
       await evaluate(`${V}.stage.rig.setView(${V}.current.homeView())`);
       await sleep(800);
       const clear = await evaluate(`(() => { const v = ${V}, lens = v.current, r = v.canvas.getBoundingClientRect(), tray = (group) => lens.layout.trays.find((value) => value.group === group);
-        const reach = lens.layout.items.filter((item) => item.type === "shape" && item.item.unit).map((item) => { const p = lens.root.position.clone().set(item.x, item.y + item.h / 2, item.z); const q = v.stage.project(p, p.clone()); return [item.id, v.stage.pick(r.left + q.x, r.top + q.y, lens.pickRoots)?.id || null]; });
+        const points = [[0, 0.5, 0], [0, 0.75, 0], [-0.25, 0.5, 0], [0.25, 0.5, 0], [0, 0.5, -0.25], [0, 0.5, 0.25], [0, 0.25, 0]];
+        const reach = lens.layout.items.filter((item) => item.type === "shape" && item.item.unit).map((item) => {
+          const got = points.map(([fx, fy, fz]) => { const p = lens.root.position.clone().set(item.x + fx * item.w, item.y + fy * item.h, item.z + fz * item.d); const q = v.stage.project(p, p.clone()); return v.stage.pick(r.left + q.x, r.top + q.y, lens.pickRoots)?.id || null; });
+          return [item.id, got.includes(item.id) ? item.id : got[0], got.some((id) => id === ${JSON.stringify(idOf)})];
+        });
         return { behind: tray("unknown").z + tray("unknown").d / 2 < tray("ions").z - tray("ions").d / 2, reach }; })()`);
-      check(`${species}: the vault's tray stands behind the units' tray, and at the opening view a press at the middle of each unit's shape reaches that unit`, clear.behind && clear.reach.length >= 5 && clear.reach.every(([id, got]) => got === id), JSON.stringify(clear));
+      check(`${species}: the vault's tray stands behind the units' tray, and at the opening view a press on each unit's shape reaches that unit, none the vault`, clear.behind && clear.reach.length >= 5 && clear.reach.every(([id, got, vault]) => got === id && !vault), JSON.stringify(clear));
       await evaluate(`${V}.select(${JSON.stringify(idOf)}, { fly: true })`);
       await sleep(1800);
       let s = await state();
