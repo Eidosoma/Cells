@@ -252,7 +252,11 @@ and the live motor control (D513). Its rename map is the same as the 15 December
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
-Use the map from the same revision as the declarations export. Then regenerate the Engine
+Use the map from the same revision as the declarations export. Before the Engine scene is
+regenerated, set the overlay's own top `as_of` (`data/architecture/overlay.json`) to the day of the
+refresh, the day its curated words were brought level with main: the scene carries it as
+`meta.as_of`, and the page stamps the map with it beside the revision ("As of … · main …"), so a
+refresh that leaves it behind makes the stamp older than the map. Then regenerate the Engine
 scene against that revision. A map refresh also needs the Experiments cards' gathering
 (`python3 tools/build_cards.py --gather --evidence <the evidence folders> --repo <a checkout of
 the engine>`, without `--revision`), because the cards cite the map at the revision its scene
