@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-16 UTC (post-D514).
+Last updated: 2026-12-16 UTC (post-D515).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D514; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D515; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-16 (D514)
+## Active tracks as of 2026-12-16 (D515)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 16 December 2026
+
+- **Nightly `strace` cap & balanced Tier-3 split of `test_proton_buffer_kind.py` landed (`709a7b681`, D515):**
+  - `5` non-`src/` files (`0` `src/` files, `0` net test ID change): `scripts/gates/nightly_tiers.sh` `CAP=600` under `TRACE != 0` / `300` under `TRACE = 0` (`test_gates_gate.py` `207/207`); `tests/unit/test_proton_buffer_kind.py` (`14` tests) + `tests/unit/test_proton_buffer_kind_part2.py` (`5` tests) registered under Tier 3 in `tests/test_tiers.json` (`317 / 209 / 98`, both halves cold verified `14/14` & `5/5`, keeping all `11` surviving `tier3_record.json` tests in Shard 1).
+  - **[Direct non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-nightly-tier3-hygiene-20261216/out2/gate.log) PASS (`done = 0`, `20.3 min`, `CHECKS=tiers`, exact tree `24421060d5bf`):** `preflight` 0, `ruff` 0, IDs `12,331 → 12,331` (`+5`/`-5` declared), `8/8` pre-lock (`123 s`), full Tiers 1+2 `526/526` `0 changed` (`1,093 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` head 7 (`6814fef6e` → `4493a4fe4`, Engine map / Laws library / cards refreshed at `33a36e88a`) landed (D514):**
   - `11` files strictly under `visualizer/` (`0` `src/`, `0` watched files): `355/355` engine files placed, `120` pieces adding `cells.operator.moving_slot_division@1` (D509), `171` Lean claims (`1be032002`), and `buffered_volume_gauge.py` placed in its own numerics part (`129/129` browser `3,571/3,571`, `1,191` `npm run test:release`, `240/240` site check).
