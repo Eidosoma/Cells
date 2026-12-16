@@ -57,7 +57,11 @@ export async function drawnRows(t) {
   // where a point lands on the screen by a camera; the tank's two far corners in the picture (`corners`), and all eight.
   const PRE = `const v = ${VIEWER}, lens = v.current, stage = v.stage, camera = stage.camera, rig = stage.rig, V3 = camera.position.constructor;
     const W = stage.width, H = stage.height, ins = { left: 0, right: 0, bottom: 0, ...(stage.insets || {}) };
-    const into = ins.left || ins.right ? Math.min(1, (W - ins.left - ins.right) / W, (H - ins.bottom) / H) : 1;
+    // Never smaller than a fifth of the window's (core/stage.js, LEAST_DRAWN).
+    const into = ins.left || ins.right ? Math.max(0.2, Math.min(1, (W - ins.left - ins.right) / W, (H - ins.bottom) / H)) : 1;
+    // Where a point lands in the whole window's picture drawn into the room: at the room's middle, as many times smaller.
+    const plain = () => { const c = new camera.constructor(camera.fov, camera.aspect, camera.near, camera.far); c.position.copy(camera.position); c.quaternion.copy(camera.quaternion); c.updateProjectionMatrix(); c.updateMatrixWorld(); return c; };
+    const inRoom = (p) => { const [x, y] = onScreen(p, plain()), across = Math.max(0, W - ins.left - ins.right), tall = Math.max(1, H - ins.bottom); return [ins.left + across / 2 + into * (x - W / 2), tall / 2 + into * (y - H / 2)]; };
     const before = () => { const c = new camera.constructor(camera.fov, camera.aspect, camera.near, camera.far); c.position.copy(camera.position); c.quaternion.copy(camera.quaternion); c.up.copy(camera.up); if (ins.left || ins.right || ins.bottom) c.setViewOffset(W, H, (ins.right - ins.left) / 2, ins.bottom / 2, W, H); c.updateProjectionMatrix(); c.updateMatrixWorld(); return c; };
     const onScreen = (p, c = camera) => { camera.updateMatrixWorld(); const s = p.clone().project(c); return [(s.x * 0.5 + 0.5) * W, (-s.y * 0.5 + 0.5) * H]; };
     const arm = lens.arms[0], time = lens.timeOf(arm), origin = lens.originOf(arm, time, lens.player.side), k = lens.scale * lens.unitScale(arm), offset = arm.offset ?? 0;
@@ -287,8 +291,14 @@ export async function drawnRows(t) {
     // with every press, so the picture is moved up by it as before and never drawn smaller into the band above it.
     await size(390, 844);
     await open(`package=${TANK}`);
-    const phone = await evaluate(`(() => { ${PRE} const b = before(); return { preset: lens.hints.camera.chosen?.id ?? null, drawInto: Boolean(stage.drawInto), drawn: stage.drawn, insets: ins, apart: far(corners.map((p) => onScreen(p)), corners.map((p) => onScreen(p, b))) }; })()`);
-    check("drawn: 13. on a phone's window the preset is placed and its picture is not drawn into a room: no card stands at its side, and two known points land where the projection the stage drew before puts them", phone.preset !== null && phone.drawn === 1 && phone.apart <= 1e-6, JSON.stringify(phone));
+    const onPhone = () => evaluate(`(() => { ${PRE} const b = before(); return { preset: lens.hints.camera.chosen?.id ?? null, drawInto: Boolean(stage.drawInto), drawn: stage.drawn, insets: ins, apart: far(corners.map((p) => onScreen(p)), corners.map((p) => onScreen(p, b))) }; })()`);
+    const phone = await onPhone();
+    // A part chosen there: its panel a sheet along the foot, the picture moved up by it, as before.
+    await evaluate(`(${VIEWER}.select("spatial:swimming:swimmer-3"), true)`);
+    await until(`(${VIEWER}.stage.insets?.bottom ?? 0) > 0`, 20000).catch(() => false);
+    await atRest();
+    const sheet = await onPhone();
+    check("drawn: 13. on a phone's window the preset is placed and its picture is not drawn into a room, with no part chosen and with one chosen (its panel a sheet along the foot): no card stands at its side, and two known points land where the projection the stage drew before puts them, moved up by the sheet", phone.preset !== null && phone.drawn === 1 && phone.apart <= 1e-6 && sheet.insets.bottom > 0 && sheet.drawn === 1 && sheet.apart <= 1e-6, JSON.stringify({ phone, sheet }));
     // The window resized with the preset held: the camera stays where the preset puts it, and the picture follows the room.
     await size(WIDTH, 813);
     await open(`package=${TANK}`);
@@ -313,18 +323,40 @@ export async function drawnRows(t) {
     await theme(false);
     await atRest();
     check("drawn: 16. the dark page draws the same picture into the room: the same share, projection and camera as the light page's", dark.drawInto && near(dark.drawn, panelled.drawn) && samePlace(dark.position, panelled.position) && dark.m.every((x, n) => x === panelled.m[n]), JSON.stringify({ dark: [dark.drawn, dark.position], light: [panelled.drawn, panelled.position] }));
+    // Narrower still (1280 by 720 and 1024 by 720, a part's panel and the charts side by side): the room's own share under a
+    // fifth (none at all at 1024), the picture drawn at a fifth of the window's size, centred where the room is, never
+    // smaller; the camera unmoved. Planted: no least share (the picture shrunk to the room's own share).
+    const narrowRead = async () => {
+      const found = [];
+      for (const [width, height] of [[1280, 720], [1024, 720]]) {
+        await size(width, height);
+        await atRest();
+        found.push(await evaluate(`(() => { ${PRE} ${PRESET} const own = (W - ins.left - ins.right) / W, middle = onScreen(rig.target.clone()); return { size: [W, H], insets: ins, own, drawn: stage.drawn, whole: camera.view ? camera.view.fullWidth / W : null, preset: chosen?.id ?? null, exact, middle, room: [ins.left, W - ins.right] }; })()`));
+      }
+      await size(WIDTH, 813);
+      await atRest();
+      return found;
+    };
+    const leastRight = (found) => found.length === 2 && found.every((one) => one.preset !== null && one.exact && one.own < 0.2 && one.drawn === 0.2 && near(one.whole ?? 1, 0.2)) && found[1].own <= 0;
+    const narrow = await narrowRead();
+    check("drawn: 15b. a part's panel and the charts side by side on a narrower window (1280 by 720, and 1024 by 720 where they leave no room at all): the picture drawn at a fifth of the window's size, never smaller, the camera where the preset puts it", leastRight(narrow), JSON.stringify(narrow));
+    await caught("no least share (the picture shrunk to the room's own share, to nothing at 1024)", async () => leastRight(await narrowRead()), `(() => { const s = ${VIEWER}.stage; s.keptInsets = s.applyInsets; s.applyInsets = function () { const i = { left: 0, right: 0, bottom: 0, ...(this.insets || {}) }; if (!this.drawInto || !(i.left || i.right)) return this.keptInsets(); const w = this.width, h = this.height, across = Math.max(1, w - i.left - i.right), tall = Math.max(1, h - i.bottom), whole = Math.min(1, across / w, tall / h); this.camera.setViewOffset(whole * w, whole * h, -(i.left + across / 2 - (whole * w) / 2), -(tall / 2 - (whole * h) / 2), w, h); this.drawn = whole; this.camera.updateProjectionMatrix(); }; return true; })()`, `(() => { const s = ${VIEWER}.stage; s.applyInsets = s.keptInsets; s.applyInsets(); s.invalidate(); return true; })()`);
     // A part kept in the middle (bodies-in-medium's hint keeps body-0 there, looked at from its preset "above").
     const middled = async (name) => {
       await open(`package=${name}`);
-      return evaluate(`(() => { ${PRE} ${PRESET} const middles = lens.arms.map((one) => onScreen(new V3(one.offset ?? 0, 0, 0))); return { preset: chosen?.id ?? null, follow: lens.follow, arms: lens.arms.length, chosenArm: lens.arms.indexOf(parm), exact, drawInto: Boolean(stage.drawInto), drawn: stage.drawn, into, size: [W, H], insets: ins, middles, inside: middles.every(([x, y]) => x >= ins.left && x <= W - ins.right && y >= 0 && y <= H) }; })()`);
+      // Each run's middle and a point a unit across from it, where they land, against where the whole window's picture puts
+      // them drawn into the room as one (inRoom): their places relative to each other kept.
+      return evaluate(`(() => { ${PRE} ${PRESET} const points = lens.arms.flatMap((one) => [new V3(one.offset ?? 0, 0, 0), new V3(one.offset ?? 0, 1, 0.5)]), middles = lens.arms.map((one) => onScreen(new V3(one.offset ?? 0, 0, 0))); return { preset: chosen?.id ?? null, follow: lens.follow, arms: lens.arms.length, space: lens.comparing?.space ?? null, chosenArm: lens.arms.indexOf(parm), exact, drawInto: Boolean(stage.drawInto), drawn: stage.drawn, into, size: [W, H], insets: ins, middles, asOne: far(points.map((p) => onScreen(p)), points.map((p) => inRoom(p))), inside: middles.every(([x, y]) => x >= ins.left && x <= W - ins.right && y >= 0 && y <= H) }; })()`);
     };
     await size(WIDTH, HEIGHT);
     const kept = await middled(MEDIUM);
     check("drawn: 17. a part kept in the middle (bodies-in-medium, its hint's body-0 and preset): the camera on the preset's line about the middle, at its distance times the picture's scale, and the picture drawn into the room as large as its share", kept.preset !== null && kept.follow !== null && kept.exact && kept.drawInto && near(kept.drawn, kept.into) && kept.drawn < 1 && kept.inside, JSON.stringify(kept));
     // Two runs side by side (comparisons, its hint's preset in the first run's world): the whole picture, both runs, is
-    // drawn into the room together, the camera where the preset puts it in its run; neither run's middle under a card.
+    // drawn into the room as one, the camera where the preset puts it in its run: each run's middle and a point beside it
+    // land where the whole window's picture puts them, made as much smaller at the room's middle, so that the runs keep their
+    // places relative to each other. (This preset looks along the row of runs: their middles land at one place.)
     const two = await middled(COMPARED);
     const chosenIn = (s) => { const [x, y] = s.middles[s.chosenArm] ?? [-1, -1]; return x >= s.insets.left && x <= s.size[0] - s.insets.right && y >= 0 && y <= s.size[1]; };
-    check("drawn: 18. two runs side by side (comparisons): the preset placed in its run, the camera where it puts it, and the whole picture with both runs drawn into the room together, as large as its share, the middle of the run the preset looks at in the room", two.preset !== null && two.arms === 2 && two.exact && two.drawInto && near(two.drawn, two.into) && two.drawn < 1 && chosenIn(two), JSON.stringify(two));
+    check("drawn: 18. two runs side by side (comparisons): the preset placed in its run, the camera where it puts it, and the whole picture with both runs drawn into the room as one, as large as its share: each run's middle and a point beside it where the whole window's picture puts them, made as much smaller at the room's middle, to a thousandth of a pixel", two.preset !== null && two.arms === 2 && two.exact && two.drawInto && near(two.drawn, two.into) && two.drawn < 1 && chosenIn(two) && two.asOne <= 1e-3, JSON.stringify(two));
   }
 }

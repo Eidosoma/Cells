@@ -4867,8 +4867,9 @@ preset) took the room into account by its distance; a preset did not.
 is the view's: where a preset places the camera, the camera stands exactly where the preset says, and the page draws what
 the preset frames across the whole window smaller into the room the cards leave, by the projection alone (a view offset
 whose whole is the window's picture made as much smaller as the room's tighter side asks, `min(room's width / window's
-width, room's height / window's height)`, and the window a view about it). Nothing the preset frames is under a card, the
-hint's charts stay open as it asks, and nothing is written into the contract's documents.
+width, room's height / window's height)`, and the window a view about it), never smaller than a fifth of the window's size
+(`LEAST_DRAWN`). Nothing the preset frames is under a card, the hint's charts stay open as it asks, and nothing is written
+into the contract's documents.
 
 | What | Where |
 | --- | --- |
@@ -4897,17 +4898,25 @@ hint's charts stay open as it asks, and nothing is written into the contract's d
 - **A phone's window.** Only where cards stand at the picture's side (a wide window). On a phone no card stands beside
   the picture; a part's panel there is a sheet along the foot that comes and goes with every press, and drawing the
   picture smaller into the band above it would make it small and make it jump at each press. The picture is moved up by
-  the sheet as before (row 13); the hint's charts wait there already (section 18.1).
+  the sheet as before, with no part chosen and with one chosen (row 13); the hint's charts wait there already (section
+  18.1).
 - **The opening view with no preset, and the other views.** The fit takes the room into account by its distance and
   draws the picture at its size; every other view (the Laws library, the Engine map, the Scope view, the landing, another
   package) draws the stage's own picture (rows 11 and 12; planted: the projection left as it was).
+- **Below a fifth.** A room narrower than a fifth of the window's size (a part's panel and the charts side by side on a
+  laptop's window: 0.13 at 1280 by 720; none at all at 1024 by 720) would draw the picture too small to read, or shrink it
+  to nothing. There the picture is drawn at a fifth, centred where the room is, its ends under the cards (row 15b; planted:
+  no least share).
 
 **The cases.**
 - *Two runs side by side* (a comparison): a preset is given in one run's world and places the camera in that run's
-  picture; the whole picture, both runs together, is drawn into the room as one, so that the two keep their places beside
-  each other (row 18).
+  picture; the whole picture, both runs together, is drawn into the room as one: each run's middle and a point beside it
+  land where the whole window's picture puts them, made as much smaller at the room's middle, so that the runs keep their
+  places relative to each other (row 18; the comparison's own preset looks along the row of runs, whose middles land at
+  one place).
 - *A part's panel open at the right*: the bench stands beside the panel, narrower, and the picture is drawn into the room
-  both leave, the camera unmoved and the preset held (row 15): at 1440 by 813 that is a fifth of the window's size.
+  both leave, the camera unmoved and the preset held (row 15): at 1440 by 813 that is 0.21 of the window's size, at 1280 by
+  720 the least share, a fifth (row 15b).
 - *A part kept in the middle*: the preset is a direction and a distance about the middle, as before (section 19.11), and
   its picture is drawn into the room as any preset's (row 17).
 - *The window resized with the preset held*: the camera stays where the preset puts it, to the number, and the picture

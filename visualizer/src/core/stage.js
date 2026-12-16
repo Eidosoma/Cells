@@ -12,6 +12,13 @@ import { drawGuarded } from "./frame_guard.js";
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
 const FIT = { rich: false, filmic: true, exposure: 1.08, contact: true, reach: 1, shade: 0.6 };
 
+/**
+ * The least share of the whole window's size a picture is drawn at into the room the page's cards leave (setDrawInto): a
+ * fifth. Below it a picture is too small to read, and a room that narrow (a part's panel and the charts side by side on a
+ * laptop's window, 0.13 at 1280 by 720) has the picture drawn at a fifth, its ends under the cards.
+ */
+export const LEAST_DRAWN = 0.2;
+
 /** A gap between two frames longer than this, in milliseconds, is no frame but a pause: the window was hidden, the machine slept. */
 export const PAUSE_MS = 2000;
 
@@ -292,9 +299,12 @@ export class Stage {
       // The whole window's picture drawn smaller into the room (setDrawInto): the camera stands where it stood, and its
       // picture of the whole window, `whole` times its size, is centred in the room the cards leave. The view offset's
       // whole is that smaller picture and the window a view about it, from its corner at (-x, -y): a whole smaller than the
-      // view widens the frustum (a larger whole would narrow it, a part of the picture made larger).
-      const width = this.width, height = this.height, across = Math.max(1, width - left - right), tall = Math.max(1, height - bottom);
-      const whole = Math.min(1, across / width, tall / height);
+      // view widens the frustum (a larger whole would narrow it, a part of the picture made larger). Never smaller than
+      // LEAST_DRAWN: where the room is narrower than that (a part's panel and the charts side by side on a laptop's window,
+      // or no room at all between them and the card), the picture is drawn at that share, centred where the room is, its
+      // ends under the cards, rather than shrunk to nothing.
+      const width = this.width, height = this.height, across = Math.max(0, width - left - right), tall = Math.max(1, height - bottom);
+      const whole = Math.max(LEAST_DRAWN, Math.min(1, across / width, tall / height));
       const x = left + across / 2 - (whole * width) / 2, y = tall / 2 - (whole * height) / 2;
       this.camera.setViewOffset(whole * width, whole * height, -x, -y, width, height);
       this.drawn = whole;
@@ -314,8 +324,8 @@ export class Stage {
    * experiments view while a package's camera preset places the camera (src/lenses/spatial_presets.js): a preset says
    * where the camera stands, and what it frames across the window is then all in view beside the page's cards, never under
    * them. Only where cards stand at the picture's side (a wide window): a sheet along a phone's foot moves the picture up as
-   * before. `drawn` is how large the picture is drawn: 1, or less while it is drawn into the room. What measures by the
-   * picture reads its projection (core/focal.js), which says it.
+   * before. `drawn` is how large the picture is drawn: 1, or less while it is drawn into the room, never less than
+   * LEAST_DRAWN. What measures by the picture reads its projection (core/focal.js), which says it.
    */
   setDrawInto(on) {
     if (Boolean(on) === Boolean(this.drawInto)) return;
