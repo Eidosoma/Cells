@@ -2166,8 +2166,8 @@ watches.
 
 ### The eighth head: the Engine map at `80b91d5ee`, and the site check's first look, for the gate, 16 December 2026
 
-One push on main's `f9eb97add` (D515); main holds the seventh head since `088e53f8e` (D514). The lead is asked for a
-gate and a merge, and for no decision. Eleven files change, and this note: ten data files of the map, the Laws library and the cards, and
+One push on main's `f9eb97add` (D515); main holds the seventh head since `088e53f8e` (D514). The lead is asked for
+a gate and a merge, and for no decision. Eleven files change, and this note: ten data files of the map, the Laws library and the cards, and
 `tools/check_site.mjs`. Nothing outside `visualizer/`, and no file the gate watches.
 
 **What it holds.**
