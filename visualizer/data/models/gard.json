@@ -10,7 +10,7 @@
  "modelled": {
   "state": "modelled",
   "model": "cells.model.assembly_lineages@1",
-  "text": "Modelled for comparison only (D197): GARD's two forms are one law set on Cells' stochastic assembly family, on main since 17 November 2026 with its own tests. Its runs so far are development runs, not judged. Cells' own origin-of-life engine, at its GARD limit, passed its registered comparison with GARD in both scopes on 23 November 2026 (Protocol G of OL6, D322); the fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268).",
+  "text": "Modelled for comparison only (D197): GARD's two forms are one law set on Cells' stochastic assembly family, on main since 17 November 2026 with its own tests. Its runs so far are development runs, not judged. Cells' own origin-of-life engine, set at its GARD limit, reproduced this law set's pair-consistent form under its registered comparison, Protocol G of OL6, in both scopes on 23 November 2026 (D322); the fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268).",
   "record": [
    {
     "path": "visualizer/docs/ORIGIN_OF_LIFE.md",

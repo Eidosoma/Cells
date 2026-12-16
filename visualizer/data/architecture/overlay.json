@@ -1810,15 +1810,19 @@
       "label": "IMEX step",
       "layer": "numerics",
       "status": "established",
-      "match": [
-        "src/cells/numerics/surface_imex.py"
-      ],
-      "plain": "The tissue models' time step, treating the fast electrical part implicitly. It refactorises a dense matrix every step, which limits tissue size.",
+      "plain": "The tissue models' time step, treating the fast electrical part implicitly. It refactorises a dense matrix every step, which limits tissue size. Since FR-17's sparse solve landed, a world may take it in place of the dense one, and the step then factorises a sparse plan: D476 timed the step so on the tissue of 825 nodes (see field solvers).",
       "sources": [
         {
           "path": "docs/ARCHITECTURE_REVIEW_NOTES.md",
           "where": "4. The GPU-native angle"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D476: Rank #3 FR-17 sparse Cholesky `int32` and `<= 3`-band level slimming landed (`606aae27b`); L4 GPU probe completed"
         }
+      ],
+      "match": [
+        "src/cells/numerics/surface_imex.py"
       ]
     },
     {
@@ -2474,17 +2478,25 @@
       "label": "Reactions",
       "layer": "laws",
       "status": "established",
+      "plain": "Chemical reactions inside compartments, with mass and energy accounted for. The older closed-compartment chemistry that first used them left the engine with the older code on 26 November 2026 (D386, D390); the shared-inventory reactions use the same mass-action kernel on the composite.",
+      "sources": [
+        {
+          "path": "docs/COMPARTMENT_REACTIONS.md"
+        },
+        {
+          "path": "docs/COMPARTMENT_REACTIONS.md",
+          "where": "uses the same law kernel"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D390: the legacy cleanup is landed; what the one gate found first; the user's answers of 26 November"
+        }
+      ],
       "match": [
         "src/cells/laws/reactions/reactions.py",
         "src/cells/laws/reactions/mass_action.py",
         "src/cells/legacy/processes/network_reactions.py",
         "src/cells/laws/reactions/__init__.py"
-      ],
-      "plain": "Chemical reactions inside compartments, with mass and energy accounted for.",
-      "sources": [
-        {
-          "path": "docs/COMPARTMENT_REACTIONS.md"
-        }
       ]
     },
     {
@@ -4646,7 +4658,7 @@
       "layer": "models",
       "status": "landed",
       "as_of": "2026-11-18",
-      "plain": "Development runs, not judged (D192, D197). A model family for the origin of life after the GARD model, kept only for comparison (D197): assemblies that hold counts of many kinds of molecule, exchange them with a held reservoir, catalyse one another's joining and leaving through a fixed matrix, grow, split at random, and leave lineages. The design was decided on 16 November 2026 (D192). Events are simulated exactly, one molecule at a time. Assemblies are abstract at first. The catalysis matrix is per-world data with about 100 kinds of molecule. Catalysis comes in two forms: the single-event form of a preprint's reconstruction of GARD, for the comparison, and a pair-consistent form, in which every transfer and its reverse see the same catalysts, as the engine's law. An independent check found that in a closed world of two kinds of molecule the preprint's single-event form generically fails a test of reversibility (a catalysis matrix of rank one is the exception), and that the pair-consistent form is exactly reversible. The original authors' own event rates are not established either way, and the preprint's driven runs are not affected (D192). The first experiment measures the difference between the two forms. The first comparison is with that preprint's reconstruction, three ways, approved by the user: an independent reference, that work's own test code run unchanged outside the engine, and a comparison of distributions on 40 fresh matrices at tolerances set in advance. It is a stochastic family, registered as modules, CPU only. Its first part, the general family with this law set, and its independent references merged on 17 November 2026, each a part of its own on this map, and its second part, the family's laws and operators registered, followed that evening. Cells' own origin-of-life engine, at its GARD limit, passed its registered comparison with GARD in both scopes on 23 November 2026 (Protocol G of OL6, D322); that verdict is the origin-of-life engine's, and this family's own runs stay development runs, not judged. The fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268). On 17 November 2026 GARD's work was given the highest priority, shared with the gap-junction work, and the two are to be shown in this viewer's Experiments at the next demo (D207, amended). Implemented and guarded: GARD's law set and the family it runs on are on main with their tests, among them the kernel's check of detailed balance, which admits only the pair-consistent form as passive, and the registration of its laws and operators; the gates of both landings held, and nothing of it is qualified.",
+      "plain": "Development runs, not judged (D192, D197). A model family for the origin of life after the GARD model, kept only for comparison (D197): assemblies that hold counts of many kinds of molecule, exchange them with a held reservoir, catalyse one another's joining and leaving through a fixed matrix, grow, split at random, and leave lineages. The design was decided on 16 November 2026 (D192). Events are simulated exactly, one molecule at a time. Assemblies are abstract at first. The catalysis matrix is per-world data with about 100 kinds of molecule. Catalysis comes in two forms: the single-event form of a preprint's reconstruction of GARD, for the comparison, and a pair-consistent form, in which every transfer and its reverse see the same catalysts, as the engine's law. An independent check found that in a closed world of two kinds of molecule the preprint's single-event form generically fails a test of reversibility (a catalysis matrix of rank one is the exception), and that the pair-consistent form is exactly reversible. The original authors' own event rates are not established either way, and the preprint's driven runs are not affected (D192). The first experiment measures the difference between the two forms. The first comparison is with that preprint's reconstruction, three ways, approved by the user: an independent reference, that work's own test code run unchanged outside the engine, and a comparison of distributions on 40 fresh matrices at tolerances set in advance. It is a stochastic family, registered as modules, CPU only. Its first part, the general family with this law set, and its independent references merged on 17 November 2026, each a part of its own on this map, and its second part, the family's laws and operators registered, followed that evening. Cells' own origin-of-life engine, set at its GARD limit, reproduced this family's pair-consistent GARD law set under its registered comparison, Protocol G of OL6, in both scopes on 23 November 2026 (D322); that verdict is the origin-of-life engine's, and this family's own runs stay development runs, not judged. The fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268). On 17 November 2026 GARD's work was given the highest priority, shared with the gap-junction work, and the two are to be shown in this viewer's Experiments at the next demo (D207, amended). Implemented and guarded: GARD's law set and the family it runs on are on main with their tests, among them the kernel's check of detailed balance, which admits only the pair-consistent form as passive, and the registration of its laws and operators; the gates of both landings held, and nothing of it is qualified.",
       "sources": [
         {
           "path": "docs/history/DECISIONS_D001_D400.md",
@@ -9000,8 +9012,7 @@
       "status": "qualified",
       "representation": "simulated",
       "runs_in": [
-        "composite",
-        "resolved"
+        "composite"
       ],
       "plain": "Water follows osmotic pressure, so cells swell, shrink and regulate their volume: qualified on 11 November 2026 in its scope. Since 13 December 2026 the osmotic water law reads the membrane's area as it now stands and may count a buffer's share in its osmolarity (D502), and a cell may grow beside it, its volume and membrane together (cell growth, D503): implemented and guarded, independently reviewed, not qualified.",
       "implemented_by": [
@@ -9803,6 +9814,18 @@
         {
           "path": "docs/ROADMAP.md",
           "where": "Qualify one cell or small functional tissue unit first"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D503: Engine Stack 2 landed — FR-65/FR-73 Phase A1 `cells.operator.cell_growth@1` (`065a51bc6`) and public frozen-snapshot Demo A Spatial Replay v2 package (`d87680e85`)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D513: FR-65/FR-73 Phase B2 (`b95005ded`) and `moving_slot_division` / `spatial_replay` hygiene fixes (`46ea58787`) landed"
+        },
+        {
+          "path": "docs/library/cells/operators/operator.cell_growth@1.md",
+          "where": "growth_cell_length_m"
         }
       ]
     },
