@@ -8363,6 +8363,12 @@
     "counts": {}
    },
    {
+    "file": "tests/unit/test_proton_buffer_kind_part2.py",
+    "seconds": 90.1,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
     "file": "tests/unit/test_pump_composite_identity.py",
     "seconds": 90.1,
     "exit_code": null,

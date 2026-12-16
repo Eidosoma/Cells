@@ -3295,6 +3295,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS (`done = 0`, `21.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto` falling back to full tiers due to `selection-stopped`, exact gated trial commit `4493a4fe468f` [tree `0df6df764f0c`] landed bit-for-bit on `main` `80b91d5ee`):** `preflight` 0, IDs `12,331 → 12,331` (`0` additions, `0` missing), pre-lock `7/7` (`110 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`519` ran + `7` reused, `1,110 s`, `cold 0`), privacy scan `0/0/0/0`.
 - **Cold nightly `20261216` (`80b91d5ee`, `02:30–03:31 UTC`, Lane A):** `524/526` passed (`0` assertion failures); `tests/unit/test_cycle_kind.py` (`300.1 s`) and `tests/unit/test_gates_gate.py` (`300.0 s`) hit the `300 s` cap under `strace -f` (`~3.5×` overhead), leaving `selection-stopped` active until D515 raises the `strace`-traced nightly cap.
 
+## D515: `strace`-aware nightly cap (`CAP=600`/`300`) and balanced 2-file Tier-3 split of `test_proton_buffer_kind.py` landed
+
+2026-12-16.
+
+- **Non-`src/` nightly & Tier-3 hygiene (`nightly-tier3-hygiene` `709a7b681`, `5` files, `0` `src/` files, `0` net test ID change):**
+  - **`scripts/gates/nightly_tiers.sh` & `tests/unit/test_gates_gate.py`:** sets `CAP` default to `600 s` when `TRACE != 0` (covering `strace -f`'s `~3.5×` overhead on healthy `75–89 s` cold Tier-2 files) and `300 s` when `TRACE = 0`, leaving untraced `scripts/gates/gate.sh` at `--cap 300`; adds `"CAP"` to `TOOL_ENV` and checks `cap_seconds` (`600.0` vs `300.0`) inside existing `test_the_nightly_takes_a_free_lane_and_publishes_or_stops_selection` (`207/207` passed, `0` new IDs).
+  - **`tests/unit/test_proton_buffer_kind.py`, `tests/unit/test_proton_buffer_kind_part2.py`, & `tests/test_tiers.json`:** splits the `19` Tier-3 tests (`1,800+ s` combined in `weekly/20261213`) into an optimal ~50/50 runtime split while keeping all `11` surviving `tests/tier3_record.json` tests in Shard 1 (`0` new `removed` blocking entries) and preserving all `19` test bodies AST-identical verbatim (`14` tests in Shard 1 + `5` FR-80/FR-84 Phase 2b tests in Shard 2; `317 / 209 / 98`, `624` test files; cold verified `14/14` & `5/5`, calibrated `~1,100–1,180 s` and `~1,030–1,060 s` quiet 1-core, comfortably below the `1,800 s` weekly cap).
+- **Direct non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-nightly-tier3-hygiene-20261216/{removed-ok.txt,out2/gate.log}`):**
+  - **PASS (`done = 0`, `20.3 min` total, `LANE=B`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=off`, merge tree `24421060d5bf` verified bit-for-bit identical to gated snapshot `709a7b681` on `main` `088e53f8e`):** `preflight` 0, `ruff` 0 (`3` `.py` files), IDs `12,331 → 12,331` (`+5` in `test_proton_buffer_kind_part2.py`, `-5` declared in `removed-ok.txt`, `0` missing, `0` outside), pre-lock `8/8` (`123 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`518` ran + `8` reused, `1,093 s`, `cold 0`), privacy scan `0/0/0/0`. (Preserved prior attempt `out` passed `525/526` with an unrelated `300 s` timeout on `test_assembly_lineages_v2_kernel.py`.)
+
 
 
 

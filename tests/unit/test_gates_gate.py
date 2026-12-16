@@ -141,7 +141,7 @@ steps = load()
 # every invocation here, and from this process for the steps run in it. Each test then sets only
 # what it means to (T66, 20 November 2026: the landing gate's ADDITIONS_FROM reached the tests' gates).
 TOOL_ENV = frozenset((
-    "ADDITIONS_FROM", "BASELINE", "BASE_S", "BORROW_IDLE", "C1", "CELLS_JAX_CACHE_ROOT",
+    "ADDITIONS_FROM", "BASELINE", "BASE_S", "BORROW_IDLE", "C1", "CAP", "CELLS_JAX_CACHE_ROOT",
     "CELLS_SCOPE_LOG", "CELLS_SCOPE_ROOT", "CHECKS", "CPUS_A", "CPUS_B", "CPUS_VIZ",
     "CROSSREV_EXPECTED", "CROSSREV_SETS", "FREEZE", "GATE_CACHE", "GATE_CPUS", "GATE_JAX_CACHE",
     "GATE_LOCK", "HOSTPY", "LANE", "LEASE_WINDOW", "LOCK_A", "LOCK_B", "LOCK_VIZ", "NIGHTLY",
@@ -1698,7 +1698,7 @@ def test_the_argument_rules_hold_exactly_what_was_traced(argv, cwd, asks):
 def test_the_nightly_takes_a_free_lane_and_publishes_or_stops_selection(tmp_path, fail):
     """Lane A's lock is held, so the run takes lane B's. A passing run publishes its map; a file
     that no longer matches its row writes the stop marker and keeps the last passing map. The
-    second runs with TRACE=0."""
+    first runs with TRACE=1 (default CAP=600) and the second with TRACE=0 (default CAP=300)."""
     out = tmp_path / "nightly"
     scope_snapshot(out / "snapshot", {"tests/unit/test_plain.py": "def test_plain():\n    assert 0\n"}
                    if fail else {})
@@ -1714,6 +1714,8 @@ def test_the_nightly_takes_a_free_lane_and_publishes_or_stops_selection(tmp_path
                                str(out)], env=env, capture_output=True, text=True, timeout=300)
     log = (out / "nightly.log").read_text()
     assert "lane B, lock held" in log and done.returncode == int(fail), log
+    run_doc = json.loads((out / "tiers-1+2" / "run.json").read_text())
+    assert run_doc["cap_seconds"] == (300.0 if fail else 600.0), run_doc
     trace = json.loads((out / "verdict.json").read_text())["trace"]  # What the trace found is recorded,
     assert trace["traced"] == (4 if traceable() and not fail else 0) and trace["found"] == {}, trace
     assert not list((out / "tiers-1+2").glob("trace/*/t.*"))  # and a trace that found nothing goes.
