@@ -2,6 +2,8 @@
 
 # Proof and evidence catalog
 
+The topic tables list all 183 claims once each. Of these, 166 name at least one registered law or operator. The global list also includes general results and claims about embedded laws.
+
 Choose a claim for its assumptions, theorems, numerical results and sources. Partial evidence covers a measured part of a claim. A result marked not assessable has too much uncertainty for a verdict. [Topic overview](README.md#proof-index) · [Registered laws](#registered-laws) · [Registered operators](#registered-operators)
 
 [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 66 of 183 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)

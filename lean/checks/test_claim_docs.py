@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import subprocess
 import unittest
 from contextlib import redirect_stderr
@@ -41,7 +42,8 @@ class ClaimDocsTests(unittest.TestCase):
             "biology": {"status": "open", "observable": "Amount", "unit": "fmol", "evidence": []},
         }
         self.register = self.lane / "claims.json"
-        (self.lane / "registry.json").write_text(json.dumps({"law": {}, "operator": {}}))
+        self.inventory = {"revision": "a" * 40, "dirty": False, "law": {}, "operator": {}}
+        (self.lane / "registry.json").write_text(json.dumps(self.inventory))
         self.save([self.claim])
 
     def save(self, claims, **fields):
@@ -280,6 +282,7 @@ class ClaimDocsTests(unittest.TestCase):
         law = "cells.cycle.atp_driven_transporter_mass_action_positive@1"
         operator = "cells.operator.neutral_arrival_labels@1"
         inventory = {
+            **self.inventory,
             "law": {
                 law: "lean/README.md",
                 "cells.cycle.atp_driven_transporter_mass_action_positive@2": "lean/README.md",
@@ -300,8 +303,8 @@ class ClaimDocsTests(unittest.TestCase):
         page, _ = coverage(*inputs)
         rows = [line for line in page.splitlines() if line.startswith("| [")]
         self.assertIn("(claims/first.md) | [run]", rows[0])
-        self.assertTrue(rows[1].endswith("| Open | Open |"))
-        self.assertIn("| Open | [run]", rows[2])
+        self.assertTrue(rows[1].endswith("| No direct Lean claim listed | Open |"))
+        self.assertIn("| No direct Lean claim listed | [run]", rows[2])
         self.assertIn("1 of 2 registered laws", page)
         self.assertIn("0 of 1 registered operators", page)
         target = "(claims/first.md#numerical-comparison)"
@@ -317,9 +320,20 @@ class ClaimDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong registry type"):
             coverage(*inputs)
 
+    def test_global_catalog_lists_each_claim_once_including_unlinked_failures(self):
+        claims = json.loads((LANE / "claims.json").read_text())["claims"]
+        catalog = (LANE / "COVERAGE.md").read_text().partition("## Registered laws\n")[0]
+        rows = re.findall(r"^\| \[.*?\]\(claims/([a-z0-9-]+)\.md\) \|", catalog, re.M)
+        failed = re.findall(
+            r"^- \[.*?\]\(claims/([a-z0-9-]+)\.md#numerical-comparison\)", catalog, re.M
+        )
+        expected = [c["id"] for c in claims if c["numerical"]["status"] == "failed"]
+        self.assertCountEqual(rows, [c["id"] for c in claims])
+        self.assertCountEqual(failed, expected)
+
     def test_live_drift_check_preserves_inventory_until_refresh(self):
         generate(self.lane)
-        inventory = {"law": {"cells.new@1": "lean/README.md"}, "operator": {}}
+        inventory = dict(self.inventory, revision="b" * 40, law={"cells.new@1": "lean/README.md"})
         path = self.lane / "registry.json"
         original = path.read_bytes()
         with patch("scripts.generate_claims.live_inventory", return_value=inventory):
@@ -328,6 +342,20 @@ class ClaimDocsTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
             generate(self.lane, live_registry=True)
         self.assertEqual(json.loads(path.read_text()), inventory)
+        exported = path.read_bytes()
+        newer = dict(inventory, revision="c" * 40)
+        with patch("scripts.generate_claims.live_inventory", return_value=newer):
+            self.assertTrue(generate(self.lane, check=True, live_registry=True))
+            generate(self.lane, live_registry=True)
+            self.assertEqual(path.read_bytes(), exported)
+            for kind, rows in (
+                ("law", {"cells.new@1": "lean/README.md#L1"}),
+                ("operator", {"cells.operator.example@1": "lean/README.md"}),
+            ):
+                with self.subTest(kind=kind), redirect_stderr(io.StringIO()):
+                    with patch.dict(newer, {kind: rows}):
+                        self.assertFalse(generate(self.lane, check=True, live_registry=True))
+                    self.assertEqual(path.read_bytes(), exported)
         self.assertIn(
             "[Laws awaiting a category](COVERAGE.md#uncategorized-laws) | 0 of 1",
             self.readme.read_text(),
@@ -347,3 +375,23 @@ class ClaimDocsTests(unittest.TestCase):
         self.assertNotIn("uncategorized-laws", self.readme.read_text())
         self.assertIn("## Transport\n\n**Awaiting a direct Lean proof**", catalog.read_text())
         self.assertTrue(generate(self.lane, check=True))
+
+    def test_only_clean_declarations_can_stamp_the_inventory(self):
+        path = self.lane / "registry.json"
+        legacy = b'{"law": {}, "operator": {}}'
+        path.write_bytes(legacy)
+        with patch("scripts.generate_claims.live_inventory") as live:
+            invalid = ({"dirty": True}, {"dirty": None}, {"revision": None}, {"revision": "bad"})
+            for changes in invalid:
+                live.return_value = self.inventory | changes
+                with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "clean"):
+                    generate(self.lane, live_registry=True)
+                self.assertEqual(path.read_bytes(), legacy)
+            live.return_value = self.inventory
+            generate(self.lane, live_registry=True)
+            self.assertEqual(json.loads(path.read_text()), self.inventory)
+            live.return_value = dict(self.inventory, dirty=True)
+            generate(self.lane, live_registry=True)
+            self.assertEqual(json.loads(path.read_text()), self.inventory)
+            with self.assertRaisesRegex(ValueError, "clean"):
+                generate(self.lane, check=True, live_registry=True)

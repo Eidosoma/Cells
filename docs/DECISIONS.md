@@ -3357,6 +3357,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-viz89-o1-20261216/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `26.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `381c0cbcd335` [tree `e66390303d34`] and `00120e7ec794` [tree `7d4efe60589f`] landed bit-for-bit on `main` `9307ac02f`):** `preflight` 0, `ruff` 0 (`3` `.py` files), IDs `12,333 → 12,334` (`+1` exact addition, `0` missing), pre-lock `8/8` (`112 s`, `cold 0`), `crossrev` **`11/11` identical** (`0` declared, `156 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`518` ran + `8` reused, `1,080 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `172 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D520: Lean O1 registry revision provenance & content-based inventory comparison (`6d9511acf` → `4cf9106d2`) landed
+
+2026-12-16.
+
+- **Lean O1 update (`lean-o1-registry-20261216` `6d9511acf7b3` → `4cf9106d29d2`, `5` files strictly under `lean/`, `0` `src/` files):**
+  - Records clean provenance (`"revision": "5597ed22f58bf59ae76f5e7c817374d2217d84ed"`, `"dirty": false`) in `lean/registry.json`, filters `lean/scripts/generate_claims.py` `coverage()` to law/operator piece tables so metadata keys are never iterated as pieces, and compares O1 law/operator inventory by contents (`--live-registry --check`) so Lean-only commits leave inventory checks green while preserving historical comparisons (`lean/checks/test_claim_docs.py`, `lean/COVERAGE.md`, `lean/README.md`).
+- **Qualification & landing check (`/mnt/workspaces/Cells/lean-o1-registry-20261216/qualification`):**
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 6d9511acf7b31c1e36c026241598706f61e41e8d /mnt/workspaces/Cells/lean-o1-registry-20261216/qualification HEAD` returned **`GO`** against `7b27e564f` (D519): Lane B gate `done = 0`, gated head exact tip, empty patch, clean trial merge, `5/5` files strictly under `lean/`, all cited commits valid, privacy scan `0/0/0/0`.
+
+
 
 
 
