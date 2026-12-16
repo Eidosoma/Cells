@@ -6012,8 +6012,10 @@ from what spread.
    - *A scale is the run's only where it was read whole.* Where the whole run is past the budget, or a stretch's rows
      were let go before they were summed, the scale is kept as unread, with why, once, and not asked for again. The
      cloud is then drawn against the most met in the pictures drawn so far, every body's and the chosen body's, and
-     the legend and the key say so: the end rises as larger sums are met and does not fall, so that no picture is
-     drawn past its end and the end does not move with every frame. A stretch the reader cannot sum as one (rows of
+     the legend and the key say so (the key's own end reads "… so far"): the end rises as larger sums are met and
+     does not fall, so that no picture is drawn past its end and the end does not move with every frame. Watched on
+     the full tank with the budget forced to one byte: at rest early on the end was the picture's own most; over the
+     run's 20 s it rose three times, never fell, and ended at the scale the run gives when read whole. A stretch the reader cannot sum as one (rows of
      two grid epochs) is no part of a scale, as before.
    - *What is kept stays within the budget.* On a run past the budget as a whole, the rows kept for the stretch before
      are let go before the next stretch's are read; otherwise what the reader keeps would grow to the whole run as

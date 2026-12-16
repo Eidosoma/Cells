@@ -4188,6 +4188,8 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
       assert.ok(refusal.test(early.kept.unread) && !("group" in early.kept) && !("body" in early.kept), "nothing is kept as the run's scale");
       assert.ok(note().some((line) => line.startsWith("Its scale could not be read from the run (the whole run needs ") && line.includes("so the cloud is drawn against the most met in the pictures drawn so far")), note().join(" | "));
       assert.match(big.fields.legendScale().said, /^From nothing to the most met in the pictures drawn so far: the run's own scale could not be read/);
+      assert.match(big.fields.legendScale().ticks[1].text, / so far$/, "the key's own end says that it is the most met so far");
+      assert.doesNotMatch(many.fields.legendScale()?.ticks?.[1]?.text ?? "", /so far/, "a scale read whole is not marked so");
       await rest(0.375);
       const later = { status: cloud.state.status, same: same(cloud.all.data, sums(-0.125, 0.375)), end: bu.uSpEatEnd.value, past: [...cloud.all.data].filter((value) => value > bu.uSpEatEnd.value).length, bounded: cloud.bounded };
       assert.ok(later.status === "drawn" && later.same && later.end === most(-0.125, 0.375) && later.end > early.end && later.past === 0 && later.bounded, JSON.stringify({ later, early: early.end }));

@@ -1399,7 +1399,9 @@ export class FieldChoice {
     const gradient = `linear-gradient(90deg, ${EATEN.stops[0]}, ${EATEN.stops[1]}, ${EATEN.stops[2]})`;
     const label = `${track?.label ?? "Eaten, as recorded"}${eatenMember(guest)}, summed by cell`;
     const said = eaten?.ends?.unread ? "From nothing to the most met in the pictures drawn so far: the run's own scale could not be read, so the end rises as larger sums are met. The reader's sums, nothing worked out." : "From nothing to the end of the scale the cloud is drawn against now: the reader's sums, nothing worked out.";
-    return eaten?.ends && end ? { label, unit, gradient, ticks: [{ at: 0, text: "0" }, { at: 1, text: number(end) }], marks: [], said } : { label, unit, gradient, ticks: [], marks: [], said: "Its scale is being read." };
+    // An unread scale's end is marked on the key itself ("so far"), not only in the words under it.
+    const most = eaten?.ends?.unread ? `${number(end)} so far` : number(end);
+    return eaten?.ends && end ? { label, unit, gradient, ticks: [{ at: 0, text: "0" }, { at: 1, text: most }], marks: [], said } : { label, unit, gradient, ticks: [], marks: [], said: "Its scale is being read." };
   }
 
   /** Whether the field shown can be drawn as Eaten, as recorded: some arm's run records an exchange of it (section 20.11). */
