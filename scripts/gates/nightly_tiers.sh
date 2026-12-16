@@ -9,10 +9,11 @@
 #      tried every POLL seconds, so a gate already queued for a lane goes first; after WAIT_FREE
 #      seconds it queues for lane A's lock. Until it holds one, the freeze included, it stays on the
 #      pre-lock CPU (PRE_CPU).
-#   3. Under the lock: tiers 1+2 of the snapshot in full on the lane's eight CPUs, cap 300 s, with the
-#      scope map's recorder on (scripts/test_tiers.py run --scope-map) and strace as the check on it
-#      (--trace; D358). Where strace cannot trace, or with TRACE=0, the run goes on without it: the
-#      map's entries are then not traced, so selection keeps D229's readers rule for them.
+#   3. Under the lock: tiers 1+2 of the snapshot in full on the lane's eight CPUs, cap CAP (default
+#      600 s when TRACE != 0 for strace overhead, 300 s when TRACE=0), with the scope map's recorder
+#      on (scripts/test_tiers.py run --scope-map) and strace as the check on it (--trace; D358).
+#      Where strace cannot trace, or with TRACE=0, the run goes on without it: the map's entries are
+#      then not traced, so selection keeps D229's readers rule for them.
 #   4. Builds the scope map (scope.py build) and writes NIGHTLY/DATE/verdict.json, with what the
 #      trace found. An entry the trace shows to lack a file is incomplete, so its test always runs;
 #      that fails nothing here. The traces are removed (about 850 MB), but for one that found something
@@ -23,8 +24,9 @@
 #      the explanation; the last passing map is kept.
 # Environment: REPO (default $HOME/Cells), NIGHTLY (default /mnt/workspaces/Cells/nightly),
 #   GATE_CACHE (default /mnt/workspaces/Cells/gate-cache), PY, HOSTPY, PRE_CPU (default 23), POLL
-#   (default 60), WAIT_FREE (default 10800), TRACE (default 1), and LOCK_A, CPUS_A, LOCK_B, CPUS_B and
-#   TIERS (a reduced tier record, whose map then fails as incomplete; tests and rehearsals only).
+#   (default 60), WAIT_FREE (default 10800), TRACE (default 1), CAP (default 600 when TRACE != 0,
+#   300 when TRACE=0), and LOCK_A, CPUS_A, LOCK_B, CPUS_B and TIERS (a reduced tier record, whose
+#   map then fails as incomplete; tests and rehearsals only).
 # Usage: nightly_tiers.sh              the unit's command: freeze main, then run the frozen copy
 #        nightly_tiers.sh --run OUT    the frozen copy, from OUT/snapshot
 #   OUT/done holds 0 (passed), 1 (failed) or 2 (not run).
@@ -35,6 +37,9 @@ GATE_CACHE=${GATE_CACHE:-/mnt/workspaces/Cells/gate-cache}
 PY=${PY:-/mnt/workspaces/Cells/venv-cpu/bin/python}
 HOSTPY=${HOSTPY:-python3}
 PRE_CPU=${PRE_CPU:-23}; POLL=${POLL:-60}; WAIT_FREE=${WAIT_FREE:-10800}
+default_cap=600
+if [ "${TRACE:-1}" = 0 ]; then default_cap=300; fi
+CAP=${CAP:-$default_cap}
 LOCK_A=${LOCK_A:-/mnt/workspaces/Cells/locks/gate-cores-0-3.lock}; CPUS_A=${CPUS_A:-0,1,2,3,16,17,18,19}
 LOCK_B=${LOCK_B:-/mnt/workspaces/Cells/locks/gate-cores-8-11.lock}; CPUS_B=${CPUS_B:-8,9,10,11,24,25,26,27}
 # Optional coordinated borrowing of idle pools (BORROW_IDLE=1; default 0 keeps single-lane behavior).
@@ -118,13 +123,13 @@ no cache folder; D321 R2)"
       (cd "$S" && PYTHONPATH="$S/src:$S" "$HOSTPY" -I "$S/scripts/gates/core_lease.py" run \
         --base-cpus "$CPUS" "${lease_pools[@]}" --window "$LEASE_WINDOW" --json "$OUT/core-lease.json" \
         -- "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
-        --tier 1 2 --out "$OUT/tiers-1+2" --cpus "{CPUS}" --cap 300 --scope-map "$OUT/tiers-1+2/scope" \
+        --tier 1 2 --out "$OUT/tiers-1+2" --cpus "{CPUS}" --cap "$CAP" --scope-map "$OUT/tiers-1+2/scope" \
         "${TRACED[@]}" > "$OUT/tiers-1+2.log" 2>&1)
       tiers=$?
       log "core lease: $(tr -d '\n' < "$OUT/core-lease.json" 2>/dev/null | cut -c1-400)"
     else
       (cd "$S" && PYTHONPATH="$S/src:$S" "$PY" -B scripts/test_tiers.py run --tiers "${TIERS:-tests/test_tiers.json}" \
-        --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap 300 --scope-map "$OUT/tiers-1+2/scope" \
+        --tier 1 2 --out "$OUT/tiers-1+2" --cpus "$CPUS" --cap "$CAP" --scope-map "$OUT/tiers-1+2/scope" \
         "${TRACED[@]}" > "$OUT/tiers-1+2.log" 2>&1)
       tiers=$?
     fi
