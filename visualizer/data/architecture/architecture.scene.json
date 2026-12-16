@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-16T17:37:46Z",
+  "generated_at": "2026-12-16T17:44:02Z",
   "revision": "80b91d5ee",
   "revision_date": "2026-12-16",
   "dirty": false,
@@ -33628,7 +33628,7 @@
    ],
    "part": "water",
    "scale": "cell",
-   "plain": "Water follows osmotic pressure, so cells swell, shrink and regulate their volume: qualified on 11 November 2026 in its scope. Since 13 December 2026 the osmotic water law reads the membrane's area as it now stands and may count a buffer's share in its osmolarity (D502), and a cell may grow beside it, its volume and membrane together (cell growth, D503): implemented and guarded, independently reviewed, not qualified.",
+   "plain": "Water follows osmotic pressure, so cells swell, shrink and regulate their volume: qualified on 11 November 2026 in its scope. Since 13 December 2026 the osmotic water law reads the membrane's area as it now stands and may count a buffer's share in its osmolarity (D502: implemented and guarded, independently reviewed, not qualified), and a cell may grow beside it, its volume and membrane together (cell growth, D503: implemented and guarded, not qualified; no registered protocol has judged it).",
    "sources": [
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -34176,7 +34176,7 @@
    ],
    "part": "furrow",
    "scale": "cell",
-   "plain": "A cell divides into two daughters on a set schedule, splitting its contents, membrane and channels with closed accounts: numerically qualified (S2 to S5a, 14 November 2026). Since then, each implemented and guarded and independently reviewed, with no registered comparison: since 13 December 2026 a cell may grow continuously, its volume and membrane together (cell growth, D503); since 14 December 2026 the shared inventory's reactions run beside a division into equal halves (FR-90, D505); since 15 December 2026 a cell may divide into a slot made ahead for its daughter, its transporters and rotors split with it (D509); and since 16 December 2026 the live motor control may divide a cell as the run goes, at a call or when a rule finds the cell's own volume, area or length past a declared threshold, and records the lineage (D513). Each such division is an instantaneous split, with no mitosis. Mitosis, with its chromosomes, spindle and kinetochores, belongs to the endogenous lifecycle, and nothing is built for it now (the roadmap's item 7).",
+   "plain": "A cell divides into two daughters on a set schedule, splitting its contents, membrane and channels with closed accounts: numerically qualified (S2 to S5a, 14 November 2026). Since then, each implemented and guarded, with no registered comparison: since 13 December 2026 a cell may grow continuously, its volume and membrane together (cell growth, D503); since 14 December 2026 the shared inventory's reactions run beside a division into equal halves (FR-90, D505, independently reviewed); since 15 December 2026 a cell may divide into a slot made ahead for its daughter, its transporters and rotors split with it (D509, independently reviewed); and since 16 December 2026 the live motor control may divide a cell as the run goes, at a call or when a rule finds the cell's own volume, area or length past a declared threshold, and records the lineage (D513, independently reviewed). Each such division is an instantaneous split, with no mitosis. Mitosis, with its chromosomes, spindle and kinetochores, belongs to the endogenous lifecycle, and nothing is built for it now (the roadmap's item 7).",
    "sources": [
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
