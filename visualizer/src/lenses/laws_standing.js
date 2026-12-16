@@ -1,71 +1,63 @@
-// How an engine piece stands, as the engine's own files state it: one resolver, which every place that shows a piece's
-// standing calls (in this step the Laws library's card, its Status row, and its List), so that no sentence of standing is
-// written by hand anywhere else. It answers for the engine's IDs only, as the declarations write them: a drawn thing never
-// gains a standing by sharing a name with a piece.
+// How an engine piece or model stands, as the engine's own files state it: one resolver, which every place that shows a
+// standing calls (in this step the Laws library: a piece's and a model's card, a piece's line of its models, and the
+// List), so that no sentence of standing is written by hand anywhere else. It answers for the engine's IDs only, as the
+// declarations write them: a drawn thing never gains a standing by sharing a name with a piece.
 //
 // What it reads:
 // - the declarations manifest (cells.declarations@3, docs/library/DECLARATIONS_FORMAT.md): a piece's `status`, "a level
 //   copied from a record that states one for this piece, or null: not stated", and `status_source`, "the record `status`
-//   was copied from; required with a level". Both are empty on every piece at main 80b91d5e;
-// - the engine's companion file, cells.standing_manifest@1, carried by the Laws library's list as `standing`
-//   (tools/extract_laws.py): for a piece or a model, its scope, its models, one or more protocols' records and a pinned
-//   revision. ITS SCHEMA IS NOT PUBLISHED YET: this reader takes the fields named below, keeps any other field as one it
-//   does not know (said by name, never read for a level), and is held by fixtures of the viewer's own until the engine's
-//   page for the file exists. What waits for that page is marked "(schema)" here.
+//   was copied from; required with a level". Both are empty on every piece at main 80b91d5e; a model has neither;
+// - the engine's standing file, cells.standing_manifest@1, written in the same step as the manifest and copied beside it
+//   into data/engine/standing.json, which tools/extract_laws.py carries as the list's `standing`: `format`, `revision`,
+//   `dirty`, `origin`, `status_vocabulary` (each word the file uses, with its meaning), and `pieces` and `models`, each a
+//   map from an ID to { status, status_source, scope, records? }, `records` a list of { status, status_source, scope },
+//   one for each protocol or decision, which may disagree. An ID with no entry is absent: not stated.
 //
-// The rules: a level is never shown without its source, and, once the companion file is carried, never without its scope.
-// Where several protocols' records are given and their outcomes differ, each is shown with its own scope, and no single
-// verdict is made of them. A piece with no row reads "not stated".
+// The rules: the words are the engine's (a status by the file's own word, its meaning from the file's own vocabulary, a
+// word it does not hold said as written, with no meaning borrowed from anywhere); a level is never shown without its
+// source and its scope (a level the manifest states with no scope from the standing file is said with why its scope is not
+// given); several records are shown apart, each with its own word, scope and source, in the file's order, and no verdict
+// is made of them; the entry's own status and scope are the engine's summary, said to be the engine's; a source links into
+// the repository at the standing file's own revision, its tree's changes said beside it.
 
-export const STANDING_KIND = "cells.standing_manifest";
+export const STANDING_FORMAT = "cells.standing_manifest";
 export const STANDING_MAJOR = 1;
 export const NOT_STATED = "not stated: the engine's declarations give no level for it";
+export const NO_MEANING = "the file gives no meaning for this word";
 
-// The companion's fields this reader knows (schema): an entry's ID, its level and the record it is copied from (as the
-// declarations name them, or shorter), its scope, the models it holds in, its protocols' records, and its pinned revision.
-const ENTRY_KEYS = new Set(["id", "status", "level", "status_source", "source", "scope", "models", "protocols", "revision"]);
-const PROTOCOL_KEYS = new Set(["id", "protocol", "outcome", "level", "status", "scope", "record", "source", "status_source", "revision", "tag", "date"]);
 const REVISION = /^[0-9a-f]{40}$/;
+const TOP_KEYS = new Set(["format", "revision", "dirty", "origin", "status_vocabulary", "pieces", "models"]);
+const ENTRY_KEYS = new Set(["status", "status_source", "scope", "records"]);
 const text = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
-const first = (object, keys) => keys.map((key) => text(object?.[key])).find(Boolean) || null;
+const short = (revision) => (REVISION.test(String(revision)) ? revision.slice(0, 8) : null);
 
-/** The companion file's major, or null where its kind is not one. */
-export function majorOf(kind) {
-  const match = new RegExp(`^${STANDING_KIND.replace(/\./g, "\\.")}@([0-9]+)$`).exec(String(kind || ""));
+/** The standing file's major, or null where its format is not one. */
+export function majorOf(format) {
+  const match = /^cells\.standing_manifest@([0-9]+)$/.exec(String(format || ""));
   return match ? Number(match[1]) : null;
 }
 
-/** The entries of a companion file, by ID: a list of entries or an object keyed by ID, each as written. */
-export function entriesOf(companion) {
-  const raw = companion?.entries ?? companion?.pieces ?? null;
-  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? Object.entries(raw).map(([id, entry]) => ({ id, ...entry })) : [];
-  return new Map(list.filter((entry) => text(entry?.id)).map((entry) => [entry.id, entry]));
-}
-
-/** The structural problems of a companion file as the list carries it, a list (empty when it holds): the tool and the view share them. */
-export function standingProblems(companion, declared = null) {
-  if (companion === null || companion === undefined) return [];
+/**
+ * The structural problems of a standing file, a list (empty when it holds): its format and major, its revision, its maps,
+ * and, given the declarations' IDs, an entry for an ID they do not list as a piece (in `pieces`) or a model (in `models`).
+ */
+export function standingProblems(file, { pieces = null, models = null } = {}) {
+  if (file === null || file === undefined) return [];
   const problems = [];
-  if (majorOf(companion.kind) !== STANDING_MAJOR) problems.push(`its kind is ${companion.kind}, not ${STANDING_KIND}@${STANDING_MAJOR}`);
-  if (companion.revision !== undefined && companion.revision !== null && !REVISION.test(String(companion.revision))) problems.push("its revision is not a full Git revision");
-  if (companion.dirty === true) problems.push("it was written from a tree with changes");
-  for (const [id, entry] of entriesOf(companion)) {
-    if (declared && !declared.has(id)) problems.push(`${id}: an entry for an ID the declarations do not list`);
-    if (entry.revision !== undefined && entry.revision !== null && !REVISION.test(String(entry.revision))) problems.push(`${id}: its pinned revision is not a full Git revision`);
+  if (majorOf(file.format) !== STANDING_MAJOR) problems.push(`its format is ${file.format}, not ${STANDING_FORMAT}@${STANDING_MAJOR}`);
+  if (!REVISION.test(String(file.revision))) problems.push("its revision is not a full Git revision");
+  for (const [key, declared] of [["pieces", pieces], ["models", models]]) {
+    const map = file[key];
+    if (map !== undefined && (map === null || typeof map !== "object" || Array.isArray(map))) problems.push(`its ${key} is not a map from an ID to an entry`);
+    for (const id of Object.keys(map && typeof map === "object" ? map : {})) if (declared && !declared.has(id)) problems.push(`${id}: an entry of its ${key} for an ID the declarations do not list there`);
   }
   return problems;
 }
 
-/** A protocol's record as the reader knows it, its other fields kept by name. */
-function protocolOf(raw) {
-  return {
-    id: first(raw, ["id", "protocol"]),
-    outcome: first(raw, ["outcome", "level", "status"]),
-    scope: text(raw?.scope),
-    record: first(raw, ["record", "source", "status_source"]),
-    revision: REVISION.test(String(raw?.revision)) ? raw.revision : null,
-    unknown: Object.keys(raw || {}).filter((key) => !PROTOCOL_KEYS.has(key)).sort(),
-  };
+/** A status word in the file's own words: the word as written, and its meaning from the file's vocabulary, or that it gives none. */
+export function wordOf(word, file) {
+  const meaning = text(file?.status_vocabulary?.[word]);
+  return { word, meaning: meaning || NO_MEANING, known: Boolean(meaning) };
 }
 
 /** The pieces and models of the declarations by the IDs they are written with: the one join. */
@@ -73,59 +65,104 @@ const declaredIds = new WeakMap();
 function declaredOf(library) {
   if (!declaredIds.has(library)) {
     const map = new Map();
-    for (const item of [...library.pieces.filter((piece) => piece.declared), ...library.frames]) for (const id of [item.declared.id, item.declared.declared_id]) if (id) map.set(id, item.declared);
+    for (const piece of library.pieces.filter((item) => item.declared)) for (const id of [piece.declared.id, piece.declared.declared_id]) if (id) map.set(id, { declared: piece.declared, kind: "piece" });
+    for (const frame of library.frames) for (const id of [frame.declared.id, frame.declared.declared_id]) if (id) map.set(id, { declared: frame.declared, kind: "model" });
     declaredIds.set(library, map);
   }
   return declaredIds.get(library);
 }
 
-/** The IDs the declarations write a piece or a model with: what an entry of the companion file may name. */
-export const declaredNames = (library) => new Set(declaredOf(library).keys());
-
-/**
- * How a piece (or a model) stands, by its ID as the declarations write it; null for any other ID. Returns
- * { id, stated, words, level, source, scope, models, protocols, differ, revision, unknown, sources }:
- * - `words`: the Status row's words, a level always with its source and, where the companion file is carried, its scope;
- * - `protocols`: each record's outcome with its own scope, never made into one verdict (`differ`: their outcomes differ);
- * - `sources`: the records linked, at the pinned revision where one is given (the panel's sources).
- */
-export function standingOf(id, library) {
-  const declared = declaredOf(library).get(id);
-  if (!declared) return null;
-  const companion = library.raw?.standing || null;
-  const entry = companion ? entriesOf(companion).get(declared.id) || entriesOf(companion).get(declared.declared_id) || null : null;
-  const level = text(declared.status) || first(entry, ["status", "level"]);
-  const source = level && text(declared.status) ? text(declared.status_source) : first(entry, ["status_source", "source"]);
-  const scope = text(entry?.scope);
-  const revision = REVISION.test(String(entry?.revision)) ? entry.revision : REVISION.test(String(companion?.revision)) ? companion.revision : null;
-  const protocols = (Array.isArray(entry?.protocols) ? entry.protocols : []).map(protocolOf).filter((protocol) => protocol.outcome || protocol.record);
-  const differ = new Set(protocols.map((protocol) => protocol.outcome).filter(Boolean)).size > 1;
-  const unknown = Object.keys(entry || {}).filter((key) => !ENTRY_KEYS.has(key)).sort();
-  const models = Array.isArray(entry?.models) ? entry.models.filter(text) : [];
-  const out = { id: declared.id, stated: false, words: NOT_STATED, level: null, source: null, scope, models, protocols, differ, revision, unknown, sources: [] };
-  if (!level) return out;
-  // A level with no source, or, where the companion file is carried, with no scope from it, is not shown.
-  if (!source) return { ...out, words: "not shown: the declarations give a level with no record it was copied from, and a level is never shown without its source" };
-  if (companion && !scope) return { ...out, words: "not shown: the standing manifest gives no scope for it, and a level is never shown without its scope" };
-  const at = revision ? `, at ${revision.slice(0, 8)}` : "";
-  const sources = [{ path: source.split("#")[0], where: `the record its status was copied from${at}`, ...(revision ? { revision } : {}) }];
-  for (const protocol of protocols) if (protocol.record) sources.push({ path: protocol.record.split("#")[0], where: `${protocol.id ? `${protocol.id}'s` : "a protocol's"} record`, ...(protocol.revision || revision ? { revision: protocol.revision || revision } : {}) });
-  // Where its protocols' records differ, the row says so: the level is the record's, and no verdict is made of the outcomes.
-  const words = `${level} (from ${source}${at})${scope ? `, within ${scope}` : ""}${differ ? "; its protocols' records differ, each within its own scope" : ""}`;
-  return { ...out, stated: true, level, source, words, sources };
+/** The IDs the declarations write its pieces and its models with: what the standing file's two maps may name. */
+export function declaredNames(library) {
+  const pieces = new Set(), models = new Set();
+  for (const [id, item] of declaredOf(library)) (item.kind === "piece" ? pieces : models).add(id);
+  return { pieces, models };
 }
 
-/** A stated standing's protocols, each its own line with its outcome and scope; where they differ, a note that no verdict is made of them. */
-export function protocolsSection(standing) {
-  if (!standing?.stated || !standing.protocols.length) return null;
+/** A link into the repository at a revision, by the page's own source address (scene meta's source_base_url): a path and its heading's anchor. */
+export function sourceLink(map, source, revision) {
+  const base = map?.source_base_url;
+  const at = /\/blob\/[^/]+\/$/;
+  return base && at.test(base) && REVISION.test(String(revision)) && text(source) ? base.replace(at, `/blob/${revision}/`) + source : null;
+}
+
+/**
+ * How a piece or a model stands, by its ID as the declarations write it; null for any other ID. Returns
+ * { id, kind, stated, words, summary, records, file, sources, unknown }:
+ * - `words`: the Status row's words, a level always with its source and its scope, or why its scope is not given;
+ * - `summary`: the entry's own status, its meaning, source and scope, the engine's summary ({ word, meaning, source, scope });
+ * - `records`: each record apart, in the file's order, with its own word, meaning, source and scope;
+ * - `file`: the standing file's revision, whether its tree had changes, and whether it is the declarations' revision;
+ * - `sources`: the records linked at the standing file's own revision (the panel's sources, path and anchor).
+ */
+export function standingOf(id, library) {
+  const found = declaredOf(library).get(id);
+  if (!found) return null;
+  const { declared, kind } = found;
+  const file = library.raw?.standing || null;
+  const map = file?.[kind === "piece" ? "pieces" : "models"];
+  const entry = (map && typeof map === "object" && (map[declared.id] || map[declared.declared_id])) || null;
+  const manifest = library.manifest?.revision || null;
+  const revision = REVISION.test(String(file?.revision)) ? file.revision : null;
+  const fileFacts = file ? { revision, dirty: file.dirty === true, same: Boolean(revision && revision === manifest), manifest } : null;
+  const out = { id: declared.id, kind, stated: false, words: NOT_STATED, summary: null, records: [], file: fileFacts, sources: [], unknown: Object.keys(entry || {}).filter((key) => !ENTRY_KEYS.has(key)).sort() };
+  const declaredLevel = text(declared.status), declaredSource = text(declared.status_source);
+  const level = text(entry?.status) || declaredLevel;
+  const source = text(entry?.status) ? text(entry?.status_source) : declaredSource;
+  if (!level) return out;
+  if (!source) return { ...out, words: "not shown: a level is given with no record it was copied from, and a level is never shown without its source" };
+  const at = revision ? `, at ${short(revision)}${file.dirty === true ? ", from a tree with changes" : ""}` : "";
+  const records = (Array.isArray(entry?.records) ? entry.records : []).map((record) => ({ ...wordOf(text(record?.status) || "no word given", file), source: text(record?.status_source), scope: text(record?.scope) }));
+  const summary = { ...wordOf(level, file), source, scope: text(entry?.scope) };
+  let words;
+  if (!entry) words = `${level} (from ${source}); its scope is not given: ${file ? "the standing file has no entry for it" : "the standing file is absent"}`;
+  else if (!summary.scope) words = `${level} (from ${source}${at}); its scope is not given: the standing file gives none for it`;
+  else words = `${level} (from ${source}${at}), within ${summary.scope}`;
+  if (records.length) words += `. The engine's summary of its ${records.length} records, each shown apart`;
+  // The declarations and the standing file are both the engine's: where they give different words, both are said.
+  if (entry && declaredLevel && declaredLevel !== text(entry.status)) words += `; the declarations give ${declaredLevel}${declaredSource ? ` (from ${declaredSource})` : ""}`;
+  const where = (what) => `${what}${revision ? `, at ${short(revision)}` : ""}`;
+  const sources = [{ path: source, where: where("the record its status was copied from"), ...(revision && entry ? { revision } : {}) }];
+  for (const [k, record] of records.entries()) if (record.source) sources.push({ path: record.source, where: where(`record ${k + 1}, ${record.word}`), ...(revision ? { revision } : {}) });
+  return { ...out, stated: true, words, summary, records, sources };
+}
+
+/** What the standing file's revision is, beside the declarations': said apart, never joined silently. */
+export function fileWords(standing) {
+  const file = standing?.file;
+  if (!file) return null;
+  const at = file.revision ? `at ${short(file.revision)}${file.dirty ? ", from a tree with changes" : ""}` : "at no revision it states";
+  return file.same ? `${at}, the revision of the declarations shown` : `${at}; the declarations shown are at ${short(file.manifest) || "a revision they do not state"}`;
+}
+
+/** A card's facts of standing: the Status row, its word's meaning in the file's own words, and the standing file's revision. */
+export function standingFacts(standing) {
+  if (!standing) return [];
+  const facts = [["Status", standing.words]];
+  if (standing.stated && standing.summary) facts.push(["Its word, in the standing file's words", standing.file ? `${standing.summary.word}: ${standing.summary.meaning}` : `${standing.summary.word}: the standing file is absent, so no meaning is given`]);
+  const file = fileWords(standing);
+  if (file) facts.push(["The standing file", file]);
+  return facts;
+}
+
+/** A stated standing's records, each its own line with its word, its meaning, its scope and its source, in the file's order. */
+export function recordsSection(standing, map) {
+  if (!standing?.stated || !standing.records.length) return null;
   return {
-    title: "Its standing's records",
-    note: standing.differ ? "The records give different outcomes, each within its own scope; no single verdict is made of them." : null,
-    items: standing.protocols.map((protocol) => ({
-      label: protocol.id || "A protocol",
-      code: Boolean(protocol.id),
-      detail: [protocol.outcome ? `${protocol.outcome}` : "no outcome stated", protocol.scope ? `within ${protocol.scope}` : "its scope not stated", protocol.record ? `recorded in ${protocol.record}` : null].filter(Boolean).join(", "),
-    })),
-    shown: standing.protocols.length,
+    title: "Its records, as the standing file gives them",
+    note: "Each protocol's or decision's record in the file's order, with its own word, scope and source. No verdict is made of them here; the Status row is the engine's own summary.",
+    items: standing.records.map((record) => {
+      const url = sourceLink(map, record.source, standing.file?.revision);
+      return {
+        label: record.word,
+        code: true,
+        detail: record.scope || "its scope is not given",
+        lines: [`${record.word}: ${record.meaning}`],
+        links: url ? [{ text: record.source, url }] : [],
+        ...(url ? {} : { note: record.source ? `Its source: ${record.source}` : "Its source is not given" }),
+      };
+    }),
+    count: false,
+    shown: standing.records.length,
   };
 }

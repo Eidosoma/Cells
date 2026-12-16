@@ -16,12 +16,13 @@ The reader refuses a manifest of another major of `cells.declarations`, one whos
 clean (`dirty` not false), and one whose revision is not a full Git revision.
 
 How a piece stands is the engine's to state: the manifest's `status` and `status_source`, carried
-unchanged under `declared`, and, where the engine's companion file is there
-(data/engine/standing.json, `cells.standing_manifest@1`), that file's entries, carried unchanged
-under `standing` for the page's one resolver (src/lenses/laws_standing.js). That file's schema is
-not published yet: the reader checks only its kind and major, its revisions, that it was written
-from a clean tree, and that each entry names a piece or a model the manifest declares; any other
-field is carried as it is. Without the file the list has no `standing`, as before.
+unchanged under `declared`, and, where the engine's standing file is there (data/engine/standing.json,
+`cells.standing_manifest@1`, written in the same step as the manifest and copied beside it), that
+file whole, carried unchanged under `standing` for the page's one resolver
+(src/lenses/laws_standing.js). The reader refuses a file of another format or major, one whose
+revision is not whole or whose tree was not clean, and one whose `pieces` or `models` name an ID the
+manifest does not declare as such; a revision other than the manifest's, and a top-level key it
+does not read, are said and carried. Without the file the list has no `standing`, as before.
 
     python3 tools/extract_laws.py [--manifest data/engine/declarations.json] [--overlay data/laws/overlay.json]
                                   [--architecture data/architecture/overlay.json] [--standing data/engine/standing.json]
@@ -144,26 +145,26 @@ STANDING_MAJOR = 1
 
 
 def check_standing(standing, manifest):
-    """The companion file as far as its schema is known: its kind and major, its revisions, a clean tree, and IDs the manifest declares."""
-    match = re.fullmatch(rf"{re.escape(STANDING)}@([0-9]+)", str(standing.get("kind")))
+    """The standing file as the engine writes it beside the manifest: its format and major, the manifest's revision, a clean
+    tree, and maps `pieces` and `models` whose IDs the manifest declares as such. Any other key is carried, and named."""
+    match = re.fullmatch(rf"{re.escape(STANDING)}@([0-9]+)", str(standing.get("format")))
     if not match or int(match.group(1)) != STANDING_MAJOR:
-        raise Refused(f"the standing file is not {STANDING}@{STANDING_MAJOR}: kind is {standing.get('kind')!r}")
-    if standing.get("dirty") is True:
-        raise Refused("the standing file was written from a tree with changes")
-    declared = {item[key] for item in [*manifest["pieces"], *manifest["models"]] for key in ("id", "declared_id") if item.get(key)}
-    raw = standing.get("entries", standing.get("pieces"))
-    entries = raw if isinstance(raw, list) else [{"id": key, **value} for key, value in (raw or {}).items()] if isinstance(raw, dict) else None
-    if entries is None:
-        raise Refused("the standing file has no entries")
-    for entry in [standing, *entries]:
-        revision = entry.get("revision")
-        if revision is not None and not REVISION.match(str(revision)):
-            raise Refused(f"{entry.get('id', 'the standing file')}: its revision is not a full Git revision")
-    for entry in entries:
-        if entry.get("id") not in declared:
-            raise Refused(f"the standing file names {entry.get('id')!r}, which the manifest does not declare")
-    # Its schema is not published yet: a top-level key this reader does not read is carried, and named, never dropped unsaid.
-    unread = sorted(set(standing) - {"kind", "revision", "dirty", "origin", "entries", "pieces"})
+        raise Refused(f"the standing file is not {STANDING}@{STANDING_MAJOR}: format is {standing.get('format')!r}")
+    if not REVISION.match(str(standing.get("revision"))):
+        raise Refused(f"the standing file's revision is not a full Git revision: {standing.get('revision')!r}")
+    if standing.get("dirty") is not False:
+        raise Refused(f"the standing file's tree was not clean (dirty is {standing.get('dirty')!r})")
+    if standing.get("revision") != manifest["revision"]:
+        print(f"note: the standing file is at {standing['revision'][:8]} and the manifest at {manifest['revision'][:8]}: the page says both", file=sys.stderr)
+    for key, kind in (("pieces", "piece"), ("models", "model")):
+        entries = standing.get(key, {})
+        if not isinstance(entries, dict):
+            raise Refused(f"the standing file's {key} is not a map from an ID to an entry")
+        declared = {item[name] for item in manifest[key] for name in ("id", "declared_id") if item.get(name)}
+        for identifier in entries:
+            if identifier not in declared:
+                raise Refused(f"the standing file names {identifier!r} among its {key}, which the manifest does not declare as a {kind}")
+    unread = sorted(set(standing) - {"format", "revision", "dirty", "origin", "status_vocabulary", "pieces", "models"})
     if unread:
         print(f"note: the standing file's top-level keys {', '.join(unread)} are carried and not read", file=sys.stderr)
     return standing
@@ -254,7 +255,7 @@ def main(argv=None):
     parser.add_argument("--viewer-ids", default=str(ROOT / "data" / "engine" / "viewer-ids.json"))
     parser.add_argument("--rename-map", help="refresh the viewer IDs from scripts/moves/id-rename-map.json at the manifest revision")
     parser.add_argument("--architecture", default=str(ROOT / "data" / "architecture" / "overlay.json"))
-    parser.add_argument("--standing", default=str(ROOT / "data" / "engine" / "standing.json"), help="the engine's companion file of standing, read where it is there")
+    parser.add_argument("--standing", default=str(ROOT / "data" / "engine" / "standing.json"), help="the engine's standing file (cells.standing_manifest@1), read where it is there")
     parser.add_argument("--out", default=str(ROOT / "data" / "laws" / "pieces.json"), help="the list to write, or - for standard output")
     args = parser.parse_args(argv)
     try:

@@ -88,7 +88,7 @@ The manifest states no date, and the view writes none.
   is.
 - **No `status`** is added to a piece. How a piece stands is said by one resolver from the
   engine's own files (below, "How a piece stands"). At main 80b91d5e the manifest states no level.
-- **`standing`** (top level, only where the engine's companion file is in `data/engine/`) is that
+- **`standing`** (top level, only where the engine's standing file is in `data/engine/`) is that
   file, `cells.standing_manifest@1`, carried unchanged.
 
 ### A law a design note names
@@ -327,39 +327,50 @@ python3 -I tools/extract_law_port.py --inventory PATH/inventory.json   # -> data
 ## How a piece stands
 
 One resolver, `src/lenses/laws_standing.js` (`standingOf`), says how an engine piece or model
-stands, from the engine's own files and nothing else, and every place that shows a piece's standing
-calls it: in this step the card's Status row (and a model's card, where a level is stated) and the
-List, where a piece whose level is shown has a sign whose words are the card's, and is found by them.
-No sentence of standing is written by hand.
+stands, from the engine's own files and nothing else, and every place of the library that shows a
+standing calls it: a piece's card and a model's card (their Status row, the meaning of its word, the
+standing file's revision, and its records), a piece's line of its models, and the List. No sentence
+of standing is written by hand.
 
 - **What it reads.** The manifest's `status` and `status_source` (`cells.declarations@3`: "a level
-  copied from a record that states one for this piece, or null: not stated"; "the record `status`
-  was copied from; required with a level"), and the engine's companion file,
-  `cells.standing_manifest@1`, which `tools/extract_laws.py` carries as `standing` where
-  `data/engine/standing.json` is there: for a piece or a model, its scope, its models, its
-  protocols' records and a pinned revision.
-- **Its schema is not published yet.** The reader takes `id`, `status` or `level`,
-  `status_source` or `source`, `scope`, `models`, `protocols` (each with `id`, `outcome`, `scope`,
-  `record`, `revision`) and `revision`; it keeps any other field by name and never reads one for a
-  level. The tool refuses a file of another kind or major, one written from a tree with changes, a
-  revision that is not whole, and an entry for an ID the manifest does not declare. What waits for
-  the engine's page is marked "(schema)" in the code; fixtures of the viewer's own hold the reader
-  meanwhile (`tests/laws_library.test.mjs`).
-- **Its rules.** A level is never shown without its source, and, once the companion file is
-  carried, never without its scope: "qualified (from <record>, at <pinned revision>), within
-  <scope>". A level stated without them reads "not shown", with why. Where several protocols'
-  records are given, each is a line with its outcome, its own scope and its record; where they
-  differ the Status row says so ("its protocols' records differ, each within its own scope") and the
-  card that no single verdict is made of them. A piece with no row reads "not stated: the engine's
-  declarations give no level for it".
-- **In the List** a row never shows a level word. A piece whose level is shown has a sign beside it,
-  whose words (its title, and what a screen reader says) are the card's whole sentence, and the
-  section's note says what the sign means: a level stated with its source and its scope, which the
-  card gives. A top-level key of the companion file the reader does not know is carried and named by
-  the tool, never dropped unsaid (schema).
+  copied from a record that states one for this piece, or null: not stated"; a model has neither),
+  and the engine's standing file, `cells.standing_manifest@1`, written in the same step as the
+  manifest (with the same `revision`, `dirty` and `origin`) and copied beside it into
+  `data/engine/standing.json`, which `tools/extract_laws.py` carries whole as `standing`. Its top:
+  `format`, `revision`, `dirty`, `origin`, `status_vocabulary` (each word it uses, with its meaning),
+  and `pieces` and `models`, each a map from an ID to `{ status, status_source, scope, records? }`,
+  `records` a list of `{ status, status_source, scope }`, one for each protocol or decision, which
+  may disagree. A piece or a model with no entry is absent. Without the file every piece reads as
+  before.
+- **The words are the engine's.** A status is shown by the file's own word, as written
+  (`judged_negative`), and its meaning is the file's own, from its `status_vocabulary`; a word the
+  vocabulary does not hold is shown as written with "the file gives no meaning for this word". No
+  meaning or colour is borrowed from the viewer's other legends, whose words may be spelled the
+  same and mean something else.
+- **Never a level without its source and its scope.** "qualified (from <path#anchor>, at
+  <revision>), within <scope>". A level the declarations state with no scope from the standing file
+  is said with why: "its scope is not given: the standing file is absent" (or "has no entry for
+  it", or "gives none for it"); a level with no source is "not shown", with why. A piece with no row
+  reads "not stated: the engine's declarations give no level for it". Where the declarations and
+  the standing file give different words, both are said.
+- **Records apart.** Each record is a line of its own, in the file's order, with its word, its
+  meaning, its scope and its source, each in the same form, a `judged_negative` as plain as a
+  `qualified`; no verdict is made of them. The entry's own status and scope are the Status row,
+  said to be the engine's summary of its records.
+- **The source is a link** into the repository at the standing file's own revision (the full hash),
+  a path and its heading's anchor; a tree with changes is said beside the revision. The card says
+  the standing file's revision and whether it is the declarations'; where they differ it says both.
+- **In the List** a row never shows a level word. A piece or a model whose level is stated has a
+  sign beside it, whose words (its title, and what a screen reader says) are the card's whole
+  sentence, and the section's note says what the sign means. A piece's line of its models says of a
+  model whose standing is stated only that its card gives it.
 - **Only the engine's IDs.** It answers for the IDs the manifest writes a piece or a model with,
   exactly, and for nothing else: a drawn thing never gains a standing by sharing a name. Nothing
   here links a machine, a feature or a species to a piece.
+- **The tool** refuses a standing file of another format or major, one whose revision is not whole
+  or whose tree was not clean, and one whose `pieces` or `models` name an ID the manifest does not
+  declare as such; it says a revision other than the manifest's, and a top-level key it does not
+  read, and carries both.
 - **Apart from the proofs.** The Lean project's claims stand in their own part of the card, and none
   of them is read for a level.
 
