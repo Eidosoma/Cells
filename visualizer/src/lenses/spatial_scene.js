@@ -60,6 +60,7 @@
 // reaches through the shape to what lies behind it.
 
 import * as T from "../three.js";
+import { focalOf } from "../core/focal.js";
 import { apply } from "../spatial/math.js";
 import { memberParts } from "../spatial/contract.js";
 import { memberAliveIn, memberRow } from "../spatial/package.js";
@@ -880,7 +881,7 @@ export class ArmScene {
     this.tip.copy(this.group.position);
     if (place) this.tip.add(place);
     const distance = Math.max(1e-6, camera.position.distanceTo(this.tip));
-    return (this.zoom * height) / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
+    return (this.zoom * focalOf(camera, height)) / distance; // the projection's own: a picture drawn smaller into the room is measured as drawn
   }
 
   /**

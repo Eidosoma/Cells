@@ -238,6 +238,8 @@ import { hintsRows } from "./lib/spatial_hints_rows.mjs";
 import { FULL_TANK, cardRows } from "./lib/spatial_card_rows.mjs";
 import { COMPARED_MEDIUM, COMPARED_MODELS, writeComparedMedium } from "./lib/spatial_card_packages.mjs";
 import { writeHintPackages } from "./lib/spatial_hints_packages.mjs";
+import { TANK_FRONT, writeTankFront } from "./lib/spatial_tank_front.mjs";
+import { drawnRows } from "./lib/spatial_drawn_rows.mjs";
 import { fetchRows } from "./lib/spatial_fetch_rows.mjs";
 import { speedRows } from "./lib/spatial_speed_rows.mjs";
 import { FETCH_VARIANTS, fetchPackage, writeFetchPackages } from "./lib/spatial_fetch_packages.mjs";
@@ -319,6 +321,9 @@ if (!made) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT
 // make and pack), for the experiments card's rows (tools/lib/spatial_card_rows.mjs).
 const demoSource = path.join(fixtures, "..", "demo-source");
 if (!made) if (python(path.join(ROOT, "tools", "make_demo_full_tank.py"), demoSource).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(demoSource, FULL_TANK), path.join(packages, FULL_TANK)).status !== 0) throw new Error("the demonstration full tank could not be packed");
+// And the same tank opened by its hint on a preset that frames it from the front across the window, with two charts
+// (tools/lib/spatial_tank_front.mjs): the rows of a preset's picture drawn into the room the cards leave (section 18.28).
+if (!made) writeTankFront(packages, packages);
 // The fixture of the whole picture, `bodies-in-medium` (step 8: 32 bodies in one medium, each with its model, its five
 // turning parts, an exchange and what models it), written into a folder of its own (the check's own `bodies-in-medium` is
 // another package of the same name) and served as MEDIUM_PACKAGE.
@@ -406,7 +411,7 @@ if (MAKING_ONLY) {
   console.log(`the spatial check's packages are made in ${path.relative(process.cwd(), packages) || "."}`);
   process.exit(0);
 }
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, FULL_TANK, COMPARED_MEDIUM, COMPARED_MODELS, ...(MANY ? [MANY] : [])].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...FETCH_VARIANTS.map(fetchPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, ...HINT_VARIANTS_SHOWN, "level-pair", EARLIER, FULL_TANK, TANK_FRONT, COMPARED_MEDIUM, COMPARED_MODELS, ...(MANY ? [MANY] : [])].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -627,7 +632,7 @@ try {
       const matrix = new stage.camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
       const size = Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]);
       const at = scene.placeOf("shaft-mark").clone().add(scene.group.position);
-      const perUnit = stage.height / (2 * stage.camera.position.distanceTo(at) * Math.tan((stage.camera.fov * Math.PI) / 360)), pixels = size * perUnit;
+      const perUnit = (stage.camera.projectionMatrix.elements[5] * stage.height) / (2 * stage.camera.position.distanceTo(at)), pixels = size * perUnit; // by the projection, as the picture is drawn (VIEWER_AND_PACKAGER.md, section 18.28)
       // The shaft the mark is on, 0.5 nm round, on the screen there: no mark of it is drawn wider.
       const shaft = 0.5 * lens.scale * perUnit;
       // The light's picture of shadows: how far it reaches across, and how far the arms reach (each 3.2 of the picture's units from its middle).
@@ -1721,7 +1726,7 @@ try {
     await openAt("driven-shaft", 1.25);
     const narrow = await evaluate(`(() => {
       const v = ${VIEWER}, stage = v.stage, lens = v.current, scene = lens.arms[0].scene, camera = stage.camera;
-      const at = scene.placeOf("shaft-mark").clone().add(scene.group.position), perUnit = stage.height / (2 * camera.position.distanceTo(at) * Math.tan((camera.fov * Math.PI) / 360));
+      const at = scene.placeOf("shaft-mark").clone().add(scene.group.position), perUnit = (camera.projectionMatrix.elements[5] * stage.height) / (2 * camera.position.distanceTo(at)); // by the projection (section 18.28)
       const marks = scene.forms.get("sphere:mark"), k = marks.parts.findIndex((item) => item.shape.representation_id === "shaft-mark");
       const matrix = new camera.matrix.constructor(); marks.mesh.getMatrixAt(k, matrix);
       return { width: stage.width, height: stage.height, mark: Math.hypot(matrix.elements[0], matrix.elements[1], matrix.elements[2]) * perUnit, shaft: 0.5 * lens.scale * perUnit, legend: v.legend?.textContent || v.shadowRoot.querySelector("cells-legend")?.textContent || "" };
@@ -2948,6 +2953,9 @@ try {
   // ---- a package's hints (revision 2.0, step 7; PRESENTATION.md and VIEWER_AND_PACKAGER.md, section 18): their rows, in
   // their own module, on this page; and the whole picture opening by itself, as far as the hints reach.
   if (sizesOf("hints").length) await hintsRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE, COMPARED, TAXON: "medium-taxon", DROPPED: "medium-dropped", UNREAD: "medium-unread", RULE: "rule-drawn", PAIR: "exchange-pair", LEVELS: "level-pair", MANY, sizes: sizesOf("hints"), only: section("hints") ? undefined : ["whole"] });
+  // ---- a camera preset's picture drawn into the room the page's cards leave (VIEWER_AND_PACKAGER.md, section 18.28): its
+  // rows, in their own module, on this page.
+  if (section("hints")) await drawnRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, TANK: TANK_FRONT, MEDIUM: MEDIUM_PACKAGE, COMPARED });
 
   // ---- a fetch that did not arrive (VIEWER_AND_PACKAGER.md, section 18.10): its rows, in their own module, on this page,
   // the browser's own requests dropped through the protocol's Fetch domain (heard through `hear`).
