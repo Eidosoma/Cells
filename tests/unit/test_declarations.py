@@ -592,6 +592,12 @@ def test_standing_record_contract_and_roundtrip(tmp_path, monkeypatch, _live_doc
     bad_empty_scope["pieces"]["cells.operator.moving_slot_division@1"]["scope"] = "   "
     neg_cases.append(("scope must be a non-empty", bad_empty_scope))
 
+    bad_multiline_scope = copy.deepcopy(standing)
+    bad_multiline_scope["pieces"]["cells.operator.moving_slot_division@1"]["scope"] = (
+        "Line one\nLine two."
+    )
+    neg_cases.append(("scope must be a non-empty single-line", bad_multiline_scope))
+
     bad_status = copy.deepcopy(standing)
     bad_status["pieces"]["cells.operator.moving_slot_division@1"]["status"] = "certified"
     neg_cases.append(("not in status_vocabulary", bad_status))
@@ -621,23 +627,99 @@ def test_standing_record_contract_and_roundtrip(tmp_path, monkeypatch, _live_doc
     with pytest.raises(ValueError, match=f"unrecorded piece ID {PLANTED_LAW.law_id}"):
         declarations.validate_standing(standing, planted_doc)
 
-    # Library renderer refuses to render a bare status badge without scope.
-    bare_render = library.Render(doc, standing={"pieces": {}, "models": {}})
-    with pytest.raises(ValueError, match="never render a bare status badge"):
-        bare_render.status(
-            "docs/library/cells/operators/operator.moving_slot_division@1.md",
-            pieces_by_id["cells.operator.moving_slot_division@1"],
-            piece="operator",
-        )
-
-    # Section 10.4 toggle round-trip in tmp_path: reuse the pinned revision captured above so
-    # repeated in-process `manifest()` calls do not re-spawn `git status`.
+    # Pin revision so repeated in-process manifest/write calls never re-spawn `git status`.
     pinned_rev = {"revision": doc["revision"], "dirty": doc["dirty"], "origin": doc["origin"]}
     monkeypatch.setattr(ensemble_cli, "source_revision", lambda: pinned_rev)
 
-    files = library.load()
     div_id = "cells.operator.moving_slot_division@1"
     div_page = "docs/library/cells/operators/operator.moving_slot_division@1.md"
+    model_id = "cells.model.resolved_pump_tissue@3"
+    model_page = "docs/library/cells/models/model.resolved_pump_tissue@3.md"
+
+    # Malformed standing files fail closed across manifest(), standing_manifest(), and write().
+    for idx, payload in enumerate(
+        (
+            "null",
+            "[]",
+            declarations.dumps(dict(standing, format="cells.standing@99")),
+            declarations.dumps(dict(standing, pieces={**standing["pieces"], div_id: "landed"})),
+            declarations.dumps(
+                dict(
+                    standing,
+                    pieces={
+                        **standing["pieces"],
+                        div_id: {"status": "landed", "status_source": "   ", "scope": "Blank src."},
+                    },
+                )
+            ),
+        )
+    ):
+        bad_file = tmp_path / f"bad_standing_{idx}.json"
+        bad_file.write_text(payload, encoding="utf-8")
+        with pytest.raises(ValueError):
+            declarations.manifest(standing_file=bad_file)
+        with pytest.raises(ValueError):
+            declarations.standing_manifest(standing_file=bad_file, doc=doc)
+        bad_out = tmp_path / f"bad_out_{idx}.json"
+        with pytest.raises(ValueError):
+            declarations.write(bad_out, standing_file=bad_file)
+        assert not bad_out.exists()
+
+    # Refusing --out == --standing-out prevents silently overwriting cells.declarations@3.
+    same_out = tmp_path / "same_out.json"
+    with pytest.raises(ValueError, match="distinct files"):
+        declarations.write(same_out, standing_out=same_out)
+    assert not same_out.exists()
+
+    # Library renderer refuses bare status, blank/whitespace scopes, and bad sub-records uniformly.
+    for bad_standing, piece_kind, page, entry in (
+        ({"pieces": {}, "models": {}}, "operator", div_page, pieces_by_id[div_id]),
+        (
+            {
+                "pieces": {
+                    div_id: {"status": "landed", "status_source": valid_source, "scope": "   "}
+                },
+                "models": {},
+            },
+            "operator",
+            div_page,
+            pieces_by_id[div_id],
+        ),
+        (
+            {
+                "pieces": {},
+                "models": {
+                    model_id: {"status": "qualified", "status_source": valid_source, "scope": ""}
+                },
+            },
+            "model",
+            model_page,
+            models_by_id[model_id],
+        ),
+        (
+            {
+                "pieces": {
+                    div_id: {
+                        "status": "landed",
+                        "status_source": valid_source,
+                        "scope": "Valid parent scope.",
+                        "records": [
+                            {"status": "landed", "status_source": valid_source, "scope": " "}
+                        ],
+                    }
+                },
+                "models": {},
+            },
+            "operator",
+            div_page,
+            pieces_by_id[div_id],
+        ),
+    ):
+        with pytest.raises(ValueError, match="never render a bare status badge"):
+            library.Render(doc, standing=bad_standing).status(page, entry, piece=piece_kind)
+
+    # Section 10.4 toggle round-trip in tmp_path.
+    files = library.load()
     kv_id = "cells.channel.kv1p5_mh@1"
     kv_page = "docs/library/cells/laws/channel.kv1p5_mh@1.md"
     base_div_block = library.Render(doc, standing=sdoc).blocks(div_page, "operator", div_id)[

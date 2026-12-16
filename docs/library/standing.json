@@ -216,7 +216,7 @@
   "cells.kind.patch_damage@1": {
    "scope": "Qualified on CPU by registered protocol fr5-transfer-v1 (51/51 judged criteria, tag fr5-v1-qualified-2026-11-17) strictly within FR-5's internal-compartment bounding-patch scope beside cells.operator.cell_owned_compartments@1 (phenomenological leak and reseal kinetics; not calibrated to a specific biological pore or plasma-membrane injury preparation).",
    "status": "qualified",
-   "status_source": "docs/FEATURE_REQUESTS.md#fr-5--state-conditioned-transfer-across-an-internal-membrane-with-leak-and-reseal"
+   "status_source": "docs/CORE_LAWS_ROADMAP.md#12-status-at-a-glance"
   },
   "cells.operator.cell_growth@1": {
    "records": [

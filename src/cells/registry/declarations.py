@@ -741,7 +741,7 @@ def load_standing(path=None):
 
     When `path` is None, reads `standing_path()` if it exists and returns None when absent (e.g.
     minimal guard snapshots or installations outside a checkout). When `path` is passed explicitly,
-    a missing file raises `FileNotFoundError`.
+    a missing file raises `FileNotFoundError`. Non-object JSON raises `ValueError`.
     """
     if path is None:
         target = standing_path()
@@ -751,7 +751,10 @@ def load_standing(path=None):
         target = Path(path)
         if not target.is_file():
             raise FileNotFoundError(f"{target}: standing record not found")
-    return json.loads(target.read_text(encoding="utf-8"))
+    data = json.loads(target.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{target}: standing record must be a JSON object ({STANDING_FORMAT})")
+    return data
 
 
 def _markdown_slug(heading):
@@ -780,13 +783,15 @@ def _markdown_anchors(text):
 
 
 @functools.lru_cache(maxsize=64)
-def _cached_markdown_anchors(path_str, mtime_ns, size):
+def _cached_markdown_anchors(path_str, dev, ino, mtime_ns, ctime_ns, size):
     return frozenset(_markdown_anchors(Path(path_str).read_text(encoding="utf-8")))
 
 
 def _file_markdown_anchors(target):
     st = target.stat()
-    return _cached_markdown_anchors(str(target), st.st_mtime_ns, st.st_size)
+    return _cached_markdown_anchors(
+        str(target), st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size
+    )
 
 
 def _validate_standing_source(label, source, root, anchor_cache, out):
@@ -844,8 +849,8 @@ def _validate_standing_record(label, record, allowed_statuses, root, anchor_cach
     if not isinstance(status, str) or status not in allowed_statuses:
         out.append(f"{label}: status {status!r} is not in status_vocabulary")
     scope = record["scope"]
-    if not isinstance(scope, str) or not scope.strip():
-        out.append(f"{label}: scope must be a non-empty plain-language string")
+    if not isinstance(scope, str) or not scope.strip() or "\n" in scope or "\r" in scope:
+        out.append(f"{label}: scope must be a non-empty single-line plain-language string")
     _validate_standing_source(label, record["status_source"], root, anchor_cache, out)
     if allow_records and "records" in record:
         records = record["records"]
@@ -964,13 +969,30 @@ def _copy_standing_entry(entry):
     return out
 
 
-def standing_manifest(standing_file=None, *, doc=None, repo_root=None):
-    """Deterministic companion standing manifest (`cells.standing_manifest@1`) carrying full
-    piece standing (`status`, `status_source`, `scope`, optional `records`), model standing,
-    controlled status vocabulary, and the checkout's `revision`/`dirty`/`origin`."""
-    if doc is None:
-        doc = manifest(standing_file=standing_file)
-    standing = load_standing(standing_file)
+def _standing_piece_fields(standing):
+    """Validate minimal piece-entry structure and return `{piece_id: (status, status_source)}`."""
+    if not isinstance(standing, Mapping) or standing.get("format") != STANDING_FORMAT:
+        raise ValueError(f"standing record must be a JSON object with format {STANDING_FORMAT}")
+    stated = standing.get("pieces")
+    if not isinstance(stated, Mapping):
+        raise ValueError(f"{STANDING_FORMAT}: 'pieces' must be a JSON object")
+    out = {}
+    for pid, record in stated.items():
+        if not isinstance(record, Mapping):
+            raise ValueError(f"{STANDING_FORMAT}: pieces[{pid}] must be a JSON object")
+        status = record.get("status")
+        status_source = record.get("status_source")
+        if not isinstance(status, str) or not status.strip():
+            raise ValueError(f"{STANDING_FORMAT}: pieces[{pid}].status must be a non-empty string")
+        if not isinstance(status_source, str) or not status_source.strip():
+            raise ValueError(
+                f"{STANDING_FORMAT}: pieces[{pid}].status_source must be a non-empty string"
+            )
+        out[pid] = (status, status_source)
+    return out
+
+
+def _build_standing_manifest(standing, doc):
     if standing is None:
         return dict(
             format=STANDING_MANIFEST_FORMAT,
@@ -981,7 +1003,6 @@ def standing_manifest(standing_file=None, *, doc=None, repo_root=None):
             pieces={},
             models={},
         )
-    validate_standing(standing, doc, repo_root=repo_root)
     return dict(
         format=STANDING_MANIFEST_FORMAT,
         revision=doc["revision"],
@@ -993,31 +1014,36 @@ def standing_manifest(standing_file=None, *, doc=None, repo_root=None):
     )
 
 
+def standing_manifest(standing_file=None, *, doc=None, repo_root=None):
+    """Deterministic companion standing manifest (`cells.standing_manifest@1`) carrying full
+    piece standing (`status`, `status_source`, `scope`, optional `records`), model standing,
+    controlled status vocabulary, and the checkout's `revision`/`dirty`/`origin`."""
+    standing = load_standing(standing_file)
+    if doc is None:
+        doc = _manifest_with_standing(standing)
+    if standing is not None:
+        validate_standing(standing, doc, repo_root=repo_root)
+    return _build_standing_manifest(standing, doc)
+
+
 # ------------------------------------------------------------------ the manifest
 
 
-def manifest(standing_file=None):
-    """The manifest of the active registries and the static model table, as JSON data (module
-    docstring). Populates each piece's `status` and `status_source` from `docs/library/standing.json`
-    (or `standing_file`) when present, degrading cleanly to None/None when absent."""
+def _manifest_with_standing(standing):
     from cells.ensemble.cli import source_revision
 
+    piece_fields = _standing_piece_fields(standing) if standing is not None else None
     context = _Context(law_registry.active(), kind_registry.active(), operator_registry.active())
     pieces = [law_entry(law, context) for law in context.laws._laws.values()]
     pieces += [kind_entry(kind, context) for kind in context.kinds.model_keys().values()]
     pieces += [operator_entry(op, context) for op in context.operators.operators()]
     pieces += [family_operator_entry(d, context) for d in context.operators.family_operators()]
     pieces.sort(key=lambda entry: (entry["piece"], entry["id"]))
-    standing = load_standing(standing_file)
-    if standing is not None:
-        stated = standing.get("pieces")
-        if not isinstance(stated, Mapping):
-            raise ValueError(f"{STANDING_FORMAT}: 'pieces' must be a JSON object")
+    if piece_fields is not None:
         for entry in pieces:
-            record = stated.get(entry["id"])
-            if isinstance(record, Mapping):
-                entry["status"] = record.get("status")
-                entry["status_source"] = record.get("status_source")
+            fields = piece_fields.get(entry["id"])
+            if fields is not None:
+                entry["status"], entry["status_source"] = fields
     revision = source_revision() or {}
     return dict(
         kind=FORMAT,
@@ -1028,6 +1054,13 @@ def manifest(standing_file=None):
         models=model_entries(context),
         not_extracted=not_extracted(pieces),
     )
+
+
+def manifest(standing_file=None):
+    """The manifest of the active registries and the static model table, as JSON data (module
+    docstring). Populates each piece's `status` and `status_source` from `docs/library/standing.json`
+    (or `standing_file`) when present, degrading cleanly to None/None when absent."""
+    return _manifest_with_standing(load_standing(standing_file))
 
 
 def dumps(doc):
@@ -1130,23 +1163,21 @@ def write(path, standing_file=None, standing_out=None):
     When `standing_out` is given, also writes the companion `cells.standing_manifest@1` file in
     the same publication step (sharing `revision`, `dirty`, and `origin`)."""
     path = Path(path)
+    standing_out_path = Path(standing_out) if standing_out is not None else None
+    if standing_out_path is not None and path.resolve() == standing_out_path.resolve():
+        raise ValueError(f"--out and --standing-out must be distinct files: {path}")
     if path.exists():
         raise FileExistsError(f"{path} exists; choose a new file")
-    standing_out_path = Path(standing_out) if standing_out is not None else None
     if standing_out_path is not None and standing_out_path.exists():
         raise FileExistsError(f"{standing_out_path} exists; choose a new file")
-    doc = manifest(standing_file=standing_file)
+    standing = load_standing(standing_file)
+    doc = _manifest_with_standing(standing)
     errors = format_errors(doc) + coverage_errors(doc)
     if errors:
         raise ValueError("The manifest does not cover the registries: " + "; ".join(errors))
-    standing = load_standing(standing_file)
     if standing is not None:
         validate_standing(standing, doc)
-    sdoc = (
-        standing_manifest(standing_file=standing_file, doc=doc)
-        if standing_out_path is not None
-        else None
-    )
+    sdoc = _build_standing_manifest(standing, doc) if standing_out_path is not None else None
     path.write_text(dumps(doc))
     if standing_out_path is not None:
         standing_out_path.write_text(dumps(sdoc))

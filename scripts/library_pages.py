@@ -227,6 +227,23 @@ def _cell(text):
     return text.replace("|", "\\|")
 
 
+def _validate_render_standing(label, status, status_source, scope):
+    if (
+        not isinstance(status, str)
+        or not status.strip()
+        or not isinstance(status_source, str)
+        or not status_source.strip()
+        or not isinstance(scope, str)
+        or not scope.strip()
+        or "\n" in scope
+        or "\r" in scope
+    ):
+        raise ValueError(
+            f"{label}: stated status {status!r} requires non-empty single-line scope and "
+            "status_source (never render a bare status badge)"
+        )
+
+
 class Render:
     """The generated blocks of one page, from one manifest and optional standing record."""
 
@@ -248,24 +265,64 @@ class Render:
 
     def standing_record(self, piece, entry):
         """Resolve `{status, status_source, scope, [records]}` for a piece or model, or None."""
+        if not isinstance(self.standing, dict):
+            raise ValueError(f"{entry['id']}: standing record must be a JSON object")
         if piece == "model":
-            rec = (self.standing.get("models") or {}).get(entry["id"])
+            models = self.standing.get("models")
+            if models is None:
+                return None
+            if not isinstance(models, dict):
+                raise ValueError(f"{entry['id']}: standing 'models' must be a JSON object")
+            rec = models.get(entry["id"])
             if rec is None:
                 return None
-            return rec
-        if entry.get("status") is None:
-            return None
-        rec = (self.standing.get("pieces") or {}).get(entry["id"])
-        status_source = entry.get("status_source") or (rec.get("status_source") if rec else None)
-        scope = rec.get("scope") if rec else None
-        if not status_source or not scope:
-            raise ValueError(
-                f"{entry['id']}: stated status {entry['status']!r} requires both scope and "
-                "status_source (never render a bare status badge)"
+            if not isinstance(rec, dict):
+                raise ValueError(f"{entry['id']}: standing record must be a JSON object")
+            status = rec.get("status")
+            status_source = rec.get("status_source")
+            scope = rec.get("scope")
+        else:
+            if entry.get("status") is None:
+                return None
+            pieces = self.standing.get("pieces")
+            if pieces is not None and not isinstance(pieces, dict):
+                raise ValueError(f"{entry['id']}: standing 'pieces' must be a JSON object")
+            rec = (pieces or {}).get(entry["id"])
+            if rec is not None and not isinstance(rec, dict):
+                raise ValueError(f"{entry['id']}: standing record must be a JSON object")
+            status = entry.get("status")
+            status_source = (
+                entry.get("status_source")
+                if entry.get("status_source") is not None
+                else (rec.get("status_source") if rec else None)
             )
-        out = dict(status=entry["status"], status_source=status_source, scope=scope)
-        if rec and rec.get("records"):
-            out["records"] = rec["records"]
+            scope = rec.get("scope") if rec else None
+        _validate_render_standing(entry["id"], status, status_source, scope)
+        out = dict(status=status, status_source=status_source, scope=scope)
+        if rec is not None and "records" in rec:
+            raw_records = rec["records"]
+            if not isinstance(raw_records, list) or not raw_records:
+                raise ValueError(f"{entry['id']}: standing records must be a non-empty list")
+            sub_records = []
+            for index, sub in enumerate(raw_records):
+                if not isinstance(sub, dict):
+                    raise ValueError(
+                        f"{entry['id']}.records[{index}]: standing record must be a JSON object"
+                    )
+                _validate_render_standing(
+                    f"{entry['id']}.records[{index}]",
+                    sub.get("status"),
+                    sub.get("status_source"),
+                    sub.get("scope"),
+                )
+                sub_records.append(
+                    dict(
+                        status=sub["status"],
+                        status_source=sub["status_source"],
+                        scope=sub["scope"],
+                    )
+                )
+            out["records"] = sub_records
         return out
 
     def ref(self, page, identifier, piece=None):
