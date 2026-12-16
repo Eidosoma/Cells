@@ -3393,6 +3393,34 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         seg_div4 = s_f1_one.advance_to(0.004, observe=None)
         assert len(seg_div4.divisions) == 1 and seg_div4.divisions[0].executed is True
         st_div4 = s_f1_one.step_propulsion(seg_div4, positions={"cell_0": p0_start})
+        pr_div4 = s_f1_one.propulsion_readout()
+        for bid_eq in ("cell_0", "cell_1"):
+            assert (
+                st_div4[bid_eq].rotor_ids
+                == st_div4[bid_eq].propulsion_state.rotor_ids
+                == pr_div4[bid_eq].rotor_ids
+            )
+            np.testing.assert_allclose(
+                st_div4[bid_eq].propulsion_state.linear_velocity_m_per_s,
+                pr_div4[bid_eq].linear_velocity_m_per_s,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                st_div4[bid_eq].propulsion_state.angular_velocity_rad_per_s,
+                pr_div4[bid_eq].angular_velocity_rad_per_s,
+                rtol=1e-14,
+                atol=1e-15,
+            )
+            assert st_div4[bid_eq].propulsion_state.total_viscous_power_pJ_s == pytest.approx(
+                pr_div4[bid_eq].total_viscous_power_pJ_s, rel=1e-14, abs=1e-22
+            )
+        np.testing.assert_allclose(
+            st_div4["cell_0"].propulsion_state.linear_velocity_m_per_s,
+            st_div4["cell_1"].propulsion_state.linear_velocity_m_per_s,
+            rtol=1e-10,
+            atol=1e-18,
+        )
         np.testing.assert_allclose(
             seg_div4.propulsion["cell_0"].body_frame_integrated_displacement_m,
             exp_disp_4,
@@ -3513,6 +3541,75 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         )
         assert np.array_equal(tp_p2["cell_1"].displacement_lab_m, np.zeros(3))
 
+    # Review Track 2 Round 2 Blocker 1 regressions:
+    # (a) propulsion=None -> advance_to -> set_propulsion_couplings -> step_propulsion(seg)
+    #     must use the fallback and produce exact non-zero displacement (not silent zeros);
+    # (b) mixed auto_trigger starting with propulsion=None where propulsion_factory attaches
+    #     couplings at intermediate division integrates ONLY post-attachment travel (zero before).
+    with LiveMotorSession(spec, propulsion=None) as s_late_prop:
+        seg_late = s_late_prop.advance_to(0.002, observe=None)
+        assert seg_late.propulsion is None
+        s_late_prop.set_propulsion_couplings({"cell_0": pm_init})
+        st_late = s_late_prop.step_propulsion(seg_late)
+        mv_pm, mw_pm = pm_init.propulsion_mobility()
+        dth_late = np.asarray([seg_late.extents.delta_rotor_angle_rad[0]], dtype=np.float64)
+        exp_late_body = mv_pm @ dth_late
+        exp_late_rot = mw_pm @ dth_late
+        assert float(np.linalg.norm(exp_late_body)) > 0.0
+        np.testing.assert_allclose(
+            st_late["cell_0"].propulsion_state.body_frame_integrated_displacement_m,
+            exp_late_body,
+            rtol=1e-14,
+            atol=1e-22,
+        )
+        np.testing.assert_allclose(
+            st_late["cell_0"].rotation_body_rad,
+            exp_late_rot,
+            rtol=1e-14,
+            atol=1e-15,
+        )
+        assert float(np.linalg.norm(st_late["cell_0"].displacement_lab_m)) > 0.0
+
+    with (
+        LiveMotorSession(spec, propulsion=None) as s_mix_one,
+        LiveMotorSession(spec, propulsion=None) as s_mix_step,
+    ):
+        for s_mx in (s_mix_one, s_mix_step):
+            s_mx.set_division_thresholds(
+                length_m=5.0e-6,
+                volume_fraction=0.5,
+                area_fraction=0.5,
+                rotor_fraction=0.5,
+                separation_axis=(1.0, 0.0, 0.0),
+                propulsion_factory=_f1_pm_factory,
+                auto_trigger=True,
+            )
+        seg_mx6 = s_mix_one.advance_to(0.006, observe=None)
+        st_mx6 = s_mix_one.step_propulsion(seg_mx6)
+        # Step-by-step: propulsion is None during [0, 4ms], attached at 4ms division, runs [4ms, 6ms].
+        s_mix_step.advance_to(0.004, observe=None)
+        seg_mx_post = s_mix_step.advance_to(0.006, observe=None)
+        st_mx_post = s_mix_step.step_propulsion(seg_mx_post)
+        for bid_mx in ("cell_0", "cell_1"):
+            np.testing.assert_allclose(
+                st_mx6[bid_mx].displacement_lab_m,
+                st_mx_post[bid_mx].displacement_lab_m,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                seg_mx6.propulsion[bid_mx].body_frame_integrated_displacement_m,
+                seg_mx_post.propulsion[bid_mx].body_frame_integrated_displacement_m,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                seg_mx6.propulsion[bid_mx].body_frame_mean_linear_velocity_m_per_s,
+                st_mx6[bid_mx].propulsion_state.body_frame_mean_linear_velocity_m_per_s,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+
     # Review Track 2 Finding 5: prescribed 2-event asymmetric divisions (2 ms, 4 ms) produce
     # identical division_history[*].split_work_pJ and division_records.npz regardless of caller
     # advance_to boundaries (6 ms vs 4 ms+6 ms vs 2 ms+4 ms+6 ms) and across snapshot/restart.
@@ -3608,6 +3705,11 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             s_f4.advance_to(2e-3, observe=None)
         assert s_f4.time == 1e-3 and s_f4.step_index == 1 and s_f4.division_history == ()
         s_f4.clear_division_thresholds()
+        for sub_tol in (1e-12, 5e-13, 1e-14):
+            f_sub_sph = (v_sph_f4_pL * (1.0 - sub_tol)) / v_f4_pL
+            with pytest.raises(ConfigError, match="live_session_rod_below_sphere_minimum"):
+                s_f4.divide_cell("cell_0", volume_fraction=f_sub_sph)
+            assert s_f4.division_history == () and s_f4.active_cell_ids == ("cell_0",)
         f_sph_exact = v_sph_f4_pL / v_f4_pL
         res_sph = s_f4.divide_cell("cell_0", volume_fraction=f_sph_exact)
         assert res_sph.executed is True

@@ -79,6 +79,7 @@ _DIVISION_META_FILE = "live_division_meta.json"
 _DIVISION_RECORDS_FILE = "division_records.npz"
 _RELATIONS_STATUS_FILE = "session_status.json"
 _UNMODELLED_AGENT_SOURCE = "source:unmodelled_agent"
+_ROD_VOLUME_REL_TOL = 4.0 * float(np.finfo(np.float64).eps)
 
 
 def _lineage_carrier_id(key_int: int) -> str:
@@ -4610,7 +4611,7 @@ class LiveMotorSession:
             r_m = float(p.growth_radius_m[idx])
             v_post_m3 = 1e-15 * float(v_post_pL)
             v_sphere_m3 = (4.0 / 3.0) * math.pi * (r_m**3)
-            if v_post_m3 < v_sphere_m3 * (1.0 - 1e-12):
+            if v_post_m3 < v_sphere_m3 * (1.0 - _ROD_VOLUME_REL_TOL):
                 raise ConfigError(
                     f"live_session_rod_below_sphere_minimum: post-split {role} cell {cid!r} "
                     f"volume {v_post_pL:.12g} pL is strictly below the fixed-radius rod sphere "
@@ -5984,7 +5985,11 @@ class LiveMotorSession:
                     body_ids.append(bid)
         if not body_ids:
             return None
-        if len(subsegments) == 1 and subsegments[0].end_propulsion is not None:
+        if (
+            len(subsegments) == 1
+            and subsegments[0].end_propulsion is not None
+            and subsegments[0].dt == dt_total
+        ):
             return subsegments[0].end_propulsion
         out: dict[str, BodyPropulsionState] = {}
         for bid in body_ids:
@@ -6879,12 +6884,16 @@ class LiveMotorSession:
             timings["host_row_check_seconds"] = host_check_seconds
 
         prop_subsegments = (
-            _PropulsionSubSegment(
-                couplings=self._propulsion,
-                delta_rotor_angle_rad=delta_rotor,
-                dt=float(t_applied) - start_time,
-                end_propulsion=seg_propulsion,
-            ),
+            (
+                _PropulsionSubSegment(
+                    couplings=self._propulsion,
+                    delta_rotor_angle_rad=delta_rotor,
+                    dt=float(t_applied) - start_time,
+                    end_propulsion=seg_propulsion,
+                ),
+            )
+            if self._propulsion
+            else ()
         )
 
         return LiveSegmentResult(
@@ -7522,6 +7531,7 @@ class LiveMotorSession:
         body_disps: dict[str, np.ndarray] = {}
         body_rots: dict[str, np.ndarray] = {}
         last_sub_states: dict[str, BodyPropulsionState | None] = {}
+        last_sub_cpl: dict[str, PropulsionCoupling | None] = {}
         port_candidates: dict[str, np.ndarray] = {}
 
         for bid in self._propulsion:
@@ -7530,9 +7540,12 @@ class LiveMotorSession:
             dx_body_acc = np.zeros((3,), dtype=np.float64)
             dphi_body_acc = np.zeros((3,), dtype=np.float64)
             last_st: BodyPropulsionState | None = None
+            last_cpl: PropulsionCoupling | None = None
             for sub in subsegments:
                 cpl_k = sub.couplings.get(bid)
                 if cpl_k is None:
+                    last_st = None
+                    last_cpl = None
                     continue
                 r_indices = [self._rotor_index_by_id[rid] for rid in cpl_k.rotor_ids]
                 dtheta_g = np.asarray(sub.delta_rotor_angle_rad[r_indices], dtype=np.float64)
@@ -7546,6 +7559,10 @@ class LiveMotorSession:
                 dphi_body_acc = dphi_body_acc + dphi_k
                 if sub.end_propulsion is not None and bid in sub.end_propulsion:
                     last_st = sub.end_propulsion[bid]
+                    last_cpl = cpl_k
+                else:
+                    last_st = None
+                    last_cpl = None
 
             if bid in validated_pos:
                 x0 = validated_pos[bid]
@@ -7560,6 +7577,7 @@ class LiveMotorSession:
             body_disps[bid] = dx_body_acc
             body_rots[bid] = dphi_body_acc
             last_sub_states[bid] = last_st
+            last_sub_cpl[bid] = last_cpl
             if self._has_continuum_field and body_port[bid] is not None:
                 port_candidates[body_port[bid]] = x_raw
 
@@ -7571,16 +7589,20 @@ class LiveMotorSession:
             else None
         )
 
-        need_fallback = any(st is None for st in last_sub_states.values())
+        at_current_time = clock_instants.same_instant(float(segment.end_time), self.time)
+        has_pending_div = self._has_moving_slot_division and bool(self._pending_division_events())
+        use_fallback: dict[str, bool] = {
+            bid: (
+                last_sub_states[bid] is None
+                or (at_current_time and (last_sub_cpl[bid] != cpl or has_pending_div))
+            )
+            for bid, cpl in self._propulsion.items()
+        }
         fallback_states: Mapping[str, BodyPropulsionState] = MappingProxyType({})
-        if need_fallback:
+        if any(use_fallback.values()):
             eval_state = (
                 self._preview_state_with_pending_divisions()
-                if (
-                    self._has_moving_slot_division
-                    and self._pending_division_events()
-                    and clock_instants.same_instant(float(segment.end_time), self.time)
-                )
+                if has_pending_div and at_current_time
                 else segment.checkpoint.state
             )
             omega_fb = self._instantaneous_omega(eval_state, float(segment.end_time))
@@ -7591,7 +7613,7 @@ class LiveMotorSession:
             )
 
         out: dict[str, BodyPropulsionStep] = {}
-        for bid, cpl in self._propulsion.items():
+        for bid in self._propulsion:
             pid = body_port[bid]
             if port_mapping is not None and pid is not None:
                 mapped_p = _readonly_copy(port_mapping.positions_m[pid], dtype=np.float64)
@@ -7608,7 +7630,7 @@ class LiveMotorSession:
                 mean_w = _readonly_copy(np.zeros((3,), dtype=np.float64), dtype=np.float64)
 
             sub_st = last_sub_states[bid]
-            if sub_st is not None:
+            if not use_fallback[bid] and sub_st is not None:
                 v_body_end = np.asarray(sub_st.linear_velocity_m_per_s, dtype=np.float64)
                 w_body_end = np.asarray(sub_st.angular_velocity_rad_per_s, dtype=np.float64)
                 if orientations is not None:
@@ -7645,7 +7667,7 @@ class LiveMotorSession:
 
             out[bid] = BodyPropulsionStep(
                 body_id=bid,
-                rotor_ids=cpl.rotor_ids,
+                rotor_ids=prop_state.rotor_ids,
                 position_m=mapped_p,
                 raw_position_m=_readonly_copy(raw_positions[bid], dtype=np.float64),
                 orientation=_readonly_copy(new_orientations[bid], dtype=np.float64),
@@ -8137,6 +8159,35 @@ class LiveMotorSession:
             if not any(clock_instants.same_instant(t_ev, prev) for prev in div_times):
                 div_times.append(t_ev)
         t_end = max([float(self.time), *div_times])
+
+        missing_fired_times = [
+            t_d
+            for t_d in div_times
+            if self._find_division_work_row_key(t_d) is None
+            and t_d < float(self.time)
+            and not clock_instants.same_instant(t_d, float(self.time))
+        ]
+        if len(missing_fired_times) > 1:
+            t_last_missing = missing_fired_times[-1]
+            later_known_keys = [
+                k
+                for t_d in div_times
+                if t_d > t_last_missing
+                and not clock_instants.same_instant(t_d, t_last_missing)
+                and (k := self._find_division_work_row_key(t_d)) is not None
+            ]
+            unaccounted_work = (
+                np.asarray(self._division_work_rows[later_known_keys[0]][0], dtype=np.float64)
+                if later_known_keys
+                else cur_work
+            )
+            if bool(np.any(unaccounted_work != 0.0)):
+                raise ConfigError(
+                    "live_session_division_work_history_unavailable: cannot reconstruct per-event "
+                    f"division_split_work_pJ rows for {len(missing_fired_times)} historical "
+                    "division instants without live_division_meta.json while cumulative split "
+                    "work is non-zero"
+                )
 
         times_list: list[float] = [0.0]
         work_list: list[np.ndarray] = [np.zeros((cap,), dtype=np.float64)]
