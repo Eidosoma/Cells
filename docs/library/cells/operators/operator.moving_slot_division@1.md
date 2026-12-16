@@ -215,7 +215,12 @@ Declared test: not yet extracted; the composite's operator contract has no test 
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Landed on CPU with independent non-builder review for fixed preallocated slot capacity (monotonic dormant-slot awakening) and LiveMotorSession online division (D513); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.
+- **Source:** [`docs/DECISIONS.md` (D509)](../../../DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed)
+- **Scoped records:**
+  - `landed` ([`docs/DECISIONS.md` (D509)](../../../DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed)): FR-65/FR-73 Phase B1 moving_slot_division@1 operator landed on CPU with 2-round independent non-builder review and full stack gate.
+  - `landed` ([`docs/DECISIONS.md` (D513)](../../../DECISIONS.md#d513-fr-65fr-73-phase-b2-b95005ded-and-moving_slot_division--spatial_replay-hygiene-fixes-46ea58787-landed)): FR-65/FR-73 Phase B2 LiveMotorSession online division and empty-population hygiene fixes landed on CPU with 2-round independent review.
 
 <!-- /generated -->
 

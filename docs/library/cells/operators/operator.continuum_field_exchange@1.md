@@ -264,7 +264,13 @@ Declared test: not yet extracted; the composite's operator contract has no test 
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, and increment storage; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.
+- **Source:** [`docs/DECISIONS.md` (D502)](../../../DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8)
+- **Scoped records:**
+  - `landed` ([`docs/DECISIONS.md` (D491)](../../../DECISIONS.md#d491-visualizer-96e1ce174-ce2e02d62-and-fr-84-phase-1-2730fb2f3-tag-fr84-moving-field-phase1-landed-2026-12-09-landed-via-2-head-lane-a-full-src-stack-gate)): FR-84 Phase 1 disjoint neutral moving-cell 3D continuum field exchange landed on CPU.
+  - `landed` ([`docs/DECISIONS.md` (D497)](../../../DECISIONS.md#d497-wave-2-landed-via-3-head-lane-a-full-src-stack-gate--fr-89-e4b1ed8a3-fr-88-0e8d3a4eb-and-fr-84-phase-2c-f0ad458b4)): FR-84 Phase 2c face-flux readouts and finite-reservoir boundary faces landed on CPU (following Phase 2a D494 and Phase 2b D496).
+  - `landed` ([`docs/DECISIONS.md` (D502)](../../../DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8)): FR-84 Phase 2d increment-form 3D continuum grid storage landed with 2-round independent review.
 
 <!-- /generated -->
 

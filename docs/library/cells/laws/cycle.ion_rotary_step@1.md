@@ -134,7 +134,13 @@ and `test_rotary_load_restart.py`.
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `qualified`
+- **Scope:** Qualified under rotary-load-v3 (16,740/16,740 entries, 22/22 plants, code-blind checker PASS) strictly within its registered generic overdamped-rotor CPU scope (tight 1-ion-per-step coupling without slip or inertia); does NOT validate a complete E. coli flagellar motor or any biological motor's measured parameters; failed rotary-load-v1 (D439) and rotary-load-v2 (D459) stay on record.
+- **Source:** [`docs/DECISIONS.md` (D463)](../../../DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0)
+- **Scoped records:**
+  - `qualified` ([`docs/DECISIONS.md` (D463)](../../../DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0)): rotary-load-v3 passed all 16,740 entries and 22/22 plants with code-blind checker sign-off within its registered generic-rotor CPU scope.
+  - `judged_negative` ([`docs/DECISIONS.md` (D459)](../../../DECISIONS.md#d459-rotary-load-v2-registered-judgement--independent-checker-audit--fr-61--fail-fr-62--fail-solely-on-p-h00625-x2-step-1-root-solve-residual-4950-honest-runs-pass-2222-plants-caught--correlated-28-digit-c0-finding)): rotary-load-v2 failed solely on Arm 3 P h=0.0625 X2 step-1 root-solve residual (49/50 honest runs passed); kept permanently on record.
+  - `judged_negative` ([`docs/DECISIONS.md` (D439)](../../../DECISIONS.md#d439-rotary-load-v1s-registered-judgement-fr-61-and-fr-62-fail-on-arm-3s-line-arms-4-5-and-6-pass)): rotary-load-v1 failed on Arm 3 reverse C3.1 closure gap (Arms 4-6 passed); kept permanently on record.
 
 <!-- /generated -->
 

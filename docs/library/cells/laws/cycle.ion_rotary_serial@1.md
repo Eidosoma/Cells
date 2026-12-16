@@ -156,7 +156,9 @@ checkpoint restart live in `tests/unit/test_rotary_load_free_rotors.py`.
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition); outside rotary-load-v3 and not yet tested in a registered comparison protocol.
+- **Source:** [`docs/DECISIONS.md` (D481)](../../../DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083)
 
 <!-- /generated -->
 
