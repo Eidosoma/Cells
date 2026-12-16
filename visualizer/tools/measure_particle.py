@@ -39,13 +39,19 @@ as above. And how whole each entity is: its copies, the residues modelled agains
 (`_entity_poly_seq`) and the atoms to a modelled residue. A biological assembly's file
 (`<id>-assembly1.cif.gz`) is taken as the machine, its copies as the chains it holds.
 
+The ring mode (`--ring`) measures a machine deposited as one unit of a ring (a nuclear pore's spoke): the axis its first
+assembly's operators turn about (they must turn about one axis and leave it in place), and from the unit's polymer atoms the
+ring's width across, its opening and its height along that axis, each beside the middle 98% of the atoms. The copies are
+never built: the operators place them round the axis, so the unit's own distances from it are the ring's.
+
 Standard library only. It reads the files it is given (untrusted data: an mmCIF file, gzipped
 or not, parsed by the small reader below) and writes only the file named by --out. It refuses,
 and writes nothing, where a subunit, a part or a frame's part has no atom.
 
     python3 -I tools/measure_particle.py ENTRY.cif.gz [MORE.cif.gz ...] [--exclude IDS] [--out FILE]
     python3 -I tools/measure_particle.py --machine ENTRY.cif.gz [--exclude IDS] \
-        [--part NAME=ENTITY,ENTITY | --part NAME=chains:A,B ...] [--frame-from PART --frame-to PART] [--out FILE]
+        [--part NAME=ENTITY,ENTITY | --part NAME=chains:A,B ...] [--frame-from PART --frame-to PART [--frame-along PART]] [--out FILE]
+    python3 -I tools/measure_particle.py --ring ENTRY.cif.gz [MORE.cif.gz ...] [--exclude IDS] [--out FILE]
 """
 
 from __future__ import annotations
@@ -341,7 +347,21 @@ def body(points, origin, inside):
     }
 
 
-def measure_machine(path, parts, exclude=(), frame=None):
+def laid_frame(axes, y):
+    """A right-handed frame laid along a part: x that part's longest axis (`axes`, its own, longest first; the sign set so that
+    its largest component is positive), y as given made square to x, z = x × y. A y that runs along the part gives no frame."""
+    x = unit(axes[0])
+    big = max(range(3), key=lambda i: abs(x[i]))
+    if x[big] < 0:
+        x = [-v for v in x]
+    square = [y[i] - dot(y, x) * x[i] for i in range(3)]
+    if dot(square, square) < 1e-6:
+        raise SystemExit("the frame's y runs along the part it is laid along; no frame is made")
+    square = unit(square)
+    return [x, square, cross(x, square)]
+
+
+def measure_machine(path, parts, exclude=(), frame=None, along=None):
     """One entry's measure as a machine: the whole, the parts the caller names, each chain, and how whole each entity is."""
     data = categories(opened(path), ["entity", "entity_poly_seq", "atom_site", "struct", "exptl", "em_3d_reconstruction", "refine"])
     file = Path(path).name
@@ -369,7 +389,10 @@ def measure_machine(path, parts, exclude=(), frame=None):
     between = None
     if frame:
         start, end = spread(chosen[frame[0]])["centre"], spread(chosen[frame[1]])["centre"]
-        axes = framed(whole, unit([end[i] - start[i] for i in range(3)]))
+        y = unit([end[i] - start[i] for i in range(3)])
+        # Laid along a part (--frame-along): that part's longest axis along x, the tray's, and y from the one part to the other
+        # made square to it, so that the rest stands on that part; else x the whole's longest axis made square to y.
+        axes = laid_frame(spread(chosen[along])["axes"], y) if along else framed(whole, y)
         between = nm(math.dist(start, end), 1)
     else:
         axes = framed(whole)
@@ -411,10 +434,310 @@ def measure_machine(path, parts, exclude=(), frame=None):
             "middle_98_percent_nm": [nm(v, 1) for v in whole["middle"]],
             "radius_of_gyration_nm": nm(whole["gyration"]),
         },
-        **({"frame": {"from": frame[0], "to": frame[1], "between_centres_nm": between}} if frame else {}),
+        **({"frame": {"from": frame[0], "to": frame[1], **({"along": along} if along else {}), "between_centres_nm": between}} if frame else {}),
         "parts": {name: {"by": parts[name][0], "ids": list(parts[name][1]), **body(points, origin, inside)} for name, points in chosen.items()},
         "chains": [{"chain": chain, "entity": entity, "description": names.get(entity, ""), **body(points, origin, inside)} for chain, (entity, points) in chains.items()],
         "entities": entities,
+    }
+
+
+RING_DEFINITION = (
+    "a ring of copies of the deposited unit round one axis: the unit's polymer atoms (model 1, one place for an atom given in "
+    "alternatives), and the axis that its first biological assembly's own operators turn about (_pdbx_struct_assembly_gen and "
+    "_pdbx_struct_oper_list); across, twice the farthest atom's distance from the axis; the opening, twice the nearest atom's; "
+    "the height, the atoms' extent along the axis; each beside it for the middle 98% of the atoms. Each number rests on single "
+    "atoms of a model"
+)
+
+
+def operator_ids(expression):
+    """The operator ids of an assembly's expression: `1,2,3`, `(1-8)` or `1-4,6`; None for a product of two lists."""
+    text = (expression or "").strip()
+    if re.search(r"\)\s*\(", text):
+        return None
+    ids = []
+    for piece in text.strip("()").split(","):
+        piece = piece.strip()
+        if re.fullmatch(r"\d+-\d+", piece):
+            lo, hi = (int(x) for x in piece.split("-"))
+            ids.extend(str(n) for n in range(lo, hi + 1))
+        elif piece:
+            ids.append(piece)
+    return ids
+
+
+def solved(a, b):
+    """x with a x = b for a 3 by 3 matrix (Cramer's rule); None where a is singular."""
+    def det(m):
+        return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+    whole = det(a)
+    if abs(whole) < 1e-9:
+        return None
+    return [det([[b[r] if c == k else a[r][c] for c in range(3)] for r in range(3)]) / whole for k in range(3)]
+
+
+def ring_axis(data, file):
+    """The axis that assembly 1's operators turn about: its direction, a point on it (Å) and how many copies the operators make."""
+    # Its rows may give the operators in one list or one a row, each applied to the same chains: the whole deposited unit.
+    rows = [row for row in data["pdbx_struct_assembly_gen"] if row.get("assembly_id") == "1"]
+    lists = [operator_ids(row.get("oper_expression")) for row in rows]
+    chains = {"".join((row.get("asym_id_list") or "").split()) for row in rows}
+    ids = [one for listed in lists for one in (listed or [])]
+    if not rows or any(listed is None for listed in lists) or len(chains) != 1 or len(set(ids)) != len(ids):
+        raise SystemExit(f"{file}: its first assembly does not place copies of one unit by one list of operators; no ring is measured")
+    given = {row.get("id"): row for row in data["pdbx_struct_oper_list"]}
+    operators = []
+    for one in ids:
+        row = given.get(one)
+        try:
+            rotation = [[float(row[f"matrix[{i}][{j}]"]) for j in (1, 2, 3)] for i in (1, 2, 3)]
+            shift = [float(row[f"vector[{i}]"]) for i in (1, 2, 3)]
+        except (KeyError, TypeError, ValueError):
+            raise SystemExit(f"{file}: its operator {one} is not stated whole; no ring is measured")
+        operators.append((rotation, shift))
+    turning = []
+    for rotation, _ in operators:
+        w = [rotation[2][1] - rotation[1][2], rotation[0][2] - rotation[2][0], rotation[1][0] - rotation[0][1]]
+        if math.sqrt(dot(w, w)) > 1e-3:
+            turning.append(unit(w))
+    if not turning:
+        raise SystemExit(f"{file}: no operator of its first assembly turns the unit (only the identity, or half turns); no ring is measured")
+    first = turning[0]
+    turning = [axis if dot(axis, first) >= 0 else [-x for x in axis] for axis in turning]
+    direction = unit([sum(axis[i] for axis in turning) for i in range(3)])
+    if any(dot(axis, direction) < math.cos(math.radians(1)) for axis in turning):
+        raise SystemExit(f"{file}: its operators do not turn about one axis; no ring is measured")
+    # The point of the axis nearest the origin: each operator leaves the axis's points where they are, (I - R) p = t.
+    normal = [[direction[i] * direction[j] for j in range(3)] for i in range(3)]
+    right = [0.0, 0.0, 0.0]
+    for rotation, shift in operators:
+        less = [[(1.0 if i == j else 0.0) - rotation[i][j] for j in range(3)] for i in range(3)]
+        for i in range(3):
+            for j in range(3):
+                normal[i][j] += sum(less[k][i] * less[k][j] for k in range(3))
+            right[i] += sum(less[k][i] * shift[k] for k in range(3))
+    point = solved(normal, right)
+    if point is None:
+        raise SystemExit(f"{file}: the axis's place cannot be worked out from its operators; no ring is measured")
+    for rotation, shift in operators:
+        moved = [dot(rotation[i], point) + shift[i] for i in range(3)]
+        if math.dist(moved, point) > 1.0:
+            raise SystemExit(f"{file}: its operators do not all leave one axis in place; no ring is measured")
+    return direction, point, len(operators)
+
+
+def measure_ring(path, exclude=()):
+    """One entry's measure as a ring of copies of its deposited unit round the axis its assembly's operators state."""
+    data = categories(opened(path), ["entity", "atom_site", "struct", "exptl", "em_3d_reconstruction", "refine", "pdbx_struct_assembly_gen", "pdbx_struct_oper_list"])
+    file = Path(path).name
+    if named(path)[1]:
+        raise SystemExit(f"{file}: a ring is measured from the deposited unit and its operators, not from an assembly's file")
+    direction, point, copies = ring_axis(data, file)
+    names = {row.get("id"): row.get("pdbx_description", "") for row in data["entity"]}
+    out, along, chains = [], [], set()
+    for row in data["atom_site"]:
+        if row.get("group_PDB") != "ATOM" or row.get("pdbx_PDB_model_num", "1") != "1" or row.get("label_entity_id") in exclude:
+            continue
+        if row.get("label_alt_id") not in (None, "", ".", "?", "A"):
+            continue
+        try:
+            xyz = (float(row["Cartn_x"]), float(row["Cartn_y"]), float(row["Cartn_z"]))
+        except (KeyError, ValueError):
+            continue
+        offset = [xyz[i] - point[i] for i in range(3)]
+        height = dot(offset, direction)
+        out.append(math.sqrt(max(0.0, dot(offset, offset) - height * height)))
+        along.append(height)
+        chains.add(row.get("auth_asym_id") or row.get("label_asym_id"))
+    if not out:
+        raise SystemExit(f"{file}: no polymer atoms in model 1; nothing is measured")
+    out.sort()
+    along.sort()
+    n = len(out)
+    low, high = int(0.01 * n), int(0.99 * n) - 1
+    return {
+        **described(data, path),
+        "left_out": [{"entity": entity, "description": names.get(entity, "")} for entity in exclude if entity in names],
+        "ring": {
+            "copies": copies,
+            "atoms_in_unit": n,
+            "chains_in_unit": len(chains),
+            "axis": [round(x, 4) + 0.0 for x in direction],
+            "axis_point_nm": [nm(x) for x in point],
+            "across_nm": nm(2 * out[-1], 1),
+            "opening_nm": nm(2 * out[0], 1),
+            "height_nm": nm(along[-1] - along[0], 1),
+            "middle_98_percent": {"across_nm": nm(2 * out[high], 1), "opening_nm": nm(2 * out[low], 1), "height_nm": nm(along[high] - along[low], 1)},
+        },
+    }
+
+
+REPEAT_DEFINITION = (
+    "a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the "
+    "unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least "
+    "squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its "
+    "polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x "
+    "runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, "
+    "and its opening, twice the nearest, each beside the middle 98% of the unit's atoms"
+)
+
+
+def eigen_any(matrix):
+    """The eigenvalues and unit eigenvectors of a symmetric n by n matrix, largest first (Jacobi's method)."""
+    n = len(matrix)
+    a = [row[:] for row in matrix]
+    v = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    for _ in range(200):
+        p, q = max(((i, j) for i in range(n) for j in range(i + 1, n)), key=lambda pq: abs(a[pq[0]][pq[1]]))
+        if abs(a[p][q]) < 1e-14 * max(1.0, abs(a[p][p]) + abs(a[q][q])):
+            break
+        theta = 0.5 * math.atan2(2 * a[p][q], a[q][q] - a[p][p])
+        c, s = math.cos(theta), math.sin(theta)
+        for k in range(n):
+            akp, akq = a[k][p], a[k][q]
+            a[k][p], a[k][q] = c * akp - s * akq, s * akp + c * akq
+        for k in range(n):
+            apk, aqk = a[p][k], a[q][k]
+            a[p][k], a[q][k] = c * apk - s * aqk, s * apk + c * aqk
+        for k in range(n):
+            vkp, vkq = v[k][p], v[k][q]
+            v[k][p], v[k][q] = c * vkp - s * vkq, s * vkp + c * vkq
+    order = sorted(range(n), key=lambda i: -a[i][i])
+    return [a[i][i] for i in order], [[v[k][i] for k in range(n)] for i in order]
+
+
+def fitted(pairs):
+    """The rotation R and shift t that lay the first points of `pairs` best on the second (q = R p + t), by least squares
+    (Horn's quaternion method), and the root mean square of what is left, in Å."""
+    n = len(pairs)
+    pc = [sum(p[i] for p, _ in pairs) / n for i in range(3)]
+    qc = [sum(q[i] for _, q in pairs) / n for i in range(3)]
+    m = [[0.0] * 3 for _ in range(3)]
+    for p, q in pairs:
+        for i in range(3):
+            for j in range(3):
+                m[i][j] += (p[i] - pc[i]) * (q[j] - qc[j])
+    (sxx, sxy, sxz), (syx, syy, syz), (szx, szy, szz) = m
+    k = [[sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
+         [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
+         [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
+         [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz]]
+    _, vectors = eigen_any(k)
+    w, x, y, z = vectors[0]
+    r = [[w * w + x * x - y * y - z * z, 2 * (x * y - w * z), 2 * (x * z + w * y)],
+         [2 * (x * y + w * z), w * w - x * x + y * y - z * z, 2 * (y * z - w * x)],
+         [2 * (x * z - w * y), 2 * (y * z + w * x), w * w - x * x - y * y + z * z]]
+    t = [qc[i] - dot(r[i], pc) for i in range(3)]
+    left = math.sqrt(sum(math.dist([dot(r[i], p) + t[i] for i in range(3)], q) ** 2 for p, q in pairs) / n)
+    return r, t, left
+
+
+def screw_of(rotation, shift):
+    """A rotation and shift as a screw: its axis (the way its rise is positive), a point of the axis (the one nearest the
+    origin), the rise along the axis (Å) and the twist about it (degrees, right-handed about the axis)."""
+    w = [rotation[2][1] - rotation[1][2], rotation[0][2] - rotation[2][0], rotation[1][0] - rotation[0][1]]
+    if math.sqrt(dot(w, w)) < 1e-6:
+        raise SystemExit("the unit and the next are not turned one from the other: no axis")
+    axis = unit(w)
+    if dot(shift, axis) < 0:
+        axis = [-x for x in axis]
+    cosine = (rotation[0][0] + rotation[1][1] + rotation[2][2] - 1) / 2
+    sine = dot(w, axis) / 2
+    twist = math.degrees(math.atan2(sine, cosine))
+    rise = dot(shift, axis)
+    across = [shift[i] - rise * axis[i] for i in range(3)]
+    less = [[(1.0 if i == j else 0.0) - rotation[i][j] for j in range(3)] for i in range(3)]
+    normal = [[axis[i] * axis[j] + sum(less[k][i] * less[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    right = [sum(less[k][i] * across[k] for k in range(3)) for i in range(3)]
+    point = solved(normal, right)
+    if point is None:
+        raise SystemExit("the axis's place cannot be worked out from the unit and the next")
+    return axis, point, rise, twist
+
+
+def measure_repeat(path, unit_chains, next_chains, along_chains=None):
+    """One entry's measure as a filament's repeat: the screw from the unit's chains to the next unit's, the unit on the axis,
+    and the filament's width."""
+    data = categories(opened(path), ["entity", "atom_site", "struct", "exptl", "em_3d_reconstruction", "refine", "em_helical_entity"])
+    file = Path(path).name
+    if len(unit_chains) != len(next_chains):
+        raise SystemExit(f"{file}: the unit and the next name {len(unit_chains)} and {len(next_chains)} chains; give as many, in the same order")
+    if along_chains is not None and len(along_chains) != len(unit_chains):
+        raise SystemExit(f"{file}: the unit and the next along name {len(unit_chains)} and {len(along_chains)} chains; give as many, in the same order")
+    wanted = set(unit_chains) | set(next_chains) | set(along_chains or [])
+    marks, atoms, entities = {}, {chain: [] for chain in wanted}, {}
+    for row in data["atom_site"]:
+        if row.get("group_PDB") != "ATOM" or row.get("pdbx_PDB_model_num", "1") != "1":
+            continue
+        if row.get("label_alt_id") not in (None, "", ".", "?", "A"):
+            continue
+        chain = row.get("auth_asym_id") or row.get("label_asym_id")
+        if chain not in wanted:
+            continue
+        try:
+            xyz = (float(row["Cartn_x"]), float(row["Cartn_y"]), float(row["Cartn_z"]))
+        except (KeyError, ValueError):
+            continue
+        atoms[chain].append(xyz)
+        entities[chain] = row.get("label_entity_id")
+        if row.get("label_atom_id") in ("CA", "P"):
+            marks.setdefault(chain, {})[row.get("label_seq_id")] = xyz
+    for chain in wanted:
+        if not atoms[chain]:
+            raise SystemExit(f"{file}: the chain {chain} has no polymer atom in model 1; nothing is measured")
+    def matched(others):
+        pairs = []
+        for one, other in zip(unit_chains, others):
+            if entities[one] != entities[other]:
+                raise SystemExit(f"{file}: the chains {one} and {other} are not of one entity; the unit and the next must hold the same chains in the same order")
+            common = sorted(set(marks.get(one, {})) & set(marks.get(other, {})), key=lambda seq: int(seq) if str(seq).isdigit() else 0)
+            pairs.extend((marks[one][seq], marks[other][seq]) for seq in common)
+        if len(pairs) < 10:
+            raise SystemExit(f"{file}: the unit and the next share {len(pairs)} residues; too few for their screw")
+        return pairs
+    pairs = matched(next_chains)
+    rotation, shift, left = fitted(pairs)
+    axis, point, rise, twist = screw_of(rotation, shift)
+    points = [xyz for chain in unit_chains for xyz in atoms[chain]]
+    centre = [sum(p[i] for p in points) / len(points) for i in range(3)]
+    along = None
+    if along_chains is not None:
+        # The next unit along the filament: the step of the unit's centre, read along the axis of the screw round it, and what of
+        # it is not along it. (The fit's shift alone is the move of the file's origin, which a turn about another axis than the
+        # screw's carries far from the unit: read so, a microtubule's step came out 8.299 nm where its centre moves 8.159 nm.)
+        turned, moved, off = fitted(matched(along_chains))
+        w = [turned[2][1] - turned[1][2], turned[0][2] - turned[2][0], turned[1][0] - turned[0][1]]
+        angle = math.degrees(math.atan2(dot(w, axis) / 2, (turned[0][0] + turned[1][1] + turned[2][2] - 1) / 2))
+        shifted = [dot(turned[i], centre) + moved[i] - centre[i] for i in range(3)]
+        step = dot(shifted, axis)
+        if step < 0:
+            raise SystemExit(f"{file}: the next unit along lies the other way along the axis from the next unit round it")
+        aside = math.sqrt(max(0.0, dot(shifted, shifted) - step * step))
+        along = {"chains": list(along_chains), "rise_nm": nm(step, 3), "twist_deg": round(angle, 2) + 0.0, "off_axis_nm": nm(aside, 3), "fit_rms_nm": nm(off, 3)}
+    height = dot([centre[i] - point[i] for i in range(3)], axis)
+    foot = [point[i] + height * axis[i] for i in range(3)]
+    outward = [centre[i] - foot[i] for i in range(3)]
+    radius = math.sqrt(dot(outward, outward))
+    x = unit(outward) if radius > 1e-6 else unit(cross(axis, [1.0, 0.0, 0.0] if abs(axis[0]) < 0.9 else [0.0, 1.0, 0.0]))
+    frame = [x, axis, cross(x, axis)]
+    inside = lambda vector: [dot(vector, row) for row in frame]  # noqa: E731
+    out = sorted(math.sqrt(max(0.0, dot(d, d) - dot(d, axis) ** 2)) for d in ([p[i] - foot[i] for i in range(3)] for p in points))
+    high, low = out[int(0.99 * len(out)) - 1], out[int(0.01 * len(out))]
+    helical = data["em_helical_entity"][0] if data["em_helical_entity"] else {}
+    number = lambda value: float(value) if value not in (None, "", "?", ".") else None  # noqa: E731
+    return {
+        **described(data, path),
+        "unit": {"chains": list(unit_chains), "entities": [entities[chain] for chain in unit_chains], **body(points, foot, inside)},
+        "next": {"chains": list(next_chains)},
+        "screw": {"rise_nm": nm(rise, 3), "twist_deg": round(twist, 2) + 0.0, "fit_rms_nm": nm(left, 3), "residues_fitted": len(pairs)},
+        **({"along": along} if along else {}),
+        "radius_nm": nm(radius, 2),
+        "width_nm": nm(2 * out[-1], 1),
+        "opening_nm": nm(2 * out[0], 1),
+        "middle_98_percent": {"width_nm": nm(2 * high, 1), "opening_nm": nm(2 * low, 1)},
+        "helical_record": {"rise_nm": nm(number(helical.get("axial_rise_per_subunit")), 3) if number(helical.get("axial_rise_per_subunit")) is not None else None,
+                           "twist_deg": number(helical.get("angular_rotation_per_subunit")), "symmetry": helical.get("axial_symmetry")} if helical else None,
     }
 
 
@@ -434,9 +757,13 @@ def main():
     parser.add_argument("--out", help="write the measures here, as JSON (else they are printed)")
     parser.add_argument("--exclude", action="append", default=[], help="entity ids to leave out of the whole (comma-separated; may be given again)")
     parser.add_argument("--machine", action="store_true", help="measure any machine: the whole, named parts, each chain and how whole each entity is")
+    parser.add_argument("--along", help="repeat mode: the chains of the next unit along the filament (its step read along the screw's axis), where the screw is round it")
+    parser.add_argument("--repeat", nargs=2, metavar=("UNIT", "NEXT"), help="measure a filament's repeat: the chains of one unit and of the next (comma-separated author chain ids, in the same order)")
+    parser.add_argument("--ring", action="store_true", help="measure a ring of copies of the deposited unit round the axis its first assembly's operators turn about: across, opening, height")
     parser.add_argument("--part", action="append", default=[], help="machine mode: NAME=ENTITY,ENTITY or NAME=chains:A,B (may be given again)")
     parser.add_argument("--frame-from", help="machine mode: the part whose centre the frame's y runs from")
     parser.add_argument("--frame-to", help="machine mode: the part whose centre the frame's y runs to")
+    parser.add_argument("--frame-along", help="machine mode, with --frame-from and --frame-to: the part laid along the frame's x (its longest axis), y then made square to it, so that the rest stands on that part")
     parser.add_argument("--large", action="append", default=[], help="two-subunit mode: entity ids to place in the large subunit whatever their description says (comma-separated)")
     parser.add_argument("--small", action="append", default=[], help="two-subunit mode: entity ids to place in the small subunit whatever their description says (comma-separated)")
     arguments = parser.parse_args()
@@ -447,10 +774,42 @@ def main():
             if named.get(entity, side) != side:
                 raise SystemExit(f"the entity {entity} is named for both subunits")
             named[entity] = side
+    if arguments.repeat:
+        if arguments.ring or arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to or arguments.frame_along or arguments.exclude:
+            raise SystemExit("--repeat measures a filament's repeat alone: no --ring, --machine, --part, --frame-from, --frame-to, --exclude, --large or --small")
+        if len(arguments.entries) != 1:
+            raise SystemExit("--repeat measures one entry")
+        unit_chains, next_chains = ([one.strip() for one in given.split(",") if one.strip()] for given in arguments.repeat)
+        along_chains = [one.strip() for one in arguments.along.split(",") if one.strip()] if arguments.along else None
+        measured = measure_repeat(arguments.entries[0], unit_chains, next_chains, along_chains)
+        record = {"format": "cells.visualizer.repeat-measure@1", "tool": "tools/measure_particle.py", "definition": REPEAT_DEFINITION, "measured": {measured["entry"]: measured}}
+        text = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
+        if arguments.out:
+            Path(arguments.out).write_text(text, encoding="utf-8")
+            print(f"wrote {arguments.out}")
+        else:
+            sys.stdout.write(text)
+        return
+    if arguments.ring:
+        if arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to or arguments.frame_along:
+            raise SystemExit("--ring measures a ring alone: no --machine, --part, --frame-from, --frame-to, --large or --small")
+        record = {
+            "format": "cells.visualizer.ring-measure@1",
+            "tool": "tools/measure_particle.py",
+            "definition": RING_DEFINITION,
+            "measured": {entry["entry"]: entry for entry in (measure_ring(path, exclude) for path in arguments.entries)},
+        }
+        text = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
+        if arguments.out:
+            Path(arguments.out).write_text(text, encoding="utf-8")
+            print(f"wrote {arguments.out}")
+        else:
+            sys.stdout.write(text)
+        return
     if named and arguments.machine:
         raise SystemExit("--large and --small are for the two-subunit mode; the machine mode names its parts with --part")
     if not arguments.machine:
-        if arguments.part or arguments.frame_from or arguments.frame_to:
+        if arguments.part or arguments.frame_from or arguments.frame_to or arguments.frame_along:
             raise SystemExit("--part, --frame-from and --frame-to are for the machine mode: add --machine")
         record = {
             "format": "cells.visualizer.particle@1",
@@ -472,18 +831,22 @@ def main():
             for name in frame:
                 if not name or name not in parts:
                     raise SystemExit(f"the frame's part {name or '(none)'} is not given with --part; nothing is measured")
+        if arguments.frame_along and (not frame or arguments.frame_along not in parts):
+            raise SystemExit(f"--frame-along names a part given with --part, with --frame-from and --frame-to: {arguments.frame_along} is not; nothing is measured")
         record = {
             "format": "cells.visualizer.machine-measure@1",
             "tool": "tools/measure_particle.py",
             "definition": MACHINE_DEFINITION,
             "frame": (
+                f"origin at the centre of the whole's atoms; x along the part {arguments.frame_along}'s longest axis; y from the part {frame[0]}'s centre to the part {frame[1]}'s, made square to x; z = x × y"
+                if frame and arguments.frame_along else
                 f"origin at the centre of the whole's atoms; y from the part {frame[0]}'s centre to the part {frame[1]}'s; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y"
                 if frame else "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y"
             ),
             "measured": {},
         }
         for path in arguments.entries:
-            measured = measure_machine(path, parts, exclude, frame)
+            measured = measure_machine(path, parts, exclude, frame, arguments.frame_along)
             record["measured"][measured["entry"] + (f"-assembly{measured['assembly']}" if measured.get("assembly") else "")] = measured
     text = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
     if arguments.out:

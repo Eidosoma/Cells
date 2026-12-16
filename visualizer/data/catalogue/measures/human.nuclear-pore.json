@@ -1,0 +1,97 @@
+{
+ "format": "cells.visualizer.ring-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "a ring of copies of the deposited unit round one axis: the unit's polymer atoms (model 1, one place for an atom given in alternatives), and the axis that its first biological assembly's own operators turn about (_pdbx_struct_assembly_gen and _pdbx_struct_oper_list); across, twice the farthest atom's distance from the axis; the opening, twice the nearest atom's; the height, the atoms' extent along the axis; each beside it for the middle 98% of the atoms. Each number rests on single atoms of a model",
+ "measured": {
+  "7R5K": {
+   "entry": "7R5K",
+   "title": "Human nuclear pore complex (constricted)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "12",
+   "left_out": [],
+   "ring": {
+    "copies": 8,
+    "atoms_in_unit": 617133,
+    "chains_in_unit": 101,
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "axis_point_nm": [
+     97.06,
+     97.06,
+     0.0
+    ],
+    "across_nm": 149.9,
+    "opening_nm": 41.1,
+    "height_nm": 72.2,
+    "middle_98_percent": {
+     "across_nm": 144.5,
+     "opening_nm": 49.2,
+     "height_nm": 64.9
+    }
+   }
+  },
+  "7R5J": {
+   "entry": "7R5J",
+   "title": "Human nuclear pore complex (dilated)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "50",
+   "left_out": [],
+   "ring": {
+    "copies": 8,
+    "atoms_in_unit": 617133,
+    "chains_in_unit": 101,
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "axis_point_nm": [
+     99.36,
+     99.36,
+     0.0
+    ],
+    "across_nm": 159.7,
+    "opening_nm": 53.1,
+    "height_nm": 76.5,
+    "middle_98_percent": {
+     "across_nm": 154.6,
+     "opening_nm": 60.8,
+     "height_nm": 68.7
+    }
+   }
+  },
+  "5A9Q": {
+   "entry": "5A9Q",
+   "title": "Human nuclear pore complex",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "23.0",
+   "left_out": [],
+   "ring": {
+    "copies": 8,
+    "atoms_in_unit": 95884,
+    "chains_in_unit": 38,
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "axis_point_nm": [
+     71.14,
+     71.14,
+     0.0
+    ],
+    "across_nm": 121.5,
+    "opening_nm": 73.4,
+    "height_nm": 71.4,
+    "middle_98_percent": {
+     "across_nm": 117.2,
+     "opening_nm": 76.7,
+     "height_nm": 67.5
+    }
+   }
+  }
+ }
+}

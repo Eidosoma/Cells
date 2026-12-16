@@ -18,7 +18,7 @@ import * as THREE from "../three.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { disposeTree } from "../core/stage.js";
 import { fitView, plaqueMesh } from "./laws_marks.js";
-import { buildMachine, describeMachinePart } from "./machine_parts.js";
+import { buildMachine, describeMachinePart, ringGeometry } from "./machine_parts.js";
 import { loadBeside } from "./protein_shelves.js";
 import { IONS, PREFIX, kindOf, byFamily, organelleKind } from "./machines_data.js";
 import { catalogueOf, describe as describeItem, describePart, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote } from "./machines_card.js";
@@ -32,7 +32,7 @@ export const MACHINES_LOOK = { rich: true, filmic: true, exposure: 1.04, contact
 /** Each group's colour: a token of the page's palette (page.css), one for each thing the machines do. */
 // Each group's own colour, told apart in both themes: the three groups the dossiers brought take colours no other tray has.
 // Dividing the cell (E. coli's FtsZ, 13 December 2026) shares traffic's colour: the two stand on no bench together.
-export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "bioGolgi", light: "bioChloroplast", atp: "bioFuel", ions: "bioIon", membranes: "bioEr", folding: "bioProtein", breaking: "bioSignal", moving: "bioMito", dividing: "bioWound", surface: "bioCell", tagging: "bioSignal", metabolism: "bioFuel", binding: "bioMembrane", redox: "bioWater", cleavage: "bioPump", traffic: "bioWound", unknown: "bioCyto" };
+export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "bioGolgi", light: "bioChloroplast", atp: "bioFuel", ions: "bioIon", membranes: "bioEr", folding: "bioProtein", breaking: "bioSignal", moving: "bioMito", dividing: "bioWound", surface: "bioCell", tagging: "bioSignal", metabolism: "bioFuel", binding: "bioMembrane", redox: "bioWater", cleavage: "bioPump", traffic: "bioWound", skeleton: "bioCyto", unknown: "bioCyto" };
 /** What each role of a machine file's part wears (as its closer view, machine_view.js, dresses it). */
 const ROLE_HUE = { membrane: ["bioMembrane", 0.32, true], wall: ["ghost", 0.36, true], rotor: ["bioProtein", 1], stator: ["bioMito", 1], bearing: ["edge", 1], export: ["bioIon", 1], mark: ["fg", 1], swept: ["fg", 0.3, true], arrow: ["fg", 1] };
 const VIEW = { azimuth: 0.12, polar: 0.98 };
@@ -290,6 +290,9 @@ export class MachinesLens {
         mesh.rotation.z = Math.PI / 2;
         mesh.position.y = shape.radius;
         holder.add(mesh);
+      } else if (shape.kind === "ring") {
+        // A ring with an opening, its axis upright: the closer view's own ring (machine_parts.js), at the measure's size.
+        holder.add(new THREE.Mesh(ringGeometry(shape.bore / 2, shape.w / 2, 0, shape.h, 40), this.groupMaterial(entry.group)));
       } else if (shape.kind === "machine") {
         this.buildMachineAt(entry, holder);
       } else if (shape.kind === "measured") {
@@ -693,8 +696,11 @@ export class MachinesLens {
     this.outlineItems = items;
     if (this.outlines) this.root.remove(this.outlines);
     // Coarser than a chosen machine's bodies: seen from the opening view, a few pixels across; and coarser still on a bench
-    // of many bodies, so that the outlines stay within about 30,000 triangles (a phone's share of the frame).
-    const detail = [[16, 12], [12, 9], [10, 8], [8, 6]].find(([across, down]) => items.length * across * down * 2 <= 30000) || [8, 6];
+    // of many bodies, so that the machines' outlines stay within about 30,000 triangles. A filament's stretch (16 December
+    // 2026) is drawn at the detail the bench's other machines have and does not count towards it: its hundreds of units
+    // never coarsen every other outline (the bench's ceiling, 120,000 triangles, holds them).
+    const counted = items.filter((item) => !item.entry.shape.repeat).length;
+    const detail = [[16, 12], [12, 9], [10, 8], [8, 6]].find(([across, down]) => counted * across * down * 2 <= 30000) || [8, 6];
     if (this.outlineDetail?.join() !== detail.join()) {
       this.outlineGeometry?.dispose();
       this.outlineGeometry = new THREE.SphereGeometry(0.5, ...detail);
@@ -1250,6 +1256,8 @@ export class MachinesLens {
       mesh.rotation.z = Math.PI / 2;
       mesh.position.y = shape.radius;
       group.add(mesh);
+    } else if (shape.kind === "ring") {
+      group.add(new THREE.Mesh(ringGeometry(shape.bore / 2, shape.w / 2, 0, shape.h, 32), material));
     }
     group.scale.setScalar(factor);
     group.userData.pick = entry.id;

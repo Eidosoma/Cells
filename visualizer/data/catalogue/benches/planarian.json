@@ -34067,7 +34067,86 @@
      "gathered:planarian:scan_panther"
     ]
    },
-   "no_size": "Decided 13 December 2026: the nuclear pore stays a card. The best-characterised relative's structures are integrative models of the human pore (Protein Data Bank entries 7R5K, 7R5J and 5A9Q), a ring with an opening through its middle, and the bench has no drawing of a ring with an opening, so it waits for one.",
+   "size": {
+    "shape": "ring",
+    "entry": "7R5J",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.nuclear-pore.json",
+    "across_nm": 159.7,
+    "opening_nm": 53.1,
+    "height_nm": 76.5,
+    "models": [
+     {
+      "entry": "7R5K",
+      "title": "Human nuclear pore complex (constricted)",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": "12",
+      "copies": 8,
+      "across_nm": 149.9,
+      "opening_nm": 41.1,
+      "height_nm": 72.2
+     },
+     {
+      "entry": "7R5J",
+      "title": "Human nuclear pore complex (dilated)",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": "50",
+      "copies": 8,
+      "across_nm": 159.7,
+      "opening_nm": 53.1,
+      "height_nm": 76.5
+     },
+     {
+      "entry": "5A9Q",
+      "title": "Human nuclear pore complex",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": "23.0",
+      "copies": 8,
+      "across_nm": 121.5,
+      "opening_nm": 73.4,
+      "height_nm": 71.4
+     }
+    ],
+    "range": {
+     "across_nm": {
+      "nm": [
+       121.5,
+       159.7
+      ],
+      "entries": [
+       "5A9Q",
+       "7R5J"
+      ]
+     },
+     "opening_nm": {
+      "nm": [
+       41.1,
+       73.4
+      ],
+      "entries": [
+       "7R5K",
+       "5A9Q"
+      ]
+     },
+     "height_nm": {
+      "nm": [
+       71.4,
+       76.5
+      ],
+      "entries": [
+       "5A9Q",
+       "7R5J"
+      ]
+     }
+    },
+    "note": "integrative models of the whole pore, fitted into maps at 12, 50 and 23 Å: 7R5K the pore of isolated nuclear envelopes (constricted), 7R5J the pore in cells (dilated), 5A9Q an earlier model of its scaffold alone; each number rests on single atoms of a model, so the numbers are an indication",
+    "says": "The viewer's own measure from each entry's coordinates and its assembly's operators, by tools/measure_particle.py: a ring of copies of the deposited unit round one axis: the unit's polymer atoms (model 1, one place for an atom given in alternatives), and the axis that its first biological assembly's own operators turn about (_pdbx_struct_assembly_gen and _pdbx_struct_oper_list); across, twice the farthest atom's distance from the axis; the opening, twice the nearest atom's; the height, the atoms' extent along the axis; each beside it for the middle 98% of the atoms. Each number rests on single atoms of a model. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7r5j",
+     "catalogue:pdb7r5k",
+     "catalogue:pdb5a9q"
+    ]
+   },
    "gathered": {
     "proteins": [
      [
@@ -34682,6 +34761,1388 @@
      "gathered:planarian:scan_interpro",
      "gathered:planarian:scan_panther"
     ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7KZM",
+    "of": "Chlamydomonas reinhardtii",
+    "from": "data/catalogue/measures/chlamydomonas.axonemal-dynein.json",
+    "whole": {
+     "across_nm": [
+      79.5,
+      22.0,
+      15.8
+     ],
+     "farthest_nm": [
+      66.6,
+      24.7,
+      21.2
+     ],
+     "axes": [
+      [
+       0.8906,
+       -0.4549,
+       -0.0013
+      ],
+      [
+       0.3983,
+       0.7813,
+       -0.4806
+      ],
+      [
+       0.2196,
+       0.4275,
+       0.8769
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "arm",
+      "label": "The outer dynein arm",
+      "across_nm": [
+       52.8,
+       25.4,
+       15.4
+      ],
+      "centre_nm": [
+       -10.71,
+       6.36,
+       0.13
+      ],
+      "axes": [
+       [
+        0.9062,
+        -0.4226,
+        0.0169
+       ],
+       [
+        0.3255,
+        0.6715,
+        -0.6657
+       ],
+       [
+        0.2699,
+        0.6087,
+        0.746
+       ]
+      ],
+      "farthest_nm": [
+       49.0,
+       25.4,
+       19.0
+      ],
+      "entities": [
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8",
+       "9",
+       "10",
+       "11",
+       "12",
+       "13",
+       "14",
+       "15"
+      ]
+     },
+     {
+      "id": "docking-complex",
+      "label": "Its docking complex",
+      "across_nm": [
+       37.2,
+       12.6,
+       3.3
+      ],
+      "centre_nm": [
+       11.71,
+       -5.1,
+       -2.45
+      ],
+      "axes": [
+       [
+        0.9814,
+        -0.1537,
+        0.1147
+       ],
+       [
+        0.1916,
+        0.8102,
+        -0.554
+       ],
+       [
+        -0.0077,
+        0.5657,
+        0.8246
+       ]
+      ],
+      "farthest_nm": [
+       34.7,
+       10.7,
+       6.2
+      ],
+      "entities": [
+       "16",
+       "17",
+       "18",
+       "19",
+       "20"
+      ]
+     },
+     {
+      "id": "doublet",
+      "label": "A strip of its doublet's wall",
+      "across_nm": [
+       37.9,
+       13.0,
+       5.6
+      ],
+      "centre_nm": [
+       14.94,
+       -9.14,
+       0.13
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.4581,
+        0.8889
+       ],
+       [
+        0.0,
+        -0.8889,
+        0.4581
+       ]
+      ],
+      "farthest_nm": [
+       32.1,
+       11.3,
+       6.4
+      ],
+      "entities": [
+       "1",
+       "2"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A1",
+      "label": "Tubulin beta, chain A1",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       1.78,
+       -8.11,
+       2.13
+      ],
+      "axes": [
+       [
+        0.7055,
+        0.6139,
+        -0.3541
+       ],
+       [
+        -0.2665,
+        0.6928,
+        0.67
+       ],
+       [
+        0.6567,
+        -0.3783,
+        0.6524
+       ]
+      ]
+     },
+     {
+      "id": "chain-A2",
+      "label": "Tubulin alpha, chain A2",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       6.02,
+       -8.08,
+       2.27
+      ],
+      "axes": [
+       [
+        0.694,
+        0.5601,
+        -0.4523
+       ],
+       [
+        -0.2531,
+        0.778,
+        0.575
+       ],
+       [
+        0.674,
+        -0.2846,
+        0.6817
+       ]
+      ]
+     },
+     {
+      "id": "chain-A3",
+      "label": "Tubulin beta, chain A3",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       10.13,
+       -8.03,
+       2.35
+      ],
+      "axes": [
+       [
+        0.7055,
+        0.6124,
+        -0.3567
+       ],
+       [
+        -0.2827,
+        0.7047,
+        0.6507
+       ],
+       [
+        0.6498,
+        -0.3583,
+        0.6704
+       ]
+      ]
+     },
+     {
+      "id": "chain-A4",
+      "label": "Tubulin alpha, chain A4",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       14.37,
+       -7.97,
+       2.5
+      ],
+      "axes": [
+       [
+        0.6951,
+        0.5462,
+        -0.4675
+       ],
+       [
+        -0.2341,
+        0.7867,
+        0.5712
+       ],
+       [
+        0.6798,
+        -0.2875,
+        0.6747
+       ]
+      ]
+     },
+     {
+      "id": "chain-A5",
+      "label": "Tubulin beta, chain A5",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       18.47,
+       -7.92,
+       2.58
+      ],
+      "axes": [
+       [
+        0.7132,
+        0.6042,
+        -0.3554
+       ],
+       [
+        -0.2694,
+        0.7043,
+        0.6568
+       ],
+       [
+        0.6472,
+        -0.3727,
+        0.665
+       ]
+      ]
+     },
+     {
+      "id": "chain-A6",
+      "label": "Tubulin alpha, chain A6",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       22.73,
+       -7.89,
+       2.73
+      ],
+      "axes": [
+       [
+        0.6955,
+        0.5656,
+        -0.4432
+       ],
+       [
+        -0.2645,
+        0.775,
+        0.574
+       ],
+       [
+        0.6681,
+        -0.2819,
+        0.6886
+       ]
+      ]
+     },
+     {
+      "id": "chain-A7",
+      "label": "Tubulin beta, chain A7",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       26.85,
+       -7.88,
+       2.83
+      ],
+      "axes": [
+       [
+        0.7161,
+        0.6023,
+        -0.3527
+       ],
+       [
+        -0.2738,
+        0.7072,
+        0.6518
+       ],
+       [
+        0.642,
+        -0.3702,
+        0.6714
+       ]
+      ]
+     },
+     {
+      "id": "chain-B1",
+      "label": "Tubulin beta, chain B1",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.7,
+       4.1
+      ],
+      "centre_nm": [
+       2.9,
+       -10.42,
+       -2.61
+      ],
+      "axes": [
+       [
+        0.7614,
+        0.1806,
+        -0.6227
+       ],
+       [
+        -0.1626,
+        0.9829,
+        0.0863
+       ],
+       [
+        0.6276,
+        0.0356,
+        0.7777
+       ]
+      ]
+     },
+     {
+      "id": "chain-B2",
+      "label": "Tubulin alpha, chain B2",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       5.5,
+       4.1
+      ],
+      "centre_nm": [
+       7.16,
+       -10.33,
+       -2.49
+      ],
+      "axes": [
+       [
+        0.7491,
+        -0.0264,
+        -0.662
+       ],
+       [
+        -0.04,
+        0.9956,
+        -0.0849
+       ],
+       [
+        0.6613,
+        0.0901,
+        0.7447
+       ]
+      ]
+     },
+     {
+      "id": "chain-B3",
+      "label": "Tubulin beta, chain B3",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.5,
+       4.1
+      ],
+      "centre_nm": [
+       11.27,
+       -10.33,
+       -2.42
+      ],
+      "axes": [
+       [
+        0.779,
+        0.0609,
+        -0.6241
+       ],
+       [
+        -0.0445,
+        0.9981,
+        0.0418
+       ],
+       [
+        0.6255,
+        -0.0048,
+        0.7802
+       ]
+      ]
+     },
+     {
+      "id": "chain-B4",
+      "label": "Tubulin alpha, chain B4",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       5.4,
+       4.1
+      ],
+      "centre_nm": [
+       15.54,
+       -10.26,
+       -2.27
+      ],
+      "axes": [
+       [
+        0.7515,
+        -0.0363,
+        -0.6587
+       ],
+       [
+        -0.0394,
+        0.9942,
+        -0.0998
+       ],
+       [
+        0.6585,
+        0.101,
+        0.7458
+       ]
+      ]
+     },
+     {
+      "id": "chain-B5",
+      "label": "Tubulin beta, chain B5",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.9,
+       4.0
+      ],
+      "centre_nm": [
+       19.64,
+       -10.34,
+       -2.15
+      ],
+      "axes": [
+       [
+        0.7419,
+        0.2797,
+        -0.6094
+       ],
+       [
+        -0.2297,
+        0.9599,
+        0.1609
+       ],
+       [
+        0.63,
+        0.0206,
+        0.7763
+       ]
+      ]
+     },
+     {
+      "id": "chain-B6",
+      "label": "Tubulin alpha, chain B6",
+      "entity": "2",
+      "across_nm": [
+       6.3,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       23.87,
+       -10.28,
+       -2.0
+      ],
+      "axes": [
+       [
+        0.732,
+        0.1288,
+        -0.669
+       ],
+       [
+        -0.1504,
+        0.9883,
+        0.0256
+       ],
+       [
+        0.6645,
+        0.0818,
+        0.7428
+       ]
+      ]
+     },
+     {
+      "id": "chain-B7",
+      "label": "Tubulin beta, chain B7",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       27.97,
+       -10.25,
+       -1.9
+      ],
+      "axes": [
+       [
+        0.7397,
+        0.3039,
+        -0.6004
+       ],
+       [
+        -0.2505,
+        0.9524,
+        0.1734
+       ],
+       [
+        0.6245,
+        0.0221,
+        0.7807
+       ]
+      ]
+     },
+     {
+      "id": "chain-A",
+      "label": "Heavy chain alpha, chain A",
+      "entity": "3",
+      "across_nm": [
+       25.0,
+       13.2,
+       8.9
+      ],
+      "centre_nm": [
+       -21.16,
+       16.61,
+       -2.81
+      ],
+      "axes": [
+       [
+        0.9308,
+        -0.3655,
+        0.0105
+       ],
+       [
+        0.0624,
+        0.1872,
+        0.9803
+       ],
+       [
+        -0.3603,
+        -0.9118,
+        0.197
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Flagellar outer dynein arm heavy chain beta, chain B",
+      "entity": "4",
+      "across_nm": [
+       50.0,
+       12.5,
+       9.7
+      ],
+      "centre_nm": [
+       -12.03,
+       6.66,
+       -1.91
+      ],
+      "axes": [
+       [
+        0.971,
+        -0.1873,
+        -0.1483
+       ],
+       [
+        0.2054,
+        0.338,
+        0.9184
+       ],
+       [
+        -0.1219,
+        -0.9223,
+        0.3667
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Dynein gamma chain, flagellar outer arm, chain C",
+      "entity": "5",
+      "across_nm": [
+       47.9,
+       15.4,
+       10.2
+      ],
+      "centre_nm": [
+       -8.63,
+       0.81,
+       2.86
+      ],
+      "axes": [
+       [
+        0.9482,
+        -0.0363,
+        -0.3157
+       ],
+       [
+        0.2287,
+        0.7677,
+        0.5986
+       ],
+       [
+        0.2207,
+        -0.6398,
+        0.7362
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Dynein, 78 kDa intermediate chain, flagellar outer arm, chain D",
+      "entity": "6",
+      "across_nm": [
+       12.0,
+       5.8,
+       4.7
+      ],
+      "centre_nm": [
+       1.69,
+       0.53,
+       -0.73
+      ],
+      "axes": [
+       [
+        -0.5622,
+        0.439,
+        0.7009
+       ],
+       [
+        0.505,
+        -0.4889,
+        0.7113
+       ],
+       [
+        0.6549,
+        0.7538,
+        0.0532
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Dynein, 70 kDa intermediate chain, flagellar outer arm, chain E",
+      "entity": "7",
+      "across_nm": [
+       15.4,
+       9.9,
+       4.7
+      ],
+      "centre_nm": [
+       0.61,
+       4.52,
+       -2.45
+      ],
+      "axes": [
+       [
+        -0.0046,
+        -0.4532,
+        0.8914
+       ],
+       [
+        0.8589,
+        -0.4584,
+        -0.2286
+       ],
+       [
+        0.5122,
+        0.7646,
+        0.3913
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Flagellar outer dynein arm light chain 2, chain F",
+      "entity": "8",
+      "across_nm": [
+       5.0,
+       3.3,
+       2.2
+      ],
+      "centre_nm": [
+       -3.56,
+       3.35,
+       11.84
+      ],
+      "axes": [
+       [
+        -0.4176,
+        0.8638,
+        0.2821
+       ],
+       [
+        0.9051,
+        0.4228,
+        0.0451
+       ],
+       [
+        -0.0804,
+        0.2741,
+        -0.9583
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Dynein 18 kDa light chain, flagellar outer arm, chain G",
+      "entity": "9",
+      "across_nm": [
+       9.7,
+       3.6,
+       2.9
+      ],
+      "centre_nm": [
+       -3.31,
+       4.2,
+       1.67
+      ],
+      "axes": [
+       [
+        0.7028,
+        0.5031,
+        0.503
+       ],
+       [
+        -0.2588,
+        0.8394,
+        -0.478
+       ],
+       [
+        -0.6627,
+        0.2058,
+        0.7201
+       ]
+      ]
+     },
+     {
+      "id": "chain-H",
+      "label": "Dynein 11 kDa light chain, flagellar outer arm, chain H",
+      "entity": "10",
+      "across_nm": [
+       4.0,
+       3.0,
+       2.5
+      ],
+      "centre_nm": [
+       -5.73,
+       5.48,
+       9.27
+      ],
+      "axes": [
+       [
+        -0.3328,
+        0.4538,
+        0.8266
+       ],
+       [
+        0.887,
+        -0.147,
+        0.4378
+       ],
+       [
+        0.3202,
+        0.8789,
+        -0.3536
+       ]
+      ]
+     },
+     {
+      "id": "chain-I",
+      "label": "Dynein light chain roadblock LC7a, chain I",
+      "entity": "11",
+      "across_nm": [
+       4.6,
+       3.6,
+       2.8
+      ],
+      "centre_nm": [
+       1.19,
+       0.56,
+       3.16
+      ],
+      "axes": [
+       [
+        0.8422,
+        0.4384,
+        -0.3137
+       ],
+       [
+        0.513,
+        -0.4726,
+        0.7166
+       ],
+       [
+        0.1659,
+        -0.7645,
+        -0.623
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "Dynein light chain roadblock LC7b, chain J",
+      "entity": "12",
+      "across_nm": [
+       4.7,
+       3.2,
+       2.9
+      ],
+      "centre_nm": [
+       -0.6,
+       0.53,
+       1.86
+      ],
+      "axes": [
+       [
+        0.433,
+        0.7721,
+        0.4652
+       ],
+       [
+        -0.5835,
+        0.6335,
+        -0.5082
+       ],
+       [
+        -0.6871,
+        -0.0514,
+        0.7248
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "Dynein 8 kDa light chain, flagellar outer arm, chain K",
+      "entity": "13",
+      "across_nm": [
+       3.6,
+       3.2,
+       2.5
+      ],
+      "centre_nm": [
+       -0.67,
+       1.82,
+       5.14
+      ],
+      "axes": [
+       [
+        -0.0996,
+        0.4143,
+        0.9047
+       ],
+       [
+        0.9207,
+        0.3831,
+        -0.0741
+       ],
+       [
+        -0.3773,
+        0.8256,
+        -0.4196
+       ]
+      ]
+     },
+     {
+      "id": "chain-L",
+      "label": "Dynein 8 kDa light chain, flagellar outer arm, chain L",
+      "entity": "13",
+      "across_nm": [
+       3.6,
+       3.2,
+       2.6
+      ],
+      "centre_nm": [
+       -2.56,
+       5.17,
+       6.84
+      ],
+      "axes": [
+       [
+        0.8889,
+        -0.4496,
+        -0.0876
+       ],
+       [
+        0.3504,
+        0.5442,
+        0.7623
+       ],
+       [
+        -0.2951,
+        -0.7083,
+        0.6413
+       ]
+      ]
+     },
+     {
+      "id": "chain-M",
+      "label": "Dynein 8 kDa light chain, flagellar outer arm, chain M",
+      "entity": "13",
+      "across_nm": [
+       3.6,
+       3.1,
+       2.5
+      ],
+      "centre_nm": [
+       -3.48,
+       3.35,
+       7.37
+      ],
+      "axes": [
+       [
+        0.0129,
+        0.4066,
+        0.9135
+       ],
+       [
+        0.9925,
+        0.1058,
+        -0.0611
+       ],
+       [
+        -0.1214,
+        0.9075,
+        -0.4022
+       ]
+      ]
+     },
+     {
+      "id": "chain-N",
+      "label": "Dynein 8 kDa light chain, flagellar outer arm, chain N",
+      "entity": "13",
+      "across_nm": [
+       3.5,
+       2.9,
+       2.3
+      ],
+      "centre_nm": [
+       -4.14,
+       6.8,
+       9.45
+      ],
+      "axes": [
+       [
+        0.838,
+        -0.5197,
+        0.1663
+       ],
+       [
+        0.1132,
+        0.4638,
+        0.8787
+       ],
+       [
+        -0.5338,
+        -0.7175,
+        0.4476
+       ]
+      ]
+     },
+     {
+      "id": "chain-O",
+      "label": "Dynein light chain 9, chain O",
+      "entity": "14",
+      "across_nm": [
+       5.1,
+       3.2,
+       2.1
+      ],
+      "centre_nm": [
+       -4.63,
+       2.73,
+       10.37
+      ],
+      "axes": [
+       [
+        0.8137,
+        -0.4796,
+        -0.3285
+       ],
+       [
+        0.5747,
+        0.7486,
+        0.3305
+       ],
+       [
+        0.0873,
+        -0.4577,
+        0.8848
+       ]
+      ]
+     },
+     {
+      "id": "chain-P",
+      "label": "Dynein light chain 10, chain P",
+      "entity": "15",
+      "across_nm": [
+       5.0,
+       3.1,
+       2.6
+      ],
+      "centre_nm": [
+       0.01,
+       3.75,
+       4.22
+      ],
+      "axes": [
+       [
+        -0.6076,
+        0.2117,
+        0.7655
+       ],
+       [
+        0.788,
+        0.0401,
+        0.6144
+       ],
+       [
+        0.0994,
+        0.9765,
+        -0.1912
+       ]
+      ]
+     },
+     {
+      "id": "chain-X",
+      "label": "Outer dynein arm-docking complex subunit 1, chain X",
+      "entity": "16",
+      "across_nm": [
+       11.1,
+       1.4,
+       1.2
+      ],
+      "centre_nm": [
+       25.82,
+       -6.94,
+       -1.33
+      ],
+      "axes": [
+       [
+        0.9622,
+        -0.1083,
+        0.2497
+       ],
+       [
+        -0.271,
+        -0.2947,
+        0.9164
+       ],
+       [
+        -0.0256,
+        -0.9494,
+        -0.3129
+       ]
+      ]
+     },
+     {
+      "id": "chain-X0",
+      "label": "DC1, chain X0",
+      "entity": "17",
+      "across_nm": [
+       32.8,
+       4.2,
+       1.8
+      ],
+      "centre_nm": [
+       10.83,
+       -1.9,
+       -4.79
+      ],
+      "axes": [
+       [
+        0.959,
+        -0.2451,
+        0.1424
+       ],
+       [
+        0.2834,
+        0.841,
+        -0.4609
+       ],
+       [
+        -0.0068,
+        0.4823,
+        0.876
+       ]
+      ]
+     },
+     {
+      "id": "chain-X1",
+      "label": "Outer dynein arm-docking complex subunit 1, chain X1",
+      "entity": "16",
+      "across_nm": [
+       28.6,
+       2.0,
+       1.6
+      ],
+      "centre_nm": [
+       10.28,
+       -7.23,
+       -1.2
+      ],
+      "axes": [
+       [
+        0.9993,
+        -0.0117,
+        0.0351
+       ],
+       [
+        -0.0302,
+        0.2918,
+        0.956
+       ],
+       [
+        -0.0215,
+        -0.9564,
+        0.2913
+       ]
+      ]
+     },
+     {
+      "id": "chain-Y",
+      "label": "Outer dynein arm protein 1, chain Y",
+      "entity": "18",
+      "across_nm": [
+       14.3,
+       1.3,
+       1.2
+      ],
+      "centre_nm": [
+       24.94,
+       -6.08,
+       -1.38
+      ],
+      "axes": [
+       [
+        0.9924,
+        -0.1227,
+        -0.0083
+       ],
+       [
+        0.0898,
+        0.6775,
+        0.7301
+       ],
+       [
+        -0.0839,
+        -0.7253,
+        0.6833
+       ]
+      ]
+     },
+     {
+      "id": "chain-Y0",
+      "label": "DC2, chain Y0",
+      "entity": "19",
+      "across_nm": [
+       25.4,
+       2.5,
+       1.8
+      ],
+      "centre_nm": [
+       4.54,
+       -0.36,
+       -5.88
+      ],
+      "axes": [
+       [
+        0.9845,
+        -0.1379,
+        0.1087
+       ],
+       [
+        0.09,
+        0.9278,
+        0.3621
+       ],
+       [
+        -0.1508,
+        -0.3467,
+        0.9258
+       ]
+      ]
+     },
+     {
+      "id": "chain-Y1",
+      "label": "Outer dynein arm protein 1, chain Y1",
+      "entity": "18",
+      "across_nm": [
+       27.4,
+       3.1,
+       2.3
+      ],
+      "centre_nm": [
+       10.48,
+       -7.1,
+       -1.39
+      ],
+      "axes": [
+       [
+        0.999,
+        -0.0125,
+        0.0428
+       ],
+       [
+        -0.0409,
+        -0.6395,
+        0.7677
+       ],
+       [
+        0.0178,
+        -0.7687,
+        -0.6394
+       ]
+      ]
+     },
+     {
+      "id": "chain-Z",
+      "label": "Outer dynein arm-docking complex protein DC3, chain Z",
+      "entity": "20",
+      "across_nm": [
+       5.6,
+       4.2,
+       3.6
+      ],
+      "centre_nm": [
+       8.24,
+       -5.25,
+       -1.81
+      ],
+      "axes": [
+       [
+        0.2958,
+        0.2243,
+        0.9285
+       ],
+       [
+        0.1681,
+        0.9447,
+        -0.2818
+       ],
+       [
+        -0.9403,
+        0.2394,
+        0.2417
+       ]
+      ]
+     }
+    ],
+    "between_nm": 30.0,
+    "laid_along": "doublet",
+    "kinds": 20,
+    "modelled": [
+     0.132,
+     1.0
+    ],
+    "beside": null,
+    "note": "a piece of a cilium's axoneme, not the whole: one outer dynein arm (its three heavy chains, two intermediate chains and its light chains) with its docking complex, standing on a strip of its doublet microtubule's wall, two protofilaments seven tubulins long; the doublet's other protofilaments, the axoneme's other doublets and its central pair, the inner arms and the outer arms beside it along the doublet are not drawn; two of the docking complex's proteins have 13 and 20 per cent of their residues placed in the entry. The human's entry 8J07 holds two kinds of outer-arm heavy chain, DNAH5 and DNAH9, four copies each in its 96 nm repeat, where the alga's arm drawn here holds three; no source in hand gives a planarian's",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; x along the part doublet's longest axis; y from the part doublet's centre to the part arm's, made square to x; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7kzm",
+     "catalogue:pdb8j07"
+    ],
+    "surface": {
+     "file": "shapes/chlamydomonas.axonemal-dynein.json",
+     "of": "chlamydomonas",
+     "entry": "7KZM",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.5 nm wide, on a grid 1.5 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.5,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 11860
+    }
    },
    "gathered": {
     "proteins": [
@@ -35356,6 +36817,200 @@
      "source": null
     },
     "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "microtubule",
+   "species": "planarian",
+   "label": "Microtubule",
+   "named": {
+    "text": "Its own Protein atlas files 98 under Alpha tubulin (IPR002452) and 18 under Beta tubulin (IPR002453), the families of α- and β-tubulin: candidates by their family, as the bench's other machines are, not proteins its own records name.",
+    "by": "family signature",
+    "word": "α- and β-tubulin",
+    "families": [
+     "IPR002452",
+     "IPR002453"
+    ],
+    "file": "data/proteins/planarian/shelves.json",
+    "sources": []
+   },
+   "size": {
+    "shape": "repeat",
+    "entry": "7SJ7",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.microtubule.json",
+    "title": "Undecorated 13pf wildtype microtubule from recombinant human tubulin",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": "3.8",
+    "unit": {
+     "chains": [
+      "H",
+      "A"
+     ],
+     "entities": [
+      "2",
+      "1"
+     ],
+     "atoms": 6785,
+     "across_nm": [
+      10.6,
+      5.9,
+      5.1
+     ],
+     "axes": [
+      [
+       -0.1017,
+       0.9896,
+       0.1021
+      ],
+      [
+       0.8406,
+       0.0306,
+       0.5408
+      ],
+      [
+       0.532,
+       0.1409,
+       -0.8349
+      ]
+     ],
+     "centre_nm": [
+      11.18,
+      0.0,
+      0.0
+     ]
+    },
+    "unit_label": "tubulin dimer",
+    "screw": {
+     "rise_nm": 0.973,
+     "twist_deg": -27.75,
+     "fit_rms_nm": 0.011,
+     "unit": [
+      "H",
+      "A"
+     ],
+     "next": [
+      "I",
+      "C"
+     ]
+    },
+    "along": {
+     "rise_nm": 8.159,
+     "twist_deg": -0.09,
+     "chains": [
+      "B",
+      "K"
+     ]
+    },
+    "around": 13,
+    "count": 12,
+    "length_nm": 97.91,
+    "width_nm": 29.1,
+    "opening_nm": 16.4,
+    "middle_98_percent": {
+     "width_nm": 27.4,
+     "opening_nm": 17.6
+    },
+    "helical_record": {
+     "rise_nm": 8.15,
+     "twist_deg": 0.05,
+     "symmetry": "C1"
+    },
+    "note": "an undecorated microtubule of 13 protofilaments, from recombinant human tubulin (α1B and β3); its deposited model holds three protofilaments four tubulins long, from which the unit, the step round the tube and the step along a protofilament are read; drawn by those steps alone, the stretch has the seam where the thirteenth protofilament meets the first, as a microtubule has, and draws each dimer as one ellipsoid",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, and its opening, twice the nearest, each beside the middle 98% of the unit's atoms. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7sj7"
+    ]
+   }
+  },
+  {
+   "id": "actin-filament",
+   "species": "planarian",
+   "label": "Actin filament",
+   "named": {
+    "text": "Its own Protein atlas files 26 under Actin family (IPR004000), the family of actin: candidates by their family, as the bench's other machines are, not proteins its own records name.",
+    "by": "family signature",
+    "word": "actin",
+    "families": [
+     "IPR004000"
+    ],
+    "file": "data/proteins/planarian/shelves.json",
+    "sources": []
+   },
+   "size": {
+    "shape": "repeat",
+    "entry": "8V2O",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.actin-filament.json",
+    "title": "Cryo-EM Structure of Wildtype Smooth Muscle Gamma Actin (ACTG2)",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": "2.45",
+    "unit": {
+     "chains": [
+      "A"
+     ],
+     "entities": [
+      "1"
+     ],
+     "atoms": 2893,
+     "across_nm": [
+      6.7,
+      6.2,
+      3.2
+     ],
+     "axes": [
+      [
+       0.4779,
+       0.1776,
+       0.8603
+      ],
+      [
+       0.0074,
+       0.9785,
+       -0.2061
+      ],
+      [
+       -0.8784,
+       0.1049,
+       0.4663
+      ]
+     ],
+     "centre_nm": [
+      1.58,
+      0.0,
+      0.0
+     ]
+    },
+    "unit_label": "actin subunit",
+    "screw": {
+     "rise_nm": 2.756,
+     "twist_deg": -166.66,
+     "fit_rms_nm": 0.012,
+     "unit": [
+      "A"
+     ],
+     "next": [
+      "B"
+     ]
+    },
+    "count": 36,
+    "length_nm": 99.22,
+    "width_nm": 9.3,
+    "opening_nm": 0.5,
+    "middle_98_percent": {
+     "width_nm": 8.0,
+     "opening_nm": 0.9
+    },
+    "helical_record": {
+     "rise_nm": 2.75,
+     "twist_deg": -166.6,
+     "symmetry": "C1"
+    },
+    "note": "a filament of human smooth-muscle γ-actin (ACTG2), five subunits deposited; the stretch is drawn by the screw from subunit A to subunit B alone",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, and its opening, twice the nearest, each beside the middle 98% of the unit's atoms. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8v2o"
+    ]
    }
   }
  ],
@@ -40229,7 +41884,7 @@
     "part": "er",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a sheet of the endoplasmic reticulum (its thickness) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for the sheets was read (Perkins and Allan 2021); it names no species, and by the narrow reading of how far a general figure reaches it stands on the human's shelf alone."
+   "no_size": "Looked for on 20 November 2026, in one search: a size of a sheet of the endoplasmic reticulum (its thickness) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for the sheets was read (Perkins and Allan 2021); it names no species, and by the narrow reading of how far a general figure reaches it stands on the human's shelf alone. Looked for again on 16 December 2026, in Europe PMC's open-access papers on planarians and other triclads with electron microscopy: no paper read gives a size."
   },
   {
    "id": "golgi-apparatus",
@@ -40240,7 +41895,7 @@
     "part": "golgi",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a Golgi cisterna or stack (its width) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for mammalian cells was read (Martínez-Alonso and others 2013); it does not reach this species."
+   "no_size": "Looked for on 20 November 2026, in one search: a size of a Golgi cisterna or stack (its width) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for mammalian cells was read (Martínez-Alonso and others 2013); it does not reach this species. Looked for again on 16 December 2026, in Europe PMC's open-access papers on planarians and other triclads with electron microscopy: no paper read gives a size."
   },
   {
    "id": "mitochondrion",
@@ -40251,7 +41906,18 @@
     "part": "mitochondria",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a mitochondrion (its width and length) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape."
+   "no_size": "Looked for on 20 November 2026, in one search: a size of a mitochondrion (its width and length) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. Looked for again on 16 December 2026, in Europe PMC's open-access papers on planarians and other triclads with electron microscopy: no paper read gives a size; the full texts of two papers on planarian mitochondria (2021 and 2024) were not served by Europe PMC that day, and were not asked for again."
+  },
+  {
+   "id": "rhabdite",
+   "species": "planarian",
+   "label": "Rhabdite",
+   "named": {
+    "text": "Planarian's species file: its cell holds rhabdites.",
+    "part": "rhabdites",
+    "file": "data/species/planarian.json"
+   },
+   "no_size": "Looked for on 16 December 2026: one paper, read in full (Hayes MJ 2017, Biology Open 6:571, doi 10.1242/bio.024554, CC BY 3.0), gives the rhabdites of another planarian, Polycelis tenuis, as pointed, elongated granules 8.5 ± 4.5 µm long by electron microscopy (100 measured): an indication, from one paper and another genus. It gives no width, so the rhabdite stands on the shelf as a card, not a shape."
   }
  ]
 }
