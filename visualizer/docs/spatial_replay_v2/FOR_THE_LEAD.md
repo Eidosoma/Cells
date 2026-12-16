@@ -2122,3 +2122,44 @@ saved rows, each row's amounts body by body in one pass (or the sums over a wind
 that a view can find the most any cell takes over any stretch for every body without a question for each stretch and
 each body. Nothing of a package changes for it.
 
+
+### The seventh head: the Engine map at `33a36e88a`, for the gate, 16 December 2026
+
+One push on main's `8bc40cf37` (D512). The lead is asked for a gate and a merge, and for no decision. Ten data files
+of the map, the Laws library and the cards change, and this note: nothing outside `visualizer/`, and no file the gate
+watches.
+
+**What it holds.**
+
+- **The Engine map, the Laws library and the cards at main `33a36e88a`**, where they stood at `6c43294dd`. 355 of 355
+  engine files are placed, with no warning. The manifest has 120 pieces where it had 119 (75 laws, 6 kinds and 39
+  operators; and 14 models): the new piece is `cells.operator.moving_slot_division@1` (D509), in a part of its own
+  with its file and its words (from D509, its library page and the design note), and the composite model lists it.
+  The parts' words follow D509 and D510, each from its decision. The Lean index reads 171 claims, where it read 166.
+  The page is 6,663,703 bytes (6,642,664 before), under its bound of 6,860,000.
+- **The fifth head's open item is closed.** `src/cells/numerics/buffered_volume_gauge.py` has a part of its own in the
+  numerics, of a kind the map already has, and osmotic water and cell growth are both drawn as using it. It is not
+  inside either operator's part because a file belongs to one part, and the other operator's use of it would then
+  be drawn as a use of that operator.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `eb8553bcb` (this head but for this note) | All 129 scenarios, 3,571 of 3,571 rows, 33.4 minutes. |
+| `npm run test:release` at `eb8553bcb` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `eb8553bcb` | 240 of 240 on its first run, at a load of about 26. No file was set apart, and the wait did not reach its bound. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, and what follows.**
+
+- **Main has moved since the map was written.** One engine file the map places changed (`species_reactions.py`,
+  D512), and FR-65/FR-73 Phase B2 is still to land. The next refresh takes both.
+- **The unsteady scenario of the fourth head** (`layers-switch`) passed again in this whole run: 50 runs since the two
+  that failed, one of which failed otherwise. Its cause is still not found.
+- **The proposal the fifth head promised is not needed.** A package's camera preset keeps its own distance whatever
+  the page's cards cover, so a bench a hint opens can stand over part of what the preset frames. `PRESENTATION.md`
+  says where a preset's camera stands, what it looks at and its up, and nothing of how large the page draws the
+  picture. So the lane is building it on the view's side alone: the camera exactly where the preset says, the
+  picture drawn smaller into the room the cards leave. It comes as a head of its own, with no change to the
+  contract's documents.
