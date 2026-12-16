@@ -24,7 +24,9 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
-All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. [D513 replay](PROGRESS.md#d513-replay) confirms the field results and tests live division. Two new numerical checks fail. [Direct reaction rates](claims/ideal-flux-sensitivity.md) lose the equilibrium derivative in the standalone helpers, while the operator passes. [Integer rotor allocation](claims/moving-slot-rotors.md) changes at the lower neighbors of one half and one. The [moving-slot charge and work comparison](claims/moving-slot-charge.md) passes all 16 cases.
+All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results, and the [moving-slot charge and work comparison](claims/moving-slot-charge.md) passes all 16 cases.
+
+Six numerical checks still fail on D513. [Integer rotor allocation](claims/moving-slot-rotors.md) changes just below one half and one. The [cutoff test](PROGRESS.md#d513-rotor-products) separates the added offset from rounding in the product itself. [Standalone reaction rates](claims/ideal-flux-sensitivity.md) lose the equilibrium derivative while the operator passes. The [recheck](PROGRESS.md#d513-numerical-recheck) also covers binding, GARD v1 and the two field depletion limits.
 
 With all outside voltages fixed and positive capacitance at every free cell, the diagonal capacitor solve gives the unique solution of the full charge equations. A test with a free outside node shows why that condition matters. Forcing the shortcut missed by 31.25 mV. Cells selected the full solve. [Proof and assumptions](claims/grounded-capacitor.md) · [Voltage and charge checks](PROGRESS.md#grounded-capacitor)
 
@@ -314,12 +316,15 @@ The [original comparisons](PROGRESS.md#d508-operator-checks) and [D512 replay](P
 "$cells_python" -B checks/field_observations.py
 ```
 
-The reaction driver's new [`flux` section](PROGRESS.md#d512-flux) also runs when no section is selected. It exits 1 on D512 because both standalone helpers return a zero derivative at equilibrium. For [moving-slot division](PROGRESS.md#d512-moving-slot-charge), `paired` checks charges and work. [`rotors` and `windows`](PROGRESS.md#d512-moving-slot-rotors) exit 1 on D512. The event check also fails on D513. The window check spends several minutes compiling the full trajectory and device checks.
+The reaction driver's new [`flux` section](PROGRESS.md#d512-flux) also runs when no section is selected. It exits 1 on D512 and D513 because both standalone helpers return a zero derivative at equilibrium. For [moving-slot division](PROGRESS.md#d512-moving-slot-charge), `paired` checks charges and work. [`rotors` and `windows`](PROGRESS.md#d512-moving-slot-rotors) exit 1 on D512. The event check also fails on D513. The window check spends several minutes compiling the full trajectory and device checks.
+
+[`precision`](PROGRESS.md#d513-rotor-products) compares each division with the exact product of the stored inputs. It exits 1 on D513. Its separate arithmetic check tests a possible correction using the product remainder, with five modes and counts up to 2⁵³.
 
 ```bash
 "$cells_python" -B checks/ideal_reaction_limits.py flux
 "$cells_python" -B checks/moving_slot_division.py paired
 "$cells_python" -B checks/moving_slot_division.py rotors
+"$cells_python" -B checks/moving_slot_division.py precision
 "$cells_python" -B checks/moving_slot_division.py windows
 ```
 

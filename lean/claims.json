@@ -403,7 +403,7 @@
         "cells.operator.moving_slot_division@1"
       ],
       "engine_revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
-      "record_revision": "bcf328e22e6b771d319aae0f879741d3790577c3",
+      "record_revision": "2dcceb1611d6a63b8a52aa9b208b2544ac542618",
       "sources": {
         "Moving-slot event": "src/cells/operators/moving_slot_division.py#L1088",
         "Internal carriers": "src/cells/operators/moving_slot_division.py#L1241",
@@ -428,7 +428,7 @@
         "cells.operator.moving_slot_division@1"
       ],
       "engine_revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
-      "record_revision": "bcf328e22e6b771d319aae0f879741d3790577c3",
+      "record_revision": "2dcceb1611d6a63b8a52aa9b208b2544ac542618",
       "sources": {
         "Declared integer rule": "docs/library/cells/operators/operator.moving_slot_division@1.md#L115",
         "Integer quota and motility": "src/cells/operators/moving_slot_division.py#L1414",
@@ -441,6 +441,56 @@
       },
       "driver": "lean/checks/moving_slot_division.py",
       "record": "lean/PROGRESS.md#d513-replay"
+    },
+    "d513-rotor-products": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.moving_slot_division@1"
+      ],
+      "engine_revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
+      "record_revision": "2dcceb1611d6a63b8a52aa9b208b2544ac542618",
+      "sources": {
+        "Declared integer rule": "docs/library/cells/operators/operator.moving_slot_division@1.md#L115",
+        "Integer quota and motility": "src/cells/operators/moving_slot_division.py#L1414",
+        "Event callback": "src/cells/operators/moving_slot_division.py#L1460",
+        "Compiled fixture": "tests/unit/test_rotary_load_restart.py#L4914",
+        "Count cap": "src/cells/kinds/transporter.py#L2429",
+        "Product and signed remainder": "src/cells/operators/cell_growth.py#L677"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
+      },
+      "driver": "lean/checks/moving_slot_division.py",
+      "record": "lean/PROGRESS.md#d513-rotor-products"
+    },
+    "d513-ideal-flux-sensitivity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
+      "record_revision": "2dcceb1611d6a63b8a52aa9b208b2544ac542618",
+      "sources": {
+        "Standalone signed flux": "src/cells/laws/reactions/mass_action.py#L8",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L19",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L33",
+        "Operator comparison": "src/cells/operators/species_reactions.py#L1544"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d513-numerical-recheck"
     },
     "d508-ideal-mixed-heat": {
       "kind": "engine",
@@ -6709,10 +6759,11 @@
       "id": "moving-slot-rotors",
       "category": "tissue-and-conservation",
       "title": "Integer rotor shares at division",
-      "statement": "For N rotors and fraction r, allocate floor(r N) and the remainder. The counts sum to N and both are positive exactly when 1 ≤ r N < N. A shift across an integer cutoff changes the split while preserving the total.",
+      "statement": "For N rotors and fraction r, allocate floor(r N) and the remainder. The counts sum to N and both are positive exactly when 1 ≤ r N < N. A shift across an integer cutoff changes the split while preserving the total. Under the rounding assumptions, subtract one from the rounded product’s floor exactly when the product rounds to an integer from below.",
       "assumptions": [
         "Integer mode with a nonnegative integer count and a supplied share in [0, 1]. The two positive-count requirement applies when nonmotile daughters are disallowed.",
-        "The proof is over real quotas. In the comparison, multiplication of the binary64 fractions by 2 or 4 is exact. The test gives no general guarantee for rounded products with other counts."
+        "The exact comparison treats the stored binary64 share as a real number. The product is exact for counts 2 and 4. Other counts can round across a cutoff.",
+        "For the correction, the rounded quota lies in [0, N] and is at least as close to the exact quota as any integer in that interval. At integer products the remainder must determine whether the exact quota is smaller."
       ],
       "uses": [],
       "formal": {
@@ -6723,19 +6774,23 @@
         "theorems": {
           "CellsProofs.Tissue.MovingSlotDivision.rotor_allocation": "lean/CellsProofs/Tissue/MovingSlotDivision.lean",
           "CellsProofs.Tissue.MovingSlotDivision.shifted_quota": "lean/CellsProofs/Tissue/MovingSlotDivision.lean",
-          "CellsProofs.Tissue.MovingSlotDivision.four_rotors": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
+          "CellsProofs.Tissue.MovingSlotDivision.four_rotors": "lean/CellsProofs/Tissue/MovingSlotDivision.lean",
+          "CellsProofs.Tissue.MovingSlotDivision.floor_from_product": "lean/CellsProofs/Tissue/MovingSlotDivision.lean",
+          "CellsProofs.Tissue.MovingSlotDivision.three_rotors": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
         },
         "sources": {
           "Mathlib natural floor bounds and characterization, imported and specialized": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Semiring.lean#L35",
-          "Mathlib real floor structure, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Archimedean.lean#L30"
+          "Mathlib real floor structure, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Archimedean.lean#L30",
+          "Mathlib Nat.floor_eq_iff and Nat.lt_floor_add_one, specialized locally to the product correction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Semiring.lean#L47-L62"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
-          "d513-moving-slot-rotors"
+          "d513-moving-slot-rotors",
+          "d513-rotor-products"
         ],
-        "result": "On D512 and D513 the 10⁻¹² shift before flooring changes 16 of 48 kernel decisions or allocations. The D512 compiled runner and D513 live session accept both below-half witnesses. With two rotors it accepts (1, 1) where (0, 2) should trigger refusal. With four it assigns (2, 2) instead of (1, 3)."
+        "result": "On D512 and D513 the 10⁻¹² shift before flooring changes 16 of 48 kernel decisions or allocations. The D512 compiled runner and D513 live session accept both below-half witnesses. With two rotors it accepts (1, 1) where (0, 2) should trigger refusal. With four it assigns (2, 2) instead of (1, 3). In a separate [D513 cutoff test](../PROGRESS.md#d513-rotor-products), eight of 32 decisions or allocations disagree under either convention. Twelve more disagree only when scoring the exact product of the stored inputs. A separate correction using the product remainder matched all 6,607 rational floors in each of five arithmetic modes."
       },
       "biology": {
         "status": "open",
@@ -6769,9 +6824,10 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d513-ideal-flux-sensitivity",
           "d512-ideal-flux-sensitivity"
         ],
-        "result": "On D512 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
+        "result": "On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
       },
       "biology": {
         "status": "open",
@@ -17904,7 +17960,7 @@
           "gard-pair-heat-nov20",
           "gard-catalysis"
         ],
-        "result": "The 210 ordinary transfer pairs agreed with the base heat within 5.00 × 10⁻¹⁶ kBT. Two admitted one-event runs with a large diagonal coefficient lost the remaining catalyst in the reverse sum. The passive ledger refused both, booking 2.33 × 10⁻¹⁰ and 0.693147 kBT where the exact heat is zero. Both one-event controls passed. The failure is recorded for version 1. An in-place change altered registered results and was reverted. The lead assigned the accurate reverse calculation to version 2. [Version decision](../../docs/DECISIONS.md#L8017) · [Branch replay](../PROGRESS.md#remaining-numerical-findings)"
+        "result": "The 210 ordinary transfer pairs agreed with the base heat within 5.00 × 10⁻¹⁶ kBT. Two admitted one-event runs with a large diagonal coefficient lost the remaining catalyst in the reverse sum. The passive ledger refused both, booking 2.33 × 10⁻¹⁰ and 0.693147 kBT where the exact heat is zero. Both one-event controls passed. The failure is recorded for version 1. An in-place change altered registered results and was reverted. The lead assigned the accurate reverse calculation to version 2. [Version decision](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/docs/history/DECISIONS_D001_D400.md#L8020) · [Version 2 check](gard-cache-reversibility.md) · [Branch replay](../PROGRESS.md#remaining-numerical-findings)"
       },
       "biology": {"status": "open", "observable": "Entry, reverse exit and independent affinity for the same lipid as the surrounding membrane composition changes.", "unit": "M⁻¹ s⁻¹ per molar vesicles for entry, s⁻¹ for exit", "finding": "For the same lipid tracer at 308 K, changing pure POPC vesicles to 1:1 POPC/cholesterol halved the fitted entry constant. Exit estimates were 25 ± 2 and 27 ± 2 s⁻¹. Independent titrations gave association constants of 1.3 × 10⁹ and 6.1 × 10⁸ M⁻¹. A shared catalytic multiplier at fixed affinity cannot explain the change. The fit used the equilibrium measurement, and molecular neighbor counts remain unknown. [Sampaio et al., Table 1](https://doi.org/10.1529/biophysj.104.054007)", "evidence": []}
     },
