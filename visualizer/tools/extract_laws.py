@@ -162,6 +162,10 @@ def check_standing(standing, manifest):
     for entry in entries:
         if entry.get("id") not in declared:
             raise Refused(f"the standing file names {entry.get('id')!r}, which the manifest does not declare")
+    # Its schema is not published yet: a top-level key this reader does not read is carried, and named, never dropped unsaid.
+    unread = sorted(set(standing) - {"kind", "revision", "dirty", "origin", "entries", "pieces"})
+    if unread:
+        print(f"note: the standing file's top-level keys {', '.join(unread)} are carried and not read", file=sys.stderr)
     return standing
 
 

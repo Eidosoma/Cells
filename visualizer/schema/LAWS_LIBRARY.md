@@ -347,10 +347,16 @@ No sentence of standing is written by hand.
   meanwhile (`tests/laws_library.test.mjs`).
 - **Its rules.** A level is never shown without its source, and, once the companion file is
   carried, never without its scope: "qualified (from <record>, at <pinned revision>), within
-  <scope>". A level without them reads "not stated", with why. Where several protocols' records are
-  given, each is a line with its outcome, its own scope and its record, and where they differ the
-  card says that no single verdict is made of them. A piece with no row reads "not stated: the
-  engine's declarations give no level for it".
+  <scope>". A level stated without them reads "not shown", with why. Where several protocols'
+  records are given, each is a line with its outcome, its own scope and its record; where they
+  differ the Status row says so ("its protocols' records differ, each within its own scope") and the
+  card that no single verdict is made of them. A piece with no row reads "not stated: the engine's
+  declarations give no level for it".
+- **In the List** a row never shows a level word. A piece whose level is shown has a sign beside it,
+  whose words (its title, and what a screen reader says) are the card's whole sentence, and the
+  section's note says what the sign means: a level stated with its source and its scope, which the
+  card gives. A top-level key of the companion file the reader does not know is carried and named by
+  the tool, never dropped unsaid (schema).
 - **Only the engine's IDs.** It answers for the IDs the manifest writes a piece or a model with,
   exactly, and for nothing else: a drawn thing never gains a standing by sharing a name. Nothing
   here links a machine, a feature or a species to a piece.

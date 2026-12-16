@@ -105,12 +105,14 @@ export function standingOf(id, library) {
   const out = { id: declared.id, stated: false, words: NOT_STATED, level: null, source: null, scope, models, protocols, differ, revision, unknown, sources: [] };
   if (!level) return out;
   // A level with no source, or, where the companion file is carried, with no scope from it, is not shown.
-  if (!source) return { ...out, words: "not stated: the declarations give a level with no record it was copied from, and a level is never shown without its source" };
-  if (companion && !scope) return { ...out, words: "not stated: the standing manifest gives no scope for it, and a level is never shown without its scope" };
+  if (!source) return { ...out, words: "not shown: the declarations give a level with no record it was copied from, and a level is never shown without its source" };
+  if (companion && !scope) return { ...out, words: "not shown: the standing manifest gives no scope for it, and a level is never shown without its scope" };
   const at = revision ? `, at ${revision.slice(0, 8)}` : "";
   const sources = [{ path: source.split("#")[0], where: `the record its status was copied from${at}`, ...(revision ? { revision } : {}) }];
   for (const protocol of protocols) if (protocol.record) sources.push({ path: protocol.record.split("#")[0], where: `${protocol.id ? `${protocol.id}'s` : "a protocol's"} record`, ...(protocol.revision || revision ? { revision: protocol.revision || revision } : {}) });
-  return { ...out, stated: true, level, source, words: `${level} (from ${source}${at})${scope ? `, within ${scope}` : ""}`, sources };
+  // Where its protocols' records differ, the row says so: the level is the record's, and no verdict is made of the outcomes.
+  const words = `${level} (from ${source}${at})${scope ? `, within ${scope}` : ""}${differ ? "; its protocols' records differ, each within its own scope" : ""}`;
+  return { ...out, stated: true, level, source, words, sources };
 }
 
 /** A stated standing's protocols, each its own line with its outcome and scope; where they differ, a note that no verdict is made of them. */

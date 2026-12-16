@@ -309,7 +309,7 @@ export function describeList(library, state, map) {
   const over = claims.overPieces(library);
   const kinds = over.without;
   const facts = [
-    ["The claims' file is of", `lean/claims.json at ${claims.index.short}, the newest commit that changed lean/`],
+    ["The claims' file is of", `lean/claims.json at ${claims.index.short}`],
     ["The Lean registry read the engine at", registryWords(claims)],
     ["The declarations shown are at", `main ${manifestShort(library)}; each claim's comparisons give their own tested revisions`],
     ["Claims", plural(claims.claims.length, "claim")],

@@ -811,12 +811,14 @@ test("a piece's panel says what the manifest states of it, links its files at th
     assert.equal(facts.get("Models"), d.models.join(", "), piece.id);
     assert.equal(facts.get("Declared in"), `${d.module_path}, line ${d.line}`, piece.id);
     assert.equal(facts.get("Status"), standingOf(d.id, library).words, `${piece.id}: the Status row is the resolver's`);
-    // Where it is declared, and each kernel, linked at the manifest's revision; nothing else of the engine's.
-    const own = entity.sources.filter((source) => source.revision);
+    // Where it is declared, and each kernel, linked at the manifest's revision; nothing else of the engine's but the records
+    // its standing is copied from, which the resolver gives (at their pinned revision, where one is given).
+    const standing = standingOf(d.id, library).sources.map((source) => `${source.path}|${source.where}`);
+    const own = entity.sources.filter((source) => source.revision && !standing.includes(`${source.path}|${source.where}`));
     assert.ok(own.every((source) => source.revision === manifest.revision), piece.id);
     assert.ok(own.some((source) => source.path === d.module_path && source.where.startsWith(`line ${d.line}`)), `${piece.id}: where it is declared`);
     for (const kernel of Object.values(d.kernels || {})) if (kernel.module_path) assert.ok(own.some((source) => source.path === kernel.module_path), `${piece.id}: its kernel ${kernel.function}`);
-    assert.equal(entity.sources.length, own.length, `${piece.id}: no source but the manifest's`);
+    assert.equal(entity.sources.length, own.length + standing.length, `${piece.id}: no source but the manifest's and its standing's records`);
     // Its provenance tag in the format page's words; a citation with its place, licence and departures.
     if (d.provenance) assert.equal(facts.get("Provenance"), { parity: "moved from an older family (moving is not calibrating)", cited: "cited", calibrated: "calibrated" }[d.provenance.tag], piece.id);
     if (d.provenance?.citation) for (const label of ["Cited", "Where in it", "Licence", "Departs from it"]) assert.ok(facts.get(label), `${piece.id}: ${label}`);
@@ -1767,6 +1769,7 @@ function standingList(id, status, entry, { companion = true } = {}) {
   const piece = list.pieces.find((item) => item.declared?.id === id);
   Object.assign(piece.declared, { status: status?.[0] ?? null, status_source: status?.[1] ?? null });
   if (companion) list.standing = { kind: "cells.standing_manifest@1", revision: manifest.revision, dirty: false, entries: entry ? [{ id, ...entry }] : [] };
+  else delete list.standing;
   return new Library(list);
 }
 
@@ -1778,14 +1781,14 @@ test("how a piece stands comes from one resolver: absent, a scoped result with i
   const cases = [
     { name: "a status absent", library: standingList(id, null, null, { companion: false }), says: NOT_STATED },
     { name: "a level with its source, before the companion file", library: standingList(id, ["established", "docs/SOME_RECORD.md"], null, { companion: false }), says: "established (from docs/SOME_RECORD.md)" },
-    { name: "a level with no source", library: standingList(id, ["qualified", null], null, { companion: false }), says: /^not stated: .*never shown without its source$/ },
+    { name: "a level with no source", library: standingList(id, ["qualified", null], null, { companion: false }), says: /^not shown: .*never shown without its source$/ },
     { name: "a scoped result with its source", library: standingList(id, ["qualified", "docs/library/standing.json"], { scope: "the internal-compartment scope of its protocol", revision: pinned }), says: "qualified (from docs/library/standing.json, at 01234567), within the internal-compartment scope of its protocol" },
-    { name: "a level with no scope once the companion file is carried", library: standingList(id, ["qualified", "docs/library/standing.json"], {}), says: /^not stated: .*never shown without its scope$/ },
+    { name: "a level with no scope once the companion file is carried", library: standingList(id, ["qualified", "docs/library/standing.json"], {}), says: /^not shown: .*never shown without its scope$/ },
     { name: "a field the reader does not know is kept, never read for a level", library: standingList(id, ["qualified", "docs/library/standing.json"], { scope: "its protocol's scope", outcome_next: "judged" }), says: "qualified (from docs/library/standing.json, at " + manifest.revision.slice(0, 8) + "), within its protocol's scope" },
     {
       name: "records that differ, each with its own scope",
       library: standingList(id, ["judged", "docs/library/standing.json"], { scope: "both protocols' scopes", protocols: [{ id: "P-one", outcome: "passed", scope: "the first preparation", record: "docs/one.md" }, { id: "P-two", outcome: "negative", scope: "the second preparation", record: "docs/two.md" }] }),
-      says: "judged (from docs/library/standing.json, at " + manifest.revision.slice(0, 8) + "), within both protocols' scopes",
+      says: "judged (from docs/library/standing.json, at " + manifest.revision.slice(0, 8) + "), within both protocols' scopes; its protocols' records differ, each within its own scope",
       records: [["P-one", "passed, within the first preparation, recorded in docs/one.md"], ["P-two", "negative, within the second preparation, recorded in docs/two.md"]],
     },
   ];
@@ -1801,6 +1804,11 @@ test("how a piece stands comes from one resolver: absent, a scoped result with i
     const stated = standingOf(id, one.library).stated;
     assert.equal(Boolean(row.sign), stated, one.name);
     if (stated) assert.ok(row.sign.title === status && row.keywords.includes(standingOf(id, one.library).level), one.name);
+    // The List never shows a level word in a row: where a level is stated, its sign, and its section's note says what the sign
+    // is (a level with its source and scope, given on the card).
+    assert.equal(row.label, piece.id, one.name);
+    const section = sections(one.library).find((item) => item.entities.includes(row) || item.entities.some((entity) => entity.id === row.id));
+    assert.equal(Boolean(section.note && /its source and its scope/.test(section.note)), stated, one.name);
     const records = card.sections.find((section) => section.title === "Its standing's records");
     if (one.records) {
       assert.deepEqual(records.items.map((item) => [item.label, item.detail]), one.records, one.name);
@@ -1829,6 +1837,7 @@ test("the round trip: one record changed and the outputs made again shows the ch
   mkdirSync(path.join(ROOT, "out"), { recursive: true });
   const scratch = mkdtempSync(path.join(ROOT, "out", "laws-standing-"));
   const id = manifest.pieces.find((piece) => piece.piece === "kind").id;
+  const baseline = () => views(JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")));
   const views = (list) => {
     const library = new Library(list);
     const card = new Map(describe(library, `laws:${id}`).facts).get("Status");
@@ -1836,6 +1845,7 @@ test("the round trip: one record changed and the outputs made again shows the ch
     return { card, row: row.sign?.title || null, keywords: row.keywords };
   };
   try {
+    const before0 = baseline();
     const changed = structuredClone(manifest);
     Object.assign(changed.pieces.find((piece) => piece.id === id), { status: "qualified", status_source: "docs/library/standing.json" });
     writeFileSync(path.join(scratch, "declarations.json"), JSON.stringify(changed));
@@ -1846,13 +1856,12 @@ test("the round trip: one record changed and the outputs made again shows the ch
     const words = `qualified (from docs/library/standing.json, at ${manifest.revision.slice(0, 8)}), within the scope its record states`;
     assert.deepEqual([after.card, after.row], [words, words], "the card and the List both show the change");
     assert.ok(after.keywords.includes("qualified"));
-    // Put back: made again from the committed manifest and no companion file, the change is gone everywhere.
-    const back = tool(["--standing", path.join(scratch, "no-such-file.json"), "--out", "-"]);
+    assert.notDeepEqual([after.card, after.row], [before0.card, before0.row], "the fixture changes what is shown");
+    // Put back: made again from the committed inputs, the change is gone everywhere: what the views showed before.
+    const back = tool(["--out", "-"]);
     assert.equal(back.status, 0, back.stderr);
     assert.equal(back.stdout, readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8"), "the committed list again");
-    const before = views(JSON.parse(back.stdout));
-    assert.deepEqual([before.card, before.row], [NOT_STATED, null]);
-    assert.ok(!before.keywords.includes("qualified"));
+    assert.deepEqual(views(JSON.parse(back.stdout)), before0);
     // The tool refuses a companion file that names what the declarations do not list.
     writeFileSync(path.join(scratch, "standing.json"), JSON.stringify({ kind: "cells.standing_manifest@1", entries: [{ id: "cells.machine.flagellar_motor@1", scope: "a motor" }] }));
     const refused = tool(["--standing", path.join(scratch, "standing.json"), "--out", "-"]);

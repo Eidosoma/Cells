@@ -10,6 +10,8 @@ import { protocolsSection, standingOf } from "./laws_standing.js";
 
 /** The List's sign beside a piece whose standing the engine's files state: a mark of the library's own, never a status's colour. */
 export const STANDING_SWATCH = "laws-standing";
+/** What the sign means, said under a section that has one: the List shows no level word, only that one is stated, with its source and scope on the card. */
+export const STANDING_NOTE = "A square beside a piece: the engine's files state a level for it, with its source and its scope, which its card gives.";
 
 /** A piece's swatch in the list and the panel: the mark it is drawn with on the wall (laws.js MARKS, laws_styles.js). */
 export function swatchOf(piece) {
@@ -624,6 +626,7 @@ export function mappedCellLaws(scene) {
 export function sections(library, claims = null) {
   const out = library.families.map((family) => ({
     label: family.label,
+    ...(library.inFamily.get(family.id).some((piece) => piece.declared && standingOf(piece.declared.id, library)?.stated) ? { note: STANDING_NOTE } : {}),
     entities: library.inFamily.get(family.id).map((piece) => {
       // How it stands, by the one resolver: a sign with its words where a level is shown, and those words to find it by.
       const standing = piece.declared ? standingOf(piece.declared.id, library) : null;
