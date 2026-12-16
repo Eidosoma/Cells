@@ -3,7 +3,7 @@
  "note": "The Experiments landing's cards, built by tools/build_cards.py from data/replays/cards.source.json (what is typed), the Engine map's overlay, the catalogue's overlay and selection, the model-system entries, and data/replays/cards.readings.json (what was read from the record). Not edited by hand: schema/EXPERIMENT_CARDS.md.",
  "built_from": {
   "map": {
-   "revision": "6c43294ddd3bea7546c95227ff7fa4fbc21b6987",
+   "revision": "33a36e88a8ce844c006f250b9f78c36bf0fbb3c8",
    "as_of": "2026-11-22"
   },
   "record": {
