@@ -2239,13 +2239,18 @@ def test_an_exchange_whose_entities_are_not_held_is_said_and_not_read(tmp_path):
         assert codes == {"track.entity"}, (given, codes)
 
 
-def bounded(code, seconds=10.0, memory=2 << 30):
-    """Run Python `code` in a child process held to `seconds` and to `memory` bytes of address
-    space: its stdout, or None where it ran past either (a hang, or a list past any bound)."""
+def bounded(code, seconds=10.0, memory=2 << 30, cpu_seconds=None):
+    """Run Python `code` in a child process held to `seconds` wall time, `memory` bytes of address
+    space, and optional `cpu_seconds` of CPU time: its stdout, or None where it ran past a bound."""
+    import math
     import resource
+
+    cpu_limit = None if cpu_seconds is None else int(math.ceil(cpu_seconds))
 
     def limit():
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+        if cpu_limit is not None:
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
 
     env = {"PYTHONPATH": str(Path(C.__file__).resolve().parents[2])}
     try:
@@ -2693,12 +2698,12 @@ def test_chunks_that_share_bytes_are_refused_before_any_is_read(tmp_path):
 
 
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
-    # F2 of the search, agreed by the lead on 10 December 2026 (about 0.4 s, one child of 2 s): an
-    # array has at most C.AXES_LIMIT axes, refused as array.descriptor before its maps are read or
-    # any product of its shape is taken; and so F12 (each map's axis looked up in a list for each
-    # map, past 10 s at 30,000 axes before c405b9faf) can no longer be met: an array whose maps are
-    # read has at most 8 axes. An array of 60,000 axes of 2**53 - 1, refused at once (the bigint
-    # product of its shape took 7.2 s before F2, at 202609310).
+    # F2 of the search, agreed by the lead on 10 December 2026 (about 0.4 s, one child of 2 s CPU /
+    # 10 s wall): an array has at most C.AXES_LIMIT axes, refused as array.descriptor before its
+    # maps are read or any product of its shape is taken; and so F12 (each map's axis looked up in
+    # a list for each map, past 10 s at 30,000 axes before c405b9faf) can no longer be met: an
+    # array whose maps are read has at most 8 axes. An array of 60,000 axes of 2**53 - 1, refused
+    # at once (the bigint product of its shape took 7.2 s before F2, at 202609310).
     write(tmp_path / "toy")
     index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
     index = json.loads(index_path.read_bytes())
@@ -2725,7 +2730,8 @@ def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
         }
         index_path.write_text(json.dumps(index) + "\n")
         if count > 300:
-            assert bounded(code, seconds=2.0) == "False ['array.descriptor']\n", count
+            got = bounded(code, seconds=10.0, cpu_seconds=2)
+            assert got == "False ['array.descriptor']\n", count
             continue
         problems = V.check(tmp_path / "toy")["problems"]
         codes = {item["code"] for item in problems}
