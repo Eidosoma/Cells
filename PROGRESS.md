@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-16 UTC (post-D515).
+Last updated: 2026-12-16 UTC (post-D516).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D515; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D516; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-16 (D515)
+## Active tracks as of 2026-12-16 (D516)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,12 +29,15 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
   Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`; D471, D480, D493, D494, D496, D498, D499, D501, D506):**
-  Merged through `beedb149b` (`1be032002`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`171`** verified claims (`164` numerical checked, `46` axiom checks; **`75/75` standalone laws & `38/38` operators — 100% coverage**), covering D502–D505 (increment grid, grounded capacitor, buffered volume gauge, FR-91 wash+uptake, FR-65 `cell_growth@1` + `60/60` voxel-cap fix, FR-90 reactions+partition) alongside FR-89, FR-84 Phase 2b/2c, FR-88 `GrandResistance`, and reservoir solvability.
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`, `aaf0f2a97`; D471, D480, D493, D494, D496, D498, D499, D501, D506, D516):**
+  Merged through `a9e8ef783` (`aaf0f2a97`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`183`** verified claims (`177` numerical checked / `6` failed; **`75/75` standalone laws & `39/39` operators — 100% coverage**; `66/183` wet-lab paired across `97` comparisons), covering D508–D513 replays (all 9 D508 failures cleared on D512, D513 field & `moving_slot_division@1` charge/work `16/16`, `IdealReactionLimits`, `ReleaseEnergy`, `TurnoverVolume`, and MT-1b G5 `MitochondrialCharge` balances).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 16 December 2026
+
+- **Lean D508–D513 replay & mitochondrial charge proofs (`a9e8ef783` → `aaf0f2a97`, `183` verified claims) landed (D516):**
+  - `43` files strictly under `lean/` (`0` `src/` files): reaches **`183` verified claims** (`+12`, `75/75` laws & `39/39` operators — 100% coverage; `66/183` wet-lab paired across `97` comparisons), verifying all 9 cleared D508 checks on D512, D513 field & `moving_slot_division@1` charge/work (`16/16`), `IdealReactionLimits`, `ReleaseEnergy`, `TurnoverVolume`, and MT-1b G5 `MitochondrialCharge` balances (`lean-ready.sh GO` against `f9eb97add`, Lane B `done = 0` `526/526` `0 changed`, privacy `0/0/0/0`).
 
 - **Nightly `strace` cap & balanced Tier-3 split of `test_proton_buffer_kind.py` landed (`709a7b681`, D515):**
   - `5` non-`src/` files (`0` `src/` files, `0` net test ID change): `scripts/gates/nightly_tiers.sh` `CAP=600` under `TRACE != 0` / `300` under `TRACE = 0` (`test_gates_gate.py` `207/207`); `tests/unit/test_proton_buffer_kind.py` (`14` tests) + `tests/unit/test_proton_buffer_kind_part2.py` (`5` tests) registered under Tier 3 in `tests/test_tiers.json` (`317 / 209 / 98`, both halves cold verified `14/14` & `5/5`, keeping all `11` surviving `tier3_record.json` tests in Shard 1).
