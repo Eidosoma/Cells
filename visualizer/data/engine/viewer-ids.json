@@ -1,6 +1,6 @@
 {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "33a36e88a8ce844c006f250b9f78c36bf0fbb3c8",
+  "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
   "aliases": {
     "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
     "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",

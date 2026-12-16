@@ -243,6 +243,12 @@ file is new, `src/cells/operators/moving_slot_division.py`, in its operator's pa
 other numerics, now has a part of its own, which cell growth and osmotic water both use. Its rename
 map is the same as the 14 December one's.
 
+The 16 December refresh uses clean main revision `80b91d5ee0bc65f462185403ebbfb09f0ee59465`, after
+D512 and D513. Its export is the 15 December one's but for the revision it states and one line:
+`cells.operator.local_species_reactions@1`'s declaration moved, and no declaration changed. Three
+engine files changed and none was added: the reactions (D512), the division into slots made ahead
+and the live motor control (D513). Its rename map is the same as the 15 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

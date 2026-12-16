@@ -5998,6 +5998,41 @@ from what spread.
    chosen with the run paused through the page's own choice, two in turn, the first again and none: the cloud drawn and
    every body's scales held at once, each body's own scale read the first time only, the questions counted (planted: the
    choice not told to the field; the scales dropped at a choice).
+8. **A run past the read budget (a review of main at `088e53f8e`, its finding 9).** The reader answers a read with
+   what it did: read, or past its budget with the bytes and the budget, or why not. The view did not look at the
+   answer. Where the whole run needed more than the budget, the scale's read summed nothing and kept a most of 1 as if
+   it were the run's (a later sum of 10 was then drawn against 1, with no word of it); and where the stretch at the
+   playhead was past the budget, each refusal drew the page again, which asked again, on and on with the run paused.
+   Now the answer is looked at before anything is kept or asked again:
+   - *A refused stretch is asked for once.* A refusal stands until the stretch changes: it is said in the legend with
+     the reader's numbers ("Not drawn at this time. The reader could not read it: this stretch needs … MiB, past the
+     … MiB the page holds of an exchange at a time."), and nothing redraws for it while the page rests. Rows that were
+     read and drawn and are later let go (another view's read took their place) are read again, as before; rows read
+     three times running with no picture to show for it are left, said.
+   - *A scale is the run's only where it was read whole.* Where the whole run is past the budget, or a stretch's rows
+     were let go before they were summed, the scale is kept as unread, with why, once, and not asked for again. The
+     cloud is then drawn against the most met in the pictures drawn so far, every body's and the chosen body's, and
+     the legend and the key say so (the key's own end reads "… so far"): the end rises as larger sums are met and
+     does not fall, so that no picture is drawn past its end and the end does not move with every frame. Watched on
+     the full tank with the budget forced to one byte: at rest early on the end was the picture's own most; over the
+     run's 20 s it rose three times, never fell, and ended at the scale the run gives when read whole. A stretch the reader cannot sum as one (rows of
+     two grid epochs) is no part of a scale, as before.
+   - *What is kept stays within the budget.* On a run past the budget as a whole, the rows kept for the stretch before
+     are let go before the next stretch's are read; otherwise what the reader keeps would grow to the whole run as
+     the playhead goes on.
+   - *Rows whose segment's times were let go* are asked for too (they were waited for and never asked).
+
+   The budget for one stretch is the view's own (`EatenCells.budget`, the exchange's marks' 256 MiB), given to the
+   reader with each read. Not built: the run's own scale for a run past the budget (its rows read a window at a time,
+   each let go once summed).
+   Rows, in Node on the many bodies' exchange, a lens of its own with the budget set between what one of the
+   package's two segments needs and what the whole run needs (the refusals are the reader's own): a recent stretch
+   drawn, the whole run asked for once and refused, nothing kept as the run's scale, the end the most met so far (risen
+   with a larger picture, not fallen with a smaller), the legend's and the key's words; each segment's stretch read as
+   it is come to and the one before let go; rows let go after their picture read again for a body chosen at rest; the
+   whole run so far not drawn, said, asked for once over twelve draws at rest, and the page not told to draw again.
+   Planted: the rows before never let go; a most of 1 kept as the run's, as it was; an unchanged stretch asked for
+   again at each draw, as it was.
 
 ### 20.12 The experiments card: the visitor's choices first, the long words folded
 

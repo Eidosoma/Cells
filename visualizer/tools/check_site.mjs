@@ -26,8 +26,9 @@
 //     the credit, the source code in a new tab and no licence link, each view a link), no cover stands, and nothing is
 //     fetched from another host; with script, the page puts them away once it has drawn;
 //   - the cover while the page loads (20 November 2026), each page loaded on a slow line (the browser's own throttling,
-//     128 kB/s and 150 ms; the page is some 0.6 MB as sent), in the light theme and the dark one: looked at within the
-//     first half second of the page's own clock and again at about one second, before the page has drawn, the cover
+//     128 kB/s and 150 ms; the page is some 0.6 MB as sent), in the light theme and the dark one: looked at on the first
+//     frame the cover stands whole (and, where the page first painted before that, at that paint: nothing but the page's
+//     own background, no word of the text) and again at about one second, before the page has drawn, the cover
 //     stands over the window in the page's own background for the theme, its ring in the window's middle (a sixth of the window's shorter side, between 96 and 160 px, in
 //     the accent), a status in the page's words, and no word of the About text is seen, under the window's middle or
 //     reached by a Tab press; once the page has drawn, cover and text are both put away. Where less motion is asked for
@@ -774,22 +775,26 @@ try {
         const after = (name, ms) => { const wait = ms - performance.now(); if (wait > 0) setTimeout(() => after(name, ms), wait); else take(name); };
         const onCover = (name, ms) => { const began = document.getAnimations?.().find((item) => item.animationName === "cells-site-gone")?.startTime; if (began === undefined || began === null || began < 0) setTimeout(() => onCover(name, ms), 25); else after(name, began + ms); };
         // The first look, on the page's own frames and not on a count of milliseconds: the first frame after the cover
-        // stands whole (its element, and the words of its status), or the page's first paint where that comes while no
-        // cover stands; it says which (by), when the cover's element stood (coverAt), when it was whole (wholeAt) and when
-        // the page first painted (paint), so that a paint before the cover is seen as one. A page's text arrives in pieces,
-        // and a piece may end inside the cover's own few lines (15 December 2026: one build's first piece ended after the
-        // cover's element and before its status's words, on every load, and the look taken on the next frame found no
-        // status): the look waits for those words, and a paint that comes meanwhile is a paint of the cover as far as it
-        // is read, never of the page. A cover that stood and was taken away before it was whole ends the look as gone.
+        // stands whole (its element, and the words of its status). It says how it ended (by), when the cover's element
+        // stood (coverAt), when it was whole (wholeAt), when the page first painted (paint), and, where that paint came
+        // before the cover was whole, what stood on the page then (before: whether a word of the text was seen, whether
+        // the page had drawn, the body's background, whether the cover was seen). A page's text arrives in pieces, and
+        // where a piece ends is not the page's to say: on 15 December 2026 one build's first piece ended after the cover's
+        // element and before its status's words, and on 16 December another's ended before the cover's element, so that
+        // the browser painted the page's own background, the text hidden, a few milliseconds before the cover stood. The
+        // rows hold what a visitor must never see (a word of the text, or the page, before the cover; a background that
+        // is not the page's own) and that the cover is whole as soon as its lines are read, not which piece they came in.
+        // A cover that stood and was taken away before it was whole ends the look as gone; one not whole by 0.9 s of the
+        // page's clock ends it as late, on what stands then.
         const onFirst = (name) => {
-          let done = false, coverAt = null, wholeAt = null;
+          let done = false, coverAt = null, wholeAt = null, before = null;
           const paintAt = () => performance.getEntriesByType("paint").find((entry) => entry.name === "first-paint")?.startTime ?? null;
           const finish = (by) => {
             if (done) return;
             done = true;
             take(name);
             const paint = paintAt();
-            if (looks[name] && !looks[name].error) Object.assign(looks[name], { by, coverAt: coverAt === null ? null : Math.round(coverAt), wholeAt: wholeAt === null ? null : Math.round(wholeAt), paint: paint === null ? null : Math.round(paint) });
+            if (looks[name] && !looks[name].error) Object.assign(looks[name], { by, coverAt: coverAt === null ? null : Math.round(coverAt), wholeAt: wholeAt === null ? null : Math.round(wholeAt), paint: paint === null ? null : Math.round(paint), before });
           };
           const standing = () => { const cover = document.getElementById("cells-cover"); return Boolean(cover && !cover.hidden); };
           const whole = () => { const cover = document.getElementById("cells-cover"); return Boolean(cover && !cover.hidden && document.getElementById(cover.getAttribute("aria-labelledby") || "")?.textContent); };
@@ -799,7 +804,14 @@ try {
             if (coverAt !== null && wholeAt === null && whole()) { wholeAt = performance.now(); watch.disconnect(); requestAnimationFrame(() => finish("cover")); }
           });
           watch.observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
-          try { new PerformanceObserver((list) => { if (!standing() && list.getEntries().some((entry) => entry.name === "first-paint")) finish("paint"); }).observe({ type: "paint", buffered: true }); } catch {}
+          const atPaint = () => {
+            if (before !== null || done || whole()) return;
+            let seen;
+            try { seen = ${LOOK}; } catch (error) { seen = { error: String(error) }; }
+            before = seen.error ? { error: seen.error } : { t: seen.t, text: seen.text?.seen ?? null, drawn: seen.drawn, body: seen.cover?.body ?? null, cover: seen.cover?.seen ?? null, middle: seen.middle };
+          };
+          try { new PerformanceObserver((list) => { if (list.getEntries().some((entry) => entry.name === "first-paint")) atPaint(); }).observe({ type: "paint", buffered: true }); } catch {}
+          setTimeout(() => finish("late"), Math.max(0, 900 - performance.now()));
         };
         for (const [name, ms, from] of ${JSON.stringify(marks)}) (from === "first" ? onFirst : from === "cover" ? onCover : after)(name, ms);
       })();`,
@@ -856,7 +868,10 @@ try {
   // The windows the two looks are held to, on the page's own clock.
   // The first look: taken on the first frame the cover stands in, with no paint of the page before it (a bare page or the
   // text painted first would be one); the second, held to its window on the page's own clock.
-  const beforeAnyPaint = (seen) => Boolean(seen) && seen.by === "cover" && seen.coverAt !== null && (seen.paint === null || seen.paint >= seen.coverAt - 1);
+  // The first look is the cover's, taken as it stood whole; and a first paint that came before it showed no word of the
+  // text and no picture, on a background that is the page's own (`bg`: the theme's, as the browser gives a colour).
+  const coverFirst = (seen) => Boolean(seen) && seen.by === "cover" && seen.coverAt !== null;
+  const cleanBefore = (seen, bg) => Boolean(seen) && (!seen.before || (!seen.before.error && seen.before.text === false && seen.before.drawn === false && seen.before.body === bg));
   const inSecond = (seen) => seen && seen.t >= 900 && seen.t <= 1600;
   /**
    * One load of a page on the slow line, the page taking its own two looks (on the first frame the cover stands in, or its
@@ -893,9 +908,9 @@ try {
       looks = await coverRun(at, `${short}-${size}-${theme}-again`);
     }
     const [first, second] = looks.map((item) => item.seen);
-    check(`${label}: from the page's first paint, before the page has drawn, the cover stands with its ring in the window's middle and a status, nothing of the page painted before it, and no word of the text is seen`, covers(first) && beforeAnyPaint(first), JSON.stringify(first));
+    check(`${label}: before the page has drawn, the cover stands with its ring in the window's middle and a status as soon as its lines are read, no word of the text is seen, and nothing is painted before it but the page's own background`, covers(first) && coverFirst(first) && cleanBefore(first, rgb(own.bg)), JSON.stringify(first));
     check(`${label}: at about one second, still before the page has drawn, the same, and a Tab press reaches nothing of the text`, covers(second) && inSecond(second) && !looks[1].keys?.inText, JSON.stringify({ ...second, keys: looks[1].keys }));
-    check(`${label}: from the first paint, the page's own ${theme} background and accent (not the light ones)`, first?.cover.background === rgb(own.bg) && first.cover.body === rgb(own.bg) && first.ring?.colour === rgb(own.accent), JSON.stringify({ background: first?.cover.background, body: first?.cover.body, ring: first?.ring?.colour, own }));
+    check(`${label}: from the first paint, the page's own ${theme} background and accent (not the light ones)`, first?.cover.background === rgb(own.bg) && first.cover.body === rgb(own.bg) && first.ring?.colour === rgb(own.accent) && (!first.before || first.before.body === rgb(own.bg)), JSON.stringify({ background: first?.cover.background, body: first?.cover.body, before: first?.before?.body ?? null, ring: first?.ring?.colour, own }));
     if (still) check(`${label}: the ring does not turn (a slow fade)`, first?.ring?.animation === "cells-site-fade" && second?.ring?.animation === "cells-site-fade", JSON.stringify(first?.ring));
     const ready = await drawnAfter();
     const after = await look().catch((error) => ({ error: error.message }));

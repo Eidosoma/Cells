@@ -2163,3 +2163,129 @@ watches.
   picture. So the lane is building it on the view's side alone: the camera exactly where the preset says, the
   picture drawn smaller into the room the cards leave. It comes as a head of its own, with no change to the
   contract's documents.
+
+### The eighth head: the Engine map at `80b91d5ee`, and the site check's first look, for the gate, 16 December 2026
+
+One push on main's `f9eb97add` (D515); main holds the seventh head since `088e53f8e` (D514). The lead is asked for
+a gate and a merge, and for no decision. Eleven files change, and this note: ten data files of the map, the Laws library and the cards, and
+`tools/check_site.mjs`. Nothing outside `visualizer/`, and no file the gate watches.
+
+**What it holds.**
+
+- **The one refresh the lead asked for, at the revision where both engine heads have landed.** The seventh head's map
+  was written at `33a36e88a`; this one is written at `80b91d5ee`, and no engine file has changed on main since.
+  Between the two, main changed three engine files and added none (`species_reactions.py`, D512;
+  `moving_slot_division.py` and `live_session.py`, D513). The manifest is as it was: 120 pieces (75 laws, 6 kinds
+  and 39 operators; and 14 models), 355 of 355 engine files placed, no part added, no warning. Two uses are new: the
+  live motor control uses the division operator and the relations' writer. The words follow D512 and D513, each
+  from its decision: the division's part no longer says that its use in the live motor control is still to land,
+  and the reactions' part says the review's last findings, mended. The Lean index reads 171 claims. The page is
+  6,666,050 bytes, under its bound of 6,860,000.
+- **Two commits that cancel: the map's date.** `1eee3617f` moved the overlay's top `as_of` (the page's "As of" beside
+  the map's revision, which has stood at 22 November 2026 through every refresh of December) to the day of this
+  refresh, and `3516c3967` took it back whole. The view's README says that the statuses are as of that date, and
+  two reviews of the same day (below) found the curated statuses behind the record: a refresh of the map's files
+  and pieces must not move it. This head's tree is, file for file, the tree before the first of the two.
+- **The site check's first look of the cover, mended a third time, and this time by what it holds** (`ef811b2bf`). The
+  sixth head made the look wait for the cover whole. On a staged build of this head it failed another way: the
+  page's first piece ended in the text that stands before the cover, and the browser painted the page's own
+  background, the text hidden, a few milliseconds before the cover's element stood. Nothing a visitor should not see
+  was there. Three mends in three days went by which piece the cover came in, which is not the page's to say. The
+  row now holds what a visitor must never see: the first look is the cover's, on the first frame it stands whole;
+  where the page painted before that, no word of the text was seen, the page had not drawn, and the background was
+  the page's own for the theme. A cover not whole by 0.9 s of the page's clock fails it, and the planted fault (the
+  cover taken away as it stands) is caught so. **What the row gave up:** a first paint of the page's bare background
+  before the cover stands now passes, where since the fifth head it failed; the look at about one second is as it
+  was.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `1eee3617f`: this head's tree but for the map's date in five data files, which this head does not carry | All 129 scenarios, 3,571 of 3,571 rows, 38.4 minutes, at a load of about 17. |
+| `npm run test:release` at `1eee3617f` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| At `3516c3967` (this head but for this note): `npm run test:release`, and the routine browser set, which is what the selection names for those five files | 1,191 tests: 1,185 passed, none failed, 6 skipped. All 116 scenarios of the routine set, 3,052 of 3,052 rows, 39.5 minutes (the graphics card shared with the lane's builders). |
+| The site's own check, as mended in this head, on a staged copy of the view's tree at `3516c3967` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. The page reads "As of 22 Nov 2026 · main 80b91d5ee". |
+| Before the site check's mend and the merge of main, at `209c0b946` | 128 of 129 scenarios and 3,570 of 3,571 rows (the one row is said below; its scenario run again by itself three times, 102 of 102 each time); 1,191 tests, none failed; the site's check as it stood failed two rows of the first look, and as mended passed 240 of 240 on the same staged files. |
+| Main's `f9eb97add` (D515) merged after all of the above: eight files, none under `src/` or `visualizer/` (the nightly's cap, and one test file split in two, which the manifest does not name) | The lane's selection finds no test and no scenario of the view that reads them: nothing was run again. No engine file has changed since `80b91d5ee`. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The curated layer's statuses are behind the record, and the page still says "As of 22 Nov 2026" beside this
+  revision.** The refresh in this head brings the map's files, its pieces and the parts' words for D512 and D513
+  level. It is not a review of the statuses. Two read-only reviews by the lane on 16 December 2026 read every
+  statement the pages show of what the engine does and does not do: 36 of 162 are stale, and no feature of the
+  Scope tab has had its status changed since 15 November (five that say "established" describe code that left with
+  D390; growth, the division set off by size and the rotor's laws are unsaid there). The lead answered the lane's
+  nine questions on the levels the same day. The mends are being written on those answers and come as a head of
+  their own, which is the one that moves the date.
+- **A planted fault of the grids part was not caught once, and why is not known.** In the whole run at `209c0b946`
+  the row "the newest row the check holds at or before the playhead left out while the run plays" read that its
+  fault was not found. Seven whole runs before caught it, three runs of the scenario by itself after, and the whole
+  run at `1eee3617f`: one miss in twelve. This head changes no code of the view. The fault can show only while the
+  run's check is behind the playhead, so the plant may lean on how the check and the play fall together; it is not
+  the machine's quiet alone, since an earlier whole run at a lower load caught it. Not mended in this head.
+- **The unsteady scenario of the fourth head** (`layers-switch`) passed again; its cause is still not found.
+
+**What follows, each as a head of its own.** A review's finding 9 in Eaten, as recorded (the reader's answer not
+looked at where a run is past the read budget: a false scale kept, and a refused stretch asked for again at every
+draw): mended on the view's side alone, no watched file, and next after this head. The statuses and statements
+brought level, on the lead's answers (it moves the map's date). A preset's picture drawn into the room the page's
+cards leave (the seventh head's note): built and checked, waiting for the owner's look. Two features Scope lacks,
+cell growth and rotors turned by ions, in the record's own scope words. The larger parts of the Machines bench.
+
+### The ninth head: a review's finding 9 in Eaten, as recorded, for the gate, 16 December 2026
+
+One push that stands on the eighth head (`8d2e1db92`), which is not merged as this is written: the two may be gated
+as one, or the eighth first. The lead is asked for a gate and a merge, and for no decision. Four files change, and
+this note: `src/lenses/spatial_eaten.js`, `src/lenses/spatial_field.js`, `tests/spatial_view.test.mjs` and
+`docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`. Nothing outside `visualizer/`, and no file the gate watches:
+nothing under `visualizer/src/spatial/`, and the reader is as it was.
+
+**The finding, held on reading and mended** (the review of main at `088e53f8e`, its finding 9; section 20.11, item 8;
+`6daa1c27d`, `19d2550c6`). The reader answers a read with what it did: read, or past its budget with the bytes and
+the budget, or why not. The view did not look at the answer.
+
+| What was wrong | The mend | The row that fails without it |
+| --- | --- | --- |
+| Where the whole run needed more than the read budget, the scale's read summed nothing and kept a most of 1 as the run's; a later sum of 10 was then drawn against 1, with no word of it. | A scale is kept as the run's only where it was read whole. Otherwise it is kept as unread, with the reader's numbers, once, and not asked for again; the cloud is drawn against the most met in the pictures drawn so far, which rises and does not fall; the legend says so, and the key's own end reads "… so far". | The whole run asked for once and refused; nothing kept as the run's scale; the end the most met, risen with a larger picture and not fallen with a smaller; the words. Planted: a most of 1 kept as the run's, as it was. |
+| Where the stretch at the playhead was past the budget, each refusal drew the page again, which asked again, on and on with the run paused. | A refusal stands until the stretch changes: said in the legend with the reader's numbers, and nothing redraws for it while the page rests. Only a refusal is final: rows read, drawn and later let go are read again, as before. | The stretch asked for once over twelve draws at rest, and the page not told to draw again. Planted: an unchanged stretch asked for again at each draw, as it was (the page then told to draw again each time). |
+
+The rows are in the exchange's test, on a lens of its own (about 0.3 s), with the view's budget set between what one
+of the package's two segments needs and what the whole run needs, so that the refusals are the reader's own.
+
+**Found by the lane beside it, and mended in the same commits.**
+
+- *Rows whose segment's times had been let go were waited for and never asked for.* They are asked for now.
+- *On a run past the budget as a whole, what the reader kept for Eaten grew with every stretch the playhead came
+  to*, since each read checks its own stretch against the budget and nothing was let go. The rows kept for the
+  stretch before are now let go before the next are read. Held by a row; planted: never let go.
+- *An unread scale was never said.* The view had a mark for it that no word read.
+
+**Watched in a browser** on the public full tank, the budget forced to one byte from a probe: at rest early on, the
+end was the picture's own most; over the run's 20 s it rose three times, never fell, nothing was drawn past it, and
+it ended at the scale the run gives when read whole.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `19d2550c6` (this head but for this note) | All 129 scenarios, 3,571 of 3,571 rows, 59.2 minutes, at a load of about 32 (the card and the machine shared with the lane's builders and other work). The grids scenario, which holds Eaten's browser rows, 102 of 102. |
+| `npm run test:release` at `19d2550c6` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `19d2550c6` | 240 of 240 on its first run. One late file was set apart by the rule of the fifth head (held 841 ms after the next page's navigation began, its Referer the release's page left just before), said in the row's note. The wait did not reach its bound. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The run's own scale for a run past the budget is not built.** Such a run is drawn against the most met so far,
+  said. Its scale needs the rows a window at a time, each let go once summed.
+- **The whole run so far is not drawn past the budget**: said in the legend, with the reader's numbers. The recent
+  stretch is.
+- **Read, not measured: the store has one budget for every reader.** A read sets it to the larger of what stands and
+  what is asked, and lets go of what the asking reader does not keep. A field's rows and an exchange's rows that
+  together pass it can each let go of the other's. No run in hand does this; the view now says so and stops asking
+  where a stretch is read three times running with no picture to show for it. It is a matter for the reader's next
+  revision, with the one pass along the saved rows that the sixth head asked for.
+- **The budget for one stretch is the view's own**, 256 MiB as the exchange's marks have it. The owner has said it may
+  be raised if a run needs it; none in hand does.
