@@ -112,6 +112,13 @@ const PORT_AS_IS = (() => {
 })();
 const PORT_DECLARED = PORT.rows.find((row) => row.has_id && declaredLaw(row.law)) || null;
 const CASES = MANIFEST.models.filter((model) => !model.rows.length).length, RACKS = MANIFEST.models.length - CASES;
+// The Lean project's claims as the library reads them (data/laws/claims.json): a piece with a claim whose numerical check
+// failed beside one that was checked, and a piece no claim names, found from the file and never fixed here.
+const CLAIMS = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "claims.json"), "utf8"));
+const claimsOf = (id) => CLAIMS.claims.filter((claim) => claim.about.includes(id));
+const MIXED = MANIFEST.pieces.find((piece) => ["failed", "checked"].every((status) => claimsOf(piece.id).some((claim) => claim.numerical === status)))?.id || null;
+const UNNAMED = MANIFEST.pieces.find((piece) => !claimsOf(piece.id).length)?.id || null;
+const panelSays = (pattern) => `${pattern}.test(document.querySelector("cells-viewer")?.shadowRoot?.querySelector("cells-panel")?.textContent || "")`;
 if (CASE === "gone" && !process.env.CHECK_SCENE) {
   const whole = JSON.parse(await readFile(DEFAULT_SCENE, "utf8"));
   whole.entities = whole.entities.filter((entity) => entity.id !== GONE_BOX);
@@ -445,7 +452,9 @@ try {
     s = await state();
     check("a real press on a piece's bar chooses it", s.selected === `laws:${id}`, String(s.selected));
     check("its panel says where the engine declares it", new RegExp(`Declared in\\s*${literally(fileOf(id))}, line ${lineOf(id)}(?!\\d)`).test(s.panel), (s.panel.match(/Declared in.{0,80}/) || [""])[0]);
-    check("and that no level is stated, and says none", /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
+    // Its status as the engine's files state it, by the one resolver: "not stated" where the manifest gives no level, else its level with its source.
+    const stated = MANIFEST.pieces.find((piece) => piece.id === id)?.status;
+    check(stated ? "and its level, with its source" : "and that no level is stated, and says none", stated ? new RegExp(`Status${literally(stated)} \\(from |Statusnot shown: `).test(s.panel) : /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
     check("the panel links its Engine view box", /On the Engine view/.test(s.panel));
     await shot(`${NAME}-piece`);
     const order = await evaluate(`${L}.order()`);
@@ -620,6 +629,45 @@ try {
     const declared = links.find((link) => link.text.startsWith(fileOf("cells.channel.kv1p5_mh@1")) && new RegExp(`line ${lineOf("cells.channel.kv1p5_mh@1")}(?!\\d)`).test(link.text));
     const other = !meta.source_base_url.includes(MANIFEST.revision);
     check("a piece links the file it is declared in at the manifest's revision, with its line, and says so where the map's is another", Boolean(declared?.href?.includes(`/blob/${MANIFEST.revision}/${fileOf("cells.channel.kv1p5_mh@1")}`)) && (!other || new RegExp(`as declared at main ${MANIFEST.revision.slice(0, 8)}`).test(declared.text)) && links.every((link) => link.href?.includes(`/blob/${MANIFEST.revision}/`)), JSON.stringify([links, meta.revision]));
+    // The Lean project's proofs on a piece's card, read beside the page the first time a card asks (src/lenses/laws_claims.js):
+    // a failed numerical check said failed, in the same words as one checked; a piece no claim names in the library's words.
+    check("a piece with a failed numerical check beside a checked one, and a piece no claim names, are found in the claims", Boolean(MIXED && UNNAMED), JSON.stringify([MIXED, UNNAMED]));
+    if (MIXED) {
+      await open(`select=laws:${MIXED}`);
+      await until(panelSays("/Numerical check:/"), 120);
+      const proofs = (await state()).panel;
+      const counts = ["checked", "failed"].map((status) => `${new Set(claimsOf(MIXED).filter((claim) => claim.numerical === status).map((claim) => claim.id)).size} ${status}`);
+      check(`${MIXED}: its card has its proofs in the Lean project, a failed check said failed beside one checked, with both counts`, /Proofs in the Lean project/.test(proofs) && /Numerical check: failed/.test(proofs) && /Numerical check: checked/.test(proofs) && counts.every((words) => proofs.includes(words)), proofs.slice(proofs.indexOf("Proofs in"), proofs.indexOf("Proofs in") + 400));
+      await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel h4")].find((head) => head.textContent.startsWith("Proofs in the Lean project"))?.scrollIntoView({ block: "start" })`);
+      await sleep(300);
+      await shot(`${NAME}-proofs`);
+      // A claim's title on the card opens the claim's own card, by its address.
+      const failing = claimsOf(MIXED).find((claim) => claim.numerical === "failed");
+      const title = await placeOf(`[...root.querySelectorAll("cells-panel .item-label.link-button")].find((button) => button.textContent === ${JSON.stringify(failing.title)})`);
+      if (title) await click(title.x, title.y, 1500);
+      await until(panelSays("/Numerical comparisons/"), 120);
+      const claimCard = await state();
+      check(`a claim's title on ${MIXED}'s card opens that claim's own card, its check said failed`, Boolean(title) && claimCard.selected === `laws:claim/${failing.id}` && /Numerical checkfailed/.test(claimCard.panel), JSON.stringify([Boolean(title), claimCard.selected]));
+    }
+    if (UNNAMED) {
+      await open(`select=laws:${UNNAMED}`);
+      await until(panelSays("/No direct Lean claim listed|could not be read/"), 120);
+      const none = (await state()).panel;
+      const part = none.slice(none.indexOf("Proofs in the Lean project"));
+      check(`${UNNAMED}: no claim names it, and its card says "No direct Lean claim listed", never open`, /No direct Lean claim listed/.test(part) && !/\bopen\b/i.test(part.slice(0, part.indexOf("Every claim"))), part.slice(0, 300));
+    }
+    await open(`select=${encodeURIComponent("laws:claims")}`);
+    await until(panelSays("/Naming no piece of the manifest/"), 120);
+    const list = (await state()).panel;
+    check("select=laws:claims opens the list of every claim, those that name no piece of the manifest first", (await state()).selected === "laws:claims" && /Every claim of the Lean project's index/.test(list) && /Naming no piece of the manifest/.test(list) && new RegExp(`Claims${CLAIMS.claims.length} claims`).test(list), list.slice(0, 400));
+    await shot(`${NAME}-claims`);
+    // The Engine map's part with the Lean totals has a door to the list.
+    await open("lens=engine&select=val.lean_proofs");
+    const leanDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => /^List every Lean claim in the Laws library/.test(button.textContent))`);
+    if (leanDoor) await click(leanDoor.x, leanDoor.y, 2200);
+    await until(panelSays("/Naming no piece of the manifest/"), 120);
+    const opened = await state();
+    check("the Engine map's Lean part has a door that opens the list of every claim", Boolean(leanDoor) && opened.lens === "laws" && opened.selected === "laws:claims", JSON.stringify([Boolean(leanDoor), opened.lens, opened.selected]));
     // A unit of the Protein atlas: a door onto its declared law, and words with no door for a law the manifest does not list.
     await open("select=unit.U09");
     let unit = await state();
@@ -675,7 +723,15 @@ try {
     await sleep(800);
     const s = await state().catch(() => null);
     const panel = await evaluate(`(() => { const p = ${V}.shadowRoot.querySelector("cells-panel"); return p && !p.hidden ? p.textContent : ""; })()`);
-    check("a piece chosen from the list has its panel, with no level stated", /not stated: the engine's declarations give no level for it/.test(panel), panel.slice(0, 120));
+    // Its Status row is the resolver's (src/lenses/laws_standing.js): "not stated" where the manifest gives no level, else a level with its source.
+    const kir = MANIFEST.pieces.find((piece) => piece.id === "cells.channel.kir2p1_mh2@1");
+    check("a piece chosen from the list has its panel, its status as the engine's files state it", kir?.status ? new RegExp(`Status${literally(kir.status)} \\(from `).test(panel) || /Statusnot shown: /.test(panel) : /not stated: the engine's declarations give no level for it/.test(panel), panel.slice(0, 120));
+    // Its proofs in the Lean project come in as text too, read beside the page, and the list of every claim answers.
+    await until(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/"), 120);
+    check("where no 3D can be drawn, a piece's card has its proofs in the Lean project", await evaluate(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/")));
+    await evaluate(`${V}.select("laws:claims")`);
+    await until(panelSays("/Naming no piece of the manifest/"), 120);
+    check("and the list of every claim answers its address", await evaluate(panelSays("/Naming no piece of the manifest/")));
   } else if (CASE === "phone") {
     check("the page opens on lens=laws", await open("lens=laws"));
     // Six tabs may not all fit a narrow phone: the row then scrolls inside the bar, and the tab of the view shown is in sight (viewer.js showPressedTab).

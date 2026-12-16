@@ -4,6 +4,7 @@ import { bridgeKey, displayName, familyKey, modelName } from "./laws_connections
 import { action, control, search } from "./laws_atlas_controls.js";
 import { NEIGHBOURS_PER_LAYER } from "./laws_atlas_scene.js";
 import { starVerb, sectorLabel } from "./laws_star_scene.js";
+import { LIST_ID } from "./laws_claims.js";
 
 const note = text => h("p", { class: "laws-guide" }, text);
 const tally = text => h("p", { class: "laws-tally", "aria-live": "polite" }, text);
@@ -82,6 +83,8 @@ export function starControls(view) {
     h("details",{class:"laws-filters",open:Boolean(view.filter.where)}, h("summary",{},"Filter catalogue"),
       control("Catalogue entries","origin",[["all","All entries"],["declared","Declared pieces"],["design","Design notes"]],
         view.filter.where || "all",id=>view.setMode(id))),
+    // The Lean project's claims, every one, with what each is about (laws_claims.js): a card of its own, by its address.
+    action("Every Lean claim","lean-claims",()=>view.selectOnPage(LIST_ID)),
     source ? action("Return to "+source.label,"scope",()=>emit(view.stage.canvas,"cells-door",{lens:"cell",select:source.id})) : null);
 }
 

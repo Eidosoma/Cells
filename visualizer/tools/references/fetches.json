@@ -75,6 +75,14 @@
    "must": ["runs/gap-junction-linear-network--figure3-g0.5.json"],
    "allowed": ["runs/gap-junction-linear-network--figure3-g0.5.json", "runs/gap-junction-linear-network--figure3-g0.5.*.json"],
    "bytes": 40000
+  },
+  {
+   "id": "laws-proofs",
+   "says": "A declared piece's card in the Laws library, by its address: the Lean project's claims (laws/claims.json, made by tools/extract_lean_claims.py from lean/claims.json), read once, the first time a card of the library asks for them, and nothing else. On 16 December 2026, with the index read at a9e8ef78 (183 claims), the file was 322,221 bytes (89,776 compressed with gzip), and the bound was set a tenth above it; the same day each comparison gained the pieces it ran (the laws and operators the index lists for it), so that a failure over several pieces can be said so, and the file measured 357,058 bytes (92,629 with gzip, 71,556 with brotli): the bound was set again a tenth above that measure.",
+   "query": "lens=laws&select=laws:cells.operator.moving_slot_division@1",
+   "must": ["laws/claims.json"],
+   "allowed": ["laws/claims.json"],
+   "bytes": 393000
   }
  ],
  "experiments": [

@@ -195,7 +195,10 @@ class CellsPanel extends HTMLElement {
   }
 }
 
-/** One entry of a part's own list: a law, a gene product, a reference structure. Links open outside the page. */
+/**
+ * One entry of a part's own list: a law, a gene product, a reference structure. Links open outside the page; an entry
+ * that names a part of the page (`open`, its id: a claim of the Laws library's Lean list) opens it, as a door does.
+ */
 export function item(entry) {
   const links = (entry.links || []).filter((link) => /^https:\/\//.test(link.url));
   return h(
@@ -204,7 +207,7 @@ export function item(entry) {
     h(
       "div",
       { class: "item-head" },
-      h("span", { class: entry.code ? "item-label code" : "item-label" }, entry.label),
+      itemLabel(entry),
       entry.tag ? h("span", { class: "tag", title: entry.tag_title || "" }, entry.tag) : null
     ),
     entry.detail ? h("p", { class: "item-detail" }, entry.detail) : null,
@@ -212,6 +215,13 @@ export function item(entry) {
     entry.note ? h("p", { class: "item-note" }, entry.note) : null,
     links.length ? h("p", { class: "item-links" }, links.map((link, index) => [index ? " · " : null, h("a", { href: link.url, target: "_blank", rel: "noopener" }, link.text)])) : null
   );
+}
+
+/** An entry's name: words, or, where it names a part of the page (`open`), a link to that part. */
+function itemLabel(entry) {
+  const className = entry.code ? "item-label code" : "item-label";
+  if (typeof entry.open !== "string" || !entry.open) return h("span", { class: className }, entry.label);
+  return h("button", { class: `link-button ${className}`, type: "button", onclick: (event) => emit(event.currentTarget, "cells-select", { id: entry.open, fly: true }) }, entry.label);
 }
 
 function kindName(entity, model) {

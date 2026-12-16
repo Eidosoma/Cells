@@ -235,6 +235,14 @@ export async function benchFiles({ benchesDir = DEFAULT_BENCHES } = {}) {
   return { files: names.map((name) => ({ path: `catalogue/${name}`, source: path.join(benchesDir, name) })), problems: [] };
 }
 
+// The Lean project's claims as the Laws library reads them (schema/LAWS_LIBRARY.md, "The Lean project's claims"): made by
+// tools/extract_lean_claims.py, published beside the page at laws/claims.json and read the first time a card of the
+// library asks for it (src/lenses/laws_claims.js); the page does not carry it. Returns { files: [{ path, source }], problems: [] }.
+export const DEFAULT_CLAIMS = path.join(ROOT, "data", "laws", "claims.json");
+export async function claimsFiles({ claimsPath = DEFAULT_CLAIMS } = {}) {
+  return { files: (await modified(claimsPath)) === null ? [] : [{ path: "laws/claims.json", source: claimsPath }], problems: [] };
+}
+
 export const NAMES_FILE = "names.json";
 export const NAMES_FORMAT = "cells.visualizer.species_protein_names@1";
 
@@ -613,7 +621,7 @@ export async function buildPage({ scenePath = DEFAULT_SCENE, preparedScene, thre
     for (const file of prepared.files) {
       inline += `\n<script type="application/json" data-file="${file.path}">${file.text.replaceAll("<", "\\u003c")}</script>`;
     }
-    for (const file of [...(await proteinFiles(data, { proteinsDir, membersDir })).files, ...(await machineFiles(data, { machinesDir })).files, ...(await modelFiles(data)).files, ...packed.files, ...(await benchFiles()).files]) {
+    for (const file of [...(await proteinFiles(data, { proteinsDir, membersDir })).files, ...(await machineFiles(data, { machinesDir })).files, ...(await modelFiles(data)).files, ...packed.files, ...(await benchFiles()).files, ...(await claimsFiles()).files]) {
       const text = (file.text ?? (await readFile(file.source, "utf8"))).replaceAll("<", "\\u003c");
       inline += `\n<script type="application/json" data-file="${file.path}">${text}</script>`;
     }

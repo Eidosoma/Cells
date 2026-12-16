@@ -30,10 +30,12 @@ The original shelf and rack drawing is available with `?lens=laws&lawLayout=shel
 | `data/laws/pieces.json` | `tools/extract_laws.py` (generated: do not edit) | The manifest's pieces and models, each carried unchanged, with the viewer's layer |
 | `data/laws/overlay.json` | Hand (`cells.visualizer.laws_overlay@2`) | The viewer's words: the families and shelves, the models' short names and Engine view boxes, the laws design notes name |
 | `data/laws/law_port.json` | `tools/extract_law_port.py` (generated: do not edit) | The law-port inventory's table (`cells.visualizer.law_port@1`, below): what a unit of the Protein atlas says of a law no active model declares |
+| `data/laws/claims.json` | `tools/extract_lean_claims.py` (generated: do not edit) | The Lean proofs project's claims (`cells.visualizer.lean_claims@1`, below), made from its own index, `lean/claims.json` |
 
 ```bash
 python3 tools/extract_laws.py              # data/engine/declarations.json -> data/laws/pieces.json
 python3 tools/extract_laws.py --out -      # to standard output
+python3 -I tools/extract_lean_claims.py    # the checkout's lean/claims.json -> data/laws/claims.json
 ```
 
 The manifest's format is the engine's page `docs/library/DECLARATIONS_FORMAT.md`: that page and
@@ -84,8 +86,10 @@ The manifest states no date, and the view writes none.
   own record, `data/architecture/overlay.json`), or null. It names the box and carries no level.
 - **`declared`** is the manifest's piece, unchanged. Nothing else of the list says what a piece
   is.
-- **No `status`** is added. A level is shown only where the manifest's `status` gives one, with
-  its `status_source`. At main 93fc8c2c none does.
+- **No `status`** is added to a piece. How a piece stands is said by one resolver from the
+  engine's own files (below, "How a piece stands"). At main 80b91d5e the manifest states no level.
+- **`standing`** (top level, only where the engine's standing file is in `data/engine/`) is that
+  file, `cells.standing_manifest@1`, carried unchanged.
 
 ### A law a design note names
 
@@ -152,7 +156,8 @@ The panel says, of a declared piece:
   its ledgers and energy; its units and signs; an operator's requirements; a kind's laws;
 - the rest under `fields`, by the format page's section for its interface, a cycle law's general
   form in words (below);
-- its status ("not stated" today) and its page (`doc`: "none given yet" today).
+- its status, by the resolver below ("not stated" today), and its page (`doc`: "none given yet"
+  today).
 
 ### A cycle law's general form
 
@@ -318,3 +323,178 @@ python3 -I tools/extract_law_port.py --inventory PATH/inventory.json   # -> data
   not an ID and begins with the same word (the function's name, `junction_flux()`). A law of a
   mark the source has no words for, or with no row, keeps the line for laws the declarations do
   not list: no mark is guessed. A law the manifest declares is a door, whatever the table says.
+
+## How a piece stands
+
+One resolver, `src/lenses/laws_standing.js` (`standingOf`), says how an engine piece or model
+stands, from the engine's own files and nothing else, and every place of the library that shows a
+standing calls it: a piece's card and a model's card (their Status row, the meaning of its word, the
+standing file's revision, and its records), a piece's line of its models, and the List. No sentence
+of standing is written by hand.
+
+- **What it reads.** The manifest's `status` and `status_source` (`cells.declarations@3`: "a level
+  copied from a record that states one for this piece, or null: not stated"; a model has neither),
+  and the engine's standing file, `cells.standing_manifest@1`, written in the same step as the
+  manifest (with the same `revision`, `dirty` and `origin`) and copied beside it into
+  `data/engine/standing.json`, which `tools/extract_laws.py` carries whole as `standing`. Its top:
+  `format`, `revision`, `dirty`, `origin`, `status_vocabulary` (each word it uses, with its meaning),
+  and `pieces` and `models`, each a map from an ID to `{ status, status_source, scope, records? }`,
+  `records` a list of `{ status, status_source, scope }`, one for each protocol or decision, which
+  may disagree. A piece or a model with no entry is absent. Without the file every piece reads as
+  before.
+- **The words are the engine's.** A status is shown by the file's own word, as written
+  (`judged_negative`), and its meaning is the file's own, from its `status_vocabulary`; a word the
+  vocabulary does not hold is shown as written with "the file gives no meaning for this word". No
+  meaning or colour is borrowed from the viewer's other legends, whose words may be spelled the
+  same and mean something else.
+- **Never a level without its source and its scope.** "qualified (from <path#anchor>, at
+  <revision>), within <scope>". A level the declarations state with no scope from the standing file
+  is said with why: "its scope is not given: the standing file is absent" (or "has no entry for
+  it", or "gives none for it"); a level with no source is "not shown", with why. A piece with no row
+  reads "not stated: the engine's declarations give no level for it". Where the declarations and
+  the standing file give different words, both are said.
+- **Records apart.** Each record is a line of its own, in the file's order, with its word, its
+  meaning, its scope and its source, each in the same form, a `judged_negative` as plain as a
+  `qualified`; no verdict is made of them. They stand first after the card's facts, beside the
+  Status row they belong to, and before its proofs. The entry's own status and scope are the Status
+  row, said to be the engine's summary of its records.
+- **The source is a link** into the repository at the standing file's own revision (the full hash),
+  a path and its heading's anchor; a tree with changes is said beside the revision. The card says
+  the standing file's revision and whether it is the declarations'; where they differ it says both.
+- **In the List** a row never shows a level word. A piece or a model whose level is stated has a
+  sign beside it, whose words (its title, and what a screen reader says) are the card's whole
+  sentence, and the section's note says what the sign means. A piece's line of its models says of a
+  model whose standing is stated only that its card gives it.
+- **Only the engine's IDs.** It answers for the IDs the manifest writes a piece or a model with,
+  exactly, and for nothing else: a drawn thing never gains a standing by sharing a name. Nothing
+  here links a machine, a feature or a species to a piece.
+- **The tool** refuses a standing file of another format or major, one whose revision is not whole
+  or whose tree was not clean, and one whose `pieces` or `models` name an ID the manifest does not
+  declare as such; it says a revision other than the manifest's, and a top-level key it does not
+  read, and carries both.
+- **Apart from the proofs.** The Lean project's claims stand in their own part of the card, and none
+  of them is read for a level.
+
+## The Lean project's claims
+
+The Lean proofs project keeps, in `lean/`, formal proofs of properties of the engine's pieces,
+indexed in `lean/claims.json` (its own schema, `lean/claims.schema.json`). A claim lists the pieces
+it is about in `formal.about`, by the same IDs the manifest declares. The library shows that index
+piece by piece and lists every claim. Its rule is four questions kept apart, never one badge.
+
+- **Is it proved?** `formal.status` (proved, open).
+- **Did the tested engine reproduce it?** `numerical.status` (checked, failed, open), each
+  comparison with its own `engine_revision` and `record_revision`.
+- **What does biology say?** `biology.status` (open, mixed, not assessable, supported, disagrees),
+  with what the index states of its evidence. Where it is open and the index records evidence for
+  it, the words say how much ("open; 2 pieces of evidence recorded"): open is never said alone as
+  if nothing were known, and never as support.
+- **How does the engine's piece stand?** The engine's own record, said as the piece's status above
+  ("Status"), and nothing of the Lean index. A claim proved whose numerical check failed shows both.
+  Nothing of the index is shown as a level of the engine, nor as a chip or a swatch beside a status.
+
+### The file
+
+```bash
+python3 -I tools/extract_lean_claims.py          # -> data/laws/claims.json
+python3 -I tools/extract_lean_claims.py --out -  # to standard output
+```
+
+It is made from the checkout's `lean/` alone, and made again at each refresh of the engine's data,
+in the same step as the manifest (`data/engine/README.md`): run the line above and commit the file.
+Nothing edits it by hand. A test holds it to a make of `lean/` as Git holds it at the file's own
+stamp (`--at`), never the live `lean/`, so a landing of the Lean project that moves `lean/` turns
+nothing red here; it skips, and says so, where that revision is not in the checkout.
+`python3 -I tools/extract_lean_claims.py --check` does the same and says whether `lean/` has moved
+since, from which revision to which (exit status 0 either way). The page always says the revision
+the claims are of, and never that they are the newest. The file does not read the engine's
+declarations: which IDs are pieces of the manifest is decided by the page against the Laws library.
+
+```json
+{
+ "format": "cells.visualizer.lean_claims@1",
+ "stamp": { "generator": "…", "read": "Read from the Lean project's index at a9e8ef78",
+            "index": { "path": "lean/claims.json", "version": 1, "revision": "<40 hex digits>", "short": "a9e8ef78", "dirty": false, "commit": "…" },
+            "registry": { "path": "lean/registry.json", "revision": null, "dirty": null } },
+ "categories": { "membrane-transport": "Membrane transport and osmosis", "…": "…" },
+ "totals": { "claims": 183, "formal": { "proved": 183 }, "numerical": { "checked": 177, "failed": 6 }, "biology": { "…": 0 }, "naming_no_id": 16, "ids_named": 117 },
+ "named": { "cells.operator.moving_slot_division@1": ["moving-slot-charge", "moving-slot-rotors"], "…": [] },
+ "claims": [
+  { "id": "moving-slot-rotors", "title": "…", "category": "tissue-and-conservation", "about": ["cells.operator.moving_slot_division@1"],
+    "formal": "proved", "numerical": "failed",
+    "comparisons": [{ "id": "d513-moving-slot-rotors", "kind": "engine", "engine_revision": "<40>", "record_revision": "<40>" }],
+    "biology": { "status": "open", "observable": "…", "unit": "rotors", "evidence": [], "pairs": 0 },
+    "page": "lean/claims/moving-slot-rotors.md" }
+ ]
+}
+```
+
+- **The revision read** (`stamp.index`) is that of the newest commit that changed `lean/`, whose
+  `lean/` the tool checks is the checkout's own, with nothing uncommitted under it. So the same
+  `lean/` gives the same bytes whatever is committed after it, and a claim's page links at a commit
+  of main's history. The tool refuses (exit status 2, nothing written) a checkout with no
+  `lean/claims.json`, an index of another version than 1, a `lean/` with changes not committed, a
+  claim listed twice, a claim with no page, and a comparison a claim names that the index does not
+  hold.
+- **The registry's revision** (`stamp.registry`) is `lean/registry.json`'s own `revision` and
+  `dirty` where it records them, and null where it does not: the list then says "not recorded". A
+  refreshed registry says nothing of whether a comparison was run again: each comparison's own
+  revisions are what is shown for it.
+- **A claim** carries its ID, title and topic (the index's `category`), the IDs `formal.about`
+  names as written, its three statuses as written, each comparison's kind, its two revisions (a
+  reference comparison records no engine revision, and none is made up) and the laws and operators
+  it ran, what the index states of
+  its biology (the quantity and its unit, its finding, each cited work with its DOI or address, its
+  stated uncertainty and its assessment, and how many paired studies it has) and its page's path.
+- **`named`** is the lookup from each ID that `formal.about` names to the claims that name it.
+- **The totals** count each claim once, by its ID, as the Lean project counts them: a claim that
+  names several pieces counts once in any total over pieces. The view's `problemsOf`
+  (`src/lenses/laws_claims.js`) refuses a file whose totals are not its claims' own, so counted.
+
+### The join
+
+A claim is about a piece where `formal.about` names the piece's full ID (the manifest's `id`)
+exactly: no other spelling, no alias, and never a comparison's list of the pieces it exercised,
+which cannot say which of them failed. An ID it names that the manifest does not list as a piece
+(at main 80b91d5e: two `cells.species_reaction` laws, and an operator the manifest no longer lists) is named in
+words, as one the engine's declarations do not list as a piece.
+
+### What the page says
+
+- **A declared piece's card** has a part of its own, "Proofs in the Lean project", first after its
+  facts and apart from its status. Its opening line gives the index's revision and how many claims
+  name the piece directly, with their counts in Lean and of numerical checks, a count of none never
+  said and a failed count never left out. Then one line a claim: its title (which opens the claim's
+  own card), "Lean proof: … · Numerical check: … · Biology: …" in the index's words and in one
+  weight, where it was tested ("Tested at engine 80b91d5e; the declarations shown are at main …",
+  with no word on whether a result holds at another revision), and a link to its page in the Lean
+  project at the revision read. A failed check whose comparisons ran several pieces says so, and
+  that they do not say which piece failed: the viewer never lays a failure on one piece. A piece no
+  claim names says "No direct Lean claim listed"; "open" is said only of a claim that is open. The
+  last line opens the list of every claim.
+- **Revisions, each named for what it is:** the revision the claims' file is of, the engine
+  revision the Lean registry was read at (or "not recorded"), the revision of the declarations
+  shown, and each comparison's own tested and recorded revisions.
+- **The list of every claim** (`select=laws:claims`) gives the revisions read and the totals, then
+  every claim, those that name no piece of the manifest first and the rest by the index's topics,
+  each with its three answers and what it is about: its pieces, or "No piece of the manifest", with
+  the IDs it names that are not pieces. It names the pieces no claim names. The List finds each
+  claim by a word of its title, its ID, a piece's ID or name in words ("moving slot division"), or
+  its answers ("failed numerically", "biology disagrees"); opening the List reads the claims, as a
+  card does (in the page's text form, once a card has read them).
+- **A claim's own card** (`select=laws:claim/<id>`) gives its three answers as facts, what it is
+  about, each comparison with its own revisions and the pieces it ran (where the check failed and it
+  ran several, that it does not say which failed), its biology as the index states it (its finding,
+  each cited work with its stated uncertainty, its assessment and its DOI or address, and its pairs
+  of studies by count), the pieces it names (each opening its card) and its page in the Lean
+  project.
+- **The ways to the list:** the star atlas's card ("Every Lean claim"), the List, each piece's
+  proofs, and the Engine map's part with the Lean totals ("List every Lean claim in the Laws
+  library"), whose totals stay as `tools/extract_architecture.py` makes them.
+- **When it is read.** The map's page does not carry the file: it is published beside the page at
+  `laws/claims.json` and read once, the first time a card of the library asks for it (a piece, a
+  claim or the list), never as the page opens. While it is read a card says so, and where it cannot
+  be read a card says that, never that no claim is listed. A read that fails is not asked for again
+  while the page is open (the page's reader has already asked twice more by then), so a card drawn
+  again never asks in a loop. A page for the disk carries it inside, and the Laws library standing
+  alone carries it in its scene.
