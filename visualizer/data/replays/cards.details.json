@@ -4,7 +4,7 @@
  "built_from": {
   "map": {
    "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
-   "as_of": "2026-11-22"
+   "as_of": "2026-12-16"
   },
   "record": {
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
@@ -94,7 +94,7 @@
      },
      {
       "label": "Scope of the tissue replay",
-      "says": "The 9×9 sheet is a Cells development extension. The preprint’s 25×25×25 tissue case and its results on depolarization, connexin expression, and invasion are outside these comparisons.",
+      "says": "The 9×9 sheet is a Cells development extension. The preprint’s 25×25×25 tissue case and its results on depolarisation, connexin expression, and invasion are outside these comparisons.",
       "source": {
        "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
        "where": "Section 7.6, the sheet",
@@ -245,37 +245,62 @@
     "level": null,
     "state": "modelled",
     "as_of": null,
-    "says": "Modelled for comparison only (D197): GARD's two forms are one law set on Cells' stochastic assembly family, on main since 17 November 2026 with its own tests. Its runs so far are development runs, not judged; the comparison is still to come.",
+    "says": "Modelled for comparison only (D197): GARD's two forms are one law set on Cells' stochastic assembly family, on main since 17 November 2026 with its own tests. Its runs so far are development runs, not judged. Cells' own origin-of-life engine, at its GARD limit, passed its registered comparison with GARD in both scopes on 23 November 2026 (Protocol G of OL6, D322); the fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268).",
     "sources": [
      {
       "path": "visualizer/docs/ORIGIN_OF_LIFE.md",
-      "where": "Its opening: the user's request of 16 November 2026; Decided; and Status",
-      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+      "where": "Its opening: Ideas and options for the user, 16 November 2026; and Status",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      },
      {
       "path": "docs/GARD_DESIGN.md",
       "where": "Status: DECIDED, 16 November 2026 (D192)",
-      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      },
      {
-      "path": "docs/DECISIONS.md",
-      "where": "D192, the design choices; D194, the order; D197, GARD is one law set, for comparison only",
-      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+      "path": "docs/history/DECISIONS_D001_D400.md",
+      "where": "D192: GARD: the design choices, and the comparison approved",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
+      "where": "D194: The order after 16 November",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/history/DECISIONS_D001_D400.md",
+      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "GARD's G1, part 1, merged into main (17 November 2026, afternoon)",
-      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "GARD's G1, part 2, on main (17 November 2026, evening)",
-      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D199: The origin-of-life engine's first decisions, and relationship tracking",
-      "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/history/DECISIONS_D001_D400.md",
+      "where": "D322: OL6 Protocol G passes in both scopes",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md",
+      "where": "A ladder of physics, matrix-paired",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/history/DECISIONS_D001_D400.md",
+      "where": "D268: Lanes paused again for FR work; four FR choices decided with the advisor",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      }
     ]
    },
@@ -322,12 +347,17 @@
     "level": null,
     "state": "modelled",
     "as_of": null,
-    "says": "Development run of Cells' engine (cells.assembly_lineages@2), not judged.",
+    "says": "Development run of Cells' engine (cells.model.assembly_lineages@2), not judged. The engine itself stands qualified within its milestones OL1 to OL3, OL5 and OL6 (D474); these runs are not among the judged ones.",
     "sources": [
      {
       "path": "visualizer/schema/ASSEMBLY_RUN.md",
       "where": "Vesicle replays in recorded seconds",
-      "revision": "7049da98a024233a59ac15829f62f54783e64fdb"
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/DECISIONS.md",
+      "where": "D474: `visualizer` old-plan link archive and Engine map refresh merged (`14ad28e87`); OL4 Engine-map ruling recorded",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      }
     ]
    },
@@ -3985,7 +4015,7 @@
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
     },
     "as_of": "2026-11-16",
-    "says": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing.",
+    "says": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing. On 7 December 2026 a different protocol, registered before its runs, qualified two of the composite's execution paths on this card under the deterministic flag, rows checked on the device and vector windows (D482; see NVIDIA L4 GPU); this entry's judged run and its Q7 verdict stand, and its level is unchanged.",
     "sources": [
      {
       "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -4015,6 +4045,11 @@
      {
       "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's round landed on main",
+      "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+     },
+     {
+      "path": "docs/DECISIONS.md",
+      "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)",
       "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
      }
     ],

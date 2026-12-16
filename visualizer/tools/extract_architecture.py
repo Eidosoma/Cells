@@ -192,6 +192,23 @@ def is_drawn_on_its_part(piece):
     return piece.get("piece") in ("law", "kind") or (piece.get("piece") == "operator" and piece.get("interface") != "cells.operator@1")
 
 
+def built_without_engine(capabilities, statuses, is_left_out):
+    """The capabilities that state a built status (a status the overlay marks `built`) while every engine part named as
+    implementing them is left out of the scene, or none is named: a level the engine no longer stands behind (16 December
+    2026, when the fuel feature still said "established" of code that had left the engine). Each is a warning, so a
+    strict build refuses it until the feature's status or its parts are brought level with the record."""
+    built = {status["id"] for status in statuses if status.get("built")}
+    found = []
+    for capability in capabilities:
+        if capability.get("left_out") or capability.get("status") not in built:
+            continue
+        parts = capability.get("implemented_by", [])
+        if all(is_left_out(part) for part in parts):
+            named = ", ".join(parts) if parts else "none is named"
+            found.append(f"{capability['id']}: it states {capability['status']!r}, but no engine part that implements it is in the scene ({named})")
+    return found
+
+
 def model_module(path):
     """A model module: src/cells/models/<file>.py, or a model family's package, src/cells/models/<family>/__init__.py
     (the assembly-lineage family, 17 November 2026, declares its MODEL_ID there)."""
@@ -914,6 +931,7 @@ class Build:
         self.shared_state()
         self.gates()
         self.capabilities()
+        self.warnings.extend(built_without_engine(self.overlay["capabilities"], self.overlay["statuses"], self.is_left_out))
         self.operator_relations()
         self.uses()
         if self.protein_data:
@@ -1070,7 +1088,13 @@ def main():
         if "appendage" in at and at.get("base") not in bases:
             build.warnings.append(f"machine {path.name}: no {at.get('appendage')} of {owner['id']} has the base {at.get('base')!r}")
             continue
-        owner.setdefault("machines", []).append({"id": machine["id"], "label": machine.get("label") or machine["id"], "called": machine.get("called"), "at": at, "file": f"machines/{path.name}"})
+        entry = {"id": machine["id"], "label": machine.get("label") or machine["id"], "called": machine.get("called"), "at": at, "file": f"machines/{path.name}"}
+        # What the machine's own file says Cells models of it, so that the foot drawn in the cell can say the same
+        # (src/lenses/cell.js): the organism's own machine, and the engine's general laws of its kind in their scope.
+        said = (machine.get("modelled") or {}).get("text")
+        if isinstance(said, str) and said.strip():
+            entry["modelled"] = said.strip()
+        owner.setdefault("machines", []).append(entry)
     model_groups = [
         {**group, "description": build.reword("model_groups", group["id"], "description", group.get("description"))} if "description" in group else group
         for group in overlay["model_groups"]

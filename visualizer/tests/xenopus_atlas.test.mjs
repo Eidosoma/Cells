@@ -95,7 +95,9 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   assert.deepEqual(species.stages.list.filter((stage) => "modelled" in stage).map((stage) => [stage.id, stage.modelled.state]), [["egg", "planned"]]);
   const eggWord = species.stages.list.find((stage) => stage.id === "egg").modelled;
   // D141, D144 and the J1 entry stand in the engine's archives since its docs reset of 30 November 2026 (D454).
-  assert.deepEqual(eggWord.record.map((item) => item.path), ["docs/history/DECISIONS_D001_D400.md", "docs/history/DECISIONS_D001_D400.md", "docs/CELL_DIVISION_PLAN.md", "docs/CELL_DIVISION_DESIGN.md", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md"]);
+  // Since 30 November 2026 that work on the frog is paused with the Xenopus lane (D452; the roadmap's item 7): two more places.
+  assert.deepEqual(eggWord.record.map((item) => item.path), ["docs/history/DECISIONS_D001_D400.md", "docs/history/DECISIONS_D001_D400.md", "docs/CELL_DIVISION_PLAN.md", "docs/CELL_DIVISION_DESIGN.md", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md", "docs/DECISIONS.md", "docs/ROADMAP.md"]);
+  assert.match(eggWord.text, /paused since 30 November 2026, with the Xenopus lane \(D452/);
   assert.match(eggWord.text, /misses the measured value \(12 November 2026\); no engine run of it exists\. No model of this egg is registered/);
   assert.match(species.plain, /The frog is drawn as an adult; on the strip of its life stages its fertilised egg is drawn too, and four stages between are named and not drawn\.$/);
   assert.deepEqual(species.levels.map((item) => item.id), ["molecules", "cell", "tissue", "organ", "organism"]);

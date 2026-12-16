@@ -176,9 +176,9 @@ test("the GARD entry is a model, not an organism, under Origin of life, and clai
   // What Cells models of it: modelled, for comparison only. Both parts of GARD's build are on main (PROGRESS, 17 November 2026; D192, D197)
   // and the engine's declarations (data/engine/declarations.json, written at main 93fc8c2c) list its model with its laws and operators. Its runs are not judged.
   assert.equal(gard.modelled.state, "modelled");
-  assert.equal(gard.modelled.model, "cells.assembly_lineages@1", "the model the engine's declarations list");
+  assert.equal(gard.modelled.model, "cells.model.assembly_lineages@1", "the model the engine's declarations list, by its ID since the move of 26 November 2026");
   const { aliases } = JSON.parse(readFileSync(path.join(ROOT, "data", "engine", "viewer-ids.json"), "utf8"));
-  const declared = JSON.parse(readFileSync(path.join(ROOT, "data", "engine", "declarations.json"), "utf8")).models.find((item) => item.id === aliases[gard.modelled.model]);
+  const declared = JSON.parse(readFileSync(path.join(ROOT, "data", "engine", "declarations.json"), "utf8")).models.find((item) => item.id === (aliases[gard.modelled.model] || gard.modelled.model));
   assert.ok(declared && declared.rows.length > 0, "the model the entry names is a model of the engine's declarations, with its pieces");
   assert.equal(gard.modelled.design, "docs/GARD_DESIGN.md");
   assert.match(gard.modelled.text, /^Modelled for comparison only \(D197\)/);
@@ -187,10 +187,10 @@ test("the GARD entry is a model, not an organism, under Origin of life, and clai
   assert.deepEqual(gard.runs.map((run) => run.kind), ["development", "development"], "the engine's two runs, the passive law first");
   assert.match(gard.runs[0].file, /pair-consistent/);
   assert.match(gard.runs[1].file, /single-event/);
-  for (const cited of ["visualizer/docs/ORIGIN_OF_LIFE.md", "docs/GARD_DESIGN.md", "docs/DECISIONS.md", "PROGRESS.md"]) assert.ok(gard.modelled.record.some((item) => item.path === cited), cited);
-  assert.match(gard.modelled.record.find((item) => item.path === "docs/DECISIONS.md").where, /D192/);
+  for (const cited of ["visualizer/docs/ORIGIN_OF_LIFE.md", "docs/GARD_DESIGN.md", "docs/history/DECISIONS_D001_D400.md", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md"]) assert.ok(gard.modelled.record.some((item) => item.path === cited), cited);
+  assert.match(gard.modelled.record.find((item) => item.path === "docs/history/DECISIONS_D001_D400.md").where, /D192/);
   for (const item of gard.modelled.record) assert.deepEqual(Object.keys(item).sort(), ["path", "where"], "a citation names a tracked file and where in it, and no branch");
   // It binds to no name of the engine's design (no law, operator or record it would write), and names no branch.
-  const words = readFileSync(path.join(ROOT, "data", "models", "gard.json"), "utf8").replace('"cells.visualizer.model_system@1"', "").replace('"model": "cells.assembly_lineages@1"', ""); // its own format and its registered model aside
+  const words = readFileSync(path.join(ROOT, "data", "models", "gard.json"), "utf8").replace('"cells.visualizer.model_system@1"', "").replace('"model": "cells.model.assembly_lineages@1"', ""); // its own format and its registered model aside
   assert.ok(!/@\d|assembly_count|boundary_similarity|\bt0\d\d\b|gard-design/.test(words), "no law, operator or record of the engine's design, and no branch");
 });

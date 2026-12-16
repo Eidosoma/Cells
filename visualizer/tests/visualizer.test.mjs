@@ -27,6 +27,23 @@ test("the generated scene is structurally valid", () => {
 test("the extractor placed every engine file and raised no warning", () => {
   assert.equal(scene.meta.counts.engine_files_placed, scene.meta.counts.engine_files);
   assert.deepEqual(scene.meta.warnings, []);
+  // A feature that states a built status while every engine part named as implementing it is left out of the scene, or
+  // none is named, is a warning, so a strict build refuses it (16 December 2026). Planted on the scene's own list of
+  // what is left out: the fuel feature as it stood until then, and a qualified feature that names no part.
+  const code = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; d = json.load(sys.stdin); gone = set(d['gone']); print(json.dumps(x.built_without_engine(d['capabilities'], d['statuses'], gone.__contains__)))";
+  const warned = (capabilities) => {
+    const run = spawnSync("python3", ["-c", code, path.join(ROOT, "tools")], { input: JSON.stringify({ capabilities, statuses: overlay.statuses, gone: scene.left_out.map((item) => item.id) }), encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  assert.deepEqual(warned(overlay.capabilities), []);
+  const planted = overlay.capabilities.map((item) => (item.id === "cap.energy" ? { ...item, status: "established", implemented_by: ["laws.energy"] } : item.id === "cap.membrane" ? { ...item, implemented_by: [] } : item));
+  assert.deepEqual(warned(planted), [
+    "cap.membrane: it states 'qualified', but no engine part that implements it is in the scene (none is named)",
+    "cap.energy: it states 'established', but no engine part that implements it is in the scene (laws.energy)",
+  ]);
+  // A feature not built (planned) names no part and is not warned about.
+  assert.deepEqual(warned(overlay.capabilities.filter((item) => item.id === "cap.nucleus")), []);
 });
 
 test("a source links to the engine at the revision the map was read at, and to the viewer's own files on its branch", () => {
