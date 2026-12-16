@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 LANE = Path(__file__).resolve().parents[1]
+PIECE_TYPES = ("law", "operator")
 REPOSITORY = "https://github.com/Eidosoma/Cells"
 D351 = (
     f"{REPOSITORY}/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/"
@@ -457,14 +458,47 @@ def live_inventory(lane):
         sys.path.pop(0)
     if manifest["kind"] != "cells.declarations@3":
         raise ValueError(f"unsupported engine declarations format {manifest['kind']!r}")
-    return {
+    rows = {
         kind: {
             p["id"]: f"{p['module_path']}#L{p['line']}"
             for p in manifest["pieces"]
             if p["piece"] == kind
         }
-        for kind in ("law", "operator")
+        for kind in PIECE_TYPES
     }
+    return {"revision": manifest["revision"], "dirty": manifest["dirty"], **rows}
+
+
+def has_clean_revision(inventory):
+    revision = inventory.get("revision")
+    return (
+        inventory.get("dirty") is False
+        and isinstance(revision, str)
+        and re.fullmatch(r"[0-9a-f]{40}", revision) is not None
+    )
+
+
+def read_inventory(lane, live_registry, check):
+    """Keep the original clean export while both ID-to-source maps still match."""
+    path = lane / "registry.json"
+    if path.is_symlink():
+        raise ValueError("registry.json is a symbolic link")
+    saved = {}
+    if path.exists():
+        saved = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        if not isinstance(saved, dict):
+            raise ValueError("registry.json must contain an object")
+    if not live_registry:
+        if not has_clean_revision(saved):
+            raise ValueError("registry.json needs a clean export with --live-registry")
+        return saved, False
+
+    current = live_inventory(lane)
+    unchanged = has_clean_revision(saved) and all(saved.get(k) == current[k] for k in PIECE_TYPES)
+    # A local build can reuse an unchanged export while editing the Lean notes.
+    if (check or not unchanged) and not has_clean_revision(current):
+        raise ValueError("checking or updating the registry requires a clean engine revision")
+    return (saved, False) if unchanged else (current, True)
 
 
 def coverage(inventory, claims, comparisons, repo, category_sections, wet_lab_summary):
@@ -484,16 +518,17 @@ def coverage(inventory, claims, comparisons, repo, category_sections, wet_lab_su
     for key, record in comparisons.items():
         if record["kind"] != "engine":
             continue
-        for kind in ("law", "operator"):
+        for kind in PIECE_TYPES:
             for spelling in record.get(kind + "s", []):
                 piece = translate(spelling if "." in spelling else "cells." + spelling)
-                if any(piece in rows for other, rows in inventory.items() if other != kind):
+                if any(piece in inventory[other] for other in PIECE_TYPES if other != kind):
                     raise ValueError(f"{key}: {piece} is classified under the wrong registry type")
                 link = pinned_link(key, record["record"], record["record_revision"])
                 exercised.setdefault(piece, []).append(link)
     active = set(inventory["law"]) | set(inventory["operator"])
     if unknown := direct.keys() - active - exercised.keys():
         raise ValueError(f"unrecognized direct proof subjects: {', '.join(sorted(unknown))}")
+    linked = sum(not active.isdisjoint(c["formal"].get("about", ())) for c in claims.values())
     failing = [
         f"- [{c['title']}](claims/{c['id']}.md#numerical-comparison)"
         for c in claims.values()
@@ -502,6 +537,9 @@ def coverage(inventory, claims, comparisons, repo, category_sections, wet_lab_su
     parts = [
         COVERAGE_NOTE,
         "# Proof and evidence catalog",
+        f"The topic tables list all {len(claims)} claims once each. "
+        f"Of these, {linked} name at least one registered law or operator. "
+        "The global list also includes general results and claims about embedded laws.",
         "Choose a claim for its assumptions, theorems, numerical results and sources. "
         "Partial evidence covers a measured part of a claim. A result marked not assessable "
         "has too much uncertainty for a verdict. [Topic overview](README.md#proof-index) · "
@@ -512,7 +550,7 @@ def coverage(inventory, claims, comparisons, repo, category_sections, wet_lab_su
         *category_sections,
     ]
     overview = []
-    for kind in ("law", "operator"):
+    for kind in PIECE_TYPES:
         rows = inventory[kind]
         n_direct = sum(key in direct for key in rows)
         n_checked = sum(key in exercised for key in rows)
@@ -529,14 +567,14 @@ def coverage(inventory, claims, comparisons, repo, category_sections, wet_lab_su
         ]
         for piece, target in sorted(rows.items()):
             label = local_link(f"`{piece}`", target, repo, from_dir="lean")
-            proofs = " · ".join(direct.get(piece, [])) or "Open"
+            proofs = " · ".join(direct.get(piece, [])) or "No direct Lean claim listed"
             runs = " · ".join(exercised.get(piece, [])) or "Open"
             table.append(f"| {label} | {proofs} | {runs} |")
         parts.append("\n".join(table))
     return "\n\n".join(parts) + "\n", "Direct Lean claims cover " + " and ".join(overview) + "."
 
 
-def render(lane, live_registry=False):
+def render(lane, live_registry=False, check=False):
     register = json.loads(
         (lane / "claims.json").read_text(encoding="utf-8"), object_pairs_hook=unique_keys
     )
@@ -549,12 +587,7 @@ def render(lane, live_registry=False):
             raise ValueError(f"invalid or duplicate claim ID {key!r}")
         claims[key] = claim
     comparisons = {key: comparison_text(check) for key, check in register["comparisons"].items()}
-    inventory_path = lane / "registry.json"
-    inventory = (
-        live_inventory(lane)
-        if live_registry
-        else json.loads(inventory_path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
-    )
+    inventory, refresh = read_inventory(lane, live_registry, check)
     # A version-one register written before categories were introduced still renders.
     categories = register.get("categories", {"all": "All claims"})
     if not categories or any(
@@ -564,8 +597,8 @@ def render(lane, live_registry=False):
     groups = {key: [] for key in categories}
     proof_topics = {law: set() for law in inventory["law"]}
     outputs = {}
-    if live_registry:
-        outputs[inventory_path] = json.dumps(inventory, indent=2, sort_keys=True) + "\n"
+    if refresh:
+        outputs[lane / "registry.json"] = json.dumps(inventory, indent=2, sort_keys=True) + "\n"
     outputs[lane / "WET_LAB_EVIDENCE.md"], wet_lab_summary = wet_lab_register(claims)
     for key, claim in claims.items():
         try:
@@ -650,7 +683,7 @@ def render(lane, live_registry=False):
 
 
 def generate(lane, check=False, live_registry=False):
-    outputs = render(lane, live_registry)
+    outputs = render(lane, live_registry, check)
     directory = lane / "claims"
     if directory.is_symlink():
         raise ValueError("the claim notes directory is a symbolic link")

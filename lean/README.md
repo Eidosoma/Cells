@@ -162,6 +162,8 @@ Laws inherit the topic of their direct proofs. Use `law_categories` to put a law
 
 In `formal.about`, list the canonical registry IDs whose law or operator property the theorem establishes. General composition and accounting theorems can leave this empty. In `numerical.comparisons`, list the comparison IDs for the claim. Each comparison names the models, laws and operators it exercised. For engine runs, `engine_revision` identifies the code that ran. The `record_revision` pins the comparison driver, the published result and any measured data files listed in `record_inputs`. The source audit also detects changes to those inputs. For a reference calculation this revision also pins the implementation. File paths in the register start at the checkout root.
 
+For a global index, read every entry in [claims.json](claims.json) at the revision being displayed. For a piece, match its full ID in `formal.about`. Count distinct claim IDs across pieces and show `formal.status`, `numerical.status` and `biology.status` separately. Some claims concern embedded laws, such as the [ideal flux slope](claims/ideal-flux-sensitivity.md), and have no standalone piece. A comparison can exercise several pieces without identifying which one caused a failure.
+
 In `biology.observable` and `unit`, name the quantity the claim needs. Use `biology.finding` for a brief published measurement, its scope and its primary citation. The generator puts that finding in the detailed catalog and the claim page. Formal experimental comparisons go in `biology.evidence`. The catalog reads their observed and predicted values, assessment and citation directly from those records. A claim awaiting measurements displays its requested observable.
 
 The Search agent collects primary biological references in `claims/incoming/`, with the preparation, protocol, measured quantity, uncertainty and figure or table. The Lean lane checks the corresponding engine observable and records the comparison in the register. Enter a biological verdict when a comparison has a documented outcome. [Reviewed measurements and follow-up](PROGRESS.md#19-november-2026--biological-evidence-review) · [Channel voltage-clamp sources](claims/incoming/channel-gating-evidence.md)
@@ -177,11 +179,13 @@ python3 scripts/generate_claims.py
 python3 scripts/generate_claims.py --check
 ```
 
-To check the index against the engine registrations in your checkout, run the following in the Cells environment. Omit `--check` to refresh the inventory and pages. The catalog reads family-qualified IDs from the `cells.declarations@3` manifest. The engine's rename table connects each comparison's original IDs and source revision to the current catalog. [Registry manifest source](../src/cells/registry/declarations.py) · [ID translation for frozen inputs](../validation/id_table.py)
+After an engine landing, check the inventory from a clean checkout or clean source snapshot in the Cells environment. Omit `--check` to refresh the inventory and pages when the maps change.
 
 ```bash
 python -B scripts/generate_claims.py --live-registry --check
 ```
+
+[registry.json](registry.json) records the `revision` and `dirty: false` of the clean `cells.declarations@3` export. The check compares the `law` and `operator` maps, including source paths and line numbers. A Lean-only commit leaves the export revision in place. A refresh preserves every comparison's tested revision and verdict. The engine's rename table connects historical spellings to current IDs. [Registry manifest source](../src/cells/registry/declarations.py) · [ID translation for frozen inputs](../validation/id_table.py)
 
 ### Checking whether the engine code changed
 
