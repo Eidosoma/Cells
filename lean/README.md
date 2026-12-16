@@ -14,7 +14,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 30 of 30 | 28 checked · 2 failed | 20 |
-| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 49 checked · 1 failed · 1 open | 31 |
+| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 49 of 49 | 46 checked · 3 failed | 29 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
@@ -76,7 +76,9 @@ The original reversible GARD v1 law can refuse an extreme catalyst ratio, and th
 
 FR-42’s neutral arrival-time labels now have a proof and a compiled comparison. With constant loss and arrivals, every positive final amount up to the available supply determines a unique loss exponent. The label amounts sum to the physical pool. Enabling labels preserved all 42 shared history fields and 76 shared observations bit for bit in the tested tissue. With quadratic loss, the new cohort held 0.24999987 fmol at one second, against the exact ¼ fmol. [Finite-step proof and checks](claims/fr42-survival-exponent.md) · [Quadratic cohort and blank](claims/fr42-cohort-shares.md)
 
-FR-38 follows a producer’s RNA through cell replacement. Lean bounds the original producer’s RNA inside a replacement cell by the amount that returned. In registered v1, R1 failed and R2 was inconclusive. A follow-up traced R1 to a difference between gross and net loss. Registered v2 and v3 subsequently passed. In v3 the independent checker confirmed all nine runs, all three readout controls and detection of all 15 planted faults. [Producer balance and restart](claims/producer-replacement-rna.md) · [v1 verdict](https://github.com/Eidosoma/Cells/blob/81a98ca025ee662a0846aa13868dfc93fa87ea22/docs/DECISIONS.md#L9867) · [v2 verdict](../docs/history/DECISIONS_D001_D400.md#d381-fr-38s-second-registered-comparison-passes-and-its-independent-checker-agrees-the-pre-rename-stack-lands-fr-54-and-fr-57s-protocol-is-tagged) · [Independent v3 verdict](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L1968)
+FR-38 follows a producer’s RNA through cell replacement. In a [two-replacement replay](PROGRESS.md#fr38-replacement-energy), the departing cell carried away its unfinished chains and attached RNA. Both machine-return policies preserved the energy balance with zero heat assigned to replacement.
+
+Lean bounds the original producer’s RNA inside a replacement cell by the amount that returned. In registered v1, R1 failed and R2 was inconclusive. A follow-up traced R1 to a difference between gross and net loss. Registered v2 and v3 subsequently passed. In v3 the independent checker confirmed all nine runs, all three readout controls and detection of all 15 planted faults. [Producer balance and restart](claims/producer-replacement-rna.md) · [v1 verdict](https://github.com/Eidosoma/Cells/blob/81a98ca025ee662a0846aa13868dfc93fa87ea22/docs/DECISIONS.md#L9867) · [v2 verdict](../docs/history/DECISIONS_D001_D400.md#d381-fr-38s-second-registered-comparison-passes-and-its-independent-checker-agrees-the-pre-rename-stack-lands-fr-54-and-fr-57s-protocol-is-tagged) · [Independent v3 verdict](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L1968)
 
 ## Biological evidence
 
@@ -758,6 +760,8 @@ For a chain with a terminal RNA hold, check both machine-return policies as the 
 "$cells_python" -B checks/terminal_release.py
 "$cells_python" -B checks/terminal_release.py --lossless
 ```
+
+For [residue and energy accounting across replacements](claims/release-replacement-balances.md), run `"$cells_python" -B checks/release_replacement.py`. It checks the events at 60 and 120 s separately from the next step and tests whether missing material or a wrong energy reference would be detected.
 
 On a Cells revision with the replacement fixture, run `python -m validation.gene_regulation.replace_restart --out NEW_DIRECTORY`. In the same Cells environment, `python checks/producer_replacement.py NEW_DIRECTORY/replace_restart.json` checks the saved counters and labels. Keep the JSON beside the run’s `checkpoint/` directory. [Results and public admission status](PROGRESS.md#fr38-producer-replacement)
 
