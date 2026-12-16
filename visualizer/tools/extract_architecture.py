@@ -209,6 +209,17 @@ def built_without_engine(capabilities, statuses, is_left_out):
     return found
 
 
+def qualified_without_scope(capabilities):
+    """The capabilities that say "qualified" (the legend's "qualified or judged") with no scope line beside it
+    (`status_scope`): a level shown bare, which the engine's lead named on 16 December 2026 as the very case of a level
+    that misleads. Each is a warning, so a strict build refuses it until its scope line is written from the record."""
+    return [
+        f"{capability['id']}: it states 'qualified' with no scope line (status_scope) beside it"
+        for capability in capabilities
+        if not capability.get("left_out") and capability.get("status") == "qualified" and not str(capability.get("status_scope") or "").strip()
+    ]
+
+
 def model_module(path):
     """A model module: src/cells/models/<file>.py, or a model family's package, src/cells/models/<family>/__init__.py
     (the assembly-lineage family, 17 November 2026, declares its MODEL_ID there)."""
@@ -935,6 +946,7 @@ class Build:
         self.gates()
         self.capabilities()
         self.warnings.extend(built_without_engine(self.overlay["capabilities"], self.overlay["statuses"], self.is_left_out))
+        self.warnings.extend(qualified_without_scope(self.overlay["capabilities"]))
         self.operator_relations()
         self.uses()
         if self.protein_data:

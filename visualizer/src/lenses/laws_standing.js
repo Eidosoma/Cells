@@ -87,13 +87,31 @@ export function sourceLink(map, source, revision) {
 }
 
 /**
+ * A record's source as the standing file writes it, a path and its heading's anchor, split: the path is the file that must
+ * exist at the revision; the anchor belongs to the link only. `short` is what a link says: the file, and the decision's
+ * number or the heading's first words.
+ */
+export function sourceParts(source) {
+  const raw = text(source);
+  if (!raw) return null;
+  const cut = raw.indexOf("#");
+  const path = cut < 0 ? raw : raw.slice(0, cut);
+  const anchor = cut < 0 ? null : raw.slice(cut + 1) || null;
+  const file = path.split("/").pop();
+  const decision = anchor ? /^d(\d+)(?:-|$)/i.exec(anchor) : null;
+  const heading = anchor ? anchor.split("-").filter(Boolean).slice(0, 5).join(" ") : null;
+  return { path, anchor, short: anchor ? `${file}, ${decision ? `D${decision[1]}` : heading}` : file, source: raw };
+}
+
+/**
  * How a piece or a model stands, by its ID as the declarations write it; null for any other ID. Returns
- * { id, kind, stated, words, summary, records, file, sources, unknown }:
- * - `words`: the Status row's words, a level always with its source and its scope, or why its scope is not given;
- * - `summary`: the entry's own status, its meaning, source and scope, the engine's summary ({ word, meaning, source, scope });
- * - `records`: each record apart, in the file's order, with its own word, meaning, source and scope;
- * - `file`: the standing file's revision, whether its tree had changes, and whether it is the declarations' revision;
- * - `sources`: the records linked at the standing file's own revision (the panel's sources, path and anchor).
+ * { id, kind, stated, word, words, summary, records, file, unknown }:
+ * - `words`: the Status row's words: the engine's word by itself where its scope and source are given (they stand beside
+ *   it, never joined to it by a word of the view's), "not stated", "not shown" with why, or the word with why its scope is
+ *   not given;
+ * - `summary`: the entry's own word, its meaning, its scope (the engine's sentence, unaltered) and its source, split;
+ * - `records`: each record apart, in the file's order, in the same form;
+ * - `file`: the standing file's revision, whether its tree had changes, and whether it is the declarations' revision.
  */
 export function standingOf(id, library) {
   const found = declaredOf(library).get(id);
@@ -105,26 +123,19 @@ export function standingOf(id, library) {
   const manifest = library.manifest?.revision || null;
   const revision = REVISION.test(String(file?.revision)) ? file.revision : null;
   const fileFacts = file ? { revision, dirty: file.dirty === true, same: Boolean(revision && revision === manifest), manifest } : null;
-  const out = { id: declared.id, kind, stated: false, words: NOT_STATED, summary: null, records: [], file: fileFacts, sources: [], unknown: Object.keys(entry || {}).filter((key) => !ENTRY_KEYS.has(key)).sort() };
+  const out = { id: declared.id, kind, stated: false, word: null, words: NOT_STATED, summary: null, records: [], file: fileFacts, manifestRevision: manifest, unknown: Object.keys(entry || {}).filter((key) => !ENTRY_KEYS.has(key)).sort() };
   const declaredLevel = text(declared.status), declaredSource = text(declared.status_source);
   const level = text(entry?.status) || declaredLevel;
   const source = text(entry?.status) ? text(entry?.status_source) : declaredSource;
   if (!level) return out;
   if (!source) return { ...out, words: "not shown: a level is given with no record it was copied from, and a level is never shown without its source" };
-  const at = revision ? `, at ${short(revision)}${file.dirty === true ? ", from a tree with changes" : ""}` : "";
-  const records = (Array.isArray(entry?.records) ? entry.records : []).map((record) => ({ ...wordOf(text(record?.status) || "no word given", file), source: text(record?.status_source), scope: text(record?.scope) }));
-  const summary = { ...wordOf(level, file), source, scope: text(entry?.scope) };
-  let words;
-  if (!entry) words = `${level} (from ${source}); its scope is not given: ${file ? "the standing file has no entry for it" : "the standing file is absent"}`;
-  else if (!summary.scope) words = `${level} (from ${source}${at}); its scope is not given: the standing file gives none for it`;
-  else words = `${level} (from ${source}${at}), within ${summary.scope}`;
-  if (records.length) words += `. The engine's summary of its ${records.length} records, each shown apart`;
+  const records = (Array.isArray(entry?.records) ? entry.records : []).map((record) => ({ ...wordOf(text(record?.status) || "no word given", file), scope: text(record?.scope), source: sourceParts(record?.status_source) }));
+  const summary = { ...wordOf(level, file), scope: entry ? text(entry.scope) : null, source: sourceParts(source), fromFile: Boolean(entry) };
+  const why = !entry ? (file ? "the standing file has no entry for it" : "the standing file is absent") : !summary.scope ? "the standing file gives none for it" : null;
+  let words = why ? `${level}; its scope is not given: ${why}` : level;
   // The declarations and the standing file are both the engine's: where they give different words, both are said.
-  if (entry && declaredLevel && declaredLevel !== text(entry.status)) words += `; the declarations give ${declaredLevel}${declaredSource ? ` (from ${declaredSource})` : ""}`;
-  const where = (what) => `${what}${revision ? `, at ${short(revision)}` : ""}`;
-  const sources = [{ path: source, where: where("the record its status was copied from"), ...(revision && entry ? { revision } : {}) }];
-  for (const [k, record] of records.entries()) if (record.source) sources.push({ path: record.source, where: where(`record ${k + 1}, ${record.word}`), ...(revision ? { revision } : {}) });
-  return { ...out, stated: true, words, summary, records, sources };
+  if (entry && declaredLevel && declaredLevel !== text(entry.status)) words += `; the declarations give ${declaredLevel}`;
+  return { ...out, stated: true, word: level, words, summary, records, why };
 }
 
 /** What the standing file's revision is, beside the declarations': said apart, never joined silently. */
@@ -135,34 +146,60 @@ export function fileWords(standing) {
   return file.same ? `${at}, the revision of the declarations shown` : `${at}; the declarations shown are at ${short(file.manifest) || "a revision they do not state"}`;
 }
 
-/** A card's facts of standing: the Status row, its word's meaning in the file's own words, and the standing file's revision. */
+/** A card's facts of standing: the Status row (the engine's word by itself, or why not), and the standing file's revision. */
 export function standingFacts(standing) {
   if (!standing) return [];
   const facts = [["Status", standing.words]];
-  if (standing.stated && standing.summary) facts.push(["Its word, in the standing file's words", standing.file ? `${standing.summary.word}: ${standing.summary.meaning}` : `${standing.summary.word}: the standing file is absent, so no meaning is given`]);
   const file = fileWords(standing);
   if (file) facts.push(["The standing file", file]);
   return facts;
 }
 
-/** A stated standing's records, each its own line with its word, its meaning, its scope and its source, in the file's order. */
-export function recordsSection(standing, map) {
-  if (!standing?.stated || !standing.records.length) return null;
+/** One record, or the summary, as a line of the card: its word, its scope in the engine's words, its meaning, and its source as a short link. */
+function recordItem(record, map, revision, { summary = false } = {}) {
+  const url = record.source ? sourceLink(map, record.source.source, revision) : null;
   return {
-    title: "Its records, as the standing file gives them",
-    note: "Each protocol's or decision's record in the file's order, with its own word, scope and source. No verdict is made of them here; the Status row is the engine's own summary.",
-    items: standing.records.map((record) => {
-      const url = sourceLink(map, record.source, standing.file?.revision);
-      return {
-        label: record.word,
-        code: true,
-        detail: record.scope || "its scope is not given",
-        lines: [`${record.word}: ${record.meaning}`],
-        links: url ? [{ text: record.source, url }] : [],
-        ...(url ? {} : { note: record.source ? `Its source: ${record.source}` : "Its source is not given" }),
-      };
-    }),
-    count: false,
-    shown: standing.records.length,
+    label: record.word,
+    code: true,
+    detail: record.scope ? `Scope, in the engine's words: ${record.scope}` : "Its scope is not given",
+    lines: [record.known ? `${record.word}, in the standing file's words: ${record.meaning}` : `${record.word}: ${record.meaning}`],
+    links: url ? [{ text: record.source.short, url }] : [],
+    ...(url ? {} : { note: record.source ? `Its record: ${record.source.short}` : "Its record is not given" }),
+    ...(summary ? { summary: true } : {}),
   };
+}
+
+/**
+ * A stated standing's part of a card, first after its facts: the engine's summary (its word, its scope in the engine's
+ * words, unaltered, its meaning and its record), and, where the file gives records, each apart in the file's order, in the
+ * same form, with no verdict made of them. Records link at the standing file's own revision; a level the declarations state
+ * with no entry links at the declarations' revision. Returns a list of sections.
+ */
+export function standingSections(standing, map) {
+  if (!standing?.stated) return [];
+  const revision = standing.summary.fromFile ? standing.file?.revision : standing.manifestRevision;
+  const summary = standing.file ? standing.summary : { ...standing.summary, known: false, meaning: "the standing file is absent, so no meaning is given" };
+  const out = [{
+    title: "How it stands, in the engine's words",
+    note: standing.why ? `Its scope is not given: ${standing.why}.` : standing.records.length ? `The engine's own summary of the ${standing.records.length} records below.` : null,
+    items: [recordItem(summary, map, revision, { summary: true })],
+    count: false,
+  }];
+  if (standing.records.length) {
+    out.push({
+      title: "Its records, as the standing file gives them",
+      note: "Each protocol's or decision's record in the file's order, with its own word, scope and record. No verdict is made of them here.",
+      items: standing.records.map((record) => recordItem(record, map, standing.file?.revision)),
+      count: false,
+      shown: standing.records.length,
+    });
+  }
+  return out;
+}
+
+/** The sign's words in the List: the engine's word, its scope in the engine's words and its record, each set apart, never joined into one sentence of the view's. */
+export function signWords(standing) {
+  if (!standing?.stated) return null;
+  const scope = standing.summary.scope ? `Scope, in the engine's words: ${standing.summary.scope}` : `Its scope is not given: ${standing.why}`;
+  return [standing.words, scope, `Its record: ${standing.summary.source.short}`].join(" · ");
 }

@@ -118,6 +118,8 @@ const CLAIMS = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "claims
 const claimsOf = (id) => CLAIMS.claims.filter((claim) => claim.about.includes(id));
 const MIXED = MANIFEST.pieces.find((piece) => ["failed", "checked"].every((status) => claimsOf(piece.id).some((claim) => claim.numerical === status)))?.id || null;
 const UNNAMED = MANIFEST.pieces.find((piece) => !claimsOf(piece.id).length)?.id || null;
+// A piece whose page the tool found in the engine's library at the manifest's revision (data/laws/pieces.json, `page`).
+const PAGED = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")).pieces.find((piece) => piece.page?.sentence) || null;
 const panelSays = (pattern) => `${pattern}.test(document.querySelector("cells-viewer")?.shadowRoot?.querySelector("cells-panel")?.textContent || "")`;
 if (CASE === "gone" && !process.env.CHECK_SCENE) {
   const whole = JSON.parse(await readFile(DEFAULT_SCENE, "utf8"));
@@ -454,7 +456,7 @@ try {
     check("its panel says where the engine declares it", new RegExp(`Declared in\\s*${literally(fileOf(id))}, line ${lineOf(id)}(?!\\d)`).test(s.panel), (s.panel.match(/Declared in.{0,80}/) || [""])[0]);
     // Its status as the engine's files state it, by the one resolver: "not stated" where the manifest gives no level, else its level with its source.
     const stated = MANIFEST.pieces.find((piece) => piece.id === id)?.status;
-    check(stated ? "and its level, with its source" : "and that no level is stated, and says none", stated ? new RegExp(`Status${literally(stated)} \\(from |Statusnot shown: `).test(s.panel) : /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
+    check(stated ? "and its level, with its scope in the engine's words and its record beside it" : "and that no level is stated, and says none", stated ? new RegExp(`Status${literally(stated)}[\\s\\S]*How it stands, in the engine's words[\\s\\S]*(Scope, in the engine's words: |Its scope is not given)`).test(s.panel) : /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
     check("the panel links its Engine view box", /On the Engine view/.test(s.panel));
     await shot(`${NAME}-piece`);
     const order = await evaluate(`${L}.order()`);
@@ -661,6 +663,14 @@ try {
     const list = (await state()).panel;
     check("select=laws:claims opens the list of every claim, those that name no piece of the manifest first", (await state()).selected === "laws:claims" && /Every claim of the Lean project's index/.test(list) && /Naming no piece of the manifest/.test(list) && new RegExp(`Claims${CLAIMS.claims.length} claims`).test(list), list.slice(0, 400));
     await shot(`${NAME}-claims`);
+    // The engine's page, where there is one: its file linked at the manifest's revision, and its one sentence, said to be the engine's.
+    if (PAGED) {
+      await open(`select=laws:${PAGED.id}`);
+      await until(panelSays("/Status/"), 120);
+      const paged = (await state()).panel;
+      const pageLink = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .sources a")].map((a) => a.href).find((href) => href.includes(${JSON.stringify(PAGED.page.path.replace(/@/g, "%40"))}) || href.includes(${JSON.stringify(PAGED.page.path)})) || null`);
+      check(`${PAGED.id}: its card gives its page in the engine's library, linked at the manifest's revision, and its one sentence as the engine's`, paged.includes(`In one sentence, from its page in the engine's library: ${PAGED.page.sentence}`) && Boolean(pageLink?.includes(MANIFEST.revision)), String(pageLink));
+    }
     // The Engine map's part with the Lean totals has a door to the list.
     await open("lens=engine&select=val.lean_proofs");
     const leanDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => /^List every Lean claim in the Laws library/.test(button.textContent))`);
@@ -725,7 +735,7 @@ try {
     const panel = await evaluate(`(() => { const p = ${V}.shadowRoot.querySelector("cells-panel"); return p && !p.hidden ? p.textContent : ""; })()`);
     // Its Status row is the resolver's (src/lenses/laws_standing.js): "not stated" where the manifest gives no level, else a level with its source.
     const kir = MANIFEST.pieces.find((piece) => piece.id === "cells.channel.kir2p1_mh2@1");
-    check("a piece chosen from the list has its panel, its status as the engine's files state it", kir?.status ? new RegExp(`Status${literally(kir.status)} \\(from `).test(panel) || /Statusnot shown: /.test(panel) : /not stated: the engine's declarations give no level for it/.test(panel), panel.slice(0, 120));
+    check("a piece chosen from the list has its panel, its status as the engine's files state it", kir?.status ? new RegExp(`Status${literally(kir.status)}[\\s\\S]*How it stands, in the engine's words[\\s\\S]*(Scope, in the engine's words: |Its scope is not given)`).test(panel) : /not stated: the engine's declarations give no level for it/.test(panel), panel.slice(0, 120));
     // Its proofs in the Lean project come in as text too, read beside the page, and the list of every claim answers.
     await until(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/"), 120);
     check("where no 3D can be drawn, a piece's card has its proofs in the Lean project", await evaluate(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/")));

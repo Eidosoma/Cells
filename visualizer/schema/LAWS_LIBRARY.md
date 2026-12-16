@@ -86,6 +86,15 @@ The manifest states no date, and the view writes none.
   own record, `data/architecture/overlay.json`), or null. It names the box and carries no level.
 - **`declared`** is the manifest's piece, unchanged. Nothing else of the list says what a piece
   is.
+- **`page`**, where the piece's page is in the engine's library at the manifest's revision: its
+  path and its "In one sentence" line as written. The tool finds it by git in the engine's
+  checkout at that revision, by the format page's rule ("The ID rule" and "Pages: `doc`" in
+  `docs/library/DECLARATIONS_FORMAT.md`): `namespace.name@major` has its page at
+  `docs/library/<namespace>/<section>/<name>@<major>.md`, the section `laws`, `kinds`, `operators`
+  or `models` as the manifest's `piece` says, and a piece outside the `cells` package has none. A
+  model's entry has its `page` the same way. `stamp.pages` says the revision they were read at, the
+  manifest's, and how many pieces and models have one (at main 7b27e564: 25 pieces and no model).
+  The tool refuses a checkout that does not hold the manifest's revision.
 - **No `status`** is added to a piece. How a piece stands is said by one resolver from the
   engine's own files (below, "How a piece stands"). At main 80b91d5e the manifest states no level.
 - **`standing`** (top level, only where the engine's standing file is in `data/engine/`) is that
@@ -156,8 +165,10 @@ The panel says, of a declared piece:
   its ledgers and energy; its units and signs; an operator's requirements; a kind's laws;
 - the rest under `fields`, by the format page's section for its interface, a cycle law's general
   form in words (below);
-- its status, by the resolver below ("not stated" today), and its page (`doc`: "none given yet"
-  today).
+- its status, by the resolver below, and its page in the engine's library: where the tool found
+  it, its file in short words, linked at the manifest's revision, and its "In one sentence" line
+  under the card's opening words, said to be the engine's; else "no page yet: the engine's pages are
+  written in batches" (or, for a piece outside the `cells` package, that it has none).
 
 ### A cycle law's general form
 
@@ -347,24 +358,31 @@ of standing is written by hand.
   vocabulary does not hold is shown as written with "the file gives no meaning for this word". No
   meaning or colour is borrowed from the viewer's other legends, whose words may be spelled the
   same and mean something else.
-- **Never a level without its source and its scope.** "qualified (from <path#anchor>, at
-  <revision>), within <scope>". A level the declarations state with no scope from the standing file
-  is said with why: "its scope is not given: the standing file is absent" (or "has no entry for
-  it", or "gives none for it"); a level with no source is "not shown", with why. A piece with no row
-  reads "not stated: the engine's declarations give no level for it". Where the declarations and
+- **Never a level without its source and its scope, and never joined to them by a word of the
+  view's.** The Status row gives the engine's word by itself ("qualified"). First after the card's
+  facts, under "How it stands, in the engine's words", the same word stands with its scope as the
+  engine's own sentence, unaltered ("Scope, in the engine's words: Qualified under …", which often
+  begins with the level and ends in a stop: neither is doubled), then its meaning in the file's
+  words, then its record as a link. A level the declarations state with no scope from the standing
+  file reads "qualified; its scope is not given: the standing file is absent" (or "has no entry for
+  it", or "gives none for it"); a level with no source is "not shown", with why. A piece with no
+  row reads "not stated: the engine's declarations give no level for it". Where the declarations and
   the standing file give different words, both are said.
-- **Records apart.** Each record is a line of its own, in the file's order, with its word, its
-  meaning, its scope and its source, each in the same form, a `judged_negative` as plain as a
-  `qualified`; no verdict is made of them. They stand first after the card's facts, beside the
-  Status row they belong to, and before its proofs. The entry's own status and scope are the Status
-  row, said to be the engine's summary of its records.
-- **The source is a link** into the repository at the standing file's own revision (the full hash),
-  a path and its heading's anchor; a tree with changes is said beside the revision. The card says
-  the standing file's revision and whether it is the declarations'; where they differ it says both.
+- **Records apart.** Each record is a line of its own, in the file's order, in the same form as the
+  summary: its word, its scope in the engine's words, its meaning and its record. A
+  `judged_negative` is as plain as a `qualified`, and no verdict is made of them. They follow the
+  summary, before the card's proofs.
+- **The record is a short link.** A `status_source` is a path and a heading's anchor of up to 150
+  characters. The link's words are the file and the decision's number or the heading's first words
+  ("DECISIONS.md, D463"); the whole anchor is in its address only, at the standing file's own
+  revision (the full hash), or at the declarations' revision for a level only they state. The path
+  is split from the anchor wherever a record is linked: the path is the file that must be there at
+  that revision. The card says the standing file's revision and whether it is the declarations';
+  where they differ it says both, and a tree with changes beside it.
 - **In the List** a row never shows a level word. A piece or a model whose level is stated has a
-  sign beside it, whose words (its title, and what a screen reader says) are the card's whole
-  sentence, and the section's note says what the sign means. A piece's line of its models says of a
-  model whose standing is stated only that its card gives it.
+  sign beside it, whose words (its title, and what a screen reader says) set the word, its scope in
+  the engine's words and its record apart, and the section's note says what the sign means. A
+  piece's line of its models says of a model whose standing is stated only that its card gives it.
 - **Only the engine's IDs.** It answers for the IDs the manifest writes a piece or a model with,
   exactly, and for nothing else: a drawn thing never gains a standing by sharing a name. Nothing
   here links a machine, a feature or a species to a piece.
