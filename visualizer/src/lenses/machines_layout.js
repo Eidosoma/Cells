@@ -42,23 +42,64 @@ const BETWEEN = 3;
 /** Where no box of a shape is known yet (a machine whose file is still being read), this much room. */
 export const PENDING = { w: 8, d: 8, h: 10 };
 
+/** The box round ellipsoid bodies (each at its centre, along its own axes), in the scene's units. */
+function boxOf(bodies) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const body of bodies) {
+    const half = body.across_nm.map((n) => n / UNIT_NM / 2);
+    for (let i = 0; i < 3; i++) {
+      const reach = Math.sqrt(body.axes.reduce((sum, axis, k) => sum + (axis[i] * half[k]) ** 2, 0));
+      const middle = body.centre_nm[i] / UNIT_NM;
+      lo[i] = Math.min(lo[i], middle - reach);
+      hi[i] = Math.max(hi[i], middle + reach);
+    }
+  }
+  return { lo, hi, w: hi[0] - lo[0], h: hi[1] - lo[1], d: hi[2] - lo[2] };
+}
+
+/**
+ * A filament's stretch from its repeat (`size.shape: "repeat"`, schema/MACHINE_CATALOGUE.md): the unit's ellipsoid carried
+ * by the screw the viewer measured from one unit to the next, as many times as the stretch's count; where the measure gives
+ * a step along the filament too (a microtubule's: the screw goes round from one protofilament to the next, `around` times,
+ * and the step goes along), round it and along it. The filament lies along the tray (x), its axis level, the unit's own
+ * frame (x out from the axis, y along it) turned so. Null where the stretch's stated length is not its count of steps, or
+ * the unit or its screw is missing: a repeat drawn at another length is no repeat, and no shape.
+ */
+export function repeatBodies(size) {
+  const { unit, screw, along = null, around = null, count, length_nm } = size || {};
+  if (!(unit?.across_nm && unit.axes && unit.centre_nm && screw?.rise_nm > 0 && Number.isInteger(count) && count >= 2)) return null;
+  const step = along ? along.rise_nm : screw.rise_nm;
+  if (!(step > 0 && Math.abs(count * step - length_nm) <= 0.05)) return null;
+  if (along && !(Number.isInteger(around) && around >= 2)) return null;
+  // A turn about the axis (y) by a right-handed angle, then the frame laid along the tray: x' = y, y' = x, z' = -z.
+  const placed = (degrees, rise) => {
+    const a = (degrees * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    const turned = ([x, y, z]) => [x * c + z * s, y, -x * s + z * c];
+    const laid = ([x, y, z]) => [y, x, -z];
+    const [x, y, z] = turned(unit.centre_nm);
+    return { id: null, across_nm: unit.across_nm, centre_nm: laid([x, y + rise, z]), axes: unit.axes.map((axis) => laid(turned(axis))) };
+  };
+  const bodies = [];
+  if (along) for (let m = 0; m < count; m++) for (let j = 0; j < around; j++) bodies.push(placed(j * screw.twist_deg + m * along.twist_deg, j * screw.rise_nm + m * along.rise_nm));
+  else for (let k = 0; k < count; k++) bodies.push(placed(k * screw.twist_deg, k * screw.rise_nm));
+  return bodies;
+}
+
 /** A shape's box in the scene's units, from what the catalogue says of its size (null for a card). */
 export function shapeOf(item, measured = null) {
   const size = item.size;
   if (size?.shape === "measured" && (size.parts?.length || size.whole?.axes)) {
     // Bodies measured by the viewer from a structure (tools/measure_particle.py): each an ellipsoid at its centre and
     // along its own axes, in the machine's frame (y up). The box round every body it may draw gives the room it takes.
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const body of [...bodiesAt(size, 1), ...bodiesAt(size, 2), ...bodiesAt(size, 3)]) {
-      const half = body.across_nm.map((n) => n / UNIT_NM / 2);
-      for (let i = 0; i < 3; i++) {
-        const reach = Math.sqrt(body.axes.reduce((sum, axis, k) => sum + (axis[i] * half[k]) ** 2, 0));
-        const middle = body.centre_nm[i] / UNIT_NM;
-        lo[i] = Math.min(lo[i], middle - reach);
-        hi[i] = Math.max(hi[i], middle + reach);
-      }
-    }
-    return { kind: "measured", parts: size.parts || [], chains: size.chains || [], outline: size.outline, whole: size.whole, membrane: size.membrane || null, lo, hi, w: hi[0] - lo[0], h: hi[1] - lo[1], d: hi[2] - lo[2] };
+    const box = boxOf([...bodiesAt(size, 1), ...bodiesAt(size, 2), ...bodiesAt(size, 3)]);
+    return { kind: "measured", parts: size.parts || [], chains: size.chains || [], outline: size.outline, whole: size.whole, membrane: size.membrane || null, ...box };
+  }
+  if (size?.shape === "repeat") {
+    // A filament's stretch: its units drawn as a measured machine's chains are, its outline every unit (one instanced mesh
+    // among the bench's outlines), each unit with no panel of its own.
+    const bodies = repeatBodies(size);
+    if (!bodies) return null;
+    return { kind: "measured", repeat: true, parts: [], chains: bodies, outline: "units", whole: null, membrane: null, ...boxOf(bodies) };
   }
   if (size?.shape === "ring") {
     // A ring with an opening (a nuclear pore): as wide across as its measure says, as tall along its axis, which stands
@@ -105,6 +146,8 @@ export function partsByChains(size) {
  * them (a chain's body then carries its part's id); 3, each chain. A level it has nothing for falls back to the one before.
  */
 export function bodiesAt(size, level) {
+  // A filament's stretch (repeatBodies): its units at every level.
+  if (size.outline === "units") return size.chains || [];
   const whole = size.whole?.axes ? [{ id: null, across_nm: size.whole.across_nm, centre_nm: [0, 0, 0], axes: size.whole.axes }] : [];
   if (level >= 3 && size.chains?.length) return size.chains;
   const byChains = partsByChains(size) ? size.chains.map((chain) => ({ ...chain, part: partOfChain(size, chain).id })) : null;

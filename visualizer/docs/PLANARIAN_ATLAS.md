@@ -341,8 +341,11 @@ wall (two protofilaments seven tubulins long), a piece of a cilium's axoneme, at
 Chlamydomonas reinhardtii's 7KZM (79.5 by 22.0 by 15.8 nm, its three parts the entry's own entities), since the human's
 own entry, 8J07, holds the arm's heavy chains at 16 to 18 per cent; its card says it is a piece and names the organism
 and the entry (its outline 37 chains' ellipsoids among the bench's instanced outlines, its Shape one draw of 11,860
-triangles). Waiting: the filaments, the cilium's larger pieces and the centriole, the rhabdite on the shelf, and sizes
-for the shelf's endoplasmic reticulum, Golgi apparatus and mitochondrion.
+triangles). Its two filaments followed, named by its own Protein atlas (98 gene models under α-tubulin's family and 18
+under β-tubulin's; 26 under the actin family) and drawn as stretches of their repeats at the viewer's measure of human
+structures: a microtubule of 156 tubulin dimers, 99.6 nm (7SJ7), and an actin filament of 36 subunits, 99.2 nm (8V2O),
+each said to be a stretch of a filament that runs far longer. Waiting: the cilium's larger pieces and the centriole, the
+rhabdite on the shelf, and sizes for the shelf's endoplasmic reticulum, Golgi apparatus and mitochondrion.
 
 **How the machine dossiers read it: two rules side by side.** A dossier looks for each part of
 a human machine by its narrowest InterPro families (`schema/MACHINE_DOSSIERS.md`). The scan's

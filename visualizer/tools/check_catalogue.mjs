@@ -309,11 +309,12 @@ try {
     check(`${WIDTH} by ${HEIGHT}: while a chosen machine rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
     // Another species: the thale cress, its 80S drawn at the human's measure, and three units at the human structures of
     // the proteins they name (its ER and plasma-membrane calcium pumps and the potassium-chloride cotransporter, since 13
-    // December 2026); its other machines are cards, and the legend holds the card mark.
+    // December 2026), and since 16 December 2026 its microtubule and actin filament, stretches of their repeats at the human
+    // structures' measure; its other machines are cards, and the legend holds the card mark.
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
     const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
-    check("the thale cress's bench: its ribosome and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    check("the thale cress's bench: its ribosome, its two filaments and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
     // A real press on one of its cards.
     const plantCard = await itemAt("machine:rna-polymerase");
     if (plantCard) await click(plantCard.x, plantCard.y, 1500);
@@ -327,10 +328,10 @@ try {
     const layout = await evaluate(`(() => { const lens = ${L}; return { shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), cards: lens.layout.items.filter((i) => i.type === "card").map((i) => i.id).sort(), sized: lens.counts.sized, scale: Boolean(lens.scaleBar), outlines: lens.outlineItems.length }; })()`);
     // Since 13 December 2026 its machines by family take a relative's size (the overlay's borrowed_sizes), and eighteen more
     // units a structure of the human protein they name; since 16 December 2026 the nuclear pore is a ring with an opening and
-    // the axonemal dynein an outer arm on a strip of its doublet (a relative's, 7KZM): all 32 of its machines and 23 of its 39
-    // units are drawn.
+    // the axonemal dynein an outer arm on a strip of its doublet (a relative's, 7KZM), and its two filaments stretches of their
+    // repeats: all 34 of its machines and 23 of its 39 units are drawn.
     const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
-    check("the planarian's bench: all 32 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 55 && layout.shapes.length === 55 && drawn("machine:") === 32 && drawn("unit.") === 23 && layout.cards.length === 16 && layout.cards.every((id) => id.startsWith("unit.")) && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
+    check("the planarian's bench: all 34 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet, the microtubule and the actin filament stretches of their repeats), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 57 && layout.shapes.length === 57 && drawn("machine:") === 34 && ["machine:microtubule", "machine:actin-filament"].every((id) => layout.shapes.includes(id)) && drawn("unit.") === 23 && layout.cards.length === 16 && layout.cards.every((id) => id.startsWith("unit.")) && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
     // A real press on a unit's outline, at a point of its box that the page shows uncovered and where the unit is the nearest
     // thing (the middle of its box first): the bench's instanced outlines are picked by their instance. Since 16 December 2026
@@ -402,6 +403,14 @@ try {
     s = await state();
     check("a real press on Shape draws the innexin channel's surfaces by the unit's id, within the ceiling, and says whose structure it is", unitShape.level === 4 && unitShape.surface && /^unit\.U36:chain-/.test(unitShape.picked || "") && unitShape.cost.draws <= CEILING.draws && unitShape.cost.triangles <= CEILING.triangles && /It is the shape of a structure of Caenorhabditis elegans/.test(s.panel), JSON.stringify([shapeButton, unitShape, s.panel.slice(0, 120)]));
     await shot(`${NAME}-innexin-shape`);
+    // The microtubule, a stretch of its repeat (16 December 2026): chosen, its dimers lit as one instanced mesh, none a part
+    // with a panel of its own, and its panel saying it is a stretch of so many repeats of a filament that runs far longer.
+    await evaluate(`${V}.select("machine:microtubule", { fly: true })`);
+    await sleep(1500);
+    s = await state();
+    const tube = await evaluate(`(() => { const b = ${L}.built.get("machine:microtubule"); return { units: b?.bodies?.count ?? null, ids: b ? b.ids.size : null, cost: ${L}.cost() }; })()`);
+    check("the microtubule chosen: its 156 dimers one instanced mesh, none chosen apart, within the ceiling; its panel says it is a stretch of 12 repeats of a filament that runs far longer", s.selected === "machine:microtubule" && tube.units === 156 && tube.ids === 0 && tube.cost.triangles <= CEILING.triangles && /a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 99\.6 nm long, of a filament that runs far longer/.test(s.panel), JSON.stringify([tube, s.panel.slice(0, 240)]));
+    await shot(`${NAME}-microtubule`);
     await evaluate(`${V}.select(null); ${V}.stage.rig.setView(${V}.current.homeView())`);
     await sleep(1200);
     const cost = await evaluate(`(() => {
@@ -586,7 +595,7 @@ try {
     // is listed apart (Syn3A's bench, below, holds that list, and a candidate's card there says so on its face: on the
     // planarian's every machine by family is drawn, since 16 December 2026).
     const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
-    check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.list.length === 0, JSON.stringify(family));
+    check("the planarian's card counts 3 machines its records name (its two filaments by its own Protein atlas, since 16 December 2026) and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart", family.stats["named by its own records"] === 3 && family.stats["candidates by family"] === 31 && family.bench === 34 && family.myosin && family.none.length === 0 && family.list.length === 0, JSON.stringify(family));
     // The search finds a machine by a candidate's name.
     await evaluate(`(() => { const v = ${V}; v.select(null); v.current.setQuery("proteasome subunit alpha"); v.renderChrome(); })()`);
     await sleep(500);

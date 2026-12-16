@@ -113,7 +113,16 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   line says that a machine is modelled, designed, qualified or judged.
 - **What names it** is a capability's note in the species' file, of which the entry keeps the one
   sentence that names it, with that capability's sources; or a file of the viewer
-  (`docs/CELL_STRUCTURES.md`: every cell has ribosomes).
+  (`docs/CELL_STRUCTURES.md`: every cell has ribosomes); or, since 16 December 2026, the species'
+  own Protein atlas (`named.families`: the InterPro families its
+  `data/proteins/<species>/shelves.json` files proteins under, each counted over its lines, each
+  holding at least one): "Its own Protein atlas files 10 under Alpha tubulin (IPR002452) and 10
+  under Beta tubulin (IPR002453), the families of α- and β-tubulin". By that rule the microtubule
+  (α- and β-tubulin) and the actin filament (the actin family, IPR004000, which holds the
+  actin-related proteins too) stand on the human's, the mouse's, the fruit fly's, the thale cress's
+  and the planarian's benches; E. coli's, Syn3A's and M. pneumoniae's atlases file neither family,
+  and the structure benches (Physarum, Haloferax) carry no families in their atlases. The filaments
+  stand in a group of their own, the cell's skeleton.
 - **A count** is a fact of the species' file, whole, with its sources, and what it counts where
   that is not the machine itself ("one at the foot of each flagellum").
 - **A size** is read, never written here: a fact of the species' file that gives it (the attachment
@@ -181,6 +190,32 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   synthase, RNA polymerases I, II and III, complex I, the mitochondrial ribosome and the CMG helicase. With the twenty the
   human's bench took the same day (below), 28 of its 30 machines by family are drawn so; the nuclear pore and the axonemal
   dynein stayed cards. Since 16 December 2026 the pore is drawn too, as a ring with an opening (below).
+- **A repeat along an axis** (`size.shape: "repeat"`, 16 December 2026): a filament, drawn as a
+  stretch of its repeat. The tool's repeat mode (`tools/measure_particle.py --repeat UNIT NEXT
+  [--along NEXT_ALONG]`) fits, by least squares on the alpha carbons the unit's chains share with
+  the next unit's, the screw that carries one onto the other: its axis, its rise along it and its
+  twist about it; where `--along` names the next unit along the filament while the screw goes round
+  it (a microtubule's next protofilament), that step too. It gives the unit as the ellipsoid of the
+  same spread as its atoms, in a frame whose y runs along the axis and whose x runs out to the unit,
+  the filament's width (twice its farthest atom's distance from the axis) and opening (twice the
+  nearest's), each beside the middle 98% of its atoms, and the entry's own helical record beside
+  them. The overlay's measure names the unit (`unit`, the words the card uses) and the stretch drawn
+  (`stretch.count`: units, or steps along); the size carries the count, how many steps the screw
+  takes round the filament (`around`, where it closes in a whole number of turns: a microtubule's 13
+  protofilaments) and the stretch's length, the count of the step, never written apart. The page
+  lays the units by the screw (`repeatBodies`), the filament lying along the tray; a stretch whose
+  stated length is not its count of steps, or whose unit or screw is missing, is no shape. It is
+  drawn as a measured machine's chains are: its units among the bench's instanced outlines, at the
+  detail the bench's other machines set (the units never count towards it, so a stretch never
+  coarsens their outlines), and lit when chosen; no unit has a panel of its own, and it has no
+  levels and no Shape level. Its card says it is a stretch of so many repeats of a filament that
+  runs far longer. The microtubule: 7SJ7 (13 protofilaments of recombinant human tubulin), its unit
+  a dimer of one α- and one β-tubulin (chains H and A), the next round the tube I and C (0.97 nm up,
+  27.75° round), the next along B and K (8.30 nm); twelve repeats along each protofilament, 156
+  dimers, 99.6 nm, with the seam where the thirteenth protofilament meets the first. The actin
+  filament: 8V2O (human smooth-muscle γ-actin), its unit a subunit (A), the next B (2.76 nm, 166.66°
+  round); 36 subunits, 99.2 nm. Both are drawn at the human structures' measure on every bench that
+  has them, said as another organism's, and an approximation for the species, on each other bench.
 - **A ring with an opening** (`size.shape: "ring"`, 16 December 2026): a machine deposited as one unit of a ring, whose
   copies the entry's first assembly places round one axis (the nuclear pore's eight spokes). The tool's ring mode
   (`tools/measure_particle.py --ring`) finds the axis the assembly's operators turn about (they must turn about one axis and

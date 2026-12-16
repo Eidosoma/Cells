@@ -114,6 +114,8 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
         raise Breach(f"{where}: {spec['file']} is not the tool's measure of {spec['entry']}")
     if record.get("format") == RING_FORMAT:
         return ring_from_record(spec, record, where, own_source)
+    if record.get("format") == REPEAT_FORMAT:
+        return repeat_from_record(spec, record, where, own_source)
     first = record["measured"][spec["entry"]]
     beside = record["measured"].get(spec.get("beside")) if spec.get("beside") else None
     labels = spec.get("parts") or {}
@@ -201,6 +203,46 @@ def ring_from_record(spec, record, where, own_source):
         "range": {key: span(key) for key in RING_KEYS},
         **({"note": spec["note"]} if spec.get("note") else {}),
         "says": f"The viewer's own measure from each entry's coordinates and its assembly's operators, by {record['tool']}: {record['definition']}. The Protein Data Bank states no size.",
+        "sources": [own_source(key) for key in spec["sources"]],
+    }
+
+
+REPEAT_FORMAT = "cells.visualizer.repeat-measure@1"
+
+
+def repeat_from_record(spec, record, where, own_source):
+    """A filament's stretch (schema/MACHINE_CATALOGUE.md, "A repeat along an axis"), from the tool's repeat measure of one
+    entry: its unit, the screw from the unit to the next, and, where the tool read a step along a protofilament, that step and
+    how many protofilaments the screw goes round (the whole turns it makes, `around`). The overlay's `stretch` says how many
+    repeats are drawn (`count`: units, or steps along); the stretch's length is that count of the step, never written apart."""
+    measured = record["measured"].get(spec["entry"]) or {}
+    unit, screw, along = measured.get("unit") or {}, measured.get("screw") or {}, measured.get("along")
+    count = (spec.get("stretch") or {}).get("count")
+    if not (unit.get("across_nm") and unit.get("axes") and unit.get("centre_nm") and isinstance(screw.get("rise_nm"), (int, float)) and screw["rise_nm"] > 0 and isinstance(screw.get("twist_deg"), (int, float))):
+        raise Breach(f"{where}: {spec['file']} gives no unit or screw for {spec['entry']}")
+    if not (isinstance(count, int) and count >= 2):
+        raise Breach(f"{where}: a repeat's stretch names how many repeats are drawn (stretch.count, at least 2)")
+    around = None
+    if along:
+        if not (isinstance(along.get("rise_nm"), (int, float)) and along["rise_nm"] > 0):
+            raise Breach(f"{where}: {spec['entry']}'s step along gives no rise")
+        # The screw round the filament closes on itself after a whole number of steps (a microtubule's 13 protofilaments).
+        around = round(360 / abs(screw["twist_deg"]))
+        if around < 2 or abs(around * abs(screw["twist_deg"]) - 360) > 5:
+            raise Breach(f"{where}: {spec['entry']}'s screw round the filament ({screw['twist_deg']}°) does not close in a whole number of steps")
+    step = along["rise_nm"] if along else screw["rise_nm"]
+    return {
+        "shape": "repeat", "entry": spec["entry"], "of": spec["of"], "from": spec["file"],
+        "title": measured.get("title"), "method": measured.get("method"), "resolution_A": measured.get("resolution_A"),
+        "unit": {key: unit[key] for key in ("chains", "entities", "atoms", "across_nm", "axes", "centre_nm") if key in unit},
+        "unit_label": spec["unit"],
+        "screw": {"rise_nm": screw["rise_nm"], "twist_deg": screw["twist_deg"], "fit_rms_nm": screw.get("fit_rms_nm"), "unit": unit.get("chains"), "next": (measured.get("next") or {}).get("chains")},
+        **({"along": {"rise_nm": along["rise_nm"], "twist_deg": along["twist_deg"], "chains": along.get("chains")}, "around": around} if along else {}),
+        "count": count, "length_nm": round(count * step, 2),
+        "width_nm": measured["width_nm"], "opening_nm": measured["opening_nm"], "middle_98_percent": measured.get("middle_98_percent"),
+        "helical_record": measured.get("helical_record"),
+        **({"note": spec["note"]} if spec.get("note") else {}),
+        "says": f"The viewer's own measure from the entry's coordinates, by {record['tool']}: {record['definition']}. The Protein Data Bank states no size.",
         "sources": [own_source(key) for key in spec["sources"]],
     }
 
@@ -682,6 +724,23 @@ def build():
                 # The sentence that names it, not the whole note: the note may go on to other things.
                 sentence = next(part for part in re.split(r"(?<=[.!?])\s+(?=[A-Z])", words) if named["word"] in part)
                 entry["named"] = {"text": sentence, "word": named["word"], "capability": named["capability"], "file": rel(species_path), "sources": cite(species, (species_file.get("capability_sources") or {}).get(named["capability"], []), species_file, where)}
+            elif "families" in named:
+                # The species' own Protein atlas files its proteins under these InterPro families (data/proteins/<species>/
+                # shelves.json, `families`: a line for each shelf that holds members of one): the filament's subunits, each
+                # family with its members counted over its lines. Every family named must hold at least one protein.
+                shelves_path = ROOT / "data" / "proteins" / species / "shelves.json"
+                shelves = read(shelves_path)
+                columns = shelves.get("family_columns") or []
+                held = []
+                for family in named["families"]:
+                    lines = [dict(zip(columns, line)) for line in shelves.get("families") or [] if line[0] == family]
+                    count = sum(int(line.get("count") or 0) for line in lines)
+                    if not count:
+                        raise Breach(f"{where}: {rel(shelves_path)} files no protein under {family}")
+                    held.append((family, lines[0]["label"], count))
+                inputs.add(rel(shelves_path))
+                listed = " and ".join(f"{count} under {label} ({family})" for family, label, count in held)
+                entry["named"] = {"text": f"Its own Protein atlas files {listed}, the {'families' if len(held) > 1 else 'family'} of {named['word']}.", "by": "its Protein atlas", "word": named["word"], "families": [family for family, _, _ in held], "file": rel(shelves_path), "sources": cite(species, ["uniprot"], species_file, where) if (species_file.get("sources") or {}).get("uniprot") else []}
             elif "protein" in named:
                 # A protein of the species' own catalogue (data/proteins/<species>/proteins.tsv) whose entry names the machine.
                 table = ROOT / "data" / "proteins" / species / "proteins.tsv"

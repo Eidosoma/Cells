@@ -78,6 +78,7 @@
    "data/catalogue/measures/haloferax.samp2.json",
    "data/catalogue/measures/haloferax.trm112-hvo0019.json",
    "data/catalogue/measures/haloferax.wor83.json",
+   "data/catalogue/measures/human.actin-filament.json",
    "data/catalogue/measures/human.atp-synthase.json",
    "data/catalogue/measures/human.cct.json",
    "data/catalogue/measures/human.cmg-helicase.json",
@@ -91,6 +92,7 @@
    "data/catalogue/measures/human.dynactin.json",
    "data/catalogue/measures/human.emc.json",
    "data/catalogue/measures/human.mediator.json",
+   "data/catalogue/measures/human.microtubule.json",
    "data/catalogue/measures/human.mitochondrial-ribosome.json",
    "data/catalogue/measures/human.myosin-ii.json",
    "data/catalogue/measures/human.nuclear-pore.json",
@@ -229,10 +231,15 @@
    "data/machines/ecoli.flagellar-motor.json",
    "data/proteins/ecoli/proteins.tsv",
    "data/proteins/ecoli/shelves.json",
+   "data/proteins/fruitfly/shelves.json",
    "data/proteins/haloferax/shelves.json",
+   "data/proteins/human/shelves.json",
+   "data/proteins/mouse/shelves.json",
    "data/proteins/mpneumoniae/shelves.json",
    "data/proteins/physarum/shelves.json",
+   "data/proteins/planarian/shelves.json",
    "data/proteins/syn3a/shelves.json",
+   "data/proteins/thalecress/shelves.json",
    "data/species/ecoli.json",
    "data/species/fruitfly.json",
    "data/species/human.json",
@@ -329,6 +336,11 @@
    "id": "cleavage",
    "label": "Cutting DNA",
    "plain": "Endonucleases and their deposited complexes."
+  },
+  {
+   "id": "skeleton",
+   "label": "The cell's skeleton",
+   "plain": "Filaments that give a cell its shape, and the tracks its motors walk along: each drawn as a stretch of its repeat."
   },
   {
    "id": "traffic",
@@ -712,6 +724,38 @@
    "plain": "Hands electrons to oxygen at the end of a bacterium's chain and pumps protons as it does.",
    "species": [
     "ecoli"
+   ]
+  },
+  {
+   "id": "microtubule",
+   "label": "Microtubule",
+   "group": "skeleton",
+   "plain": "A hollow tube of tubulin, its dimers of one α- and one β-tubulin laid end to end in protofilaments side by side: the track of kinesins and dyneins, and the spindle that parts the chromosomes.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "actin-filament",
+   "label": "Actin filament",
+   "group": "skeleton",
+   "plain": "A thin helix of actin subunits, each turned a little less than half a turn from the last: the cell's cortex, the track of myosins, and the ring that pinches an animal cell in two.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
    ]
   },
   {
@@ -7134,6 +7178,14 @@
    "accessed": "2026-12-16",
    "saved": "planarian/wwpdb-nuclear-pore-m/7R5K.cif.gz"
   },
+  "catalogue:pdb7sj7": {
+   "text": "Protein Data Bank entry 7SJ7: Undecorated 13pf wildtype microtubule from recombinant human tubulin. Electron microscopy, 3.8 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7SJ7",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-filaments-m/7SJ7.cif.gz"
+  },
   "catalogue:pdb7ssx": {
    "text": "Protein Data Bank entry 7SSX: Structure of human Kv1.3. Electron microscopy, 2.89 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7SSX",
@@ -7277,6 +7329,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-mediator-g/8TQW.cif.gz"
+  },
+  "catalogue:pdb8v2o": {
+   "text": "Protein Data Bank entry 8V2O: Cryo-EM Structure of Wildtype Smooth Muscle Gamma Actin (ACTG2). Electron microscopy, 2.45 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8V2O",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-filaments-m/8V2O.cif.gz"
   },
   "catalogue:pdb8we6": {
    "text": "Protein Data Bank entry 8WE6: Human L-type voltage-gated calcium channel Cav1.2 at 2.9 Angstrom resolution. Electron microscopy, 2.9 Å; Homo sapiens, by the entry's own source records.",
@@ -7508,6 +7568,13 @@
    "text": "Zhuang XY, Lo CJ (2025) Decoding Bacterial Motility: From Swimming States to Patterns and Chemotactic Strategies. Biomolecules 15:170.",
    "doi": "10.3390/biom15020170",
    "licence": "CC BY",
+   "class": "permissive",
+   "accessed": "2026-11-15"
+  },
+  "fruitfly:uniprot": {
+   "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000803 (Drosophila melanogaster), its entries and its gene-by-gene set.",
+   "url": "https://www.uniprot.org/proteomes/UP000000803",
+   "licence": "CC BY 4.0",
    "class": "permissive",
    "accessed": "2026-11-15"
   },
@@ -8147,6 +8214,13 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
+  "mouse:uniprot": {
+   "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000589 (Mus musculus (strain C57BL/6J)), its entries and its gene-by-gene set.",
+   "url": "https://www.uniprot.org/proteomes/UP000000589",
+   "licence": "CC BY 4.0",
+   "class": "permissive",
+   "accessed": "2026-11-16"
+  },
   "mouse:wikipedia-autophagosome": {
    "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
    "url": "https://en.wikipedia.org/wiki/Autophagosome",
@@ -8511,6 +8585,13 @@
    "licence": "CC BY",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "thalecress:uniprot": {
+   "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000006548 (Arabidopsis thaliana), its entries and its gene-by-gene set, and UniProt's vocabulary of subcellular locations.",
+   "url": "https://www.uniprot.org/proteomes/UP000006548",
+   "licence": "CC BY 4.0",
+   "class": "permissive",
+   "accessed": "2026-11-15"
   }
  },
  "benches": {
@@ -8528,27 +8609,27 @@
   },
   "human": {
    "file": "catalogue/human.json",
-   "machines": 33,
+   "machines": 35,
    "organelles": 11
   },
   "mouse": {
    "file": "catalogue/mouse.json",
-   "machines": 33,
+   "machines": 35,
    "organelles": 5
   },
   "planarian": {
    "file": "catalogue/planarian.json",
-   "machines": 32,
+   "machines": 34,
    "organelles": 4
   },
   "fruitfly": {
    "file": "catalogue/fruitfly.json",
-   "machines": 32,
+   "machines": 34,
    "organelles": 4
   },
   "thalecress": {
    "file": "catalogue/thalecress.json",
-   "machines": 38,
+   "machines": 40,
    "organelles": 6
   },
   "physarum": {
