@@ -86,8 +86,10 @@ The manifest states no date, and the view writes none.
   own record, `data/architecture/overlay.json`), or null. It names the box and carries no level.
 - **`declared`** is the manifest's piece, unchanged. Nothing else of the list says what a piece
   is.
-- **No `status`** is added. A level is shown only where the manifest's `status` gives one, with
-  its `status_source`. At main 93fc8c2c none does.
+- **No `status`** is added to a piece. How a piece stands is said by one resolver from the
+  engine's own files (below, "How a piece stands"). At main 80b91d5e the manifest states no level.
+- **`standing`** (top level, only where the engine's companion file is in `data/engine/`) is that
+  file, `cells.standing_manifest@1`, carried unchanged.
 
 ### A law a design note names
 
@@ -154,7 +156,8 @@ The panel says, of a declared piece:
   its ledgers and energy; its units and signs; an operator's requirements; a kind's laws;
 - the rest under `fields`, by the format page's section for its interface, a cycle law's general
   form in words (below);
-- its status ("not stated" today) and its page (`doc`: "none given yet" today).
+- its status, by the resolver below ("not stated" today), and its page (`doc`: "none given yet"
+  today).
 
 ### A cycle law's general form
 
@@ -320,6 +323,39 @@ python3 -I tools/extract_law_port.py --inventory PATH/inventory.json   # -> data
   not an ID and begins with the same word (the function's name, `junction_flux()`). A law of a
   mark the source has no words for, or with no row, keeps the line for laws the declarations do
   not list: no mark is guessed. A law the manifest declares is a door, whatever the table says.
+
+## How a piece stands
+
+One resolver, `src/lenses/laws_standing.js` (`standingOf`), says how an engine piece or model
+stands, from the engine's own files and nothing else, and every place that shows a piece's standing
+calls it: in this step the card's Status row (and a model's card, where a level is stated) and the
+List, where a piece whose level is shown has a sign whose words are the card's, and is found by them.
+No sentence of standing is written by hand.
+
+- **What it reads.** The manifest's `status` and `status_source` (`cells.declarations@3`: "a level
+  copied from a record that states one for this piece, or null: not stated"; "the record `status`
+  was copied from; required with a level"), and the engine's companion file,
+  `cells.standing_manifest@1`, which `tools/extract_laws.py` carries as `standing` where
+  `data/engine/standing.json` is there: for a piece or a model, its scope, its models, its
+  protocols' records and a pinned revision.
+- **Its schema is not published yet.** The reader takes `id`, `status` or `level`,
+  `status_source` or `source`, `scope`, `models`, `protocols` (each with `id`, `outcome`, `scope`,
+  `record`, `revision`) and `revision`; it keeps any other field by name and never reads one for a
+  level. The tool refuses a file of another kind or major, one written from a tree with changes, a
+  revision that is not whole, and an entry for an ID the manifest does not declare. What waits for
+  the engine's page is marked "(schema)" in the code; fixtures of the viewer's own hold the reader
+  meanwhile (`tests/laws_library.test.mjs`).
+- **Its rules.** A level is never shown without its source, and, once the companion file is
+  carried, never without its scope: "qualified (from <record>, at <pinned revision>), within
+  <scope>". A level without them reads "not stated", with why. Where several protocols' records are
+  given, each is a line with its outcome, its own scope and its record, and where they differ the
+  card says that no single verdict is made of them. A piece with no row reads "not stated: the
+  engine's declarations give no level for it".
+- **Only the engine's IDs.** It answers for the IDs the manifest writes a piece or a model with,
+  exactly, and for nothing else: a drawn thing never gains a standing by sharing a name. Nothing
+  here links a machine, a feature or a species to a piece.
+- **Apart from the proofs.** The Lean project's claims stand in their own part of the card, and none
+  of them is read for a level.
 
 ## The Lean project's claims
 

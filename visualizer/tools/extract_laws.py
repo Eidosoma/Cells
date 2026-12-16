@@ -15,8 +15,17 @@ piece's `module_path`, and carries no level.
 The reader refuses a manifest of another major of `cells.declarations`, one whose tree was not
 clean (`dirty` not false), and one whose revision is not a full Git revision.
 
+How a piece stands is the engine's to state: the manifest's `status` and `status_source`, carried
+unchanged under `declared`, and, where the engine's companion file is there
+(data/engine/standing.json, `cells.standing_manifest@1`), that file's entries, carried unchanged
+under `standing` for the page's one resolver (src/lenses/laws_standing.js). That file's schema is
+not published yet: the reader checks only its kind and major, its revisions, that it was written
+from a clean tree, and that each entry names a piece or a model the manifest declares; any other
+field is carried as it is. Without the file the list has no `standing`, as before.
+
     python3 tools/extract_laws.py [--manifest data/engine/declarations.json] [--overlay data/laws/overlay.json]
-                                  [--architecture data/architecture/overlay.json] [--out data/laws/pieces.json | -]
+                                  [--architecture data/architecture/overlay.json] [--standing data/engine/standing.json]
+                                  [--out data/laws/pieces.json | -]
 
 Standard library only.
 """
@@ -130,7 +139,33 @@ def family_of(piece, families):
     raise Refused(f"{piece['id']}: no family of the overlay takes a {piece['piece']} of {piece['interface']}")
 
 
-def build(manifest, overlay, architecture, viewer_ids):
+STANDING = "cells.standing_manifest"
+STANDING_MAJOR = 1
+
+
+def check_standing(standing, manifest):
+    """The companion file as far as its schema is known: its kind and major, its revisions, a clean tree, and IDs the manifest declares."""
+    match = re.fullmatch(rf"{re.escape(STANDING)}@([0-9]+)", str(standing.get("kind")))
+    if not match or int(match.group(1)) != STANDING_MAJOR:
+        raise Refused(f"the standing file is not {STANDING}@{STANDING_MAJOR}: kind is {standing.get('kind')!r}")
+    if standing.get("dirty") is True:
+        raise Refused("the standing file was written from a tree with changes")
+    declared = {item[key] for item in [*manifest["pieces"], *manifest["models"]] for key in ("id", "declared_id") if item.get(key)}
+    raw = standing.get("entries", standing.get("pieces"))
+    entries = raw if isinstance(raw, list) else [{"id": key, **value} for key, value in (raw or {}).items()] if isinstance(raw, dict) else None
+    if entries is None:
+        raise Refused("the standing file has no entries")
+    for entry in [standing, *entries]:
+        revision = entry.get("revision")
+        if revision is not None and not REVISION.match(str(revision)):
+            raise Refused(f"{entry.get('id', 'the standing file')}: its revision is not a full Git revision")
+    for entry in entries:
+        if entry.get("id") not in declared:
+            raise Refused(f"the standing file names {entry.get('id')!r}, which the manifest does not declare")
+    return standing
+
+
+def build(manifest, overlay, architecture, viewer_ids, standing=None):
     check_manifest(manifest)
     if overlay.get("format") != OVERLAY:
         raise Refused(f"the overlay is not {OVERLAY}")
@@ -175,7 +210,7 @@ def build(manifest, overlay, architecture, viewer_ids):
         "designed": len(overlay["designed"]),
         "not_extracted": len(manifest["not_extracted"]),
     }
-    return {
+    out = {
         "format": FORMAT,
         "stamp": {
             "generator": "visualizer/tools/extract_laws.py",
@@ -192,6 +227,9 @@ def build(manifest, overlay, architecture, viewer_ids):
         "viewer_ids": viewer_ids,
         "counts": counts,
     }
+    if standing is not None:
+        out["standing"] = check_standing(standing, manifest)
+    return out
 
 
 def refresh_aliases(viewer_ids, moves, revision):
@@ -212,6 +250,7 @@ def main(argv=None):
     parser.add_argument("--viewer-ids", default=str(ROOT / "data" / "engine" / "viewer-ids.json"))
     parser.add_argument("--rename-map", help="refresh the viewer IDs from scripts/moves/id-rename-map.json at the manifest revision")
     parser.add_argument("--architecture", default=str(ROOT / "data" / "architecture" / "overlay.json"))
+    parser.add_argument("--standing", default=str(ROOT / "data" / "engine" / "standing.json"), help="the engine's companion file of standing, read where it is there")
     parser.add_argument("--out", default=str(ROOT / "data" / "laws" / "pieces.json"), help="the list to write, or - for standard output")
     args = parser.parse_args(argv)
     try:
@@ -220,7 +259,9 @@ def main(argv=None):
         viewer_ids = json.loads(ids_path.read_text())
         if args.rename_map:
             viewer_ids = refresh_aliases(viewer_ids, json.loads(Path(args.rename_map).read_text()), manifest["revision"])
-        data = build(manifest, json.loads(Path(args.overlay).read_text()), json.loads(Path(args.architecture).read_text()), viewer_ids)
+        standing_path = Path(args.standing)
+        standing = json.loads(standing_path.read_text()) if standing_path.is_file() else None
+        data = build(manifest, json.loads(Path(args.overlay).read_text()), json.loads(Path(args.architecture).read_text()), viewer_ids, standing)
         if args.rename_map:
             ids_path.write_text(json.dumps(viewer_ids, indent=2, ensure_ascii=False) + "\n")
     except Refused as refused:

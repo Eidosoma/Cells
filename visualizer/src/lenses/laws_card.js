@@ -6,6 +6,10 @@
 import { Library, PREFIX, WHERE, FAMILY, pageId, engineId, namespaced, interfaceWords, isId } from "./laws_data.js";
 import { portLines, portTable } from "./law_port.js";
 import { LIST_ID, claimOf, claimsSeen, claimsState, describeClaim, describeList, listEntries, proofsPart } from "./laws_claims.js";
+import { protocolsSection, standingOf } from "./laws_standing.js";
+
+/** The List's sign beside a piece whose standing the engine's files state: a mark of the library's own, never a status's colour. */
+export const STANDING_SWATCH = "laws-standing";
 
 /** A piece's swatch in the list and the panel: the mark it is drawn with on the wall (laws.js MARKS, laws_styles.js). */
 export function swatchOf(piece) {
@@ -425,9 +429,13 @@ function describePiece(library, piece, drawn, map, claims = null) {
     }
     facts.push([key === "cycle" ? FORM_TITLE : FIELD_WORDS[key] || key, words(key, value, d.units || {})]);
   }
-  // A status only where the manifest gives one, with the record it was copied from.
-  facts.push(["Status", d.status ? `${d.status} (from ${d.status_source})` : "not stated: the engine's declarations give no level for it"]);
-  if (d.status && d.status_source) sources.push({ path: d.status_source, where: "the record its status was copied from" });
+  // How it stands, from the one resolver (laws_standing.js): a level only with its source, and its scope once the engine's
+  // companion file gives one; each protocol's record with its own scope, never one verdict made of them.
+  const standing = standingOf(d.id, library);
+  facts.push(["Status", standing.words]);
+  sources.push(...standing.sources);
+  const records = protocolsSection(standing);
+  if (records) sections.push(records);
   facts.push(["Page", d.doc ? d.doc : "none given yet: the engine's pages are written in batches"]);
   if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
   const declared = (piece.declared_by || []).map((entry) => ({ id: pageId(entry.frame), label: entry.how === "direct" ? entry.frame : `${entry.frame} (through ${entry.via})`, swatch: "laws-rack" }));
@@ -483,6 +491,8 @@ const MODEL_WORDS = {
 
 function describeModel(library, frame, drawn, map) {
   const d = frame.declared;
+  // A model's standing, where the engine's companion file states one (the declarations give a model none): the one resolver's.
+  const standing = standingOf(d.id, library);
   const at = linkAt(library, map);
   const slotWords = (row, index) => {
     const tag = row.tags?.[index];
@@ -501,9 +511,11 @@ function describeModel(library, frame, drawn, map) {
   facts.push(["Its definitions are read by", `${d.module_path} (${d.module})`]);
   if (d.next_code !== null && d.next_code !== undefined) facts.push(["Next free channel code", `${d.next_code}: a new channel law takes it`]);
   facts.push(["Rows", d.rows.length ? String(d.rows.length) : NONE_WORDS]);
+  if (standing?.stated) facts.push(["Status", standing.words]);
   facts.push(["Page", d.doc ? d.doc : d.type === "family" && !d.rows.length ? "none: a family with no rows gets no page" : "none given yet: the engine's pages are written in batches"]);
   const sources = [{ path: d.module_path, line: d.line, where: `its parse${at.words}`, revision: at.revision }];
   if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
+  if (standing?.stated) sources.push(...standing.sources);
   const boxes = (frame.boxes || []).filter((box) => drawn && drawn(box.id)).map((box) => box.id);
   return {
     id: pageId(frame.id),
@@ -612,12 +624,17 @@ export function mappedCellLaws(scene) {
 export function sections(library, claims = null) {
   const out = library.families.map((family) => ({
     label: family.label,
-    entities: library.inFamily.get(family.id).map((piece) => ({
-      id: pageId(piece.id),
-      label: piece.id,
-      swatch: swatchOf(piece),
-      keywords: [piece.declared?.id, piece.declared?.interface, piece.kind, piece.declared?.module_path, family.label, whereWords(piece)].filter(Boolean).join(" "),
-    })),
+    entities: library.inFamily.get(family.id).map((piece) => {
+      // How it stands, by the one resolver: a sign with its words where a level is shown, and those words to find it by.
+      const standing = piece.declared ? standingOf(piece.declared.id, library) : null;
+      return {
+        id: pageId(piece.id),
+        label: piece.id,
+        swatch: swatchOf(piece),
+        keywords: [piece.declared?.id, piece.declared?.interface, piece.kind, piece.declared?.module_path, family.label, whereWords(piece), standing?.stated ? standing.words : null].filter(Boolean).join(" "),
+        ...(standing?.stated ? { sign: { swatch: STANDING_SWATCH, title: standing.words } } : {}),
+      };
+    }),
   }));
   out.push({ label: "Models", entities: library.racks.map((frame) => ({ id: pageId(frame.id), label: frame.id, swatch: "laws-rack", keywords: [frame.kind, frame.declared.id, frame.declared.module_path].join(" ") })) });
   out.push({ label: "Model families with no rows", entities: library.cases.map((frame) => ({ id: pageId(frame.id), label: frame.id, swatch: "laws-case", keywords: `model family ${frame.declared.id} ${frame.declared.module_path}` })) });

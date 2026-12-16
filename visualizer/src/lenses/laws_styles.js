@@ -19,6 +19,7 @@ export const LAWS_CSS = `
 .swatch-laws-chosen { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .swatch-laws-room { background: var(--plate); box-shadow: inset 0 0 0 1px var(--plate-edge); }
 .swatch-laws-claim { background: var(--ghost); height: 4px; border-radius: 2px; vertical-align: 3px; }
+.swatch-laws-standing { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg); border-radius: 2px; width: 10px; height: 10px; }
 .laws-navigation { display:grid; gap:9px; }
 .bar-card:has(.laws-navigation) { display:grid; width:248px; max-height:52%; overflow:auto; }
 .view:has(.laws-navigation) { max-height:calc(100% - 116px); overflow:auto; scrollbar-width:thin; }
