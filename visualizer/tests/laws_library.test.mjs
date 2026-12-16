@@ -20,6 +20,7 @@ import { StarLight } from "../src/lenses/laws_starlight.js";
 import { LAWS_CSS } from "../src/lenses/laws_styles.js";
 import { sections as listSections } from "../src/lenses/laws_card.js";
 import { LAW_PORT_FORMAT, PORT_PHRASES, phraseOf, portLines, portTable } from "../src/lenses/law_port.js";
+import { CLAIMS_FORMAT, CLAIM_SWATCH, Claims, LIST_ID, NO_DIRECT, PROOFS_TITLE, claimPageId, claimsSeen, claimsState, numericalWords, problemsOf as claimsProblems, tally } from "../src/lenses/laws_claims.js";
 
 const raw = JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8"));
 const overlay = JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "overlay.json"), "utf8"));
@@ -36,6 +37,10 @@ const tool = (args) => spawnSync("python3", ["-I", path.join(ROOT, "tools", "ext
 const PORT_PATH = path.join(ROOT, "data", "laws", "law_port.json");
 const port = JSON.parse(readFileSync(PORT_PATH, "utf8"));
 const portTool = (args) => spawnSync("python3", ["-I", path.join(ROOT, "tools", "extract_law_port.py"), ...args], { encoding: "utf8" });
+// The Lean project's claims as the library reads them (data/laws/claims.json), and the tool that makes them from lean/.
+const CLAIMS_PATH = path.join(ROOT, "data", "laws", "claims.json");
+const claimsRaw = JSON.parse(readFileSync(CLAIMS_PATH, "utf8"));
+const claimsTool = (args) => spawnSync("python3", ["-I", path.join(ROOT, "tools", "extract_lean_claims.py"), ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
 
 // ------------------------------------------------------------ the list, held to the manifest
 
@@ -749,7 +754,8 @@ test("every piece and every frame can be chosen by id; the list holds every id t
   const { lens } = lensFor();
   const listed = lens.sections().flatMap((section) => section.entities.map((entity) => entity.id));
   const expected = [...raw.pieces.map((piece) => piece.id), ...raw.models.map((model) => model.id), ...[...library.rowOnly.values()].map((row) => row.id), ...[...library.legacy.values()].map((item) => item.id)];
-  assert.deepEqual(new Set(listed), new Set(expected.map((id) => `laws:${id}`)));
+  // And the list of every Lean claim, before the page has read the claims (each claim is listed once it has).
+  assert.deepEqual(new Set(listed), new Set([...expected.map((id) => `laws:${id}`), LIST_ID]));
   assert.equal(listed.length, new Set(listed).size, "no id is listed twice");
   for (const id of listed) {
     assert.ok(lens.has(id), id);
@@ -968,7 +974,10 @@ test("the legend says what each visual difference stands for, and nothing else d
   // (the legacy model IDs the wall lists as not shown have no swatch: nothing is drawn for them)
   const used = new Set(lens.sections().flatMap((section) => section.entities.map((entity) => entity.swatch)).filter(Boolean));
   for (const piece of raw.pieces.slice(0, 40)) for (const section of lens.describe(`laws:${piece.id}`).sections || []) for (const item of section.items || []) if (item.swatch) used.add(item.swatch);
-  for (const swatch of used) assert.ok(MARKS.some((mark) => mark.id === swatch), `${swatch}: a swatch the legend does not explain`);
+  // A claim of the Lean project is drawn in no room: its plain line is listed under the claims' own heading, and is no status's.
+  for (const swatch of used) assert.ok(MARKS.some((mark) => mark.id === swatch) || swatch === CLAIM_SWATCH, `${swatch}: a swatch the legend does not explain`);
+  assert.match(LAWS_CSS, new RegExp(`\\.swatch-${CLAIM_SWATCH} \\{[^}]*\\}`), "the claims' swatch has its rule");
+  assert.ok(!/--st-/.test(LAWS_CSS.match(new RegExp(`\\.swatch-${CLAIM_SWATCH} \\{[^}]*\\}`))[0]), "and it is no status's colour");
   for (const piece of raw.pieces) {
     const entity = lens.sections().flatMap((section) => section.entities).find((item) => item.id === `laws:${piece.id}`);
     const bar = lens.layout.bars.find((item) => item.id === piece.id);
@@ -1355,8 +1364,12 @@ test("where no 3D can be drawn, the list and the panel come from the scene's lis
   const { textSections, textDescribe, sections, describe } = await import("../src/lenses/laws_card.js");
   const scene = { laws: raw };
   const library = new Library(raw);
-  assert.deepEqual(textSections(scene), sections(library));
-  assert.deepEqual(textDescribe(scene, "laws:cells.channel.kir2p1_mh2@1"), describe(library, "laws:cells.channel.kir2p1_mh2@1"));
+  // The list asks nothing of the Lean claims' file; a card reads it (here handed in, as a page reads it beside itself).
+  assert.deepEqual(textSections(scene), sections(library, claimsSeen(scene)));
+  const state = claimsState(scene, { load: async () => claimsRaw });
+  await state.ready;
+  assert.deepEqual(textDescribe(scene, "laws:cells.channel.kir2p1_mh2@1"), describe(library, "laws:cells.channel.kir2p1_mh2@1", { claims: state }));
+  assert.ok(textSections(scene).at(-1).entities.some((entity) => entity.id === claimPageId(claimsRaw.claims[0].id)), "each claim is listed once they are read");
   assert.deepEqual(textSections({}), [], "a page that carries no list lists nothing");
   assert.equal(textDescribe({}, "laws:cells.channel.kir2p1_mh2@1"), null);
 });
@@ -1428,4 +1441,248 @@ test("a box the page does not draw is never linked, and no level of a box is sai
     const text = JSON.stringify(describe(library, `laws:${piece.id}`, { drawn: drawnIn(scene) }));
     for (const status of scene.statuses || []) assert.ok(!text.includes(`is ${status.label.toLowerCase()}`), `${piece.id} says a box's level`);
   }
+});
+
+// ------------------------------------------------------------ the Lean project's claims, piece by piece
+
+/** A card's part on the Lean project's proofs, and the claim each of its lines opens. */
+const proofsOf = (entity) => entity.sections?.find((section) => section.title === PROOFS_TITLE) || null;
+const ready = () => ({ status: "ready", claims: new Claims(claimsRaw) });
+
+/**
+ * What a declared piece's proofs part must say, as a list of problems: each claim that names the piece in formal.about once,
+ * each with its own three answers in the index's words (a failed check said failed, never checked), the opening line's
+ * counts of those same claims with a count of none never said, and, on a piece no claim names, the Lean project's words
+ * and never "open".
+ */
+function proofProblems(entity, piece, index) {
+  const problems = [];
+  const part = proofsOf(entity);
+  if (!part) return ["no proofs part"];
+  const own = index.claims.filter((claim) => (claim.about || []).includes(piece.declared.id));
+  const lines = part.items.filter((item) => item.claim);
+  if (JSON.stringify(lines.map((item) => item.claim)) !== JSON.stringify(own.map((claim) => claim.id))) problems.push("its lines are not the claims that name it, each once");
+  for (const item of lines) {
+    const claim = index.claims.find((one) => one.id === item.claim);
+    const said = /Numerical check: ([a-z ]+?)(?: ·|$)/.exec(item.lines?.[0] || "")?.[1];
+    if (said !== numericalWords(claim.numerical)) problems.push(`${claim.id}: its numerical check says ${said}, the index ${claim.numerical}`);
+    if (!/^Lean proof: [a-z ]+ · Numerical check: [a-z ]+ · Biology: [a-z ]+$/.test(item.lines?.[0] || "")) problems.push(`${claim.id}: its three answers are not one plain line`);
+  }
+  for (const [status, count] of tally(own, "numerical")) {
+    const words = `${count} ${numericalWords(status)}`;
+    if (!new RegExp(`\\b${words}\\b`).test(part.note || "")) problems.push(`its opening line leaves out ${words}`);
+  }
+  for (const status of ["checked", "failed", "open"]) if (!tally(own, "numerical").has(status) && new RegExp(`\\b0 ${status}\\b`).test(part.note || "")) problems.push(`its opening line says 0 ${status}`);
+  // What a visitor reads of it: its title, its opening line, and each line's words and links' words.
+  const text = [part.title, part.note, ...part.items.flatMap((item) => [item.label, item.detail, ...(item.lines || []), ...(item.links || []).map((link) => link.text)])].filter(Boolean).join("\n");
+  if (!own.length) {
+    if (part.items[0]?.label !== NO_DIRECT) problems.push(`a piece no claim names does not say "${NO_DIRECT}"`);
+    if (/\bopen\b/i.test(text)) problems.push("a piece no claim names is said open");
+  }
+  return problems;
+}
+
+test("the Lean claims' file is the tool's make of the checkout's lean/, read at the newest commit that changed it", (t) => {
+  // Its contract: the file holds, and the tool's words are the schema's.
+  assert.equal(claimsRaw.format, CLAIMS_FORMAT);
+  assert.deepEqual(claimsProblems(claimsRaw), []);
+  assert.ok(!MACHINE.test(readFileSync(CLAIMS_PATH, "utf8")), "no machine path in the file");
+  assert.match(contract, /## The Lean project's claims/);
+  const lean = path.join(ROOT, "..", "lean", "claims.json");
+  if (!existsSync(lean)) return t.skip("this checkout has no lean/: the file is not made again here");
+  const made = claimsTool(["--out", "-"]);
+  if (made.status === 2 && /changes that are not committed/.test(made.stderr)) return t.skip(`lean/ has changes not committed here: ${made.stderr.trim()}`);
+  assert.equal(made.status, 0, made.stderr);
+  assert.equal(made.stdout, readFileSync(CLAIMS_PATH, "utf8"), "made again from the same lean/, the same bytes: run python3 -I tools/extract_lean_claims.py");
+  const newest = spawnSync("git", ["-C", ROOT, "log", "-1", "--format=%H", "--", ":(top)lean"], { encoding: "utf8" }).stdout.trim();
+  assert.equal(claimsRaw.stamp.index.revision, newest, "the newest commit that changed lean/");
+  // The index read directly: every claim, with its three statuses and its comparisons' own revisions, as written.
+  const index = JSON.parse(readFileSync(lean, "utf8"));
+  assert.deepEqual(claimsRaw.claims.map((claim) => [claim.id, claim.about, claim.formal, claim.numerical, claim.biology.status]), index.claims.map((claim) => [claim.id, claim.formal.about || [], claim.formal.status, claim.numerical.status, claim.biology.status]));
+  for (const claim of claimsRaw.claims) for (const comparison of claim.comparisons) for (const key of ["engine_revision", "record_revision"]) assert.equal(comparison[key], index.comparisons[comparison.id][key] ?? null, `${claim.id}: ${comparison.id}'s ${key}`);
+  // The registry's revision is said where it records one, and "not recorded" where it does not.
+  const registry = JSON.parse(readFileSync(path.join(ROOT, "..", "lean", "registry.json"), "utf8"));
+  assert.equal(claimsRaw.stamp.registry.revision, typeof registry.revision === "string" ? registry.revision : null);
+  // The tool refuses what it will not read.
+  assert.equal(claimsTool(["--repo", path.join(ROOT, "tests"), "--out", "-"]).status, 2, "a checkout with no lean/claims.json");
+});
+
+test("the totals count each claim once: a claim that names two pieces is never counted twice, in the file or over the pieces", async () => {
+  const claims = new Claims(claimsRaw);
+  // Over the manifest's pieces, joined by the full ID as formal.about writes it, each claim once.
+  const ids = new Set(manifest.pieces.map((piece) => piece.id));
+  const naming = claimsRaw.claims.filter((claim) => claim.about.some((name) => ids.has(name)));
+  const over = claims.overPieces(library);
+  assert.deepEqual(over.naming.map((claim) => claim.id), naming.map((claim) => claim.id));
+  assert.deepEqual(over.several.map((claim) => claim.id), naming.filter((claim) => new Set(claim.about.filter((name) => ids.has(name))).size > 1).map((claim) => claim.id));
+  assert.equal(over.naming.length + over.none.length + over.others.length, claimsRaw.claims.length, "every claim is counted once, in one of three");
+  assert.ok(over.several.length > 0, "some claim names several pieces here");
+  const { describeList } = await import("../src/lenses/laws_claims.js");
+  const list = describeList(library, ready(), null);
+  const fact = (label) => list.facts.find(([name]) => name === label)?.[1];
+  for (const status of new Set(claimsRaw.claims.map((claim) => claim.numerical))) {
+    const count = new Set(claimsRaw.claims.filter((claim) => claim.numerical === status).map((claim) => claim.id)).size;
+    assert.match(fact("Numerical checks"), new RegExp(`\\b${count} ${numericalWords(status)}\\b`), status);
+  }
+  assert.equal(fact("Numerical checks").match(/\d+/g).map(Number).reduce((sum, count) => sum + count, 0), claimsRaw.claims.length, "each claim once");
+  assert.match(fact("Naming pieces of the manifest"), new RegExp(`^${naming.length} claims, ${over.several.length} of them several pieces; each counted once$`));
+  // Planted: totals made by summing over the pieces, so that a claim naming two pieces counts twice. It is caught.
+  const twice = structuredClone(claimsRaw);
+  const doubled = new Map();
+  for (const claim of twice.claims) for (const name of claim.about) doubled.set(claim.numerical, (doubled.get(claim.numerical) || 0) + (name ? 1 : 0));
+  twice.totals.numerical = Object.fromEntries(doubled);
+  assert.ok(claimsProblems(twice).some((problem) => /not its claims' own, each counted once/.test(problem)), "a total over pieces that counts a claim twice is caught");
+  assert.throws(() => new Claims(twice), /not valid/);
+  // And a list of claims that holds one twice is tallied once.
+  assert.equal(tally([...naming.slice(0, 1), ...naming.slice(0, 1)], "numerical").get(naming[0].numerical), 1);
+});
+
+test("a piece's card has its proofs apart from its status: each claim once, a failed check said failed, a piece with no claim in the Lean project's words", async () => {
+  const { describe } = await import("../src/lenses/laws_card.js");
+  const state = ready();
+  const map = { source_base_url: `https://github.com/Eidosoma/Cells/blob/${manifest.revision}/` };
+  let failed = 0, none = 0;
+  for (const piece of library.pieces.filter((item) => item.declared)) {
+    const entity = describe(library, `laws:${piece.id}`, { map, claims: state });
+    assert.deepEqual(proofProblems(entity, piece, claimsRaw), [], piece.id);
+    // Apart from the status: its own part, never a chip, a swatch or a fact beside the status.
+    assert.ok(entity.facts.some(([label]) => label === "Status"), `${piece.id}: its status is said as before`);
+    assert.ok(!entity.facts.some(([label, value]) => /\bLean\b|Numerical check/.test(`${label} ${value}`)), `${piece.id}: nothing of the Lean index among its facts`);
+    assert.ok(!JSON.stringify(entity.chips).includes("Lean") && entity.status === null, `${piece.id}: nothing of the Lean index as a chip or a level`);
+    const part = proofsOf(entity);
+    failed += part.items.filter((item) => / · Numerical check: failed · /.test(item.lines?.[0] || "")).length;
+    none += part.items[0].label === NO_DIRECT;
+    // Each line links its page in the Lean project at the revision read, by the full hash.
+    for (const item of part.items.filter((one) => one.claim)) assert.equal(item.links[0].url, `https://github.com/Eidosoma/Cells/blob/${claimsRaw.stamp.index.revision}/lean/claims/${item.claim}.md`);
+  }
+  const ids = new Set(manifest.pieces.map((piece) => piece.id));
+  assert.equal(failed, claimsRaw.claims.filter((claim) => claim.numerical === "failed").reduce((sum, claim) => sum + new Set(claim.about.filter((name) => ids.has(name))).size, 0), "every failed check on each piece it names");
+  assert.equal(none, manifest.pieces.filter((piece) => !claimsRaw.claims.some((claim) => claim.about.includes(piece.id))).length);
+  // The case the Lean project gives: a piece with a claim proved whose numerical check failed shows both.
+  const moving = library.pieces.find((piece) => piece.declared?.id === "cells.operator.moving_slot_division@1");
+  if (moving) {
+    const part = proofsOf(describe(library, `laws:${moving.id}`, { map, claims: state }));
+    const rotors = part.items.find((item) => item.claim === "moving-slot-rotors");
+    if (rotors) assert.match(rotors.lines[0], /^Lean proof: proved · Numerical check: failed · Biology: /);
+  }
+  // Planted: a failed check shown as checked, and a piece with no claim said open. Both are caught.
+  const failing = library.pieces.find((piece) => claimsRaw.claims.some((claim) => claim.numerical === "failed" && claim.about.includes(piece.declared?.id)));
+  const planted = structuredClone(describe(library, `laws:${failing.id}`, { map, claims: state }));
+  for (const item of proofsOf(planted).items) if (item.lines) item.lines[0] = item.lines[0].replace("Numerical check: failed", "Numerical check: checked");
+  assert.ok(proofProblems(planted, failing, claimsRaw).some((problem) => /numerical check says checked, the index failed/.test(problem)), "a failed check shown as checked is caught");
+  const kind = library.pieces.find((piece) => piece.declared && !claimsRaw.claims.some((claim) => claim.about.includes(piece.declared.id)));
+  const open = structuredClone(describe(library, `laws:${kind.id}`, { map, claims: state }));
+  proofsOf(open).items[0].label = "Open";
+  assert.deepEqual(proofProblems(open, kind, claimsRaw).sort(), [`a piece no claim names does not say "${NO_DIRECT}"`, "a piece no claim names is said open"].sort(), "a piece with no claim said open is caught");
+});
+
+test("the list holds every claim, those that name no piece of the manifest among them, each saying what it is about", async () => {
+  const { describeList, describeClaim, aboutWords } = await import("../src/lenses/laws_claims.js");
+  const state = ready();
+  const listed = (entity) => new Set(entity.sections.flatMap((section) => section.items.map((item) => item.claim)).filter(Boolean));
+  const missing = (entity) => claimsRaw.claims.filter((claim) => !listed(entity).has(claim.id)).map((claim) => claim.id);
+  const list = describeList(library, state, null);
+  assert.deepEqual(missing(list), [], "every claim is listed");
+  const ids = new Set(manifest.pieces.map((piece) => piece.id));
+  const loose = claimsRaw.claims.filter((claim) => !claim.about.some((name) => ids.has(name)));
+  assert.deepEqual(list.sections[0].items.map((item) => item.claim).sort(), loose.map((claim) => claim.id).sort(), "those that name no piece of the manifest stand first, every one shown");
+  assert.equal(list.sections[0].shown, loose.length);
+  for (const claim of loose) {
+    const about = aboutWords(state.claims, claim, library);
+    assert.match(about, /^No piece of the manifest/, claim.id);
+    for (const name of claim.about) assert.ok(about.includes(name) && about.includes("do not list as"), `${claim.id}: it says which ID it names, and that it is no piece`);
+  }
+  // Planted: a claim that names no piece left out of the list. It is caught.
+  const planted = structuredClone(list);
+  const gone = loose.find((claim) => !claim.about.length) || loose[0];
+  planted.sections = planted.sections.map((section) => ({ ...section, items: section.items.filter((item) => item.claim !== gone.id) }));
+  assert.deepEqual(missing(planted), [gone.id], "a claim with no piece missing from the list is caught");
+  // Each claim has its own card at its own address: its three answers as facts, each comparison with its own revisions,
+  // the biology as the index states it, and a link to its page at the revision read.
+  for (const claim of claimsRaw.claims) {
+    const card = describeClaim(library, state, claim.id, null);
+    assert.equal(card.id, claimPageId(claim.id));
+    const facts = Object.fromEntries(card.facts);
+    assert.equal(facts["Numerical check"], numericalWords(claim.numerical), claim.id);
+    const comparisons = card.sections.find((section) => section.title === "Numerical comparisons").items;
+    assert.deepEqual(comparisons.map((item) => item.label), claim.comparisons.map((comparison) => comparison.id), claim.id);
+    for (const [item, comparison] of comparisons.map((one, k) => [one, claim.comparisons[k]])) {
+      if (comparison.engine_revision) assert.ok(item.detail.includes(`engine at ${comparison.engine_revision.slice(0, 8)}`), comparison.id);
+      else assert.ok(item.detail.includes("no engine revision recorded"), `${comparison.id}: a reference comparison's missing engine revision is said, never made up`);
+    }
+    const works = claim.biology.evidence.filter((work) => work.doi);
+    const biology = JSON.stringify(card.sections);
+    for (const work of works) assert.ok(biology.includes(`https://doi.org/${work.doi}`), `${claim.id}: ${work.doi}`);
+    assert.deepEqual(card.sources, [{ path: `lean/claims/${claim.id}.md`, revision: claimsRaw.stamp.index.revision, where: `its page in the Lean project, at ${claimsRaw.stamp.index.short} (no link: the page names no repository)` }]);
+  }
+});
+
+test("what the index has not exercised yet is said as written: an open proof or check, a status of no known word, a registry with its revision", async () => {
+  const { describeClaim, describeList, answersLine } = await import("../src/lenses/laws_claims.js");
+  const fixture = structuredClone(claimsRaw);
+  const [first, second] = fixture.claims;
+  first.formal = "open";
+  first.numerical = "open";
+  second.numerical = "rerun";
+  fixture.stamp.registry = { path: "lean/registry.json", revision: "0123456789abcdef0123456789abcdef01234567", dirty: false };
+  for (const key of ["formal", "numerical"]) fixture.totals[key] = Object.fromEntries([...tally(fixture.claims, key)].sort());
+  assert.deepEqual(claimsProblems(fixture), []);
+  const state = { status: "ready", claims: new Claims(fixture) };
+  assert.match(answersLine(first), /^Lean proof: open · Numerical check: open · /);
+  assert.match(answersLine(second), / · Numerical check: rerun · /, "a status of no known word is said as written, never as checked");
+  assert.equal(Object.fromEntries(describeClaim(library, state, second.id, null).facts)["Numerical check"], "rerun");
+  assert.equal(Object.fromEntries(describeList(library, state, null).facts)["The Lean registry read the engine at"], "01234567");
+  assert.equal(Object.fromEntries(describeList(library, ready(), null).facts)["The Lean registry read the engine at"], claimsRaw.stamp.registry.revision ? claimsRaw.stamp.registry.revision.slice(0, 8) : "not recorded: lean/registry.json states no revision");
+});
+
+test("the claims are read once, when a card first asks: while they are read, and where they cannot be, a card says so and never that none is listed", async () => {
+  const { describe } = await import("../src/lenses/laws_card.js");
+  const kind = library.pieces.find((piece) => piece.declared && !claimsRaw.claims.some((claim) => claim.about.includes(piece.declared.id)));
+  // Read beside the page, once.
+  let asked = 0;
+  const scene = { laws: raw };
+  assert.equal(claimsSeen(scene).status, "unread", "the list asks nothing");
+  const state = claimsState(scene, { load: async (file) => (asked++, assert.equal(file, "laws/claims.json"), claimsRaw) });
+  const waiting = describe(library, `laws:${kind.id}`, { claims: state });
+  assert.equal(proofsOf(waiting).items[0].label, "Reading the Lean project's index…");
+  assert.ok(waiting.pending instanceof Promise, "the card says what it waits on, so the panel is drawn again");
+  await waiting.pending;
+  assert.equal(proofsOf(describe(library, `laws:${kind.id}`, { claims: claimsState(scene) })).items[0].label, NO_DIRECT);
+  assert.equal(asked, 1);
+  // A read that fails is said, and tried again the next time a card asks after saying it.
+  const broken = { laws: raw };
+  const failing = claimsState(broken, { load: async () => { throw new Error("laws/claims.json answered 404"); } });
+  await failing.ready;
+  const said = describe(library, `laws:${kind.id}`, { claims: failing });
+  assert.equal(proofsOf(said).items[0].label, "The Lean project's index could not be read");
+  assert.ok(!JSON.stringify(said).includes(NO_DIRECT), "a failed read never reads as no claim listed");
+  assert.equal(claimsState(broken, { load: async () => claimsRaw }).status, "loading", "asked again after its failure was said");
+  // The standalone page carries the file in its scene, and has it at once; the map's page publishes it beside itself.
+  assert.equal(claimsState({ laws: raw, lean_claims: claimsRaw }).status, "ready");
+  const standalone = JSON.parse(readFileSync(path.join(ROOT, "src", "standalone", "laws.page.json"), "utf8"));
+  assert.ok(standalone.data.some((item) => item.into === "lean_claims" && item.from === "data/laws/claims.json"));
+  const { claimsFiles, buildPage } = await import("../tools/lib/build_page.mjs");
+  assert.deepEqual((await claimsFiles()).files, [{ path: "laws/claims.json", source: CLAIMS_PATH }]);
+  const page = await buildPage();
+  const carried = JSON.parse(/<script type="application\/json">(.*?)<\/script>/s.exec(page)[1]);
+  assert.equal(carried.lean_claims, undefined, "the map's page does not carry the claims");
+  assert.ok(!page.includes('data-file="laws/claims.json"'), "nor beside its scene");
+});
+
+test("the way to every claim: from the Engine map's Lean part, from the library's card and its list, each by its address", async () => {
+  const { doorsFor, LEAN_PART, textDescribe } = await import("../src/lenses/laws_card.js");
+  const scene = JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8"));
+  const part = scene.entities.find((entity) => entity.id === LEAN_PART);
+  assert.ok(part?.facts?.some(([label, value]) => label === "Read by this map" && /^lean\/claims\.json/.test(value)), "the Engine map's part that gives the Lean totals");
+  assert.deepEqual(doorsFor(part, { ...scene, laws: raw }), [{ label: "List every Lean claim in the Laws library", lens: "laws", select: LIST_ID }]);
+  const { lens } = lensFor();
+  for (const id of [LIST_ID, claimPageId(claimsRaw.claims[0].id)]) assert.ok(lens.has(id), id);
+  const controls = readFileSync(path.join(ROOT, "src", "lenses", "laws_star_controls.js"), "utf8");
+  assert.match(controls, /action\("Every Lean claim","lean-claims",\(\)=>view\.selectOnPage\(LIST_ID\)\)/, "the star atlas's card opens the list");
+  // Where no 3D can be drawn, the list and a claim answer too.
+  const text = { laws: raw };
+  await claimsState(text, { load: async () => claimsRaw }).ready;
+  assert.equal(textDescribe(text, LIST_ID).id, LIST_ID);
+  const claim = claimsRaw.claims[0];
+  assert.equal(textDescribe(text, claimPageId(claim.id)).label, claim.title);
 });

@@ -1,6 +1,7 @@
 import * as THREE from "../three.js";
 import { Library, engineId, isId, pageId } from "./laws_data.js";
 import { describe as describePart, sections as listSections, mappedCellLaws } from "./laws_card.js";
+import { claimsSeen, claimsState, isClaimsAddress } from "./laws_claims.js";
 import { LawConnections, displayName, familyKey, howLabel, modelName, partsOf, relationLabel } from "./laws_connections.js";
 import { AtlasDrawing, atlasColours, drawAtlas, drawComparison, drawWiring, NEIGHBOURS_PER_LAYER } from "./laws_atlas_scene.js";
 import { fitView } from "./laws_marks.js";
@@ -49,7 +50,7 @@ export class LawsAtlasLens {
   }
   has(id) {
     const name = engineId(id);
-    return Boolean(name && (isId(name) || this.library.rowOf(name) || this.graph.describe(id)));
+    return Boolean(name && (isId(name) || this.library.rowOf(name) || isClaimsAddress(id) || this.graph.describe(id)));
   }
   canonical(id) {
     id = this.library.resolve(id);
@@ -66,7 +67,7 @@ export class LawsAtlasLens {
     const summary = this.graph.describe(id);
     if (summary) return summary;
     const drawn = (box) => this.model.get(box) && this.model.lensOf(this.model.get(box)) === "engine";
-    const entity = describePart(this.library, id, { drawn, map: this.model.meta });
+    const entity = describePart(this.library, id, { drawn, map: this.model.meta, claims: claimsState(this.model.raw) });
     if (!entity) return null;
     const frame = this.library.frame(engineId(id));
     if (frame && this.mode !== "atlas")
@@ -82,7 +83,7 @@ export class LawsAtlasLens {
       : entity;
   }
   sections() {
-    return listSections(this.library);
+    return listSections(this.library, claimsSeen(this.model.raw));
   }
   entities() {
     return this.sections().flatMap((s) => s.entities);

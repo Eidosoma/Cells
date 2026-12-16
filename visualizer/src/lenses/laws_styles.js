@@ -2,6 +2,7 @@
 // <span class="swatch swatch-{id}"> (ui/dom.js statusSwatch), so each of the view's marks
 // (laws.js MARKS) has a rule here, drawn as the mark is drawn in the room. None of them is
 // dashed, outlined in a status colour or coloured by a status: those are the page's statuses.
+// One more is drawn in no room: a claim of the Lean project in the list (laws_claims.js), a plain line.
 
 export const LAWS_CSS = `
 .swatch-laws-declared { background: var(--ghost); }
@@ -17,6 +18,7 @@ export const LAWS_CSS = `
 .swatch-laws-empty { background: color-mix(in srgb, var(--ghost) 25%, transparent); }
 .swatch-laws-chosen { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .swatch-laws-room { background: var(--plate); box-shadow: inset 0 0 0 1px var(--plate-edge); }
+.swatch-laws-claim { background: var(--ghost); height: 4px; border-radius: 2px; vertical-align: 3px; }
 .laws-navigation { display:grid; gap:9px; }
 .bar-card:has(.laws-navigation) { display:grid; width:248px; max-height:52%; overflow:auto; }
 .view:has(.laws-navigation) { max-height:calc(100% - 116px); overflow:auto; scrollbar-width:thin; }

@@ -25,7 +25,7 @@
 
 import { mkdir, readdir, readFile, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, landingFiles, readReplays, readCards, publishedReplays, packageParts, partsTogether, wrap, ROOT, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_OVERLAY, DEFAULT_CARDS } from "./lib/build_page.mjs";
+import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, claimsFiles, landingFiles, readReplays, readCards, publishedReplays, packageParts, partsTogether, wrap, ROOT, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_OVERLAY, DEFAULT_CARDS } from "./lib/build_page.mjs";
 
 const args = process.argv.slice(2);
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
@@ -119,6 +119,8 @@ if (!inlineRuns && shapes.files.length) {
 // Each species' bench of the Machines catalogue, beside the page at catalogue/<species>.json (inside it, for a file on disk).
 const benches = await benchFiles();
 if (!inlineRuns) for (const file of benches.files) await beside(file.path, file.source);
+// The Laws library's Lean claims, beside the page at laws/claims.json (inside it, for a file on disk): read when a card asks.
+if (!inlineRuns) for (const file of (await claimsFiles()).files) await beside(file.path, file.source);
 // The landing's cards and the stills they name, beside the page at cards.json and stills/<name> (inside it, for a file on disk).
 if (replays && !hideExperiments) {
   const landing = await landingFiles({ cardsPath });

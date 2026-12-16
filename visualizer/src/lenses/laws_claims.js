@@ -1,0 +1,375 @@
+// The Lean proofs project's claims, as the Laws library shows them (schema/LAWS_LIBRARY.md, "The Lean
+// project's claims"): read from the file the viewer's tool makes of the project's own index
+// (data/laws/claims.json, tools/extract_lean_claims.py), fetched beside the page the first time a
+// card of the library asks for it. Three questions are kept apart for each claim, in the index's own
+// words: is it proved in Lean, did the tested engine reproduce it numerically, and what does biology
+// say. How a piece of the engine stands is a fourth question, the engine's own: nothing here is ever
+// a level of the engine, and nothing here is said beside a status.
+//
+// A claim is about the pieces its index entry names in formal.about, matched to a piece of the
+// engine's declarations by its full ID as written, and to nothing else. Counted over pieces, a claim
+// that names several counts once.
+
+import { loadBeside } from "./protein_shelves.js";
+
+export const CLAIMS_FORMAT = "cells.visualizer.lean_claims@1";
+/** Where the page finds the file: beside it (a page on disk carries it inside; the standalone Laws page in its scene). */
+export const CLAIMS_FILE = "laws/claims.json";
+/** The address of the list of every claim, and of one claim. */
+export const LIST_ID = "laws:claims";
+export const CLAIM_PREFIX = "laws:claim/";
+export const claimPageId = (id) => CLAIM_PREFIX + id;
+export const claimOf = (id) => (typeof id === "string" && id.startsWith(CLAIM_PREFIX) && id.length > CLAIM_PREFIX.length ? id.slice(CLAIM_PREFIX.length) : null);
+export const isClaimsAddress = (id) => id === LIST_ID || Boolean(claimOf(id));
+
+/** The words the Lean project asks for on a piece with no direct claim (it reserves "open" for a claim that is open). */
+export const NO_DIRECT = "No direct Lean claim listed";
+export const LIST_TITLE = "Every claim of the Lean project's index";
+export const PROOFS_TITLE = "Proofs in the Lean project";
+/** The swatch a claim and the list are listed with: a mark of the Laws library's own (laws_styles.js), never a status's. */
+export const CLAIM_SWATCH = "laws-claim";
+
+// Each status in the index's own words. A value these words do not know is said as written: none falls back to another.
+const FORMAL = { proved: "proved", open: "open" };
+const NUMERICAL = { checked: "checked", failed: "failed", open: "open" };
+const BIOLOGY = { open: "open", not_assessable: "not assessable", supported: "supported", disagrees: "disagrees", mixed: "mixed" };
+const ORDER = { formal: ["proved", "open"], numerical: ["checked", "failed", "open"], biology: ["open", "mixed", "not_assessable", "supported", "disagrees"] };
+const said = (table, value) => (Object.hasOwn(table, value) ? table[value] : String(value).replace(/_/g, " "));
+export const formalWords = (value) => said(FORMAL, value);
+export const numericalWords = (value) => said(NUMERICAL, value);
+export const biologyWords = (value) => said(BIOLOGY, value);
+
+/** One claim's three answers on one line, each in the same words and weight. */
+export const answersLine = (claim) => `Lean proof: ${formalWords(claim.formal)} · Numerical check: ${numericalWords(claim.numerical)} · Biology: ${biologyWords(claim.biology?.status)}`;
+
+/** Counts of a list of claims by one of their statuses, each claim once by its ID. */
+export function tally(claims, key) {
+  const seen = new Set(), counts = new Map();
+  for (const claim of claims) {
+    if (seen.has(claim.id)) continue;
+    seen.add(claim.id);
+    const value = key === "biology" ? claim.biology?.status : claim[key];
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  return counts;
+}
+
+/** A tally in words, the index's order first, only the statuses that have a claim: a count of none is never said. */
+export function tallyWords(counts, key) {
+  const words = key === "formal" ? formalWords : key === "numerical" ? numericalWords : biologyWords;
+  const order = [...ORDER[key], ...[...counts.keys()].filter((value) => !ORDER[key].includes(value)).sort()];
+  return order.filter((value) => counts.get(value) > 0).map((value) => `${counts.get(value).toLocaleString("en-US")} ${words(value)}`).join(", ");
+}
+
+const isRevision = (value) => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
+
+/** The structural rules of the file, as a list of problems (empty when it holds). The tests and the view share them. */
+export function problemsOf(raw) {
+  if (!raw || raw.format !== CLAIMS_FORMAT) return [`not a ${CLAIMS_FORMAT} file`];
+  const problems = [];
+  const index = raw.stamp?.index;
+  if (!isRevision(index?.revision)) problems.push("the index's revision is not a full Git revision");
+  if (index?.dirty !== false) problems.push("read from a lean/ with changes not committed");
+  const claims = Array.isArray(raw.claims) ? raw.claims : [];
+  if (!claims.length) problems.push("it holds no claim");
+  const ids = new Set();
+  const named = new Map();
+  for (const claim of claims) {
+    if (ids.has(claim.id)) problems.push(`${claim.id} is listed twice`);
+    ids.add(claim.id);
+    for (const key of ["formal", "numerical"]) if (typeof claim[key] !== "string" || !claim[key]) problems.push(`${claim.id}: no ${key} status`);
+    if (typeof claim.biology?.status !== "string") problems.push(`${claim.id}: no biology status`);
+    if (claim.page !== `lean/claims/${claim.id}.md`) problems.push(`${claim.id}: its page is not lean/claims/${claim.id}.md`);
+    for (const name of new Set(claim.about || [])) named.set(name, [...(named.get(name) || []), claim.id]);
+  }
+  // The totals are the claims' own, each claim once: a claim that names several IDs is never counted twice.
+  const totals = raw.totals || {};
+  if (totals.claims !== ids.size) problems.push(`the totals say ${totals.claims} claims, and it holds ${ids.size}`);
+  for (const key of ["formal", "numerical", "biology"]) {
+    const counted = Object.fromEntries([...tally(claims, key)].sort(([a], [b]) => String(a).localeCompare(String(b))));
+    const given = Object.fromEntries(Object.entries(totals[key] || {}).sort(([a], [b]) => a.localeCompare(b)));
+    if (JSON.stringify(counted) !== JSON.stringify(given)) problems.push(`the totals by ${key} status are not its claims' own, each counted once`);
+  }
+  // The lookup is the claims' formal.about, and nothing else.
+  const lookup = raw.named || {};
+  const same = Object.keys(lookup).length === named.size && [...named].every(([name, list]) => JSON.stringify(lookup[name]) === JSON.stringify(list));
+  if (!same) problems.push("the lookup is not the claims' own formal.about");
+  return problems;
+}
+
+/** The claims of the file, joined to the Laws library's pieces by their full ID as the manifest declares it. */
+export class Claims {
+  constructor(raw) {
+    const problems = problemsOf(raw);
+    if (problems.length) throw new Error(`The Lean claims' file is not valid: ${problems.slice(0, 3).join("; ")}`);
+    this.raw = raw;
+    this.stamp = raw.stamp;
+    this.index = raw.stamp.index;
+    this.registry = raw.stamp.registry || { revision: null, dirty: null };
+    this.categories = raw.categories || {};
+    this.claims = raw.claims;
+    this.byId = new Map(raw.claims.map((claim) => [claim.id, claim]));
+    this.named = new Map(Object.entries(raw.named).map(([name, ids]) => [name, ids.map((id) => this.byId.get(id))]));
+  }
+
+  /** The claims that name a piece directly: its full declared ID, exactly as formal.about writes it. */
+  of(piece) {
+    const id = piece?.declared?.id;
+    return (id && this.named.get(id)) || [];
+  }
+
+  /** What a claim is about: the pieces of the library it names, and the IDs it names that the library declares as no piece. */
+  about(claim, library) {
+    const pieces = [], others = [];
+    const declared = declaredIds(library);
+    for (const name of claim.about || []) (declared.has(name) ? pieces : others).push(declared.get(name) || name);
+    return { pieces, others };
+  }
+
+  /** The counts over the library's pieces, each claim once. */
+  overPieces(library) {
+    const declared = declaredIds(library);
+    const naming = [], several = [], none = [], others = [];
+    for (const claim of this.claims) {
+      const count = new Set((claim.about || []).filter((name) => declared.has(name))).size;
+      if (count) naming.push(claim);
+      if (count > 1) several.push(claim);
+      if (!count) (claim.about?.length ? others : none).push(claim);
+    }
+    const pieces = [...declared.values()];
+    const without = pieces.filter((piece) => !this.of(piece).length);
+    return { naming, several, none, others, pieces: pieces.length, without };
+  }
+}
+
+const declaredSets = new WeakMap();
+/** The library's declared pieces by their full ID (the manifest's `id`): the one join to the index. */
+function declaredIds(library) {
+  if (!declaredSets.has(library)) declaredSets.set(library, new Map(library.pieces.filter((piece) => piece.declared?.id).map((piece) => [piece.declared.id, piece])));
+  return declaredSets.get(library);
+}
+
+// ------------------------------------------------------------ reading the file, once per page
+
+const states = new WeakMap();
+/** The file beside the page; where there is no page to read it beside (a test, a tool), it is not read, and the card says so. */
+const besidePage = (file) => (globalThis.document ? loadBeside(file) : Promise.reject(new Error("this page cannot fetch it: there is no page to read it beside")));
+/**
+ * The file's state for a page's scene: { status: "loading", ready }, { status: "ready", claims } or { status: "error",
+ * message }. It is read once, the first time a card asks; a page that carries it in its scene (the standalone Laws
+ * page) has it at once. A failed read is tried again the next time a card asks after its failure was said.
+ */
+export function claimsState(scene, { load = besidePage } = {}) {
+  if (!scene || typeof scene !== "object") return { status: "error", message: "the page has no scene to read it for" };
+  let state = states.get(scene);
+  if (state && !(state.status === "error" && state.said)) return state;
+  state = { status: "loading" };
+  states.set(scene, state);
+  const settle = (raw) => {
+    try {
+      Object.assign(state, { status: "ready", claims: new Claims(raw) });
+    } catch (error) {
+      Object.assign(state, { status: "error", message: error.message });
+    }
+  };
+  if (scene.lean_claims) settle(scene.lean_claims);
+  else
+    state.ready = Promise.resolve()
+      .then(() => load(CLAIMS_FILE))
+      .then(settle, (error) => Object.assign(state, { status: "error", message: error?.message || String(error) }));
+  return state;
+}
+
+/** The file's state for a page's scene as it stands, without reading it: for the List, which never asks for the file itself. */
+export function claimsSeen(scene) {
+  return (scene && typeof scene === "object" && states.get(scene)) || { status: "unread" };
+}
+
+// ------------------------------------------------------------ the words of a card
+
+/** A link to a file of the repository at a revision, by the page's own source address (scene meta's source_base_url). */
+export function linkAt(map, path, revision) {
+  const base = map?.source_base_url;
+  const at = /\/blob\/[^/]+\/$/;
+  return base && at.test(base) && isRevision(revision) ? base.replace(at, `/blob/${revision}/`) + path : null;
+}
+
+const plural = (count, one, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+const manifestShort = (library) => library.manifest.short;
+
+/** The words for what a claim is about: the pieces it names, or that it names no piece of the manifest, and which IDs it names that are not pieces. */
+export function aboutWords(claims, claim, library) {
+  const { pieces, others } = claims.about(claim, library);
+  const notPieces = others.length ? `${others.join(", ")}, which the engine's declarations at main ${manifestShort(library)} do not list as ${others.length === 1 ? "a piece" : "pieces"}` : "";
+  if (pieces.length) return `${pieces.map((piece) => piece.id).join(", ")}${notPieces ? `; and ${notPieces}` : ""}`;
+  return others.length ? `No piece of the manifest. It names ${notPieces}.` : "No piece of the manifest: its index entry names none.";
+}
+
+/** One claim as a line of a list: its title (opening its own card), its three answers, and a link to its page in the Lean project. */
+function claimItem(claims, claim, map, { about = null } = {}) {
+  const url = linkAt(map, claim.page, claims.index.revision);
+  return {
+    label: claim.title,
+    open: claimPageId(claim.id),
+    lines: [answersLine(claim), ...(about ? [`About: ${about}`] : [])],
+    links: url ? [{ text: `Its page in the Lean project, at ${claims.index.short}`, url }] : [],
+    claim: claim.id,
+  };
+}
+
+const listItem = (claims) => ({ label: LIST_TITLE, open: LIST_ID, detail: `${plural(claims.claims.length, "claim")}, those that name no piece among them` });
+
+/** What a card says while the file is read, or where it could not be: never that no claim is listed. */
+function waiting(state) {
+  if (state.status === "loading") return { items: [{ label: "Reading the Lean project's index…" }], pending: state.ready || null };
+  state.said = true;
+  return { items: [{ label: "The Lean project's index could not be read", detail: `${state.message}. Choose this again to try once more.` }], pending: null };
+}
+
+/**
+ * A declared piece's part of its card on the Lean project's proofs: a section of its own, after its facts and apart from
+ * its status, with each claim that names it directly, or "No direct Lean claim listed". `state` is claimsState's.
+ */
+export function proofsPart(state, piece, map) {
+  if (state.status !== "ready") {
+    const { items, pending } = waiting(state);
+    return { section: { title: PROOFS_TITLE, items, count: false }, pending };
+  }
+  const claims = state.claims;
+  const own = claims.of(piece);
+  const from = `From its index (lean/claims.json) at ${claims.index.short}.`;
+  if (!own.length) {
+    return {
+      section: {
+        title: PROOFS_TITLE,
+        note: from,
+        count: false,
+        items: [{ label: NO_DIRECT, detail: `The index names no claim about ${piece.declared.id} in formal.about.` }, listItem(claims)],
+      },
+      pending: null,
+    };
+  }
+  const numerical = tallyWords(tally(own, "numerical"), "numerical");
+  const note = `${from} ${plural(own.length, "claim names", "claims name")} this piece directly. In Lean: ${tallyWords(tally(own, "formal"), "formal")}. Numerical checks: ${numerical}. Each line keeps the proof, the numerical check and the biology apart.`;
+  const items = own.map((claim) => claimItem(claims, claim, map));
+  return { section: { title: PROOFS_TITLE, note, count: false, shown: items.length + 1, items: [...items, listItem(claims)] }, pending: null };
+}
+
+/** A card that waits on the file: the list or a claim, before the file is read or where it could not be. */
+function waitingCard(state, id, label) {
+  const { items, pending } = waiting(state);
+  return { id, label, kind: "claim", eyebrow: "Laws library · the Lean project's claims", status: null, chips: [], plain: null, facts: [], sections: [{ title: PROOFS_TITLE, items, count: false }], sources: [], pending };
+}
+
+const registryWords = (claims) => (claims.registry?.revision ? `${claims.registry.revision.slice(0, 8)}${claims.registry.dirty === true ? ", from a tree with changes" : claims.registry.dirty === false ? "" : ", its tree's state not recorded"}` : "not recorded: lean/registry.json states no revision");
+
+/** The list of every claim of the index, by its topic, each saying what it is about; those that name no piece first. */
+export function describeList(library, state, map) {
+  if (state.status !== "ready") return waitingCard(state, LIST_ID, LIST_TITLE);
+  const claims = state.claims;
+  const over = claims.overPieces(library);
+  const kinds = over.without;
+  const facts = [
+    ["Read from", `lean/claims.json at ${claims.index.short}, the newest commit that changed lean/`],
+    ["The Lean registry read the engine at", registryWords(claims)],
+    ["Claims", plural(claims.claims.length, "claim")],
+    ["In Lean", tallyWords(tally(claims.claims, "formal"), "formal")],
+    ["Numerical checks", tallyWords(tally(claims.claims, "numerical"), "numerical")],
+    ["Biology", tallyWords(tally(claims.claims, "biology"), "biology")],
+    ["Naming pieces of the manifest", `${plural(over.naming.length, "claim")}, ${over.several.length.toLocaleString("en-US")} of them several pieces; each counted once`],
+    ["Naming no piece of the manifest", `${plural(over.none.length + over.others.length, "claim")}: ${over.none.length.toLocaleString("en-US")} name no ID, ${over.others.length.toLocaleString("en-US")} only IDs the engine's declarations at main ${manifestShort(library)} do not list as pieces`],
+    ["Pieces named by a claim", `${(over.pieces - kinds.length).toLocaleString("en-US")} of the ${over.pieces.toLocaleString("en-US")} the declarations list at main ${manifestShort(library)}`],
+  ];
+  const item = (claim) => claimItem(claims, claim, map, { about: aboutWords(claims, claim, library) });
+  const loose = [...over.others, ...over.none];
+  const sections = [{ title: "Naming no piece of the manifest", items: loose.map(item), shown: loose.length }];
+  const topics = new Map();
+  for (const claim of claims.claims) topics.set(claim.category, [...(topics.get(claim.category) || []), claim]);
+  for (const [topic, list] of topics) sections.push({ title: claims.categories[topic] || topic || "No topic given", items: list.map(item) });
+  return {
+    id: LIST_ID,
+    label: LIST_TITLE,
+    kind: "claims",
+    eyebrow: "Laws library · the Lean project's claims",
+    status: null,
+    chips: [],
+    plain: `Every claim of the Lean proofs project's index, read from lean/claims.json at ${claims.index.short}. A claim names the pieces it is about in formal.about, and some name none. Its proof, its numerical check against the engine and its biology are three answers, kept apart; none of them is a level of the engine.`,
+    facts,
+    sections,
+    opens: kinds.length ? [{ title: "Pieces with no direct claim", items: kinds.map((piece) => ({ id: `laws:${piece.id}`, label: piece.id, swatch: "laws-declared" })), count: kinds.length }] : [],
+    sources: [{ path: "lean/claims.json", revision: claims.index.revision, where: `the Lean project's index, at ${claims.index.short}` }],
+    pending: null,
+  };
+}
+
+/** One claim's own card: its three answers as facts, each comparison with its own revisions, the biological evidence as the index states it, the pieces it names. */
+export function describeClaim(library, state, id, map) {
+  const address = claimPageId(id);
+  if (state.status !== "ready") return waitingCard(state, address, id);
+  const claims = state.claims;
+  const claim = claims.byId.get(id);
+  if (!claim) {
+    return { id: address, label: id, kind: "claim", eyebrow: "Laws library · the Lean project's claims", status: null, chips: [], plain: `The Lean project's index at ${claims.index.short} lists no claim ${id}.`, facts: [], sections: [], opens: [{ title: "Every claim", items: [{ id: LIST_ID, label: LIST_TITLE, swatch: CLAIM_SWATCH }], count: null }], sources: [] };
+  }
+  const { pieces } = claims.about(claim, library);
+  const biology = claim.biology || {};
+  const facts = [
+    ["Claim", claim.id],
+    ["Lean proof", formalWords(claim.formal)],
+    ["Numerical check", numericalWords(claim.numerical)],
+    ["Biology", biologyWords(biology.status)],
+    ["About", aboutWords(claims, claim, library)],
+    ["Read from", `lean/claims.json at ${claims.index.short}`],
+  ];
+  if (biology.observable) facts.push(["Biological observable", biology.unit ? `${biology.observable} (${biology.unit})` : biology.observable]);
+  const comparisons = (claim.comparisons || []).map((comparison) => ({
+    label: comparison.id,
+    code: true,
+    detail: [
+      comparison.kind === "engine" ? "against the engine" : comparison.kind === "reference" ? "against a reference" : comparison.kind ? `of kind ${comparison.kind}` : null,
+      isRevision(comparison.engine_revision) ? `engine at ${comparison.engine_revision.slice(0, 8)}` : "no engine revision recorded",
+      isRevision(comparison.record_revision) ? `record at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded",
+    ].filter(Boolean).join(", "),
+  }));
+  const evidence = (biology.evidence || []).map((work) => ({
+    label: work.citation || "A cited work",
+    lines: [work.uncertainty ? `Its stated uncertainty: ${work.uncertainty}` : null, work.assessment ? `Its assessment: ${work.assessment}` : null].filter(Boolean),
+    links: [work.doi ? { text: `doi:${work.doi}`, url: `https://doi.org/${work.doi}` } : null, work.url ? { text: work.url.replace(/^https:\/\//, ""), url: work.url } : null].filter(Boolean),
+  }));
+  const sections = [{ title: "Numerical comparisons", note: "Each with the revision of the engine it ran and the revision that records its result.", items: comparisons, shown: comparisons.length }];
+  // Biology as the index states it: its finding, each cited work with its stated uncertainty and assessment, its pairs of studies.
+  const said = [
+    ...(biology.finding ? [{ label: "Its finding", detail: biology.finding }] : []),
+    ...evidence,
+    ...(biology.pairs ? [{ label: "Paired studies", detail: `${plural(biology.pairs, "pair")} of studies, compared on its page` }] : []),
+  ];
+  sections.push({ title: "Biology, as the index states it", count: false, shown: said.length || 1, items: said.length ? said : [{ label: "No cited work", detail: "The index cites no work for it. Its page says what biology would measure." }] });
+  const url = linkAt(map, claim.page, claims.index.revision);
+  return {
+    id: address,
+    label: claim.title,
+    kind: "claim",
+    eyebrow: `Lean claim · ${claims.categories[claim.category] || claim.category || "no topic given"}`,
+    status: null,
+    chips: [],
+    plain: `A claim of the Lean proofs project, read from its index at ${claims.index.short}. Its proof in Lean, its numerical check against the engine and its biology are three answers, each its own; none of them is a level of the engine.`,
+    facts,
+    sections,
+    opens: [
+      { title: "Pieces it names", items: pieces.map((piece) => ({ id: `laws:${piece.id}`, label: piece.id, swatch: "laws-declared" })), count: pieces.length },
+      { title: "Every claim", items: [{ id: LIST_ID, label: LIST_TITLE, swatch: CLAIM_SWATCH }], count: null },
+    ],
+    sources: [{ path: claim.page, revision: claims.index.revision, where: `its page in the Lean project, at ${claims.index.short}${url ? "" : " (no link: the page names no repository)"}` }],
+    pending: null,
+  };
+}
+
+
+/** The list's entries for the List (the viewer's text list): the list itself, and each claim once the file is read. */
+export function listEntries(state) {
+  const entries = [{ id: LIST_ID, label: LIST_TITLE, swatch: CLAIM_SWATCH, keywords: "Lean proofs claims proved numerical check biology" }];
+  if (state?.status === "ready")
+    for (const claim of state.claims.claims)
+      entries.push({ id: claimPageId(claim.id), label: claim.title, swatch: CLAIM_SWATCH, keywords: [claim.id, ...(claim.about || []), formalWords(claim.formal), numericalWords(claim.numerical), "Lean claim"].join(" ") });
+  return entries;
+}

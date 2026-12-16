@@ -5,6 +5,7 @@
 
 import { Library, PREFIX, WHERE, FAMILY, pageId, engineId, namespaced, interfaceWords, isId } from "./laws_data.js";
 import { portLines, portTable } from "./law_port.js";
+import { LIST_ID, claimOf, claimsSeen, claimsState, describeClaim, describeList, listEntries, proofsPart } from "./laws_claims.js";
 
 /** A piece's swatch in the list and the panel: the mark it is drawn with on the wall (laws.js MARKS, laws_styles.js). */
 export function swatchOf(piece) {
@@ -284,12 +285,16 @@ function linkAt(library, map) {
  * ID, by its page id; null for anything else. `drawn(boxId)`: whether the page draws that Engine
  * view box; where the page has no Engine view (the view standing alone) it is not given, and no
  * box is linked. `map`: the page's scene meta, whose revision the words beside a link compare with.
+ * `claims`: the Lean project's claims as the page has read them (laws_claims.js, claimsState): with
+ * it a declared piece's card has its proofs, and the list of every claim and each claim answer.
  */
-export function describe(library, id, { drawn = null, map = null } = {}) {
+export function describe(library, id, { drawn = null, map = null, claims = null } = {}) {
+  if (claims && id === LIST_ID) return describeList(library, claims, map);
+  if (claims && claimOf(id)) return describeClaim(library, claims, claimOf(id), map);
   const name = engineId(id);
   if (!name) return null;
   const piece = library.piece(name);
-  if (piece) return piece.where === "design" ? describeDesigned(library, piece, map) : describePiece(library, piece, drawn, map);
+  if (piece) return piece.where === "design" ? describeDesigned(library, piece, map) : describePiece(library, piece, drawn, map, claims);
   const frame = library.frame(name);
   if (frame) return describeModel(library, frame, drawn, map);
   const row = library.rowOf(name);
@@ -314,7 +319,7 @@ function stated(library, piece, key) {
   return { value };
 }
 
-function describePiece(library, piece, drawn, map) {
+function describePiece(library, piece, drawn, map, claims = null) {
   const d = piece.declared;
   const family = library.familyById.get(piece.family);
   const at = linkAt(library, map);
@@ -430,6 +435,9 @@ function describePiece(library, piece, drawn, map) {
   if (d.laws?.length) opens.push({ title: "Laws it hosts", items: d.laws.map((law) => ({ id: pageId(library.piece(law)?.id || law), label: library.piece(law)?.id || law, swatch: "laws-declared" })), count: d.laws.length });
   // The way back to the Engine view: the box that holds its file, or the operator's own part, where the page draws it.
   const boxes = [piece.box?.id, d.piece === "operator" ? `op.${piece.id}` : null].filter((box) => box && drawn && drawn(box));
+  // Its proofs in the Lean project: a part of their own, first after its facts and apart from its status (laws_claims.js).
+  const proofs = claims ? proofsPart(claims, piece, map) : null;
+  if (proofs) sections.unshift(proofs.section);
   return {
     id: pageId(piece.id),
     label: piece.id,
@@ -443,6 +451,7 @@ function describePiece(library, piece, drawn, map) {
     opens,
     related: boxes.length ? [{ title: "On the Engine view", ids: boxes }] : [],
     sources,
+    ...(proofs?.pending ? { pending: proofs.pending } : {}),
   };
 }
 
@@ -541,6 +550,8 @@ export function doorsFor(entity, scene) {
   const library = libraryOf(scene.laws);
   if (!library) return [];
   const out = [];
+  // The Engine map's part that gives the Lean project's totals: the way to its every claim, piece by piece.
+  if (entity.id === LEAN_PART) out.push({ label: "List every Lean claim in the Laws library", lens: "laws", select: LIST_ID });
   const mapped = mappedCellLaws(scene).get(entity.id);
   if (mapped?.size) out.push({ label: `Explore ${mapped.size} mapped ${mapped.size === 1 ? "piece" : "pieces"} in the Laws atlas`, lens: "laws", value: "cell/" + entity.id });
   const count = library.inBox(entity.id).length;
@@ -568,6 +579,9 @@ export function unitLaws(entity) {
   return (entity.sections || []).filter((section) => section.key === "laws").flatMap((section) => (section.items || []).map((item) => item.label)).filter(Boolean);
 }
 
+/** The Engine map's part whose facts are the Lean project's totals (tools/extract_architecture.py, lean_claims). */
+export const LEAN_PART = "val.lean_proofs";
+
 const cellMappings = new WeakMap();
 /** The map explicitly depicts a unit at a capability, and its inventory names a declared piece. */
 export function mappedCellLaws(scene) {
@@ -591,8 +605,11 @@ export function mappedCellLaws(scene) {
   return result;
 }
 
-/** The list that stands in where 3D cannot be drawn, and the keyboard's way in: every piece by family, the models, and what is not shown. */
-export function sections(library) {
+/**
+ * The list that stands in where 3D cannot be drawn, and the keyboard's way in: every piece by family, the models, what
+ * is not shown, and the Lean project's claims (the list of every claim, and each claim once the page has read them).
+ */
+export function sections(library, claims = null) {
   const out = library.families.map((family) => ({
     label: family.label,
     entities: library.inFamily.get(family.id).map((piece) => ({
@@ -607,6 +624,7 @@ export function sections(library) {
   out.push({ label: "Rows with no piece of their own", entities: [...library.rowOnly.values()].map((row) => ({ id: pageId(row.id), label: row.id, swatch: "laws-none", keywords: `${row.role} ${row.frame}` })) });
   // What the wall does not show, by ID as the manifest gives it, in the manifest's own words.
   out.push({ label: "Historical model bookmarks · v58", limit: 12, entities: [...library.legacy.values()].map((item) => ({ id: pageId(item.id), label: item.id, keywords: "legacy older model family not shown" })) });
+  if (claims) out.push({ label: "The Lean project's claims", limit: 12, entities: listEntries(claims) });
   return out.filter((section) => section.entities.length);
 }
 
@@ -617,8 +635,8 @@ const libraryOf = (raw) => {
   if (!libraries.has(raw)) libraries.set(raw, new Library(raw));
   return libraries.get(raw);
 };
-export const textSections = (scene) => (libraryOf(scene?.laws) ? sections(libraryOf(scene.laws)) : []);
-export const textDescribe = (scene, id) => (libraryOf(scene?.laws) ? describe(libraryOf(scene.laws), id, { drawn: drawnIn(scene), map: scene.meta }) : null);
+export const textSections = (scene) => (libraryOf(scene?.laws) ? sections(libraryOf(scene.laws), claimsSeen(scene)) : []);
+export const textDescribe = (scene, id) => (libraryOf(scene?.laws) ? describe(libraryOf(scene.laws), id, { drawn: drawnIn(scene), map: scene.meta, claims: claimsState(scene) }) : null);
 
 /** Whether the page draws an Engine view box, read from the scene: null where the page has no Engine view. */
 export function drawnIn(scene, lensOf = null) {

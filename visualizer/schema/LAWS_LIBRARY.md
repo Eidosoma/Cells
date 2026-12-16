@@ -30,10 +30,12 @@ The original shelf and rack drawing is available with `?lens=laws&lawLayout=shel
 | `data/laws/pieces.json` | `tools/extract_laws.py` (generated: do not edit) | The manifest's pieces and models, each carried unchanged, with the viewer's layer |
 | `data/laws/overlay.json` | Hand (`cells.visualizer.laws_overlay@2`) | The viewer's words: the families and shelves, the models' short names and Engine view boxes, the laws design notes name |
 | `data/laws/law_port.json` | `tools/extract_law_port.py` (generated: do not edit) | The law-port inventory's table (`cells.visualizer.law_port@1`, below): what a unit of the Protein atlas says of a law no active model declares |
+| `data/laws/claims.json` | `tools/extract_lean_claims.py` (generated: do not edit) | The Lean proofs project's claims (`cells.visualizer.lean_claims@1`, below), made from its own index, `lean/claims.json` |
 
 ```bash
 python3 tools/extract_laws.py              # data/engine/declarations.json -> data/laws/pieces.json
 python3 tools/extract_laws.py --out -      # to standard output
+python3 -I tools/extract_lean_claims.py    # the checkout's lean/claims.json -> data/laws/claims.json
 ```
 
 The manifest's format is the engine's page `docs/library/DECLARATIONS_FORMAT.md`: that page and
@@ -318,3 +320,109 @@ python3 -I tools/extract_law_port.py --inventory PATH/inventory.json   # -> data
   not an ID and begins with the same word (the function's name, `junction_flux()`). A law of a
   mark the source has no words for, or with no row, keeps the line for laws the declarations do
   not list: no mark is guessed. A law the manifest declares is a door, whatever the table says.
+
+## The Lean project's claims
+
+The Lean proofs project keeps, in `lean/`, formal proofs of properties of the engine's pieces,
+indexed in `lean/claims.json` (its own schema, `lean/claims.schema.json`). A claim lists the pieces
+it is about in `formal.about`, by the same IDs the manifest declares. The library shows that index
+piece by piece and lists every claim, as the Lean project asks it to be read: four questions kept
+apart, never one badge.
+
+- **Is it proved?** `formal.status` (proved, open).
+- **Did the tested engine reproduce it?** `numerical.status` (checked, failed, open), each
+  comparison with its own `engine_revision` and `record_revision`.
+- **What does biology say?** `biology.status` (open, mixed, not assessable, supported, disagrees),
+  with what the index states of its evidence.
+- **How does the engine's piece stand?** The engine's own record, said as the piece's status above
+  ("Status"), and nothing of the Lean index. A claim proved whose numerical check failed shows both.
+  Nothing of the index is shown as a level of the engine, nor as a chip or a swatch beside a status.
+
+### The file
+
+```bash
+python3 -I tools/extract_lean_claims.py          # -> data/laws/claims.json
+python3 -I tools/extract_lean_claims.py --out -  # to standard output
+```
+
+It is made from the checkout's `lean/` alone, and made again whenever `lean/` moves: after a merge
+of main that changes `lean/`, run the line above and commit the file. Nothing edits it by hand, and
+a test makes it again from the same `lean/` and asks for the same bytes (it skips, and says so, in a
+checkout with no `lean/`). It does not read the engine's declarations: which IDs are pieces of the
+manifest is decided by the page against the Laws library, so a refresh of the manifest does not
+make it again.
+
+```json
+{
+ "format": "cells.visualizer.lean_claims@1",
+ "stamp": { "generator": "…", "read": "Read from the Lean project's index at a9e8ef78",
+            "index": { "path": "lean/claims.json", "version": 1, "revision": "<40 hex digits>", "short": "a9e8ef78", "dirty": false, "commit": "…" },
+            "registry": { "path": "lean/registry.json", "revision": null, "dirty": null } },
+ "categories": { "membrane-transport": "Membrane transport and osmosis", "…": "…" },
+ "totals": { "claims": 183, "formal": { "proved": 183 }, "numerical": { "checked": 177, "failed": 6 }, "biology": { "…": 0 }, "naming_no_id": 16, "ids_named": 117 },
+ "named": { "cells.operator.moving_slot_division@1": ["moving-slot-charge", "moving-slot-rotors"], "…": [] },
+ "claims": [
+  { "id": "moving-slot-rotors", "title": "…", "category": "tissue-and-conservation", "about": ["cells.operator.moving_slot_division@1"],
+    "formal": "proved", "numerical": "failed",
+    "comparisons": [{ "id": "d513-moving-slot-rotors", "kind": "engine", "engine_revision": "<40>", "record_revision": "<40>" }],
+    "biology": { "status": "open", "observable": "…", "unit": "rotors", "evidence": [], "pairs": 0 },
+    "page": "lean/claims/moving-slot-rotors.md" }
+ ]
+}
+```
+
+- **The revision read** (`stamp.index`) is that of the newest commit that changed `lean/`, whose
+  `lean/` the tool checks is the checkout's own, with nothing uncommitted under it. So the same
+  `lean/` gives the same bytes whatever is committed after it, and a claim's page links at a commit
+  of main's history. The tool refuses (exit status 2, nothing written) a checkout with no
+  `lean/claims.json`, an index of another version than 1, a `lean/` with changes not committed, a
+  claim listed twice, a claim with no page, and a comparison a claim names that the index does not
+  hold.
+- **The registry's revision** (`stamp.registry`) is `lean/registry.json`'s own `revision` and
+  `dirty` where it records them, and null where it does not: the list then says "not recorded". A
+  refreshed registry says nothing of whether a comparison was run again: each comparison's own
+  revisions are what is shown for it.
+- **A claim** carries its ID, title and topic (the index's `category`), the IDs `formal.about`
+  names as written, its three statuses as written, each comparison's kind and two revisions (a
+  reference comparison records no engine revision, and none is made up), what the index states of
+  its biology (the quantity and its unit, its finding, each cited work with its DOI or address, its
+  stated uncertainty and its assessment, and how many paired studies it has) and its page's path.
+- **`named`** is the lookup from each ID that `formal.about` names to the claims that name it.
+- **The totals** count each claim once, by its ID, as the Lean project counts them: a claim that
+  names several pieces counts once in any total over pieces. The view's `problemsOf`
+  (`src/lenses/laws_claims.js`) refuses a file whose totals are not its claims' own, so counted.
+
+### The join
+
+A claim is about a piece where `formal.about` names the piece's full ID (the manifest's `id`)
+exactly: no other spelling, no alias, and never a comparison's list of the pieces it exercised,
+which cannot say which of them failed. An ID it names that the manifest does not list as a piece
+(at main 80b91d5e: two `cells.species_reaction` laws, and an operator the manifest no longer lists) is named in
+words, as one the engine's declarations do not list as a piece.
+
+### What the page says
+
+- **A declared piece's card** has a part of its own, "Proofs in the Lean project", first after its
+  facts and apart from its status. Its opening line gives the index's revision and how many claims
+  name the piece directly, with their counts in Lean and of numerical checks, a count of none never
+  said and a failed count never left out. Then one line a claim: its title (which opens the claim's
+  own card), "Lean proof: … · Numerical check: … · Biology: …" in the index's words and in one
+  weight, and a link to its page in the Lean project at the revision read. A piece no claim names
+  says "No direct Lean claim listed"; "open" is said only of a claim that is open. The last line
+  opens the list of every claim.
+- **The list of every claim** (`select=laws:claims`) gives the revisions read and the totals, then
+  every claim, those that name no piece of the manifest first and the rest by the index's topics,
+  each with its three answers and what it is about: its pieces, or "No piece of the manifest", with
+  the IDs it names that are not pieces. It names the pieces no claim names.
+- **A claim's own card** (`select=laws:claim/<id>`) gives its three answers as facts, what it is
+  about, each comparison with its own revisions, its biology as the index states it, the pieces it
+  names (each opening its card) and its page in the Lean project.
+- **The ways to the list:** the star atlas's card ("Every Lean claim"), the List, each piece's
+  proofs, and the Engine map's part with the Lean totals ("List every Lean claim in the Laws
+  library"), whose totals stay as `tools/extract_architecture.py` makes them.
+- **When it is read.** The map's page does not carry the file: it is published beside the page at
+  `laws/claims.json` and read once, the first time a card of the library asks for it (a piece, a
+  claim or the list), never as the page opens. While it is read a card says so, and where it cannot
+  be read a card says that, never that no claim is listed; it is asked for again the next time a
+  card is chosen. A page for the disk carries it inside, and the Laws library standing alone carries
+  it in its scene.

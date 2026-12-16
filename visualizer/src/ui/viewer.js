@@ -2453,6 +2453,21 @@ class CellsViewer extends HTMLElement {
     if (this.state.indexOpen) this.index.render({ sections: this.sections(), selected: this.state.selected });
   }
 
+  /**
+   * A part whose card waits on a file the page reads when it is first asked for (`pending`: the Laws library's Lean
+   * claims, src/lenses/laws_claims.js): the panel is drawn again once the file is read, if that part is still chosen.
+   */
+  awaitPending(entity, model, selected) {
+    const pending = entity?.pending;
+    if (pending && this.panelPending !== pending) {
+      this.panelPending = pending;
+      pending.then(() => {
+        if (this.model === model && this.state.selected === selected && !this.state.about) this.renderPanel();
+      });
+    }
+    return entity;
+  }
+
   renderPanel() {
     // About stands in the panel's place over the part chosen (src/ui/about.js): closed, that part's panel is back.
     const open = Boolean(this.state.selected) || Boolean(this.state.about);
@@ -2468,7 +2483,7 @@ class CellsViewer extends HTMLElement {
       });
     }
     if (about) this.panel.showOwn(this.about.panel());
-    else this.panel.show({ model, entity: this.lookup(selected), evidence, retry: () => {
+    else this.panel.show({ model, entity: this.awaitPending(this.lookup(selected), model, selected), evidence, retry: () => {
       model.unitEvidence.delete(species);
       this.renderPanel();
     } });
