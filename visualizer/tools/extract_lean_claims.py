@@ -25,12 +25,22 @@ by the page against its own Laws library, so the file is made again only when le
 The revision is that of the newest commit that changed lean/ in the checkout, whose lean/ is
 the checkout's own (the tool checks that the two trees are one and that lean/ has no change
 that is not committed): so the same lean/ gives the same bytes, whatever was committed after it.
+The page says that revision, never that the claims are the newest.
+
+--at REVISION makes the file from lean/ as Git holds it at that revision (the newest commit at or
+before it that changed lean/), whatever the checkout holds now: the test holds the committed file
+to a make at its own stamp, so a landing of the Lean project that moves lean/ stops no one.
+--check makes the file at its stamp and compares it with the committed file (exit status 1 where
+they differ), then says whether lean/ has moved since, from which revision to which (exit status
+0 either way: the file is made again at each refresh of the engine's data, in the same step as
+the manifest).
 
 The tool refuses (exit status 2, nothing written) a checkout with no lean/claims.json, an index
 of another version than 1, a lean/ with changes not committed, a claim listed twice, a claim
 with no page, and a comparison a claim names that the index does not hold.
 
-    python3 -I tools/extract_lean_claims.py [--repo PATH] [--out data/laws/claims.json | -]
+    python3 -I tools/extract_lean_claims.py [--repo PATH] [--at REVISION] [--out data/laws/claims.json | -]
+    python3 -I tools/extract_lean_claims.py --check [--repo PATH] [--out data/laws/claims.json]
 
 Standard library only.
 """
@@ -145,7 +155,7 @@ def build(index, registry, revision, pages):
         "stamp": {
             "generator": "visualizer/tools/extract_lean_claims.py",
             "read": f"Read from the Lean project's index at {revision[:8]}",
-            "index": {"path": "lean/claims.json", "version": index["version"], "revision": revision, "short": revision[:8], "dirty": False, "commit": "the newest commit that changed lean/, whose lean/ is the checkout's"},
+            "index": {"path": "lean/claims.json", "version": index["version"], "revision": revision, "short": revision[:8], "dirty": False, "commit": "the newest commit that changed lean/ in the checkout it was made in"},
             "registry": registry_stamp(registry),
         },
         "categories": index.get("categories") or {},
@@ -186,13 +196,48 @@ def make(repo):
     return build(index, registry, revision, pages)
 
 
+def make_at(repo, at):
+    """The file made from lean/ as Git holds it at a revision: the newest commit at or before it that changed lean/."""
+    revision = git(repo, "log", "-1", "--format=%H", at, "--", "lean")
+    if not REVISION.match(revision):
+        raise Refused(f"no commit at or before {at} changed lean/")
+    index = json.loads(git(repo, "show", f"{revision}:lean/claims.json"))
+    listed = set(git(repo, "ls-tree", "--name-only", revision, "lean/").splitlines())
+    registry = json.loads(git(repo, "show", f"{revision}:lean/registry.json")) if "lean/registry.json" in listed else None
+    pages = {name for name in git(repo, "ls-tree", "--name-only", revision, "lean/claims/").splitlines() if name.endswith(".md")}
+    return build(index, registry, revision, pages)
+
+
+def check(repo, path):
+    """The committed file against a make at its own stamp; then whether lean/ has moved since. Returns the exit status."""
+    text = Path(path).read_text(encoding="utf-8")
+    stamp = json.loads(text)["stamp"]["index"]["revision"]
+    made = dumps(make_at(repo, stamp))
+    if made != text:
+        print(f"{path} is not the make of lean/ at {stamp[:8]}, its stamp: make it again", file=sys.stderr)
+        return 1
+    newest = git(repo, "log", "-1", "--format=%H", "--", "lean")
+    later = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", stamp, newest], capture_output=True).returncode == 0
+    if newest != stamp and later:
+        print(f"the file is the make of lean/ at {stamp[:8]}, its stamp; lean/ has moved since, from {stamp[:8]} to {newest[:8]}: it is made again at the next refresh of the engine's data")
+    elif newest != stamp:
+        print(f"the file is the make of lean/ at {stamp[:8]}, its stamp; lean/ here was last changed at {newest[:8]}, which does not come after it")
+    else:
+        print(f"the file is the make of lean/ at {stamp[:8]}, the newest commit that changed lean/ here")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", default=str(ROOT.parent), help="the checkout whose lean/ is read (the one this tool is in, unless given)")
     parser.add_argument("--out", default=str(ROOT / "data" / "laws" / "claims.json"), help="the file to write, or - for standard output")
+    parser.add_argument("--at", help="make it from lean/ as Git holds it at this revision")
+    parser.add_argument("--check", action="store_true", help="hold the file to a make at its stamp, and say whether lean/ has moved since")
     args = parser.parse_args(argv)
     try:
-        data = make(args.repo)
+        if args.check:
+            return check(args.repo, args.out)
+        data = make_at(args.repo, args.at) if args.at else make(args.repo)
     except Refused as refused:
         print(f"refused: {refused}", file=sys.stderr)
         return 2

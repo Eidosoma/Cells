@@ -46,6 +46,12 @@ scripts/run_detached.sh viz-declarations-<revision> 3G --cpus 12-15,28-31 --oom-
 Then the file is copied here byte for byte. Nothing edits it by hand. A reader checks `kind`
 first and refuses another major.
 
+In the same step the Laws library's files are made again from the checkout (`schema/LAWS_LIBRARY.md`):
+`python3 tools/extract_laws.py` for its list (with the engine's companion file of standing,
+`standing.json`, where it is here) and `python3 -I tools/extract_lean_claims.py` for the Lean
+project's claims, from `lean/` as that checkout holds it. Between refreshes the claims stay of the
+revision they were made at, and the page says which.
+
 The V54 manifest was written on 22 November 2026 from a clean checkout of main
 `cbe54031d0f3a98c1e846fe48259eab6c60b4d59`. It contains 51 laws, 5 kinds and 31 operators
 across 11 active models, plus 127 legacy model IDs. The original export is in

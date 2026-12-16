@@ -1,6 +1,6 @@
 {
  "format": "cells.visualizer.lean_claims@1",
- "stamp": {"generator":"visualizer/tools/extract_lean_claims.py","read":"Read from the Lean project's index at a9e8ef78","index":{"path":"lean/claims.json","version":1,"revision":"a9e8ef783a93f8dd4734f403237f9ba3798f1d17","short":"a9e8ef78","dirty":false,"commit":"the newest commit that changed lean/, whose lean/ is the checkout's"},"registry":{"path":"lean/registry.json","revision":null,"dirty":null}},
+ "stamp": {"generator":"visualizer/tools/extract_lean_claims.py","read":"Read from the Lean project's index at a9e8ef78","index":{"path":"lean/claims.json","version":1,"revision":"a9e8ef783a93f8dd4734f403237f9ba3798f1d17","short":"a9e8ef78","dirty":false,"commit":"the newest commit that changed lean/ in the checkout it was made in"},"registry":{"path":"lean/registry.json","revision":null,"dirty":null}},
  "categories": {"membrane-transport":"Membrane transport and osmosis","channels-and-junctions":"Ion channels and junctions","pumps-and-cotransport":"Pumps and cotransport","reactions-and-binding":"Reactions and binding","molecular-assembly":"Molecular assembly and catalysis","tissue-and-conservation":"Tissue transport and conservation","cell-physiology":"Cell physiology"},
  "totals": {"claims":183,"formal":{"proved":183},"numerical":{"checked":177,"failed":6},"biology":{"disagrees":1,"mixed":9,"not_assessable":9,"open":161,"supported":3},"naming_no_id":16,"ids_named":117},
  "named": {

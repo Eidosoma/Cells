@@ -382,12 +382,15 @@ python3 -I tools/extract_lean_claims.py          # -> data/laws/claims.json
 python3 -I tools/extract_lean_claims.py --out -  # to standard output
 ```
 
-It is made from the checkout's `lean/` alone, and made again whenever `lean/` moves: after a merge
-of main that changes `lean/`, run the line above and commit the file. Nothing edits it by hand, and
-a test makes it again from the same `lean/` and asks for the same bytes (it skips, and says so, in a
-checkout with no `lean/`). It does not read the engine's declarations: which IDs are pieces of the
-manifest is decided by the page against the Laws library, so a refresh of the manifest does not
-make it again.
+It is made from the checkout's `lean/` alone, and made again at each refresh of the engine's data,
+in the same step as the manifest (`data/engine/README.md`): run the line above and commit the file.
+Nothing edits it by hand. A test holds it to a make of `lean/` as Git holds it at the file's own
+stamp (`--at`), never the live `lean/`, so a landing of the Lean project that moves `lean/` turns
+nothing red here; it skips, and says so, where that revision is not in the checkout.
+`python3 -I tools/extract_lean_claims.py --check` does the same and says whether `lean/` has moved
+since, from which revision to which (exit status 0 either way). The page always says the revision
+the claims are of, and never that they are the newest. The file does not read the engine's
+declarations: which IDs are pieces of the manifest is decided by the page against the Laws library.
 
 ```json
 {

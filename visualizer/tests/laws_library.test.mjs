@@ -1484,26 +1484,29 @@ function proofProblems(entity, piece, index) {
   return problems;
 }
 
-test("the Lean claims' file is the tool's make of the checkout's lean/, read at the newest commit that changed it", (t) => {
+test("the Lean claims' file is the tool's make of lean/ at its own stamp, the newest commit that changed lean/ when it was made", (t) => {
   // Its contract: the file holds, and the tool's words are the schema's.
   assert.equal(claimsRaw.format, CLAIMS_FORMAT);
   assert.deepEqual(claimsProblems(claimsRaw), []);
   assert.ok(!MACHINE.test(readFileSync(CLAIMS_PATH, "utf8")), "no machine path in the file");
   assert.match(contract, /## The Lean project's claims/);
-  const lean = path.join(ROOT, "..", "lean", "claims.json");
-  if (!existsSync(lean)) return t.skip("this checkout has no lean/: the file is not made again here");
-  const made = claimsTool(["--out", "-"]);
-  if (made.status === 2 && /changes that are not committed/.test(made.stderr)) return t.skip(`lean/ has changes not committed here: ${made.stderr.trim()}`);
+  // Held to a make of lean/ as Git holds it at the file's own stamp, never the live lean/: a landing of the Lean project that
+  // moves lean/ turns nothing red here (the tool's --check says it has moved, and the file is made again at the next refresh).
+  const stamp = claimsRaw.stamp.index.revision;
+  if (spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${stamp}:lean/claims.json`]).status !== 0) return t.skip(`lean/ at ${stamp.slice(0, 8)}, the file's stamp, is not in this checkout: the file is not made again here`);
+  const made = claimsTool(["--at", stamp, "--out", "-"]);
   assert.equal(made.status, 0, made.stderr);
-  assert.equal(made.stdout, readFileSync(CLAIMS_PATH, "utf8"), "made again from the same lean/, the same bytes: run python3 -I tools/extract_lean_claims.py");
-  const newest = spawnSync("git", ["-C", ROOT, "log", "-1", "--format=%H", "--", ":(top)lean"], { encoding: "utf8" }).stdout.trim();
-  assert.equal(claimsRaw.stamp.index.revision, newest, "the newest commit that changed lean/");
-  // The index read directly: every claim, with its three statuses and its comparisons' own revisions, as written.
-  const index = JSON.parse(readFileSync(lean, "utf8"));
+  assert.equal(made.stdout, readFileSync(CLAIMS_PATH, "utf8"), "made again from lean/ at its stamp, the same bytes: run python3 -I tools/extract_lean_claims.py");
+  const checked = claimsTool(["--check"]);
+  assert.equal(checked.status, 0, checked.stderr);
+  assert.match(checked.stdout, new RegExp(`^the file is the make of lean/ at ${stamp.slice(0, 8)}`));
+  // The index read directly at that revision: every claim, with its three statuses and its comparisons' own revisions, as written.
+  const show = (file) => JSON.parse(spawnSync("git", ["-C", ROOT, "show", `${stamp}:${file}`], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout);
+  const index = show("lean/claims.json");
   assert.deepEqual(claimsRaw.claims.map((claim) => [claim.id, claim.about, claim.formal, claim.numerical, claim.biology.status]), index.claims.map((claim) => [claim.id, claim.formal.about || [], claim.formal.status, claim.numerical.status, claim.biology.status]));
   for (const claim of claimsRaw.claims) for (const comparison of claim.comparisons) for (const key of ["engine_revision", "record_revision"]) assert.equal(comparison[key], index.comparisons[comparison.id][key] ?? null, `${claim.id}: ${comparison.id}'s ${key}`);
   // The registry's revision is said where it records one, and "not recorded" where it does not.
-  const registry = JSON.parse(readFileSync(path.join(ROOT, "..", "lean", "registry.json"), "utf8"));
+  const registry = show("lean/registry.json");
   assert.equal(claimsRaw.stamp.registry.revision, typeof registry.revision === "string" ? registry.revision : null);
   // The tool refuses what it will not read.
   assert.equal(claimsTool(["--repo", path.join(ROOT, "tests"), "--out", "-"]).status, 2, "a checkout with no lean/claims.json");
