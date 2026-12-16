@@ -298,6 +298,8 @@ test("what the manifest has not exercised yet is said as the format page says it
   const { describe } = await import("../src/lenses/laws_card.js");
   const fixture = JSON.parse(JSON.stringify(raw));
   const kv = fixture.pieces.find((piece) => piece.id === "cells.channel.kv1p5_mh@1").declared;
+  // (Here the page the manifest names in `doc`: the page the tool found by the format page's rule is set aside.)
+  delete fixture.pieces.find((piece) => piece.id === "cells.channel.kv1p5_mh@1").page;
   Object.assign(kv, {
     status: "established",
     status_source: "docs/SOME_RECORD.md",
@@ -330,10 +332,11 @@ test("what the manifest has not exercised yet is said as the format page says it
   assert.equal(said.sections.find((section) => section.title === "Reads").items[0].detail, "reference, at the inner stage, only the slots it names");
   assert.ok(said.sources.some((source) => source.path === "docs/library/cells/laws/cells.channel.kv1p5_mh@1.md" && source.revision === manifest.revision), "the page links at the manifest's revision");
   assert.ok(!said.sources.some((source) => !source.path), "no link to a file outside the package");
-  // Today: no page linked anywhere; what the Status row says is the one resolver's (src/lenses/laws_standing.js), never a chip.
+  // Today: a page is linked where the tool found one at the manifest's revision, and none elsewhere; what the Status row says
+  // is the one resolver's (src/lenses/laws_standing.js), never a chip.
   for (const piece of library.pieces.filter((item) => item.where === "declared")) {
     const today = describe(library, `laws:${piece.id}`);
-    assert.ok(!today.sources.some((source) => source.path.startsWith("docs/library/")), piece.id);
+    assert.deepEqual(today.sources.filter((source) => source.path.startsWith("docs/library/")).map((source) => [source.path, source.revision]), piece.page ? [[piece.page.path, manifest.revision]] : [], piece.id);
     assert.equal(today.status, null);
     assert.equal(new Map(today.facts).get("Status"), standingOf(piece.declared.id, library).words, piece.id);
   }
@@ -1944,6 +1947,58 @@ test("the round trip: a record that gains a judged_negative, made again through 
       assert.equal(refused.status, 2, String(says));
       assert.match(refused.stderr, says);
     }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// ------------------------------------------------------------ the engine's pages, by the format page's rule
+
+test("each piece's and model's page is found by the format page's rule at the manifest's revision: a page there, no page yet, a piece outside the cells package", async (t) => {
+  const { describe } = await import("../src/lenses/laws_card.js");
+  if (spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${manifest.revision}^{commit}`]).status !== 0) return t.skip(`the manifest's revision ${manifest.revision.slice(0, 8)} is not in this checkout: its pages cannot be read`);
+  // The rule (docs/library/DECLARATIONS_FORMAT.md, "The ID rule" and "Pages: doc"): namespace.name@major -> docs/library/<namespace>/<section>/<name>@<major>.md.
+  const section = { law: "laws", kind: "kinds", operator: "operators" };
+  const pathOf = (id, part) => `docs/library/${id.split(".")[0]}/${part}/${id.slice(id.indexOf(".") + 1)}.md`;
+  const listed = new Set(spawnSync("git", ["-C", ROOT, "ls-tree", "-r", "--full-tree", "--name-only", manifest.revision, "--", "docs/library/"], { encoding: "utf8" }).stdout.split("\n").filter(Boolean));
+  const expected = manifest.pieces.filter((piece) => piece.module_path && listed.has(pathOf(piece.id, section[piece.piece]))).map((piece) => piece.id);
+  const models = manifest.models.filter((model) => listed.has(pathOf(model.id, "models"))).map((model) => model.id);
+  assert.deepEqual(raw.pieces.filter((piece) => piece.page).map((piece) => piece.declared.id).sort(), expected.sort(), "every piece whose page is there, and no other");
+  assert.deepEqual(raw.models.filter((model) => model.page).map((model) => model.id).sort(), models.sort());
+  assert.deepEqual([raw.stamp.pages.pieces, raw.stamp.pages.models, raw.stamp.pages.revision], [expected.length, models.length, manifest.revision], "the counts, and the revision the pages were read at");
+  // Its one sentence as written on the page, read at that revision.
+  for (const piece of raw.pieces.filter((item) => item.page)) {
+    const text = spawnSync("git", ["-C", ROOT, "show", `${manifest.revision}:${piece.page.path}`], { encoding: "utf8" }).stdout;
+    assert.equal(piece.page.sentence, /^\*\*In one sentence:\*\*\s*(.+?)\s*$/m.exec(text)?.[1] ?? null, piece.id);
+  }
+  // Three fixture cases, made through the tool: a page there, no page yet, and a piece outside the cells package (no page,
+  // as the format says), though its ID's page is there.
+  const there = manifest.pieces.find((piece) => expected.includes(piece.id));
+  const none = manifest.pieces.find((piece) => piece.module_path && !expected.includes(piece.id));
+  const outside = manifest.pieces.find((piece) => piece.id !== there.id && expected.includes(piece.id));
+  mkdirSync(path.join(ROOT, "out"), { recursive: true });
+  const scratch = mkdtempSync(path.join(ROOT, "out", "laws-pages-"));
+  try {
+    const fixture = structuredClone(manifest);
+    Object.assign(fixture.pieces.find((piece) => piece.id === outside.id), { module_path: null, line: null });
+    writeFileSync(path.join(scratch, "declarations.json"), JSON.stringify(fixture));
+    const made = tool(["--manifest", path.join(scratch, "declarations.json"), "--out", "-"]);
+    assert.equal(made.status, 0, made.stderr);
+    const list = new Library(JSON.parse(made.stdout));
+    const card = (id) => describe(list, `laws:${id}`, { map: { source_base_url: `https://github.com/Eidosoma/Cells/blob/${manifest.revision}/` } });
+    const thereCard = card(there.id), page = list.pieces.find((piece) => piece.declared?.id === there.id).page;
+    assert.equal(new Map(thereCard.facts).get("Page"), `${page.path.split("/").pop()}, in the engine's library at main ${manifest.revision.slice(0, 8)}`, "a page there: short words");
+    assert.ok(thereCard.sources.some((source) => source.path === page.path && source.revision === manifest.revision), "linked at the manifest's revision");
+    assert.equal(thereCard.note, page.sentence ? `In one sentence, from its page in the engine's library: ${page.sentence}` : undefined, "its one sentence, said to be the engine's");
+    assert.equal(new Map(card(none.id).facts).get("Page"), "no page yet: the engine's pages are written in batches", "no page yet, not a fault");
+    assert.equal(new Map(card(outside.id).facts).get("Page"), "none: a piece outside the cells package has no page");
+    assert.ok(!list.pieces.find((piece) => piece.declared?.id === outside.id).page, "outside the cells package: no page, though its ID's file is there");
+    // A checkout that does not hold the manifest's revision is refused: its pages could not be read at it.
+    writeFileSync(path.join(scratch, "declarations.json"), JSON.stringify({ ...manifest, revision: "0".repeat(40) }));
+    writeFileSync(path.join(scratch, "ids.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(ROOT, "data", "engine", "viewer-ids.json"), "utf8")), revision: "0".repeat(40) }));
+    const refused = tool(["--manifest", path.join(scratch, "declarations.json"), "--viewer-ids", path.join(scratch, "ids.json"), "--out", "-"]);
+    assert.equal(refused.status, 2);
+    assert.match(refused.stderr, /not in the checkout read/);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

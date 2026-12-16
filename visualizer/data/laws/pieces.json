@@ -12,7 +12,13 @@
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
-  "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path"
+  "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
+  "pages": {
+   "read": "The engine's pages, read by git at the manifest's revision, main 7b27e564",
+   "revision": "7b27e564f916cf66fab2d41a3a36b0c21dcd21b8",
+   "pieces": 25,
+   "models": 0
+  }
  },
  "shelves": [
   {
@@ -709,6 +715,10 @@
     },
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/kinds/kind.species_condition@1.md",
+    "sentence": "A condition at a node reads the concentrations of chosen substances there and gives a number between zero and one that opens or closes routes and channels."
    }
   },
   {
@@ -1016,6 +1026,10 @@
     },
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/kinds/kind.transporter@1.md",
+    "sentence": "Membrane machines that move a fixed number of ions or molecules across a membrane in each cycle, some of them paid for by ATP, even against a gradient."
    }
   },
   {
@@ -1736,6 +1750,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/assembly_observable.root_component_has_cycle@1.md",
+    "sentence": "It says whether a molecular assembly has a closed ring of bonds, by comparing how many bonds it has with how many building blocks are joined in it."
    }
   },
   {
@@ -2079,6 +2097,10 @@
     },
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/channel.cav1p2_m2h@1.md",
+    "sentence": "A calcium channel that opens within milliseconds when the membrane voltage rises and shuts within tens of milliseconds, so that a rise lets in a short pulse of calcium."
    }
   },
   {
@@ -2869,6 +2891,10 @@
     },
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/channel.kv1p5_mh@1.md",
+    "sentence": "A potassium channel that opens within milliseconds when the membrane voltage rises, then slowly shuts over seconds, letting potassium out so that the voltage falls back."
    }
   },
   {
@@ -3274,6 +3300,10 @@
     },
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/channel_block.open_channel_block_weighted_modes@1.md",
+    "sentence": "A charged blocker held on one side of the membrane plugs open channels to an extent set by the voltage, lowering the current they carry."
    }
   },
   {
@@ -3954,6 +3984,10 @@
     "units": {},
     "version": 2,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md",
+    "sentence": "A membrane pump that spends one ATP per cycle, from a supply held constant, to move a fixed number of ions or molecules of one kind, charged or not."
    }
   },
   {
@@ -4886,6 +4920,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md",
+    "sentence": "One kind of cation and one kind of anion cross a membrane together, in a declared ratio that carries no net charge, at a rate whose form is manufactured."
    }
   },
   {
@@ -5371,6 +5409,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.ion_rotary_serial@1.md",
+    "sentence": "One ion crosses a membrane through a reversible two-step cycle that turns a loaded rotor by one step, saturating smoothly across drive, load and N-side inhibition."
    }
   },
   {
@@ -5570,6 +5612,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.ion_rotary_step@1.md",
+    "sentence": "Each time one ion crosses the membrane down its gradient, a rotor turns by one fixed step, and the work the rotor's load takes slows the crossing."
    }
   },
   {
@@ -6605,6 +6651,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md",
+    "sentence": "One sodium ion, one potassium ion and two single-charged anions cross a membrane together, carrying no net charge, at a rate whose form is manufactured."
    }
   },
   {
@@ -6859,6 +6909,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md",
+    "sentence": "An electroneutral membrane dehydrogenase oxidizes NADH using a quinone and one proton on the N side to form NAD and quinol without pumping charge across the membrane."
    }
   },
   {
@@ -7722,6 +7776,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.pep_sugar_phosphotransferase@1.md",
+    "sentence": "One neutral sugar enters the cell and is phosphorylated using phosphoenolpyruvate to form sugar phosphate and pyruvate with zero net charge crossing the membrane."
    }
   },
   {
@@ -8744,6 +8802,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md",
+    "sentence": "A declared integer number of protons cross a membrane down their electrochemical gradient to synthesize one ATP molecule from ADP and phosphate, reversing into proton-pumping hydrolysis when the gradient falls."
    }
   },
   {
@@ -9331,6 +9393,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md",
+    "sentence": "Declared integer protons cross a membrane down their electrochemical gradient to synthesize declared integer ATP and water, reversing into proton-pumping hydrolysis when the gradient falls."
    }
   },
   {
@@ -9589,6 +9655,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.quinol_oxygen_proton_cycle@1.md",
+    "sentence": "Two quinols reduce one oxygen molecule to water while pumping a declared integer number of protons across the membrane against the electrochemical gradient."
    }
   },
   {
@@ -9932,6 +10002,10 @@
     "units": {},
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md",
+    "sentence": "Three sodium ions cross a membrane one way for each calcium ion that crosses the other way, each exchange carrying one charge, at a rate whose form is synthetic."
    }
   },
   {
@@ -12720,6 +12794,10 @@
     },
     "version": 1,
     "writes": null
+   },
+   "page": {
+    "path": "docs/library/cells/laws/transfer_factor.hill_product_factor@1.md",
+    "sentence": "A number between zero and one that rises or falls smoothly with each of the concentrations it reads, by which a transfer's rate is multiplied."
    }
   },
   {
@@ -12911,6 +12989,10 @@
       "growth_inserted_units"
      ]
     }
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.cell_growth@1.md",
+    "sentence": "Expands active cell volumes and membrane areas continuously while conserving solute inventories, two-plate charge, and exact buffered chemical and electrostatic free energy."
    }
   },
   {
@@ -13427,6 +13509,10 @@
       "field_counter_ion_restage_delta_fmol"
      ]
     }
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.continuum_field_exchange@1.md",
+    "sentence": "Moving or stationary cells exchange dissolved solutes with a three-dimensional diffusing grid through finite staging spaces, conserving matter and free energy across depletion, overlap, buffers, and boundary reservoirs."
    }
   },
   {
@@ -13849,6 +13935,10 @@
     },
     "version": 1,
     "writes": {}
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md",
+    "sentence": "Water crosses each cell membrane toward the side with more dissolved particles, so cells swell or shrink until an elastic back-pressure balances that pull."
    }
   },
   {
@@ -14060,6 +14150,10 @@
       "integer_transferred_fmol"
      ]
     }
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.integer_unit_population@1.md",
+    "sentence": "A few membrane machines switch on and off one at a time, each working machine moves a dissolved substance across the membrane, and switching depends on how much is there."
    }
   },
   {
@@ -14882,6 +14976,10 @@
       "reaction_outside_consumed_fmol"
      ]
     }
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.local_species_reactions@1.md",
+    "sentence": "Local reactions convert dissolved substances within cells and finite outside spaces on the shared inventory, conserving matter, charge, and free energy across driven and reversible enzymatic networks."
    }
   },
   {
@@ -15175,6 +15273,10 @@
       "division_units_moved"
      ]
     }
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.moving_slot_division@1.md",
+    "sentence": "Splits a growing cell in place while awakening a dormant daughter slot, conserving volume, membrane, solutes, charge, and motors across diffusing fields with exact free-energy accounting."
    }
   },
   {
@@ -15298,6 +15400,10 @@
     },
     "version": 1,
     "writes": {}
+   },
+   "page": {
+    "path": "docs/library/cells/operators/operator.neutral_arrival_labels@1.md",
+    "sentence": "It follows when material of one substance arrived, by keeping each pool's shares of older and newer material, without changing how the substance behaves."
    }
   },
   {

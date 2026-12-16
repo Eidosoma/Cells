@@ -24,9 +24,18 @@ revision is not whole or whose tree was not clean, and one whose `pieces` or `mo
 manifest does not declare as such; a revision other than the manifest's, and a top-level key it
 does not read, are said and carried. Without the file the list has no `standing`, as before.
 
+Each piece and model's page in the engine's library is read by git in the engine's checkout at the
+manifest's revision, by the format page's rule (docs/library/DECLARATIONS_FORMAT.md, "The ID rule"
+and "Pages: `doc`"): an ID `namespace.name@major` has its page at
+`docs/library/<namespace>/<section>/<name>@<major>.md`, the section `laws`, `kinds`, `operators` or
+`models` as the manifest's `piece` says, and a piece outside the `cells` package has none. Where the
+page is there at that revision, the entry gains `page`: its path and its "In one sentence" line as
+written; where it is not, nothing. The reader refuses a checkout that does not hold the manifest's
+revision, since the pages could not be read at it.
+
     python3 tools/extract_laws.py [--manifest data/engine/declarations.json] [--overlay data/laws/overlay.json]
                                   [--architecture data/architecture/overlay.json] [--standing data/engine/standing.json]
-                                  [--out data/laws/pieces.json | -]
+                                  [--repo the engine's checkout] [--out data/laws/pieces.json | -]
 
 Standard library only.
 """
@@ -36,6 +45,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -170,7 +180,39 @@ def check_standing(standing, manifest):
     return standing
 
 
-def build(manifest, overlay, architecture, viewer_ids, standing=None):
+SECTIONS = {"law": "laws", "kind": "kinds", "operator": "operators"}
+SENTENCE = re.compile(r"^\*\*In one sentence:\*\*\s*(.+?)\s*$")
+
+
+class Pages:
+    """The engine's pages, read by git in its checkout at the manifest's revision, by the format page's rule."""
+
+    def __init__(self, repo, revision):
+        self.repo, self.revision = Path(repo), revision
+        if subprocess.run(["git", "-C", str(self.repo), "cat-file", "-e", f"{revision}^{{commit}}"], capture_output=True).returncode != 0:
+            raise Refused(f"the manifest's revision {revision[:8]} is not in the checkout read: its pages cannot be read at it")
+        listed = subprocess.run(["git", "-C", str(self.repo), "ls-tree", "-r", "--name-only", revision, "--", "docs/library/"], capture_output=True, text=True)
+        self.files = set(listed.stdout.splitlines())
+
+    @staticmethod
+    def path_of(identifier, section):
+        """`namespace.name@major` -> docs/library/<namespace>/<section>/<name>@<major>.md (the format page's ID rule and its pages)."""
+        namespace, _, rest = str(identifier).partition(".")
+        return f"docs/library/{namespace}/{section}/{rest}.md" if namespace and rest else None
+
+    def page(self, item, section):
+        """Its page where it is there at the revision: the path and the "In one sentence" line as written; else None."""
+        if section != "models" and not item.get("module_path"):
+            return None  # a piece outside the cells package has no page (the format page, `doc`)
+        path = self.path_of(item["id"], section)
+        if path not in self.files:
+            return None
+        text = subprocess.run(["git", "-C", str(self.repo), "show", f"{self.revision}:{path}"], capture_output=True, text=True).stdout
+        sentence = next((match.group(1) for match in map(SENTENCE.match, text.splitlines()) if match), None)
+        return {"path": path, "sentence": sentence}
+
+
+def build(manifest, overlay, architecture, viewer_ids, standing=None, pages=None):
     check_manifest(manifest)
     if overlay.get("format") != OVERLAY:
         raise Refused(f"the overlay is not {OVERLAY}")
@@ -188,6 +230,8 @@ def build(manifest, overlay, architecture, viewer_ids, standing=None):
     pieces = []
     for piece in manifest["pieces"]:
         entry = {"id": piece["declared_id"], "family": family_of(piece, overlay["families"]), "where": "declared", "box": boxes.of(piece.get("module_path")), "declared": piece}
+        if pages and (page := pages.page(piece, SECTIONS.get(piece["piece"], f"{piece['piece']}s"))):
+            entry["page"] = page
         if reads := documented_reads.get(piece["id"]):
             entry["documented_reads"] = [{"name": by_id[target]["declared_id"], "note": text} for target, text in reads.items()]
         pieces.append(entry)
@@ -204,7 +248,10 @@ def build(manifest, overlay, architecture, viewer_ids, standing=None):
     models = []
     for model in manifest["models"]:
         words = overlay["models"].get(model["declared_id"], {})
-        models.append({"id": model["declared_id"], "short": words.get("short"), "boxes": boxes.named(words.get("boxes", [])), "declared": model})
+        entry = {"id": model["declared_id"], "short": words.get("short"), "boxes": boxes.named(words.get("boxes", [])), "declared": model}
+        if pages and (page := pages.page(model, "models")):
+            entry["page"] = page
+        models.append(entry)
     revision = manifest["revision"]
     counts = {
         "pieces": len(manifest["pieces"]),
@@ -223,6 +270,8 @@ def build(manifest, overlay, architecture, viewer_ids, standing=None):
             "manifest": {"path": "data/engine/declarations.json", "kind": manifest["kind"], "revision": revision, "short": revision[:8], "dirty": manifest["dirty"], "origin": manifest.get("origin")},
             "overlay_as_of": overlay["as_of"],
             "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
+            **({"pages": {"read": f"The engine's pages, read by git at the manifest's revision, main {revision[:8]}", "revision": revision,
+                          "pieces": sum("page" in piece for piece in pieces), "models": sum("page" in model for model in models)}} if pages else {}),
         },
         "shelves": shelves,
         "families": families,
@@ -256,6 +305,7 @@ def main(argv=None):
     parser.add_argument("--rename-map", help="refresh the viewer IDs from scripts/moves/id-rename-map.json at the manifest revision")
     parser.add_argument("--architecture", default=str(ROOT / "data" / "architecture" / "overlay.json"))
     parser.add_argument("--standing", default=str(ROOT / "data" / "engine" / "standing.json"), help="the engine's standing file (cells.standing_manifest@1), read where it is there")
+    parser.add_argument("--repo", default=str(ROOT.parent), help="the engine's checkout whose pages are read, by git at the manifest's revision")
     parser.add_argument("--out", default=str(ROOT / "data" / "laws" / "pieces.json"), help="the list to write, or - for standard output")
     args = parser.parse_args(argv)
     try:
@@ -266,7 +316,7 @@ def main(argv=None):
             viewer_ids = refresh_aliases(viewer_ids, json.loads(Path(args.rename_map).read_text()), manifest["revision"])
         standing_path = Path(args.standing)
         standing = json.loads(standing_path.read_text()) if standing_path.is_file() else None
-        data = build(manifest, json.loads(Path(args.overlay).read_text()), json.loads(Path(args.architecture).read_text()), viewer_ids, standing)
+        data = build(manifest, json.loads(Path(args.overlay).read_text()), json.loads(Path(args.architecture).read_text()), viewer_ids, standing, Pages(args.repo, manifest["revision"]))
         if args.rename_map:
             ids_path.write_text(json.dumps(viewer_ids, indent=2, ensure_ascii=False) + "\n")
     except Refused as refused:
@@ -278,8 +328,9 @@ def main(argv=None):
     else:
         Path(args.out).write_text(text)
         counts = data["counts"]
+        pages = data["stamp"].get("pages", {})
         print(f"{counts['pieces']} declared pieces ({', '.join(f'{n} {k}s' for k, n in counts['by_piece'].items())}), {len(data['models'])} models, "
-              f"{counts['designed']} named in a design note; {data['stamp']['read']} -> {args.out}")
+              f"{counts['designed']} named in a design note; pages for {pages.get('pieces', 0)} pieces and {pages.get('models', 0)} models; {data['stamp']['read']} -> {args.out}")
     return 0
 
 

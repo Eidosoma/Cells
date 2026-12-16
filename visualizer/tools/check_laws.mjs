@@ -118,6 +118,8 @@ const CLAIMS = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "claims
 const claimsOf = (id) => CLAIMS.claims.filter((claim) => claim.about.includes(id));
 const MIXED = MANIFEST.pieces.find((piece) => ["failed", "checked"].every((status) => claimsOf(piece.id).some((claim) => claim.numerical === status)))?.id || null;
 const UNNAMED = MANIFEST.pieces.find((piece) => !claimsOf(piece.id).length)?.id || null;
+// A piece whose page the tool found in the engine's library at the manifest's revision (data/laws/pieces.json, `page`).
+const PAGED = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")).pieces.find((piece) => piece.page?.sentence) || null;
 const panelSays = (pattern) => `${pattern}.test(document.querySelector("cells-viewer")?.shadowRoot?.querySelector("cells-panel")?.textContent || "")`;
 if (CASE === "gone" && !process.env.CHECK_SCENE) {
   const whole = JSON.parse(await readFile(DEFAULT_SCENE, "utf8"));
@@ -661,6 +663,14 @@ try {
     const list = (await state()).panel;
     check("select=laws:claims opens the list of every claim, those that name no piece of the manifest first", (await state()).selected === "laws:claims" && /Every claim of the Lean project's index/.test(list) && /Naming no piece of the manifest/.test(list) && new RegExp(`Claims${CLAIMS.claims.length} claims`).test(list), list.slice(0, 400));
     await shot(`${NAME}-claims`);
+    // The engine's page, where there is one: its file linked at the manifest's revision, and its one sentence, said to be the engine's.
+    if (PAGED) {
+      await open(`select=laws:${PAGED.id}`);
+      await until(panelSays("/Status/"), 120);
+      const paged = (await state()).panel;
+      const pageLink = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .sources a")].map((a) => a.href).find((href) => href.includes(${JSON.stringify(PAGED.page.path.replace(/@/g, "%40"))}) || href.includes(${JSON.stringify(PAGED.page.path)})) || null`);
+      check(`${PAGED.id}: its card gives its page in the engine's library, linked at the manifest's revision, and its one sentence as the engine's`, paged.includes(`In one sentence, from its page in the engine's library: ${PAGED.page.sentence}`) && Boolean(pageLink?.includes(MANIFEST.revision)), String(pageLink));
+    }
     // The Engine map's part with the Lean totals has a door to the list.
     await open("lens=engine&select=val.lean_proofs");
     const leanDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => /^List every Lean claim in the Laws library/.test(button.textContent))`);
