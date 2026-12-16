@@ -520,6 +520,30 @@ def structure_bench(species, path, group_ids, kinds, sources, inputs, cite):
     return entries, by_protein, summary, shelf
 
 
+def record_line_problem(kind_id, line, records):
+    """What is wrong with a line of a kind's `records`, or None: a record's key; a line of the kind's own on a record (its
+    status and what it says); or, since 16 December 2026, a line on the engine's laws of the machine's cycle or of its class,
+    each law a record of the overlay that names it (`law`) in its file at a full revision, the line saying each by its ID."""
+    if isinstance(line, dict) and "laws" in line:
+        if "ref" in line or not (isinstance(line["laws"], list) and line["laws"] and line.get("label") and line.get("status") and line.get("says")):
+            return f"the kind {kind_id}: a line on laws names its laws and gives its label, its status and what it says"
+        for key in line["laws"]:
+            record = records.get(key) if isinstance(key, str) else None
+            if not record or not record.get("law") or not re.fullmatch(r"[0-9a-f]{40}", record.get("revision") or "") or not record.get("path"):
+                return f"the kind {kind_id}: {key} is not a record of the overlay that names a law in its file at a full revision"
+            if record["law"] not in line["says"]:
+                return f"the kind {kind_id}: its line on laws does not say {record['law']} by its ID"
+        return None
+    key = line.get("ref") if isinstance(line, dict) else line
+    if key not in records:
+        return f"the kind {kind_id} names no record of the overlay: {key}"
+    if records[key].get("law"):
+        return f"the kind {kind_id}: {key} is a law's record, which only a line on laws names"
+    if isinstance(line, dict) and not (line.get("status") and line.get("says")):
+        return f"the kind {kind_id}: a record line of its own gives both its status and what it says"
+    return None
+
+
 def build():
     overlay_path = ROOT / "data" / "catalogue" / "overlay.json"
     overlay = read(overlay_path)
@@ -546,11 +570,9 @@ def build():
         if kind["group"] not in groups:
             raise Breach(f"the kind {kind['id']} names no group of the overlay: {kind['group']}")
         for line in kind.get("records") or []:
-            key = line["ref"] if isinstance(line, dict) else line
-            if key not in overlay["records"]:
-                raise Breach(f"the kind {kind['id']} names no record of the overlay: {key}")
-            if isinstance(line, dict) and not (line.get("status") and line.get("says")):
-                raise Breach(f"the kind {kind['id']}: a record line of its own gives both its status and what it says")
+            problem = record_line_problem(kind["id"], line, overlay["records"])
+            if problem:
+                raise Breach(problem)
         kinds[kind["id"]] = dict(kind)
     # A kind a dossier names that the overlay does not: gather.json's label, group and plain line, and FR-13's line.
     for dossier in dossiers.values():

@@ -5,7 +5,8 @@ catalogue were asked for on 17 November 2026: a catalogue of molecular machines 
 gathered as the proteins were, in a design of its own. Decided 17 November 2026 (D209, main
 `7538b0cd`): the tab is the first milestone (M0) of the engine's path for machines, a catalogue
 with drawing levels labelled illustration; no machine is in the engine, and the drawing levels are
-the viewer's, not simulation detail.
+the viewer's, not simulation detail (since then the engine has gained laws of some machines' cycles,
+or of their class, and their panels name them).
 
 The catalogue says, for each machine a species' record names: what it is and does, which group it
 stands in (what it does), what names it, how many a cell has and how big it is where a source says,
@@ -68,12 +69,31 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   file `data/machines/<species>.<id>.json` whose `id` is the kind's: the tool stops otherwise.
 - **A record line** names a record of `records` (a file of the engine with `path`, `where` with its
   line, and the full `revision` it is read at, or a file of the viewer). It says only what that
-  record states: FR-13's status, and that it names the machine among those with no model, or that
-  it does not name it ("not on the engine's plan"); the map's own status of a part of the Cell view
-  (the ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives
-  its `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today
-  one kind has one: the ATP synthase, "Planned, first", on D209. No line says modelled, designed,
-  qualified or judged.
+  record states: FR-13's status ("No machine model of its own yet (D209)", its row and section read
+  at main `1eee3617f`), and that it names the machine among those with no model, or that it does
+  not name it ("not on the engine's plan"); the map's own status of a part of the Cell view (the
+  ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives its
+  `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today one
+  kind has one: the ATP synthase, "Planned, first", on D209, which says that D193's law has since
+  landed and that the machine M1 is to build is not built.
+- **A line on laws** (since 16 December 2026) is a kind's where the engine holds the machine's
+  cycle, or the cycle of its class, in laws: `{ "laws": [<record>, ...], "label", "status", "says" }`.
+  Each of its records names one law (`law`, its ID) in its file (`path`, `where` "LAW_ID, line N")
+  at a full `revision`, and `says` names each law by its ID, its grade as the record gives it
+  (landed, development, not judged; the decision that landed it; the mitochondria lane paused,
+  D268), and that the laws hold the machine in aggregate, as a population's rate, and are not a
+  model of the machine itself. The tool refuses a line whose records name no law, are read at no
+  full revision, or that does not say each law's ID (`record_line_problem`); the page leaves out a
+  line whose laws it does not hold. Where a kind has one, FR-13's line says that no model of the
+  machine itself is built (a kind it names) or that a model of the machine itself is not on the
+  engine's plan (one it does not), never that the engine has no model of it. Six kinds have one:
+  the ATP synthase (D193's `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, and FR-82's and
+  FR-86's general synthase laws), the flagellar motor (the general rotor's
+  `cells.cycle.ion_rotary_step@1` and `cells.cycle.ion_rotary_serial@1`, which claim no motor's
+  numbers), complexes I, III and IV (the mitochondria lane's laws of their cycles) and cytochrome
+  bo3 (FR-82's general quinol:oxygen terminal oxidase, a law of its class). The V-ATPase and the
+  chloroplast's ATP synthase have none: whether a general law counts for them is not settled. No
+  line says that a machine is modelled, designed, qualified or judged.
 - **What names it** is a capability's note in the species' file, of which the entry keeps the one
   sentence that names it, with that capability's sources; or a file of the viewer
   (`docs/CELL_STRUCTURES.md`: every cell has ribosomes).

@@ -241,7 +241,7 @@
    "data/species/thalecress.json"
   ]
  },
- "decided": "The tab and its catalogue were asked for on 17 November 2026: a catalogue of molecular machines by species, gathered as the proteins were, in a design of its own. Decided 17 November 2026 (D209): the tab is the first milestone (M0) of the engine's path for machines, a catalogue with drawing levels labelled illustration; no machine is in the engine, and the drawing levels are the viewer's, not simulation detail. The coordinator ruled the same evening that a machine keeps one identity on the page.",
+ "decided": "The tab and its catalogue were asked for on 17 November 2026: a catalogue of molecular machines by species, gathered as the proteins were, in a design of its own. Decided 17 November 2026 (D209): the tab is the first milestone (M0) of the engine's path for machines, a catalogue with drawing levels labelled illustration; no machine is in the engine, and the drawing levels are the viewer's, not simulation detail (since then the engine has gained laws of some machines' cycles, or of their class, and their panels name them). The coordinator ruled the same evening that a machine keeps one identity on the page.",
  "groups": [
   {
    "id": "proteins",
@@ -352,9 +352,9 @@
   "fr13": {
    "label": "FR-13, Molecular machines, individually and in aggregate",
    "path": "docs/FEATURE_REQUESTS.md",
-   "where": "FR-13, line 655",
-   "revision": "7538b0cd87c024ef62e0b469caa93499924afed6",
-   "status": "No model yet (D209)",
+   "where": "FR-13's row, line 23, and its section, line 915",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648",
+   "status": "No machine model of its own yet (D209)",
    "names_absent": [
     "ribosome",
     "RNA polymerase",
@@ -371,6 +371,69 @@
    "path": "docs/DECISIONS.md",
    "where": "D209, line 6723",
    "revision": "7538b0cd87c024ef62e0b469caa93499924afed6"
+  },
+  "law-atp-synthesis-cycle": {
+   "label": "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+   "law": "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+   "path": "src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py",
+   "where": "LAW_ID, line 31",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-atp-synthase-stoichiometric": {
+   "label": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+   "law": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+   "path": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py",
+   "where": "LAW_ID, line 44",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-multi-atp-synthase": {
+   "label": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+   "law": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+   "path": "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py",
+   "where": "LAW_ID, line 52",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-ion-rotary-step": {
+   "label": "cells.cycle.ion_rotary_step@1",
+   "law": "cells.cycle.ion_rotary_step@1",
+   "path": "src/cells/laws/cycles/ion_rotary_step.py",
+   "where": "LAW_ID, line 48",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-ion-rotary-serial": {
+   "label": "cells.cycle.ion_rotary_serial@1",
+   "law": "cells.cycle.ion_rotary_serial@1",
+   "path": "src/cells/laws/cycles/ion_rotary_serial.py",
+   "where": "LAW_ID, line 41",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-complex-i-cycle": {
+   "label": "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+   "law": "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+   "path": "src/cells/laws/cycles/nadh_ubiquinone_proton_cycle.py",
+   "where": "LAW_ID, line 16",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-complex-iii-cycle": {
+   "label": "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1",
+   "law": "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1",
+   "path": "src/cells/laws/cycles/ubiquinol_cytochrome_c_proton_cycle.py",
+   "where": "LAW_ID, line 30",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-complex-iv-cycle": {
+   "label": "cells.cycle.cytochrome_c_oxygen_proton_cycle@1",
+   "law": "cells.cycle.cytochrome_c_oxygen_proton_cycle@1",
+   "path": "src/cells/laws/cycles/cytochrome_c_oxygen_proton_cycle.py",
+   "where": "LAW_ID, line 33",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
+  },
+  "law-quinol-oxidase-cycle": {
+   "label": "cells.cycle.quinol_oxygen_proton_cycle@1",
+   "law": "cells.cycle.quinol_oxygen_proton_cycle@1",
+   "path": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py",
+   "where": "LAW_ID, line 44",
+   "revision": "1eee3617ffad2ff4e6d45c39d2385e052336f648"
   },
   "cell-structures": {
    "label": "The Cell view's structures",
@@ -477,9 +540,19 @@
     {
      "ref": "d209",
      "status": "Planned, first",
-     "says": "Decided 17 November 2026 (D209): the ATP synthase is to be the first machine built in the engine (M1), as general pieces, after the core-seams pass; its law is to be D193's proton_coupled_atp_synthesis_cycle@1, built by the mitochondria lane. There is no model of it yet."
+     "says": "Decided 17 November 2026 (D209): the ATP synthase is to be the first machine built in the engine (M1), as general pieces, after the core-seams pass; its law is to be D193's proton_coupled_atp_synthesis_cycle@1, built by the mitochondria lane. That law has since landed, and two more synthase laws after it (the line on its laws): they hold the synthase in aggregate, as a population's cycle. The machine M1 is to build is not built."
     },
-    "fr13"
+    "fr13",
+    {
+     "laws": [
+      "law-atp-synthesis-cycle",
+      "law-atp-synthase-stoichiometric",
+      "law-multi-atp-synthase"
+     ],
+     "label": "Laws of its cycle in aggregate",
+     "status": "Landed, not judged",
+     "says": "Three laws of the engine hold the synthase's cycle in aggregate: the rate at which a population of synthases on a membrane makes ATP as protons cross it, or spends ATP to pump them back, and not a machine that turns. D193's cells.cycle.proton_coupled_atp_synthesis_cycle@1, three protons to each ATP, is from D. A. Beard's model of oxidative phosphorylation in mitochondria; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268). cells.cycle.proton_coupled_atp_synthase_stoichiometric@1 (FR-82, landed 8 December 2026, D488; not judged) and cells.cycle.proton_coupled_multi_atp_synthase@1 (FR-86, landed 9 December 2026, D493; not judged) are general: a population declares how many protons cross for each ATP. None of the three is the machine D209 plans (M1)."
+    }
    ],
    "species": [
     "syn3a",
@@ -490,6 +563,99 @@
     "planarian",
     "fruitfly",
     "thalecress"
+   ]
+  },
+  {
+   "id": "complex-i",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-complex-i-cycle"
+     ],
+     "label": "A law of its cycle in aggregate",
+     "status": "Landed, development, not judged",
+     "says": "One law of the engine holds complex I's cycle in aggregate: the rate of a population of complexes on a membrane, not a machine of its own. cells.cycle.nadh_ubiquinone_proton_cycle@1, one NADH oxidized and four protons pumped in each cycle, is from D. A. Beard's model of oxidative phosphorylation in mitochondria; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268)."
+    }
+   ],
+   "label": "Complex I (NADH dehydrogenase)",
+   "group": "atp",
+   "plain": "Takes electrons from NADH and uses their energy to pump protons across the membrane.",
+   "species": [
+    "ecoli",
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "complex-iii",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-complex-iii-cycle"
+     ],
+     "label": "A law of its cycle in aggregate",
+     "status": "Landed, development, not judged",
+     "says": "One law of the engine holds complex III's cycle in aggregate: the rate of a population of complexes on a membrane, not a machine of its own. cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1, one ubiquinol oxidized, two cytochrome c reduced and four protons pumped in each cycle, is from D. A. Beard's model of oxidative phosphorylation in mitochondria; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268)."
+    }
+   ],
+   "label": "Complex III (cytochrome bc1)",
+   "group": "atp",
+   "plain": "Passes electrons along the chain and pumps protons as it does.",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "complex-iv",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-complex-iv-cycle"
+     ],
+     "label": "A law of its cycle in aggregate",
+     "status": "Landed, development, not judged",
+     "says": "One law of the engine holds complex IV's cycle in aggregate: the rate of a population of complexes on a membrane, not a machine of its own. cells.cycle.cytochrome_c_oxygen_proton_cycle@1, four cytochrome c oxidized and four protons pumped for each oxygen, is from D. A. Beard's model of oxidative phosphorylation in mitochondria; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268)."
+    }
+   ],
+   "label": "Complex IV (cytochrome c oxidase)",
+   "group": "atp",
+   "plain": "Hands the electrons to oxygen, making water, and pumps protons as it does.",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "cytochrome-bo3",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-quinol-oxidase-cycle"
+     ],
+     "label": "A law of its class in aggregate",
+     "status": "Landed, general, not judged",
+     "says": "One general law of the engine holds the cycle of the class this oxidase belongs to, in aggregate: the rate of a population on a membrane, not a machine of its own. cells.cycle.quinol_oxygen_proton_cycle@1 is a quinol:oxygen terminal oxidase, two quinols oxidized for each oxygen, whose protons moved a population declares (FR-82, landed 8 December 2026, D488; not judged). It claims no enzyme's own numbers: a population declares them."
+    }
+   ],
+   "label": "Cytochrome bo3 oxidase",
+   "group": "atp",
+   "plain": "Hands electrons to oxygen at the end of a bacterium's chain and pumps protons as it does.",
+   "species": [
+    "ecoli"
    ]
   },
   {
@@ -559,7 +725,16 @@
    "absent_as": "flagellar motor",
    "machine_file": "flagellar-motor",
    "records": [
-    "fr13"
+    "fr13",
+    {
+     "laws": [
+      "law-ion-rotary-step",
+      "law-ion-rotary-serial"
+     ],
+     "label": "General laws of an ion-driven rotor",
+     "status": "Landed; one passed for a generic rotor",
+     "says": "The engine has general laws of a rotor that ions turn as they cross a membrane: cells.cycle.ion_rotary_step@1, which passed its registered comparison for a generic rotor on CPU (D463), and cells.cycle.ion_rotary_serial@1, which landed on 7 December 2026 (D481). Neither claims a real motor's numbers, and neither is a model of this motor."
+    }
    ],
    "plain": "The rotary motor at the foot of each flagellum. A rotor of rings sits in the inner membrane; stator units round it let protons into the cell and push on it; a straight drive shaft passes through the wall and the outer membrane to a flexible hook, which turns the long filament.",
    "species": [
@@ -879,24 +1054,6 @@
    ]
   },
   {
-   "id": "complex-i",
-   "label": "Complex I (NADH dehydrogenase)",
-   "group": "atp",
-   "plain": "Takes electrons from NADH and uses their energy to pump protons across the membrane.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "ecoli",
-    "human",
-    "mouse",
-    "planarian",
-    "fruitfly",
-    "thalecress"
-   ]
-  },
-  {
    "id": "complex-ii",
    "label": "Complex II (succinate dehydrogenase)",
    "group": "atp",
@@ -912,19 +1069,6 @@
     "planarian",
     "fruitfly",
     "thalecress"
-   ]
-  },
-  {
-   "id": "cytochrome-bo3",
-   "label": "Cytochrome bo3 oxidase",
-   "group": "atp",
-   "plain": "Hands electrons to oxygen at the end of a bacterium's chain and pumps protons as it does.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "ecoli"
    ]
   },
   {
@@ -1022,40 +1166,6 @@
    "label": "RNA polymerase III",
    "group": "genes",
    "plain": "Copies the genes of small RNAs, such as transfer RNAs and the ribosome's smallest RNA.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "human",
-    "mouse",
-    "planarian",
-    "fruitfly",
-    "thalecress"
-   ]
-  },
-  {
-   "id": "complex-iii",
-   "label": "Complex III (cytochrome bc1)",
-   "group": "atp",
-   "plain": "Passes electrons along the chain and pumps protons as it does.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "human",
-    "mouse",
-    "planarian",
-    "fruitfly",
-    "thalecress"
-   ]
-  },
-  {
-   "id": "complex-iv",
-   "label": "Complex IV (cytochrome c oxidase)",
-   "group": "atp",
-   "plain": "Hands the electrons to oxygen, making water, and pumps protons as it does.",
    "records": [
     "fr13"
    ],
