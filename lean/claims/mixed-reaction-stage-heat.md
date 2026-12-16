@@ -1,13 +1,14 @@
 <!-- Generated from lean/claims.json by scripts/generate_claims.py. -->
 
-# A negative endpoint share selects positive stage heat at a mixed reaction node
+# FR-89 extended reactions use nonnegative stage heat for a negative endpoint share
 
-A passive route at a mixed driven/passive node books its endpoint share only if the affinity keeps its sign and the share is nonnegative. Otherwise the three nonnegative stage dissipations give a nonnegative quadrature.
+On the extended path a passive route at a mixed node books its endpoint share only if the sampled signs agree and the share is nonnegative. Otherwise the three stage dissipations give a nonnegative quadrature.
 
 ## Assumptions
 
 - Temperature and step duration are nonnegative. Each passive stage uses the local signed flux and its own affinity.
 - The claim concerns the mixed-node selection and stage weights. Attribution on a passive-only node follows a separate rule.
+- [Ideal kinetics](ideal-mixed-heat.md) uses a separate implementation. Agreement at sampled times leaves open the possibility of a reversal between samples.
 
 ## Lean proof
 
@@ -25,7 +26,7 @@ Uses [A saturable passive reaction keeps its Haldane equilibrium and flux direct
 
 ## Numerical comparison
 
-**Checked.** A four-species nonreversing passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ.
+**Checked.** In the four-species example the sampled signs agreed. The passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ.
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
 

@@ -11,6 +11,7 @@ With a uniform baseline, the partitioned sample, pending transfer, uptake and se
 - The logarithm splits only for a positive baseline and an increment of magnitude at most half that baseline. The centered expression is an exact alternative near unit concentration.
 - The rounding result models one nearest rounding on a locally uniform grid. The strict half-spacing bound avoids ties. It gives no error bound for a sequence of accumulated entries.
 - The sign theorem takes the log error as a hypothesis. The centered expression is zero at unit concentration when the baseline lies between half and twice the numerical volume. Neither proof assumes a particular implementation of log.
+- See the independent checks of [initial concentrations](explicit-field-baseline.md) and [two-voxel diffusion](two-voxel-decay.md).
 
 ## Lean proof
 

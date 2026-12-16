@@ -3305,6 +3305,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Direct non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-nightly-tier3-hygiene-20261216/{removed-ok.txt,out2/gate.log}`):**
   - **PASS (`done = 0`, `20.3 min` total, `LANE=B`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=off`, merge tree `24421060d5bf` verified bit-for-bit identical to gated snapshot `709a7b681` on `main` `088e53f8e`):** `preflight` 0, `ruff` 0 (`3` `.py` files), IDs `12,331 → 12,331` (`+5` in `test_proton_buffer_kind_part2.py`, `-5` declared in `removed-ok.txt`, `0` missing, `0` outside), pre-lock `8/8` (`123 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`518` ran + `8` reused, `1,093 s`, `cold 0`), privacy scan `0/0/0/0`. (Preserved prior attempt `out` passed `525/526` with an unrelated `300 s` timeout on `test_assembly_lineages_v2_kernel.py`.)
 
+## D516: Lean D508–D513 verification and mitochondrial charge proofs (`a9e8ef783` → `aaf0f2a97`, `183` verified claims) landed
+
+2026-12-16.
+
+- **Lean update (`lean-mito-charge-20261216` `a9e8ef783a93` → `aaf0f2a97ec5`, `43` files strictly under `lean/`, `0` `src/` files):**
+  - Reaches **`183` verified Lean claims** (`+12` from `171`, `177` numerical checked / `6` failed; **`75/75` standalone laws and `39/39` operators — 100% coverage**; `66/183` claims paired with wet-lab evidence across `97` comparisons).
+  - Replays D508–D513 engine landings: confirms all nine previously failing D508 checks pass on D512, verifies D513 field and `moving_slot_division@1` charge/work checks (`16/16`), adds proofs and checks for `IdealReactionLimits`, `MovingSlotDivision`, `FieldObservations`, `ReleaseEnergy`, `TurnoverVolume`, and `MitochondrialCharge` (MT-1b G5 matrix/IMS steady charge balances), and documents the two new D513 numerical observations (`moving-slot-rotors` integer rotor rounding boundaries and standalone `ideal-flux-sensitivity` equilibrium derivative).
+- **Qualification & landing check (`/mnt/workspaces/Cells/lean-mito-charge-20261216/qualification-retry3`):**
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh a9e8ef783a93f8dd4734f403237f9ba3798f1d17 /mnt/workspaces/Cells/lean-mito-charge-20261216/qualification-retry3 HEAD` returned **`GO`** against `f9eb97add` (D515): Lane B gate `done = 0` (`526/526` Tiers 1+2, `0 changed`), gated head exact tip, empty patch, clean trial merge, `43/43` files strictly under `lean/`, all cited commits valid, privacy scan `0/0/0/0` across all `21` commits.
+
+
 
 
 

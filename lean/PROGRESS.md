@@ -1,5 +1,324 @@
 # Cells proof comparisons
 
+<a id="mt1b-g5-inventories"></a>
+
+## 16 December 2026 · Matrix and intermembrane charge at the two G5 initializations
+
+The [combined charge comparison](claims/mitochondrial-combined-charge.md) passed on [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465). The [driver](https://github.com/Eidosoma/Cells/blob/7a327ea4ced5b978a5b2a6ca85b3b37470cc9c28/lean/checks/mitochondrial_start.py) took 71 s on CPU. It solves the steady balances with Cells’ cycle laws and proton leak, then reads the saved R2 results for comparison. The [1 pM trace correction](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/validation/mitochondria/references_r2/README.md#L389-L392) matters. The original G5 check value 0.0851185587 used 1 nM traces.
+
+The table gives charge equivalents in mol per litre of mitochondria. The matrix invariant includes the capacitor contribution with voltage measured from matrix to intermembrane space (IMS). The combined inventory adds the two compartments’ chemical row charges. The capacitor plates cancel. As in R2, the fixed buffer base contributes only a constant offset and is excluded.
+
+| External phosphate | Matrix pH | Inner voltage (mV) | Matrix invariant | Combined inventory | Two compiled steps of |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 fM anchor | 7.141800 | 169.749562 | 0.08511897258 | 0.09597756760 | 10 ns |
+| 10 mM start | 7.072757 | 194.705379 | 0.08511897258 | 0.09459266303 | 1 µs |
+
+At 1 nM, 1 pM and 1 fM external phosphate the driver sets matrix pH to 7.1418. The last solve fixes the matrix invariant for the 10 mM start. Each initialization sets zero outer current and zero outer voltage separately. The largest inventory discrepancy across all four solves was 7.22 × 10⁻¹⁶ mol/L against a 10⁻¹² absolute limit. All 21 starting concentrations and the inner voltage agreed with R2 within 3.11 × 10⁻¹⁵ relative against a 10⁻¹⁰ limit. Reusing the anchor’s combined inventory at 10 mM misses by 0.001384905 mol/L.
+
+Both CPU JAX runs used the public parser and normal binding guards, nine cycle populations, a proton leak, oxygen permeation and a conducting outer face with 11 mobile forms. The initial outer voltage magnitude was below 1.5 × 10⁻¹⁴ mV. Across six observations the largest combined charge change was 3.03 × 10⁻¹⁶ fmol of charge equivalents against a 3.11 × 10⁻¹⁵ allowance. Adding the outward transfers reconstructed by form name left at most 8.54 × 10⁻²² fmol. Omitting bound H and Mg from the receipts gave a spurious outward charge of 1.98 × 10⁻¹³ fmol at the final 10 mM observation.
+
+The host rejected a 1 µs anchor step and restored every state field. Its initial material rate of 5.96 × 10⁷ s⁻¹ limits this step to about 16.8 ns. At the 10 mM start the declared kind bound of 100196.3 s⁻¹ rejects 10 µs before stepping. These checks cover initialization and two short steps per endpoint. The full ADP protocol, steady-state uniqueness and biological accuracy remain outside this result.
+
+<a id="fr38-replacement-energy"></a>
+
+## 16 December 2026 · Energy and residues at two producer replacements
+
+The [replacement balance](claims/release-replacement-balances.md) now has a numerical check on [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465). The [driver](https://github.com/Eidosoma/Cells/blob/60b66de44d31551504eb9f8ce3c6023eb3aff04c/lean/checks/release_replacement.py) ran in 58 s for both policies. It follows the one-cell R1 fixture for 180 s in compiled CPU JAX with 2 s steps. It repeats with machines returned at completion or held until detachment. The newcomer at 60 s has half the founder’s initiation rate. At 120 s the next newcomer restores that rate and brings 1.75 fmol of N instead of 2. The cell has fixed volume, neutral reacting rows and no external RNA transport.
+
+A sample at the event time still shows the departing occupant. The next sample includes the new occupant’s first step. The driver therefore applies both operators’ event maps to the saved departure state, once in NumPy and once in compiled CPU JAX, and checks the removal, supply and generation counters against the next saved sample. Heat counters stay unchanged across the event itself. The two departed generations’ stage exits plus the last occupant’s exits recover the final counter exactly.
+
+[Lean proves the reference conversion](CellsProofs/Chemistry/ReleaseEnergy.lean). The replacement operator prices mixing against 1 mM. For a gene row with standard potential μ°/RT at concentration c° expressed in mM, add RT (μ°/RT − ln c°) times the net incoming amount. Subtract the standard energy carried out in unfinished and attached residues. The driver also computes endpoint energies directly at 1 M using 65-digit decimal arithmetic.
+
+| Maximum absolute difference | Returned at completion | Held until detachment |
+| --- | ---: | ---: |
+| Residue balance (fmol of residues) | 4.23 × 10⁻²⁰ | 1.17 × 10⁻¹⁹ |
+| Event energy from incoming and outgoing rows (pJ) | 4.59 × 10⁻¹⁵ | 6.06 × 10⁻¹⁵ |
+| Event energy from the converted mixing entry (pJ) | 6.29 × 10⁻¹⁵ | 6.60 × 10⁻¹⁵ |
+| Cumulative standard energy outside the events (pJ) | 1.76 × 10⁻¹⁴ | 8.65 × 10⁻¹⁵ |
+| Energy balance over the full trajectory (pJ) | 1.22 × 10⁻¹⁴ | 8.29 × 10⁻¹⁵ |
+
+All eight event checks and 182 saved states passed. Entries above round up. Energy checks allow 2 × 10⁻¹⁰ times the sum of absolute terms. The material allowance is 64 × binary64 epsilon × 91 samples times that sum. Omitting either unfinished or held residues, or skipping the concentration conversion, failed at every event. The smallest planted energy error exceeded 4.66 × 10⁻⁵ pJ. This tests bookkeeping in the stated fixture. The partition of energy in a biological replacement remains unmeasured here.
+
+<a id="d513-rotor-products"></a>
+
+## 16 December 2026 · Rotor cutoffs after rounding
+
+On [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465), replaying `paired` (16/16) and `rotors` (32/48) with the [updated driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py) reproduced both [previous reports](#d513-replay) byte for byte. The shift by 10⁻¹² changes allocations even when multiplication is exact. Removing that shift leaves a separate choice about rounding.
+
+Run `checks/moving_slot_division.py precision` with CPU JAX x64. For each row the [event kernel](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/moving_slot_division.py#L1414) runs on NumPy and compiled JAX, with zero-count daughters both allowed and forbidden. The table shows the retained count when allowed. Otherwise a zero count in either slot requires refusal. The exact column multiplies the stored binary64 share by the integer count using rational arithmetic.
+
+| Count | Stored share from | Exact floor | Floor after binary64 multiply | D513 |
+| ---: | --- | ---: | ---: | ---: |
+| 2 | predecessor of 0.5 | 0 | 0 | 1 |
+| 3 | 1/3 | 0 | 1 | 1 |
+| 3 | successor of stored 1/3 | 1 | 1 | 1 |
+| 3 | 2/3 | 1 | 2 | 2 |
+| 10 | 0.1 | 1 | 1 | 1 |
+| 10 | 0.3 | 2 | 3 | 3 |
+| 100 | 0.58 | 57 | 57 | 58 |
+| 4 | 0.5 | 2 | 2 | 2 |
+
+D513 matches 12/32 under the exact stored-input convention and 24/32 under rounded multiplication. Eight cases miss under either convention. The remaining twelve differences depend on the chosen convention. For example, three times the stored approximation to one third is exactly 1 − 2⁻⁵⁴ and rounds to 1. A user intending the rational share 1/3 would expect one rotor. That intent cannot be recovered uniquely from a float.
+
+For exact stored inputs let `p` be the rounded product, `e` the signed remainder (exact minus rounded) and `k = floor(p)`. [Lean proves](claims/moving-slot-rotors.md) that only `p == k` with `e < 0` requires decrementing `k`. The proof assumes that `p` stays within the count range and is at least as close to the exact product as any integer in that range, and that the remainder sign is reliable at integer products. The declared count cap is 2⁵³. Every integer up to that cap is representable in binary64.
+
+The arithmetic section tests this rule with the existing [product and remainder helper](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L677) outside the event kernel. On 6,607 distinct count/share pairs near integer cutoffs, plain multiplication followed by flooring differed from the rational reference 1,193 times. The correction agreed on every pair in NumPy and four compiled CPU JAX modes (both inputs variable, either fixed, both fixed). These are deliberately concentrated edge cases. The test neither estimates their frequency in simulations nor certifies the helper on every input.
+
+<a id="d513-numerical-recheck"></a>
+
+### Rechecking the other five numerical flags on D513
+
+Using the [same drivers](https://github.com/Eidosoma/Cells/tree/e8f7f02dca0246c5649f4ed64f526b980c1cdca1/lean/checks) and unchanged expectations, all five still reproduce.
+
+| Comparison | Result and scope |
+| --- | --- |
+| [Flux slope](claims/ideal-flux-sensitivity.md) | `ideal_reaction_limits.py flux` passes 7/9. At equilibrium both standalone functions give derivative 0 while the operator and centered differences give 1 within 10⁻⁹. |
+| [Binding feasibility](claims/binding-equilibrium-feasibility.md) | `binding_feasibility.py` agrees on 80 registered states. Five direct kernel classifications disagree at the release boundary. The tissue parser rejects the nonpositive initial H amounts tested. Reachability from a declared world remains open. |
+| [GARD v1](claims/gard-pair-heat.md) | `gard_catalysis.py` still refuses two high-contrast cases. On the 2⁵⁴ case, [v2](claims/gard-cache-reversibility.md) returns forward and reverse factors of 2 and zero heat in `gard_cache.py`. |
+| [Single-port depletion](claims/continuum-field-exchange.md) | `continuum_field_exchange.py` meets all nine rounded accounting and rollback expectations. Three recover the exact positive target, five refuse and one returns twice the target. |
+| [Overlapping ports](claims/overlapping-field-exchange.md) | `overlapping_field_exchange.py` preserves port order invariance. Both orders lose a positive 3 × 2⁻⁵⁵ fmol remainder and roll back. The buffered control in `buffered_field_mixing.py` also rolls back and recovers the 16-fold larger endpoint on both backends. |
+
+<a id="d513-replay"></a>
+
+## 16 December 2026 · Live division and the D513 replay
+
+[D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) added live division and changed the event operator and several test fixtures. The [D512 expectations and tolerances](#d512-replay) stayed fixed. Four JSON reports were byte-identical across the two engine revisions.
+
+| Command under `checks/` | D513 | Comparison |
+| --- | ---: | --- |
+| `field_observations.py` | 98/98 | All six [field and replay checks](#d512-replay), including all 72 port orders and cap cases |
+| `cell_growth_accounting.py --voxel-cap` | 60/60 | Five modes and both storage representations |
+| `moving_slot_division.py paired` | 16/16 | [Charges, voltage, stocks and split work](#d512-moving-slot-charge) |
+| `moving_slot_division.py rotors` | 32/48 | [The same 16 cutoff discrepancies](#d512-moving-slot-rotors) |
+
+In a separate live check, the [division preflight](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/execution/live_session.py#L4787) and the post-event state confirm both kinds of decision error. Start a fresh `LiveMotorSession` per case using `_msd_tier3_compiled_world(events=[], jit=False)` with the founder count set before parsing. Advance to 4 ms, call `divide_cell("cell_0", rotor_fraction=r)` with default area and volume shares and, on acceptance, advance to 6 ms. Read layout counts plus checkpoint count increments. A refusal must leave the event history empty.
+
+| Initial count | r | Expected | Live result |
+| ---: | --- | --- | --- |
+| 2 | 0.25 | Refuse | Refused |
+| 2 | next float below 0.5 | Refuse | Accepted (1, 1) |
+| 2 | 0.5 | (1, 1) | (1, 1) |
+| 4 | next float below 0.5 | (1, 3) | (2, 2) |
+| 4 | 0.5 | (2, 2) | (2, 2) |
+| 4 | next float below 1 | (3, 1) | Refused |
+
+These are six checks of the same deterministic split in the host session. The two device-checked trajectories below used D512.
+
+<a id="d512-replay"></a>
+
+## 16 December 2026 · Published repairs and moving-slot division
+
+On [D512](https://github.com/Eidosoma/Cells/commit/8bc40cf37d14250e267512d30b68fb3299327dff), all nine comparisons that failed on [D508](#d508-operator-checks) pass. The original failures remain linked from each claim. These are CPU checks with float64 arithmetic. The results say nothing about GPU rounding or new biological validation.
+
+| Replayed property | Passing cases | Independent check |
+| --- | ---: | --- |
+| [Mixed passive heat](claims/ideal-mixed-heat.md) | 2/2 | NumPy and compiled JAX each book +1.60112 × 10⁻⁵ pJ on the first half-step. |
+| [Active and disabled rate factors](claims/ideal-positive-rate.md) | 6/6 | Two positive factors of 10⁻²⁰⁰ yield −1 fmol/s with the compensating drive. An explicitly disabled route stays off. |
+| [Half-step derivative](claims/ideal-extent-tangent.md) | 3/3 | The compiled derivative is 0.04758333333 at and on either side of the unit-activity equilibrium. |
+| [Gaussian sampling](claims/gaussian-single-layer.md) | 4/4 | Moving along the one-layer axis preserves the 2 mM sample and all nine support voxels. |
+| [Explicit baseline](claims/explicit-field-baseline.md) | 4/4 | 3 × 10⁻¹⁷ and 10⁻¹⁸ mM both survive initialization beside 1 mM. |
+| [Two-voxel diffusion](claims/two-voxel-decay.md) | 8/8 | Neutral and equal-diffusivity buffered grids retain 4/9 of the antisymmetric mode. |
+| [Moving footprint](claims/moving-voxel-limit.md) | 8/8 | Growth absent or idle gives the same boundary decisions under both storage modes. |
+| [Saved concentration](claims/growth-replay-concentration.md) | 2/2 | The finalized package stores 2, 4/3 and 1 mM at constant 0.004 fmol through growth. The fixed-volume control stays at 2 mM. |
+| [Order at a voxel cap](claims/port-order-limit.md) | 72/72 | All six orders agree with the exact fraction at initialization and after moving, including caps one representable value away. |
+
+The heat test checks the allocation and its sign. It also quantifies a resolution limit. DOP853 and RK45 still locate two reversals inside the 500 µs step. The coarse quadrature captures only 8.14% of their 1.96633 × 10⁻⁴ pJ. At 256 equal substeps the relative shortfall is 0.00375%. The full-step balance alone cannot distinguish those results.
+
+Three neighboring comparisons also passed. The [growth limit](claims/growth-voxel-limit.md) matched 60/60 decisions across five execution modes. The [lineage replay](claims/reaction-division.md) matched living stocks exactly in 16 cases with a maximum signed extent error of 2.17 × 10⁻¹⁸ fmol. The [changing-water replay](claims/fr65-turnover-volume.md) closed six concentration samples within 6.94 × 10⁻¹⁷ mM. It reuses the two previously recorded studies.
+
+One remaining export issue concerns the description of the data. The growth package passes validation and its arrays use the current volume. Its [cell bioenergetics entry](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/records/continuum_replay.py#L5429) still declares constant volume when the cell grows from 0.002 to 0.004 pL.
+
+<a id="d512-flux"></a>
+
+### Two standalone flux functions lose the equilibrium derivative
+
+For a symmetric reaction with unit scale, zero standard bias and fixed product activity 1, the net flux is `x − 1`. Run `checks/ideal_reaction_limits.py flux` on D512. All three functions give the correct value at 0.99, 1 and 1.01. Centered differences with step 10⁻⁶ give a slope within 10⁻⁹ of 1 in all nine cases.
+
+| CPU JAX derivative | 0.99 | 1 | 1.01 |
+| --- | ---: | ---: | ---: |
+| Dense standalone flux | 1 | 0 | 1 |
+| Entry-based standalone flux | 1 | 0 | 1 |
+| Local passive operator | 1 | 1 | 1 |
+
+The two [standalone helpers](claims/ideal-flux-sensitivity.md) take the sign times a magnitude at the zero. The local operator uses a signed exponential difference. This explains why the operator's repaired half-step derivative passes while the direct helper check exits 1. The check does not establish any change to integrated trajectories.
+
+<a id="d512-moving-slot-charge"></a>
+
+### Charge and work when an inactive slot becomes a daughter
+
+[Moving-slot charge](claims/moving-slot-charge.md) uses the two live stocks after the event. The dormant template supplies reference values only. For volume share `f`, area share `a` and initial charge `Q`, the weighted potassium and chloride corrections move `(a − f) Q` onto the retained cell. Exterior chloride restores each capacitor's opposite plate. Only the intracellular unmixing term has a proved nonnegative sign. The exterior contribution can have either sign.
+
+The `paired` section of `checks/moving_slot_division.py` applies the event to the declared stocks at a clean exchange boundary. Four combinations of voltage and volume/area shares (−60 mV at 0.5/0.5 and 0.4/0.6, +40 mV at 0.6/0.4, zero at 0.4/0.6) run in total and increment storage on NumPy and compiled CPU JAX. All 16 pass. The largest plate imbalance is 6.29 × 10⁻²⁷ C, voltage deviation 3.61 × 10⁻¹⁴ V and capacitor energy error 1.19 × 10⁻¹⁶ pJ. Split work agrees within 8.50 × 10⁻²⁰ pJ with an independent 60-digit evaluation of the ideal endpoints including the two fixed, equal exterior volumes.
+
+<a id="d512-moving-slot-rotors"></a>
+
+### Integer rotor allocation changes below a cutoff
+
+The [integer rule](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/docs/library/cells/operators/operator.moving_slot_division@1.md#L115) assigns `floor(r N)` to the retained cell and the remainder to the new slot. Both counts are positive exactly when `1 ≤ r N < N`. The [implementation](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/moving_slot_division.py#L1414) adds 10⁻¹² before flooring. The [proof and comparison](claims/moving-slot-rotors.md) separate preservation of the sum from the split itself.
+
+| Rotor share, both cells required to remain motile | N | Required | Observed |
+| --- | ---: | --- | --- |
+| 0.5 − 2⁻⁵⁴ | 2 | Refuse (0, 2) | Accepted (1, 1) |
+| 0.5 − 2⁻⁵⁴ | 4 | Accept (1, 3) | Accepted (2, 2) |
+| 0.5 | 2 or 4 | Accept equal counts | Equal counts |
+| 1 − 2⁻⁵³ | 2 or 4 | Accept (N − 1, 1) | Refused |
+
+The `rotors` section uses exact fractions of the supplied binary64 values. Multiplication by two or four is exact here. For each count it tests 0.25, both neighbors of 0.5, 0.5 itself, 0.75 and the predecessor of 1. Both permission settings and both backends are exercised. Exactly 32/48 agree. All 16 misses occur at the two lower neighbors in the table. With zero-count daughters permitted, both edge cases still give the wrong counts. The check also verifies unchanged state on kernel refusal.
+
+The `windows` section runs both below-half witnesses through the compiled runner with two-step windows. At 4 ms in a 10 ms trajectory both splits go through with no device check failure. Volume and area shares are each exactly one half. The independent rotor fraction alone is varied. This is a deterministic allocation rule. It gives no evidence for how a real cell distributes motors.
+
+<a id="d508-operator-checks"></a>
+
+## 15 December 2026 · Reaction and field checks on D508
+
+The [D508 engine](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77) missed eight checks reconstructed from the review. These are eight numerical comparisons, including one recorder check. The proof count describes exact properties. Each comparison below tests whether the relevant code realizes that property in one particular setting. None adds a wet-lab verdict.
+
+Both drivers use `cells.model.resolved_pump_composite@1`. A [frozen copy of the drivers](https://github.com/Eidosoma/Cells/commit/b5d673eceeb296ae4170c75d3cf367f1bfa65af5) ran against the unmodified engine on CPU with float64 and compilation caching disabled. [Run individual checks](README.md#replaying-the-d508-checks). Each command prints JSON and exits 1 for a missed expectation. The reaction checks took 88 seconds and the five field checks 219 seconds including compilation. The original reports remain tied to D508 when a later replay supersedes them.
+
+| Review item and driver argument | Rows meeting expectations | What the comparison isolates |
+| --- | ---: | --- |
+| [4 · `heat`](#d508-ideal-mixed-heat) | 0/2 | Heat booked for the passive route and node |
+| [11 · `scale`](#d508-ideal-positive-rate) | 4/6 | A positive prefactor versus an explicit switch-off |
+| [12 · `tangent`](#d508-ideal-extent-tangent) | 2/3 | Derivative of extent through the implemented step |
+| [2 · `gaussian`](#d508-gaussian-single-layer) | 0/4 | Normalization and support on an anisotropic grid |
+| [9 · `trace`](#d508-explicit-field-baseline) | 2/4 | Initial trace concentration at a declared zero baseline |
+| [10 · `diffusion`](#d508-two-voxel-decay) | 6/8 | Diffusion of a signed increment and the integrated face transfer |
+| [5 · `cap`](#d508-moving-voxel-limit) | 6/8 | Volume-limit enforcement when the stencil changes |
+| [6 · `concentration`](#d508-growth-replay-concentration) | 1/2 | Amount reconstructed from saved concentration and current volume |
+
+The counts include controls and repeated observations of the same example. They are useful for locating a failing branch, with no statistical interpretation.
+
+<a id="d508-ideal-mixed-heat"></a>
+
+### Mixed-node heat before division
+
+[Ideal reaction driver](checks/ideal_reaction_limits.py) · [Proofs](CellsProofs/Chemistry/IdealReactionLimits.lean)
+
+In `cells.operator.local_species_reactions@1` the ideal path chose the endpoint share whenever the sampled signs agreed. [FR-89’s extended path](claims/mixed-reaction-stage-heat.md) also tests that share for nonnegativity. The example uses `cells.operator.isopotential_partition@1`, but the first 500 µs precede any split. Its result leaves the [FR-90 stock and extent tests](#d508-lineage) intact.
+
+Use the [four-species concentrations and conversion matrix](checks/data/saturable_reaction.json) from `mixed_node` in the division fixture. Treat the four input numbers as mM at a standard concentration of 1 mM. Set the passive coefficient to 2/s and multiply the driven rates by 2,000 to keep the reference step times each coefficient fixed. At 310 K in 0.75052225 pL, NumPy and compiled CPU JAX both accepted a passive heat of **−1.17674 × 10⁻⁵ pJ**. The full first step had positive heat and the complete run’s maximum relative energy residual was 3.08 × 10⁻¹³. Adding the same change to booked work and heat leaves their difference unchanged.
+
+For the reference ODE, j = 2(AB − exp(−3.15)CD) and the signed stoichiometric column is (−1, −1, 1, 1). Integrate the driven matrix action plus this column times j, accumulating RTV j ln(j₊/j₋) in pJ. DOP853 and RK45 use separate step limits of 50 and 2 µs. They agree on two zero crossings near 1.99424 and 326.50272 µs. All three discrete stage rates and the endpoint affinity were positive. The agreement of sampled signs therefore missed both reversals.
+
+| First half-step calculation | Heat (pJ) |
+| --- | ---: |
+| Coarse stage quadrature | 0.0000160112 |
+| Native operator, 2 equal substeps | 0.000174649 |
+| Native operator, 8 equal substeps | 0.000193755 |
+| Native operator, 64 equal substeps | 0.000196538 |
+| Native operator, 256 equal substeps | 0.000196626 |
+| Independent continuous integral | 0.000196633 |
+
+The stage rule restores the sign at this coarse step and recovers only 8.14% of the reference heat. Check the guarded allocation within 10⁻¹⁴ pJ and separately require relative error below 5 × 10⁻⁵ at 256 substeps. The latter was 3.75 × 10⁻⁵. These are regression tolerances for this example.
+
+<a id="d508-ideal-positive-rate"></a>
+
+### Positive factors at extreme scales
+
+For unit activities, unit volume and unit standard concentration, combine the input rate, multiplier and reverse exponential at 60 decimal digits. With two factors of 10⁻²⁰⁰ and reverse drive 400 ln 10, the signed reference is about −1 fmol/s. NumPy and compiled CPU JAX returned zero on an enabled route. Both agreed within 2 × 10⁻¹² relative error for factors of 10⁻¹⁰⁰ and drive 200 ln 10. An explicit zero multiplier correctly gave zero even at the larger drive.
+
+<a id="d508-ideal-extent-tangent"></a>
+
+### Derivative at equilibrium
+
+For A ⇌ B with both rates 1/s, fixed B = 1 fmol and h = 0.05 s, the [three-stage extent](CellsProofs/Chemistry/ReactionSpectralBound.lean) gives slope h − h² + 2h³/3 = 0.04758333 in these units. Centered differences at spacing 10⁻⁵ fmol agreed within 10⁻¹⁰ at all three inputs. JAX reverse differentiation agreed within 10⁻¹² for A = 0.99 and 1.01 fmol. At A = 1 fmol it returned zero despite the correct zero extent.
+
+<a id="d508-gaussian-single-layer"></a>
+
+### Gaussian sampling in one layer
+
+[Field and replay driver](checks/field_observations.py) · [Proofs](CellsProofs/Tissue/FieldObservations.lean)
+
+With `cells.operator.continuum_field_exchange@1`, each row of a 3 × 3 × 1 grid was [1, 2, 3] mM. Spacings were 1, 1 and 50 µm, width 0.5 µm. With fixed x and y, eliminate the common z term before computing the nine reference weights. At z = 25 µm the sample was 2 mM. At z = 1 µm a common log factor of −1152 collapsed nine positive weights to one at voxel zero, giving 1 mM. Both CPU kernels and the two host trajectories with total and increment storage reproduced this. Require the nine-voxel support and errors below 10⁻¹² in weight and mM.
+
+<a id="d508-explicit-field-baseline"></a>
+
+### Trace concentrations on initialization
+
+With one 1 mM neighbor, total storage preserved both positive trace concentrations within 10⁻¹⁴ relative error. Increment storage with an explicit zero baseline first subtracted the mean. It recovered 5.55112 × 10⁻¹⁷ instead of 3 × 10⁻¹⁷ mM and refused the 10⁻¹⁸ mM input. The test checks the initial stock before any transport.
+
+<a id="d508-two-voxel-decay"></a>
+
+### Diffusion amplitude and face transfer
+
+For two equal reflecting voxels with equal diffusivities, the free and bound forms add to one linear total-binder equation. Two sweeps with r = 0.1 retain 4/9 of the initial difference. At increments ±5 × 10⁻¹⁷ fmol, the buffered path retained 0.694444 and transferred 1.52778 × 10⁻¹⁷ fmol across the interior face. The expected transfer is 2.77778 × 10⁻¹⁷ fmol. Both discrete balances closed exactly. The neutral control and both paths at ±5 × 10⁻⁴ fmol agreed on both CPU backends. Compare the gain, face transfer and residual at tolerance 10⁻¹¹ after scaling by the initial perturbation.
+
+<a id="d508-moving-voxel-limit"></a>
+
+### Motion under a fixed volume cap
+
+A 0.02 pL cell moved from a junction of eight 0.125 pL voxels to one center. With a 10% cap the local fraction rose from 2% to 16%. The standalone field accepted this. Adding `cells.operator.cell_growth@1` at zero rate refused the interval from 2 to 3 ms. The 0.0125 pL control ended exactly at the cap and passed in all four combinations of storage and growth. The [D505 growth comparison](#d505-growth) checked fixed weights at a growth half-step.
+
+<a id="d508-port-order-limit"></a>
+
+### Port declaration order at the volume limit
+
+A separate [follow-up check](checks/field_observations.py) on the [same D508 engine](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77) used three cells with one nearest port each in a shared 1 pL voxel. Only the port declarations were permuted. Cell IDs, links to membranes and schedules were fixed. [The exact sum and the inclusive decision](CellsProofs/Tissue/FieldObservations.lean) are invariant under this permutation.
+
+The reference sums the binary64 inputs as exact rationals. Each sum below equals its stated binary64 fraction exactly. Test all six orders at that limit and at its two immediate neighbors. The table gives **accepted orders at initialization** in each storage mode.
+
+| Cell volumes in pL, in ID order | Fraction | Limit one float lower · expect 0 | Equal limit · expect 6 | Limit one float higher · expect 6 |
+| --- | ---: | ---: | ---: | ---: |
+| 0.008, 0.035, 0.042 | 0.085 | 0 | 4 | 6 |
+| 0.0075, 0.0082, 0.0084 | 0.0241 | 4 | 6 | 6 |
+
+For the first triple, adding ports 1 and 2 first gives 0.08500000000000002 and wrongly refuses equality. For the second triple the ascending order gives 0.024099999999999996 and accepts at that lower cap. A fixed order alone can preserve an incorrect decision. A tolerance large enough to accept the first example can also hide a genuine excess.
+
+The motion control starts the same cells in separate voxels and brings them together at 10 ms. NumPy and compiled CPU JAX received identical pre-event states. The standalone D508 field accepted every move, including those above the configured limit. Across both triples and both storage modes, 44 of 72 rows matched all three expectations for initialization and the two event calls. Run `field_observations.py order` to check both sides of the limit.
+
+<a id="d508-growth-replay-concentration"></a>
+
+### Concentration read back from a finalized package
+
+A constant 0.004 fmol of S occupied 0.002, 0.003 and 0.004 pL at 0, 1 and 2 ms. Both the static control and growing package passed the structure checker. The binary array at `cell-conc-S` held [2, 2, 2] mM in each package. Multiplying by current volume reconstructed twice the actual final stock in the growing cell. The acceptance threshold is eight machine epsilons of the stored type in relative amount. The [turnover observer](#d508-turnover) and the package recorder are separate readouts. This check scores S only.
+
+<a id="d508-lineage"></a>
+
+## 15 December 2026 · Reaction history across two generations
+
+When each daughter starts with half the volume and half of every species, the [Lean proof](CellsProofs/Chemistry/ReactionDivision.lean) lets either daughter divide again at any step boundary. Every path has the same number of chemical half-steps. The local kinetics and step duration stay fixed. Summing stocks over the living cells and signed route extents over **all** cells gives the undivided cell’s totals, including any history before the first split. This holds for finite trees of arbitrary depth in exact arithmetic.
+
+On [D508](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77), [`reaction_division.py`](checks/reaction_division.py) reproduced the [single split](#d505-division) byte for byte. With `--lineage` the founder divided at 2 ms. Its daughters divided together at 4 ms or separately at 4 and 6 ms. Each run used 16 reaction half-steps of 0.5 ms. Initial C at 0.1 or 0.8 mM gave opposite signs for A + B ⇌ C, alongside driven 2A → C.
+
+NumPy and compiled CPU JAX each ran both schedules, both directions and both operator orders. The 16 cases passed at all 24 checks per case, after event processing and after each half-step. We compared the partition event and chemistry directly, with other exchanges held fixed. Pending slots had zero extent. Retired histories stayed frozen. The frozen CPU replay took about 84 seconds for the two-generation comparisons and 14 seconds for the single split.
+
+| Quantity | Largest absolute difference (fmol) |
+| --- | ---: |
+| Summed live stock against the continued founder | 0 |
+| Individual stock against the founder scaled by volume | 0 |
+| Summed signed extent against the continued founder | 2.17 × 10⁻¹⁸ |
+| Independent reconstruction from species changes | 1.67 × 10⁻¹⁶ |
+
+The tolerance was 10⁻¹⁴ fmol. The loss of B determines the first route’s extent. The gain of C minus that extent determines the second. A supplies a third stock check. Counting only the live cells’ extents missed 0.00179 to 0.00331 fmol per route. [Sibling measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance) still lack matched volumes and reaction rates.
+
+<a id="d508-turnover"></a>
+
+## 15 December 2026 · Solute loss and changing water volume
+
+The [FR-65 driver](checks/turnover_volume.py) checks three distinct quantities on [D508](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77). The [Lean results](CellsProofs/Chemistry/TurnoverVolume.lean) separate solute loss from water movement and give the water change for two isosmotic endpoints in the same bath. The frozen CPU replay took about 39 seconds including compilation of the coupled trajectory.
+
+**Compiled turnover.** In the synthetic 1 pL cell, production was 0.015 fmol/s and first-order clearance was 0.3/s. Six observations over 1 s matched the closed-form amount and both gross totals within 10⁻¹⁴ fmol. Starting from 1 fmol, the cell finished with 0.753777 fmol in 1.174468 pL, giving 0.641803 mM. The largest error in the concentration-change identity was 6.94 × 10⁻¹⁷ mM. Holding either amount or volume fixed missed every later observation by more than 0.01 mM.
+
+**Fish concentration readouts.** The Cells observer read pairs of normalized amount and water states supplied from each experiment. These are ratios reconstructed from summary measurements. No independent concentration series or gross rate was supplied. The two baselines answer different questions.
+
+| Study and endpoint | Relative to pre-shock control | Relative to early swelling | Water change alone, relative to pre-shock control |
+| --- | ---: | ---: | ---: |
+| [Flounder, Fig. 1](https://doi.org/10.1113/jphysiol.1986.sp016077), 240 min | ≈0.48 | ≈0.66 | ≈0.94 |
+| [Trout, sodium bath, Fig. 1 and Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269780/#tbl1), 60 min | ≈0.46 | ≈0.63 | ≈0.87 |
+
+- Flounder graph means were about 67, 59 and 34 µmol taurine/g dry cells with water at 100%, 122% and 106% of control. The first hypotonic marker supplies the early baseline. The graph shows SD across three fish.
+- Trout sodium values are conditional. We estimated pre-shock water as 2.36/1.36 g/g, used 52.9 mM before shock and assumed negligible taurine loss during initial swelling. With 1 g water per mL, the estimated pool fell from about 92 to 49 µmol/g. Water fell by 0.37 g/g from the swollen state. As a cross-check, chloride fell from 115 by 17.85 µmol/g, leaving its concentration ratio near 1.002.
+- Trout in potassium lost 37.30 µmol taurine/g while gaining 0.06 g water/g. This fixes the direction of concentration change. A numeric ratio needs the starting pools. Different sampling times, preparations and missing covariances preclude a shared rate or a confidence interval for the ratios.
+
+**Water predicted from solute changes.** We found the zero of the [Cells water flow](checks/osmometry.py) at 215 mOsm/kg water, zero pressure difference and zero elastic modulus. The four solute changes were inputs. Measured water changes were held out of the calculation. Starting with either 1 or 2 g water/g dry solids gave the same change to rounding, as expected under the isosmotic assumption.
+
+| Trout bath | Sum of Na, K, Cl and taurine changes (µmol/g) | Cells water change (g/g) | Measured change ± SEM (g/g) | Omitting taurine (g/g) |
+| --- | ---: | ---: | ---: | ---: |
+| Sodium, 21 experiments | −81.07 | −0.377 | −0.37 ± 0.02 | −0.177 |
+| Potassium, 3 experiments | +16.86 | +0.078 | +0.06 ± 0.02 | +0.252 |
+
+The sodium sum differs from the paper’s reported aggregate of −80.69 µmol/g. We kept both values and used the sum for the calculation. The agreement tests an ideal endpoint balance. It leaves the transport mechanisms and kinetics open. [Trout data](checks/data/guizouarn2000_water_solutes.json) · [Flounder data](checks/data/fugelli1986_flounder_taurine.json) · [Baseline sources](checks/data/fish_volume_replay.json) · [Paired evidence](WET_LAB_EVIDENCE.md#pair-fish-taurine-recovery)
+
 <a id="d505-growth"></a>
 
 ## 14 December 2026 · Growth at the voxel limit on D505
