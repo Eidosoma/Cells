@@ -404,11 +404,12 @@ export class LawsLens {
   }
 
   entities() {
-    return this.sections().flatMap((section) => section.entities);
+    return listSections(this.library, this.model?.raw ? claimsSeen(this.model.raw) : null).flatMap((section) => section.entities);
   }
 
+  /** The List: it asks for the Lean claims, as a card does, so that every claim is found by its words once they are read. */
   sections() {
-    return listSections(this.library, this.model?.raw ? claimsSeen(this.model.raw) : null);
+    return listSections(this.library, this.model?.raw ? claimsState(this.model.raw) : null);
   }
 
   get pickRoots() {

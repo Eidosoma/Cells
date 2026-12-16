@@ -1452,7 +1452,7 @@ const ready = () => ({ status: "ready", claims: new Claims(claimsRaw) });
 /**
  * What a declared piece's proofs part must say, as a list of problems: each claim that names the piece in formal.about once,
  * each with its own three answers in the index's words (a failed check said failed, never checked), the opening line's
- * counts of those same claims with a count of none never said, and, on a piece no claim names, the Lean project's words
+ * counts of those same claims with a count of none never said, and, on a piece no claim names, the library's words
  * and never "open".
  */
 function proofProblems(entity, piece, index) {
@@ -1466,7 +1466,7 @@ function proofProblems(entity, piece, index) {
     const claim = index.claims.find((one) => one.id === item.claim);
     const said = /Numerical check: ([a-z ]+?)(?: ·|$)/.exec(item.lines?.[0] || "")?.[1];
     if (said !== numericalWords(claim.numerical)) problems.push(`${claim.id}: its numerical check says ${said}, the index ${claim.numerical}`);
-    if (!/^Lean proof: [a-z ]+ · Numerical check: [a-z ]+ · Biology: [a-z ]+$/.test(item.lines?.[0] || "")) problems.push(`${claim.id}: its three answers are not one plain line`);
+    if (!/^Lean proof: [a-z ]+ · Numerical check: [a-z ]+ · Biology: [a-z ]+(; \d+ pieces? of evidence recorded)?$/.test(item.lines?.[0] || "")) problems.push(`${claim.id}: its three answers are not one plain line`);
   }
   for (const [status, count] of tally(own, "numerical")) {
     const words = `${count} ${numericalWords(status)}`;
@@ -1537,7 +1537,7 @@ test("the totals count each claim once: a claim that names two pieces is never c
   assert.equal(tally([...naming.slice(0, 1), ...naming.slice(0, 1)], "numerical").get(naming[0].numerical), 1);
 });
 
-test("a piece's card has its proofs apart from its status: each claim once, a failed check said failed, a piece with no claim in the Lean project's words", async () => {
+test("a piece's card has its proofs apart from its status: each claim once, a failed check said failed, a piece with no claim in the library's words", async () => {
   const { describe } = await import("../src/lenses/laws_card.js");
   const state = ready();
   const map = { source_base_url: `https://github.com/Eidosoma/Cells/blob/${manifest.revision}/` };
@@ -1607,7 +1607,7 @@ test("the list holds every claim, those that name no piece of the manifest among
     const comparisons = card.sections.find((section) => section.title === "Numerical comparisons").items;
     assert.deepEqual(comparisons.map((item) => item.label), claim.comparisons.map((comparison) => comparison.id), claim.id);
     for (const [item, comparison] of comparisons.map((one, k) => [one, claim.comparisons[k]])) {
-      if (comparison.engine_revision) assert.ok(item.detail.includes(`engine at ${comparison.engine_revision.slice(0, 8)}`), comparison.id);
+      if (comparison.engine_revision) assert.ok(item.detail.includes(`tested at engine ${comparison.engine_revision.slice(0, 8)}`), comparison.id);
       else assert.ok(item.detail.includes("no engine revision recorded"), `${comparison.id}: a reference comparison's missing engine revision is said, never made up`);
     }
     const works = claim.biology.evidence.filter((work) => work.doi);
@@ -1687,4 +1687,69 @@ test("the way to every claim: from the Engine map's Lean part, from the library'
   assert.equal(textDescribe(text, LIST_ID).id, LIST_ID);
   const claim = claimsRaw.claims[0];
   assert.equal(textDescribe(text, claimPageId(claim.id)).label, claim.title);
+});
+
+test("the two cards of the review: the division made ahead and the vesicle's division, open biology with evidence, a failure over several pieces, the tested revision", async () => {
+  const { describe } = await import("../src/lenses/laws_card.js");
+  const { describeClaim, listEntries, testedLine, answersLine } = await import("../src/lenses/laws_claims.js");
+  const state = ready();
+  const pieceOf = (id) => library.pieces.find((piece) => piece.declared?.id === id);
+  const lineOf = (entity, id) => proofsOf(entity).items.find((item) => item.claim === id);
+  // The division made ahead: one claim proved and checked, one proved whose check failed, each with the revision it was tested at.
+  const moving = pieceOf("cells.operator.moving_slot_division@1");
+  const vesicle = claimsRaw.claims.find((claim) => claim.biology.status === "disagrees" && claim.numerical === "checked");
+  for (const [piece, claims] of [[moving, claimsRaw.claims.filter((claim) => claim.about.includes("cells.operator.moving_slot_division@1"))], [pieceOf(vesicle?.about[0]), [vesicle]]]) {
+    if (!piece || !claims.length || !claims[0]) continue;
+    const card = describe(library, `laws:${piece.id}`, { claims: state });
+    for (const claim of claims) {
+      const line = lineOf(card, claim.id);
+      assert.match(line.lines[0], new RegExp(`^Lean proof: proved · Numerical check: ${claim.numerical} · Biology: `), claim.id);
+      for (const revision of new Set(claim.comparisons.map((comparison) => comparison.engine_revision).filter(Boolean))) assert.ok(line.lines[1].includes(revision.slice(0, 8)), `${claim.id}: tested at ${revision.slice(0, 8)}`);
+    }
+  }
+  // The vesicle's division: proved and checked, and the measurement that disagreed beside them, in the same weight, with its stated limits.
+  if (vesicle) {
+    assert.match(answersLine(vesicle), /^Lean proof: proved · Numerical check: checked · Biology: disagrees$/);
+    const card = describeClaim(library, state, vesicle.id, null);
+    const biology = card.sections.find((section) => section.title === "Biology, as the index states it");
+    for (const work of vesicle.biology.evidence) {
+      const item = biology.items.find((one) => one.label === work.citation);
+      assert.ok(item && (!work.uncertainty || item.lines.includes(`Its stated uncertainty: ${work.uncertainty}`)), `${vesicle.id}: ${work.citation} with its stated uncertainty`);
+    }
+  }
+  // Open biology with evidence recorded says how much, never open alone and never as support. Planted: open alone. It is caught.
+  const openWith = claimsRaw.claims.filter((claim) => claim.biology.status === "open" && claim.biology.evidence.length);
+  assert.ok(openWith.length > 0);
+  const biologyProblem = (claim, line) => claim.biology.status === "open" && ((claim.biology.evidence.length && !new RegExp(`Biology: open; ${claim.biology.evidence.length} pieces? of evidence recorded$`).test(line)) || /support/.test(line)) ? `${claim.id}: its open biology is said as if nothing were recorded, or as support` : null;
+  for (const claim of claimsRaw.claims) assert.equal(biologyProblem(claim, answersLine(claim)), null);
+  assert.ok(biologyProblem(openWith[0], answersLine(openWith[0]).replace(/; \d+ pieces? of evidence recorded$/, "")), "open alone where evidence is recorded is caught");
+  // A failed check whose comparisons ran several pieces says that they do not say which failed, on the card of each piece it names
+  // and on its own card; no line lays the failure on one piece. Planted: the words taken away. It is caught.
+  const overSeveral = claimsRaw.claims.filter((claim) => claim.numerical === "failed" && claim.comparisons.some((comparison) => comparison.pieces.length > 1));
+  assert.ok(overSeveral.length > 0, "a failed check over several pieces is here to show");
+  const severalProblem = (claim, lines) => (claim.numerical === "failed" && claim.comparisons.some((comparison) => comparison.pieces.length > 1) && !lines.some((line) => /do(es)? not say which of (them|these \d+ pieces) failed/.test(line)) ? `${claim.id}: a failure over several pieces is not said so` : null);
+  for (const claim of overSeveral) {
+    for (const name of claim.about) {
+      const piece = pieceOf(name);
+      if (piece) assert.equal(severalProblem(claim, lineOf(describe(library, `laws:${piece.id}`, { claims: state }), claim.id).lines), null, `${piece.id}: ${claim.id}`);
+    }
+    const own = describeClaim(library, state, claim.id, null).sections[0].items.flatMap((item) => item.lines || []);
+    assert.equal(severalProblem(claim, own), null, claim.id);
+    assert.ok(severalProblem(claim, own.map((line) => line.replace(/\. The claim's check failed.*$/, "."))), "the words taken away are caught");
+  }
+  // A newer revision of the declarations than a comparison's is said plainly, with no word on whether the result holds there.
+  const later = { revision: "f".repeat(40), short: "ffffffff" };
+  const said = testedLine(claimsRaw.claims.find((claim) => claim.comparisons.some((comparison) => comparison.engine_revision)), later);
+  assert.match(said, /^Tested at engine [0-9a-f]{8}( and [0-9a-f]{8})*; the declarations shown are at main ffffffff$/);
+  assert.ok(!/still|holds|no longer|passes|fails/i.test(said), "no word on whether the result holds at the later revision");
+  // The List finds a claim by a word of its title, a piece's ID or its name in words, and by its answers.
+  const entries = listEntries(state).slice(1);
+  const find = (words) => entries.filter((entry) => [entry.label, entry.id, entry.keywords].some((text) => text.toLowerCase().includes(words.toLowerCase()))).map((entry) => entry.id.replace("laws:claim/", "")).sort();
+  assert.equal(entries.length, claimsRaw.claims.length, "every claim is in the List once read");
+  assert.deepEqual(find("failed numerically"), claimsRaw.claims.filter((claim) => claim.numerical === "failed").map((claim) => claim.id).sort());
+  assert.deepEqual(find("biology disagrees"), claimsRaw.claims.filter((claim) => claim.biology.status === "disagrees").map((claim) => claim.id).sort());
+  assert.deepEqual(find("moving slot division"), claimsRaw.claims.filter((claim) => claim.about.includes("cells.operator.moving_slot_division@1")).map((claim) => claim.id).sort());
+  assert.deepEqual(find("cells.operator.moving_slot_division@1"), find("moving slot division"));
+  const word = claimsRaw.claims[0].title.split(" ").find((one) => one.length > 6);
+  assert.ok(find(word).includes(claimsRaw.claims[0].id), `${word}: a word of its title`);
 });

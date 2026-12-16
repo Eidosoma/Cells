@@ -436,7 +436,7 @@ function describePiece(library, piece, drawn, map, claims = null) {
   // The way back to the Engine view: the box that holds its file, or the operator's own part, where the page draws it.
   const boxes = [piece.box?.id, d.piece === "operator" ? `op.${piece.id}` : null].filter((box) => box && drawn && drawn(box));
   // Its proofs in the Lean project: a part of their own, first after its facts and apart from its status (laws_claims.js).
-  const proofs = claims ? proofsPart(claims, piece, map) : null;
+  const proofs = claims ? proofsPart(claims, piece, map, library.manifest) : null;
   if (proofs) sections.unshift(proofs.section);
   return {
     id: pageId(piece.id),
@@ -624,7 +624,8 @@ export function sections(library, claims = null) {
   out.push({ label: "Rows with no piece of their own", entities: [...library.rowOnly.values()].map((row) => ({ id: pageId(row.id), label: row.id, swatch: "laws-none", keywords: `${row.role} ${row.frame}` })) });
   // What the wall does not show, by ID as the manifest gives it, in the manifest's own words.
   out.push({ label: "Historical model bookmarks · v58", limit: 12, entities: [...library.legacy.values()].map((item) => ({ id: pageId(item.id), label: item.id, keywords: "legacy older model family not shown" })) });
-  if (claims) out.push({ label: "The Lean project's claims", limit: 12, entities: listEntries(claims) });
+  // The claims, once read (a List that asked for them is drawn again when they are: `pending`, src/ui/viewer.js).
+  if (claims) out.push({ label: "The Lean project's claims", limit: 12, entities: listEntries(claims), ...(claims.status === "loading" && claims.ready ? { pending: claims.ready } : {}) });
   return out.filter((section) => section.entities.length);
 }
 

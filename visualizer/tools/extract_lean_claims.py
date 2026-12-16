@@ -7,7 +7,8 @@ cells.visualizer.lean_claims@1, held to schema/LAWS_LIBRARY.md, "The Lean projec
 
     for each claim  its ID, title and topic, the IDs it names in formal.about as written, its
                     three statuses (formal, numerical, biology) as written, each of its numerical
-                    comparisons with its own engine and record revisions, what the index holds of
+                    comparisons with its own engine and record revisions and the laws and operators
+                    it ran, what the index holds of
                     its biological evidence (the quantity, the finding, each cited work with its DOI
                     or address, its stated uncertainty and its assessment, and how many paired
                     comparisons it has), and its page's path, lean/claims/<id>.md
@@ -116,7 +117,9 @@ def build(index, registry, revision, pages):
             if key not in comparisons:
                 raise Refused(f"{identifier} names a comparison the index does not hold: {key}")
             entry = comparisons[key]
-            compared.append({"id": key, "kind": entry.get("kind"), "engine_revision": entry.get("engine_revision"), "record_revision": entry.get("record_revision")})
+            # The pieces it ran (its laws and operators, as the index lists them): a comparison that ran several does not say which failed.
+            ran = list(dict.fromkeys([*(entry.get("laws") or []), *(entry.get("operators") or [])]))
+            compared.append({"id": key, "kind": entry.get("kind"), "engine_revision": entry.get("engine_revision"), "record_revision": entry.get("record_revision"), "pieces": ran})
         claims.append({
             "id": identifier,
             "title": claim["title"],

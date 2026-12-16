@@ -326,14 +326,15 @@ python3 -I tools/extract_law_port.py --inventory PATH/inventory.json   # -> data
 The Lean proofs project keeps, in `lean/`, formal proofs of properties of the engine's pieces,
 indexed in `lean/claims.json` (its own schema, `lean/claims.schema.json`). A claim lists the pieces
 it is about in `formal.about`, by the same IDs the manifest declares. The library shows that index
-piece by piece and lists every claim, as the Lean project asks it to be read: four questions kept
-apart, never one badge.
+piece by piece and lists every claim. Its rule is four questions kept apart, never one badge.
 
 - **Is it proved?** `formal.status` (proved, open).
 - **Did the tested engine reproduce it?** `numerical.status` (checked, failed, open), each
   comparison with its own `engine_revision` and `record_revision`.
 - **What does biology say?** `biology.status` (open, mixed, not assessable, supported, disagrees),
-  with what the index states of its evidence.
+  with what the index states of its evidence. Where it is open and the index records evidence for
+  it, the words say how much ("open; 2 pieces of evidence recorded"): open is never said alone as
+  if nothing were known, and never as support.
 - **How does the engine's piece stand?** The engine's own record, said as the piece's status above
   ("Status"), and nothing of the Lean index. A claim proved whose numerical check failed shows both.
   Nothing of the index is shown as a level of the engine, nor as a chip or a swatch beside a status.
@@ -383,8 +384,9 @@ make it again.
   refreshed registry says nothing of whether a comparison was run again: each comparison's own
   revisions are what is shown for it.
 - **A claim** carries its ID, title and topic (the index's `category`), the IDs `formal.about`
-  names as written, its three statuses as written, each comparison's kind and two revisions (a
-  reference comparison records no engine revision, and none is made up), what the index states of
+  names as written, its three statuses as written, each comparison's kind, its two revisions (a
+  reference comparison records no engine revision, and none is made up) and the laws and operators
+  it ran, what the index states of
   its biology (the quantity and its unit, its finding, each cited work with its DOI or address, its
   stated uncertainty and its assessment, and how many paired studies it has) and its page's path.
 - **`named`** is the lookup from each ID that `formal.about` names to the claims that name it.
@@ -407,16 +409,28 @@ words, as one the engine's declarations do not list as a piece.
   name the piece directly, with their counts in Lean and of numerical checks, a count of none never
   said and a failed count never left out. Then one line a claim: its title (which opens the claim's
   own card), "Lean proof: … · Numerical check: … · Biology: …" in the index's words and in one
-  weight, and a link to its page in the Lean project at the revision read. A piece no claim names
-  says "No direct Lean claim listed"; "open" is said only of a claim that is open. The last line
-  opens the list of every claim.
+  weight, where it was tested ("Tested at engine 80b91d5e; the declarations shown are at main …",
+  with no word on whether a result holds at another revision), and a link to its page in the Lean
+  project at the revision read. A failed check whose comparisons ran several pieces says so, and
+  that they do not say which piece failed: the viewer never lays a failure on one piece. A piece no
+  claim names says "No direct Lean claim listed"; "open" is said only of a claim that is open. The
+  last line opens the list of every claim.
+- **Revisions, each named for what it is:** the revision the claims' file is of, the engine
+  revision the Lean registry was read at (or "not recorded"), the revision of the declarations
+  shown, and each comparison's own tested and recorded revisions.
 - **The list of every claim** (`select=laws:claims`) gives the revisions read and the totals, then
   every claim, those that name no piece of the manifest first and the rest by the index's topics,
   each with its three answers and what it is about: its pieces, or "No piece of the manifest", with
-  the IDs it names that are not pieces. It names the pieces no claim names.
+  the IDs it names that are not pieces. It names the pieces no claim names. The List finds each
+  claim by a word of its title, its ID, a piece's ID or name in words ("moving slot division"), or
+  its answers ("failed numerically", "biology disagrees"); opening the List reads the claims, as a
+  card does (in the page's text form, once a card has read them).
 - **A claim's own card** (`select=laws:claim/<id>`) gives its three answers as facts, what it is
-  about, each comparison with its own revisions, its biology as the index states it, the pieces it
-  names (each opening its card) and its page in the Lean project.
+  about, each comparison with its own revisions and the pieces it ran (where the check failed and it
+  ran several, that it does not say which failed), its biology as the index states it (its finding,
+  each cited work with its stated uncertainty, its assessment and its DOI or address, and its pairs
+  of studies by count), the pieces it names (each opening its card) and its page in the Lean
+  project.
 - **The ways to the list:** the star atlas's card ("Every Lean claim"), the List, each piece's
   proofs, and the Engine map's part with the Lean totals ("List every Lean claim in the Laws
   library"), whose totals stay as `tools/extract_architecture.py` makes them.

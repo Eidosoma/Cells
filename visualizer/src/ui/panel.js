@@ -218,7 +218,7 @@ export function item(entry) {
 /** An entry's name: words, or, where it names a part of the page (`open`), a link to that part. */
 function itemLabel(entry) {
   const className = entry.code ? "item-label code" : "item-label";
-  if (!entry.open) return h("span", { class: className }, entry.label);
+  if (typeof entry.open !== "string" || !entry.open) return h("span", { class: className }, entry.label);
   return h("button", { class: `link-button ${className}`, type: "button", onclick: (event) => emit(event.currentTarget, "cells-select", { id: entry.open, fly: true }) }, entry.label);
 }
 

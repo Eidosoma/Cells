@@ -628,7 +628,7 @@ try {
     const other = !meta.source_base_url.includes(MANIFEST.revision);
     check("a piece links the file it is declared in at the manifest's revision, with its line, and says so where the map's is another", Boolean(declared?.href?.includes(`/blob/${MANIFEST.revision}/${fileOf("cells.channel.kv1p5_mh@1")}`)) && (!other || new RegExp(`as declared at main ${MANIFEST.revision.slice(0, 8)}`).test(declared.text)) && links.every((link) => link.href?.includes(`/blob/${MANIFEST.revision}/`)), JSON.stringify([links, meta.revision]));
     // The Lean project's proofs on a piece's card, read beside the page the first time a card asks (src/lenses/laws_claims.js):
-    // a failed numerical check said failed, in the same words as one checked; a piece no claim names in the Lean project's words.
+    // a failed numerical check said failed, in the same words as one checked; a piece no claim names in the library's words.
     check("a piece with a failed numerical check beside a checked one, and a piece no claim names, are found in the claims", Boolean(MIXED && UNNAMED), JSON.stringify([MIXED, UNNAMED]));
     if (MIXED) {
       await open(`select=laws:${MIXED}`);
@@ -639,6 +639,13 @@ try {
       await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel h4")].find((head) => head.textContent.startsWith("Proofs in the Lean project"))?.scrollIntoView({ block: "start" })`);
       await sleep(300);
       await shot(`${NAME}-proofs`);
+      // A claim's title on the card opens the claim's own card, by its address.
+      const failing = claimsOf(MIXED).find((claim) => claim.numerical === "failed");
+      const title = await placeOf(`[...root.querySelectorAll("cells-panel .item-label.link-button")].find((button) => button.textContent === ${JSON.stringify(failing.title)})`);
+      if (title) await click(title.x, title.y, 1500);
+      await until(panelSays("/Numerical comparisons/"), 120);
+      const claimCard = await state();
+      check(`a claim's title on ${MIXED}'s card opens that claim's own card, its check said failed`, Boolean(title) && claimCard.selected === `laws:claim/${failing.id}` && /Numerical checkfailed/.test(claimCard.panel), JSON.stringify([Boolean(title), claimCard.selected]));
     }
     if (UNNAMED) {
       await open(`select=laws:${UNNAMED}`);

@@ -82,11 +82,12 @@ export class LawsAtlasLens {
       ? { ...entity, related: [{ title: "Mapped through these inventory units", ids: [...origin] }, ...(entity.related || [])] }
       : entity;
   }
+  /** The List: it asks for the Lean claims, as a card does, so that every claim is found by its words once they are read. */
   sections() {
-    return listSections(this.library, claimsSeen(this.model.raw));
+    return listSections(this.library, claimsState(this.model.raw));
   }
   entities() {
-    return this.sections().flatMap((s) => s.entities);
+    return listSections(this.library, claimsSeen(this.model.raw)).flatMap((s) => s.entities);
   }
   matches(piece) {
     return this.library.passes(piece, this.filter) && (!this.anatomy || this.cellMap.get(this.anatomy)?.has(piece.id));

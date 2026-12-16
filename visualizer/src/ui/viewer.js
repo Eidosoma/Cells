@@ -2450,19 +2450,25 @@ class CellsViewer extends HTMLElement {
   }
 
   renderIndex() {
-    if (this.state.indexOpen) this.index.render({ sections: this.sections(), selected: this.state.selected });
+    if (!this.state.indexOpen) return;
+    const sections = this.sections();
+    for (const section of sections) this.awaitPending(section, this.model);
+    this.index.render({ sections, selected: this.state.selected });
   }
 
   /**
-   * A part whose card waits on a file the page reads when it is first asked for (`pending`: the Laws library's Lean
-   * claims, src/lenses/laws_claims.js): the panel is drawn again once the file is read, if that part is still chosen.
+   * A part whose card, or a list whose section, waits on a file the page reads when it is first asked for (`pending`: the
+   * Laws library's Lean claims, src/lenses/laws_claims.js): once the file is read the panel and the list are drawn again,
+   * with whatever is chosen then, so that a choice made meanwhile is never left waiting.
    */
-  awaitPending(entity, model, selected) {
+  awaitPending(entity, model) {
     const pending = entity?.pending;
-    if (pending && this.panelPending !== pending) {
-      this.panelPending = pending;
+    if (pending && !(this.pendingSeen ??= new WeakSet()).has(pending)) {
+      this.pendingSeen.add(pending);
       pending.then(() => {
-        if (this.model === model && this.state.selected === selected && !this.state.about) this.renderPanel();
+        if (this.model !== model) return;
+        if (!this.state.about) this.renderPanel();
+        this.renderIndex();
       });
     }
     return entity;
@@ -2483,7 +2489,7 @@ class CellsViewer extends HTMLElement {
       });
     }
     if (about) this.panel.showOwn(this.about.panel());
-    else this.panel.show({ model, entity: this.awaitPending(this.lookup(selected), model, selected), evidence, retry: () => {
+    else this.panel.show({ model, entity: this.awaitPending(this.lookup(selected), model), evidence, retry: () => {
       model.unitEvidence.delete(species);
       this.renderPanel();
     } });
