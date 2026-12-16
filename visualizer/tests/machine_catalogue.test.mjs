@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
@@ -145,12 +145,17 @@ test("the Haloferax bench holds the archive results, the DS2 matches and the mix
   assert.ok(mixed.size.chains.filter((chain) => chain.organism.startsWith("Sulfolobus")).every((chain) => !chain.in_atlas));
 });
 
-test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone, and a line on the engine's laws names each law in its file", () => {
+test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone, and a line on the engine's laws names each law in its file", (t) => {
   for (const record of Object.values(raw.records)) if (record.revision) assert.match(record.revision, /^[0-9a-f]{40}$/, "a link at a full revision, never a branch");
   // Since 16 December 2026 the six kinds whose cycle, or whose class, the engine holds in laws say so in a line of their own; the
   // V-ATPase and the chloroplast's synthase are not among them, since whether a general law counts for them is not settled. Each
   // law is a record that names it in its file, at the line the record gives, at the revision it was read at, with the line of the
   // engine's own record that names the machine (or its class: then the line's label says so) in the words the record quotes.
+  // Read where the checkout holds the revision the records are pinned at (main's); a frozen copy with no history skips these
+  // rows alone, as tests/laws_library.test.mjs does, and every other row of this test still runs.
+  const pinned = new Set(Object.values(raw.records).filter((record) => record.law).map((record) => record.revision));
+  const history = [...pinned].every((revision) => spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${revision}^{commit}`]).status === 0);
+  if (!history) t.diagnostic(`the revision the law records are pinned at (${[...pinned].join(", ")}) is not in this checkout: their lines are not read`);
   const withLaws = [];
   for (const kind of raw.kinds) {
     for (const line of kind.records) {
@@ -159,14 +164,20 @@ test("what Cells models of a machine is said only as a record says it: a status 
         withLaws.push(kind.id);
         for (const key of line.laws) {
           const record = raw.records[key], at = Number(/^LAW_ID, line (\d+)$/.exec(record.where)?.[1]);
+          assert.ok(line.says.includes(record.law), `${kind.id} says ${record.law} by its ID`);
+          assert.equal(record.revision, "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26", `${kind.id}: ${key} is read at main's revision`);
+          if (!history) continue;
           const file = execFileSync("git", ["-C", ROOT, "show", `${record.revision}:${record.path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
           assert.equal(file.split("\n")[at - 1], `LAW_ID = "${record.law}"`, `${kind.id}: ${key}`);
-          assert.ok(line.says.includes(record.law), `${kind.id} says ${record.law} by its ID`);
           const naming = execFileSync("git", ["-C", ROOT, "show", `${record.revision}:${record.names.path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
           assert.ok(naming.split("\n")[Number(/line (\d+)$/.exec(record.names.where)[1]) - 1].includes(record.names.words), `${kind.id}: ${key} names its ${record.names.scope} where it says`);
           assert.equal(/^(A law|Laws) of its class$/.test(line.label), record.names.scope === "class", `${kind.id}: ${line.label}`);
         }
         assert.match(line.says, /not a machine (that turns|of its own)|neither is a model of this motor/, `${kind.id}: its laws are not a model of the machine itself`);
+        // A law from a model of mitochondria says, on every bench (a bacterium's too), that it claims nothing of any organism's own;
+        // a grade is the record's own: "not judged" only beside "development", as FR-13's row says it.
+        if (/model of oxidative phosphorylation in mitochondria/.test(line.says)) assert.match(line.says, /in mitochondria and claims nothing of any organism's own/, kind.id);
+        assert.doesNotMatch(line.says.replace(/development, not judged/g, ""), /not judged/, kind.id);
         continue;
       }
       assert.equal(kind.id, "atp-synthase", `${kind.id} has a status line of its own`);
@@ -193,7 +204,7 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
   assert.equal(fr13("thalecress", "v-atpase"), "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
   const laws = recordLines(catalogue, catalogue.item("human", "machine:atp-synthase"), scene).find((line) => line.laws);
-  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Landed, not judged", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
+  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Landed: one not judged, two independently reviewed", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
   assert.ok(describe(catalogue, "human", "machine:atp-synthase", { scene }).sources.some((source) => source.path.endsWith("proton_coupled_multi_atp_synthase.py")), "every law's file stands in the panel's list");
   // Planted: a line on laws that names a record of no law, or a law's record read at no revision, is not said, and FR-13's line
   // keeps its general words.

@@ -70,7 +70,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
 - **A record line** names a record of `records` (a file of the engine with `path`, `where` with its
   line, and the full `revision` it is read at, or a file of the viewer). It says only what that
   record states: FR-13's status ("No machine model of its own yet (D209)", its row and section read
-  at main `1eee3617f`), and that it names the machine among those with no model, or that it does
+  at main `088e53f8e`), and that it names the machine among those with no model, or that it does
   not name it ("not on the engine's plan"); the map's own status of a part of the Cell view (the
   ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives its
   `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today one
@@ -86,9 +86,14 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   class, the kind has no line on laws. A line whose records name a class is labelled "A law of its
   class" or "Laws of its class", says the class in the record's own scope words, and says that the
   law claims no organism's or machine's numbers where the record says so. `says` names each law by
-  its ID, its grade as the record gives it (landed, development, not judged; the decision that
-  landed it; the mitochondria lane paused, D268), and that the laws hold the machine in aggregate,
-  as a population's rate, and are not a model of the machine itself. The tool refuses a line whose
+  its ID, its grade as the record gives it and no more ("development, not judged" only where a
+  record says so outright, as FR-13's row does of the mitochondria lane's laws, with the lane
+  paused, D268; "independently reviewed", with no registered comparison named, for FR-82's and
+  FR-86's, D488 and D493), that the laws hold the machine in aggregate, as a population's rate,
+  and are not a model of the machine itself, and, for a law from a model of mitochondria, that it
+  claims nothing of any organism's own (the line stands on every bench that has the kind, a
+  bacterium's too). Every record is pinned at main `088e53f8e`; the catalogue test reads each
+  cited line there, and skips that reading alone in a copy that holds no history. The tool refuses a line whose
   records name no law, are read at no full revision, give no naming line, are labelled against
   their scope, or that does not say each law's ID (`record_line_problem`); the page leaves out a
   line whose laws it does not hold, and lists each law's file and naming line among its sources. Where a kind has one, FR-13's line says that no model of the
