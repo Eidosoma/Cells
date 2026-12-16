@@ -1398,7 +1398,8 @@ export class FieldChoice {
     const unit = track?.amount?.unit && track.amount.unit !== "1" ? track.amount.unit : "", end = guest?.drawings.get("volume")?.eatenEnd() ?? null;
     const gradient = `linear-gradient(90deg, ${EATEN.stops[0]}, ${EATEN.stops[1]}, ${EATEN.stops[2]})`;
     const label = `${track?.label ?? "Eaten, as recorded"}${eatenMember(guest)}, summed by cell`;
-    return eaten?.ends && end ? { label, unit, gradient, ticks: [{ at: 0, text: "0" }, { at: 1, text: number(end) }], marks: [], said: "From nothing to the end of the scale the cloud is drawn against now: the reader's sums, nothing worked out." } : { label, unit, gradient, ticks: [], marks: [], said: "Its scale is being read." };
+    const said = eaten?.ends?.unread ? "From nothing to the most met in the pictures drawn so far: the run's own scale could not be read, so the end rises as larger sums are met. The reader's sums, nothing worked out." : "From nothing to the end of the scale the cloud is drawn against now: the reader's sums, nothing worked out.";
+    return eaten?.ends && end ? { label, unit, gradient, ticks: [{ at: 0, text: "0" }, { at: 1, text: number(end) }], marks: [], said } : { label, unit, gradient, ticks: [], marks: [], said: "Its scale is being read." };
   }
 
   /** Whether the field shown can be drawn as Eaten, as recorded: some arm's run records an exchange of it (section 20.11). */
@@ -1648,12 +1649,21 @@ export function eatenWords(fields, states) {
   const way = track.amount?.positive === "from_field" ? "took from" : "gave to";
   const over = guest.eatenChoice.stretch === "all" ? "the whole run so far" : `the last ${number(guest.eatenChoice.length)} s before the playhead`;
   const lines = [`Eaten, as recorded: what every body ${way} the field, the exchange “${track.label ?? track.track_id}”${eatenMember(guest)}, summed by cell over ${over}, from the run's own rows: nothing worked out and nothing spread; between two saved rows the picture holds.`];
+  // Not drawn at this time, and why (a stretch the reader will not read, or cannot sum as one).
+  const state = guest.eaten.state;
+  if (state.status === "none" && state.reason) lines.push(`Not drawn at this time. ${state.reason}`);
   if (!ends) lines.push(`Its scale is being read (the most any cell takes over ${guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch"}, and the most one body takes): the cloud is drawn once it is.`);
-  else {
+  else if (ends.unread) {
+    // The run's scale unread: the picture's own most, said, never a number given as the run's.
+    lines.push(`Its scale could not be read from the run (${ends.unread}), so the cloud is drawn against the most met in the pictures drawn so far (${number(ends.group)}${unit}), to the power ${EATEN.power}: the end rises as larger sums are met and does not fall, so a colour seen before it rose stood for less than the same colour now. The picture's own, no amount.`);
+    const chosen = guest.eatenChoice.chosen ? (guest.run.entities.get(guest.eatenChoice.chosen)?.label ?? guest.eatenChoice.chosen) : null;
+    if (chosen) lines.push(`The body chosen, ${chosen}, is drawn in blue against its own most in the pictures drawn so far (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
+  } else {
     const stretch = guest.eatenChoice.stretch === "all" ? "the whole run" : "any such stretch";
     lines.push(`How opaque and how deep a colour a cell is drawn follows its sum against the scale's end, to the power ${EATEN.power}: the most any cell takes over ${stretch}, every body together (${number(ends.group)}${unit}); with a body chosen or the picture close, the most one body takes (${number(ends.body)}${unit}, the middle of the ${ends.bodies} bodies' own), so that one body's track is seen. The picture's own, no amount.`);
     const chosen = guest.eatenChoice.chosen ? (guest.run.entities.get(guest.eatenChoice.chosen)?.label ?? guest.eatenChoice.chosen) : null;
-    if (chosen && ends.ownRead) lines.push(`The body chosen, ${chosen}, is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
+    if (chosen && ends.ownUnread) lines.push(`The body chosen, ${chosen}, is drawn in blue on one body's scale (${number(ends.body)}${unit}): its own could not be read (${ends.ownUnread}). Every other body's is lighter, in the warm scale.`);
+    else if (chosen && ends.ownRead) lines.push(`The body chosen, ${chosen}, is drawn in blue on its own scale (${number(ends.own ?? 0)}${unit}), every other body's lighter, in the warm scale.`);
     else if (chosen) lines.push(`The body chosen, ${chosen}, is drawn in blue on one body's scale (${number(ends.body)}${unit}) while its own is being read, every other body's lighter, in the warm scale.`);
   }
   // As the water is (section 20.10, item 5): thinner near the eye, and capped close up.
