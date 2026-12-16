@@ -5,6 +5,12 @@
 
 /** Ten nanometres to one unit of the scene. */
 export const UNIT_NM = 10;
+/**
+ * What a bench may draw in a frame, the heaviest chosen machine included: 40 draws and, since 16 December 2026, 120,000
+ * triangles (40,000 before). Raised because the owner expects a visitor to have a graphics card and the page is a scientific
+ * tool: the frame-cost row of the browser check (a frame's update, labels and draw within 16.7 ms) is the guard that binds.
+ */
+export const CEILING = { draws: 40, triangles: 120000 };
 /** A card: a flat label lying on its tray. Not to scale. */
 export const CARD = { w: 9.6, d: 3.4, h: 0.32, gap: 0.9 };
 /**

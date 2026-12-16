@@ -38,6 +38,7 @@
    "data/catalogue/measures/animals.ribosome.json",
    "data/catalogue/measures/animals.serca.json",
    "data/catalogue/measures/animals.sodium-pump.json",
+   "data/catalogue/measures/chlamydomonas.axonemal-dynein.json",
    "data/catalogue/measures/ecoli.atp-synthase.json",
    "data/catalogue/measures/ecoli.bam-complex.json",
    "data/catalogue/measures/ecoli.chaperonin.json",
@@ -143,6 +144,7 @@
    "data/catalogue/shapes/animals.ribosome.json",
    "data/catalogue/shapes/animals.serca.json",
    "data/catalogue/shapes/animals.sodium-pump.json",
+   "data/catalogue/shapes/chlamydomonas.axonemal-dynein.json",
    "data/catalogue/shapes/ecoli.atp-synthase.json",
    "data/catalogue/shapes/ecoli.bam-complex.json",
    "data/catalogue/shapes/ecoli.chaperonin.json",
@@ -7051,6 +7053,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-sodium-pump/7E1Z.cif.gz"
+  },
+  "catalogue:pdb7kzm": {
+   "text": "Protein Data Bank entry 7KZM: Outer dynein arm bound to doublet microtubules from C. reinhardtii. Electron microscopy, 7.5 Å; Chlamydomonas reinhardtii, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7KZM",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz"
   },
   "catalogue:pdb7miy": {
    "text": "Protein Data Bank entry 7MIY: Human N-type voltage-gated calcium channel Cav2.2 at 3.1 Angstrom resolution. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",

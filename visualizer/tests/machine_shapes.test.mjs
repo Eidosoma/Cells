@@ -95,6 +95,7 @@ const CALLS = {
   "animals.ribosome.json": ["human/wwpdb-ribosome-80s-b/8YOP.cif.gz", "data/catalogue/measures/animals.ribosome.json", 2.0],
   "animals.sodium-pump.json": ["human/wwpdb-sodium-pump/7E1Z.cif.gz", "data/catalogue/measures/animals.sodium-pump.json"],
   "animals.serca.json": ["human/wwpdb-serca/6LLE.cif.gz", "data/catalogue/measures/animals.serca.json"],
+  "chlamydomonas.axonemal-dynein.json": ["planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz", "data/catalogue/measures/chlamydomonas.axonemal-dynein.json", 1.5],
   "animals.ip3r.json": ["human/wwpdb-ip3r/6DQJ.cif.gz", "data/catalogue/measures/animals.ip3r.json", 1.1],
   "animals.kv1-2.json": ["human/wwpdb-kv-channel/3LUT-assembly1.cif.gz", "data/catalogue/measures/animals.kv1-2.json"],
   "animals.connexin-channel.json": ["human/wwpdb-gap-junction-cx43/7Z22.cif.gz", "data/catalogue/measures/animals.connexin-channel.json"],

@@ -1,0 +1,1822 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part doublet's centre to the part arm's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "7KZM": {
+   "entry": "7KZM",
+   "title": "Outer dynein arm bound to doublet microtubules from C. reinhardtii",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "7.5",
+   "left_out": [],
+   "whole": {
+    "atoms": 124488,
+    "axes": [
+     [
+      -0.0631,
+      0.9975,
+      -0.0331
+     ],
+     [
+      0.998,
+      0.0631,
+      0.0
+     ],
+     [
+      0.0021,
+      -0.0331,
+      -0.9995
+     ]
+    ],
+    "across_nm": [
+     79.5,
+     22.0,
+     15.8
+    ],
+    "farthest_nm": [
+     66.6,
+     24.7,
+     21.2
+    ],
+    "middle_98_percent_nm": [
+     61.4,
+     20.6,
+     16.3
+    ],
+    "radius_of_gyration_nm": 18.77
+   },
+   "frame": {
+    "from": "doublet",
+    "to": "arm",
+    "between_centres_nm": 30.0
+   },
+   "parts": {
+    "arm": {
+     "by": "entities",
+     "ids": [
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15"
+     ],
+     "atoms": 71707,
+     "centre_nm": [
+      -0.15,
+      12.45,
+      0.07
+     ],
+     "axes": [
+      [
+       -0.0856,
+       0.9941,
+       -0.0663
+      ],
+      [
+       0.9718,
+       0.0686,
+       -0.2256
+      ],
+      [
+       -0.2197,
+       -0.0838,
+       -0.972
+      ]
+     ],
+     "across_nm": [
+      52.8,
+      25.4,
+      15.4
+     ],
+     "farthest_nm": [
+      49.0,
+      25.4,
+      19.0
+     ],
+     "radius_of_gyration_nm": 13.54
+    },
+    "docking-complex": {
+     "by": "entities",
+     "ids": [
+      "16",
+      "17",
+      "18",
+      "19",
+      "20"
+     ],
+     "atoms": 6473,
+     "centre_nm": [
+      2.66,
+      -12.66,
+      -1.33
+     ],
+     "axes": [
+      [
+       -0.2743,
+       0.9195,
+       -0.2816
+      ],
+      [
+       0.9614,
+       0.255,
+       -0.1039
+      ],
+      [
+       -0.0237,
+       -0.2992,
+       -0.9539
+      ]
+     ],
+     "across_nm": [
+      37.2,
+      12.6,
+      3.3
+     ],
+     "farthest_nm": [
+      34.7,
+      10.7,
+      6.2
+     ],
+     "radius_of_gyration_nm": 8.81
+    },
+    "doublet": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2"
+     ],
+     "atoms": 46308,
+     "centre_nm": [
+      -0.15,
+      -17.52,
+      0.07
+     ],
+     "axes": [
+      [
+       -0.4532,
+       0.8559,
+       -0.249
+      ],
+      [
+       -0.0844,
+       0.2369,
+       0.9679
+      ],
+      [
+       0.8874,
+       0.4597,
+       -0.0351
+      ]
+     ],
+     "across_nm": [
+      37.9,
+      13.0,
+      5.6
+     ],
+     "farthest_nm": [
+      32.1,
+      11.3,
+      6.4
+     ],
+     "radius_of_gyration_nm": 9.06
+    }
+   },
+   "chains": [
+    {
+     "chain": "A1",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3346,
+     "centre_nm": [
+      -6.3,
+      -5.72,
+      -1.03
+     ],
+     "axes": [
+      [
+       0.9508,
+       -0.2864,
+       0.1183
+      ],
+      [
+       0.0763,
+       0.5864,
+       0.8064
+      ],
+      [
+       -0.3003,
+       -0.7577,
+       0.5794
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.4,
+      6.1,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.15
+    },
+    {
+     "chain": "A2",
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "atoms": 3339,
+     "centre_nm": [
+      -4.43,
+      -9.33,
+      0.16
+     ],
+     "axes": [
+      [
+       0.9525,
+       -0.3044,
+       0.0073
+      ],
+      [
+       0.192,
+       0.619,
+       0.7616
+      ],
+      [
+       -0.2363,
+       -0.724,
+       0.648
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.5,
+      6.3,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "A3",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3346,
+     "centre_nm": [
+      -2.57,
+      -12.83,
+      1.27
+     ],
+     "axes": [
+      [
+       0.9509,
+       -0.2872,
+       0.1155
+      ],
+      [
+       0.0871,
+       0.6064,
+       0.7903
+      ],
+      [
+       -0.297,
+       -0.7415,
+       0.6017
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.8,
+      4.0
+     ],
+     "farthest_nm": [
+      6.7,
+      6.1,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "A4",
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "atoms": 3318,
+     "centre_nm": [
+      -0.67,
+      -16.42,
+      2.48
+     ],
+     "axes": [
+      [
+       0.9499,
+       -0.3124,
+       -0.0115
+      ],
+      [
+       0.209,
+       0.6072,
+       0.7665
+      ],
+      [
+       -0.2325,
+       -0.7305,
+       0.6421
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.6,
+      6.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.13
+    },
+    {
+     "chain": "A5",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3346,
+     "centre_nm": [
+      1.19,
+      -19.91,
+      3.6
+     ],
+     "axes": [
+      [
+       0.9476,
+       -0.2979,
+       0.1151
+      ],
+      [
+       0.0899,
+       0.5948,
+       0.7988
+      ],
+      [
+       -0.3065,
+       -0.7467,
+       0.5904
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.8,
+      4.0
+     ],
+     "farthest_nm": [
+      6.4,
+      6.1,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "A6",
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "atoms": 3335,
+     "centre_nm": [
+      3.06,
+      -23.53,
+      4.8
+     ],
+     "axes": [
+      [
+       0.9529,
+       -0.3028,
+       0.0179
+      ],
+      [
+       0.185,
+       0.6272,
+       0.7566
+      ],
+      [
+       -0.2403,
+       -0.7176,
+       0.6537
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.5,
+      6.3,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "A7",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3346,
+     "centre_nm": [
+      4.9,
+      -27.05,
+      5.91
+     ],
+     "axes": [
+      [
+       0.9462,
+       -0.3015,
+       0.1175
+      ],
+      [
+       0.0925,
+       0.6001,
+       0.7946
+      ],
+      [
+       -0.31,
+       -0.741,
+       0.5957
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.5,
+      6.3,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "B1",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3298,
+     "centre_nm": [
+      -5.24,
+      -7.88,
+      -5.86
+     ],
+     "axes": [
+      [
+       0.7804,
+       -0.5582,
+       -0.2816
+      ],
+      [
+       0.622,
+       0.6475,
+       0.4402
+      ],
+      [
+       -0.0634,
+       -0.5188,
+       0.8526
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.7,
+      4.1
+     ],
+     "farthest_nm": [
+      6.6,
+      5.6,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.13
+    },
+    {
+     "chain": "B2",
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "atoms": 3204,
+     "centre_nm": [
+      -3.3,
+      -11.47,
+      -4.66
+     ],
+     "axes": [
+      [
+       -0.6385,
+       0.6548,
+       0.4045
+      ],
+      [
+       0.7696,
+       0.5491,
+       0.326
+      ],
+      [
+       -0.0087,
+       0.5194,
+       -0.8545
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.5,
+      4.1
+     ],
+     "farthest_nm": [
+      6.5,
+      5.7,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.1
+    },
+    {
+     "chain": "B3",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3227,
+     "centre_nm": [
+      -1.47,
+      -14.99,
+      -3.57
+     ],
+     "axes": [
+      [
+       0.6992,
+       -0.6353,
+       -0.3279
+      ],
+      [
+       0.7084,
+       0.5542,
+       0.437
+      ],
+      [
+       -0.0959,
+       -0.5378,
+       0.8376
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.5,
+      4.1
+     ],
+     "farthest_nm": [
+      6.4,
+      5.4,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.1
+    },
+    {
+     "chain": "B4",
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "atoms": 3193,
+     "centre_nm": [
+      0.44,
+      -18.6,
+      -2.35
+     ],
+     "axes": [
+      [
+       -0.6306,
+       0.662,
+       0.4051
+      ],
+      [
+       0.776,
+       0.5479,
+       0.3125
+      ],
+      [
+       -0.0151,
+       0.5114,
+       -0.8592
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.4,
+      4.1
+     ],
+     "farthest_nm": [
+      6.3,
+      5.7,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.1
+    },
+    {
+     "chain": "B5",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3346,
+     "centre_nm": [
+      2.18,
+      -22.15,
+      -1.26
+     ],
+     "axes": [
+      [
+       0.8395,
+       -0.4903,
+       -0.2341
+      ],
+      [
+       0.5384,
+       0.693,
+       0.4795
+      ],
+      [
+       -0.0729,
+       -0.5286,
+       0.8458
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.9,
+      4.0
+     ],
+     "farthest_nm": [
+      6.3,
+      6.2,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "B6",
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "atoms": 3318,
+     "centre_nm": [
+      4.07,
+      -25.74,
+      -0.04
+     ],
+     "axes": [
+      [
+       0.7505,
+       -0.5599,
+       -0.351
+      ],
+      [
+       0.6608,
+       0.6398,
+       0.3924
+      ],
+      [
+       0.0049,
+       -0.5264,
+       0.8502
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      5.9,
+      4.1
+     ],
+     "farthest_nm": [
+      6.4,
+      6.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.13
+    },
+    {
+     "chain": "B7",
+     "entity": "1",
+     "description": "Tubulin beta",
+     "atoms": 3346,
+     "centre_nm": [
+      5.9,
+      -29.24,
+      1.08
+     ],
+     "axes": [
+      [
+       0.8524,
+       -0.476,
+       -0.2167
+      ],
+      [
+       0.5174,
+       0.707,
+       0.4822
+      ],
+      [
+       -0.0763,
+       -0.5231,
+       0.8489
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.8,
+      4.0
+     ],
+     "farthest_nm": [
+      6.5,
+      6.1,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "A",
+     "entity": "3",
+     "description": "Heavy chain alpha",
+     "atoms": 16173,
+     "centre_nm": [
+      4.23,
+      26.7,
+      -0.89
+     ],
+     "axes": [
+      [
+       -0.1426,
+       0.9856,
+       -0.0904
+      ],
+      [
+       -0.3034,
+       0.0434,
+       0.9519
+      ],
+      [
+       0.9421,
+       0.1632,
+       0.2929
+      ]
+     ],
+     "across_nm": [
+      25.0,
+      13.2,
+      8.9
+     ],
+     "farthest_nm": [
+      25.6,
+      16.6,
+      11.2
+     ],
+     "radius_of_gyration_nm": 6.63
+    },
+    {
+     "chain": "B",
+     "entity": "4",
+     "description": "Flagellar outer dynein arm heavy chain beta",
+     "atoms": 19163,
+     "centre_nm": [
+      0.46,
+      13.74,
+      -1.92
+     ],
+     "axes": [
+      [
+       -0.371,
+       0.928,
+       -0.0347
+      ],
+      [
+       -0.0956,
+       -0.001,
+       0.9954
+      ],
+      [
+       0.9237,
+       0.3726,
+       0.0891
+      ]
+     ],
+     "across_nm": [
+      50.0,
+      12.5,
+      9.7
+     ],
+     "farthest_nm": [
+      39.2,
+      16.6,
+      11.5
+     ],
+     "radius_of_gyration_nm": 11.73
+    },
+    {
+     "chain": "C",
+     "entity": "5",
+     "description": "Dynein gamma chain, flagellar outer arm",
+     "atoms": 21756,
+     "centre_nm": [
+      -4.68,
+      7.8,
+      0.7
+     ],
+     "axes": [
+      [
+       -0.5546,
+       0.8303,
+       0.0555
+      ],
+      [
+       0.3913,
+       0.2013,
+       0.898
+      ],
+      [
+       0.7344,
+       0.5197,
+       -0.4365
+      ]
+     ],
+     "across_nm": [
+      47.9,
+      15.4,
+      10.2
+     ],
+     "farthest_nm": [
+      38.3,
+      18.3,
+      10.8
+     ],
+     "radius_of_gyration_nm": 11.49
+    },
+    {
+     "chain": "D",
+     "entity": "6",
+     "description": "Dynein, 78 kDa intermediate chain, flagellar outer arm",
+     "atoms": 3609,
+     "centre_nm": [
+      1.51,
+      -1.17,
+      -0.01
+     ],
+     "axes": [
+      [
+       -0.263,
+       0.7082,
+       0.6552
+      ],
+      [
+       0.4804,
+       0.685,
+       -0.5476
+      ],
+      [
+       -0.8367,
+       0.1707,
+       -0.5204
+      ]
+     ],
+     "across_nm": [
+      12.0,
+      5.8,
+      4.7
+     ],
+     "farthest_nm": [
+      15.7,
+      6.9,
+      5.2
+     ],
+     "radius_of_gyration_nm": 3.15
+    },
+    {
+     "chain": "E",
+     "entity": "7",
+     "description": "Dynein, 70 kDa intermediate chain, flagellar outer arm",
+     "atoms": 3697,
+     "centre_nm": [
+      4.85,
+      1.81,
+      -0.13
+     ],
+     "axes": [
+      [
+       0.7713,
+       0.2304,
+       -0.5933
+      ],
+      [
+       -0.1555,
+       0.9721,
+       0.1754
+      ],
+      [
+       0.6172,
+       -0.043,
+       0.7856
+      ]
+     ],
+     "across_nm": [
+      15.4,
+      9.9,
+      4.7
+     ],
+     "farthest_nm": [
+      15.0,
+      14.7,
+      5.1
+     ],
+     "radius_of_gyration_nm": 4.23
+    },
+    {
+     "chain": "F",
+     "entity": "8",
+     "description": "Flagellar outer dynein arm light chain 2",
+     "atoms": 495,
+     "centre_nm": [
+      -4.8,
+      4.78,
+      10.87
+     ],
+     "axes": [
+      [
+       0.3228,
+       0.8041,
+       0.4993
+      ],
+      [
+       0.7057,
+       -0.556,
+       0.4392
+      ],
+      [
+       0.6307,
+       0.2105,
+       -0.7469
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      3.3,
+      2.2
+     ],
+     "farthest_nm": [
+      4.1,
+      3.3,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.42
+    },
+    {
+     "chain": "G",
+     "entity": "9",
+     "description": "Dynein 18 kDa light chain, flagellar outer arm",
+     "atoms": 1089,
+     "centre_nm": [
+      0.85,
+      5.0,
+      2.37
+     ],
+     "axes": [
+      [
+       0.4537,
+       -0.3413,
+       0.8232
+      ],
+      [
+       0.7425,
+       0.6556,
+       -0.1374
+      ],
+      [
+       -0.4927,
+       0.6736,
+       0.5509
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      3.6,
+      2.9
+     ],
+     "farthest_nm": [
+      6.8,
+      3.6,
+      3.0
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    {
+     "chain": "H",
+     "entity": "10",
+     "description": "Dynein 11 kDa light chain, flagellar outer arm",
+     "atoms": 451,
+     "centre_nm": [
+      -2.95,
+      7.74,
+      8.95
+     ],
+     "axes": [
+      [
+       -0.2085,
+       0.5195,
+       0.8286
+      ],
+      [
+       -0.0809,
+       0.8352,
+       -0.544
+      ],
+      [
+       -0.9747,
+       -0.1805,
+       -0.1321
+      ]
+     ],
+     "across_nm": [
+      4.0,
+      3.0,
+      2.5
+     ],
+     "farthest_nm": [
+      3.9,
+      2.9,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.24
+    },
+    {
+     "chain": "I",
+     "entity": "11",
+     "description": "Dynein light chain roadblock LC7a",
+     "atoms": 827,
+     "centre_nm": [
+      -0.56,
+      -0.72,
+      3.3
+     ],
+     "axes": [
+      [
+       0.8617,
+       -0.4941,
+       0.1155
+      ],
+      [
+       0.4671,
+       0.6835,
+       -0.561
+      ],
+      [
+       0.1983,
+       0.5373,
+       0.8197
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      3.6,
+      2.8
+     ],
+     "farthest_nm": [
+      4.4,
+      4.4,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.46
+    },
+    {
+     "chain": "J",
+     "entity": "12",
+     "description": "Dynein light chain roadblock LC7b",
+     "atoms": 741,
+     "centre_nm": [
+      -0.77,
+      0.79,
+      1.7
+     ],
+     "axes": [
+      [
+       0.5514,
+       0.0287,
+       0.8338
+      ],
+      [
+       0.4555,
+       0.827,
+       -0.3296
+      ],
+      [
+       -0.699,
+       0.5615,
+       0.4429
+      ]
+     ],
+     "across_nm": [
+      4.7,
+      3.2,
+      2.9
+     ],
+     "farthest_nm": [
+      4.5,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.43
+    },
+    {
+     "chain": "K",
+     "entity": "13",
+     "description": "Dynein 8 kDa light chain, flagellar outer arm",
+     "atoms": 671,
+     "centre_nm": [
+      -1.42,
+      1.52,
+      5.09
+     ],
+     "axes": [
+      [
+       -0.17,
+       0.2995,
+       0.9388
+      ],
+      [
+       0.7404,
+       -0.5899,
+       0.3223
+      ],
+      [
+       0.6503,
+       0.7499,
+       -0.1214
+      ]
+     ],
+     "across_nm": [
+      3.6,
+      3.2,
+      2.5
+     ],
+     "farthest_nm": [
+      3.7,
+      3.3,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.22
+    },
+    {
+     "chain": "L",
+     "entity": "13",
+     "description": "Dynein 8 kDa light chain, flagellar outer arm",
+     "atoms": 671,
+     "centre_nm": [
+      -0.58,
+      4.87,
+      7.48
+     ],
+     "axes": [
+      [
+       -0.1078,
+       0.9933,
+       0.0407
+      ],
+      [
+       0.1999,
+       -0.0185,
+       0.9796
+      ],
+      [
+       0.9739,
+       0.1138,
+       -0.1966
+      ]
+     ],
+     "across_nm": [
+      3.6,
+      3.2,
+      2.6
+     ],
+     "farthest_nm": [
+      3.7,
+      3.2,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.22
+    },
+    {
+     "chain": "M",
+     "entity": "13",
+     "description": "Dynein 8 kDa light chain, flagellar outer arm",
+     "atoms": 671,
+     "centre_nm": [
+      -2.61,
+      4.71,
+      6.97
+     ],
+     "axes": [
+      [
+       -0.1291,
+       0.1993,
+       0.9714
+      ],
+      [
+       -0.5586,
+       0.7948,
+       -0.2373
+      ],
+      [
+       -0.8193,
+       -0.5732,
+       0.0087
+      ]
+     ],
+     "across_nm": [
+      3.6,
+      3.1,
+      2.5
+     ],
+     "farthest_nm": [
+      3.7,
+      3.2,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.21
+    },
+    {
+     "chain": "N",
+     "entity": "13",
+     "description": "Dynein 8 kDa light chain, flagellar outer arm",
+     "atoms": 407,
+     "centre_nm": [
+      -1.32,
+      7.06,
+      10.05
+     ],
+     "axes": [
+      [
+       0.0901,
+       0.986,
+       -0.1403
+      ],
+      [
+       -0.0239,
+       0.143,
+       0.9894
+      ],
+      [
+       0.9956,
+       -0.0858,
+       0.0364
+      ]
+     ],
+     "across_nm": [
+      3.5,
+      2.9,
+      2.3
+     ],
+     "farthest_nm": [
+      3.3,
+      3.0,
+      2.0
+     ],
+     "radius_of_gyration_nm": 1.15
+    },
+    {
+     "chain": "O",
+     "entity": "14",
+     "description": "Dynein light chain 9",
+     "atoms": 481,
+     "centre_nm": [
+      -5.04,
+      5.38,
+      9.06
+     ],
+     "axes": [
+      [
+       -0.1672,
+       0.9445,
+       0.2829
+      ],
+      [
+       0.6629,
+       -0.1048,
+       0.7414
+      ],
+      [
+       0.7298,
+       0.3115,
+       -0.6085
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.2,
+      2.1
+     ],
+     "farthest_nm": [
+      4.3,
+      2.9,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.43
+    },
+    {
+     "chain": "P",
+     "entity": "15",
+     "description": "Dynein light chain 10",
+     "atoms": 805,
+     "centre_nm": [
+      0.78,
+      1.93,
+      5.24
+     ],
+     "axes": [
+      [
+       -0.4852,
+       0.6296,
+       0.6068
+      ],
+      [
+       0.0914,
+       -0.6537,
+       0.7512
+      ],
+      [
+       0.8696,
+       0.4199,
+       0.2597
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      3.1,
+      2.6
+     ],
+     "farthest_nm": [
+      5.1,
+      3.1,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.44
+    },
+    {
+     "chain": "X",
+     "entity": "16",
+     "description": "Outer dynein arm-docking complex subunit 1",
+     "atoms": 481,
+     "centre_nm": [
+      7.13,
+      -25.69,
+      2.4
+     ],
+     "axes": [
+      [
+       -0.2346,
+       0.8796,
+       -0.4139
+      ],
+      [
+       0.7852,
+       -0.0795,
+       -0.6141
+      ],
+      [
+       -0.5731,
+       -0.469,
+       -0.672
+      ]
+     ],
+     "across_nm": [
+      11.1,
+      1.4,
+      1.2
+     ],
+     "farthest_nm": [
+      8.7,
+      1.6,
+      1.4
+     ],
+     "radius_of_gyration_nm": 2.51
+    },
+    {
+     "chain": "X0",
+     "entity": "17",
+     "description": "DC1",
+     "atoms": 810,
+     "centre_nm": [
+      5.79,
+      -10.25,
+      -2.28
+     ],
+     "axes": [
+      [
+       -0.1822,
+       0.9476,
+       -0.2626
+      ],
+      [
+       0.9812,
+       0.1923,
+       0.0133
+      ],
+      [
+       0.0631,
+       -0.2552,
+       -0.9648
+      ]
+     ],
+     "across_nm": [
+      32.8,
+      4.2,
+      1.8
+     ],
+     "farthest_nm": [
+      24.6,
+      4.0,
+      1.8
+     ],
+     "radius_of_gyration_nm": 7.41
+    },
+    {
+     "chain": "X1",
+     "entity": "16",
+     "description": "Outer dynein arm-docking complex subunit 1",
+     "atoms": 1178,
+     "centre_nm": [
+      -0.18,
+      -12.53,
+      -1.47
+     ],
+     "axes": [
+      [
+       -0.4272,
+       0.8614,
+       -0.2748
+      ],
+      [
+       -0.2551,
+       0.1767,
+       0.9506
+      ],
+      [
+       0.8674,
+       0.4762,
+       0.1443
+      ]
+     ],
+     "across_nm": [
+      28.6,
+      2.0,
+      1.6
+     ],
+     "farthest_nm": [
+      21.9,
+      2.6,
+      2.1
+     ],
+     "radius_of_gyration_nm": 6.42
+    },
+    {
+     "chain": "Y",
+     "entity": "18",
+     "description": "Outer dynein arm protein 1",
+     "atoms": 595,
+     "centre_nm": [
+      7.41,
+      -24.49,
+      2.49
+     ],
+     "axes": [
+      [
+       -0.3618,
+       0.9128,
+       -0.1893
+      ],
+      [
+       0.1973,
+       0.2735,
+       0.9414
+      ],
+      [
+       0.9111,
+       0.3032,
+       -0.279
+      ]
+     ],
+     "across_nm": [
+      14.3,
+      1.3,
+      1.2
+     ],
+     "farthest_nm": [
+      11.3,
+      1.6,
+      1.5
+     ],
+     "radius_of_gyration_nm": 3.23
+    },
+    {
+     "chain": "Y0",
+     "entity": "19",
+     "description": "DC2",
+     "atoms": 840,
+     "centre_nm": [
+      4.62,
+      -4.07,
+      -4.17
+     ],
+     "axes": [
+      [
+       -0.2904,
+       0.9139,
+       -0.2836
+      ],
+      [
+       0.5624,
+       0.4027,
+       0.7222
+      ],
+      [
+       0.7742,
+       0.0503,
+       -0.6309
+      ]
+     ],
+     "across_nm": [
+      25.4,
+      2.5,
+      1.8
+     ],
+     "farthest_nm": [
+      18.6,
+      2.6,
+      2.3
+     ],
+     "radius_of_gyration_nm": 5.73
+    },
+    {
+     "chain": "Y1",
+     "entity": "18",
+     "description": "Outer dynein arm protein 1",
+     "atoms": 1185,
+     "centre_nm": [
+      0.09,
+      -12.64,
+      -1.53
+     ],
+     "axes": [
+      [
+       -0.4228,
+       0.8615,
+       -0.2812
+      ],
+      [
+       0.8679,
+       0.2957,
+       -0.3991
+      ],
+      [
+       -0.2606,
+       -0.4128,
+       -0.8727
+      ]
+     ],
+     "across_nm": [
+      27.4,
+      3.1,
+      2.3
+     ],
+     "farthest_nm": [
+      21.8,
+      3.3,
+      2.8
+     ],
+     "radius_of_gyration_nm": 6.18
+    },
+    {
+     "chain": "Z",
+     "entity": "20",
+     "description": "Outer dynein arm-docking complex protein DC3",
+     "atoms": 1384,
+     "centre_nm": [
+      0.67,
+      -9.77,
+      -1.7
+     ],
+     "axes": [
+      [
+       -0.1448,
+       -0.1372,
+       0.9799
+      ],
+      [
+       0.9205,
+       0.3447,
+       0.1843
+      ],
+      [
+       -0.363,
+       0.9286,
+       0.0763
+      ]
+     ],
+     "across_nm": [
+      5.6,
+      4.2,
+      3.6
+     ],
+     "farthest_nm": [
+      6.9,
+      4.3,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.75
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Tubulin beta",
+     "copies": 8,
+     "sequence_length": 443,
+     "residues_modelled_per_copy": 423.1,
+     "modelled_share": 0.955,
+     "atoms_per_modelled_residue": 7.86
+    },
+    {
+     "entity": "2",
+     "description": "Tubulin alpha",
+     "copies": 6,
+     "sequence_length": 451,
+     "residues_modelled_per_copy": 422.2,
+     "modelled_share": 0.936,
+     "atoms_per_modelled_residue": 7.78
+    },
+    {
+     "entity": "3",
+     "description": "Heavy chain alpha",
+     "copies": 1,
+     "sequence_length": 4503,
+     "residues_modelled_per_copy": 3275.0,
+     "modelled_share": 0.727,
+     "atoms_per_modelled_residue": 4.94
+    },
+    {
+     "entity": "4",
+     "description": "Flagellar outer dynein arm heavy chain beta",
+     "copies": 1,
+     "sequence_length": 4568,
+     "residues_modelled_per_copy": 3540.0,
+     "modelled_share": 0.775,
+     "atoms_per_modelled_residue": 5.41
+    },
+    {
+     "entity": "5",
+     "description": "Dynein gamma chain, flagellar outer arm",
+     "copies": 1,
+     "sequence_length": 4485,
+     "residues_modelled_per_copy": 3890.0,
+     "modelled_share": 0.867,
+     "atoms_per_modelled_residue": 5.59
+    },
+    {
+     "entity": "6",
+     "description": "Dynein, 78 kDa intermediate chain, flagellar outer arm",
+     "copies": 1,
+     "sequence_length": 683,
+     "residues_modelled_per_copy": 456.0,
+     "modelled_share": 0.668,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "7",
+     "description": "Dynein, 70 kDa intermediate chain, flagellar outer arm",
+     "copies": 1,
+     "sequence_length": 567,
+     "residues_modelled_per_copy": 474.0,
+     "modelled_share": 0.836,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "8",
+     "description": "Flagellar outer dynein arm light chain 2",
+     "copies": 1,
+     "sequence_length": 136,
+     "residues_modelled_per_copy": 100.0,
+     "modelled_share": 0.735,
+     "atoms_per_modelled_residue": 4.95
+    },
+    {
+     "entity": "9",
+     "description": "Dynein 18 kDa light chain, flagellar outer arm",
+     "copies": 1,
+     "sequence_length": 159,
+     "residues_modelled_per_copy": 138.0,
+     "modelled_share": 0.868,
+     "atoms_per_modelled_residue": 7.89
+    },
+    {
+     "entity": "10",
+     "description": "Dynein 11 kDa light chain, flagellar outer arm",
+     "copies": 1,
+     "sequence_length": 120,
+     "residues_modelled_per_copy": 91.0,
+     "modelled_share": 0.758,
+     "atoms_per_modelled_residue": 4.96
+    },
+    {
+     "entity": "11",
+     "description": "Dynein light chain roadblock LC7a",
+     "copies": 1,
+     "sequence_length": 105,
+     "residues_modelled_per_copy": 103.0,
+     "modelled_share": 0.981,
+     "atoms_per_modelled_residue": 8.03
+    },
+    {
+     "entity": "12",
+     "description": "Dynein light chain roadblock LC7b",
+     "copies": 1,
+     "sequence_length": 100,
+     "residues_modelled_per_copy": 94.0,
+     "modelled_share": 0.94,
+     "atoms_per_modelled_residue": 7.88
+    },
+    {
+     "entity": "13",
+     "description": "Dynein 8 kDa light chain, flagellar outer arm",
+     "copies": 4,
+     "sequence_length": 91,
+     "residues_modelled_per_copy": 82.0,
+     "modelled_share": 0.901,
+     "atoms_per_modelled_residue": 7.38
+    },
+    {
+     "entity": "14",
+     "description": "Dynein light chain 9",
+     "copies": 1,
+     "sequence_length": 117,
+     "residues_modelled_per_copy": 97.0,
+     "modelled_share": 0.829,
+     "atoms_per_modelled_residue": 4.96
+    },
+    {
+     "entity": "15",
+     "description": "Dynein light chain 10",
+     "copies": 1,
+     "sequence_length": 103,
+     "residues_modelled_per_copy": 98.0,
+     "modelled_share": 0.951,
+     "atoms_per_modelled_residue": 8.21
+    },
+    {
+     "entity": "16",
+     "description": "Outer dynein arm-docking complex subunit 1",
+     "copies": 2,
+     "sequence_length": 749,
+     "residues_modelled_per_copy": 99.0,
+     "modelled_share": 0.132,
+     "atoms_per_modelled_residue": 8.38
+    },
+    {
+     "entity": "17",
+     "description": "DC1",
+     "copies": 1,
+     "sequence_length": 162,
+     "residues_modelled_per_copy": 162.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 5.0
+    },
+    {
+     "entity": "18",
+     "description": "Outer dynein arm protein 1",
+     "copies": 2,
+     "sequence_length": 552,
+     "residues_modelled_per_copy": 110.0,
+     "modelled_share": 0.199,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "19",
+     "description": "DC2",
+     "copies": 1,
+     "sequence_length": 168,
+     "residues_modelled_per_copy": 168.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 5.0
+    },
+    {
+     "entity": "20",
+     "description": "Outer dynein arm-docking complex protein DC3",
+     "copies": 1,
+     "sequence_length": 184,
+     "residues_modelled_per_copy": 170.0,
+     "modelled_share": 0.924,
+     "atoms_per_modelled_residue": 8.14
+    }
+   ]
+  }
+ }
+}

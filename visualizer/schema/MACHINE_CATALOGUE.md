@@ -446,7 +446,7 @@ A structure bench can also declare a microscopy shelf in its source JSON under `
   inventory is drawn by its own page id (`unit.U39:chain-A`). The card's Detail stands in one row,
   and in two rows of two on a phone, where four whole words do not fit in one.
 - **The ceiling at every level.** Every measured machine and unit, chosen at every level it has, stays
-  within 40 draws and 40,000 triangles on its species' bench (held by the tests for each of them): a
+  within 40 draws and 120,000 triangles on its species' bench (held by the tests for each of them; raised from 40,000 on 16 December 2026, because the owner expects a visitor to have a graphics card and the page is a scientific tool; the frame-cost row of the browser check (a frame's update, labels and draw within 16.7 ms) is the guard that binds): a
   chosen machine's bodies are as smooth as before, and coarser where it has many (the mitochondrial
   ribosome's 89 chains), within about 12,000 triangles together, as the bench's outlines coarsen.
 - **A chain named while a shape of parts is shown** (the ribosomes' shapes are their two subunits):
@@ -456,8 +456,8 @@ A structure bench can also declare a microscopy shelf in its source JSON under `
   (`recolour`); choosing it does not rebuild the machine. The legend's line for the choice says so.
 - **Light on a phone.** The outlines of every measured machine on the bench are one instanced
   mesh, the trays two, the cards two; a chosen measured machine's bodies are one more, picked by
-  their instance, however many chains it has. The tests hold each bench to 40 draws and 40,000
-  triangles.
+  their instance, however many chains it has. The tests hold each bench to 40 draws and 120,000
+  triangles (40,000 until 16 December 2026).
 - **Its panel** gives what it is, what names it, how many and how big with their sources, its
   proteins, what Cells models of it (each record line), and its doors: the Protein atlas on its
   proteins where the species' own data can show the set, the place it sits in the Cell view (the
