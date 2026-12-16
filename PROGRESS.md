@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-15 UTC (post-D512).
+Last updated: 2026-12-16 UTC (post-D513).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D512; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D513; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-15 (D512)
+## Active tracks as of 2026-12-16 (D513)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,13 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `beedb149b` (`1be032002`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`171`** verified claims (`164` numerical checked, `46` axiom checks; **`75/75` standalone laws & `38/38` operators — 100% coverage**), covering D502–D505 (increment grid, grounded capacitor, buffered volume gauge, FR-91 wash+uptake, FR-65 `cell_growth@1` + `60/60` voxel-cap fix, FR-90 reactions+partition) alongside FR-89, FR-84 Phase 2b/2c, FR-88 `GrandResistance`, and reservoir solvability.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 16 December 2026
+
+- **FR-65/FR-73 Phase B2 (`b95005ded`) and `moving_slot_division` / `spatial_replay` hygiene fixes (`46ea58787`) landed (D513):**
+  - **Phase B2 (`901e8dab85` → `b95005ded10c`, `3` files, `+2` IDs, `0` new test files):** compile-once online `divide_cell` / `evaluate_division_triggers` / `advance_to(..., auto_trigger=True)` in `LiveMotorSession` (`compile_count == 1`, `row_checks_compile_count == 1`, `23 <= 31` device checks), CoM-preserving daughter port displacement with pre-commit dilute volume cap, dynamic `GrandResistanceCoupling` + `step_propulsion` (Tirado/Stokes), realized-schedule `bind_step_checks` + atomic rollback + coarse-grid division parity, `EventGrid.exact_index` + strict `live_division_meta.json` validation (`30/30` tamper refusals), `cells.relations@2` lineage export, 0-ULP replay & snapshot parity, Reference 5 (`1 → 2 → 4` + `slots_exhausted`, `7` validated lives), and exact 0-ULP D148 static absence (Round 2 [REVIEW.md](/mnt/workspaces/Cells/fr65-fr73-phase-b2-review-20261215/REVIEW.md) **`APPROVE`**).
+  - **Hygiene fixes (`a31e65953` → `46ea58787a77`, `3` files, `+0` IDs, `0` new test files):** guarded `RotaryMovingSlotDivision.ledger_terms` behind `if p.cycle_turns.shape[0]:` for `external_source`-only rotors (`populations=()`, `23/23` `test_pump_composite_kinds.py`) and added `RLIMIT_CPU` `cpu_seconds=2` + `10 s` wall cap in `tests/unit/test_spatial_replay_recorder.py` (`147/147`, eliminating wall-clock flakes while keeping 2 s CPU sensitivity; Round 2 `REVIEW.md` **`APPROVE`**).
+  - **[2-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-phase-b2-hygiene-20261216/out/gate/gate.log) PASS (`done = 0`, `28.3 min`, `LANE=B`, `PRELOCK=lane`, exact trees `85b89d0a4a11`/`77df67391132`):** `ruff` 0 (`6` `.py` files), IDs `12,329 → 12,331` (`+2`), pre-lock `10/10` (`140 s`), `crossrev` `11/11` identical (`144 s`), Tiers 1+2 `526/526` `0 changed` (`1,190 s`), G1 `113/113` equal (`183 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 15 December 2026
 
