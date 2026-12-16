@@ -2347,3 +2347,88 @@ rows after it were lost. Each such press now waits for its control. A fault of t
 - **Where an address names a comparison, a hint's preset still frames the first of the two runs** (the fifth head's
   note): the whole picture, both runs, is drawn into the room as one, but what the preset looks at is that run's.
   A question of what a hint means, left as it is.
+
+### The eleventh head: the statuses and statements brought level with the record, and two features Scope lacked, for the gate, 16 December 2026
+
+Pushed with the tenth head, on which it stands: one push, a fast-forward of the ninth (`ca6065c8c`), with main's
+`7b27e564f` (D519) merged. The lead is asked for a gate and a merge of both, and for no decision. Forty-nine files
+change beyond the tenth head, and this note, all the view's own. Nothing outside `visualizer/`, and no file the gate
+watches.
+
+**Why.** Two read-only reviews by the lane on 16 December 2026 read every statement the pages show of what the engine
+does and does not do: 36 of 162 were stale, and no feature of the Scope tab had had its status changed since 15
+November. The lead answered the lane's nine questions on the levels the same day; this head is written on those
+answers, each status with the record's own line as its source.
+
+**The statuses that moved** (`data/architecture/overlay.json`; the scene made strictly at a clean checkout of
+`80b91d5ee`, the record read at main `088e53f8e`).
+
+| Where | Was | Is, in the view's legend | The record |
+| --- | --- | --- | --- |
+| Scope: Calcium and the ER; the map's part for calcium | established | implemented and guarded, in the composite: a port check only, not judged | D387, D389, D390; `docs/STATUS.md` |
+| Scope: Mitochondria | established | implemented and guarded; the lane paused | FR-13's row; D488, D493; D268 |
+| Scope: Fuel (ATP) | established | implemented and guarded, for ATP as species rows in the cycle laws and reactions; a pump's finite fuel designed and refused | `docs/FINITE_ENERGY_POOLS.md`; `kinds/transporter.py`; D488, D493, D497 |
+| Scope: Regulatory circuits | established | implemented and guarded: the lowest word among the mechanisms it now points at, said so; circuits of several genes retired and not rebuilt | `docs/STATUS.md`; D390 |
+| Scope: Injury and repair | established | qualified, within FR-5's registered scope only | FR-5's row (51 of 51); D195 |
+| Scope: Ion channels | established | qualified, in a narrow scope; Kir2.1's response to outside potassium for development only | D377; `docs/STATUS.md`; D391 |
+| Scope: Cell sheets | established | judged, with E07-v1's negative result beside the word | `docs/STATUS.md`; D388 |
+
+The frog's early cleavage keeps "planned" and says the work is paused (D452). Everything else is words: division
+kept apart from the endogenous lifecycle and mitosis (the lead's answer 5), machines, chemistry, the space between
+cells, pumps, water, the two "Runs together in" groups, and the map's parts the reviews named, two of which
+contradicted themselves. About no longer says that everything Cells has run is on cards. The Protein atlas's two moved
+laws and its 36 kept kernels are worded by the lead's answer 9.
+
+**The date in the top bar now moves, and what it means is written down.** The view's README says that the statuses
+are as of that date. It is now 16 December 2026, and both READMEs say that it is the day the curated statuses were
+last reviewed, that a refresh of the map's files and pieces does not move it, and what this review covered: every
+feature of Scope, the levels' notes, the two groups, every part that said "established" and every part a review
+named were read against the record; the other parts' statuses were checked against every later decision that fails,
+retires, removes, stops or pauses something, and their words were not all read again. So no status is known to stand
+higher than the record allows at that date; a part's status may stand lower.
+
+**A guard, as a row with planted faults:** the strict extraction refuses a feature that states a built status when
+every engine part it stands on is left out of the scene. On the overlay as it stood it fired on the fuel feature
+alone.
+
+**Two features Scope lacked** (`src/lenses/parts/growth.js`, `rotor.js`; two entries appended to the overlay), each
+with a drawing, a panel, a place in every species and rows with planted faults. The owner saw both and approved.
+
+- *Cell growth*: implemented and guarded, prescribed. The panel says what is given to the engine (the rate, and the
+  size rule that sets off a split) and what the engine computes from it, that no registered protocol has judged it,
+  and that a split is one event and not mitosis (D503, D509, D513; ROADMAP item 7). D503's entry names no review by
+  anyone but its builder, and the words claim none.
+- *Ion-driven rotors*: qualified, and never without its scope: a line beside the status reads "In scope: one
+  registered protocol, for the step law: a generic rotor, on CPU" (D463, the third registration after two that
+  failed). The panel's first sentence says that the law has no real motor's numbers and that Cells has no model of
+  any organism's flagellar motor, nor of the ATP synthase as a machine. It is drawn as a plain sign, on the
+  mitochondria's folds or in a bacterium's cell membrane, never at a flagellum's foot, whose own panel stands.
+
+The legend for the human cell reads qualified or judged 14, implemented and guarded 5, established 0, planned 8
+(it read 10, 0, 7 and 8).
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `6b22f3c5b` (this head but for the two notes and the merge of main) | All 129 scenarios, 3,627 of 3,627 rows, 43.1 minutes. It holds the tenth head's work whole too, the hints scenario among the 129. |
+| `npm run test:release` at `6b22f3c5b` | 1,196 tests: 1,190 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `6b22f3c5b` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. |
+| Main's `7b27e564f` (D519) merged after all of the above | It changes nothing under `visualizer/` beyond the eighth and ninth heads, which it holds; the lane's selection finds no test and no scenario that reads what it changed. The five Node files that read the engine's tree and its record were run again at the merged head: 96 tests, none failed. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The legend's words are still the view's own**, not the six of the engine's new standing file. "Implemented and
+  guarded" here covers what that file may call "development" or "landed", and the view's "established" is not the
+  file's. On the Laws card the lane's next head shows the file's own words with the file's own meanings; Scope and
+  the map follow when they read the same resolver.
+- **The Engine map is at `80b91d5ee`.** Seven engine files have changed on main since (the review's fixes and the
+  standing record). The one refresh the lead asked to wait for comes with the standing file and the resolver, so
+  that no level is shown without its scope.
+- **Rows of the reviews left as they are**, because the record gives no line either way: whether the passive law of
+  the membrane's voltage is qualified; three of the map's parts; the queue of FR-7's third item; two sentences of the
+  test sheet; and the units the calcium store now serves. The Machines bench's panels are mended on a head of their
+  own.
+- **The cards do not cover every judgement of the record.** The lane listed twenty that have none; the owner's word
+  is not to build them for now. About says so.
