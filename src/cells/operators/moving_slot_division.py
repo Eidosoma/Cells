@@ -792,17 +792,16 @@ def _transporter_own_fields(pop, t_series: dict, transporter_mod) -> dict:
     )
 
 
-def _rotor_own_fields(rot, coupling_size_of: dict, t_series: dict, transporter_mod) -> dict:
-    dir_key = transporter_mod.direction_series(rot.id)
-    drag_key = transporter_mod.drag_series(rot.id)
-    lock_key = transporter_mod.lock_series(rot.id)
-    init_dir = _float_norm(t_series[dir_key][0][1]) if dir_key in t_series else 1.0
-    init_drag = (
-        _float_norm(rotor_law.drag_per_rad(float(t_series[drag_key][0][1]), rot.drag_per))
-        if drag_key in t_series
-        else _float_norm(rot.gamma)
-    )
-    init_lock = _float_norm(t_series[lock_key][0][1]) if lock_key in t_series else 0.0
+def _t0_series_value(t_series: dict, key: str, default: float) -> float:
+    pts = t_series.get(key)
+    if pts and float(pts[0][0]) == 0.0:
+        return _float_norm(pts[0][1])
+    return _float_norm(default)
+
+
+def _rotor_own_fields(rot, coupling_size_of: dict) -> dict:
+    """Immutable static rotor template fields (excluding live/dynamic t=0 rotor_controls so
+    founder-side LiveMotorSession overrides at t=0 do not break template correspondence)."""
     return dict(
         drag_per=rot.drag_per,
         drag_value=_float_norm(rot.drag_value),
@@ -810,9 +809,81 @@ def _rotor_own_fields(rot, coupling_size_of: dict, t_series: dict, transporter_m
         external_source=rot.external_source,
         turned=bool(rot.turned),
         coupled_group_size=int(coupling_size_of.get(rot.id, 0)),
-        initial_direction=init_dir,
-        initial_drag_gamma=init_drag,
-        initial_lock=init_lock,
+    )
+
+
+def _patch_static_fields(
+    patch,
+    pi: int,
+    spec,
+    excl_out: dict[str, str],
+    reservoirs: set[str],
+    growth_patch,
+    ch_items: list[tuple[int, str, dict]],
+    pop_items: list[tuple[int, str, dict]],
+    rot_items: list[tuple[int, str, dict]],
+) -> dict:
+    """Canonical static template signature for a membrane patch, independent of declaration order."""
+    m = spec.model
+    exp_mems = getattr(spec.experiment, "membranes", ())
+    exp_pumps = getattr(spec.experiment, "pumps", ())
+    exp_cpumps = getattr(spec.experiment, "calcium_pumps", ())
+
+    pump = getattr(patch, "pump", None)
+    cpump = getattr(patch, "calcium_pump", None)
+    init_avail = (
+        _float_norm(exp_mems[pi][0].availability)
+        if pi < len(exp_mems) and exp_mems[pi]
+        else 1.0
+    )
+    pump_init_avail = (
+        _float_norm(exp_pumps[pi][0].availability)
+        if pump is not None and pi < len(exp_pumps) and exp_pumps[pi]
+        else None
+    )
+    cpump_init_avail = (
+        _float_norm(exp_cpumps[pi][0].availability)
+        if cpump is not None and pi < len(exp_cpumps) and exp_cpumps[pi]
+        else None
+    )
+    if patch.inside in excl_out:
+        outside_sig = ("exclusive_finite",)
+    elif patch.outside in reservoirs:
+        outside_sig = ("reservoir", patch.outside)
+    else:
+        outside_sig = ("outside", patch.outside)
+
+    gp_sig = (
+        None
+        if growth_patch is None
+        else dict(
+            specific_capacitance_F_per_m2=_float_norm(growth_patch.specific_capacitance_F_per_m2),
+            area_fraction=_float_norm(growth_patch.area_fraction),
+        )
+    )
+    return dict(
+        membrane_type=f"{type(patch).__module__}.{type(patch).__qualname__}",
+        law=getattr(patch, "law", None),
+        outside=outside_sig,
+        permeability_m_per_s=tuple(
+            (s_id, _float_norm(perm))
+            for s_id, perm in zip(m.species_ids, patch.permeability_m_per_s, strict=True)
+        ),
+        pump=_pump_static_fields(pump),
+        calcium_pump=_calcium_pump_static_fields(cpump),
+        initial_availability=init_avail,
+        pump_initial_availability=pump_init_avail,
+        calcium_pump_initial_availability=cpump_init_avail,
+        growth_patch=gp_sig,
+        channels=tuple(
+            it[2] for it in sorted(ch_items, key=lambda it: _canonical_sort_value(it[2]))
+        ),
+        transporters=tuple(
+            it[2] for it in sorted(pop_items, key=lambda it: _canonical_sort_value(it[2]))
+        ),
+        rotors=tuple(
+            it[2] for it in sorted(rot_items, key=lambda it: _canonical_sort_value(it[2]))
+        ),
     )
 
 
@@ -851,16 +922,19 @@ def _match_patch_entities(
     pd_id: str,
     m_items: list[tuple[int, str, dict]],
     d_items: list[tuple[int, str, dict]],
+    *,
+    container_label: str = "patch",
 ) -> list[tuple[tuple[int, str, dict], tuple[int, str, dict]]]:
-    """Validate and pair homologous entities on paired patches (pm_id, pd_id) purely by static
+    """Validate and pair homologous entities on paired containers (pm_id, pd_id) purely by static
     template signature, independent of global declaration order.
 
     Fails closed with ConfigError on count mismatch, indistinguishable duplicate entities on the
-    same patch, or any static template mismatch (naming the exact mismatched property/slot).
+    same container, or any static template mismatch (naming the exact mismatched property/slot).
     """
+    plural = "patches" if container_label == "patch" else f"{container_label}s"
     if len(m_items) != len(d_items):
         raise ConfigError(
-            f"{LAW_ID}: homologous patches {pm_id!r} ({len(m_items)}) and {pd_id!r} "
+            f"{LAW_ID}: homologous {plural} {pm_id!r} ({len(m_items)}) and {pd_id!r} "
             f"({len(d_items)}) have different {kind_label} counts"
         )
     if not m_items:
@@ -871,7 +945,7 @@ def _match_patch_entities(
         key = _canonical_sort_value(item[2])
         if key in m_by_sig:
             raise ConfigError(
-                f"{LAW_ID}: ambiguous {kind_label} correspondence on patch {pm_id!r}: "
+                f"{LAW_ID}: ambiguous {kind_label} correspondence on {container_label} {pm_id!r}: "
                 f"{m_by_sig[key][1]!r} and {item[1]!r} share identical static templates and "
                 "cannot be paired unambiguously independent of declaration order"
             )
@@ -882,7 +956,7 @@ def _match_patch_entities(
         key = _canonical_sort_value(item[2])
         if key in d_by_sig:
             raise ConfigError(
-                f"{LAW_ID}: ambiguous {kind_label} correspondence on patch {pd_id!r}: "
+                f"{LAW_ID}: ambiguous {kind_label} correspondence on {container_label} {pd_id!r}: "
                 f"{d_by_sig[key][1]!r} and {item[1]!r} share identical static templates and "
                 "cannot be paired unambiguously independent of declaration order"
             )
@@ -897,14 +971,19 @@ def _match_patch_entities(
             detail = "; ".join(diffs) if diffs else "template mismatch"
             raise ConfigError(
                 f"{LAW_ID}: incompatible dormant {kind_label} template between {m_it[1]!r} "
-                f"(patch {pm_id!r}) and {d_it[1]!r} (patch {pd_id!r}): {detail}"
+                f"({container_label} {pm_id!r}) and {d_it[1]!r} ({container_label} {pd_id!r}): "
+                f"{detail}"
             )
         m_names = [it[1] for it in unmatched_m]
         d_names = [it[1] for it in unmatched_d]
         sample = _diff_template_dicts(unmatched_m[0][2], unmatched_d[0][2])
-        detail = f" (e.g. {unmatched_m[0][1]!r} vs {unmatched_d[0][1]!r}: {'; '.join(sample)})" if sample else ""
+        detail = (
+            f" (e.g. {unmatched_m[0][1]!r} vs {unmatched_d[0][1]!r}: {'; '.join(sample)})"
+            if sample
+            else ""
+        )
         raise ConfigError(
-            f"{LAW_ID}: incompatible dormant {kind_label} templates on homologous patches "
+            f"{LAW_ID}: incompatible dormant {kind_label} templates on homologous {plural} "
             f"{pm_id!r} ({m_names}) and {pd_id!r} ({d_names}){detail}"
         )
 
@@ -947,6 +1026,11 @@ def _resolve_and_validate_correspondence(
     growth_decl, _ = _find_operator_entry(spec, cell_growth.LAW_ID)
     growth_by_cell = (
         {gc.cell_id: gc for gc in growth_decl.cells} if growth_decl is not None else {}
+    )
+    growth_patch_by_id = (
+        {gp.membrane_id: gp for gc in growth_decl.cells for gp in gc.patches}
+        if growth_decl is not None
+        else {}
     )
     growth_dens_by_ch: dict[str, float] = {}
     if growth_decl is not None:
@@ -991,13 +1075,7 @@ def _resolve_and_validate_correspondence(
         if owner in couplings_by_cell:
             couplings_by_cell[owner].append(grp)
 
-    # Index patches, channels, transporters, and rotors by patch (preserving declared patch order per cell).
-    patches_by_cell_objs: dict[str, list] = {c.id: [] for c in m.cells}
-    patches_by_cell_idx: list[list[int]] = [[] for _ in range(n)]
-    for pi, patch in enumerate(m.membranes):
-        patches_by_cell_objs[patch.inside].append(patch)
-        patches_by_cell_idx[cells.index(patch.inside)].append(pi)
-
+    # Index channels, transporters, and rotors by patch using immutable static templates.
     ch_items_by_patch: dict[str, list[tuple[int, str, dict]]] = {p.id: [] for p in m.membranes}
     for ci, ch in enumerate(m.channels):
         ch_items_by_patch[ch.membrane_id].append(
@@ -1008,7 +1086,7 @@ def _resolve_and_validate_correspondence(
         pop.id: _transporter_own_fields(pop, t_series, transporter) for pop in pops
     }
     rot_own_by_id = {
-        rot.id: _rotor_own_fields(rot, coupling_size_of, t_series, transporter) for rot in rotors
+        rot.id: _rotor_own_fields(rot, coupling_size_of) for rot in rotors
     }
     rot_by_pop_id = {rot.turned_by: rot for rot in rotors if rot.turned_by is not None}
     rot_by_id = {rot.id: rot for rot in rotors}
@@ -1030,19 +1108,36 @@ def _resolve_and_validate_correspondence(
             )
             rot_items_by_patch[rot.host].append((wi, rot.id, full_rot))
 
-    # Build (mother, daughter) pairs to validate.
+    # Build canonical static template signatures per patch, grouped by owning cell.
+    patch_items_by_cell: dict[str, list[tuple[int, str, dict]]] = {c.id: [] for c in m.cells}
+    for pi, patch in enumerate(m.membranes):
+        patch_sig = _patch_static_fields(
+            patch,
+            pi,
+            spec,
+            excl_out,
+            reservoirs,
+            growth_patch_by_id.get(patch.id),
+            ch_items_by_patch[patch.id],
+            pop_items_by_patch[patch.id],
+            rot_items_by_patch[patch.id],
+        )
+        patch_items_by_cell[patch.inside].append((pi, patch.id, patch_sig))
+
+    # Build (mother, daughter) pairs to validate. Every scheduled division pair AND every
+    # unscheduled dormant slot (against all founders, regardless of founder count) is validated.
     founders = [c.id for c in m.cells if c.id not in dormant_set]
+    pairs_to_check: list[tuple[str, str]] = []
     if schedule:
-        pairs_to_check = [(ev.mother, ev.daughter) for ev in schedule]
-        if len(founders) == 1:
-            scheduled_daughters = {ev.daughter for ev in schedule}
-            for d_cid in declaration.dormant_cells:
-                if d_cid not in scheduled_daughters:
-                    pairs_to_check.append((founders[0], d_cid))
-    elif founders and declaration.dormant_cells:
-        pairs_to_check = [(f_cid, d_cid) for f_cid in founders for d_cid in declaration.dormant_cells]
+        pairs_to_check.extend((ev.mother, ev.daughter) for ev in schedule)
+        scheduled_daughters = {ev.daughter for ev in schedule}
     else:
-        pairs_to_check = []
+        scheduled_daughters = set()
+    if founders and declaration.dormant_cells:
+        for d_cid in declaration.dormant_cells:
+            if d_cid not in scheduled_daughters:
+                for f_cid in founders:
+                    pairs_to_check.append((f_cid, d_cid))
 
     # Precompute reaction static signatures per node when cells.operator.local_species_reactions@1 is declared.
     rxn_sigs_by_node: dict[tuple[str, str], list[tuple]] = {}
@@ -1068,13 +1163,166 @@ def _resolve_and_validate_correspondence(
     exp_pumps = getattr(spec.experiment, "pumps", ())
     exp_cpumps = getattr(spec.experiment, "calcium_pumps", ())
 
-    for mother_id, daughter_id in pairs_to_check:
-        pm_list = patches_by_cell_objs[mother_id]
-        pd_list = patches_by_cell_objs[daughter_id]
-        if len(pm_list) != len(pd_list) or not pm_list:
+    def _validate_rod_cell_initial_geometry(cid_chk: str, g_chk) -> None:
+        r_chk = float(g_chk.radius_m)
+        v_chk_pL = float(cells_by_id[cid_chk].volume_pL)
+        if not _rod_volume_ok(v_chk_pL, r_chk):
+            v_min_pL = _rod_min_volume_pL(r_chk)
             raise ConfigError(
-                f"{LAW_ID}: mother {mother_id!r} ({len(pm_list)} patches) and daughter "
-                f"{daughter_id!r} ({len(pd_list)} patches) must have equal non-zero patch counts"
+                f"{LAW_ID}: rod cell {cid_chk!r} declared volume_pL={v_chk_pL:.6g} pL is "
+                f"smaller than the fixed-radius sphere minimum (4/3)*pi*R^3 = "
+                f"{v_min_pL:.6g} pL for radius_m={r_chk!r} m (L < 2*R = {2.0 * r_chk!r} m)"
+            )
+        v_chk_m3 = 1e-15 * v_chk_pL
+        exp_len = v_chk_m3 / (math.pi * r_chk * r_chk) + (2.0 / 3.0) * r_chk
+        if not math.isclose(
+            float(g_chk.initial_length_m), exp_len, rel_tol=1e-9, abs_tol=0.0
+        ):
+            raise ConfigError(
+                f"{LAW_ID}: rod cell {cid_chk!r} initial_length_m="
+                f"{g_chk.initial_length_m!r} m is inconsistent with its declared "
+                f"volume_pL={v_chk_pL!r} and radius_m={r_chk!r} m "
+                f"(expected {exp_len!r} m)"
+            )
+
+    def _validate_patch_pair(pm, pd, m_excl, gm_patches: dict, gd_patches: dict):
+        if m_excl is None and (pm.outside != pd.outside or pm.outside not in reservoirs):
+            raise ConfigError(
+                f"{LAW_ID}: non-exclusive mother/daughter patches ({pm.id!r}, {pd.id!r}) "
+                "must share the same reservoir bath"
+            )
+        pi_m, pi_d = patch_index[pm.id], patch_index[pd.id]
+        if type(pm) is not type(pd) or getattr(pm, "law", None) != getattr(pd, "law", None):
+            raise ConfigError(
+                f"{LAW_ID}: incompatible dormant membrane law between {pm.id!r} and {pd.id!r}"
+            )
+        for s_id, perm_m, perm_d in zip(
+            m.species_ids, pm.permeability_m_per_s, pd.permeability_m_per_s, strict=True
+        ):
+            if _float_norm(perm_m) != _float_norm(perm_d):
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant membrane permeability_m_per_s[{s_id!r}] "
+                    f"between {pm.id!r} ({perm_m!r}) and {pd.id!r} ({perm_d!r})"
+                )
+        cm_m = float(pm.capacitance_F) / float(pm.area_m2)
+        cm_d = float(pd.capacitance_F) / float(pd.area_m2)
+        if not math.isclose(cm_m, cm_d, rel_tol=1e-12, abs_tol=0.0):
+            raise ConfigError(
+                f"{LAW_ID}: incompatible dormant membrane specific_capacitance (C/A) "
+                f"between {pm.id!r} ({cm_m!r} F/m^2) and {pd.id!r} ({cm_d!r} F/m^2)"
+            )
+        pump_m = _pump_static_fields(getattr(pm, "pump", None))
+        pump_d = _pump_static_fields(getattr(pd, "pump", None))
+        if pump_m != pump_d:
+            detail = (
+                "; ".join(_diff_template_dicts(pump_m, pump_d, "pump"))
+                if isinstance(pump_m, dict) and isinstance(pump_d, dict)
+                else f"pump ({pump_m is not None} vs {pump_d is not None})"
+            )
+            raise ConfigError(
+                f"{LAW_ID}: incompatible dormant membrane pump template between "
+                f"{pm.id!r} and {pd.id!r}: {detail}"
+            )
+        cpump_m = _calcium_pump_static_fields(getattr(pm, "calcium_pump", None))
+        cpump_d = _calcium_pump_static_fields(getattr(pd, "calcium_pump", None))
+        if cpump_m != cpump_d:
+            detail = (
+                "; ".join(_diff_template_dicts(cpump_m, cpump_d, "calcium_pump"))
+                if isinstance(cpump_m, dict) and isinstance(cpump_d, dict)
+                else f"calcium_pump ({cpump_m is not None} vs {cpump_d is not None})"
+            )
+            raise ConfigError(
+                f"{LAW_ID}: incompatible dormant membrane calcium_pump template between "
+                f"{pm.id!r} and {pd.id!r}: {detail}"
+            )
+        if pi_m < len(exp_mems) and pi_d < len(exp_mems) and exp_mems[pi_m] and exp_mems[pi_d]:
+            av_m = _float_norm(exp_mems[pi_m][0].availability)
+            av_d = _float_norm(exp_mems[pi_d][0].availability)
+            if av_m != av_d:
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant membrane initial availability between "
+                    f"{pm.id!r} ({av_m!r}) and {pd.id!r} ({av_d!r})"
+                )
+        if (
+            pump_m is not None
+            and pi_m < len(exp_pumps)
+            and pi_d < len(exp_pumps)
+            and exp_pumps[pi_m]
+            and exp_pumps[pi_d]
+        ):
+            pav_m = _float_norm(exp_pumps[pi_m][0].availability)
+            pav_d = _float_norm(exp_pumps[pi_d][0].availability)
+            if pav_m != pav_d:
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant pump initial availability between "
+                    f"{pm.id!r} ({pav_m!r}) and {pd.id!r} ({pav_d!r})"
+                )
+        if (
+            cpump_m is not None
+            and pi_m < len(exp_cpumps)
+            and pi_d < len(exp_cpumps)
+            and exp_cpumps[pi_m]
+            and exp_cpumps[pi_d]
+        ):
+            cpav_m = _float_norm(exp_cpumps[pi_m][0].availability)
+            cpav_d = _float_norm(exp_cpumps[pi_d][0].availability)
+            if cpav_m != cpav_d:
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant calcium_pump initial availability between "
+                    f"{pm.id!r} ({cpav_m!r}) and {pd.id!r} ({cpav_d!r})"
+                )
+
+        # Growth patch template compatibility on paired (pm, pd).
+        gpm = gm_patches.get(pm.id)
+        gpd = gd_patches.get(pd.id)
+        if (gpm is None) != (gpd is None):
+            raise ConfigError(
+                f"{LAW_ID}: incompatible dormant cell_growth patch presence between "
+                f"{pm.id!r} and {pd.id!r}"
+            )
+        if gpm is not None and gpd is not None:
+            if not math.isclose(
+                float(gpm.specific_capacitance_F_per_m2),
+                float(gpd.specific_capacitance_F_per_m2),
+                rel_tol=1e-12,
+                abs_tol=0.0,
+            ):
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant cell_growth specific_capacitance_F_per_m2 "
+                    f"between {pm.id!r} ({gpm.specific_capacitance_F_per_m2!r}) and "
+                    f"{pd.id!r} ({gpd.specific_capacitance_F_per_m2!r})"
+                )
+            if not math.isclose(
+                float(gpm.area_fraction),
+                float(gpd.area_fraction),
+                rel_tol=1e-12,
+                abs_tol=0.0,
+            ):
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant cell_growth area_fraction between "
+                    f"{pm.id!r} ({gpm.area_fraction!r}) and {pd.id!r} ({gpd.area_fraction!r})"
+                )
+
+        # Match channels, transporters, and rotors on paired (pm, pd) by static signature.
+        _match_patch_entities(
+            "channel", pm.id, pd.id, ch_items_by_patch[pm.id], ch_items_by_patch[pd.id]
+        )
+        paired_pops = _match_patch_entities(
+            "transporter", pm.id, pd.id, pop_items_by_patch[pm.id], pop_items_by_patch[pd.id]
+        )
+        paired_rots = _match_patch_entities(
+            "rotor", pm.id, pd.id, rot_items_by_patch[pm.id], rot_items_by_patch[pd.id]
+        )
+        return paired_pops, paired_rots
+
+    checked_rod_cells: set[str] = set()
+    for mother_id, daughter_id in pairs_to_check:
+        pm_items = patch_items_by_cell[mother_id]
+        pd_items = patch_items_by_cell[daughter_id]
+        if len(pm_items) != len(pd_items) or not pm_items:
+            raise ConfigError(
+                f"{LAW_ID}: mother {mother_id!r} ({len(pm_items)} patches) and daughter "
+                f"{daughter_id!r} ({len(pd_items)} patches) must have equal non-zero patch counts"
             )
         if buf_by_node[mother_id] != buf_by_node[daughter_id]:
             raise ConfigError(
@@ -1089,14 +1337,7 @@ def _resolve_and_validate_correspondence(
                 f"{LAW_ID}: mother {mother_id!r} and daughter {daughter_id!r} have mismatched "
                 "exterior node topology"
             )
-        if m_excl is None:
-            for pm, pd in zip(pm_list, pd_list, strict=True):
-                if pm.outside != pd.outside or pm.outside not in reservoirs:
-                    raise ConfigError(
-                        f"{LAW_ID}: non-exclusive mother/daughter patches ({pm.id!r}, {pd.id!r}) "
-                        "must share the same reservoir bath"
-                    )
-        else:
+        if m_excl is not None:
             if buf_by_node[m_excl] != buf_by_node[d_excl]:
                 raise ConfigError(
                     f"{LAW_ID}: mother outside node {m_excl!r} buffers {buf_by_node[m_excl]} "
@@ -1146,21 +1387,8 @@ def _resolve_and_validate_correspondence(
                         f"{mother_id!r} ({gm.radius_m!r} m) and {daughter_id!r} ({gd.radius_m!r} m)"
                     )
                 for cid_chk, g_chk in ((mother_id, gm), (daughter_id, gd)):
-                    r_chk = float(g_chk.radius_m)
-                    v_chk_m3 = 1e-15 * float(cells_by_id[cid_chk].volume_pL)
-                    exp_len = max(
-                        2.0 * r_chk,
-                        v_chk_m3 / (math.pi * r_chk * r_chk) + (2.0 / 3.0) * r_chk,
-                    )
-                    if not math.isclose(
-                        float(g_chk.initial_length_m), exp_len, rel_tol=1e-9, abs_tol=0.0
-                    ):
-                        raise ConfigError(
-                            f"{LAW_ID}: rod cell {cid_chk!r} initial_length_m="
-                            f"{g_chk.initial_length_m!r} m is inconsistent with its declared "
-                            f"volume_pL={cells_by_id[cid_chk].volume_pL!r} and radius_m={r_chk!r} m "
-                            f"(expected {exp_len!r} m)"
-                        )
+                    _validate_rod_cell_initial_geometry(cid_chk, g_chk)
+                    checked_rod_cells.add(cid_chk)
 
         # Intracellular (and exclusive outside) reaction template check.
         if rxn_decl is not None:
@@ -1179,144 +1407,100 @@ def _resolve_and_validate_correspondence(
                     f"between outside node {m_excl!r} and {d_excl!r}"
                 )
 
-        # Per-patch static template checks and entity pairing.
+        # Canonical patch correspondence (independent of m.membranes declaration order; fails closed
+        # on indistinguishable multi-patch templates) followed by detailed per-patch validation.
+        if len(pm_items) == 1:
+            paired_patches = [(pm_items[0], pd_items[0])]
+        else:
+            try:
+                paired_patches = _match_patch_entities(
+                    "patch",
+                    mother_id,
+                    daughter_id,
+                    pm_items,
+                    pd_items,
+                    container_label="cell",
+                )
+            except ConfigError:
+                m_by_k = {_canonical_sort_value(it[2]): it for it in pm_items}
+                d_by_k = {_canonical_sort_value(it[2]): it for it in pd_items}
+                if len(m_by_k) == len(pm_items) and len(d_by_k) == len(pd_items):
+                    unmatched_m = [m_by_k[k] for k in sorted(m_by_k.keys() - d_by_k.keys())]
+                    unmatched_d = [d_by_k[k] for k in sorted(d_by_k.keys() - m_by_k.keys())]
+                    if len(unmatched_m) == 1 and len(unmatched_d) == 1:
+                        _validate_patch_pair(
+                            m.membranes[unmatched_m[0][0]],
+                            m.membranes[unmatched_d[0][0]],
+                            m_excl,
+                            gm_patches,
+                            gd_patches,
+                        )
+                raise
+
         pop_map: dict[str, str] = {}
         rotor_map: dict[str, str] = {}
-        for pm, pd in zip(pm_list, pd_list, strict=True):
-            pi_m, pi_d = patch_index[pm.id], patch_index[pd.id]
-            if type(pm) is not type(pd) or getattr(pm, "law", None) != getattr(pd, "law", None):
-                raise ConfigError(
-                    f"{LAW_ID}: incompatible dormant membrane law between {pm.id!r} and {pd.id!r}"
-                )
-            for s_id, perm_m, perm_d in zip(
-                m.species_ids, pm.permeability_m_per_s, pd.permeability_m_per_s, strict=True
-            ):
-                if _float_norm(perm_m) != _float_norm(perm_d):
-                    raise ConfigError(
-                        f"{LAW_ID}: incompatible dormant membrane permeability_m_per_s[{s_id!r}] "
-                        f"between {pm.id!r} ({perm_m!r}) and {pd.id!r} ({perm_d!r})"
-                    )
-            cm_m = float(pm.capacitance_F) / float(pm.area_m2)
-            cm_d = float(pd.capacitance_F) / float(pd.area_m2)
-            if not math.isclose(cm_m, cm_d, rel_tol=1e-12, abs_tol=0.0):
-                raise ConfigError(
-                    f"{LAW_ID}: incompatible dormant membrane specific_capacitance (C/A) "
-                    f"between {pm.id!r} ({cm_m!r} F/m^2) and {pd.id!r} ({cm_d!r} F/m^2)"
-                )
-            pump_m = _pump_static_fields(getattr(pm, "pump", None))
-            pump_d = _pump_static_fields(getattr(pd, "pump", None))
-            if pump_m != pump_d:
-                detail = (
-                    "; ".join(_diff_template_dicts(pump_m, pump_d, "pump"))
-                    if isinstance(pump_m, dict) and isinstance(pump_d, dict)
-                    else f"pump ({pump_m is not None} vs {pump_d is not None})"
-                )
-                raise ConfigError(
-                    f"{LAW_ID}: incompatible dormant membrane pump template between "
-                    f"{pm.id!r} and {pd.id!r}: {detail}"
-                )
-            cpump_m = _calcium_pump_static_fields(getattr(pm, "calcium_pump", None))
-            cpump_d = _calcium_pump_static_fields(getattr(pd, "calcium_pump", None))
-            if cpump_m != cpump_d:
-                detail = (
-                    "; ".join(_diff_template_dicts(cpump_m, cpump_d, "calcium_pump"))
-                    if isinstance(cpump_m, dict) and isinstance(cpump_d, dict)
-                    else f"calcium_pump ({cpump_m is not None} vs {cpump_d is not None})"
-                )
-                raise ConfigError(
-                    f"{LAW_ID}: incompatible dormant membrane calcium_pump template between "
-                    f"{pm.id!r} and {pd.id!r}: {detail}"
-                )
-            if pi_m < len(exp_mems) and pi_d < len(exp_mems) and exp_mems[pi_m] and exp_mems[pi_d]:
-                av_m = _float_norm(exp_mems[pi_m][0].availability)
-                av_d = _float_norm(exp_mems[pi_d][0].availability)
-                if av_m != av_d:
-                    raise ConfigError(
-                        f"{LAW_ID}: incompatible dormant membrane initial availability between "
-                        f"{pm.id!r} ({av_m!r}) and {pd.id!r} ({av_d!r})"
-                    )
-            if (
-                pump_m is not None
-                and pi_m < len(exp_pumps)
-                and pi_d < len(exp_pumps)
-                and exp_pumps[pi_m]
-                and exp_pumps[pi_d]
-            ):
-                pav_m = _float_norm(exp_pumps[pi_m][0].availability)
-                pav_d = _float_norm(exp_pumps[pi_d][0].availability)
-                if pav_m != pav_d:
-                    raise ConfigError(
-                        f"{LAW_ID}: incompatible dormant pump initial availability between "
-                        f"{pm.id!r} ({pav_m!r}) and {pd.id!r} ({pav_d!r})"
-                    )
-            if (
-                cpump_m is not None
-                and pi_m < len(exp_cpumps)
-                and pi_d < len(exp_cpumps)
-                and exp_cpumps[pi_m]
-                and exp_cpumps[pi_d]
-            ):
-                cpav_m = _float_norm(exp_cpumps[pi_m][0].availability)
-                cpav_d = _float_norm(exp_cpumps[pi_d][0].availability)
-                if cpav_m != cpav_d:
-                    raise ConfigError(
-                        f"{LAW_ID}: incompatible dormant calcium_pump initial availability between "
-                        f"{pm.id!r} ({cpav_m!r}) and {pd.id!r} ({cpav_d!r})"
-                    )
-
-            # Growth patch template compatibility on paired (pm, pd).
-            gpm = gm_patches.get(pm.id)
-            gpd = gd_patches.get(pd.id)
-            if (gpm is None) != (gpd is None):
-                raise ConfigError(
-                    f"{LAW_ID}: incompatible dormant cell_growth patch presence between "
-                    f"{pm.id!r} and {pd.id!r}"
-                )
-            if gpm is not None and gpd is not None:
-                if not math.isclose(
-                    float(gpm.specific_capacitance_F_per_m2),
-                    float(gpd.specific_capacitance_F_per_m2),
-                    rel_tol=1e-12,
-                    abs_tol=0.0,
-                ):
-                    raise ConfigError(
-                        f"{LAW_ID}: incompatible dormant cell_growth specific_capacitance_F_per_m2 "
-                        f"between {pm.id!r} ({gpm.specific_capacitance_F_per_m2!r}) and "
-                        f"{pd.id!r} ({gpd.specific_capacitance_F_per_m2!r})"
-                    )
-                if not math.isclose(
-                    float(gpm.area_fraction),
-                    float(gpd.area_fraction),
-                    rel_tol=1e-12,
-                    abs_tol=0.0,
-                ):
-                    raise ConfigError(
-                        f"{LAW_ID}: incompatible dormant cell_growth area_fraction between "
-                        f"{pm.id!r} ({gpm.area_fraction!r}) and {pd.id!r} ({gpd.area_fraction!r})"
-                    )
-
-            # Match channels, transporters, and rotors on paired (pm, pd) by static signature.
-            _match_patch_entities(
-                "channel", pm.id, pd.id, ch_items_by_patch[pm.id], ch_items_by_patch[pd.id]
-            )
-            paired_pops = _match_patch_entities(
-                "transporter", pm.id, pd.id, pop_items_by_patch[pm.id], pop_items_by_patch[pd.id]
-            )
-            paired_rots = _match_patch_entities(
-                "rotor", pm.id, pd.id, rot_items_by_patch[pm.id], rot_items_by_patch[pd.id]
-            )
+        for pm_it, pd_it in paired_patches:
+            pm = m.membranes[pm_it[0]]
+            pd = m.membranes[pd_it[0]]
+            paired_pops, paired_rots = _validate_patch_pair(pm, pd, m_excl, gm_patches, gd_patches)
             for m_it, d_it in paired_pops:
                 pop_map[m_it[1]] = d_it[1]
             for m_it, d_it in paired_rots:
                 rotor_map[m_it[1]] = d_it[1]
 
-        # Verify turned_by bijection and rotor coupling homology across (mother_id, daughter_id).
+        # Verify turned_by bijection, dormant t=0 rotor control consistency, and rotor coupling
+        # homology across (mother_id, daughter_id).
         for rm_id, rd_id in rotor_map.items():
             rm_obj, rd_obj = rot_by_id[rm_id], rot_by_id[rd_id]
             if rm_obj.turned_by is not None and pop_map.get(rm_obj.turned_by) != rd_obj.turned_by:
                 raise ConfigError(
                     f"{LAW_ID}: incompatible turned_by linkage between rotor {rm_id!r} "
                     f"(turned_by={rm_obj.turned_by!r}) and {rd_id!r} (turned_by={rd_obj.turned_by!r})"
+                )
+            # Dynamic t=0 FR-85 rotor controls: active founders may carry live t=0 overrides (e.g.,
+            # LiveMotorSession.set_rotor_controls -> export_replay_spec / save_snapshot), while a
+            # dormant slot may not override its static defaults inconsistently with its mother.
+            dir_m = _t0_series_value(t_series, transporter.direction_series(rm_id), 1.0)
+            dir_d = _t0_series_value(t_series, transporter.direction_series(rd_id), 1.0)
+            if dir_d != 1.0 and dir_d != dir_m:
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant rotor initial direction at t=0 on {rd_id!r} "
+                    f"({dir_d!r} vs mother {rm_id!r} {dir_m!r} and static default 1.0)"
+                )
+            dk_m = transporter.drag_series(rm_id)
+            dk_d = transporter.drag_series(rd_id)
+            drag_m = (
+                _float_norm(rotor_law.drag_per_rad(float(t_series[dk_m][0][1]), rm_obj.drag_per))
+                if dk_m in t_series and t_series[dk_m] and float(t_series[dk_m][0][0]) == 0.0
+                else _float_norm(rm_obj.gamma)
+            )
+            drag_d_def = _float_norm(rd_obj.gamma)
+            drag_d = (
+                _float_norm(rotor_law.drag_per_rad(float(t_series[dk_d][0][1]), rd_obj.drag_per))
+                if dk_d in t_series and t_series[dk_d] and float(t_series[dk_d][0][0]) == 0.0
+                else drag_d_def
+            )
+            if not math.isclose(
+                drag_d, drag_d_def, rel_tol=1e-12, abs_tol=0.0
+            ) and not math.isclose(drag_d, drag_m, rel_tol=1e-12, abs_tol=0.0):
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant rotor initial drag at t=0 on {rd_id!r} "
+                    f"({drag_d!r} vs mother {rm_id!r} {drag_m!r} and static default "
+                    f"{drag_d_def!r} pN*nm*s/rad)"
+                )
+            lock_m = _t0_series_value(t_series, transporter.lock_series(rm_id), 0.0)
+            lock_d = _t0_series_value(t_series, transporter.lock_series(rd_id), 0.0)
+            if lock_d != 0.0 and lock_d != lock_m:
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant rotor initial lock at t=0 on {rd_id!r} "
+                    f"({lock_d!r} vs mother {rm_id!r} {lock_m!r} and static default 0.0)"
+                )
+            tq_m = _t0_series_value(t_series, transporter.torque_series(rm_id), 0.0)
+            tq_d = _t0_series_value(t_series, transporter.torque_series(rd_id), 0.0)
+            if tq_d != 0.0 and not math.isclose(tq_d, tq_m, rel_tol=1e-12, abs_tol=0.0):
+                raise ConfigError(
+                    f"{LAW_ID}: incompatible dormant rotor initial torque at t=0 on {rd_id!r} "
+                    f"({tq_d!r} vs mother {rm_id!r} {tq_m!r} and static default 0.0 pN*nm)"
                 )
 
         m_coups = couplings_by_cell[mother_id]
@@ -1355,34 +1539,50 @@ def _resolve_and_validate_correspondence(
                             f"between {cm_grp.id!r} and {cd_grp.id!r} at entry ({a_i},{b_i}): "
                             f"{r_m_ab!r} vs {r_d_ab!r} pN*nm*s/rad"
                         )
-                    # Check initial t=0 scheduled coupled resistance if FR-85 schedule is present.
+                    # Check initial t=0 scheduled coupled resistance: dormant slot may not override
+                    # its own static resistance matrix inconsistently with its mother.
                     lo_m, hi_m = (a_i, b_i) if a_i <= b_i else (b_i, a_i)
                     lo_d, hi_d = (da, db) if da <= db else (db, da)
                     mk = transporter.resistance_series(cm_grp.id, lo_m, hi_m)
                     dk = transporter.resistance_series(cd_grp.id, lo_d, hi_d)
                     sr_m = (
                         rotor_law.drag_per_rad(float(t_series[mk][0][1]), cm_grp.resistance_per)
-                        if mk in t_series
+                        if mk in t_series and t_series[mk] and float(t_series[mk][0][0]) == 0.0
                         else r_m_ab
                     )
                     sr_d = (
                         rotor_law.drag_per_rad(float(t_series[dk][0][1]), cd_grp.resistance_per)
-                        if dk in t_series
+                        if dk in t_series and t_series[dk] and float(t_series[dk][0][0]) == 0.0
                         else r_d_ab
                     )
-                    if not math.isclose(sr_m, sr_d, rel_tol=1e-12, abs_tol=0.0):
+                    if not math.isclose(
+                        sr_d, r_d_ab, rel_tol=1e-12, abs_tol=0.0
+                    ) and not math.isclose(sr_d, sr_m, rel_tol=1e-12, abs_tol=0.0):
                         raise ConfigError(
                             f"{LAW_ID}: incompatible dormant initial scheduled rotor coupling "
-                            f"resistance between {cm_grp.id!r} and {cd_grp.id!r} at ({a_i},{b_i}): "
-                            f"{sr_m!r} vs {sr_d!r} pN*nm*s/rad"
+                            f"resistance on {cd_grp.id!r} at ({a_i},{b_i}): {sr_d!r} vs mother "
+                            f"{cm_grp.id!r} {sr_m!r} and static default {r_d_ab!r} pN*nm*s/rad"
                         )
 
-    # Assemble declaration-order-independent per-cell entity tables along validated patch order.
+    # Also enforce the rod sphere-minimum volume and initial_length_m invariant on any rod cell
+    # not already visited in pairs_to_check (e.g. worlds with 0 dormant slots or un-paired founders).
+    for cid_chk, g_chk in growth_by_cell.items():
+        if cid_chk not in checked_rod_cells and g_chk.area_coupling == cell_growth.AREA_COUPLING_ROD:
+            _validate_rod_cell_initial_geometry(cid_chk, g_chk)
+
+    # Assemble declaration-order-independent per-cell patch and entity tables ordered by canonical
+    # patch static template signature (and canonical entity signature within each patch).
+    patches_by_cell_idx: list[list[int]] = [[] for _ in range(n)]
     ch_by_cell: list[list[int]] = [[] for _ in range(n)]
     t_by_cell: list[list[int]] = [[] for _ in range(n)]
     w_by_cell: list[list[int]] = [[] for _ in range(n)]
-    for cell_i, pi_list in enumerate(patches_by_cell_idx):
-        for pi in pi_list:
+    for cell_i, cid in enumerate(cells):
+        p_sorted = sorted(
+            patch_items_by_cell[cid],
+            key=lambda it: (_canonical_sort_value(it[2]), it[0]),
+        )
+        patches_by_cell_idx[cell_i] = [it[0] for it in p_sorted]
+        for pi in patches_by_cell_idx[cell_i]:
             pid = m.membranes[pi].id
             ch_sorted = sorted(
                 ch_items_by_patch[pid], key=lambda it: (_canonical_sort_value(it[2]), it[0])

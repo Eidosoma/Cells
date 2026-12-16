@@ -465,20 +465,28 @@ def _external_source_rotor_division_spec():
 def _division_template_world_raw(
     *,
     n_patches: int = 2,
+    n_cells: int = 2,
+    dormant_cells: list[str] | None = None,
+    distinct_patches: bool = True,
     with_channels: bool = True,
     with_rotors: bool = True,
+    with_couplings: bool = False,
+    external_source: str | None = None,
     area_coupling: str = "explicit",
     radius_m: float | None = None,
     v_cell: float = 4e-3,
     v_dorm: float | None = None,
+    init_len_cell: float | None = None,
+    init_len_dorm: float | None = None,
     events: list | None = None,
     jit: bool = False,
+    swap_daughter_membranes: bool = False,
     swap_daughter_channels: bool = False,
     swap_daughter_transporters: bool = False,
     swap_daughter_rotors: bool = False,
 ):
-    """Minimal self-contained 2-cell (1 founder, 1 dormant) moving_slot_division@1 world for
-    Findings 2, 3, and 4 regression checks."""
+    """Minimal self-contained N-cell moving_slot_division@1 world for Findings 2, 3, and 4
+    regression checks."""
     import math
 
     from cells.kinds import transporter
@@ -487,19 +495,30 @@ def _division_template_world_raw(
     from cells.operators import cell_growth, membrane_state
     from cells.operators import moving_slot_division as msd
 
+    dormant_list = [f"cell_{i}" for i in range(1, n_cells)] if dormant_cells is None else list(dormant_cells)
+    dormant_set = set(dormant_list)
     v_d = 0.5 * v_cell if v_dorm is None else v_dorm
     a_tot = 2e-11 if radius_m is None else float(2.0 * math.pi * radius_m * (
         max(2.0 * radius_m, 1e-15 * v_cell / (math.pi * radius_m**2) + (2.0 / 3.0) * radius_m)
     ))
-    a_tot_d = (v_d / v_cell) * a_tot
+    a_tot_d = (
+        (v_d / v_cell) * a_tot
+        if radius_m is None
+        else float(
+            2.0
+            * math.pi
+            * radius_m
+            * max(2.0 * radius_m, 1e-15 * v_d / (math.pi * radius_m**2) + (2.0 / 3.0) * radius_m)
+        )
+    )
     cm = 0.01
     cells, mems, m_ctrls, g_cells, g_ctrls = [], [], [], [], []
     ch_list, ch_pops, ch_ctrls = [], [], []
-    t_pops, t_rots, t_ctrls = [], [], []
+    t_pops, t_rots, t_coups, t_ctrls = [], [], [], []
 
-    for i in range(2):
-        is_dorm = i == 1
+    for i in range(n_cells):
         cid = f"cell_{i}"
+        is_dorm = cid in dormant_set
         vi = v_d if is_dorm else v_cell
         ai_tot = a_tot_d if is_dorm else a_tot
         cells.append(
@@ -515,7 +534,10 @@ def _division_template_world_raw(
         patch_suffixes = ("a", "b")[:n_patches]
         for k, suf in enumerate(patch_suffixes):
             mid = f"m_{i}{suf}"
-            ak = ai_tot / n_patches
+            is_distinct_2 = distinct_patches and n_patches == 2
+            frac = (0.4 if k == 0 else 0.6) if is_distinct_2 else (1.0 / n_patches)
+            ak = ai_tot * frac
+            perm_k = (1e-12 if k == 0 else 2.5e-12) if is_distinct_2 else 0.0
             mems.append(
                 dict(
                     id=mid,
@@ -523,7 +545,7 @@ def _division_template_world_raw(
                     outside="bath",
                     area_m2=ak,
                     capacitance_F=cm * ak,
-                    permeability_m_per_s={"K": 0.0, "Cl": 0.0, "H": 0.0},
+                    permeability_m_per_s={"K": perm_k, "Cl": 0.0, "H": 0.0},
                     law="cells.route.constant_field@1",
                     pump=None,
                     calcium_pump=None,
@@ -532,19 +554,20 @@ def _division_template_world_raw(
             m_ctrls.append(dict(membrane_id=mid, schedule=[dict(time=0.0, availability=1.0)]))
             gp = dict(membrane_id=mid, specific_capacitance_F_per_m2=cm)
             if n_patches > 1:
-                gp["area_fraction"] = 1.0 / n_patches
+                gp["area_fraction"] = frac
             g_patches.append(gp)
             if with_channels:
                 chid = f"ch_{i}{suf}"
                 abund = 1.0 if is_dorm else (1.0 if k == 0 else 3.0)
                 gate = [0.0, 0.0] if is_dorm else ([0.2, 0.7] if k == 0 else [0.6, 0.4])
+                ch_pmax = (1e-11 if k == 0 else 2e-11) if is_distinct_2 else 1e-11
                 ch_list.append(
                     dict(
                         id=chid,
                         membrane_id=mid,
                         kinetic_law="cells.channel.kv1p5_mh@1",
                         permeant_ions=[dict(species_id="K", relative_permeability=1.0)],
-                        max_permeability_m_per_s=1e-11,
+                        max_permeability_m_per_s=ch_pmax,
                         abundance=abund,
                         initial_gate=gate,
                     )
@@ -559,55 +582,82 @@ def _division_template_world_raw(
                 )
                 ch_ctrls.append(dict(channel_id=chid, schedule=[dict(time=0.0, availability=1.0)]))
             if with_rotors:
-                pid = f"pop_{i}{suf}"
-                rid = f"r_{i}{suf}"
-                cap = 1e-5 if is_dorm else (1e-5 if k == 0 else 3e-5)
-                cnt = 1 if is_dorm else (2 if k == 0 else 6)
-                t_pops.append(
-                    dict(
-                        id=pid,
-                        host=mid,
-                        law=ion_rotary_serial.DECLARED_ID,
-                        orientation={"N": "a"},
-                        capacity_fmol_s=cap,
-                        roles={"ion": "H"},
-                        parameters=dict(
-                            steps_per_turn=60,
-                            intermediate_energy_kT=3.0,
-                            inhibition_k_mM=1e-3,
-                        ),
-                        held_rows=[],
-                        one_way=True,
+                n_r_here = 2 if with_couplings else 1
+                rot_ids_here = []
+                for j_r in range(n_r_here):
+                    tag = "" if not with_couplings else f"_{j_r}"
+                    pid = f"pop_{i}{suf}{tag}"
+                    rid = f"r_{i}{suf}{tag}"
+                    rot_ids_here.append(rid)
+                    cap = 1e-5 if is_dorm else (1e-5 if k == 0 else 3e-5)
+                    cnt = 1 if is_dorm else (2 if k == 0 else 6)
+                    spt = (60 if j_r == 0 else 40) if with_couplings else ((60 if k == 0 else 40) if is_distinct_2 else 60)
+                    drag_val = (0.85 if j_r == 0 else 1.25) if with_couplings else ((0.85 if k == 0 else 1.25) if is_distinct_2 else 0.85)
+                    t_pops.append(
+                        dict(
+                            id=pid,
+                            host=mid,
+                            law=ion_rotary_serial.DECLARED_ID,
+                            orientation={"N": "a"},
+                            capacity_fmol_s=cap,
+                            roles={"ion": "H"},
+                            parameters=dict(
+                                steps_per_turn=spt,
+                                intermediate_energy_kT=3.0,
+                                inhibition_k_mM=1e-3,
+                            ),
+                            held_rows=[],
+                            one_way=True,
+                        )
                     )
-                )
-                t_rots.append(
-                    dict(
+                    r_entry = dict(
                         id=rid,
                         host=mid,
                         count=cnt,
-                        drag=dict(value=0.85, per="rad_per_s"),
+                        drag=dict(value=drag_val, per="rad_per_s"),
                         turned_by=pid,
                     )
-                )
-                t_ctrls.append(dict(transporter_id=pid, schedule=[dict(time=0.0, availability=1.0)]))
+                    if external_source is not None:
+                        r_entry["external_source"] = external_source
+                    t_rots.append(r_entry)
+                    t_ctrls.append(dict(transporter_id=pid, schedule=[dict(time=0.0, availability=1.0)]))
+                if with_couplings:
+                    t_coups.append(
+                        dict(
+                            id=f"coup_{i}{suf}",
+                            rotors=rot_ids_here,
+                            resistance=dict(per="rad_per_s", matrix=[[0.85, 0.2], [0.2, 1.25]]),
+                        )
+                    )
 
         gc = dict(cell_id=cid, area_coupling=area_coupling, patches=g_patches)
         if area_coupling == cell_growth.AREA_COUPLING_ROD:
             gc["radius_m"] = radius_m
+            if not is_dorm and init_len_cell is not None:
+                gc["initial_length_m"] = init_len_cell
+            if is_dorm and init_len_dorm is not None:
+                gc["initial_length_m"] = init_len_dorm
         g_cells.append(gc)
         g_row = dict(time=0.0, volume_rate_pL_per_s=0.0)
         if area_coupling == cell_growth.AREA_COUPLING_EXPLICIT:
             g_row["area_rate_m2_per_s"] = 0.0
         g_ctrls.append(dict(cell_id=cid, schedule=[g_row]))
 
+    if swap_daughter_membranes and n_patches == 2:
+        mems[2], mems[3] = mems[3], mems[2]
+        m_ctrls[2], m_ctrls[3] = m_ctrls[3], m_ctrls[2]
+        g_cells[1]["patches"][0], g_cells[1]["patches"][1] = (
+            g_cells[1]["patches"][1],
+            g_cells[1]["patches"][0],
+        )
     if swap_daughter_channels and n_patches == 2 and with_channels:
         ch_list[2], ch_list[3] = ch_list[3], ch_list[2]
         ch_pops[2], ch_pops[3] = ch_pops[3], ch_pops[2]
         ch_ctrls[2], ch_ctrls[3] = ch_ctrls[3], ch_ctrls[2]
-    if swap_daughter_transporters and n_patches == 2 and with_rotors:
+    if swap_daughter_transporters and n_patches == 2 and with_rotors and not with_couplings:
         t_pops[2], t_pops[3] = t_pops[3], t_pops[2]
         t_ctrls[2], t_ctrls[3] = t_ctrls[3], t_ctrls[2]
-    if swap_daughter_rotors and n_patches == 2 and with_rotors:
+    if swap_daughter_rotors and n_patches == 2 and with_rotors and not with_couplings:
         t_rots[2], t_rots[3] = t_rots[3], t_rots[2]
 
     model = dict(
@@ -621,7 +671,7 @@ def _division_template_world_raw(
                 capacitance_accounting="dissipated_heat",
                 max_dilute_volume_fraction=0.25,
             ),
-            dict(law=msd.LAW_ID, dormant_cells=["cell_1"]),
+            dict(law=msd.LAW_ID, dormant_cells=dormant_list),
         ],
         temperature_K=310.15,
         standard_concentration_mM=1000.0,
@@ -665,7 +715,10 @@ def _division_template_world_raw(
         },
     )
     if with_rotors:
-        model[transporter.MODEL_KEY] = dict(populations=t_pops, rotors=t_rots)
+        t_block = dict(populations=t_pops, rotors=t_rots)
+        if with_couplings:
+            t_block["rotor_couplings"] = t_coups
+        model[transporter.MODEL_KEY] = t_block
         model["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
         exp["transporter_controls"] = t_ctrls
 
@@ -680,7 +733,7 @@ def _division_template_world_raw(
             precision="float64",
             dt=1e-3,
             max_steps=8,
-            capacity=2,
+            capacity=n_cells,
             extracellular_capacity=1,
             membrane_capacity=len(mems),
             edge_capacity=0,
@@ -698,9 +751,13 @@ def _assert_moving_slot_division_review2_regressions():
     import copy
     import dataclasses
     import math
+    import tempfile
+    from pathlib import Path
 
     import jax.numpy as jnp
 
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy
     from cells.kinds import transporter
     from cells.operators import cell_growth
     from cells.operators import moving_slot_division as msd
@@ -713,6 +770,7 @@ def _assert_moving_slot_division_review2_regressions():
         st1, ok = msd.apply_division_event(st0, p, payload, xp=np)
         assert bool(ok)
         v1 = model.view(p, st1, xp=np)
+        mem_idx = {pm.id: idx for idx, pm in enumerate(spec.model.membranes)}
         ch_idx = {ch.id: idx for idx, ch in enumerate(spec.model.channels)}
         t_decl = dict(spec.model.kinds).get(transporter.KIND_ID)
         pop_idx = {pop.id: idx for idx, pop in enumerate(t_decl)} if t_decl is not None else {}
@@ -722,32 +780,52 @@ def _assert_moving_slot_division_review2_regressions():
             else {}
         )
         return (
+            {mid: float(v1.membrane_area[idx]) for mid, idx in mem_idx.items()},
+            {mid: float(v1.membrane_capacitance[idx]) for mid, idx in mem_idx.items()},
             {cid: float(v1.channel_abundance[idx]) for cid, idx in ch_idx.items()},
             {cid: np.asarray(st1.channel_gate[:, idx]).copy() for cid, idx in ch_idx.items()},
             {pid: float(v1.cycle_capacity_fmol_s[idx]) for pid, idx in pop_idx.items()},
             {rid: float(v1.rotor_count[idx]) for rid, idx in rot_idx.items()},
         )
 
-    # --- Finding 2: declaration-order invariance across channels, transporters, and rotors.
-    base_ab, base_gt, base_cap, base_rc = _split_named(_division_template_world_raw(n_patches=2))
-    perm_ab, perm_gt, perm_cap, perm_rc = _split_named(
-        _division_template_world_raw(
-            n_patches=2,
+    # --- Finding 2: declaration-order invariance across membranes, channels, transporters, and
+    # rotors on distinct 2-patch cells, plus fail-closed refusal on indistinguishable patches.
+    base_ar, base_cf, base_ab, base_gt, base_cap, base_rc = _split_named(
+        _division_template_world_raw(n_patches=2, distinct_patches=True)
+    )
+    for perm_kwargs in (
+        dict(swap_daughter_membranes=True),
+        dict(
             swap_daughter_channels=True,
             swap_daughter_transporters=True,
             swap_daughter_rotors=True,
+        ),
+        dict(
+            swap_daughter_membranes=True,
+            swap_daughter_channels=True,
+            swap_daughter_transporters=True,
+            swap_daughter_rotors=True,
+        ),
+    ):
+        p_ar, p_cf, p_ab, p_gt, p_cap, p_rc = _split_named(
+            _division_template_world_raw(n_patches=2, distinct_patches=True, **perm_kwargs)
         )
-    )
+        assert p_ar == base_ar
+        assert p_cf == base_cf
+        assert p_ab == base_ab
+        for cid in ("ch_1a", "ch_1b"):
+            assert np.array_equal(p_gt[cid], base_gt[cid])
+        assert p_cap == base_cap
+        assert p_rc == base_rc
     assert base_ab["ch_1a"] == pytest.approx(1.0, rel=0.0, abs=1e-15)
     assert base_ab["ch_1b"] == pytest.approx(3.0, rel=0.0, abs=1e-15)
-    assert perm_ab == base_ab
-    for cid in ("ch_1a", "ch_1b"):
-        assert np.array_equal(perm_gt[cid], base_gt[cid])
-    assert perm_cap == base_cap
     assert base_cap["pop_1a"] == pytest.approx(0.5e-5, rel=0.0, abs=1e-18)
     assert base_cap["pop_1b"] == pytest.approx(1.5e-5, rel=0.0, abs=1e-18)
-    assert perm_rc == base_rc
     assert base_rc["r_1a"] == 1.0 and base_rc["r_1b"] == 3.0
+
+    # Indistinguishable multi-patch templates (differing only in initial runtime state) fail closed.
+    with pytest.raises(ConfigError, match="ambiguous patch"):
+        parse_spec(_division_template_world_raw(n_patches=2, distinct_patches=False))
 
     # Same-patch multi-channel: distinct static templates match independent of daughter order;
     # indistinguishable duplicates on the same patch fail closed with ConfigError.
@@ -779,8 +857,8 @@ def _assert_moving_slot_division_review2_regressions():
         raw_multi_swapped["experiment"]["channel_controls"],
     ):
         lst[1], lst[3] = lst[3], lst[1]
-    ab_m1, gt_m1, _, _ = _split_named(raw_multi)
-    ab_m2, gt_m2, _, _ = _split_named(raw_multi_swapped)
+    _, _, ab_m1, gt_m1, _, _ = _split_named(raw_multi)
+    _, _, ab_m2, gt_m2, _, _ = _split_named(raw_multi_swapped)
     assert ab_m1 == ab_m2 and ab_m1["ch_1a"] == pytest.approx(1.0) and ab_m1["ch_1x"] == pytest.approx(3.0)
     assert np.array_equal(gt_m1["ch_1a"], gt_m2["ch_1a"]) and np.array_equal(gt_m1["ch_1x"], gt_m2["ch_1x"])
 
@@ -869,7 +947,169 @@ def _assert_moving_slot_division_review2_regressions():
         with pytest.raises(ConfigError, match=pattern):
             parse_spec(bad)
 
-    # Rod growth template mismatches (area_coupling, radius_m, inconsistent initial_length_m).
+    # Dynamic t=0 founder control overrides (LiveMotorSession.set_rotor_controls / set_controls)
+    # must succeed through save_snapshot / export_replay_spec both pre- and post-division, while
+    # conflicting dormant t=0 overrides (direction, drag, lock, torque, coupling resistance) fail closed.
+    raw_live_t0 = _division_template_world_raw(
+        n_patches=1,
+        with_channels=False,
+        with_rotors=True,
+        external_source="load",
+        area_coupling=cell_growth.AREA_COUPLING_ROD,
+        radius_m=0.5e-6,
+        v_cell=0.0025,
+        v_dorm=0.0015,
+        events=[],
+    )
+    raw_live_t0["experiment"]["rotor_controls"] = [
+        dict(rotor_id="r_0a", direction=[dict(time=0.0, direction=1)], drag=[dict(time=0.0, drag=0.85)]),
+        dict(rotor_id="r_1a", direction=[dict(time=0.0, direction=1)], drag=[dict(time=0.0, drag=0.85)]),
+    ]
+    spec_live_t0 = parse_spec(raw_live_t0)
+    from unittest.mock import patch as _mock_patch
+
+    from cells.execution import runner as _runner_mod
+
+    def _np_discrete_rollout(state0, steps, controls, parameters, _active, checked_step):
+        model = checked_step.__self__
+        p = type(parameters)(*(np.asarray(v) for v in parameters))
+        st = type(state0)(*(np.asarray(v) for v in state0))
+        steps_np = np.asarray(steps, dtype=np.float64)
+        ctrl_np = type(controls)(*(np.asarray(v) for v in controls))
+        idle = tuple(op for op in model.operators if op.statically_idle(p))
+        active_ops = tuple(op for op in model.operators if op not in idle)
+        splits = tuple(op for op in model.splits if op in active_ops)
+        rows, valids = [], []
+        for k in range(len(steps_np)):
+            dt_k = float(steps_np[k])
+            ctrl_k = type(ctrl_np)(*(v[k] for v in ctrl_np))
+            cur, ok = st, True
+            for op in model.events:
+                if op in active_ops:
+                    kw = model._inner_keyword(op)
+                    if model._passes_view(op):
+                        kw["view"] = model._view_for(op, p, xp=np)
+                    cur, ok_e = op.event(cur, ctrl_k, p, xp=np, **kw)
+                    ok = ok and bool(ok_e)
+            h = 0.5 * dt_k
+            for op in splits:
+                cur, ok_h = model._half_step(op, cur, h, ctrl_k, p, xp=np)
+                ok = ok and bool(ok_h) and bool(op.control_valid(ctrl_k, p, xp=np))
+            moved, ok_in = model.inner.imex_step(
+                model.inner.inner_state(cur),
+                dt_k,
+                model.control_view(ctrl_k, cur, p, xp=np),
+                model.view(p, cur, xp=np),
+                xp=np,
+            )
+            ok = ok and bool(ok_in)
+            cur = cur._replace(**moved._asdict())
+            for op in reversed(splits):
+                cur, ok_h2 = model._half_step(op, cur, h, ctrl_k, p, xp=np)
+                ok = ok and bool(ok_h2)
+            ok = ok and bool(model._end_domain(cur, p, active_ops, xp=np))
+            st = cur
+            rows.append(st)
+            valids.append(ok)
+        history = type(state0)(
+            *(np.stack([getattr(r, f) for r in rows], axis=0) for f in type(state0)._fields)
+        )
+        return st, history, np.asarray(valids, dtype=bool)
+
+    with (
+        _mock_patch.object(_runner_mod, "_discrete_rollout", _np_discrete_rollout),
+        LiveMotorSession(spec_live_t0, policy=WindowPolicy(window_steps=4, row_checks="host")) as sess,
+    ):
+        sess.set_controls(
+            directions={"r_0a": -1},
+            drag={"r_0a": 1.5},
+            torque={"r_0a": 2.0},
+            growth_rates={"cell_0": {"volume_rate_pL_per_s": 0.25}},
+        )
+        with tempfile.TemporaryDirectory() as td:
+            sess.save_snapshot(Path(td) / "snap_pre")
+        sess.advance_to(0.001, observe="end")
+        sess.divide_cell("cell_0", volume_fraction=0.5, area_fraction=0.5, rotor_fraction=0.5)
+        sess.advance_to(0.002, observe="end")
+        rep_spec = sess.export_replay_spec()
+        assert rep_spec is not None
+        with tempfile.TemporaryDirectory() as td:
+            sess.save_snapshot(Path(td) / "snap_post")
+
+    # Conflicting dormant t=0 rotor_controls fail closed across direction, drag, lock, and torque.
+    for pattern_rc, r_ctrl_entries in (
+        (
+            "initial direction",
+            [
+                dict(rotor_id="r_0a", direction=[dict(time=0.0, direction=1)]),
+                dict(rotor_id="r_1a", direction=[dict(time=0.0, direction=-1)]),
+            ],
+        ),
+        (
+            "initial drag",
+            [
+                dict(rotor_id="r_0a", drag=[dict(time=0.0, drag=0.85)]),
+                dict(rotor_id="r_1a", drag=[dict(time=0.0, drag=8.5)]),
+            ],
+        ),
+        (
+            "initial lock",
+            [
+                dict(rotor_id="r_0a", lock=[dict(time=0.0, locked=0)]),
+                dict(rotor_id="r_1a", lock=[dict(time=0.0, locked=1)]),
+            ],
+        ),
+        (
+            "initial torque",
+            [
+                dict(rotor_id="r_0a", torque=[dict(time=0.0, torque_pN_nm=0.0)]),
+                dict(rotor_id="r_1a", torque=[dict(time=0.0, torque_pN_nm=5.0)]),
+            ],
+        ),
+    ):
+        bad_rc = copy.deepcopy(raw_live_t0)
+        bad_rc["experiment"]["rotor_controls"] = r_ctrl_entries
+        with pytest.raises(ConfigError, match=pattern_rc):
+            parse_spec(bad_rc)
+
+    # Coupled rotor t=0 founder override accepted; conflicting dormant coupling override refused.
+    raw_coup_t0 = _division_template_world_raw(
+        n_patches=1, with_channels=False, with_rotors=True, with_couplings=True
+    )
+    ok_coup_founder = copy.deepcopy(raw_coup_t0)
+    ok_coup_founder["experiment"]["rotor_coupling_controls"] = [
+        dict(coupling_id="coup_0a", per="rad_per_s", resistance=[dict(time=0.0, matrix=[[0.95, 0.2], [0.2, 1.35]])]),
+        dict(coupling_id="coup_1a", per="rad_per_s", resistance=[dict(time=0.0, matrix=[[0.85, 0.2], [0.2, 1.25]])]),
+    ]
+    parse_spec(ok_coup_founder)
+    bad_coup_dorm = copy.deepcopy(raw_coup_t0)
+    bad_coup_dorm["experiment"]["rotor_coupling_controls"] = [
+        dict(coupling_id="coup_0a", per="rad_per_s", resistance=[dict(time=0.0, matrix=[[0.85, 0.2], [0.2, 1.25]])]),
+        dict(coupling_id="coup_1a", per="rad_per_s", resistance=[dict(time=0.0, matrix=[[0.85, 0.3], [0.3, 1.25]])]),
+    ]
+    with pytest.raises(ConfigError, match="initial scheduled rotor coupling resistance"):
+        parse_spec(bad_coup_dorm)
+
+    # Multi-founder (>=2 founders) partial schedule still validates ALL unscheduled dormant slots.
+    raw_2f = _division_template_world_raw(
+        n_patches=2,
+        n_cells=4,
+        dormant_cells=["cell_2", "cell_3"],
+        distinct_patches=True,
+        with_channels=True,
+        with_rotors=True,
+        events=[dict(time=0.001, mother="cell_0", daughter="cell_2", volume_fraction=0.5)],
+    )
+    parse_spec(raw_2f)
+    bad_2f = copy.deepcopy(raw_2f)
+    for rot_entry in bad_2f["model"][transporter.MODEL_KEY]["rotors"]:
+        if rot_entry["id"] == "r_3a":
+            rot_entry["drag"]["value"] = 99.0
+    with pytest.raises(ConfigError, match="drag_value|gamma"):
+        parse_spec(bad_2f)
+
+    # Rod growth template mismatches (area_coupling, radius_m, inconsistent initial_length_m,
+    # and sub-sphere declared rod volumes with explicit initial_length_m = 2*R).
     r_rod = 0.75e-6
     v_min_pL = (4.0 / 3.0) * math.pi * (r_rod**3) * 1e15
     raw_rod_f3 = _division_template_world_raw(
@@ -890,6 +1130,36 @@ def _assert_moving_slot_division_review2_regressions():
     bad_len["model"]["operators"][1]["cells"][1]["initial_length_m"] = 5.0e-6
     with pytest.raises(ConfigError, match="initial_length_m"):
         parse_spec(bad_len)
+
+    # Blocker 3 regression: sub-sphere dormant or founder rod (V < (4/3) pi R^3) with explicit
+    # initial_length_m = 2*R must fail closed at parse_spec (never clamp exp_len to 2*R).
+    raw_sub_dorm_rod = _division_template_world_raw(
+        n_patches=1,
+        with_channels=False,
+        with_rotors=False,
+        area_coupling=cell_growth.AREA_COUPLING_ROD,
+        radius_m=r_rod,
+        v_cell=0.004,
+        v_dorm=0.0005,
+        init_len_dorm=2.0 * r_rod,
+        events=[dict(time=0.001, mother="cell_0", daughter="cell_1", volume_fraction=0.5)],
+    )
+    with pytest.raises(ConfigError, match="sphere minimum"):
+        parse_spec(raw_sub_dorm_rod)
+
+    raw_sub_founder_rod = _division_template_world_raw(
+        n_patches=1,
+        with_channels=False,
+        with_rotors=False,
+        area_coupling=cell_growth.AREA_COUPLING_ROD,
+        radius_m=r_rod,
+        v_cell=0.0005,
+        v_dorm=0.002,
+        init_len_cell=2.0 * r_rod,
+        events=[],
+    )
+    with pytest.raises(ConfigError, match="sphere minimum"):
+        parse_spec(raw_sub_founder_rod)
 
     # Binding-time enforcement even if a parsed SimulationSpec is mutated to bypass parse_spec.
     spec_ok = parse_spec(base_f3)
