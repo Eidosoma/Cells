@@ -157,12 +157,13 @@ const besidePage = (file) => (globalThis.document ? loadBeside(file) : Promise.r
 /**
  * The file's state for a page's scene: { status: "loading", ready }, { status: "ready", claims } or { status: "error",
  * message }. It is read once, the first time a card asks; a page that carries it in its scene (the standalone Laws
- * page) has it at once. A failed read is tried again the next time a card asks after its failure was said.
+ * page) has it at once. A read that fails (loadBeside has asked again twice by then) stays failed while the page is
+ * open: a card that is drawn again never asks again, so a missing file is never asked for in a loop.
  */
 export function claimsState(scene, { load = besidePage } = {}) {
   if (!scene || typeof scene !== "object") return { status: "error", message: "the page has no scene to read it for" };
   let state = states.get(scene);
-  if (state && !(state.status === "error" && state.said)) return state;
+  if (state) return state;
   state = { status: "loading" };
   states.set(scene, state);
   const settle = (raw) => {
@@ -217,13 +218,12 @@ function claimItem(claims, claim, map, { about = null } = {}) {
   };
 }
 
-const listItem = (claims) => ({ label: LIST_TITLE, open: LIST_ID, detail: `${plural(claims.claims.length, "claim")}, those that name no piece among them` });
+const listItem = (claims) => ({ label: LIST_TITLE, open: LIST_ID, detail: `${plural(claims.claims.length, "claim")}, each with what it is about` });
 
 /** What a card says while the file is read, or where it could not be: never that no claim is listed. */
 function waiting(state) {
   if (state.status === "loading") return { items: [{ label: "Reading the Lean project's index…" }], pending: state.ready || null };
-  state.said = true;
-  return { items: [{ label: "The Lean project's index could not be read", detail: `${state.message}. Choose this again to try once more.` }], pending: null };
+  return { items: [{ label: "The Lean project's index could not be read", detail: `${state.message}. Open the page again to try once more.` }], pending: null };
 }
 
 /**
@@ -338,12 +338,12 @@ export function describeClaim(library, state, id, map) {
   }));
   const sections = [{ title: "Numerical comparisons", note: "Each with the revision of the engine it ran and the revision that records its result.", items: comparisons, shown: comparisons.length }];
   // Biology as the index states it: its finding, each cited work with its stated uncertainty and assessment, its pairs of studies.
-  const said = [
+  const stated = [
     ...(biology.finding ? [{ label: "Its finding", detail: biology.finding }] : []),
     ...evidence,
     ...(biology.pairs ? [{ label: "Paired studies", detail: `${plural(biology.pairs, "pair")} of studies, compared on its page` }] : []),
   ];
-  sections.push({ title: "Biology, as the index states it", count: false, shown: said.length || 1, items: said.length ? said : [{ label: "No cited work", detail: "The index cites no work for it. Its page says what biology would measure." }] });
+  sections.push({ title: "Biology, as the index states it", count: false, shown: stated.length || 1, items: stated.length ? stated : [{ label: "No cited work", detail: "The index cites no work for it. Its page says what biology would measure." }] });
   const url = linkAt(map, claim.page, claims.index.revision);
   return {
     id: address,

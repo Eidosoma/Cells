@@ -1649,14 +1649,16 @@ test("the claims are read once, when a card first asks: while they are read, and
   await waiting.pending;
   assert.equal(proofsOf(describe(library, `laws:${kind.id}`, { claims: claimsState(scene) })).items[0].label, NO_DIRECT);
   assert.equal(asked, 1);
-  // A read that fails is said, and tried again the next time a card asks after saying it.
+  // A read that fails is said, and is not asked for again while the page is open: a card drawn again never asks in a loop.
   const broken = { laws: raw };
   const failing = claimsState(broken, { load: async () => { throw new Error("laws/claims.json answered 404"); } });
   await failing.ready;
   const said = describe(library, `laws:${kind.id}`, { claims: failing });
   assert.equal(proofsOf(said).items[0].label, "The Lean project's index could not be read");
   assert.ok(!JSON.stringify(said).includes(NO_DIRECT), "a failed read never reads as no claim listed");
-  assert.equal(claimsState(broken, { load: async () => claimsRaw }).status, "loading", "asked again after its failure was said");
+  let again = 0;
+  describe(library, `laws:${kind.id}`, { claims: claimsState(broken, { load: async () => (again++, claimsRaw) }) });
+  assert.equal(again, 0, "a failed read is not asked for again as the card is drawn again");
   // The standalone page carries the file in its scene, and has it at once; the map's page publishes it beside itself.
   assert.equal(claimsState({ laws: raw, lean_claims: claimsRaw }).status, "ready");
   const standalone = JSON.parse(readFileSync(path.join(ROOT, "src", "standalone", "laws.page.json"), "utf8"));

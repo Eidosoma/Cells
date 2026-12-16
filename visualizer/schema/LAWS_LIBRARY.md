@@ -423,6 +423,7 @@ words, as one the engine's declarations do not list as a piece.
 - **When it is read.** The map's page does not carry the file: it is published beside the page at
   `laws/claims.json` and read once, the first time a card of the library asks for it (a piece, a
   claim or the list), never as the page opens. While it is read a card says so, and where it cannot
-  be read a card says that, never that no claim is listed; it is asked for again the next time a
-  card is chosen. A page for the disk carries it inside, and the Laws library standing alone carries
-  it in its scene.
+  be read a card says that, never that no claim is listed. A read that fails is not asked for again
+  while the page is open (the page's reader has already asked twice more by then), so a card drawn
+  again never asks in a loop. A page for the disk carries it inside, and the Laws library standing
+  alone carries it in its scene.
