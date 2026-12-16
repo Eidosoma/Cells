@@ -2438,3 +2438,64 @@ The legend for the human cell reads qualified or judged 14, implemented and guar
   own.
 - **The cards do not cover every judgement of the record.** The lane listed twenty that have none; the owner's word
   is not to build them for now. About says so.
+
+### The twelfth head: the Machines bench's larger parts, and its panels' engine laws, for the gate, 16 December 2026
+
+Pushed with the thirteenth head, which stands on it; it stands on the eleventh (`310041b19`). The lead is asked for a
+gate and a merge, and for no decision. Thirty-one files change, and this note, all the view's own: the Machines
+bench's data, its two tools, its code and its tests. Nothing outside `visualizer/`, and no file the gate watches. The
+owner saw the parts and approved them.
+
+**The larger parts, drawn to scale** (`data/catalogue/`, `tools/measure_particle.py`, `tools/shape_particle.py`,
+`src/lenses/machines*.js`; `schema/MACHINE_CATALOGUE.md`, `schema/MACHINE_SHAPES.md`, `docs/PLANARIAN_ATLAS.md`). Each
+size is the viewer's own measure of a named structure entry; a size from another organism says so and is called an
+approximation for the species.
+
+| Part | Its form, a general one of the bench | What it is drawn from | What its card says |
+| --- | --- | --- | --- |
+| The nuclear pore | A ring with an opening | The human pore in cells (7R5J), one of three integrative models (7R5K, 7R5J, 5A9Q) | The range of the three (121.5 to 159.7 nm across), as an indication from models and not one number |
+| The axonemal dynein | A measured machine laid along the tray by a part of it (a new option of both tools) | One outer arm with its docking complex on a strip of its doublet's wall (7KZM, Chlamydomonas reinhardtii) | A piece of a cilium's axoneme, not the whole; how many heavy chains the human's entry holds beside the alga's three; no source gives a planarian's |
+| A microtubule and an actin filament | A repeat along an axis: one unit and the screw from it to the next, fitted from the entry | 7SJ7 (156 tubulin dimers drawn, 97.9 nm) and 8V2O (36 subunits, 99.2 nm), both human | A stretch of so many repeats of a filament that runs far longer |
+
+The filaments stand on five benches by one rule: the species' own Protein atlas files proteins under the subunits'
+families. On the planarian's bench they count among the candidates by family, as its other machines do. Left as
+cards, each saying why: the axoneme's cross-section and the centriole (no deposited model holds either whole; the
+atlas names the five entries that hold a part), the rhabdite (one paper gives a length for another planarian, as an
+indication, and no width) and the shelf's endoplasmic reticulum, Golgi apparatus and mitochondrion (no size found).
+
+**The panels' words on what the engine has** (rows C1 to C4 of the lane's review of 16 December). Six cards said that
+the engine has no model of the machine, or that it is not on the plan, where the engine holds a law of the machine's
+cycle or of its class. Each now names the law by its ID, with the line of the engine's own record that names the
+machine or its class, read at main `088e53f8e`; the rows that read those lines skip, said, where a checkout has no
+history. Nothing is inferred from a law's name: of the two NADH laws on main, complex I's card names the
+mitochondria work's pumping law and not FR-82's enzyme of another type, by each law's own page. A law from a model of
+mitochondria says that it claims nothing of any organism's own. The grades are the record's: "development, not
+judged" only where a record says it; elsewhere "independently reviewed, and the record names no registered
+comparison". FR-13's own machine stays "no machine model of its own yet". The vacuolar ATPase and the chloroplast's
+synthase are left as they were.
+
+**Two limits that moved, each at the owner's word of 16 December 2026.** The bench's ceiling is 40 draws, as before,
+and 120,000 triangles where it was 40,000: visitors are expected to have a graphics card. The heaviest bench, the
+fruit fly's, stands at about 98,000 with its heaviest shape chosen, and every measured frame draws in under a
+millisecond on the L4. And the catalogue's folder, 19.3 MB, may grow past the 20 MB that an earlier note of this
+file gave as its limit; what is held now is the visitor's cost: nothing of a part is fetched before it is shown.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `bf29ad894` (this head but for this note) | All 129 scenarios, 3,631 of 3,631 rows, 41.1 minutes. |
+| `npm run test:release` at `bf29ad894` | 1,200 tests: 1,194 passed, none failed, 6 skipped (the five that need the map's build, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `bf29ad894` | 240 of 240. No file was set apart, and the wait did not reach its bound. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **A number the lane gave out and took back.** The microtubule's step along its protofilament was first measured as
+  8.30 nm: the tool read the shift of the file's origin, not of the unit's centre. It is 8.16 nm, as the other
+  protofilament and the entry's own record (8.15) confirm; the tool is mended, with a planted row.
+- **Two rows of the browser check were mended, not loosened.** With a wider bench one unit stands in front of
+  another from the row's own view (the sodium pump behind the exchanger; a unit before the vault on a phone). Each
+  unit is now pressed where it is the nearest thing in sight.
+- **Two papers were not read.** The service that holds their full texts answered with an error that day, and they
+  were not asked for again. Both were wanted for a planarian mitochondrion's size, which stays a card.
