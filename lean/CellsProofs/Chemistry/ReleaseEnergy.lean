@@ -93,5 +93,32 @@ theorem booking_balance {ι : Type*} (rows : Finset ι) (rt cap standard arrival
   simp only [sum_sub_distrib, ← mul_sum]
   ring
 
+/-- A volume in pL is the capacity in fmol at 1 mM. Converting to a declared
+standard concentration c in mM must also shift the standard term by −RT log c. -/
+theorem row_reference (rt μ : ℝ) {v c n : ℝ} (hv : 0 < v) (hc : 0 < c) (hn : 0 < n) :
+    rowEnergy rt (v * c) n + rt * μ * n =
+      rowEnergy rt v n + rt * (μ - Real.log c) * n := by
+  unfold rowEnergy ideal
+  rw [Real.log_div hn.ne' (mul_pos hv hc).ne', Real.log_mul hv.ne' hc.ne',
+    Real.log_div hn.ne' hv.ne']
+  field_simp
+  ring
+
+/-- At a fixed-volume replacement, the change in the declared row energies
+equals the booked mixing term plus the shifted standard energy of the net rows.
+Transit and attached RNA leave separately at their residue standard energy. -/
+theorem replacement_rows {ι : Type*} (rows : Finset ι) (rt : ℝ) {v c : ℝ}
+    (hv : 0 < v) (hc : 0 < c) (μ incoming outgoing : ι → ℝ)
+    (hi : ∀ i ∈ rows, 0 < incoming i) (ho : ∀ i ∈ rows, 0 < outgoing i) :
+    (∑ i ∈ rows, ((rowEnergy rt (v * c) (incoming i) + rt * μ i * incoming i) -
+      (rowEnergy rt (v * c) (outgoing i) + rt * μ i * outgoing i))) =
+    (∑ i ∈ rows, (rowEnergy rt v (incoming i) - rowEnergy rt v (outgoing i))) +
+      ∑ i ∈ rows, rt * (μ i - Real.log c) * (incoming i - outgoing i) := by
+  rw [← sum_add_distrib]
+  apply sum_congr rfl
+  intro i h
+  rw [row_reference rt _ hv hc (hi i h), row_reference rt _ hv hc (ho i h)]
+  ring
+
 end
 end CellsProofs.Chemistry.ReleaseEnergy
