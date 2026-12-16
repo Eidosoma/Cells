@@ -8,6 +8,7 @@
 
 import { css } from "./styles.js";
 import { h, barLength, formatDate, svg } from "./dom.js";
+import { focalOf } from "../core/focal.js";
 import "./legend.js";
 import "./index.js";
 import { item as listed } from "./panel.js";
@@ -60,7 +61,7 @@ const SPECIES_IN_BAR = 1000;
 const PINNED_MOST = 0.6;
 
 /** A view's words of the page's address, taken away on the way back to the landing (writeAddress) and from a copied link before its own are set (linkAddress). */
-const VIEW_WORDS = Object.freeze(["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "centre", "runs", "time", "side", "record", "layers", "strength", "play"]);
+const VIEW_WORDS = Object.freeze(["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "centre", "runs", "time", "side", "record", "layers", "strength", "play", "picture"]);
 /** The camera's words of a play package's address (src/lenses/spatial_link.js, cameraOf). */
 const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance", "target", "up"]);
 
@@ -1166,7 +1167,8 @@ class CellsViewer extends HTMLElement {
     // The camera's words are told as numbers (`target` and `up` as three each; a word that is no number is not told): a
     // view fitted once its runs are built takes them up then (spatial.js, fit). And whether it chooses a part (`select`,
     // chosen once the runs are read), which a hint's part then leaves as it is.
-    this.current?.setOpening?.(query.get("opening"), { camera: cameraOf((key) => query.get(key)), select: Boolean(query.get("select")) });
+    // And whether the camera's picture is drawn into the room the cards leave (`picture=room`, beside the camera's words).
+    this.current?.setOpening?.(query.get("opening"), { camera: cameraOf((key) => query.get(key)), select: Boolean(query.get("select")), picture: query.get("picture") });
   }
 
   /**
@@ -2388,7 +2390,8 @@ class CellsViewer extends HTMLElement {
     let key = "none", width = 0, text = "";
     if (info?.micronsPerUnit) {
       const { camera, rig, height } = this.stage;
-      const pixelsPerMicron = height / (2 * rig.distance * Math.tan((camera.fov * Math.PI) / 360)) / info.micronsPerUnit;
+      // The projection's own (core/focal.js): a picture drawn smaller into the room is measured as drawn.
+      const pixelsPerMicron = focalOf(camera, height) / rig.distance / info.micronsPerUnit;
       // The longest bar we would draw is 150 pixels: its length and its words by one rule at every zoom (barLength).
       const { microns: length, words: size } = barLength(150 / pixelsPerMicron);
       width = Math.round(length * pixelsPerMicron);

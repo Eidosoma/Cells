@@ -197,8 +197,9 @@ export class PresetCamera {
     const view = this.view, stage = view.stage, camera = stage?.camera, rig = stage?.rig;
     if (!camera || !rig) return false;
     if (!view.active) {
-      // The view was left: the other views keep the page's up, at once.
+      // The view was left: the other views keep the page's up, at once, and the stage's own projection.
       if (this.chosen) this.leave("the view was left, and comes back to its own opening view");
+      stage.setDrawInto?.(false);
       this.upEase = this.upHeld = null;
       camera.up.set(...PAGE_UP);
       camera.lookAt(rig.target);
@@ -230,6 +231,10 @@ export class PresetCamera {
     if (pose.none) return void (this.waiting = false);
     const out = (this.made ??= { position: new T.Vector3(), target: new T.Vector3(), up: new T.Vector3(), line: new T.Vector3() });
     pictureOf(pose, { origin: view.originOf(arm, time, side), scale: view.scale * view.unitScale(arm), offset: arm.offset ?? 0, centred: Boolean(view.follow) }, out);
+    // What the preset frames across the whole window is drawn, smaller, into the room the page's cards leave, the camera
+    // where the preset puts it (core/stage.js, setDrawInto): from now until the view is fitted again or left, so that the
+    // visitor's first move makes nothing jump (VIEWER_AND_PACKAGER.md, section 18.28).
+    stage.setDrawInto?.(true);
     const flight = this.flight;
     if (flight) {
       flight.elapsed += dt;

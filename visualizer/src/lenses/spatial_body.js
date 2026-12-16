@@ -29,6 +29,7 @@
 // itself, but the lens reads no angle of its parts for their sharpness and nothing it sweeps is shown or placed.
 
 import * as T from "../three.js";
+import { focalOf } from "../core/focal.js";
 import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
 import { MOST_BEADS, PLACE_DISPLAYS, signedOf } from "../bodies/body_model.js";
 import { senseAt, senseRuns, sideOf, threadState } from "../bodies/filament_forms.js";
@@ -301,7 +302,7 @@ export class BodyScene {
     // stage draws as many pixels as the screen has to the page's, up to two (core/stage.js; the view's `ratio` where the
     // page gives one), and a far thread's line is one drawn pixel wide.
     const ratio = scene.view.ratio ?? Math.min(globalThis.devicePixelRatio || 1, 2);
-    const room = model.turnRoom, reach = model.reach * scene.scale * zoom, across = room === null ? 0 : room * scene.scale * zoom, perUnit = (ratio * height) / (2 * Math.tan((camera.fov * Math.PI) / 360)), longest = model.span ?? 0;
+    const room = model.turnRoom, reach = model.reach * scene.scale * zoom, across = room === null ? 0 : room * scene.scale * zoom, perUnit = ratio * focalOf(camera, height), longest = model.span ?? 0;
     for (let b = 0; b < model.bodies; b += 1) {
       if (!bodyShown[b]) {
         bodyPixels[b] = seenAt[b] = unseen[b] = 0;
