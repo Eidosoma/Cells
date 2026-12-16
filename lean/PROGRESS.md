@@ -1,5 +1,44 @@
 # Cells proof comparisons
 
+<a id="d513-rotor-products"></a>
+
+## 16 December 2026 · Rotor cutoffs after rounding
+
+On [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465), replaying `paired` (16/16) and `rotors` (32/48) with the [updated driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py) reproduced both [previous reports](#d513-replay) byte for byte. The shift by 10⁻¹² changes allocations even when multiplication is exact. Removing that shift leaves a separate choice about rounding.
+
+Run `checks/moving_slot_division.py precision` with CPU JAX x64. For each row the [event kernel](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/moving_slot_division.py#L1414) runs on NumPy and compiled JAX, with zero-count daughters both allowed and forbidden. The table shows the retained count when allowed. Otherwise a zero count in either slot requires refusal. The exact column multiplies the stored binary64 share by the integer count using rational arithmetic.
+
+| Count | Stored share from | Exact floor | Floor after binary64 multiply | D513 |
+| ---: | --- | ---: | ---: | ---: |
+| 2 | predecessor of 0.5 | 0 | 0 | 1 |
+| 3 | 1/3 | 0 | 1 | 1 |
+| 3 | successor of stored 1/3 | 1 | 1 | 1 |
+| 3 | 2/3 | 1 | 2 | 2 |
+| 10 | 0.1 | 1 | 1 | 1 |
+| 10 | 0.3 | 2 | 3 | 3 |
+| 100 | 0.58 | 57 | 57 | 58 |
+| 4 | 0.5 | 2 | 2 | 2 |
+
+D513 matches 12/32 under the exact stored-input convention and 24/32 under rounded multiplication. Eight cases miss under either convention. The remaining twelve differences depend on the chosen convention. For example, three times the stored approximation to one third is exactly 1 − 2⁻⁵⁴ and rounds to 1. A user intending the rational share 1/3 would expect one rotor. That intent cannot be recovered uniquely from a float.
+
+For exact stored inputs let `p` be the rounded product, `e` the signed remainder (exact minus rounded) and `k = floor(p)`. [Lean proves](claims/moving-slot-rotors.md) that only `p == k` with `e < 0` requires decrementing `k`. The proof assumes that `p` stays within the count range and is at least as close to the exact product as any integer in that range, and that the remainder sign is reliable at integer products. The declared count cap is 2⁵³. Every integer up to that cap is representable in binary64.
+
+The arithmetic section tests this rule with the existing [product and remainder helper](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L677) outside the event kernel. On 6,607 distinct count/share pairs near integer cutoffs, plain multiplication followed by flooring differed from the rational reference 1,193 times. The correction agreed on every pair in NumPy and four compiled CPU JAX modes (both inputs variable, either fixed, both fixed). These are deliberately concentrated edge cases. The test neither estimates their frequency in simulations nor certifies the helper on every input.
+
+<a id="d513-numerical-recheck"></a>
+
+### Rechecking the other five numerical flags on D513
+
+Using the [same drivers](https://github.com/Eidosoma/Cells/tree/e8f7f02dca0246c5649f4ed64f526b980c1cdca1/lean/checks) and unchanged expectations, all five still reproduce.
+
+| Comparison | Result and scope |
+| --- | --- |
+| [Flux slope](claims/ideal-flux-sensitivity.md) | `ideal_reaction_limits.py flux` passes 7/9. At equilibrium both standalone functions give derivative 0 while the operator and centered differences give 1 within 10⁻⁹. |
+| [Binding feasibility](claims/binding-equilibrium-feasibility.md) | `binding_feasibility.py` agrees on 80 registered states. Five direct kernel classifications disagree at the release boundary. The tissue parser rejects the nonpositive initial H amounts tested. Reachability from a declared world remains open. |
+| [GARD v1](claims/gard-pair-heat.md) | `gard_catalysis.py` still refuses two high-contrast cases. On the 2⁵⁴ case, [v2](claims/gard-cache-reversibility.md) returns forward and reverse factors of 2 and zero heat in `gard_cache.py`. |
+| [Single-port depletion](claims/continuum-field-exchange.md) | `continuum_field_exchange.py` meets all nine rounded accounting and rollback expectations. Three recover the exact positive target, five refuse and one returns twice the target. |
+| [Overlapping ports](claims/overlapping-field-exchange.md) | `overlapping_field_exchange.py` preserves port order invariance. Both orders lose a positive 3 × 2⁻⁵⁵ fmol remainder and roll back. The buffered control in `buffered_field_mixing.py` also rolls back and recovers the 16-fold larger endpoint on both backends. |
+
 <a id="d513-replay"></a>
 
 ## 16 December 2026 · Live division and the D513 replay
