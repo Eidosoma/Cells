@@ -257,3 +257,13 @@ scene against that revision. A map refresh also needs the Experiments cards' gat
 (`python3 tools/build_cards.py --gather --evidence <the evidence folders> --repo <a checkout of
 the engine>`, without `--revision`), because the cards cite the map at the revision its scene
 states (`schema/EXPERIMENT_CARDS.md`).
+
+**A refresh does not move the date in the top bar.** The overlay's top `as_of`
+(`data/architecture/overlay.json`) is the day the curated statuses were last reviewed entry by
+entry against the record; the page shows it as "As of …" beside the revision its scene was read
+at, and the viewer's README says that statuses are as of that date. The steps above change the
+revision, the manifest, the map's files and pieces, and the words a landing makes stale; they
+never change that date. Where a refresh finds a status that is no longer level with the record,
+it says so to the lane's lead, and the review that settles it, entry by entry, moves the date.
+(A refresh's commit `1eee3617f` moved it, and `3516c3967` took that back for this reason.) Each
+part's own `as_of` is the date of its evidence.

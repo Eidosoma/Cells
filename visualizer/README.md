@@ -423,16 +423,17 @@ must bve configurable as well based on our different species as we add them".
 
 ## Experiment replays
 
-The Experiments tab opens on a landing of cards that shows everything Cells has run, in
-four bands, each card with its standing in the record's words (the user chose the layout
-on 18 November 2026; the site's first entry is Scope, as before). A visitor first sees the
+The Experiments tab opens on a landing of cards of runs of Cells, in four bands, each card
+with its standing in the record's words; not every run the record holds has a card yet (on 16
+December 2026, many of its judgements since 20 November have none). The user chose the layout
+on 18 November 2026; the site's first entry is Scope, as before. A visitor first sees the
 first band, the three examples to start with; every later band stands folded behind its own
 control (19 November 2026):
 
 | Band | Cards | What stands in it |
 | --- | --- | --- |
 | Examples to start with | 3 | The tumour tissue (the gap-junction work: the line, the ladder, the sheet and the networks, 50 runs; "Development work, not judged (D138)" first on it), the assembly (the engine's two development runs of the model system, in its own view), and **A vesicle’s life** (two development runs showing growth and shear division in one vesicle and threshold lysis in another) |
-| Judged under a registered protocol | 19 | Everything the record has judged under a registered protocol, experiment or qualification, passed or failed, side by side, each card with its own level from the Engine map: E07-v1 (38 judged runs; its answer: the disc did not renew), the judged acceptances of FR-1, FR-3, FR-4, FR-5, FR-6 (two) and FR-10, FR-7's first closed loop (its comparison F4 against R-loop, both arms and its persistence rows; F3's comparison is queued), the morphogenesis gates MG0, MG0c and MG1 (its failed first run beside the pass), the secreted-species qualification D150, cell division, the BETSE parity ladder (rung 1's failed first run beside the passes), osmotic water and volume, cell replacement, the composite on the L4 (Implemented and guarded: its judged run's Q7 failed and stands), fixed points, and projective stepping (Failed qualification) |
+| Judged under a registered protocol | 19 | Judgements under a registered protocol, experiment or qualification, passed or failed, side by side (the record's later judgements have no card yet), each card with its own level from the Engine map: E07-v1 (38 judged runs; its answer: the disc did not renew), the judged acceptances of FR-1, FR-3, FR-4, FR-5, FR-6 (two) and FR-10, FR-7's first closed loop (its comparison F4 against R-loop, both arms and its persistence rows; F3's comparison is queued), the morphogenesis gates MG0, MG0c and MG1 (its failed first run beside the pass), the secreted-species qualification D150, cell division, the BETSE parity ladder (rung 1's failed first run beside the passes), osmotic water and volume, cell replacement, the composite on the L4 (Implemented and guarded: its judged run's Q7 failed and stands), fixed points, and projective stepping (Failed qualification) |
 | Development runs | 6 | The turnover pre-screen (21 runs), the secreted-species run and the planarian loop (1 each), the origin-of-life laws (six rows against references, landed for development and not judged), and the heredity pilot W1 and the conduction probe (the map states no level for either, and each card says so first) |
 | Invented numbers | 1 | A test sheet of the viewer's own: no engine ran |
 
@@ -1132,7 +1133,7 @@ run outputs ──adapters (next)── run view ──────────�
 | Path | Holds |
 | --- | --- |
 | `tools/extract_architecture.py`, `tools/lib/static_eval.py` | The extractor. Standard library only; parses source with `ast` and never imports `cells`. Since 17 November 2026 it takes the engine's operators (the composite's, and a family's own), laws, kinds and models from the engine's declarations manifest (`data/engine/declarations.json`, `cells.declarations@3`), and refuses one of another major, one written at another revision than the checkout read, or one from a tree with changes (`tests/engine_declarations.test.mjs`). From the source it still reads the files, their sizes and imports, and the plan's shared-state table, which the manifest does not hold (not the plan's gates, which the plan holds no more since 30 November 2026); each model module's `MODEL_ID`, only to place a declared model on its part; and four things of an operator that the manifest does not hold apart: `RK4`, `ACCEPTS_WRITES`, and which of its `provides` and `controls` are view fields and multiplied availabilities |
-| `data/architecture/overlay.json` | The curated layer: layers, statuses with sources and dates, plain lines, planned parts, the capability map. Each part names the engine files it holds by pattern; the first part whose pattern matches a file takes it, so the catch-all parts stand last. It was last reviewed entry by entry against the record on 16 November 2026, after the landing of the engine's rework, at main 3b7f1cff |
+| `data/architecture/overlay.json` | The curated layer: layers, statuses with sources and dates, plain lines, planned parts, the capability map. Each part names the engine files it holds by pattern; the first part whose pattern matches a file takes it, so the catch-all parts stand last. It was last reviewed entry by entry against the record on 16 December 2026 (the record read at main 088e53f8e, the scene made at 80b91d5ee, no engine file differing between them), after two read-only reviews of every statement the pages make and the engine lead's answers to the questions they left; that day is its top `as_of`, the date in the top bar (before it, 16 November 2026, at main 3b7f1cff) |
 | `data/architecture/architecture.scene.json` | The generated scene (committed, so changes show in diffs) |
 | `tools/import_protein_inventory.py` | Makes the slim snapshot of the law inventory. It leaves out machine paths, Xenbase identifiers and every field the view does not show |
 | `tools/lib/protein_atlas.py` | Turns the snapshot into the atlas's parts, and checks every law record against the checkout |
@@ -1509,21 +1510,28 @@ Ideas kept for after the basics (the user, 14 November 2026):
 - "To scale" sizes are generic textbook values, as the table above says. No capability's
   dots are counted from a model's actual abundances yet; that would be a good use of the
   run view once replays exist.
-- Statuses are as of the date in the top bar; the map does not update itself.
+- Statuses are as of the date in the top bar; the map does not update itself. That date is
+  the overlay's top `as_of`: the day the curated statuses were last reviewed entry by entry
+  against the record. A refresh of the map's files and pieces at a newer revision of the
+  engine does not move it (the revision beside it does move); only such a review does
+  (`data/engine/README.md`). Each part's own date is the date of its evidence.
 - In the plant cell a few of the Golgi's small stacks fall on the floor and the far
   walls and show only through the glass; the label points at the first, beside the
   nucleus. A cell's proportions (the review's option C: a larger animal nucleus, tighter
   cisternae, a smaller plant nucleus, a plant's ER as a network by the membrane) are not
   built: they need cited numbers first.
-- With the engine's older code left out of the map, seven parts are no longer drawn in the
-  Engine view (cell removal, membrane redistribution, fuel and mitochondria, injury and
-  resealing, the charged-surface backend, the finite and spatial exterior, calcium and
-  chemistry). Three capabilities' only engine code stands there (energy and mitochondria,
-  calcium, the older families' injury law): the Cell view gives them the record's status
-  all the same, since that code is in use until its replacement lands (the user: "we will
-  replace all the legacy code with new code before removing those"). Thirteen of the
-  protein inventory's 81 law records point into that code, and five units (U37, U38, U45,
-  U46, U47) link to no engine part meanwhile.
+- The engine's older code left the engine when its cleanup landed on 26 November 2026
+  (D390), so eight parts are no longer drawn in the Engine view (cell removal, membrane
+  redistribution, fuel and mitochondria, network regulation, injury and resealing, tissue
+  geometry, the finite and spatial exterior, calcium and chemistry), each named once as left
+  out, its source removed. The Scope features that rested on that code were brought level
+  with the record on 16 December 2026: calcium, mitochondria, fuel and the regulatory
+  circuits point at the modular engine's parts at the record's levels, and injury and repair
+  at FR-5's qualified scope. A feature that states a built status while every engine part it
+  names is left out of the scene, or names none, is a warning that a strict build refuses
+  (`tools/extract_architecture.py`, `built_without_engine`). Units of the protein inventory
+  whose laws stood in that code keep the law-port inventory's words (`src/lenses/law_port.js`),
+  and the three of those laws that the engine has moved on from since have words of their own.
 - A model system's stand-in card (shown while its run file is read, or where it fails to
   load) is no longer seen by a browser check, since GARD's own view is registered: its
   words for a failed load are held by unit tests only (`tests/entries_page.test.mjs`).
