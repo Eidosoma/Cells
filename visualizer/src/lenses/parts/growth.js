@@ -75,6 +75,8 @@ export default {
     const size = style.wound * 0.36;
     const y = CUT + size * 0.25; // just above the cut face
     const lines = [], marks = [];
+    // The arrows end at the inner edge of the membrane's band on the cut face (cell_layout.js, edgeBand), whose lipid heads stand over them.
+    const shy = style.band * 0.72 + size * 0.6;
     const half = outline.radius(Math.PI / 2); // a rod's half width where the cut passes
     const reach = [outline.radius(0), outline.radius(Math.PI)]; // how far it reaches from its centre along its long way, each way
     const rod = cell.shape.kind === "capsule" && Math.abs(reach[0] - reach[1]) < 1e-6 && reach[0] > half * 1.2;
@@ -89,7 +91,7 @@ export default {
           arc.push(new THREE.Vector3(end * (was + half * Math.cos(facing)), y, half * Math.sin(facing)));
         }
         lines.push({ points: arc, closed: false });
-        marks.push([new THREE.Vector3(end * (was + half) + end * size * 0.3, y, 0), new THREE.Vector3(end * (now - size * 0.9), y, 0)]);
+        marks.push([new THREE.Vector3(end * (was + half) + end * size * 0.3, y, 0), new THREE.Vector3(end * (now - shy), y, 0)]);
       }
       says = `The rod as it was a while before: ${Math.round(GROWTH.rod * 100)}% shorter at the same width, its ends drawn inside the ends it has now, with an arrow at each end. How much shorter is the picture's choice: no run of this cell stands behind it.`;
     } else {
@@ -97,7 +99,7 @@ export default {
       lines.push({ points: outline.ring(0, y, 16).map((point) => point.clone().setY(0).multiplyScalar(GROWTH.across).setY(y)), closed: true });
       for (const angle of GROWTH.arrows) {
         const start = outline.point(angle, 0, y).setY(0).multiplyScalar(GROWTH.across).setY(y);
-        marks.push([start, outline.point(angle, -size * 0.9, y)]);
+        marks.push([start, outline.point(angle, -shy, y)]);
       }
       says = `The cell's outline as it was a while before, ${Math.round((1 - GROWTH.across) * 100)}% smaller across, drawn inside the membrane, with arrows out to where the membrane stands now. How much smaller is the picture's choice: no run of this cell stands behind it.`;
     }
@@ -108,6 +110,8 @@ export default {
     growth.add(...arrows(marks, size, growth.material({ hue: "bioMembrane", shade: -0.32, roughness: 0.45 })));
     // What the panel says was drawn (cell.js, structural: "As drawn").
     handles.structures = { ...(handles.structures || {}), growth: [["Growing", says], ["Dividing", "The split in two when a cell reaches a size is not drawn here: Cell division draws the line along which a cell divides."]] };
-    return {};
+    // Where the click checks press it: on the first arrow's head (cell_parts.js, probes).
+    const [from, to] = marks[0];
+    return { growthProbe: to.clone().lerp(from, Math.min(0.5, (size * 1.1) / from.distanceTo(to))) };
   },
 };

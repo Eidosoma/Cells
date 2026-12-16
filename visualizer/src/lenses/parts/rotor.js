@@ -22,6 +22,8 @@ import { along, seeded, dots, UP } from "./geometry.js";
 // radius. Where it stands at a cell's cut edge, as angles round the cell's centre, between the parts that stand there
 // (cell_layout.js, SPOT); how many stand on the rest of the membrane; and, to scale in a cell whose molecules are drawn
 // as themselves, the ring's radius in nanometres.
+// Which sign on the mitochondria the click checks press: the second mitochondrion's middle fold, its first face (10 signs to a mitochondrion, 2 to a fold).
+const ROTOR_PROBE = 10 + 2 * 2;
 export const ROTOR = { beads: 8, bead: 0.32, axle: 1.6, axleRadius: 0.2, arrow: 1.55, arrowTube: 0.09, arrowArc: 1.5 * Math.PI, ion: 0.3, edge: [1.83, 5.9], skin: 9, ringNm: 2.5 };
 
 /**
@@ -131,8 +133,23 @@ export default {
     const rotor = ctx.part("rotor", anchor);
     const materials = { body: rotor.material({ hue: "bioProtein", shade: -0.05, roughness: 0.35 }), arrow: rotor.material({ hue: "bioProtein", shade: -0.4, roughness: 0.45 }), ion: rotor.material({ hue: "bioIon", emissive: 0.25, roughness: 0.3 }) };
     if (list.length) signs(rotor, list, materials);
+    // On the mitochondria a sign is a few pixels at the cell's stop: each stands in a body that draws nothing and that a press
+    // reaches (as the machines' barrel does), a little wider than its ring.
+    if (held?.lying) {
+      const reach = new THREE.InstancedMesh(new THREE.SphereGeometry(1.5, 10, 8), rotor.proxyMaterial(), list.length);
+      const matrix = new THREE.Matrix4(), size = new THREE.Vector3();
+      list.forEach((sign, index) => reach.setMatrixAt(index, matrix.compose(sign.position, new THREE.Quaternion(), size.setScalar(sign.radius))));
+      reach.instanceMatrix.needsUpdate = true;
+      rotor.add(reach);
+    }
     if (specks.length) rotor.add(dots(specks, rotor.points({ hue: "bioProtein", shade: -0.1, size: 2.2, opacity: 0.9 })));
     handles.structures = { ...(handles.structures || {}), rotor: said };
-    return {};
+    // Where the click checks press it: on a bead of the first whole sign's ring, or on the first dot (cell_parts.js, probes).
+    // On the mitochondria, the middle of the sign on the middle fold of the second lying at the cut (in the body a press reaches);
+    // else the highest bead of the first whole sign's ring, which stands above the membrane.
+    const first = held?.lying ? list[ROTOR_PROBE] : list.find((sign) => sign.whole);
+    const beads = first ? Array.from({ length: ROTOR.beads }, (_, index) => { const angle = (index / ROTOR.beads) * Math.PI * 2; return first.position.clone().addScaledVector(new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)).applyQuaternion(along(first.axis)), first.radius); }) : [];
+    const probe = held?.lying && first ? first.position.clone() : beads.length ? beads.reduce((best, bead) => (bead.y > best.y ? bead : best)) : specks[0] || null;
+    return probe ? { rotorProbe: probe } : {};
   },
 };

@@ -112,7 +112,9 @@ drawn at the part `rotor`). Their entries in `data/architecture/overlay.json` ci
 
 Where each is drawn, and why:
 
-- **Growth** has a place in every cell: every species' cell grows. The picture shows it in one still
+- **Growth** has a place in every species' cell. The three bacteria's files say so, each with its own sources;
+  the others state no place for it, and by the species contract (`schema/SPECIES.md`) a capability a
+  file leaves out has a place in its cell. The picture shows it in one still
   as the cell's outline as it was a while before, inside the membrane, with arrows out to where the
   membrane stands now: in a rod (E. coli, M. pneumoniae) the same rod shorter at both ends at the
   same width, as the engine's rod of constant radius grows; in any other cell its own outline a little
@@ -120,7 +122,9 @@ Where each is drawn, and why:
   cell outside the membrane, which in a sheet falls into the neighbours, and a strip of three cells
   growing and splitting beside the cell, which is not in the cell. How much smaller is the picture's
   choice, and the panel says so. The split itself stays the drawing of Cell division.
-- **Rotors** have a place in every cell of today's species: each holds an ATP synthase. They are drawn
+- **Rotors** have a place in every cell of today's species: the three bacteria's files say that their ATP
+  synthase stands in their cell membrane, each with its sources; the others state no place for them, and
+  have one by the species contract. They are drawn
   as a sign, never as a machine: a ring of beads set in a membrane, an axle, an arrow for the way it
   turns and an ion crossing beside it. In a cell with mitochondria they stand on the folds of the inner
   membrane of the mitochondria lying open at the cut (dots in them, to scale); in a cell without, in its

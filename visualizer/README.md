@@ -1596,5 +1596,11 @@ Ideas kept for after the basics (the user, 14 November 2026):
   of that check, so the panel and the list always name the status in words.
 - The page has run locally under an approximation of the artifact frame's policy. A check
   inside the real frame is by eye.
+- Cell growth and the ion-driven rotors are drawn small. Enlarged, a rotor on a mitochondrion's fold is a
+  few pixels at the cell's stop; to scale, a bacterium's rotors are about 5 nm across, a pixel or two
+  there, and a large cell's are dots. Their names on the picture and the List are the easy way in. Each
+  costs three draws however many copies it draws; E. coli to scale stands at 99 of the 100 draws its
+  check allows (tests/cell_small_scale.test.mjs). The legend counts by status, so its rows carry no
+  part's scope: a status held in one protocol's scope says so beside it in the part's panel.
 - A capability marked qualified cites the pass it rests on, but a line-by-line review of
   each claim against the record is still owed before the map is shared outside the team.

@@ -355,12 +355,13 @@ test("the rotors stand where such a rotor stands in the cell shown, as a sign; g
 test("what a frame pays for growth and the rotors stays under its ceiling", () => {
   // Builder objects (each one a draw) and triangles, measured on 16 December 2026 when they were added, the triangles with a tenth
   // to spare: growth is its earlier outline as one shape and its arrows' shafts and heads as two instanced ones; the rotors one
-  // instanced shape for each of the sign's three pieces, or dots to scale in a large cell. Three draws each, however many copies:
-  // E. coli to scale stands at 99 of the 100 draws tests/cell_small_scale.test.mjs allows it.
+  // instanced shape for each of the sign's three pieces, or dots to scale in a large cell, and on the mitochondria one more that
+  // draws nothing, the bodies a press reaches. Three or four draws each, however many copies: E. coli to scale stands at 99 of
+  // the 100 draws tests/cell_small_scale.test.mjs allows it.
   const ceilings = {
-    "human:schematic": { growth: [3, 560], rotor: [3, 34700] },
+    "human:schematic": { growth: [3, 560], rotor: [4, 40000] },
     "human:real": { growth: [3, 560], rotor: [1, 0] },
-    "thalecress:schematic": { growth: [3, 560], rotor: [3, 34700] },
+    "thalecress:schematic": { growth: [3, 560], rotor: [4, 40000] },
     "ecoli:schematic": { growth: [3, 240], rotor: [3, 9800] },
     "ecoli:real": { growth: [3, 240], rotor: [3, 28000] },
     "syn3a:real": { growth: [3, 560], rotor: [3, 9800] },
