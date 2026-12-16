@@ -6,7 +6,7 @@ declares: the [library's pages](README.md) and the viewer's Laws library are mad
 neither reads the engine's source to learn what a piece is.
 
 ```bash
-PYTHONPATH=src JAX_ENABLE_X64=1 JAX_PLATFORMS=cpu python -m cells declarations --out FILE
+PYTHONPATH=src JAX_ENABLE_X64=1 JAX_PLATFORMS=cpu python -m cells declarations --out FILE [--standing-out STANDING_FILE]
 ```
 
 - **The contract is this page and the file's `kind`,** not any Python module.
@@ -96,8 +96,8 @@ the five `cells` law interfaces; "operators" the composite's operators (`cells.o
 | `requires` | What an operator needs: `laws`, the operators that must come before it in the list, and `kinds`, the inner kinds it reads or writes, each as the operator spells it (the ID rule) | Operators |
 | `laws` | The laws a kind hosts, namespaced and sorted | Kinds |
 | `fields` | The rest of its declaration, as declared (each interface's own fields, below) | All |
-| `status` | A level copied from a record that states one for this piece, or null: not stated. A level is never inferred | All |
-| `status_source` | The record `status` was copied from; required with a level | All |
+| `status` | A controlled standing level copied from [`docs/library/standing.json`](standing.json) (`cells.standing@1`), or null: not stated. A level is never inferred, and readers must display it with its `scope` and `status_source` | All |
+| `status_source` | Repo-relative path (plus optional `#anchor`) to the record `status` was copied from; required with a level | All |
 
 ### The three meanings of null
 
@@ -370,6 +370,72 @@ page at `docs/library/<namespace>/<section>/<name>@<major>.md`, where the sectio
 does ([the design](../LAW_DOCUMENTATION_DESIGN.md) §1.2). While the pages are written in batches,
 `doc` is null on every piece and model. The commit that writes the last page sets it, so a `doc`
 that is not null always names a file.
+
+## Standing record (`docs/library/standing.json`, `cells.standing@1`)
+
+Standing lives in one machine-readable JSON file outside `src/cells/`,
+[`docs/library/standing.json`](standing.json), so status updates never change checkpoint
+`source_hashes()` and travel through fast non-`src/` gates. When present in the checkout,
+`declarations.manifest()` populates each stated piece's `status` and `status_source` slots in
+`cells.declarations@3` (degrading cleanly to null/null when absent, such as in minimal snapshots).
+Passing `--standing-out FILE` to `python -m cells declarations` publishes the companion
+`cells.standing_manifest@1` file in the same step, carrying every stated piece's mandatory `scope`,
+optional multi-protocol `records`, model standing (`models`), controlled `status_vocabulary`, and
+the same pinned `revision`, `dirty`, and `origin`.
+
+- **Controlled statuses:** `qualified` (passed a pre-registered, independently checked comparison
+  protocol), `established` (passed independent non-builder acceptance or a blind benchmark),
+  `landed` (landed on `main` with independent non-builder review and full gate coverage),
+  `judged_negative` (failed a registered comparison or benchmark, kept permanently on record),
+  `paused` (explicitly paused or parked by user decision), and `development` (implemented for
+  development or held development-only for its stated scope).
+- **Mandatory scope & resolvable source:** every stated piece or model carries a non-empty
+  plain-language `scope` sentence stating its exact conditions and limits, plus a repo-relative
+  `status_source` path (and optional Markdown heading `#anchor`) verified to resolve in the
+  checkout. Readers (including `scripts/library_pages.py` piece pages and `docs/library/README.md`)
+  must never display a bare status badge without its `scope` and `status_source`.
+- **O(1) test-ID contract scaling:** one pure-host O(N) contract check validates all entries in
+  `docs/library/standing.json` against `declarations.manifest()`, rejecting unknown IDs, broken
+  file/anchor citations, missing `scope` text, and newly registered pieces missing from `pieces`
+  (`legacy_unstated_pieces` holds existing unstated pieces during gradual backfill). Adding future
+  standing rows adds zero new test IDs.
+
+### Standing top-level keys
+
+| Key | What it holds |
+| --- | --- |
+| `format` | `cells.standing@1` |
+| `status_vocabulary` | Controlled status tokens mapped to their plain-language definitions |
+| `legacy_unstated_pieces` | Sorted list of existing registered piece IDs not yet given a row in `pieces`; disjoint from `pieces` |
+| `pieces` | Object keyed by canonical piece ID (`cells.<family>.<name>@<major>`), each a standing entry |
+| `models` | Object keyed by canonical model ID (`cells.model.<name>@<major>`), each a standing entry |
+
+### Standing entry keys
+
+| Key | What it holds |
+| --- | --- |
+| `status` | Controlled standing token from `status_vocabulary` |
+| `status_source` | Repo-relative path and optional `#anchor` to the cited decision or record |
+| `scope` | Concise plain-language sentence stating exact qualification/acceptance conditions and limits |
+
+An entry in `pieces` or `models` may also include an optional non-empty `records` list of
+`{status, status_source, scope}` objects when multiple protocols or arms exist (for example, a
+passed registration alongside a permanently recorded earlier failure or a development-only arm).
+
+### Standing manifest keys
+
+Written by `--standing-out FILE` (`declarations.standing_manifest()`), with deterministic sorted
+JSON keys and no timestamp:
+
+| Key | What it holds |
+| --- | --- |
+| `format` | `cells.standing_manifest@1` |
+| `revision` | Git revision of the checkout or source snapshot (same as `cells.declarations@3`), pinning `status_source` links |
+| `dirty` | Whether the tree had changes beyond `revision`, or null |
+| `origin` | Where `revision` was read, or null |
+| `status_vocabulary` | Controlled status vocabulary copied from `cells.standing@1` |
+| `pieces` | Object of stated pieces keyed by canonical piece ID, each holding `status`, `status_source`, `scope`, and optional `records` |
+| `models` | Object of stated models keyed by canonical model ID, with the same entry structure |
 
 ## The version rule
 

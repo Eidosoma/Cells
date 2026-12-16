@@ -191,7 +191,12 @@ Declared test: not yet extracted; the composite's operator contract has no test 
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Landed on CPU with full stack gate and 1-ULP voxel-cap fix (D505) for continuous rod, spherical, and explicit volume/area/capacitance growth with exact buffered chemical dilution and capacitance energy accounting; leaves out osmotic shrinkage, excluded-volume exterior fluid displacement, and active membrane retrieval; no pre-registered comparison yet.
+- **Source:** [`docs/DECISIONS.md` (D503)](../../../DECISIONS.md#d503-engine-stack-2-landed--fr-65fr-73-phase-a1-cellsoperatorcell_growth1-065a51bc6-and-public-frozen-snapshot-demo-a-spatial-replay-v2-package-d87680e85)
+- **Scoped records:**
+  - `landed` ([`docs/DECISIONS.md` (D503)](../../../DECISIONS.md#d503-engine-stack-2-landed--fr-65fr-73-phase-a1-cellsoperatorcell_growth1-065a51bc6-and-public-frozen-snapshot-demo-a-spatial-replay-v2-package-d87680e85)): FR-65/FR-73 Phase A1 continuous cell growth operator and LiveMotorSession drag scaling landed on CPU.
+  - `landed` ([`docs/DECISIONS.md` (D505)](../../../DECISIONS.md#d505-engine-stack-3-landed--cell_growth-1-ulp-voxel-cap-fix-468b1915d-and-fr-90-local_species_reactions1--isopotential_partition1-composition-0e567014f)): 1-ULP XLA reciprocal-division voxel-cap fix landed and independently verified across all 5 NumPy/JAX execution modes (60/60).
 
 <!-- /generated -->
 

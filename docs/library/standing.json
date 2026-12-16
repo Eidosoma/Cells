@@ -1,0 +1,347 @@
+{
+ "format": "cells.standing@1",
+ "legacy_unstated_pieces": [
+  "cells.assembly_geometry.bilayer_geometry@1",
+  "cells.assembly_geometry.prescribed_shell@1",
+  "cells.assembly_observable.root_component_has_cycle@1",
+  "cells.assembly_representation.rate_equations@1",
+  "cells.binding.rapid_binding@1",
+  "cells.channel.cav1p2_m2h@1",
+  "cells.channel.clleak_always_open@1",
+  "cells.channel.kleak_always_open@1",
+  "cells.channel.kv1p1_mh2@1",
+  "cells.channel.kv1p2_mh@1",
+  "cells.channel.kv1p3_mh@1",
+  "cells.channel.kv1p4_mh@1",
+  "cells.channel.kv1p5_mh@1",
+  "cells.channel.kv1p6_mh@1",
+  "cells.channel.naleak_always_open@1",
+  "cells.channel.nav1p2_m3h_regularized@1",
+  "cells.cycle.adenylate_kinase@1",
+  "cells.cycle.atp_driven_transporter_mass_action_positive@1",
+  "cells.cycle.atp_driven_transporter_mass_action_positive@2",
+  "cells.cycle.ca_atp_mass_action_positive@1",
+  "cells.cycle.cytochrome_c_oxygen_proton_cycle@1",
+  "cells.cycle.electrogenic_nucleotide_exchange@1",
+  "cells.cycle.electroneutral_symport_reversible_tanh@1",
+  "cells.cycle.held_reductant_supply@1",
+  "cells.cycle.na2_anion_symport_diagram@1",
+  "cells.cycle.na_anion_symport_factored@1",
+  "cells.cycle.na_k_2anion_symport_reversible_tanh@1",
+  "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1",
+  "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+  "cells.cycle.nak_atp_mass_action_nonnegative@1",
+  "cells.cycle.nak_atp_mass_action_positive@1",
+  "cells.cycle.pep_sugar_phosphotransferase@1",
+  "cells.cycle.phosphate_proton_symport@1",
+  "cells.cycle.potassium_proton_exchange@1",
+  "cells.cycle.proton_atp_mass_action_positive@1",
+  "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+  "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+  "cells.cycle.proton_coupled_multi_atp_synthase@1",
+  "cells.cycle.quinol_oxygen_proton_cycle@1",
+  "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1",
+  "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1",
+  "cells.exchange.reservoir_exchange@1",
+  "cells.free_energy.ideal_mixing@1",
+  "cells.free_energy.osmotic_lumen@1",
+  "cells.free_energy.regular_mixing@1",
+  "cells.junction.junction_series_gates@1",
+  "cells.junction.junction_voltage_relaxation@1",
+  "cells.kind.passive_routes@1",
+  "cells.kind.ph_condition@1",
+  "cells.kind.rapid_proton_buffer@1",
+  "cells.kind.species_condition@1",
+  "cells.kind.transporter@1",
+  "cells.operator.cell_owned_compartments@1",
+  "cells.operator.cytoplasmic_bridge_closure@1",
+  "cells.operator.daughter_continuation@1",
+  "cells.operator.electrode_current_injection@1",
+  "cells.operator.ideal_osmosis_linear_compliance_water@1",
+  "cells.operator.integer_unit_population@1",
+  "cells.operator.isopotential_partition@1",
+  "cells.operator.k_anion_symport_mass_action@1",
+  "cells.operator.local_species_reactions@1",
+  "cells.operator.membrane_entity_state@1",
+  "cells.operator.neutral_arrival_labels@1",
+  "cells.operator.pool_replacement@1",
+  "cells.operator.pool_withdrawal@1",
+  "cells.operator.population_unit_turnover@1",
+  "cells.operator.potential_change@1",
+  "cells.operator.restricted_cleft_lumen@1",
+  "cells.operator.restricted_cleft_lumen@2",
+  "cells.operator.scheduled_bath_composition@1",
+  "cells.operator.scheduled_cell_replacement@1",
+  "cells.operator.scheduled_cell_replacement@2",
+  "cells.operator.scheduled_membrane_insertion@1",
+  "cells.operator.scheduled_membrane_insertion@2",
+  "cells.operator.scheduled_membrane_trafficking@1",
+  "cells.operator.scheduled_species_exchange@1",
+  "cells.operator.scheduled_species_turnover@1",
+  "cells.operator.serial_transfer@1",
+  "cells.operator.site_occupancy@1",
+  "cells.operator.site_occupant_replacement@1",
+  "cells.operator.size_threshold_fission@1",
+  "cells.operator.species_regulated_availability@1",
+  "cells.operator.species_regulated_availability@2",
+  "cells.operator.templated_polymerisation@1",
+  "cells.operator.tension_hold@1",
+  "cells.operator_representation.site_uptake_saturable_sink@1",
+  "cells.population.shared_pool@1",
+  "cells.rate_factor.gard_catalysis_pair_consistent@1",
+  "cells.rate_factor.gard_catalysis_pair_consistent@2",
+  "cells.rate_factor.gard_catalysis_single_event@1",
+  "cells.rate_factor.gate_factor@1",
+  "cells.rate_factor.transition_state_factor@1",
+  "cells.reaction.membrane_permeation@1",
+  "cells.reaction.phase_exchange@1",
+  "cells.reaction.shell_permeation@1",
+  "cells.reaction.stochastic_mass_action@1",
+  "cells.route.constant_field@1",
+  "cells.route.inward_rectifier_linear_driving_force@1",
+  "cells.route.logmean_electrodiffusion@1",
+  "cells.route.logmean_electrodiffusion_forms@1",
+  "cells.route.passive_constant_field_permeation@1",
+  "cells.route.passive_neutral_permeation@1",
+  "cells.route.proton_constant_field_leak@1",
+  "cells.route.proton_constant_field_leak@2",
+  "cells.transfer_factor.hill_product_factor@1"
+ ],
+ "models": {
+  "cells.model.resolved_pump_composite@1": {
+   "records": [
+    {
+     "scope": "Composite tissue model adopted, reproducing qualified water and replacement compositions bitwise while keeping unqualified combinations development-only.",
+     "status": "qualified",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d143-one-composite-tissue-model-adopted-now"
+    },
+    {
+     "scope": "Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified under dense @2 and sparse @1 strictly with --xla_gpu_deterministic_ops=true (live retiring operators refused).",
+     "status": "qualified",
+     "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+    }
+   ],
+   "scope": "Core composite tissue model hosting resolved_pump_tissue@3 plus declared operators (D143): qualified on CPU within each operator's registered protocol scope and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true (refusing live retiring operators, unqualified solvers, and jit=False); unqualified operator combinations remain development-only.",
+   "status": "qualified",
+   "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+  },
+  "cells.model.resolved_pump_tissue@3": {
+   "records": [
+    {
+     "scope": "Modular inner model restructured in place with results gate on CPU.",
+     "status": "qualified",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d172-one-inner-model-made-modular-in-place-the-user"
+    },
+    {
+     "scope": "Pre-registered NVIDIA L4 GPU device row checks qualified under dense @2 and sparse @1 strictly with --xla_gpu_deterministic_ops=true.",
+     "status": "qualified",
+     "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+    }
+   ],
+   "scope": "Core modular inner bioelectric model qualified on CPU across its registered law/kind protocols (D172 modular core with BETSE parity and results gate) and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true; each declared law or kind keeps its own scoped standing, and unqualified GPU paths remain refused.",
+   "status": "qualified",
+   "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+  }
+ },
+ "pieces": {
+  "cells.assembly_hazard.pore_nucleation@1": {
+   "scope": "Passed the FR-31 blind vesicle-rupture test on CPU inside cells.model.assembly_lineages@2 (Set 1 5/5 two-sided, Set 2 5/5 one-sided weak; wide ~28% rate tolerance, in-sample chi^2 = 98.6 on 4 df) under declared premises that first rupture equals first opening and vesicle sizes match across Set 2 studies; does not establish sub-second resealing dynamics alone.",
+   "status": "established",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d298-the-vesicle-rupture-blind-test-passes-set-1-five-of-five-set-2-five-of-five-one-sided-weak"
+  },
+  "cells.assembly_mechanics.area_elasticity@1": {
+   "scope": "Passed independent non-builder acceptance A1 on CPU inside cells.model.assembly_lineages@2 (1,536 vesicles at slot count 4; one-sided linear area elasticity paired with permeating_lumen@1); the decade repeat was not admitted per laws sheet; independent acceptance, not a full registered comparison.",
+   "status": "established",
+   "status_source": "docs/DECISIONS.md#d434-liquid-routing-is-registered-and-fr-54-passes-its-judged-run-fr-39s-landing-1-is-accepted-and-landed-fr-66-fr-56-fr-60-and-the-x2-cache-fix-land"
+  },
+  "cells.assembly_mechanics.permeating_lumen@1": {
+   "scope": "Passed independent non-builder acceptance A1 on CPU inside cells.model.assembly_lineages@2 (1,536 vesicles at slot count 4; ideal osmotic permeating lumen paired with area_elasticity@1); the decade repeat was not admitted per laws sheet; independent acceptance, not a full registered comparison.",
+   "status": "established",
+   "status_source": "docs/DECISIONS.md#d434-liquid-routing-is-registered-and-fr-54-passes-its-judged-run-fr-39s-landing-1-is-accepted-and-landed-fr-66-fr-56-fr-60-and-the-x2-cache-fix-land"
+  },
+  "cells.assembly_mechanics.pore_episode@1": {
+   "scope": "Passed independent non-builder acceptance A2 on CPU under rate_equations@1 with lumen_volume='permeating' (128/128 honest runs, plants Q1-Q6 caught, Amendment 5 rounding bands); decade repeat not admitted by pore-clock bound; deterministic open-pore leak, reseal, and burst model without paired experimental cargo-retention calibration.",
+   "status": "established",
+   "status_source": "docs/DECISIONS.md#d444-30-november-early-fr-59s-landing-1-and-fr-58s-l1-are-landed-a2-accepts-fr-39s-landing-2-and-fr-38-v3s-rehearsal-passes-its-constants-moving-to-κ_a-7-and-κ_l-8"
+  },
+  "cells.channel.kir2p1_mh2@1": {
+   "scope": "Parity channel law whose gates read absolute membrane voltage without an external-potassium reversal shift; held unchanged while external-potassium Kir2.1 composition (open_channel_block_weighted_modes@1 on an always-open K population) stays development-only after D391 stopped the two-potassium registration.",
+   "status": "development",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d356-kir21-is-a-composition-not-a-law-the-users-decision-one-declared-voltage-shift-on-the-channel-population-fr-64-with-fr-63-re-formed-panamas-10-and-20-mm-become-holdouts"
+  },
+  "cells.channel_block.open_channel_block_weighted_modes@1": {
+   "records": [
+    {
+     "scope": "Registered comparison fr51-channel-block-v1 passed every criterion and caught all 11 reference-judged plants at one temperature within the admitted domain.",
+     "status": "qualified",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d377-fr-51s-judged-pass-is-recorded-progress-and-the-feature-index-are-brought-up-to-date-three-design-notes-are-final-corrections-to-the-legacy-plans-figures"
+    },
+    {
+     "scope": "FR-51 two-potassium external-K registration stopped under its section 3 because the source figure legend was ambiguous; external-K reversal-shift composition remains development-only.",
+     "status": "development",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d391-fr-51s-two-potassium-registration-stops-by-its-own-3-fr-64s-build-is-free"
+    }
+   ],
+   "scope": "Qualified on CPU by fr51-channel-block-v1 (all criteria and 11/11 reference-judged plants) for constant-concentration equilibrium block at one temperature within its admitted domain; the Kir2.1 two-potassium external-K registration stopped under its section 3 (D391), so external-K reversal-shift composition remains development-only.",
+   "status": "qualified",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d377-fr-51s-judged-pass-is-recorded-progress-and-the-feature-index-are-brought-up-to-date-three-design-notes-are-final-corrections-to-the-legacy-plans-figures"
+  },
+  "cells.cycle.ion_rotary_serial@1": {
+   "scope": "Landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition); outside rotary-load-v3 and not yet tested in a registered comparison protocol.",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083"
+  },
+  "cells.cycle.ion_rotary_step@1": {
+   "records": [
+    {
+     "scope": "rotary-load-v3 passed all 16,740 entries and 22/22 plants with code-blind checker sign-off within its registered generic-rotor CPU scope.",
+     "status": "qualified",
+     "status_source": "docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0"
+    },
+    {
+     "scope": "rotary-load-v2 failed solely on Arm 3 P h=0.0625 X2 step-1 root-solve residual (49/50 honest runs passed); kept permanently on record.",
+     "status": "judged_negative",
+     "status_source": "docs/DECISIONS.md#d459-rotary-load-v2-registered-judgement--independent-checker-audit--fr-61--fail-fr-62--fail-solely-on-p-h00625-x2-step-1-root-solve-residual-4950-honest-runs-pass-2222-plants-caught--correlated-28-digit-c0-finding"
+    },
+    {
+     "scope": "rotary-load-v1 failed on Arm 3 reverse C3.1 closure gap (Arms 4-6 passed); kept permanently on record.",
+     "status": "judged_negative",
+     "status_source": "docs/DECISIONS.md#d439-rotary-load-v1s-registered-judgement-fr-61-and-fr-62-fail-on-arm-3s-line-arms-4-5-and-6-pass"
+    }
+   ],
+   "scope": "Qualified under rotary-load-v3 (16,740/16,740 entries, 22/22 plants, code-blind checker PASS) strictly within its registered generic overdamped-rotor CPU scope (tight 1-ion-per-step coupling without slip or inertia); does NOT validate a complete E. coli flagellar motor or any biological motor's measured parameters; failed rotary-load-v1 (D439) and rotary-load-v2 (D459) stay on record.",
+   "status": "qualified",
+   "status_source": "docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0"
+  },
+  "cells.kind.patch_damage@1": {
+   "scope": "Qualified on CPU by registered protocol fr5-transfer-v1 (51/51 judged criteria, tag fr5-v1-qualified-2026-11-17) strictly within FR-5's internal-compartment bounding-patch scope beside cells.operator.cell_owned_compartments@1 (phenomenological leak and reseal kinetics; not calibrated to a specific biological pore or plasma-membrane injury preparation).",
+   "status": "qualified",
+   "status_source": "docs/FEATURE_REQUESTS.md#fr-5--state-conditioned-transfer-across-an-internal-membrane-with-leak-and-reseal"
+  },
+  "cells.operator.cell_growth@1": {
+   "records": [
+    {
+     "scope": "FR-65/FR-73 Phase A1 continuous cell growth operator and LiveMotorSession drag scaling landed on CPU.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d503-engine-stack-2-landed--fr-65fr-73-phase-a1-cellsoperatorcell_growth1-065a51bc6-and-public-frozen-snapshot-demo-a-spatial-replay-v2-package-d87680e85"
+    },
+    {
+     "scope": "1-ULP XLA reciprocal-division voxel-cap fix landed and independently verified across all 5 NumPy/JAX execution modes (60/60).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d505-engine-stack-3-landed--cell_growth-1-ulp-voxel-cap-fix-468b1915d-and-fr-90-local_species_reactions1--isopotential_partition1-composition-0e567014f"
+    }
+   ],
+   "scope": "Landed on CPU with full stack gate and 1-ULP voxel-cap fix (D505) for continuous rod, spherical, and explicit volume/area/capacitance growth with exact buffered chemical dilution and capacitance energy accounting; leaves out osmotic shrinkage, excluded-volume exterior fluid displacement, and active membrane retrieval; no pre-registered comparison yet.",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d503-engine-stack-2-landed--fr-65fr-73-phase-a1-cellsoperatorcell_growth1-065a51bc6-and-public-frozen-snapshot-demo-a-spatial-replay-v2-package-d87680e85"
+  },
+  "cells.operator.continuum_field_exchange@1": {
+   "records": [
+    {
+     "scope": "FR-84 Phase 1 disjoint neutral moving-cell 3D continuum field exchange landed on CPU.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d491-visualizer-96e1ce174-ce2e02d62-and-fr-84-phase-1-2730fb2f3-tag-fr84-moving-field-phase1-landed-2026-12-09-landed-via-2-head-lane-a-full-src-stack-gate"
+    },
+    {
+     "scope": "FR-84 Phase 2c face-flux readouts and finite-reservoir boundary faces landed on CPU (following Phase 2a D494 and Phase 2b D496).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d497-wave-2-landed-via-3-head-lane-a-full-src-stack-gate--fr-89-e4b1ed8a3-fr-88-0e8d3a4eb-and-fr-84-phase-2c-f0ad458b4"
+    },
+    {
+     "scope": "FR-84 Phase 2d increment-form 3D continuum grid storage landed with 2-round independent review.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8"
+    }
+   ],
+   "scope": "Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, and increment storage; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8"
+  },
+  "cells.operator.liquid_routing@1": {
+   "records": [
+    {
+     "scope": "liquid-routing-v1 passed FR-54 and FR-57 with independent checker confirmation across 134 runs.",
+     "status": "qualified",
+     "status_source": "docs/DECISIONS.md#d435-liquid-routings-registered-comparison-passes-fr-54-and-fr-57-confirmed-by-the-independent-checker"
+    },
+    {
+     "scope": "FR-75 exact-zero neutral inlets on balanced partial single-node washes landed on CPU with independent review.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d473-fr-73-09a34f2e1-and-fr-74fr-75-85623525c-landed-via-2-head-lane-a-stack-gate"
+    },
+    {
+     "scope": "FR-91 equal-volume single-node liquid replacement beside outward-patch neutral site internalisation landed on CPU with independent review.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8"
+    }
+   ],
+   "scope": "Qualified on CPU by registered comparison liquid-routing-v1 (FR-54 diffusion/wash and FR-57 prescribed advection beside diffusion, 134 runs, all plants caught, independent checker PASS); subsequent FR-75 exact-zero neutral partial-wash inlets (D473) and FR-91 equal-volume replacement beside neutral site internalisation (D502) landed with independent reviews outside liquid-routing-v1.",
+   "status": "qualified",
+   "status_source": "docs/DECISIONS.md#d435-liquid-routings-registered-comparison-passes-fr-54-and-fr-57-confirmed-by-the-independent-checker"
+  },
+  "cells.operator.moving_slot_division@1": {
+   "records": [
+    {
+     "scope": "FR-65/FR-73 Phase B1 moving_slot_division@1 operator landed on CPU with 2-round independent non-builder review and full stack gate.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed"
+    },
+    {
+     "scope": "FR-65/FR-73 Phase B2 LiveMotorSession online division and empty-population hygiene fixes landed on CPU with 2-round independent review.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d513-fr-65fr-73-phase-b2-b95005ded-and-moving_slot_division--spatial_replay-hygiene-fixes-46ea58787-landed"
+    }
+   ],
+   "scope": "Landed on CPU with independent non-builder review for fixed preallocated slot capacity (monotonic dormant-slot awakening) and LiveMotorSession online division (D513); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed"
+  },
+  "cells.operator.shear_fission@1": {
+   "records": [
+    {
+     "scope": "OL6 Protocol D v2 World D6 passed independent check on the first seed set.",
+     "status": "qualified",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d368-ol6-protocol-d-v2-passes-its-independent-check-on-the-first-seed-set-d318s-failure-stays-on-record"
+    },
+    {
+     "scope": "OL6 Protocol D v1 failed on World D6 criterion M (10.47 vs 6, arithmetic artifact); kept permanently on record beside D368.",
+     "status": "judged_negative",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d318-ol6-protocol-d-fails-as-registered-on-d6s-m-alone-everything-else-passes"
+    },
+    {
+     "scope": "OL5 second judging passed OL3-1 through OL3-5 at 1e-12 precision (9 of 10 rows overall; OL2-3 pool-convention note remains).",
+     "status": "established",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d285-ol5s-second-judging-after-d281s-precision-fix-9-of-10-rows-pass"
+    }
+   ],
+   "scope": "Numerically qualified on CPU inside cells.model.assembly_lineages@2 for conservative lossless shear splits (v <= k^(-1/2)) in OL6 Protocol D v2 World D6 (k=2, continuation=first) and OL5 OL3-1..OL3-5 (D285); assumes no cargo leakage during fission (biological optical-signal disagreement tracked separately in Lean); D318 Protocol D v1 failure stays on record.",
+   "status": "qualified",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d368-ol6-protocol-d-v2-passes-its-independent-check-on-the-first-seed-set-d318s-failure-stays-on-record"
+  },
+  "cells.operator.size_threshold_division@1": {
+   "records": [
+    {
+     "scope": "OL6 Protocol G passed both scopes (1,280 seeds, 540 tier-2 statistics, all plants caught) for continuation='first'.",
+     "status": "qualified",
+     "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes"
+    },
+    {
+     "scope": "FR-73 opt-in shared-pool continuation='both' with fixed slots landed on CPU with 2-round independent review.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d473-fr-73-09a34f2e1-and-fr-74fr-75-85623525c-landed-via-2-head-lane-a-stack-gate"
+    }
+   ],
+   "scope": "Numerically qualified on CPU inside cells.model.assembly_lineages@2 for single-daughter continuation='first' under OL6 Protocol G (1,280 seeds across scopes 1 and 2); opt-in shared-pool continuation='both' landed with 2-round independent review in D473 (CPU only, no checkpoints or run_lanes).",
+   "status": "qualified",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes"
+  }
+ },
+ "status_vocabulary": {
+  "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
+  "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",
+  "judged_negative": "Failed a registered comparison or benchmark; kept permanently on record beside any later pass.",
+  "landed": "Landed on main with independent non-builder review, conservation/ledger checks, and full engine gate coverage within its stated scope; no pre-registered comparison yet.",
+  "paused": "Work or capability explicitly paused or parked by user decision within its stated scope.",
+  "qualified": "Passed a pre-registered, independently checked comparison protocol within its stated scope."
+ }
+}

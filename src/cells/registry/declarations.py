@@ -40,7 +40,9 @@ import functools
 import importlib.util
 import inspect
 import json
+import re
 import sys
+import weakref
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -55,6 +57,8 @@ from cells.registry import operators as operator_registry
 from cells.registry.kind_registry import qualified
 
 FORMAT = "cells.declarations@3"
+STANDING_FORMAT = "cells.standing@1"
+STANDING_MANIFEST_FORMAT = "cells.standing_manifest@1"
 KIND_INTERFACE = "cells.kind@1"
 OPERATOR_INTERFACE = operator_registry.COMPOSITE_INTERFACE
 # Runs @3's own laws and its kinds (registry/kind_registry.py).
@@ -63,6 +67,7 @@ COMPOSITE = qualified(composite_spec.MODEL_ID)  # Runs the composite's operators
 # The library of pages (docs/LAW_DOCUMENTATION_DESIGN.md §1.2): one page per piece and per model
 # with declared structure, at LIBRARY/<namespace>/<section>/<family>.<name>@<major>.md.
 LIBRARY = "docs/library"
+STANDING_FILE = f"{LIBRARY}/standing.json"
 SECTIONS = MappingProxyType(
     {"law": "laws", "kind": "kinds", "operator": "operators", "model": "models"}
 )
@@ -71,6 +76,26 @@ SECTIONS = MappingProxyType(
 PAGES_COMPLETE = False
 
 TOP_KEYS = ("dirty", "kind", "models", "not_extracted", "origin", "pieces", "revision")
+STANDING_TOP_KEYS = ("format", "legacy_unstated_pieces", "models", "pieces", "status_vocabulary")
+STANDING_ENTRY_KEYS = ("scope", "status", "status_source")
+STANDING_ENTRY_OPTIONAL_KEYS = ("records",)
+STANDING_MANIFEST_TOP_KEYS = (
+    "dirty",
+    "format",
+    "models",
+    "origin",
+    "pieces",
+    "revision",
+    "status_vocabulary",
+)
+STANDING_STATUSES = (
+    "development",
+    "established",
+    "judged_negative",
+    "landed",
+    "paused",
+    "qualified",
+)
 PIECE_KEYS = (
     "changes",
     "controls",
@@ -142,6 +167,7 @@ FAMILY_OPERATOR_FIELDS = frozenset(
 )
 _SOURCE_ROOT = Path(cells.__file__).resolve().parent.parent  # Holds the cells package: src/.
 _UNREAD = object()
+_CALL_NODES = weakref.WeakKeyDictionary()
 
 
 def _json(value):
@@ -212,9 +238,13 @@ def declaration_line(module, declared_type, identifier, field):
     if not in_tree(module):
         return None
     tree, namespace = _syntax(module)
+    calls = _CALL_NODES.get(tree)
+    if calls is None:
+        calls = tuple(node for node in ast.walk(tree) if isinstance(node, ast.Call))
+        _CALL_NODES[tree] = calls
     found = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call) or _evaluate(node.func, namespace) is not declared_type:
+    for node in calls:
+        if _evaluate(node.func, namespace) is not declared_type:
             continue
         given = [k.value for k in node.keywords if k.arg == field] or node.args[:1]
         if given and _evaluate(given[0], namespace) == identifier:
@@ -688,12 +718,288 @@ def model_entries(context):
     return out
 
 
+# ------------------------------------------------------------------ standing record
+
+
+def _repo_root(repo_root=None):
+    """Repository checkout root containing `src/`, or None if not in a standard checkout."""
+    if repo_root is not None:
+        return Path(repo_root).resolve()
+    if _SOURCE_ROOT.name == "src":
+        return _SOURCE_ROOT.parent
+    return None
+
+
+def standing_path(repo_root=None):
+    """Path to `docs/library/standing.json` in the checkout, or None when unavailable."""
+    root = _repo_root(repo_root)
+    return None if root is None else root / STANDING_FILE
+
+
+def load_standing(path=None):
+    """Load the standing JSON record (`cells.standing@1`).
+
+    When `path` is None, reads `standing_path()` if it exists and returns None when absent (e.g.
+    minimal guard snapshots or installations outside a checkout). When `path` is passed explicitly,
+    a missing file raises `FileNotFoundError`.
+    """
+    if path is None:
+        target = standing_path()
+        if target is None or not target.is_file():
+            return None
+    else:
+        target = Path(path)
+        if not target.is_file():
+            raise FileNotFoundError(f"{target}: standing record not found")
+    return json.loads(target.read_text(encoding="utf-8"))
+
+
+def _markdown_slug(heading):
+    """A heading's anchor as GitHub writes it (matching scripts/library_pages.py::slug)."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading.strip())
+    text = text.replace("`", "").lower()
+    text = re.sub(r"[^\w\- ]", "", text)
+    return text.replace(" ", "-")
+
+
+def _markdown_anchors(text):
+    """The set of GitHub heading anchors of a Markdown file, outside fenced code blocks."""
+    out, seen, fenced = set(), {}, False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced = not fenced
+            continue
+        match = re.match(r"^#{1,6} (.+)$", line)
+        if fenced or not match:
+            continue
+        base = _markdown_slug(match.group(1))
+        count = seen.get(base, 0)
+        out.add(base if count == 0 else f"{base}-{count}")
+        seen[base] = count + 1
+    return out
+
+
+@functools.lru_cache(maxsize=64)
+def _cached_markdown_anchors(path_str, mtime_ns, size):
+    return frozenset(_markdown_anchors(Path(path_str).read_text(encoding="utf-8")))
+
+
+def _file_markdown_anchors(target):
+    st = target.stat()
+    return _cached_markdown_anchors(str(target), st.st_mtime_ns, st.st_size)
+
+
+def _validate_standing_source(label, source, root, anchor_cache, out):
+    if not isinstance(source, str) or not source or source != source.strip():
+        out.append(f"{label}: status_source must be a non-empty repo-relative path")
+        return
+    if source.startswith("/") or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", source):
+        out.append(f"{label}: status_source must be repo-relative, not {source!r}")
+        return
+    rel_path, sep, anchor = source.partition("#")
+    parts = rel_path.split("/") if rel_path else []
+    if (
+        not rel_path
+        or "\\" in rel_path
+        or any(part in ("", ".", "..") for part in parts)
+    ):
+        out.append(f"{label}: status_source has invalid path {source!r}")
+        return
+    if sep:
+        if not anchor or anchor != anchor.strip():
+            out.append(f"{label}: status_source has empty or padded anchor in {source!r}")
+            return
+        if not rel_path.endswith(".md"):
+            out.append(f"{label}: status_source anchor requires a Markdown file: {source!r}")
+            return
+    if root is None:
+        return
+    target = (root / rel_path).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        out.append(f"{label}: status_source file not found: {rel_path}")
+        return
+    if anchor:
+        anchors = anchor_cache.get(rel_path)
+        if anchors is None:
+            anchors = _file_markdown_anchors(target)
+            anchor_cache[rel_path] = anchors
+        if anchor not in anchors:
+            out.append(f"{label}: status_source anchor not found: {source}")
+
+
+def _validate_standing_record(label, record, allowed_statuses, root, anchor_cache, out, *, allow_records):
+    if not isinstance(record, dict):
+        out.append(f"{label}: entry must be a JSON object")
+        return
+    required = set(STANDING_ENTRY_KEYS)
+    allowed_keys = required | (set(STANDING_ENTRY_OPTIONAL_KEYS) if allow_records else set())
+    keys = set(record)
+    if not (required <= keys <= allowed_keys):
+        out.append(
+            f"{label}: keys must be {', '.join(STANDING_ENTRY_KEYS)}"
+            + (" (plus optional records)" if allow_records else "")
+        )
+        return
+    status = record["status"]
+    if not isinstance(status, str) or status not in allowed_statuses:
+        out.append(f"{label}: status {status!r} is not in status_vocabulary")
+    scope = record["scope"]
+    if not isinstance(scope, str) or not scope.strip():
+        out.append(f"{label}: scope must be a non-empty plain-language string")
+    _validate_standing_source(label, record["status_source"], root, anchor_cache, out)
+    if allow_records and "records" in record:
+        records = record["records"]
+        if not isinstance(records, list) or not records:
+            out.append(f"{label}: records must be a non-empty list")
+        else:
+            for index, sub in enumerate(records):
+                _validate_standing_record(
+                    f"{label}.records[{index}]",
+                    sub,
+                    allowed_statuses,
+                    root,
+                    anchor_cache,
+                    out,
+                    allow_records=False,
+                )
+
+
+def standing_errors(standing, doc, repo_root=None):
+    """Why `standing` is not a valid `cells.standing@1` record for `doc` (empty: valid)."""
+    if not isinstance(standing, dict):
+        return [f"standing record must be a JSON object ({STANDING_FORMAT})"]
+    out = []
+    if set(standing) != set(STANDING_TOP_KEYS):
+        out.append(f"top-level keys must be {', '.join(STANDING_TOP_KEYS)}")
+    if standing.get("format") != STANDING_FORMAT:
+        out.append(f"format must be {STANDING_FORMAT}")
+    vocab = standing.get("status_vocabulary")
+    if (
+        not isinstance(vocab, dict)
+        or set(vocab) != set(STANDING_STATUSES)
+        or any(not isinstance(v, str) or not v.strip() for v in vocab.values())
+    ):
+        out.append(
+            f"status_vocabulary must map {', '.join(STANDING_STATUSES)} to non-empty descriptions"
+        )
+        allowed_statuses = set(STANDING_STATUSES)
+    else:
+        allowed_statuses = set(vocab)
+    legacy = standing.get("legacy_unstated_pieces")
+    if (
+        not isinstance(legacy, list)
+        or any(not isinstance(item, str) for item in legacy)
+        or legacy != sorted(set(legacy))
+    ):
+        out.append("legacy_unstated_pieces must be a sorted list of unique piece IDs")
+        legacy_set = set()
+    else:
+        legacy_set = set(legacy)
+    pieces = standing.get("pieces")
+    if not isinstance(pieces, dict):
+        out.append("pieces must be a JSON object keyed by piece ID")
+        pieces = {}
+    models = standing.get("models")
+    if not isinstance(models, dict):
+        out.append("models must be a JSON object keyed by model ID")
+        models = {}
+    registered_pieces = {e["id"] for e in doc["pieces"]}
+    registered_models = {m["id"] for m in doc["models"]}
+    for unknown in sorted(set(pieces) - registered_pieces):
+        out.append(f"unknown piece ID in pieces: {unknown}")
+    for unknown in sorted(legacy_set - registered_pieces):
+        out.append(f"unknown piece ID in legacy_unstated_pieces: {unknown}")
+    for both in sorted(set(pieces) & legacy_set):
+        out.append(f"piece listed in both pieces and legacy_unstated_pieces: {both}")
+    for unrecorded in sorted(registered_pieces - (set(pieces) | legacy_set)):
+        out.append(
+            f"unrecorded piece ID {unrecorded}: add its standing row to {STANDING_FILE}"
+        )
+    for unknown in sorted(set(models) - registered_models):
+        out.append(f"unknown model ID in models: {unknown}")
+    root = _repo_root(repo_root)
+    anchor_cache = {}
+    for piece_id, entry in sorted(pieces.items()):
+        _validate_standing_record(
+            f"pieces[{piece_id}]",
+            entry,
+            allowed_statuses,
+            root,
+            anchor_cache,
+            out,
+            allow_records=True,
+        )
+    for model_id, entry in sorted(models.items()):
+        _validate_standing_record(
+            f"models[{model_id}]",
+            entry,
+            allowed_statuses,
+            root,
+            anchor_cache,
+            out,
+            allow_records=True,
+        )
+    return out
+
+
+def validate_standing(standing, doc, repo_root=None):
+    """Validate `standing` against `doc` and checkout citations; raise `ValueError` on any error."""
+    errors = standing_errors(standing, doc, repo_root=repo_root)
+    if errors:
+        raise ValueError(f"invalid {STANDING_FORMAT} standing record: " + "; ".join(errors))
+    return standing
+
+
+def _copy_standing_entry(entry):
+    out = dict(
+        status=entry["status"],
+        status_source=entry["status_source"],
+        scope=entry["scope"],
+    )
+    if "records" in entry:
+        out["records"] = [
+            dict(status=r["status"], status_source=r["status_source"], scope=r["scope"])
+            for r in entry["records"]
+        ]
+    return out
+
+
+def standing_manifest(standing_file=None, *, doc=None, repo_root=None):
+    """Deterministic companion standing manifest (`cells.standing_manifest@1`) carrying full
+    piece standing (`status`, `status_source`, `scope`, optional `records`), model standing,
+    controlled status vocabulary, and the checkout's `revision`/`dirty`/`origin`."""
+    if doc is None:
+        doc = manifest(standing_file=standing_file)
+    standing = load_standing(standing_file)
+    if standing is None:
+        return dict(
+            format=STANDING_MANIFEST_FORMAT,
+            revision=doc["revision"],
+            dirty=doc["dirty"],
+            origin=doc["origin"],
+            status_vocabulary={},
+            pieces={},
+            models={},
+        )
+    validate_standing(standing, doc, repo_root=repo_root)
+    return dict(
+        format=STANDING_MANIFEST_FORMAT,
+        revision=doc["revision"],
+        dirty=doc["dirty"],
+        origin=doc["origin"],
+        status_vocabulary=dict(sorted(standing["status_vocabulary"].items())),
+        pieces={k: _copy_standing_entry(v) for k, v in sorted(standing["pieces"].items())},
+        models={k: _copy_standing_entry(v) for k, v in sorted(standing["models"].items())},
+    )
+
+
 # ------------------------------------------------------------------ the manifest
 
 
-def manifest():
+def manifest(standing_file=None):
     """The manifest of the active registries and the static model table, as JSON data (module
-    docstring)."""
+    docstring). Populates each piece's `status` and `status_source` from `docs/library/standing.json`
+    (or `standing_file`) when present, degrading cleanly to None/None when absent."""
     from cells.ensemble.cli import source_revision
 
     context = _Context(law_registry.active(), kind_registry.active(), operator_registry.active())
@@ -702,6 +1008,16 @@ def manifest():
     pieces += [operator_entry(op, context) for op in context.operators.operators()]
     pieces += [family_operator_entry(d, context) for d in context.operators.family_operators()]
     pieces.sort(key=lambda entry: (entry["piece"], entry["id"]))
+    standing = load_standing(standing_file)
+    if standing is not None:
+        stated = standing.get("pieces")
+        if not isinstance(stated, Mapping):
+            raise ValueError(f"{STANDING_FORMAT}: 'pieces' must be a JSON object")
+        for entry in pieces:
+            record = stated.get(entry["id"])
+            if isinstance(record, Mapping):
+                entry["status"] = record.get("status")
+                entry["status_source"] = record.get("status_source")
     revision = source_revision() or {}
     return dict(
         kind=FORMAT,
@@ -809,16 +1125,31 @@ def read(path):
     return doc
 
 
-def write(path):
-    """Write the active registries' manifest to `path` (refused if it exists), checked first."""
+def write(path, standing_file=None, standing_out=None):
+    """Write the active registries' manifest to `path` (refused if it exists), checked first.
+    When `standing_out` is given, also writes the companion `cells.standing_manifest@1` file in
+    the same publication step (sharing `revision`, `dirty`, and `origin`)."""
     path = Path(path)
     if path.exists():
         raise FileExistsError(f"{path} exists; choose a new file")
-    doc = manifest()
+    standing_out_path = Path(standing_out) if standing_out is not None else None
+    if standing_out_path is not None and standing_out_path.exists():
+        raise FileExistsError(f"{standing_out_path} exists; choose a new file")
+    doc = manifest(standing_file=standing_file)
     errors = format_errors(doc) + coverage_errors(doc)
     if errors:
         raise ValueError("The manifest does not cover the registries: " + "; ".join(errors))
+    standing = load_standing(standing_file)
+    if standing is not None:
+        validate_standing(standing, doc)
+    sdoc = (
+        standing_manifest(standing_file=standing_file, doc=doc)
+        if standing_out_path is not None
+        else None
+    )
     path.write_text(dumps(doc))
+    if standing_out_path is not None:
+        standing_out_path.write_text(dumps(sdoc))
     return doc
 
 
@@ -828,18 +1159,30 @@ def main(argv=None):
         description=f"Write the declarations manifest ({FORMAT}) of the registered pieces.",
     )
     parser.add_argument("--out", required=True, type=Path)
-    args = parser.parse_args(argv)
-    doc = write(args.out)
-    print(
-        json.dumps(
-            dict(
-                out=str(args.out),
-                kind=FORMAT,
-                pieces=len(doc["pieces"]),
-                models=len(doc["models"]),
-                revision=doc["revision"],
-                dirty=doc["dirty"],
-            )
-        )
+    parser.add_argument(
+        "--standing",
+        type=Path,
+        default=None,
+        help=f"standing record JSON ({STANDING_FORMAT}); defaults to {STANDING_FILE} when present",
     )
+    parser.add_argument(
+        "--standing-out",
+        type=Path,
+        default=None,
+        help=f"optional path to write the companion standing manifest ({STANDING_MANIFEST_FORMAT})",
+    )
+    args = parser.parse_args(argv)
+    doc = write(args.out, standing_file=args.standing, standing_out=args.standing_out)
+    summary = dict(
+        out=str(args.out),
+        kind=FORMAT,
+        pieces=len(doc["pieces"]),
+        models=len(doc["models"]),
+        revision=doc["revision"],
+        dirty=doc["dirty"],
+    )
+    if args.standing_out is not None:
+        summary["standing_out"] = str(args.standing_out)
+        summary["standing_format"] = STANDING_MANIFEST_FORMAT
+    print(json.dumps(summary))
     return 0
