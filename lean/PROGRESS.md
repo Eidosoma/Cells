@@ -1,5 +1,24 @@
 # Cells proof comparisons
 
+<a id="mt1b-g5-inventories"></a>
+
+## 16 December 2026 · Matrix and intermembrane charge at the two G5 initializations
+
+The [combined charge comparison](claims/mitochondrial-combined-charge.md) passed on [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465). The [driver](https://github.com/Eidosoma/Cells/blob/7a327ea4ced5b978a5b2a6ca85b3b37470cc9c28/lean/checks/mitochondrial_start.py) took 71 s on CPU. It solves the steady balances with Cells’ cycle laws and proton leak, then reads the saved R2 results for comparison. The [1 pM trace correction](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/validation/mitochondria/references_r2/README.md#L389-L392) matters. The original G5 check value 0.0851185587 used 1 nM traces.
+
+The table gives charge equivalents in mol per litre of mitochondria. The matrix invariant includes the capacitor contribution with voltage measured from matrix to intermembrane space (IMS). The combined inventory adds the two compartments’ chemical row charges. The capacitor plates cancel. As in R2, the fixed buffer base contributes only a constant offset and is excluded.
+
+| External phosphate | Matrix pH | Inner voltage (mV) | Matrix invariant | Combined inventory | Two compiled steps of |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 fM anchor | 7.141800 | 169.749562 | 0.08511897258 | 0.09597756760 | 10 ns |
+| 10 mM start | 7.072757 | 194.705379 | 0.08511897258 | 0.09459266303 | 1 µs |
+
+At 1 nM, 1 pM and 1 fM external phosphate the driver sets matrix pH to 7.1418. The last solve fixes the matrix invariant for the 10 mM start. Each initialization sets zero outer current and zero outer voltage separately. The largest inventory discrepancy across all four solves was 7.22 × 10⁻¹⁶ mol/L against a 10⁻¹² absolute limit. All 21 starting concentrations and the inner voltage agreed with R2 within 3.11 × 10⁻¹⁵ relative against a 10⁻¹⁰ limit. Reusing the anchor’s combined inventory at 10 mM misses by 0.001384905 mol/L.
+
+Both CPU JAX runs used the public parser and normal binding guards, nine cycle populations, a proton leak, oxygen permeation and a conducting outer face with 11 mobile forms. The initial outer voltage magnitude was below 1.5 × 10⁻¹⁴ mV. Across six observations the largest combined charge change was 3.03 × 10⁻¹⁶ fmol of charge equivalents against a 3.11 × 10⁻¹⁵ allowance. Adding the outward transfers reconstructed by form name left at most 8.54 × 10⁻²² fmol. Omitting bound H and Mg from the receipts gave a spurious outward charge of 1.98 × 10⁻¹³ fmol at the final 10 mM observation.
+
+The host rejected a 1 µs anchor step and restored every state field. Its initial material rate of 5.96 × 10⁷ s⁻¹ limits this step to about 16.8 ns. At the 10 mM start the declared kind bound of 100196.3 s⁻¹ rejects 10 µs before stepping. These checks cover initialization and two short steps per endpoint. The full ADP protocol, steady-state uniqueness and biological accuracy remain outside this result.
+
 <a id="fr38-replacement-energy"></a>
 
 ## 16 December 2026 · Energy and residues at two producer replacements
