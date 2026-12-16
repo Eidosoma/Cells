@@ -24,7 +24,15 @@ Uses [Field increments preserve sampled stocks and ideal stage energy in exact a
 
 ## Numerical comparison
 
-**Failed.** At r = 0.1 and ±5 × 10⁻¹⁷ fmol, D508 retained 0.694444 of the buffered gradient instead of 4/9 on both CPU backends. The discrete balance still closed. The neutral control and the larger ±5 × 10⁻⁴ fmol perturbation gave 4/9.
+**Checked.** All eight cases on D512 and D513 recover the predicted 4/9 gain, including the buffered ±5 × 10⁻¹⁷ fmol pair that had excess residual gradient on D508.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Buffered fixture](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_species_exchange.py#L2726) · [Neutral sweep](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L6481) · [Equal-diffusivity explicit increment](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L8510) · [Implicit buffered update](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L8549) · [Buffered face readout](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L8934) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/CellsProofs/Tissue/FieldObservations.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/checks/field_observations.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/PROGRESS.md#d513-replay)
+
+[Tested engine 80b91d5ee0bc](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) · [Evidence checkpoint bcf328e22e6b](https://github.com/Eidosoma/Cells/commit/bcf328e22e6b771d319aae0f879741d3790577c3)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

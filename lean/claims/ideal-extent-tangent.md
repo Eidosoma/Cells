@@ -12,7 +12,7 @@ At fixed B, the derivative of the three-stage extent with respect to starting A 
 
 **Proved**
 
-- [CellsProofs.Chemistry.IdealReactionLimits.extent_slope](../CellsProofs/Chemistry/IdealReactionLimits.lean#L29)
+- [CellsProofs.Chemistry.IdealReactionLimits.extent_slope](../CellsProofs/Chemistry/IdealReactionLimits.lean#L37)
 
 Direct proof subject `cells.operator.local_species_reactions@1`
 
@@ -22,7 +22,15 @@ Uses [A sparse bound on passive reaction relaxation at equilibrium](reaction-equ
 
 ## Numerical comparison
 
-**Failed.** D508 returned the correct zero extent at equal stocks. Compiled CPU JAX differentiated it as zero. The exact derivative and centered differences both gave 0.04758333. At A = 0.99 and 1.01 fmol with B = 1 fmol the derivatives agreed.
+**Checked.** On D512 the compiled half-step extent has derivative 0.04758333333 at all three inputs, including equilibrium where D508 returned zero. The [standalone instantaneous rate check](ideal-flux-sensitivity.md) is separate.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Test fixture](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/tests/unit/test_species_reactions_halfstep.py#L60) · [Ideal reaction inputs](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/validation/tissue/species_reactions_fixtures.py#L105) · [Signed exponential difference](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/species_reactions.py#L1544) · [Three-stage extent](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/species_reactions.py#L1948) · [Reaction update](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/species_reactions.py#L2772) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/CellsProofs/Chemistry/IdealReactionLimits.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/checks/ideal_reaction_limits.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/PROGRESS.md#d512-replay)
+
+[Tested engine 8bc40cf37d14](https://github.com/Eidosoma/Cells/commit/8bc40cf37d14250e267512d30b68fb3299327dff) · [Evidence checkpoint d6a07bf7e998](https://github.com/Eidosoma/Cells/commit/d6a07bf7e9980688cfb0db2647d152ee702efd49)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 

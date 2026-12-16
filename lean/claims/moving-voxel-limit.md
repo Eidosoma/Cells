@@ -23,7 +23,15 @@ Uses [Maximum cell volume fraction on a uniform grid](growth-voxel-limit.md)
 
 ## Numerical comparison
 
-**Failed.** D508 admitted a 2% to 16% move under a 10% limit with the standalone field. Adding idle growth refused the same move during 2–3 ms. Both storage modes agreed and all four exact-limit controls passed.
+**Checked.** All eight decisions on D512 and D513 match, including equality at the cap and refusal of a move from 2% to 16% under a 10% limit. D508 accepted that move when growth was absent.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`, `cells.operator.cell_growth@1`
+
+[Moving cell fixture](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_pump_composite_writers.py#L258) · [Initial limit](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/continuum_field_exchange.py#L2210) · [Total footprint](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/continuum_field_exchange.py#L2724) · [Increment footprint](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/continuum_field_exchange.py#L6369) · [Growth check](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L1617) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/CellsProofs/Tissue/FieldObservations.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/checks/field_observations.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/PROGRESS.md#d513-replay)
+
+[Tested engine 80b91d5ee0bc](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) · [Evidence checkpoint bcf328e22e6b](https://github.com/Eidosoma/Cells/commit/bcf328e22e6b771d319aae0f879741d3790577c3)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

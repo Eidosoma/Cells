@@ -21,7 +21,15 @@ Uses [Solute amount and water volume determine concentration during swelling](fr
 
 ## Numerical comparison
 
-**Failed.** In a finalized D508 package at 0, 1 and 2 ms, S remained at 2 mM instead of 2, 1.33333 and 1 mM. Its amount was 0.004 fmol. The structural check passed. A constant-volume run recovered the correct concentration.
+**Checked.** Both readbacks pass on D512 and D513. At 0.004 fmol the growing cell records 2, 4/3 and 1 mM. D508 kept 2 mM throughout. The D512 export still describes a constant-volume compartment in the metadata.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.cell_growth@1`, `cells.operator.continuum_field_exchange@1`
+
+[Cell growth fixture](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_pump_composite_writers.py#L258) · [Growth increment](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L1620) · [Current cell volume and active slots](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/records/continuum_replay.py#L2459) · [Final export](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/records/continuum_replay.py#L6208) · [Independent byte reader](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_spatial_replay_recorder.py#L994) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/CellsProofs/Tissue/FieldObservations.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/checks/field_observations.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/PROGRESS.md#d513-replay)
+
+[Tested engine 80b91d5ee0bc](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) · [Evidence checkpoint bcf328e22e6b](https://github.com/Eidosoma/Cells/commit/bcf328e22e6b771d319aae0f879741d3790577c3)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

@@ -21,7 +21,15 @@ Proof sources [Imported Mathlib exponential addition](https://github.com/leanpro
 
 ## Numerical comparison
 
-**Failed.** At fixed x and y, moving from z = 25 to 1 µm in a 50 µm layer reduced the nonzero support from nine voxels to one on D508. NumPy and compiled CPU JAX sampled 1 mM instead of 2. Both storage modes reproduced the drop in trajectory checks.
+**Checked.** D512 and D513 keep all nine neighbors and a sample of 2 mM in all four cases. D508 collapsed the shifted sample to the first voxel.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Neutral field fixture](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_species_exchange.py#L300) · [Gaussian footprint](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L1846) · [Normalization](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L1785) · [Port sample](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/numerics/continuum_grid.py#L1984) · [Host trajectory](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_pump_composite_writers.py#L943) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/CellsProofs/Tissue/FieldObservations.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/checks/field_observations.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/PROGRESS.md#d513-replay)
+
+[Tested engine 80b91d5ee0bc](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) · [Evidence checkpoint bcf328e22e6b](https://github.com/Eidosoma/Cells/commit/bcf328e22e6b771d319aae0f879741d3790577c3)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

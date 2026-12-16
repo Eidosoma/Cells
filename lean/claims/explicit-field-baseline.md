@@ -22,7 +22,15 @@ Uses [Field increments preserve sampled stocks and ideal stage energy in exact a
 
 ## Numerical comparison
 
-**Failed.** D508 increment storage initialized 3 × 10⁻¹⁷ mM as 5.55112 × 10⁻¹⁷ mM and refused 10⁻¹⁸ mM beside a 1 mM voxel. Total storage preserved both positive inputs.
+**Checked.** D512 and D513 preserve 3 × 10⁻¹⁷ and 10⁻¹⁸ mM beside 1 mM in both storage modes with an explicit zero baseline. D508 rounded one trace up and refused the other.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Field fixture](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_species_exchange.py#L300) · [Explicit baseline and fallback mean](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/continuum_field_exchange.py#L702) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/CellsProofs/Tissue/FieldObservations.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/checks/field_observations.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/PROGRESS.md#d513-replay)
+
+[Tested engine 80b91d5ee0bc](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) · [Evidence checkpoint bcf328e22e6b](https://github.com/Eidosoma/Cells/commit/bcf328e22e6b771d319aae0f879741d3790577c3)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

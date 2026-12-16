@@ -13,9 +13,9 @@ For each enabled passive route, use the endpoint allocation only when the sample
 
 **Proved**
 
-- [CellsProofs.Chemistry.IdealReactionLimits.sign_only_failure](../CellsProofs/Chemistry/IdealReactionLimits.lean#L42)
-- [CellsProofs.Chemistry.IdealReactionLimits.mixed_node_heat](../CellsProofs/Chemistry/IdealReactionLimits.lean#L47)
-- [CellsProofs.Chemistry.IdealReactionLimits.residual_blind](../CellsProofs/Chemistry/IdealReactionLimits.lean#L37)
+- [CellsProofs.Chemistry.IdealReactionLimits.sign_only_failure](../CellsProofs/Chemistry/IdealReactionLimits.lean#L50)
+- [CellsProofs.Chemistry.IdealReactionLimits.mixed_node_heat](../CellsProofs/Chemistry/IdealReactionLimits.lean#L55)
+- [CellsProofs.Chemistry.IdealReactionLimits.residual_blind](../CellsProofs/Chemistry/IdealReactionLimits.lean#L45)
 
 Direct proof subject `cells.operator.local_species_reactions@1`
 
@@ -25,7 +25,15 @@ Uses [FR-89 extended reactions use nonnegative stage heat for a negative endpoin
 
 ## Numerical comparison
 
-**Failed.** On D508 the ideal branch booked −1.17674 × 10⁻⁵ pJ before the first split in NumPy and compiled CPU JAX. The stage rule gives +1.60112 × 10⁻⁵ pJ. Independent integration finds two reversals within 500 µs and +1.96633 × 10⁻⁴ pJ. Refining the native operator to 256 substeps brings the relative error below 0.004%.
+**Checked.** On D512 the first mixed half-step books +1.60112 × 10⁻⁵ pJ on both backends. This is 8.14% of the independently integrated heat. At 256 substeps the shortfall is 0.00375%. D508 booked negative heat on the same coarse step.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
+
+**Operators** `cells.operator.local_species_reactions@1`, `cells.operator.isopotential_partition@1`
+
+[Four-species partition world](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/tests/partition_fixtures.py#L192) · [Guarded ideal allocation](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/species_reactions.py#L2083) · [Extended allocation for comparison](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/species_reactions.py#L3688) · [Native reaction half-step](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/species_reactions.py#L2772) · [Full run](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/execution/runner.py#L487) · [Lean specialization](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/CellsProofs/Chemistry/IdealReactionLimits.lean) · [Mixed-node concentrations and rates](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/checks/ideal_reaction_limits.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/d6a07bf7e9980688cfb0db2647d152ee702efd49/lean/PROGRESS.md#d512-replay)
+
+[Tested engine 8bc40cf37d14](https://github.com/Eidosoma/Cells/commit/8bc40cf37d14250e267512d30b68fb3299327dff) · [Evidence checkpoint d6a07bf7e998](https://github.com/Eidosoma/Cells/commit/d6a07bf7e9980688cfb0db2647d152ee702efd49)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 
