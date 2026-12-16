@@ -2166,8 +2166,8 @@ watches.
 
 ### The eighth head: the Engine map at `80b91d5ee`, and the site check's first look, for the gate, 16 December 2026
 
-One push on main's `088e53f8e` (D514), which holds the seventh head. The lead is asked for a gate and a merge, and for
-no decision. Eleven files change, and this note: ten data files of the map, the Laws library and the cards, and
+One push on main's `f9eb97add` (D515); main holds the seventh head since `088e53f8e` (D514). The lead is asked for a
+gate and a merge, and for no decision. Eleven files change, and this note: ten data files of the map, the Laws library and the cards, and
 `tools/check_site.mjs`. Nothing outside `visualizer/`, and no file the gate watches.
 
 **What it holds.**
@@ -2207,6 +2207,7 @@ no decision. Eleven files change, and this note: ten data files of the map, the 
 | At `3516c3967` (this head but for this note): `npm run test:release`, and the routine browser set, which is what the selection names for those five files | 1,191 tests: 1,185 passed, none failed, 6 skipped. All 116 scenarios of the routine set, 3,052 of 3,052 rows, 39.5 minutes (the graphics card shared with the lane's builders). |
 | The site's own check, as mended in this head, on a staged copy of the view's tree at `3516c3967` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. The page reads "As of 22 Nov 2026 · main 80b91d5ee". |
 | Before the site check's mend and the merge of main, at `209c0b946` | 128 of 129 scenarios and 3,570 of 3,571 rows (the one row is said below; its scenario run again by itself three times, 102 of 102 each time); 1,191 tests, none failed; the site's check as it stood failed two rows of the first look, and as mended passed 240 of 240 on the same staged files. |
+| Main's `f9eb97add` (D515) merged after all of the above: eight files, none under `src/` or `visualizer/` (the nightly's cap, and one test file split in two, which the manifest does not name) | The lane's selection finds no test and no scenario of the view that reads them: nothing was run again. No engine file has changed since `80b91d5ee`. |
 | The privacy scan against main | 0 for all four counts. |
 
 **What is not level, said plainly.**
