@@ -112,6 +112,8 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
     inputs.add(rel(path))
     if record.get("tool") != "tools/measure_particle.py" or spec["entry"] not in record.get("measured", {}):
         raise Breach(f"{where}: {spec['file']} is not the tool's measure of {spec['entry']}")
+    if record.get("format") == RING_FORMAT:
+        return ring_from_record(spec, record, where, own_source)
     first = record["measured"][spec["entry"]]
     beside = record["measured"].get(spec.get("beside")) if spec.get("beside") else None
     labels = spec.get("parts") or {}
@@ -165,6 +167,40 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
         **({"note": spec["note"]} if spec.get("note") else {}),
         **({"membrane": spec["membrane"]} if spec.get("membrane") else {}),
         "says": f"The viewer's own measure from the entry's coordinates, by {record['tool']}: {record['definition']}. The frame: {record.get('frame') or FRAME_WORDS}. The Protein Data Bank states no size.",
+        "sources": [own_source(key) for key in spec["sources"]],
+    }
+
+
+RING_FORMAT = "cells.visualizer.ring-measure@1"
+RING_KEYS = ("across_nm", "opening_nm", "height_nm")
+
+
+def ring_from_record(spec, record, where, own_source):
+    """A ring with an opening (schema/MACHINE_CATALOGUE.md, "A ring with an opening"), from the tool's ring measure of the entries
+    the overlay names (`models`): drawn at one of them (`entry`), never at a size worked out from several; the others' numbers
+    stand beside it, and the range they span, with the entry at each end."""
+    models = spec.get("models") or [spec["entry"]]
+    if spec["entry"] not in models or any(model not in record["measured"] for model in models):
+        raise Breach(f"{where}: {spec['file']} does not hold the ring measure of each of {models}")
+    rows = []
+    for model in models:
+        measured = record["measured"][model]
+        ring = measured.get("ring") or {}
+        if not all(isinstance(ring.get(key), (int, float)) and ring[key] > 0 for key in RING_KEYS) or not ring["opening_nm"] < ring["across_nm"]:
+            raise Breach(f"{where}: {model}'s ring measure gives no width, opening and height, or an opening as wide as the ring")
+        rows.append({"entry": model, "title": measured.get("title"), "method": measured.get("method"), "resolution_A": measured.get("resolution_A"), "copies": ring.get("copies"), **{key: ring[key] for key in RING_KEYS}})
+    drawn = next(row for row in rows if row["entry"] == spec["entry"])
+    def span(key):
+        low = min(rows, key=lambda row: row[key])
+        high = max(rows, key=lambda row: row[key])
+        return {"nm": [low[key], high[key]], "entries": [low["entry"], high["entry"]]}
+    return {
+        "shape": "ring", "entry": spec["entry"], "of": spec["of"], "from": spec["file"],
+        **{key: drawn[key] for key in RING_KEYS},
+        "models": rows,
+        "range": {key: span(key) for key in RING_KEYS},
+        **({"note": spec["note"]} if spec.get("note") else {}),
+        "says": f"The viewer's own measure from each entry's coordinates and its assembly's operators, by {record['tool']}: {record['definition']}. The Protein Data Bank states no size.",
         "sources": [own_source(key) for key in spec["sources"]],
     }
 

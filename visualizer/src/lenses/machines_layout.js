@@ -54,6 +54,13 @@ export function shapeOf(item, measured = null) {
     }
     return { kind: "measured", parts: size.parts || [], chains: size.chains || [], outline: size.outline, whole: size.whole, membrane: size.membrane || null, lo, hi, w: hi[0] - lo[0], h: hi[1] - lo[1], d: hi[2] - lo[2] };
   }
+  if (size?.shape === "ring") {
+    // A ring with an opening (a nuclear pore): as wide across as its measure says, as tall along its axis, which stands
+    // upright, and open through its middle. A ring with no opening narrower than itself is no ring, and no shape.
+    const w = size.across_nm / UNIT_NM, h = size.height_nm / UNIT_NM, bore = size.opening_nm / UNIT_NM;
+    if (!(w > 0 && h > 0 && bore > 0 && bore < w)) return null;
+    return { kind: "ring", w, d: w, h, bore };
+  }
   if (size?.shape === "ellipsoid") {
     // Its three widths as its species' file states them, the longest along the tray and the shortest upright.
     const [w, d, h] = [...size.across_nm].sort((a, b) => b - a).map((n) => n / UNIT_NM);

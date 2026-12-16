@@ -39,6 +39,11 @@ as above. And how whole each entity is: its copies, the residues modelled agains
 (`_entity_poly_seq`) and the atoms to a modelled residue. A biological assembly's file
 (`<id>-assembly1.cif.gz`) is taken as the machine, its copies as the chains it holds.
 
+The ring mode (`--ring`) measures a machine deposited as one unit of a ring (a nuclear pore's spoke): the axis its first
+assembly's operators turn about (they must turn about one axis and leave it in place), and from the unit's polymer atoms the
+ring's width across, its opening and its height along that axis, each beside the middle 98% of the atoms. The copies are
+never built: the operators place them round the axis, so the unit's own distances from it are the ring's.
+
 Standard library only. It reads the files it is given (untrusted data: an mmCIF file, gzipped
 or not, parsed by the small reader below) and writes only the file named by --out. It refuses,
 and writes nothing, where a subunit, a part or a frame's part has no atom.
@@ -46,6 +51,7 @@ and writes nothing, where a subunit, a part or a frame's part has no atom.
     python3 -I tools/measure_particle.py ENTRY.cif.gz [MORE.cif.gz ...] [--exclude IDS] [--out FILE]
     python3 -I tools/measure_particle.py --machine ENTRY.cif.gz [--exclude IDS] \
         [--part NAME=ENTITY,ENTITY | --part NAME=chains:A,B ...] [--frame-from PART --frame-to PART] [--out FILE]
+    python3 -I tools/measure_particle.py --ring ENTRY.cif.gz [MORE.cif.gz ...] [--exclude IDS] [--out FILE]
 """
 
 from __future__ import annotations
@@ -418,6 +424,138 @@ def measure_machine(path, parts, exclude=(), frame=None):
     }
 
 
+RING_DEFINITION = (
+    "a ring of copies of the deposited unit round one axis: the unit's polymer atoms (model 1, one place for an atom given in "
+    "alternatives), and the axis that its first biological assembly's own operators turn about (_pdbx_struct_assembly_gen and "
+    "_pdbx_struct_oper_list); across, twice the farthest atom's distance from the axis; the opening, twice the nearest atom's; "
+    "the height, the atoms' extent along the axis; each beside it for the middle 98% of the atoms. Each number rests on single "
+    "atoms of a model"
+)
+
+
+def operator_ids(expression):
+    """The operator ids of an assembly's expression: `1,2,3`, `(1-8)` or `1-4,6`; None for a product of two lists."""
+    text = (expression or "").strip()
+    if re.search(r"\)\s*\(", text):
+        return None
+    ids = []
+    for piece in text.strip("()").split(","):
+        piece = piece.strip()
+        if re.fullmatch(r"\d+-\d+", piece):
+            lo, hi = (int(x) for x in piece.split("-"))
+            ids.extend(str(n) for n in range(lo, hi + 1))
+        elif piece:
+            ids.append(piece)
+    return ids
+
+
+def solved(a, b):
+    """x with a x = b for a 3 by 3 matrix (Cramer's rule); None where a is singular."""
+    def det(m):
+        return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+    whole = det(a)
+    if abs(whole) < 1e-9:
+        return None
+    return [det([[b[r] if c == k else a[r][c] for c in range(3)] for r in range(3)]) / whole for k in range(3)]
+
+
+def ring_axis(data, file):
+    """The axis that assembly 1's operators turn about: its direction, a point on it (Å) and how many copies the operators make."""
+    # Its rows may give the operators in one list or one a row, each applied to the same chains: the whole deposited unit.
+    rows = [row for row in data["pdbx_struct_assembly_gen"] if row.get("assembly_id") == "1"]
+    lists = [operator_ids(row.get("oper_expression")) for row in rows]
+    chains = {"".join((row.get("asym_id_list") or "").split()) for row in rows}
+    ids = [one for listed in lists for one in (listed or [])]
+    if not rows or any(listed is None for listed in lists) or len(chains) != 1 or len(set(ids)) != len(ids):
+        raise SystemExit(f"{file}: its first assembly does not place copies of one unit by one list of operators; no ring is measured")
+    given = {row.get("id"): row for row in data["pdbx_struct_oper_list"]}
+    operators = []
+    for one in ids:
+        row = given.get(one)
+        try:
+            rotation = [[float(row[f"matrix[{i}][{j}]"]) for j in (1, 2, 3)] for i in (1, 2, 3)]
+            shift = [float(row[f"vector[{i}]"]) for i in (1, 2, 3)]
+        except (KeyError, TypeError, ValueError):
+            raise SystemExit(f"{file}: its operator {one} is not stated whole; no ring is measured")
+        operators.append((rotation, shift))
+    turning = []
+    for rotation, _ in operators:
+        w = [rotation[2][1] - rotation[1][2], rotation[0][2] - rotation[2][0], rotation[1][0] - rotation[0][1]]
+        if math.sqrt(dot(w, w)) > 1e-3:
+            turning.append(unit(w))
+    if not turning:
+        raise SystemExit(f"{file}: no operator of its first assembly turns the unit (only the identity, or half turns); no ring is measured")
+    first = turning[0]
+    turning = [axis if dot(axis, first) >= 0 else [-x for x in axis] for axis in turning]
+    direction = unit([sum(axis[i] for axis in turning) for i in range(3)])
+    if any(dot(axis, direction) < math.cos(math.radians(1)) for axis in turning):
+        raise SystemExit(f"{file}: its operators do not turn about one axis; no ring is measured")
+    # The point of the axis nearest the origin: each operator leaves the axis's points where they are, (I - R) p = t.
+    normal = [[direction[i] * direction[j] for j in range(3)] for i in range(3)]
+    right = [0.0, 0.0, 0.0]
+    for rotation, shift in operators:
+        less = [[(1.0 if i == j else 0.0) - rotation[i][j] for j in range(3)] for i in range(3)]
+        for i in range(3):
+            for j in range(3):
+                normal[i][j] += sum(less[k][i] * less[k][j] for k in range(3))
+            right[i] += sum(less[k][i] * shift[k] for k in range(3))
+    point = solved(normal, right)
+    if point is None:
+        raise SystemExit(f"{file}: the axis's place cannot be worked out from its operators; no ring is measured")
+    for rotation, shift in operators:
+        moved = [dot(rotation[i], point) + shift[i] for i in range(3)]
+        if math.dist(moved, point) > 1.0:
+            raise SystemExit(f"{file}: its operators do not all leave one axis in place; no ring is measured")
+    return direction, point, len(operators)
+
+
+def measure_ring(path, exclude=()):
+    """One entry's measure as a ring of copies of its deposited unit round the axis its assembly's operators state."""
+    data = categories(opened(path), ["entity", "atom_site", "struct", "exptl", "em_3d_reconstruction", "refine", "pdbx_struct_assembly_gen", "pdbx_struct_oper_list"])
+    file = Path(path).name
+    if named(path)[1]:
+        raise SystemExit(f"{file}: a ring is measured from the deposited unit and its operators, not from an assembly's file")
+    direction, point, copies = ring_axis(data, file)
+    names = {row.get("id"): row.get("pdbx_description", "") for row in data["entity"]}
+    out, along, chains = [], [], set()
+    for row in data["atom_site"]:
+        if row.get("group_PDB") != "ATOM" or row.get("pdbx_PDB_model_num", "1") != "1" or row.get("label_entity_id") in exclude:
+            continue
+        if row.get("label_alt_id") not in (None, "", ".", "?", "A"):
+            continue
+        try:
+            xyz = (float(row["Cartn_x"]), float(row["Cartn_y"]), float(row["Cartn_z"]))
+        except (KeyError, ValueError):
+            continue
+        offset = [xyz[i] - point[i] for i in range(3)]
+        height = dot(offset, direction)
+        out.append(math.sqrt(max(0.0, dot(offset, offset) - height * height)))
+        along.append(height)
+        chains.add(row.get("auth_asym_id") or row.get("label_asym_id"))
+    if not out:
+        raise SystemExit(f"{file}: no polymer atoms in model 1; nothing is measured")
+    out.sort()
+    along.sort()
+    n = len(out)
+    low, high = int(0.01 * n), int(0.99 * n) - 1
+    return {
+        **described(data, path),
+        "left_out": [{"entity": entity, "description": names.get(entity, "")} for entity in exclude if entity in names],
+        "ring": {
+            "copies": copies,
+            "atoms_in_unit": n,
+            "chains_in_unit": len(chains),
+            "axis": [round(x, 4) + 0.0 for x in direction],
+            "axis_point_nm": [nm(x) for x in point],
+            "across_nm": nm(2 * out[-1], 1),
+            "opening_nm": nm(2 * out[0], 1),
+            "height_nm": nm(along[-1] - along[0], 1),
+            "middle_98_percent": {"across_nm": nm(2 * out[high], 1), "opening_nm": nm(2 * out[low], 1), "height_nm": nm(along[high] - along[low], 1)},
+        },
+    }
+
+
 def part_of(text):
     """`NAME=ENTITY,ENTITY` (entity ids) or `NAME=chains:A,B` (author chain ids), as (name, (by, ids))."""
     name, _, said = text.partition("=")
@@ -434,6 +572,7 @@ def main():
     parser.add_argument("--out", help="write the measures here, as JSON (else they are printed)")
     parser.add_argument("--exclude", action="append", default=[], help="entity ids to leave out of the whole (comma-separated; may be given again)")
     parser.add_argument("--machine", action="store_true", help="measure any machine: the whole, named parts, each chain and how whole each entity is")
+    parser.add_argument("--ring", action="store_true", help="measure a ring of copies of the deposited unit round the axis its first assembly's operators turn about: across, opening, height")
     parser.add_argument("--part", action="append", default=[], help="machine mode: NAME=ENTITY,ENTITY or NAME=chains:A,B (may be given again)")
     parser.add_argument("--frame-from", help="machine mode: the part whose centre the frame's y runs from")
     parser.add_argument("--frame-to", help="machine mode: the part whose centre the frame's y runs to")
@@ -447,6 +586,22 @@ def main():
             if named.get(entity, side) != side:
                 raise SystemExit(f"the entity {entity} is named for both subunits")
             named[entity] = side
+    if arguments.ring:
+        if arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to:
+            raise SystemExit("--ring measures a ring alone: no --machine, --part, --frame-from, --frame-to, --large or --small")
+        record = {
+            "format": "cells.visualizer.ring-measure@1",
+            "tool": "tools/measure_particle.py",
+            "definition": RING_DEFINITION,
+            "measured": {entry["entry"]: entry for entry in (measure_ring(path, exclude) for path in arguments.entries)},
+        }
+        text = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
+        if arguments.out:
+            Path(arguments.out).write_text(text, encoding="utf-8")
+            print(f"wrote {arguments.out}")
+        else:
+            sys.stdout.write(text)
+        return
     if named and arguments.machine:
         raise SystemExit("--large and --small are for the two-subunit mode; the machine mode names its parts with --part")
     if not arguments.machine:

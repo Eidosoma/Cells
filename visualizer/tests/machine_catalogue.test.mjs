@@ -16,6 +16,7 @@ import { describe, describePart, sections, doorsFor, doorWords, textSections, te
 import { layoutOf, shapeOf, UNIT_NM, CARD } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
+import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
 import { organelles as organellesOfCell } from "../src/lenses/cell_structures.js";
 
@@ -346,13 +347,43 @@ test("the animals' benches: the machines they share, each measured from a struct
     for (const unit of ["unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"]) if (catalogue.item(species, unit)) assert.ok(catalogue.item(species, unit).size, `${species}: ${unit}`);
   }
   // Since 13 December 2026 the planarian's machines may take a relative's size (the overlay's borrowed_sizes): first the eight the human's bench had measured, then the twenty it measured the same day, and the units with a size.
-  assert.deepEqual(sized("planarian"), ["machine:atp-synthase", "machine:cct", "machine:cmg-helicase", "machine:cohesin", "machine:complex-i", "machine:complex-ii", "machine:complex-iii", "machine:complex-iv", "machine:condensin", "machine:cytoplasmic-dynein", "machine:dynactin", "machine:emc", "machine:mediator", "machine:mitochondrial-ribosome", "machine:myosin-ii", "machine:oligosaccharyltransferase", "machine:origin-recognition-complex", "machine:proteasome", "machine:protein-translocon", "machine:ribosome", "machine:rna-exosome", "machine:rna-polymerase", "machine:rna-polymerase-i", "machine:rna-polymerase-iii", "machine:signal-recognition-particle", "machine:spliceosome", "machine:tim22", "machine:tom-complex", "machine:v-atpase", "machine:vault", "unit.U01", "unit.U02", "unit.U03", "unit.U06", "unit.U07", "unit.U11", "unit.U13", "unit.U20", "unit.U22", "unit.U24", "unit.U25", "unit.U28", "unit.U29", "unit.U30", "unit.U31", "unit.U32", "unit.U36", "unit.U39", "unit.U40", "unit.U41", "unit.U42", "unit.U43", "unit.U44"]);
-  // Its two machines that stay cards (the nuclear pore and the axonemal dynein wait), and the units that have no size say why.
-  assert.deepEqual(catalogue.of("planarian").filter((item) => !item.unit && !item.size).map((item) => item.id).sort(), ["machine:axonemal-dynein", "machine:nuclear-pore"]);
+  assert.deepEqual(sized("planarian"), ["machine:atp-synthase", "machine:cct", "machine:cmg-helicase", "machine:cohesin", "machine:complex-i", "machine:complex-ii", "machine:complex-iii", "machine:complex-iv", "machine:condensin", "machine:cytoplasmic-dynein", "machine:dynactin", "machine:emc", "machine:mediator", "machine:mitochondrial-ribosome", "machine:myosin-ii", "machine:nuclear-pore", "machine:oligosaccharyltransferase", "machine:origin-recognition-complex", "machine:proteasome", "machine:protein-translocon", "machine:ribosome", "machine:rna-exosome", "machine:rna-polymerase", "machine:rna-polymerase-i", "machine:rna-polymerase-iii", "machine:signal-recognition-particle", "machine:spliceosome", "machine:tim22", "machine:tom-complex", "machine:v-atpase", "machine:vault", "unit.U01", "unit.U02", "unit.U03", "unit.U06", "unit.U07", "unit.U11", "unit.U13", "unit.U20", "unit.U22", "unit.U24", "unit.U25", "unit.U28", "unit.U29", "unit.U30", "unit.U31", "unit.U32", "unit.U36", "unit.U39", "unit.U40", "unit.U41", "unit.U42", "unit.U43", "unit.U44"]);
+  // Its one machine that stays a card (the axonemal dynein waits; the nuclear pore is a ring since 16 December 2026), and the units that have no size say why.
+  assert.deepEqual(catalogue.of("planarian").filter((item) => !item.unit && !item.size).map((item) => item.id).sort(), ["machine:axonemal-dynein"]);
   for (const [id, said] of [["unit.U04", /It names no single protein/], ["unit.U05", /No entry of the Protein Data Bank over 100 kDa holds the human protein it names .*smaller entries, such as a domain alone/], ["unit.U21", /over 100 kDa that holds the human protein it names is a chimera of two channels/]]) assert.match(describe(catalogue, "planarian", id, { scene }).note, said, id);
   const howBig = (species, id) => describe(catalogue, species, id, { scene }).facts.find(([label]) => label === "How big")[1];
-  // The nuclear pore says why it stays a card on both benches: the human pore's models make a ring with an opening, which the bench cannot draw.
-  for (const species of ["planarian", "human"]) assert.match(howBig(species, "machine:nuclear-pore"), /7R5K, 7R5J and 5A9Q\).*a ring with an opening through its middle, and the bench has no drawing of a ring with an opening/, species);
+  // The nuclear pore, a ring with an opening on both benches (16 December 2026): the range of the human pore's three models, which
+  // model gives each end, an indication from models; drawn at one model's measure, never at a size worked out from several; on the
+  // planarian's, of another organism, an approximation for this species.
+  for (const species of ["planarian", "human"]) {
+    const said = howBig(species, "machine:nuclear-pore");
+    assert.match(said, /^A ring with an opening through its middle: 121\.5 to 159\.7 nm \(5A9Q to 7R5J\) across and 71\.4 to 76\.5 nm \(5A9Q to 7R5J\) tall, with an opening of 41\.1 to 73\.4 nm \(7R5K to 5A9Q\), by the viewer's own measure of 3 models/, species);
+    assert.match(said, /an indication, from models, and not one number\..*Drawn at 7R5J's: 159\.7 nm across, 76\.5 tall, open 53\.1 nm, its axis upright; a ring is never drawn at a size worked out from several models\./, species);
+  }
+  assert.match(howBig("planarian", "machine:nuclear-pore"), /a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species/);
+  assert.doesNotMatch(howBig("human", "machine:nuclear-pore"), /An approximation for this species|none in hand/);
+  // The ring as the bench lays it out: as wide as its measure, as tall, open through its middle. Planted: its opening left out,
+  // or as wide as the ring, it is no ring and no shape.
+  const pore = catalogue.item("planarian", "machine:nuclear-pore");
+  const laid = shapeOf(pore);
+  assert.deepEqual([laid.kind, ...[laid.w, laid.d, laid.h, laid.bore].map((n) => Number(n.toFixed(3)))], ["ring", 15.97, 15.97, 7.65, 5.31], "in tens of nanometres");
+  for (const opening_nm of [0, undefined, 159.7]) assert.equal(shapeOf({ ...pore, size: { ...pore.size, opening_nm } }), null, `a ring opened ${opening_nm} nm`);
+  // Drawn on the bench as one mesh, open through its middle: a ray down its axis meets nothing of it, one through its wall meets
+  // it. Planted: the same ring drawn with no opening is met down its axis, and the rule fails it.
+  const { lens: planarianBench } = lensFor("planarian");
+  const drawnPore = planarianBench.shapeMeshes.get("machine:nuclear-pore");
+  assert.equal(drawnPore.entry.shape.kind, "ring");
+  const open = (holder, radius) => {
+    holder.updateMatrixWorld(true);
+    const top = holder.localToWorld(new THREE.Vector3(radius, drawnPore.entry.shape.h + 5, 0));
+    return new THREE.Raycaster(top, new THREE.Vector3(0, -1, 0)).intersectObject(holder, true).length === 0;
+  };
+  const wall = (drawnPore.entry.shape.bore + drawnPore.entry.shape.w) / 4;
+  assert.ok(open(drawnPore.holder, 0) && !open(drawnPore.holder, wall), "open down its axis, solid through its wall");
+  const shut = new THREE.Group().add(new THREE.Mesh(ringGeometry(0, drawnPore.entry.shape.w / 2, 0, drawnPore.entry.shape.h, 40)));
+  shut.position.copy(drawnPore.holder.position);
+  assert.ok(!open(shut, 0), "a ring drawn with no opening is met down its axis");
+  assert.ok(planarianBench.cost().draws <= 40 && planarianBench.cost().triangles <= 40000, JSON.stringify(planarianBench.cost()));
   // Each such size says whose structure it is and that it is an approximation for this species; no protein of the relative's structure is joined to the planarian's candidates; the human's own bench says neither.
   for (const id of ["machine:proteasome", "machine:atp-synthase", "machine:ribosome", "unit.U39"]) assert.match(howBig("planarian", id), /a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species: the Protein Data Bank holds no structure of Schmidtea mediterranea/, id);
   assert.doesNotMatch(howBig("human", "machine:proteasome"), /An approximation for this species/);
@@ -557,10 +588,11 @@ test("the dossiers on the benches: which machines, named by what, their proteins
   assert.ok(words("human", "machine:atp-synthase").chips.some((chip) => /Planned, first/.test(chip.label)));
   // The gathering's pick, beside the entry measured where they differ.
   assert.match(fact(words("ecoli", "machine:ribosome"), "The gathering's pick"), /^Protein Data Bank entry 6BU8, “70S ribosome with S1 domains 1 and 2 \(Class 1\)” \(3\.5 Å\), which holds 53 of the 55 proteins its dossier seeks: not the entry this size is measured from$/);
-  // The nuclear pore stays a card, and says why in one line.
+  // The nuclear pore, a card from 17 November to 16 December 2026 (its entry, 9AAV, holds about a third of its proteins), is drawn
+  // as a ring from three integrative models of the whole pore; the gathering's pick stays beside it, not measured.
   const pore = catalogue.item("human", "machine:nuclear-pore");
-  assert.ok(!pore.sized);
-  assert.match(fact(words("human", "machine:nuclear-pore"), "How big"), /^Decided 17 November 2026: the nuclear pore stays a card\. Its entry, 9AAV, is an integrative model that holds about a third of the proteins/);
+  assert.ok(pore.sized && pore.size.shape === "ring" && pore.size.entry === "7R5J");
+  assert.match(fact(words("human", "machine:nuclear-pore"), "The gathering's pick"), /^Protein Data Bank entry 9AAV,/);
   // Parts are sub-assemblies, each the genes the overlay groups from the dossier's rows; subunits are chains, each its protein.
   const size = catalogue.item("human", "machine:proteasome").size;
   assert.deepEqual(size.parts.map((part) => part.id), ["core", "base", "lid"]);

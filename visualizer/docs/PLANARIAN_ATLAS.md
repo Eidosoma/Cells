@@ -331,6 +331,14 @@ organism and entry the size is from and that it is an approximation for this spe
 five units of the law inventory took a relative's size, and its other machines were cards. The candidates stay candidates:
 nothing of the relative's structure is joined to a protein of this table.
 
+**What the bench draws, and what waits (16 December 2026).** By that rule 28 of its 30 machines by family were drawn on 13
+December 2026, and 23 of its 39 units of the law inventory; the nuclear pore followed on 16 December 2026, as a ring with an
+opening at the viewer's measure of an integrative model of the human pore in cells (7R5J: 159.7 nm across, 76.5 tall, open
+53.1), its panel giving the range of three models (121.5 to 159.7 across, 71.4 to 76.5 tall, an opening of 41.1 to 73.4)
+as an indication from models of another organism. Waiting: the axonemal dynein (a card until an outer arm on a piece of
+its doublet is measured), the filaments, the cilium's larger pieces and the centriole, the rhabdite on the shelf, and sizes
+for the shelf's endoplasmic reticulum, Golgi apparatus and mitochondrion.
+
 **How the machine dossiers read it: two rules side by side.** A dossier looks for each part of
 a human machine by its narrowest InterPro families (`schema/MACHINE_DOSSIERS.md`). The scan's
 entries count as carried by the line they were found on. They are kept out of the number rule

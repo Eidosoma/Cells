@@ -143,8 +143,25 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   figure is unchanged. The first eight are the machines the human's bench had measured already: the proteasome, the ATP
   synthase, RNA polymerases I, II and III, complex I, the mitochondrial ribosome and the CMG helicase. With the twenty the
   human's bench took the same day (below), 28 of its 30 machines by family are drawn so; the nuclear pore and the axonemal
-  dynein stay cards. The pore's card says why: the relative's structures, integrative models of the whole human pore
-  (7R5K, 7R5J and 5A9Q), make it a ring with an opening through its middle, which no drawing of the bench gives.
+  dynein stayed cards. Since 16 December 2026 the pore is drawn too, as a ring with an opening (below).
+- **A ring with an opening** (`size.shape: "ring"`, 16 December 2026): a machine deposited as one unit of a ring, whose
+  copies the entry's first assembly places round one axis (the nuclear pore's eight spokes). The tool's ring mode
+  (`tools/measure_particle.py --ring`) finds the axis the assembly's operators turn about (they must turn about one axis and
+  leave it in place) and gives, from the unit's polymer atoms, the ring's width across (twice the farthest atom's distance
+  from the axis), its opening (twice the nearest's) and its height along the axis, each beside the middle 98% of the atoms;
+  the copies are never built. The overlay's measure names the models it is read from (`models`) and the one it is drawn at
+  (`entry`): a ring is never drawn at a size worked out from several models. The size carries the drawn model's three
+  numbers, each model's, and the range they span with the model at each end (`range`), and the panel gives the range
+  first, as an indication from models, then each model, then what is drawn. The bench draws it as the closer view's own
+  ring (`machine_parts.js`, `ringGeometry`), its axis upright, at its size; a ring with no opening narrower than itself
+  is no shape (`shapeOf` gives none). It has no levels and no Shape level. The nuclear pore on the human's bench and, at
+  the relative's size, on the planarian's: 7R5K (the pore of isolated nuclear envelopes, constricted: 149.9 nm across,
+  41.1 open, 72.2 tall), 7R5J (the pore in cells, dilated: 159.7, 53.1, 76.5; the one drawn) and 5A9Q (an earlier model of
+  its scaffold alone: 121.5, 73.4, 71.4); its catalogue entry, 9AAV (the basket alone), stays the gathering's pick,
+  not measured.
+- **The catalogue's folder** (`data/catalogue/`): 18,995,181 bytes on 16 December 2026. Decided that day: it may grow
+  past the earlier bound of about 20 MB for one committed set; what counts is that the bench is fast for the visitor, who
+  fetches a bench's file when its bench opens and a shape pack when a machine in it is drawn, and nothing else of it.
 - **The second round of 13 December 2026.** Twenty machines that were cards on the human's bench are measured from its
   dossier's own picks with its dossier's calls, each as its whole and its chains (complexes II, III and IV, TRiC, the V-type
   ATPase, Sec61, the oligosaccharyltransferase, the signal recognition particle, the EMC, the TOM and TIM22 complexes,
@@ -193,9 +210,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     own search, then its own reveal). The catalogue carries `by_protein` per species, and a protein
     of the atlas offers the machines its dossier makes it a part of, or names it with.
   - *A machine that stays a card* says why in one line (`no_size`, a dated decision): the human's
-    nuclear pore, whose entry is an integrative model holding about a third of its proteins (and, since 13
-    December 2026, whose models of the whole pore make a ring with an opening, which no drawing of the bench
-    gives; the planarian's pore says the same).
+    nuclear pore did from 17 November to 16 December 2026 (its entry an integrative model holding about a third of its
+    proteins; since then a ring, above).
 - **The eight dossiers** (since 18 November 2026: E. coli, the human, the mouse, the fruit fly and the
   thale cress by their own reviewed entries; the planarian, Syn3A and M. pneumoniae by family).
   What the panel says of each, each said as what it is and with its source:

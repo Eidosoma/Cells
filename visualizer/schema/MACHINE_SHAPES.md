@@ -44,6 +44,9 @@ numbers the viewer worked out itself.
   held to 60 files (`tests/entries_page.test.mjs`).
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
   no Shape level.
+- A ring with an opening (`size.shape: "ring"`, `schema/MACHINE_CATALOGUE.md`: the nuclear pore, 16 December 2026) has no
+  shape file and no Shape level: it is drawn from its measure's three numbers alone, and one spoke of its model holds some
+  617,000 atoms.
 
 ## What a file holds
 

@@ -63,6 +63,18 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
           : `Drawn as its parts' ellipsoids, each at its measured size, centre and axes: the parts, not the whole, are its outline. (${source})`,
     ].filter(Boolean).join(" ");
   }
+  if (size.shape === "ring") {
+    // A ring with an opening, from models: the range its models span, which model gives each end, and the one it is drawn at.
+    const n = (value) => Number(value).toFixed(1);
+    const span = (key) => { const { nm, entries } = size.range[key]; return nm[0] === nm[1] ? `${n(nm[0])} nm` : `${n(nm[0])} to ${n(nm[1])} nm (${entries[0]} to ${entries[1]})`; };
+    return [
+      `A ring with an opening through its middle: ${span("across_nm")} across and ${span("height_nm")} tall, with an opening of ${span("opening_nm")}, by the viewer's own measure of ${size.models.length} models, each a structure of ${elsewhereWords(organism, size.of)}: an indication, from models, and not one number.`,
+      (organism && !sameOrganism(organism, size.of) && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || "",
+      `The models: ${size.models.map((model) => `${model.entry}, “${model.title}”${model.resolution_A ? ` (${Number(model.resolution_A)} Å)` : ""}, ${n(model.across_nm)} across, ${n(model.opening_nm)} open, ${n(model.height_nm)} tall`).join("; ")}.`,
+      size.note ? `Of the models: ${size.note}.` : "",
+      `Drawn at ${size.entry}'s: ${n(size.across_nm)} nm across, ${n(size.height_nm)} tall, open ${n(size.opening_nm)} nm, its axis upright; a ring is never drawn at a size worked out from several models. (${source})`,
+    ].filter(Boolean).join(" ");
+  }
   if (size.shape === "ellipsoid") return `${size.across_nm.join(" by ")} nm, as its species' file states it (${size.part}${size.says ? `: ${size.says}` : ""}; ${source}). Drawn as an ellipsoid of those widths.`;
   if (size.shape === "rod") return `${size.long_nm[0]} to ${size.long_nm[1]} nm long (${source}: “${size.text}”). Drawn ${size.long_nm[1]} nm long, the top of the range; its width is ${size.width}.`;
   return null;

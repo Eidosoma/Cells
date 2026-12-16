@@ -92,6 +92,7 @@
    "data/catalogue/measures/human.mediator.json",
    "data/catalogue/measures/human.mitochondrial-ribosome.json",
    "data/catalogue/measures/human.myosin-ii.json",
+   "data/catalogue/measures/human.nuclear-pore.json",
    "data/catalogue/measures/human.oligosaccharyltransferase.json",
    "data/catalogue/measures/human.origin-recognition-complex.json",
    "data/catalogue/measures/human.proteasome.json",
@@ -6687,6 +6688,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-kv-channel/3LUT-assembly1.cif.gz"
   },
+  "catalogue:pdb5a9q": {
+   "text": "Protein Data Bank entry 5A9Q: Human nuclear pore complex. Electron microscopy, 23 Å; an integrative model of its scaffold; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5A9Q",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-nuclear-pore-m/5A9Q.cif.gz"
+  },
   "catalogue:pdb5h1r": {
    "text": "Protein Data Bank entry 5H1R: C. elegans INX-6 gap junction channel. Electron microscopy, 3.6 Å; Caenorhabditis elegans, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/5H1R",
@@ -6934,6 +6943,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-proteasome-g/7QYB.cif.gz"
+  },
+  "catalogue:pdb7r5j": {
+   "text": "Protein Data Bank entry 7R5J: Human nuclear pore complex (dilated). Electron microscopy, 50 Å; an integrative model; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7R5J",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-nuclear-pore-m/7R5J.cif.gz"
+  },
+  "catalogue:pdb7r5k": {
+   "text": "Protein Data Bank entry 7R5K: Human nuclear pore complex (constricted). Electron microscopy, 12 Å; an integrative model; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7R5K",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-nuclear-pore-m/7R5K.cif.gz"
   },
   "catalogue:pdb7ssx": {
    "text": "Protein Data Bank entry 7SSX: Structure of human Kv1.3. Electron microscopy, 2.89 Å; Homo sapiens, by the entry's own source records.",

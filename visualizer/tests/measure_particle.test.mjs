@@ -218,6 +218,64 @@ test("the machine mode refuses, and writes nothing, where a part names no atom o
   }
 });
 
+/**
+ * A made-up ring: one unit (its atoms 30 to 60 Å from an axis through (100, 100) along z, from z = -20 to +20 Å) and the
+ * operators of its first assembly, each a quarter turn more about that axis, one a row as a large entry gives them. `turn`
+ * gives an operator's axis another tilt (a planted fault).
+ */
+function madeRing({ tilt = false, oneList = false } = {}) {
+  const atoms = [];
+  for (const [r, z] of [[30, -20], [60, 20], [45, 0], [40, 10]]) atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", "A", 1, atoms.length + 1, "?", 100 + r, 100, z, 1, 0, "A", 1].join(" "));
+  const operators = [0, 1, 2, 3].map((k) => {
+    const a = (k * Math.PI) / 2, c = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
+    // A rotation about z by k quarter turns, its axis kept at (100, 100): t = p - R p. Planted: the last one about x instead.
+    const R = tilt && k === 3 ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[c, -sn, 0], [sn, c, 0], [0, 0, 1]];
+    const t = [100 - (R[0][0] * 100 + R[0][1] * 100), 100 - (R[1][0] * 100 + R[1][1] * 100), -(R[2][0] * 100 + R[2][1] * 100)];
+    return `${k + 1} 'point symmetry operation' ${R[0][0]} ${R[0][1]} ${R[0][2]} ${t[0]} ${R[1][0]} ${R[1][1]} ${R[1][2]} ${t[1]} ${R[2][0]} ${R[2][1]} ${R[2][2]} ${t[2]}`;
+  });
+  return [
+    "data_MADE", "#", "_struct.title 'A made-up ring'", "_exptl.method 'ELECTRON MICROSCOPY'", "#",
+    "loop_", "_entity.id", "_entity.type", "_entity.pdbx_description", "1 polymer 'Spoke protein'", "#",
+    "loop_", "_pdbx_struct_assembly_gen.assembly_id", "_pdbx_struct_assembly_gen.oper_expression", "_pdbx_struct_assembly_gen.asym_id_list",
+    ...(oneList ? ["1 '(1-4)' A"] : ["1 1 A", "1 2 A", "1 3 A", "1 4 A"]), "#",
+    "loop_", ...["id", "type", "matrix[1][1]", "matrix[1][2]", "matrix[1][3]", "vector[1]", "matrix[2][1]", "matrix[2][2]", "matrix[2][3]", "vector[2]", "matrix[3][1]", "matrix[3][2]", "matrix[3][3]", "vector[3]"].map((name) => `_pdbx_struct_oper_list.${name}`), ...operators, "#",
+    "loop_", ...COLUMNS.map((name) => `_atom_site.${name}`), ...atoms, "#", "",
+  ].join("\n");
+}
+
+test("the ring mode: a ring of copies of the deposited unit, its axis the one its assembly's operators turn about; across, opening and height; refused where the operators turn about no one axis", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    for (const oneList of [false, true]) {
+      const file = path.join(folder, "made.cif");
+      writeFileSync(file, madeRing({ oneList }));
+      const done = run("--ring", file);
+      assert.equal(done.status, 0, done.stderr);
+      const record = JSON.parse(done.stdout);
+      assert.equal(record.format, "cells.visualizer.ring-measure@1");
+      const ring = record.measured.MADE.ring;
+      // Across: twice the farthest atom's distance from the axis (60 Å); the opening twice the nearest's (30 Å); the height 40 Å.
+      assert.deepEqual([ring.copies, ring.atoms_in_unit, ring.across_nm, ring.opening_nm, ring.height_nm, ring.axis_point_nm.slice(0, 2)], [4, 4, 12, 6, 4, [10, 10]], `operators ${oneList ? "in one list" : "one a row"}`);
+      assert.deepEqual(ring.axis.map(Math.abs), [0, 0, 1]);
+    }
+    // Planted: one operator turning about another axis; and a biological assembly's file, which is no deposited unit.
+    const tilted = path.join(folder, "made.cif"), out = path.join(folder, "out.json");
+    writeFileSync(tilted, madeRing({ tilt: true }));
+    let done = run("--ring", tilted, "--out", out);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /its operators do not turn about one axis; no ring is measured/);
+    const assembly = path.join(folder, "made-assembly1.cif");
+    writeFileSync(assembly, madeRing());
+    done = run("--ring", assembly, "--out", out);
+    assert.match(done.stderr, /a ring is measured from the deposited unit and its operators, not from an assembly's file/);
+    done = run("--ring", "--machine", tilted, "--out", out);
+    assert.match(done.stderr, /--ring measures a ring alone/);
+    assert.equal(existsSync(out), false, "nothing is written");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("the two-subunit mode takes an entity the caller names for a subunit (by its id), whatever its description, and says how it placed each chain", () => {
   const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
   try {
@@ -252,6 +310,26 @@ test("the record the bacteria are drawn from is the tool's measure of the two en
     const done = run(path.join(ENTRIES, "7K00.cif.gz"), path.join(ENTRIES, "5MDZ.cif.gz"), "--out", out);
     assert.equal(done.status, 0, done.stderr);
     assert.equal(readFileSync(out, "utf8"), readFileSync(RECORD, "utf8"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The nuclear pore's ring (data/catalogue/measures/human.nuclear-pore.json, 16 December 2026): the tool's ring measure of the
+// three models saved with the planarian's downloads, the same bytes. About 40 s: three models of 617,133, 617,133 and 95,884
+// atoms are read (skipped where it passed before on the same inputs).
+// The datasets' folder: CELLS_DATASETS, else the one the E. coli entries above stand in.
+const PORES = path.join(process.env.CELLS_DATASETS || path.dirname(path.dirname(ENTRIES)), "planarian", "wwpdb-nuclear-pore-m");
+test("the nuclear pore's ring is the tool's ring measure of the three models saved with the downloads", { skip: !existsSync(path.join(PORES, "7R5K.cif.gz")) && "the models are not on this machine" }, async (t) => {
+  const { passedBefore } = await import("./lib/test_cache.mjs");
+  const models = ["7R5K", "7R5J", "5A9Q"].map((entry) => path.join(PORES, `${entry}.cif.gz`));
+  if (await passedBefore(t, { downloads: [PORES], files: models, env: ["CELLS_DATASETS"] })) return;
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    const out = path.join(folder, "pore.json");
+    const done = run("--ring", ...models, "--out", out);
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(readFileSync(out, "utf8"), readFileSync(path.join(ROOT, "data", "catalogue", "measures", "human.nuclear-pore.json"), "utf8"));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

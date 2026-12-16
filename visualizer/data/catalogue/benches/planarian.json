@@ -34067,7 +34067,86 @@
      "gathered:planarian:scan_panther"
     ]
    },
-   "no_size": "Decided 13 December 2026: the nuclear pore stays a card. The best-characterised relative's structures are integrative models of the human pore (Protein Data Bank entries 7R5K, 7R5J and 5A9Q), a ring with an opening through its middle, and the bench has no drawing of a ring with an opening, so it waits for one.",
+   "size": {
+    "shape": "ring",
+    "entry": "7R5J",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.nuclear-pore.json",
+    "across_nm": 159.7,
+    "opening_nm": 53.1,
+    "height_nm": 76.5,
+    "models": [
+     {
+      "entry": "7R5K",
+      "title": "Human nuclear pore complex (constricted)",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": "12",
+      "copies": 8,
+      "across_nm": 149.9,
+      "opening_nm": 41.1,
+      "height_nm": 72.2
+     },
+     {
+      "entry": "7R5J",
+      "title": "Human nuclear pore complex (dilated)",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": "50",
+      "copies": 8,
+      "across_nm": 159.7,
+      "opening_nm": 53.1,
+      "height_nm": 76.5
+     },
+     {
+      "entry": "5A9Q",
+      "title": "Human nuclear pore complex",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": "23.0",
+      "copies": 8,
+      "across_nm": 121.5,
+      "opening_nm": 73.4,
+      "height_nm": 71.4
+     }
+    ],
+    "range": {
+     "across_nm": {
+      "nm": [
+       121.5,
+       159.7
+      ],
+      "entries": [
+       "5A9Q",
+       "7R5J"
+      ]
+     },
+     "opening_nm": {
+      "nm": [
+       41.1,
+       73.4
+      ],
+      "entries": [
+       "7R5K",
+       "5A9Q"
+      ]
+     },
+     "height_nm": {
+      "nm": [
+       71.4,
+       76.5
+      ],
+      "entries": [
+       "5A9Q",
+       "7R5J"
+      ]
+     }
+    },
+    "note": "integrative models of the whole pore, fitted into maps at 12, 50 and 23 Å: 7R5K the pore of isolated nuclear envelopes (constricted), 7R5J the pore in cells (dilated), 5A9Q an earlier model of its scaffold alone; each number rests on single atoms of a model, so the numbers are an indication",
+    "says": "The viewer's own measure from each entry's coordinates and its assembly's operators, by tools/measure_particle.py: a ring of copies of the deposited unit round one axis: the unit's polymer atoms (model 1, one place for an atom given in alternatives), and the axis that its first biological assembly's own operators turn about (_pdbx_struct_assembly_gen and _pdbx_struct_oper_list); across, twice the farthest atom's distance from the axis; the opening, twice the nearest atom's; the height, the atoms' extent along the axis; each beside it for the middle 98% of the atoms. Each number rests on single atoms of a model. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7r5j",
+     "catalogue:pdb7r5k",
+     "catalogue:pdb5a9q"
+    ]
+   },
    "gathered": {
     "proteins": [
      [

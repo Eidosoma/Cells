@@ -18,7 +18,7 @@ import * as THREE from "../three.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { disposeTree } from "../core/stage.js";
 import { fitView, plaqueMesh } from "./laws_marks.js";
-import { buildMachine, describeMachinePart } from "./machine_parts.js";
+import { buildMachine, describeMachinePart, ringGeometry } from "./machine_parts.js";
 import { loadBeside } from "./protein_shelves.js";
 import { IONS, PREFIX, kindOf, byFamily, organelleKind } from "./machines_data.js";
 import { catalogueOf, describe as describeItem, describePart, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote } from "./machines_card.js";
@@ -290,6 +290,9 @@ export class MachinesLens {
         mesh.rotation.z = Math.PI / 2;
         mesh.position.y = shape.radius;
         holder.add(mesh);
+      } else if (shape.kind === "ring") {
+        // A ring with an opening, its axis upright: the closer view's own ring (machine_parts.js), at the measure's size.
+        holder.add(new THREE.Mesh(ringGeometry(shape.bore / 2, shape.w / 2, 0, shape.h, 40), this.groupMaterial(entry.group)));
       } else if (shape.kind === "machine") {
         this.buildMachineAt(entry, holder);
       } else if (shape.kind === "measured") {
@@ -1250,6 +1253,8 @@ export class MachinesLens {
       mesh.rotation.z = Math.PI / 2;
       mesh.position.y = shape.radius;
       group.add(mesh);
+    } else if (shape.kind === "ring") {
+      group.add(new THREE.Mesh(ringGeometry(shape.bore / 2, shape.w / 2, 0, shape.h, 32), material));
     }
     group.scale.setScalar(factor);
     group.userData.pick = entry.id;
