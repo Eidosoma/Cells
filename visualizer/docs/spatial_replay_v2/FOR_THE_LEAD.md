@@ -2289,3 +2289,61 @@ it ended at the scale the run gives when read whole.
   revision, with the one pass along the saved rows that the sixth head asked for.
 - **The budget for one stretch is the view's own**, 256 MiB as the exchange's marks have it. The owner has said it may
   be raised if a run needs it; none in hand does.
+
+### The tenth head: a preset's picture drawn into the room the page's cards leave, for the gate, 16 December 2026
+
+One push that stands on the ninth head (`ca6065c8c`). The lead is asked for a gate and a merge, and for no decision:
+the owner saw it on a staged copy and approved it on 16 December 2026. Eighteen files change, and this note, all the
+view's own. Nothing outside `visualizer/`, and no file the gate watches. `PRESENTATION.md` is not changed, and
+nothing of what a preset or a hint means is.
+
+**What it does** (section 18.28 of `VIEWER_AND_PACKAGER.md`; the proposal the fifth head promised and the seventh said
+was not needed as one). A package's camera preset places the camera exactly, and the stage only moved the picture's
+middle into the room the card, the legend and the charts leave. So a preset that frames a whole scene across the
+window opened with its ends under the cards: with the charts' bench open, the full tank's front preset showed 43% of
+the tank at 1440 by 813. Now, where a preset places the camera, the camera stands exactly where the preset says
+(within 1e-14 of its place), and the page draws what the preset frames across the whole window smaller, into the
+room the cards leave, by the projection alone.
+
+| What | Where |
+| --- | --- |
+| The projection drawn into the room, and how large the picture is drawn | `src/core/stage.js` (`setDrawInto`, `applyInsets`) |
+| Everything that measures by the picture reads the projection's focal length: the scale bar, a mark's size, a body's level of detail, a press, the pan | `src/core/focal.js`, and its readers in `src/ui/viewer.js`, `src/core/controls.js` and the replay view |
+| When it is so drawn: from a preset's placing until the view is fitted again or left; never by the camera's bare words in an address, so that links given out before open as they did | `src/lenses/spatial_presets.js`, `spatial.js` |
+| The copied link's word `picture=room` | `src/lenses/spatial_link.js` |
+| The rows (the hints part, those that begin "drawn:"), each with a planted fault, and their package: the full tank opened from the front with two charts, invented numbers, made from the demonstration's own maker | `tools/lib/spatial_drawn_rows.mjs`, `tools/lib/spatial_tank_front.mjs` |
+
+**What is off, and why.** On a phone's window (no card stands beside the picture there, and a part's sheet comes and
+goes with every press). In the opening view with no preset, and in every other view, which draw the stage's own
+picture (held by rows). And never below a fifth of the window's size: a room narrower than that draws the picture at
+a fifth, its ends under the cards, said.
+
+**Rows that moved, with every bound as it was.** With a preset's picture drawn into the room the hinted fixtures'
+bodies stand smaller on the screen. Four rows that worked out pixels from the field of view now read the
+projection. Five rows that read those bodies at a size are run in a larger window, where the room draws the picture
+at least as large as the whole window of 1440 by 900 did: the bodies part's rows 9, 9b and 12 at 2560 by 1440, and
+its row 0 and the grids part's row 7 at 3200 by 1440. The lane's lead accepted this; no bound was loosened.
+
+**Found by this head's own whole check, and mended** (`50c117fd5`). The rows that go from a package to the landing and
+on to another pressed the landing's button for a local package at once; the landing lists the server's packages a
+moment after it opens, and under a heavy load there was nothing yet to press: the check stopped there and the 21
+rows after it were lost. Each such press now waits for its control. A fault of the rows, not of the view.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `fed05374e` (this head but for the rows' mend and this note) | 128 of 129 scenarios, 3,578 of 3,579 rows, 54.3 minutes: the hints scenario stopped at the press said above (78 of its rows read, 21 lost). |
+| The hints scenario by itself at `50c117fd5`, with the mend | Three runs, each 101 of 101 rows, at a load of about 14. |
+| `npm run test:release` at `fed05374e` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `fed05374e` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. |
+| The same work on the seventh head, before the eighth and ninth (at `9cd3f469c`) | All 129 scenarios, 3,601 of 3,601 rows; the Node suite, none failed; the site's check 240 of 240. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The whole check at this head's own tree has one scenario read apart from the rest**: the hints scenario at the
+  mended rows, by itself; the other 128 at the tree before the mend, which changes one file of the check's rows.
+- **Where an address names a comparison, a hint's preset still frames the first of the two runs** (the fifth head's
+  note): the whole picture, both runs, is drawn into the room as one, but what the preset looks at is that run's.
+  A question of what a hint means, left as it is.
