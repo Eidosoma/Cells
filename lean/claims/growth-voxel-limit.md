@@ -9,6 +9,7 @@ With normalized shares, assigning cell volumes to voxels preserves their sum. Di
 - Use a nonempty finite grid with the same positive volume in pL at every voxel. Each active cell has nonnegative shares across its ports and their stencils that sum to one. Supply zero volume for inactive cells.
 - Only equality of the voxel volumes and their positivity are needed to move the division. Equality with the cap is allowed. The proof uses real arithmetic.
 - The replay uses one active cell, one nearest-voxel port and a 2 × 2 × 2 grid. The decision applies to one growth half-step. Physical displacement of exterior fluid and the accuracy of a chosen dilution limit are separate questions.
+- The [moving footprint](moving-voxel-limit.md) and [port order](port-order-limit.md) have separate comparisons.
 
 ## Lean proof
 
@@ -24,7 +25,15 @@ Proof sources [Imported Mathlib Finset.sum_comm generated from prod_comm](https:
 
 ## Numerical comparison
 
-**Checked.** On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)
+**Checked.** D512 and D513 repeated the 60/60 volume-limit decisions across NumPy and four compiled CPU JAX modes. On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.cell_growth@1`, `cells.operator.continuum_field_exchange@1`
+
+[Cell shares across ports](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L640) · [Both grid storage modes](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L930) · [JAX denominator barrier](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L962) · [Largest assigned volume divided once](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L964) · [Initial fraction check](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L1053) · [Half-step cap](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L1618) · [Refusal and state selection](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L1638) · [Compensated cap test](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/cell_growth.py#L855) · [Storage declaration](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/continuum_field_exchange.py#L909) · [Common voxel volume](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/continuum_field_exchange.py#L477) · [Grid fixture](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/tests/unit/test_pump_composite_writers.py#L258) · [Volume assignment and fraction limit](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/CellsProofs/Tissue/VoxelVolumeFraction.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/checks/cell_growth_accounting.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/bcf328e22e6b771d319aae0f879741d3790577c3/lean/PROGRESS.md#d513-replay)
+
+[Tested engine 80b91d5ee0bc](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) · [Evidence checkpoint bcf328e22e6b](https://github.com/Eidosoma/Cells/commit/bcf328e22e6b771d319aae0f879741d3790577c3)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 
