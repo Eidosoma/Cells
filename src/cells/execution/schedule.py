@@ -39,31 +39,29 @@ def event_index(spec, time, *, change_times=None):
     return k - 1
 
 
-def control_values(spec, times):
-    from cells.definitions import apical_vertex_spec as apical_vertex
+def _compact_indices(indices, total_records: int):
+    """Map selected schedule `indices` into `[0, total_records)` to unique sorted record indices
+    plus local row positions so control builders allocate strictly O(len(times)) instead of
+    expanding all `total_records` schedule records first. Returns `(None, None)` when all records
+    are already selected or indices are out of range."""
+    if total_records <= 0:
+        return None, None
+    idx_arr = np.asarray(indices, dtype=np.intp)
+    n = int(idx_arr.shape[0])
+    if n == 0:
+        return [0], np.zeros(0, dtype=np.intp)
+    norm = np.where(idx_arr < 0, idx_arr + total_records, idx_arr)
+    if bool(np.any((norm < 0) | (norm >= total_records))):
+        return None, None
+    uniq = sorted(set(norm.tolist()))
+    if len(uniq) >= total_records:
+        return None, None
+    pos_by_rec = {rec_i: pos for pos, rec_i in enumerate(uniq)}
+    local = np.fromiter((pos_by_rec[rec_i] for rec_i in norm.tolist()), dtype=np.intp, count=n)
+    return uniq, local
 
-    if isinstance(spec.model, apical_vertex.ApicalVertexModel):
-        return apical_vertex.control_values(spec, times)
-    from cells.definitions import cell_replacement_spec as replacement
-    from cells.definitions import surface_pump_v2_spec as pump_v2
-    from cells.definitions import surface_pump_v3_spec as pump_v3
-    from cells.definitions import surface_pump_water_spec as pump_water
-    from cells.definitions import surface_pump_water_v2_spec as pump_water_v2
 
-    if isinstance(spec.model, pump_water_v2.SurfacePumpRegulatedWaterModel):
-        return pump_water_v2.control_values(spec, times)
-    if isinstance(spec.model, pump_water.SurfacePumpWaterModel):
-        return pump_water.control_values(spec, times)
-    if isinstance(spec.model, replacement.CellReplacementModel):
-        return replacement.control_values(spec, times)
-    from cells.definitions import pump_composite_spec as composite
-
-    if isinstance(spec.model, composite.CompositeModel):
-        return composite.control_values(spec, times)
-    if isinstance(spec.model, pump_v3.SurfacePumpChannelModel):
-        return pump_v3.control_values(spec, times)
-    if isinstance(spec.model, pump_v2.SurfacePumpModel):
-        return pump_v2.control_values(spec, times)
+def _default_control_values(spec, times):
     changes = spec.experiment.changes
     indices = np.searchsorted([p.time for p in changes], times, side="right") - 1
 
@@ -91,6 +89,178 @@ def control_values(spec, times):
     if isinstance(first, GraphContactChange):
         return held("open_fractions", x.edge_capacity)
     raise ConfigError(f"No control schedule for {type(first).__name__}")
+
+
+def _pump_v2_control_values(spec, times):
+    from cells.definitions import surface_pump_v2_spec as pump_v2
+
+    base = _default_control_values(pump_v2.projection(spec), times)
+    changes = spec.experiment.changes
+    indices = np.searchsorted([c.time for c in changes], times, side="right") - 1
+    padded = np.zeros((len(times), spec.execution.membrane_capacity), dtype=np.float64)
+    if len(times):
+        selected = np.asarray([changes[i].calcium_pump for i in indices], dtype=np.float64)
+        padded[:, : selected.shape[-1]] = selected
+    return pump_v2.Control(*base, padded)
+
+
+def _pump_v3_control_values(spec, times):
+    from cells.definitions import surface_pump_v3_spec as pump_v3
+
+    base = _pump_v2_control_values(pump_v3.projection(spec), times)
+    changes = spec.experiment.changes
+    clock = [c.time for c in changes]
+    indices = np.searchsorted(clock, times, side="right") - 1
+    padded = np.zeros((len(times), spec.execution.channel_capacity), dtype=np.float64)
+    if len(times):
+        selected = np.asarray([changes[i].channel for i in indices], dtype=np.float64)
+        padded[:, : selected.shape[-1]] = selected
+    result = base._replace(channel=padded)
+    if not spec.model.kinds:
+        return result
+    from cells.models import surface_pump_v3 as inner
+    from cells.registry import kind_registry
+
+    structure = inner.structure(spec.model)
+    control = inner.kind_types(structure).Control
+    registry, entries, extra = kind_registry.active(), dict(structure.kinds), {}
+    uniq, local = _compact_indices(indices, len(changes))
+    compact_clock = None if uniq is None else [clock[i] for i in uniq]
+    for kind_id, declaration in spec.model.kinds:
+        kind = kind_registry.bound(registry.lookup(kind_id), entries[kind_id])
+        if kind.control_fields:
+            use_compact = compact_clock is not None and getattr(
+                kind.control_values, "__module__", ""
+            ).startswith("cells.kinds.")
+            if use_compact:
+                held = kind.control_values(spec, declaration, compact_clock)
+                kind_registry.refuse_foreign_writes(
+                    kind, "control_values", held, kind.control_fields, "control"
+                )
+                extra |= {name: np.asarray(value)[local] for name, value in held.items()}
+            else:
+                held = kind.control_values(spec, declaration, clock)
+                kind_registry.refuse_foreign_writes(
+                    kind, "control_values", held, kind.control_fields, "control"
+                )
+                extra |= {name: np.asarray(value)[indices] for name, value in held.items()}
+    return control(*result, *(extra[name] for name in control._fields[len(result) :]))
+
+
+def _pump_water_control_values(spec, times):
+    from cells.definitions import surface_pump_water_spec as pump_water
+
+    base = _pump_v3_control_values(pump_water.projection(spec), times)
+    changes = spec.experiment.changes
+    indices = np.searchsorted([c.time for c in changes], times, side="right") - 1
+    padded = np.zeros((len(times), spec.execution.membrane_capacity), dtype=np.float64)
+    if len(times):
+        selected = np.asarray([changes[i].water for i in indices], dtype=np.float64)
+        padded[:, : selected.shape[-1]] = selected
+    return pump_water.Control(*base, padded)
+
+
+def _pump_water_v2_control_values(spec, times):
+    from cells.definitions import surface_pump_water_v2_spec as pump_water_v2
+
+    base = _pump_water_control_values(pump_water_v2.projection(spec), times)
+    changes = spec.experiment.changes
+    indices = np.searchsorted([c.time for c in changes], times, side="right") - 1
+    padded = np.zeros((len(times), spec.execution.membrane_capacity), dtype=np.float64)
+    if spec.model.symport.routes and len(times):
+        selected = np.asarray([changes[i].symport for i in indices], dtype=np.float64)
+        mids = [p.id for p in spec.model.membranes]
+        for k, route in enumerate(spec.model.symport.routes):
+            padded[:, mids.index(route.membrane_id)] = selected[:, k]
+    return pump_water_v2.Control(*base, padded)
+
+
+def _replacement_control_values(spec, times):
+    from cells.definitions import cell_replacement_spec as replacement
+
+    base = _pump_v3_control_values(replacement.projection(spec), times)
+    times_arr = np.asarray(times, dtype=np.float64)
+    shape = (len(times_arr), spec.execution.capacity)
+    generation, template, donor = (np.zeros(shape, dtype=np.int64) for _ in range(3))
+    for slot, (event_times, rows, donors) in replacement.event_table(spec).items():
+        index = np.searchsorted(np.asarray(event_times), times_arr, side="right")
+        generation[:, slot] = index
+        template[:, slot] = np.asarray([0, *rows], dtype=np.int64)[index]
+        donor[:, slot] = np.asarray([0, *donors], dtype=np.int64)[index]
+    return replacement.Control(*base, generation, template, donor)
+
+
+def _composite_control_values(spec, times):
+    from cells.definitions import pump_composite_spec as composite
+
+    base = _pump_v3_control_values(composite.projection(spec), times)
+    changes = spec.experiment.changes
+    indices = np.searchsorted([c.time for c in changes], times, side="right") - 1
+    uniq, local = _compact_indices(indices, len(changes))
+    arrays = []
+    for k, (op, declaration, op_schedule) in enumerate(composite.entries(spec)):
+        cv = getattr(type(op), "control_values", None)
+        use_compact = (
+            uniq is not None
+            and "control_values" not in op.__dict__
+            and cv is not None
+            and getattr(cv, "__module__", "").startswith("cells.operators.")
+        )
+        if use_compact:
+            records = [changes[i].operators[k] for i in uniq]
+            values = tuple(op.control_values(spec, declaration, op_schedule, records, local, times))
+        else:
+            records = [c.operators[k] for c in changes]
+            values = tuple(
+                op.control_values(spec, declaration, op_schedule, records, indices, times)
+            )
+        if len(values) != len(op.CONTROL_FIELDS):
+            raise ConfigError(f"Operator {op.LAW_ID} returned the wrong control arrays")
+        arrays.extend(values)
+    return composite.control_type(composite.control_fields(spec.model))(*base, *arrays)
+
+
+def _apical_vertex_control_values(spec, times):
+    from cells.definitions import apical_vertex_spec as apical_vertex
+    from cells.models.apical_vertex import Control
+
+    changes = spec.experiment.changes
+    indices = np.searchsorted([c.time for c in changes], np.asarray(times), side="right") - 1
+    uniq, local = _compact_indices(indices, len(changes))
+    if uniq is None:
+        return apical_vertex.control_values(spec, times)
+    held = [apical_vertex.held_parameters(spec, changes[i]) for i in uniq]
+    return Control(
+        *(np.stack([h[kind] for h in held])[local] for kind in apical_vertex.PARAMETER_KINDS)
+    )
+
+
+def control_values(spec, times):
+    from cells.definitions import apical_vertex_spec as apical_vertex
+
+    if isinstance(spec.model, apical_vertex.ApicalVertexModel):
+        return _apical_vertex_control_values(spec, times)
+    from cells.definitions import cell_replacement_spec as replacement
+    from cells.definitions import surface_pump_v2_spec as pump_v2
+    from cells.definitions import surface_pump_v3_spec as pump_v3
+    from cells.definitions import surface_pump_water_spec as pump_water
+    from cells.definitions import surface_pump_water_v2_spec as pump_water_v2
+
+    if isinstance(spec.model, pump_water_v2.SurfacePumpRegulatedWaterModel):
+        return _pump_water_v2_control_values(spec, times)
+    if isinstance(spec.model, pump_water.SurfacePumpWaterModel):
+        return _pump_water_control_values(spec, times)
+    if isinstance(spec.model, replacement.CellReplacementModel):
+        return _replacement_control_values(spec, times)
+    from cells.definitions import pump_composite_spec as composite
+
+    if isinstance(spec.model, composite.CompositeModel):
+        return _composite_control_values(spec, times)
+    if isinstance(spec.model, pump_v3.SurfacePumpChannelModel):
+        return _pump_v3_control_values(spec, times)
+    if isinstance(spec.model, pump_v2.SurfacePumpModel):
+        return _pump_v2_control_values(spec, times)
+    return _default_control_values(spec, times)
 
 
 _DEFAULT_CONTROL_VALUES = control_values
@@ -211,27 +381,72 @@ def _min_control_row_bytes(spec, first_change) -> int:
 
     x, model = spec.execution, spec.model
     if isinstance(model, cell_replacement_spec.CellReplacementModel):
-        return 8 * (
+        total = 8 * (
             3 * x.membrane_capacity + x.edge_capacity + x.channel_capacity + 3 * x.capacity
         )
-    if isinstance(
+    elif isinstance(model, surface_pump_water_v2_spec.SurfacePumpRegulatedWaterModel):
+        total = 8 * (5 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
+    elif isinstance(model, surface_pump_water_spec.SurfacePumpWaterModel):
+        total = 8 * (4 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
+    elif isinstance(
         model,
         (
             pump_composite_spec.CompositeModel,
             surface_pump_v2_spec.SurfacePumpModel,
             surface_pump_v3_spec.SurfacePumpChannelModel,
-            surface_pump_water_spec.SurfacePumpWaterModel,
-            surface_pump_water_v2_spec.SurfacePumpRegulatedWaterModel,
         ),
     ):
-        return 8 * (3 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
-    if isinstance(first_change, SurfaceKineticChange):
+        total = 8 * (3 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
+    elif isinstance(first_change, SurfaceKineticChange):
         return 8 * (2 * x.membrane_capacity + x.edge_capacity + x.channel_capacity)
-    if isinstance(first_change, SurfaceChange):
+    elif isinstance(first_change, SurfaceChange):
         return 8 * (x.membrane_capacity + x.edge_capacity)
-    if isinstance(first_change, GraphContactChange):
+    elif isinstance(first_change, GraphContactChange):
         return 8 * x.edge_capacity
-    return 0
+    else:
+        return 0
+
+    for kind_id, _ in getattr(model, "kinds", ()):
+        if kind_id in ("patch_damage", "cells.kind.patch_damage@1"):
+            total += 16 * x.membrane_capacity
+
+    if isinstance(model, pump_composite_spec.CompositeModel):
+        n_species = len(model.species_ids)
+        for op, declaration, _ in pump_composite_spec.entries(spec):
+            law = op.LAW_ID
+            if law == "cells.operator.scheduled_bath_composition@1":
+                if len(op.CONTROL_FIELDS) == 3:
+                    total += 8 * (2 * n_species + 1) * x.extracellular_capacity
+                else:
+                    total += 8 * n_species * x.extracellular_capacity
+            elif law == "cells.operator.cell_growth@1":
+                total += 16 * x.capacity
+            elif law in (
+                "cells.operator.scheduled_membrane_insertion@1",
+                "cells.operator.scheduled_membrane_insertion@2",
+            ):
+                total += 16 * x.membrane_capacity
+            elif law == "cells.operator.cytoplasmic_bridge_closure@1":
+                total += 8 * x.edge_capacity
+            elif law in (
+                "cells.operator.ideal_osmosis_linear_compliance_water@1",
+                "cells.operator.k_anion_symport_mass_action@1",
+            ):
+                total += 8 * x.membrane_capacity
+            elif law in (
+                "cells.operator.scheduled_cell_replacement@1",
+                "cells.operator.scheduled_cell_replacement@2",
+            ):
+                total += 24 * x.capacity
+            elif law == "cells.operator.continuum_field_exchange@1":
+                total += 56 * len(declaration.ports)
+            elif law == "cells.operator.moving_slot_division@1":
+                total += 40 * len(declaration.dormant_cells)
+            elif law == "cells.operator.liquid_routing@1":
+                total += 8 * (2 + n_species * len(declaration.inlets))
+            elif law == "cells.operator.site_occupant_replacement@1":
+                total += 8 * x.capacity
+    return total
 
 
 def _extract_control_arrays(base, expected_rows: int):

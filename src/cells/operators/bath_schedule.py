@@ -624,8 +624,16 @@ def _check_buffered_closure_event(spec, bath, bath_slot, time, before, after, pr
     for s_idx, species in enumerate(ids):
         in_closure = species in closure_species
         if in_closure:
-            c_old = float(all_free_before[s_idx, bath_slot])
-            c_new = float(all_free_after[s_idx, bath_slot])
+            c_old = float(
+                all_free_before[s_idx]
+                if all_free_before.ndim == 1
+                else all_free_before[s_idx, bath_slot]
+            )
+            c_new = float(
+                all_free_after[s_idx]
+                if all_free_after.ndim == 1
+                else all_free_after[s_idx, bath_slot]
+            )
         else:
             c_old = float(before[s_idx]) / v_bath
             c_new = float(after[s_idx]) / v_bath
@@ -677,12 +685,27 @@ def _check_buffered_closure_event(spec, bath, bath_slot, time, before, after, pr
             )
 
 
+_BUFFERED_EVAL_MAX_BATCH = 32
+_BUFFERED_EVAL_TARGET_BYTES = 65_536
+_BUFFERED_EVAL_CACHE_LIMIT = 64
+
+
+def _buffered_eval_batch_limit(species_count, extracellular_capacity):
+    row_bytes = max(1, 8 * (3 * species_count + 1) * extracellular_capacity)
+    return max(1, min(_BUFFERED_EVAL_MAX_BATCH, _BUFFERED_EVAL_TARGET_BYTES // row_bytes))
+
+
 def refuse_unmeasured_steps(spec, declaration, schedule):
     """Milestone 2's rule (the design's §8), FR-77's face-free neutral region (§8.4), and FR-83's
     face-free buffered held-bath closure region: every step inside its measured region, or
     refused."""
-    found = steps(spec, declaration, schedule)
-    if not found:
+    has_step = any(
+        a != b
+        for series in schedule.held
+        for (_, before), (_, after) in zip(series[:-1], series[1:], strict=True)
+        for a, b in zip(before, after, strict=True)
+    )
+    if not has_step:
         return
     x = spec.execution
     if x.solver not in MEASURED_DT or x.dt > MEASURED_DT[x.solver] * (1.0 + REGION_RTOL):
@@ -697,14 +720,22 @@ def refuse_unmeasured_steps(spec, declaration, schedule):
     outside_ids = [c.id for c in m.extracellular]
     buffered_closure = proton_buffer.held_bath_closure_rows(m)
     if not (set(declaration.baths) & set(buffered_closure)):
-        for bath, time, species, valence, c, c_new in found:
-            _check_standard_step(spec, bath, time, species, valence, c, c_new, ids)
+        for bath, series in zip(declaration.baths, schedule.held, strict=True):
+            v_bath = float(m.extracellular[outside_ids.index(bath)].volume_pL)
+            for (_, before), (time, after) in zip(series[:-1], series[1:], strict=True):
+                for s_idx, (a, b) in enumerate(zip(before, after, strict=True)):
+                    if a != b:
+                        _check_standard_step(
+                            spec, bath, time, ids[s_idx], m.valence[s_idx], a / v_bath, b / v_bath,
+                            ids,
+                        )
         return
 
     s, o = len(ids), x.extracellular_capacity
     base_outside = np.zeros((s, o), dtype=float)
     for j, node in enumerate(m.extracellular):
         base_outside[:, j] = np.asarray(node.initial_amount_fmol, dtype=float)
+    batch_limit = _buffered_eval_batch_limit(s, o)
 
     for bath, series in zip(declaration.baths, schedule.held, strict=True):
         bath_slot = outside_ids.index(bath)
@@ -719,40 +750,75 @@ def refuse_unmeasured_steps(spec, declaration, schedule):
                         )
             continue
         proton_name, closure_species = buffered_closure[bath]
-        # Pre-evaluate equilibrium free concentrations for every state in this bath's series.
-        states_outside = []
-        for _, amounts in series:
-            arr = base_outside.copy()
-            arr[:, bath_slot] = np.asarray(amounts, dtype=float)
-            states_outside.append(arr)
-        _, _, _, all_free = proton_buffer.evaluate_held_bath_targets(spec, states_outside)
-        for idx, ((_, before), (time, after)) in enumerate(
-            zip(series[:-1], series[1:], strict=True)
-        ):
-            changed = {ids[s_idx] for s_idx in range(s) if before[s_idx] != after[s_idx]}
-            if not changed:
-                continue
-            if changed.isdisjoint(closure_species):
-                for s_idx, (a, b) in enumerate(zip(before, after, strict=True)):
-                    if a != b:
-                        _check_standard_step(
-                            spec, bath, time, ids[s_idx], m.valence[s_idx], a / v_bath, b / v_bath,
-                            ids,
-                        )
+        # Evaluate equilibrium free concentrations in bounded chunks, retaining only the (s,)
+        # bath_slot column (plus a small bounded cache for repeating compositions) so neither
+        # parse_spec nor applied_definition allocates (N_changes, s, o).
+        free_cache: dict[tuple[float, ...], np.ndarray] = {}
+        prev_amounts = None
+        prev_free = None
+        for start in range(0, len(series), batch_limit):
+            chunk = series[start : start + batch_limit]
+            missing_keys = []
+            missing_seen = set()
+            states_outside = []
+            for _, amounts in chunk:
+                key = amounts if type(amounts) is tuple else tuple(amounts)
+                if key not in free_cache and key not in missing_seen:
+                    missing_seen.add(key)
+                    missing_keys.append(key)
+                    arr = base_outside.copy()
+                    arr[:, bath_slot] = np.asarray(key, dtype=float)
+                    states_outside.append(arr)
+            if states_outside:
+                _, _, _, all_free = proton_buffer.evaluate_held_bath_targets(spec, states_outside)
+                batch_free = {
+                    key: np.array(all_free[i, :, bath_slot], dtype=float, copy=True)
+                    for i, key in enumerate(missing_keys)
+                }
+                del all_free, states_outside
+                for key, col in batch_free.items():
+                    if len(free_cache) < _BUFFERED_EVAL_CACHE_LIMIT:
+                        free_cache[key] = col
             else:
-                _check_buffered_closure_event(
-                    spec,
-                    bath,
-                    bath_slot,
-                    time,
-                    before,
-                    after,
-                    proton_name,
-                    closure_species,
-                    all_free[idx],
-                    all_free[idx + 1],
-                    ids,
-                )
+                batch_free = {}
+            for time, after in chunk:
+                key = after if type(after) is tuple else tuple(after)
+                cur_free = free_cache[key] if key in free_cache else batch_free[key]
+                if prev_amounts is not None:
+                    changed = {
+                        ids[s_idx] for s_idx in range(s) if prev_amounts[s_idx] != after[s_idx]
+                    }
+                    if changed:
+                        if changed.isdisjoint(closure_species):
+                            for s_idx, (a, b) in enumerate(zip(prev_amounts, after, strict=True)):
+                                if a != b:
+                                    _check_standard_step(
+                                        spec,
+                                        bath,
+                                        time,
+                                        ids[s_idx],
+                                        m.valence[s_idx],
+                                        a / v_bath,
+                                        b / v_bath,
+                                        ids,
+                                    )
+                        else:
+                            _check_buffered_closure_event(
+                                spec,
+                                bath,
+                                bath_slot,
+                                time,
+                                prev_amounts,
+                                after,
+                                proton_name,
+                                closure_species,
+                                prev_free,
+                                cur_free,
+                                ids,
+                            )
+                prev_amounts = after
+                prev_free = cur_free
+            del batch_free
 
 
 def check_definition(spec, declaration, schedule, model):
@@ -1006,11 +1072,16 @@ class ScheduledBathComposition(Operator):
         outside = [c.id for c in spec.model.extracellular]
         slots = [outside.index(b) for b in declaration.baths]
         x = spec.execution
-        values = np.zeros((len(records), len(spec.model.species_ids), x.extracellular_capacity))
-        for i, record in enumerate(records):
+        idx_arr = np.asarray(indices, dtype=np.intp)
+        values = np.zeros(
+            (int(idx_arr.shape[0]), len(spec.model.species_ids), x.extracellular_capacity),
+            dtype=np.float64,
+        )
+        for row, rec_idx in enumerate(idx_arr.tolist()):
+            record = records[rec_idx]
             for slot, amounts in zip(slots, record, strict=True):
-                values[i, :, slot] = amounts
-        return (values[indices],)
+                values[row, :, slot] = amounts
+        return (values,)
 
     def check_definition(self, spec, declaration, schedule, model):
         check_definition(spec, declaration, schedule, model)
@@ -1247,25 +1318,65 @@ class BufferedScheduledBathComposition(ScheduledBathComposition):
         outside = [c.id for c in m.extracellular]
         slots = [outside.index(b) for b in declaration.baths]
         s, o = len(m.species_ids), x.extracellular_capacity
+        idx_arr = np.asarray(indices, dtype=np.intp)
+        n_rows = int(idx_arr.shape[0])
+        if n_rows == 0:
+            return (
+                np.zeros((0, s, o), dtype=float),
+                np.zeros((0, s, o), dtype=float),
+                np.zeros((0, o), dtype=float),
+            )
         scheduled = np.zeros(o, dtype=bool)
         for slot in slots:
             scheduled[slot] = True
-        values = np.zeros((len(records), s, o), dtype=float)
         base_outside = np.zeros((s, o), dtype=float)
         for j, node in enumerate(m.extracellular):
             base_outside[:, j] = np.asarray(node.initial_amount_fmol, dtype=float)
-        outside_list = []
-        for i, record in enumerate(records):
-            arr = base_outside.copy()
-            for slot, amounts in zip(slots, record, strict=True):
-                amt = np.asarray(amounts, dtype=float)
-                values[i, :, slot] = amt
-                arr[:, slot] = amt
-            outside_list.append(arr)
-        _, free_concs, delta_scs, _ = proton_buffer.evaluate_held_bath_targets(spec, outside_list)
-        free_targets = np.where(scheduled[None, None, :], free_concs, 0.0)
-        sc_targets = np.where(scheduled[None, :], delta_scs, 0.0)
-        return (values[indices], free_targets[indices], sc_targets[indices])
+        unique_records = []
+        rec_to_pos: dict[int, int] = {}
+        val_to_pos: dict[tuple[tuple[float, ...], ...], int] = {}
+        local_idx = np.empty(n_rows, dtype=np.intp)
+        for out_row, rec_idx in enumerate(idx_arr.tolist()):
+            pos = rec_to_pos.get(rec_idx)
+            if pos is None:
+                record = records[rec_idx]
+                key = (
+                    record
+                    if type(record) is tuple and all(type(a) is tuple for a in record)
+                    else tuple(tuple(float(v) for v in a) for a in record)
+                )
+                pos = val_to_pos.get(key)
+                if pos is None:
+                    pos = len(unique_records)
+                    val_to_pos[key] = pos
+                    unique_records.append(key)
+                rec_to_pos[rec_idx] = pos
+            local_idx[out_row] = pos
+        n_uniq = len(unique_records)
+        unique_values = np.zeros((n_uniq, s, o), dtype=float)
+        free_targets = np.zeros((n_uniq, s, o), dtype=float)
+        sc_targets = np.zeros((n_uniq, o), dtype=float)
+        batch_limit = _buffered_eval_batch_limit(s, o)
+        for start in range(0, n_uniq, batch_limit):
+            stop = min(start + batch_limit, n_uniq)
+            outside_list = []
+            for pos in range(start, stop):
+                record = unique_records[pos]
+                arr = base_outside.copy()
+                for slot, amounts in zip(slots, record, strict=True):
+                    amt = np.asarray(amounts, dtype=float)
+                    unique_values[pos, :, slot] = amt
+                    arr[:, slot] = amt
+                outside_list.append(arr)
+            _, free_concs, delta_scs, _ = proton_buffer.evaluate_held_bath_targets(
+                spec, outside_list
+            )
+            free_targets[start:stop] = np.where(scheduled[None, None, :], free_concs, 0.0)
+            sc_targets[start:stop] = np.where(scheduled[None, :], delta_scs, 0.0)
+            del outside_list, free_concs, delta_scs
+        if n_uniq == n_rows and bool(np.array_equal(local_idx, np.arange(n_rows, dtype=np.intp))):
+            return (unique_values, free_targets, sc_targets)
+        return (unique_values[local_idx], free_targets[local_idx], sc_targets[local_idx])
 
 
 BUFFERED_OPERATOR = check_declarations(BufferedScheduledBathComposition)()
