@@ -1002,6 +1002,16 @@
    ]
   },
   {
+   "id": "rhabdite",
+   "label": "Rhabdite",
+   "group": "organelles",
+   "plain": "A rod-shaped secretory body of a planarian's skin that swells, once released, into the mucus the animal glides on.",
+   "records": [],
+   "species": [
+    "planarian"
+   ]
+  },
+  {
    "id": "lysosome",
    "label": "Lysosome",
    "group": "organelles",
@@ -8627,7 +8637,7 @@
   "planarian": {
    "file": "catalogue/planarian.json",
    "machines": 34,
-   "organelles": 4
+   "organelles": 5
   },
   "fruitfly": {
    "file": "catalogue/fruitfly.json",

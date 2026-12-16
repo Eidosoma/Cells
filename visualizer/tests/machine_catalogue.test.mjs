@@ -1391,7 +1391,7 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
     human: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "lipid-droplet", "mitochondrion", "autophagosome", "lysosome", "peroxisome", "centriole", "endocytic-vesicle", "copi-vesicle"],
     mouse: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "autophagosome"],
     fruitfly: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
-    planarian: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
+    planarian: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "rhabdite"], // the rhabdite a card since 16 December 2026: one paper's length, another planarian's, and no width
     thalecress: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "chloroplast", "vacuole"],
     ecoli: [], syn3a: [], mpneumoniae: [], xenopus: [],
     physarum: ["nucleus","mitochondrion","slime-vesicle","endoplasmic-reticulum","golgi-apparatus","plasmodial-vacuole","lysosome"],
