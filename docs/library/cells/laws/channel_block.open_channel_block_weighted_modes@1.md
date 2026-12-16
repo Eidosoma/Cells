@@ -160,7 +160,12 @@ one temperature. It says nothing about any one channel's numbers, which a defini
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `qualified`
+- **Scope:** Qualified on CPU by fr51-channel-block-v1 (all criteria and 11/11 reference-judged plants) for constant-concentration equilibrium block at one temperature within its admitted domain; the Kir2.1 two-potassium external-K registration stopped under its section 3 (D391), so external-K reversal-shift composition remains development-only.
+- **Source:** [`docs/history/DECISIONS_D001_D400.md` (D377)](../../../history/DECISIONS_D001_D400.md#d377-fr-51s-judged-pass-is-recorded-progress-and-the-feature-index-are-brought-up-to-date-three-design-notes-are-final-corrections-to-the-legacy-plans-figures)
+- **Scoped records:**
+  - `qualified` ([`docs/history/DECISIONS_D001_D400.md` (D377)](../../../history/DECISIONS_D001_D400.md#d377-fr-51s-judged-pass-is-recorded-progress-and-the-feature-index-are-brought-up-to-date-three-design-notes-are-final-corrections-to-the-legacy-plans-figures)): Registered comparison fr51-channel-block-v1 passed every criterion and caught all 11 reference-judged plants at one temperature within the admitted domain.
+  - `development` ([`docs/history/DECISIONS_D001_D400.md` (D391)](../../../history/DECISIONS_D001_D400.md#d391-fr-51s-two-potassium-registration-stops-by-its-own-3-fr-64s-build-is-free)): FR-51 two-potassium external-K registration stopped under its section 3 because the source figure legend was ambiguous; external-K reversal-shift composition remains development-only.
 
 <!-- /generated -->
 

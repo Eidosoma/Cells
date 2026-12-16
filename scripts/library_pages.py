@@ -208,13 +208,122 @@ def _list(items, empty="none"):
     return ", ".join(items[:-1]) + " and " + items[-1]
 
 
-class Render:
-    """The generated blocks of one page, from one manifest."""
+def _source_label(status_source):
+    """Short readable label for a repo-relative `path#anchor` status_source citation."""
+    rel_path, _, anchor = status_source.partition("#")
+    match = re.match(r"^d(\d+)-", anchor)
+    if match:
+        return f"{_c(rel_path)} (D{match.group(1)})"
+    match = re.match(r"^fr-(\d+)-", anchor)
+    if match:
+        return f"{_c(rel_path)} (FR-{match.group(1)})"
+    if anchor:
+        return _c(status_source)
+    return _c(rel_path)
 
-    def __init__(self, doc):
+
+def _cell(text):
+    """Escape pipe characters for Markdown table cells."""
+    return text.replace("|", "\\|")
+
+
+def _validate_render_standing(label, status, status_source, scope):
+    if (
+        not isinstance(status, str)
+        or not status.strip()
+        or not isinstance(status_source, str)
+        or not status_source.strip()
+        or not isinstance(scope, str)
+        or not scope.strip()
+        or "\n" in scope
+        or "\r" in scope
+    ):
+        raise ValueError(
+            f"{label}: stated status {status!r} requires non-empty single-line scope and "
+            "status_source (never render a bare status badge)"
+        )
+
+
+class Render:
+    """The generated blocks of one page, from one manifest and optional standing record."""
+
+    def __init__(self, doc, standing=None):
         self.doc = doc
         self.entries = entries(doc)
         self.unextracted = {(p["interface"], p["key"]) for p in doc["not_extracted"]}
+        if standing is None:
+            loaded = declarations().load_standing()
+            self.standing = loaded if loaded is not None else {"pieces": {}, "models": {}}
+        else:
+            self.standing = standing
+
+    def source_link(self, page, status_source):
+        """Relative Markdown link from `page` to a repo-relative `path#anchor` status_source."""
+        rel_path, sep, anchor = status_source.partition("#")
+        target = relative(page, rel_path) + (f"#{anchor}" if sep else "")
+        return f"[{_source_label(status_source)}]({target})"
+
+    def standing_record(self, piece, entry):
+        """Resolve `{status, status_source, scope, [records]}` for a piece or model, or None."""
+        if not isinstance(self.standing, dict):
+            raise ValueError(f"{entry['id']}: standing record must be a JSON object")
+        if piece == "model":
+            models = self.standing.get("models")
+            if models is None:
+                return None
+            if not isinstance(models, dict):
+                raise ValueError(f"{entry['id']}: standing 'models' must be a JSON object")
+            rec = models.get(entry["id"])
+            if rec is None:
+                return None
+            if not isinstance(rec, dict):
+                raise ValueError(f"{entry['id']}: standing record must be a JSON object")
+            status = rec.get("status")
+            status_source = rec.get("status_source")
+            scope = rec.get("scope")
+        else:
+            if entry.get("status") is None:
+                return None
+            pieces = self.standing.get("pieces")
+            if pieces is not None and not isinstance(pieces, dict):
+                raise ValueError(f"{entry['id']}: standing 'pieces' must be a JSON object")
+            rec = (pieces or {}).get(entry["id"])
+            if rec is not None and not isinstance(rec, dict):
+                raise ValueError(f"{entry['id']}: standing record must be a JSON object")
+            status = entry.get("status")
+            status_source = (
+                entry.get("status_source")
+                if entry.get("status_source") is not None
+                else (rec.get("status_source") if rec else None)
+            )
+            scope = rec.get("scope") if rec else None
+        _validate_render_standing(entry["id"], status, status_source, scope)
+        out = dict(status=status, status_source=status_source, scope=scope)
+        if rec is not None and "records" in rec:
+            raw_records = rec["records"]
+            if not isinstance(raw_records, list) or not raw_records:
+                raise ValueError(f"{entry['id']}: standing records must be a non-empty list")
+            sub_records = []
+            for index, sub in enumerate(raw_records):
+                if not isinstance(sub, dict):
+                    raise ValueError(
+                        f"{entry['id']}.records[{index}]: standing record must be a JSON object"
+                    )
+                _validate_render_standing(
+                    f"{entry['id']}.records[{index}]",
+                    sub.get("status"),
+                    sub.get("status_source"),
+                    sub.get("scope"),
+                )
+                sub_records.append(
+                    dict(
+                        status=sub["status"],
+                        status_source=sub["status_source"],
+                        scope=sub["scope"],
+                    )
+                )
+            out["records"] = sub_records
+        return out
 
     def ref(self, page, identifier, piece=None):
         """An ID in backticks, linked to its page where the manifest gives one (`doc`)."""
@@ -247,7 +356,7 @@ class Render:
             "bounds": self.bounds(entry),
             "provenance": self.provenance(entry),
             "tests": self.tests(page, entry),
-            "status": self.status(entry),
+            "status": self.status(page, entry, piece=piece),
             "links": self.links(page, entry),
         }
 
@@ -583,10 +692,25 @@ class Render:
         target = self.file_link(page, path) if (ROOT / path).is_file() else _c(path)
         return f"Declared test: {target}" + (f", {_c(name)}." if name else ".")
 
-    def status(self, entry):
-        if entry.get("status") is None:
-            return "Not stated: no record states a level for this piece."
-        return f"{entry['status']}, as {entry['status_source']} states it."
+    def status(self, page, entry, *, piece="law"):
+        rec = self.standing_record(piece, entry)
+        if rec is None:
+            noun = "model" if piece == "model" else "piece"
+            return f"Not stated: no record states a level for this {noun}."
+        lines = [
+            f"- **Status:** {_c(rec['status'])}",
+            f"- **Scope:** {rec['scope']}",
+            f"- **Source:** {self.source_link(page, rec['status_source'])}",
+        ]
+        records = rec.get("records") or ()
+        if records:
+            lines.append("- **Scoped records:**")
+            for sub in records:
+                lines.append(
+                    f"  - {_c(sub['status'])} ({self.source_link(page, sub['status_source'])}): "
+                    f"{sub['scope']}"
+                )
+        return "\n".join(lines)
 
     def links(self, page, entry):
         lines = []
@@ -660,7 +784,7 @@ class Render:
             "bounds": "None: a model holds no mathematics of its own; its pieces do.",
             "provenance": "None declared: a model's sources are its pieces'.",
             "tests": "None declared.",
-            "status": "Not stated: no record states a level for this model.",
+            "status": self.status(page, model, piece="model"),
             "links": "\n".join(links),
         }
 
@@ -716,11 +840,11 @@ def sections(text):
     return {k: "\n".join(v).strip() for k, v in out.items()}
 
 
-def render_index(doc, files):
+def render_index(doc, files, standing=None):
     """The library's index (README.md): every page by section and interface, with its one sentence
-    and its status. It lists written pages only, so registering a piece changes it only once the
-    piece's page is written."""
-    render = Render(doc)
+    and its standing (status, scope, and linked source). It lists written pages only, so
+    registering a piece changes it only once the piece's page is written."""
+    render = Render(doc, standing=standing)
     lines = [
         "# The library: plain-language pages for the engine's pieces",
         "",
@@ -754,13 +878,32 @@ def render_index(doc, files):
             lines += [
                 f"### {_c(group)}",
                 "",
-                "| Page | In one sentence | Status |",
-                "| --- | --- | --- |",
+                "| Page | In one sentence | Status | Scope & source |",
+                "| --- | --- | --- | --- |",
             ]
             for identifier, path, entry in items:
                 said = sentence(files[path]) or "Not written yet."
-                status = entry.get("status") or "Not stated"
-                lines.append(f"| [{_c(identifier)}]({relative(INDEX, path)}) | {said} | {status} |")
+                rec = render.standing_record(piece, entry)
+                if rec is None:
+                    status_cell = "Not stated"
+                    scope_cell = "—"
+                else:
+                    status_cell = _c(rec["status"])
+                    scope_cell = (
+                        f"{_cell(rec['scope'])} ({render.source_link(INDEX, rec['status_source'])})"
+                    )
+                    extra = [
+                        f"{_c(sub['status'])} ({render.source_link(INDEX, sub['status_source'])})"
+                        for sub in rec.get("records") or ()
+                        if sub["status_source"] != rec["status_source"]
+                        or sub["status"] != rec["status"]
+                    ]
+                    if extra:
+                        scope_cell += "; also: " + ", ".join(extra)
+                lines.append(
+                    f"| [{_c(identifier)}]({relative(INDEX, path)}) | {said} | "
+                    f"{status_cell} | {scope_cell} |"
+                )
             lines.append("")
         if lines[-1] == "":
             lines.pop()
@@ -854,10 +997,10 @@ def check_pages(doc, files, complete=None):
     return found
 
 
-def check_blocks(doc, files):
+def check_blocks(doc, files, standing=None):
     """C2: every generated block equals a fresh render, as text; so do the index and the
     glossary's "Used by" lines."""
-    render = Render(doc)
+    render = Render(doc, standing=standing)
     found = []
     for path, text in sorted(pages(files).items()):
         identity = page_identity(path)
@@ -871,7 +1014,7 @@ def check_blocks(doc, files):
         for match in MARKER.finditer(text):
             if match.group("body") != block_body(blocks[match.group("name")]):
                 found.append(f"C2 {path}: block {match.group('name')} is stale; run --write")
-    if files.get(INDEX) != render_index(doc, files):
+    if files.get(INDEX) != render_index(doc, files, standing=standing):
         found.append(f"C2 {INDEX}: the index is stale; run --write")
     if GLOSSARY in files:
         expected = glossary_blocks(doc, files)
@@ -994,6 +1137,9 @@ def format_tables(module=None):
         "Citation keys": d.CITATION_KEYS,
         "Work keys": d.WORK_KEYS,
         "Not-extracted keys": d.NOT_EXTRACTED_KEYS,
+        "Standing top-level keys": d.STANDING_TOP_KEYS,
+        "Standing entry keys": d.STANDING_ENTRY_KEYS,
+        "Standing manifest keys": d.STANDING_MANIFEST_TOP_KEYS,
     }
 
 
@@ -1036,12 +1182,12 @@ def check_format(text, tables, format_id):
     return found
 
 
-def check(doc, files, complete=None):
+def check(doc, files, complete=None, standing=None):
     """C1-C5 over the library's files, in order."""
     d = declarations()
     return [
         *check_pages(doc, files, complete),
-        *check_blocks(doc, files),
+        *check_blocks(doc, files, standing=standing),
         *check_layers(doc, files),
         *check_links(files),
         *check_format(files.get(FORMAT_PAGE, ""), format_tables(d), d.FORMAT),
@@ -1059,11 +1205,11 @@ def template_skeleton(files):
     return match.group(1) + "\n"
 
 
-def new_page(doc, files, piece, identifier):
+def new_page(doc, files, piece, identifier, standing=None):
     """A new page's path and text: the template's skeleton, with the ID and its blocks."""
     d = declarations()
     key = (piece, d.qualified(identifier))
-    render = Render(doc)
+    render = Render(doc, standing=standing)
     if key not in render.entries:
         raise SystemExit(f"No registered {piece} {identifier} in the manifest")
     path = d.page_path(piece, key[1])
@@ -1075,9 +1221,9 @@ def new_page(doc, files, piece, identifier):
     return path, rewrite_blocks(text, render.blocks(path, *key))
 
 
-def write_all(doc, files):
+def write_all(doc, files, standing=None):
     """{path: new text} of every file whose generated parts change."""
-    render = Render(doc)
+    render = Render(doc, standing=standing)
     out = {}
     for path, text in pages(files).items():
         identity = page_identity(path)
@@ -1086,7 +1232,7 @@ def write_all(doc, files):
             if new != text:
                 out[path] = new
     updated = dict(files, **out)
-    index = render_index(doc, updated)
+    index = render_index(doc, updated, standing=standing)
     if files.get(INDEX) != index:
         out[INDEX] = index
     if GLOSSARY in files:

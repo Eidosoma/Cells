@@ -8,6 +8,7 @@ The shaft Schur complement of a symmetric positive-definite resistance is positi
 
 - The real resistance is symmetric positive definite in conjugate force and velocity units. The body is free of applied force and torque.
 - This mechanical reduction is instantaneous. The engine comparison runs the public CPU resistance coupling used by LiveMotorSession.
+- The proof assumes a supplied resistance matrix. It does not check the geometric approximation used to construct one.
 
 ## Lean proof
 

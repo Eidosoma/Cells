@@ -13,67 +13,67 @@ how to write one, the [glossary](GLOSSARY.md) defines the words, and
 
 ### `cells.assembly_observable@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.assembly_observable.root_component_has_cycle@1`](cells/laws/assembly_observable.root_component_has_cycle@1.md) | It says whether a molecular assembly has a closed ring of bonds, by comparing how many bonds it has with how many building blocks are joined in it. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.assembly_observable.root_component_has_cycle@1`](cells/laws/assembly_observable.root_component_has_cycle@1.md) | It says whether a molecular assembly has a closed ring of bonds, by comparing how many bonds it has with how many building blocks are joined in it. | Not stated | — |
 
 ### `cells.channel_block_law@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.channel_block.open_channel_block_weighted_modes@1`](cells/laws/channel_block.open_channel_block_weighted_modes@1.md) | A charged blocker held on one side of the membrane plugs open channels to an extent set by the voltage, lowering the current they carry. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.channel_block.open_channel_block_weighted_modes@1`](cells/laws/channel_block.open_channel_block_weighted_modes@1.md) | A charged blocker held on one side of the membrane plugs open channels to an extent set by the voltage, lowering the current they carry. | `qualified` | Qualified on CPU by fr51-channel-block-v1 (all criteria and 11/11 reference-judged plants) for constant-concentration equilibrium block at one temperature within its admitted domain; the Kir2.1 two-potassium external-K registration stopped under its section 3 (D391), so external-K reversal-shift composition remains development-only. ([`docs/history/DECISIONS_D001_D400.md` (D377)](../history/DECISIONS_D001_D400.md#d377-fr-51s-judged-pass-is-recorded-progress-and-the-feature-index-are-brought-up-to-date-three-design-notes-are-final-corrections-to-the-legacy-plans-figures)); also: `development` ([`docs/history/DECISIONS_D001_D400.md` (D391)](../history/DECISIONS_D001_D400.md#d391-fr-51s-two-potassium-registration-stops-by-its-own-3-fr-64s-build-is-free)) |
 
 ### `cells.channel_law@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.channel.cav1p2_m2h@1`](cells/laws/channel.cav1p2_m2h@1.md) | A calcium channel that opens within milliseconds when the membrane voltage rises and shuts within tens of milliseconds, so that a rise lets in a short pulse of calcium. | Not stated |
-| [`cells.channel.kv1p5_mh@1`](cells/laws/channel.kv1p5_mh@1.md) | A potassium channel that opens within milliseconds when the membrane voltage rises, then slowly shuts over seconds, letting potassium out so that the voltage falls back. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.channel.cav1p2_m2h@1`](cells/laws/channel.cav1p2_m2h@1.md) | A calcium channel that opens within milliseconds when the membrane voltage rises and shuts within tens of milliseconds, so that a rise lets in a short pulse of calcium. | Not stated | — |
+| [`cells.channel.kv1p5_mh@1`](cells/laws/channel.kv1p5_mh@1.md) | A potassium channel that opens within milliseconds when the membrane voltage rises, then slowly shuts over seconds, letting potassium out so that the voltage falls back. | Not stated | — |
 
 ### `cells.cycle_law@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md) | A membrane pump that spends one ATP per cycle, from a supply held constant, to move a fixed number of ions or molecules of one kind, charged or not. | Not stated |
-| [`cells.cycle.electroneutral_symport_reversible_tanh@1`](cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md) | One kind of cation and one kind of anion cross a membrane together, in a declared ratio that carries no net charge, at a rate whose form is manufactured. | Not stated |
-| [`cells.cycle.ion_rotary_serial@1`](cells/laws/cycle.ion_rotary_serial@1.md) | One ion crosses a membrane through a reversible two-step cycle that turns a loaded rotor by one step, saturating smoothly across drive, load and N-side inhibition. | Not stated |
-| [`cells.cycle.ion_rotary_step@1`](cells/laws/cycle.ion_rotary_step@1.md) | Each time one ion crosses the membrane down its gradient, a rotor turns by one fixed step, and the work the rotor's load takes slows the crossing. | Not stated |
-| [`cells.cycle.na_k_2anion_symport_reversible_tanh@1`](cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md) | One sodium ion, one potassium ion and two single-charged anions cross a membrane together, carrying no net charge, at a rate whose form is manufactured. | Not stated |
-| [`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`](cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md) | An electroneutral membrane dehydrogenase oxidizes NADH using a quinone and one proton on the N side to form NAD and quinol without pumping charge across the membrane. | Not stated |
-| [`cells.cycle.pep_sugar_phosphotransferase@1`](cells/laws/cycle.pep_sugar_phosphotransferase@1.md) | One neutral sugar enters the cell and is phosphorylated using phosphoenolpyruvate to form sugar phosphate and pyruvate with zero net charge crossing the membrane. | Not stated |
-| [`cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`](cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md) | A declared integer number of protons cross a membrane down their electrochemical gradient to synthesize one ATP molecule from ADP and phosphate, reversing into proton-pumping hydrolysis when the gradient falls. | Not stated |
-| [`cells.cycle.proton_coupled_multi_atp_synthase@1`](cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md) | Declared integer protons cross a membrane down their electrochemical gradient to synthesize declared integer ATP and water, reversing into proton-pumping hydrolysis when the gradient falls. | Not stated |
-| [`cells.cycle.quinol_oxygen_proton_cycle@1`](cells/laws/cycle.quinol_oxygen_proton_cycle@1.md) | Two quinols reduce one oxygen molecule to water while pumping a declared integer number of protons across the membrane against the electrochemical gradient. | Not stated |
-| [`cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`](cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md) | Three sodium ions cross a membrane one way for each calcium ion that crosses the other way, each exchange carrying one charge, at a rate whose form is synthetic. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.cycle.atp_driven_transporter_mass_action_positive@2`](cells/laws/cycle.atp_driven_transporter_mass_action_positive@2.md) | A membrane pump that spends one ATP per cycle, from a supply held constant, to move a fixed number of ions or molecules of one kind, charged or not. | Not stated | — |
+| [`cells.cycle.electroneutral_symport_reversible_tanh@1`](cells/laws/cycle.electroneutral_symport_reversible_tanh@1.md) | One kind of cation and one kind of anion cross a membrane together, in a declared ratio that carries no net charge, at a rate whose form is manufactured. | Not stated | — |
+| [`cells.cycle.ion_rotary_serial@1`](cells/laws/cycle.ion_rotary_serial@1.md) | One ion crosses a membrane through a reversible two-step cycle that turns a loaded rotor by one step, saturating smoothly across drive, load and N-side inhibition. | `landed` | Landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition); outside rotary-load-v3 and not yet tested in a registered comparison protocol. ([`docs/DECISIONS.md` (D481)](../DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083)) |
+| [`cells.cycle.ion_rotary_step@1`](cells/laws/cycle.ion_rotary_step@1.md) | Each time one ion crosses the membrane down its gradient, a rotor turns by one fixed step, and the work the rotor's load takes slows the crossing. | `qualified` | Qualified under rotary-load-v3 (16,740/16,740 entries, 22/22 plants, code-blind checker PASS) strictly within its registered generic overdamped-rotor CPU scope (tight 1-ion-per-step coupling without slip or inertia); does NOT validate a complete E. coli flagellar motor or any biological motor's measured parameters; failed rotary-load-v1 (D439) and rotary-load-v2 (D459) stay on record. ([`docs/DECISIONS.md` (D463)](../DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0)); also: `judged_negative` ([`docs/DECISIONS.md` (D459)](../DECISIONS.md#d459-rotary-load-v2-registered-judgement--independent-checker-audit--fr-61--fail-fr-62--fail-solely-on-p-h00625-x2-step-1-root-solve-residual-4950-honest-runs-pass-2222-plants-caught--correlated-28-digit-c0-finding)), `judged_negative` ([`docs/DECISIONS.md` (D439)](../DECISIONS.md#d439-rotary-load-v1s-registered-judgement-fr-61-and-fr-62-fail-on-arm-3s-line-arms-4-5-and-6-pass)) |
+| [`cells.cycle.na_k_2anion_symport_reversible_tanh@1`](cells/laws/cycle.na_k_2anion_symport_reversible_tanh@1.md) | One sodium ion, one potassium ion and two single-charged anions cross a membrane together, carrying no net charge, at a rate whose form is manufactured. | Not stated | — |
+| [`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`](cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md) | An electroneutral membrane dehydrogenase oxidizes NADH using a quinone and one proton on the N side to form NAD and quinol without pumping charge across the membrane. | Not stated | — |
+| [`cells.cycle.pep_sugar_phosphotransferase@1`](cells/laws/cycle.pep_sugar_phosphotransferase@1.md) | One neutral sugar enters the cell and is phosphorylated using phosphoenolpyruvate to form sugar phosphate and pyruvate with zero net charge crossing the membrane. | Not stated | — |
+| [`cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`](cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md) | A declared integer number of protons cross a membrane down their electrochemical gradient to synthesize one ATP molecule from ADP and phosphate, reversing into proton-pumping hydrolysis when the gradient falls. | Not stated | — |
+| [`cells.cycle.proton_coupled_multi_atp_synthase@1`](cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md) | Declared integer protons cross a membrane down their electrochemical gradient to synthesize declared integer ATP and water, reversing into proton-pumping hydrolysis when the gradient falls. | Not stated | — |
+| [`cells.cycle.quinol_oxygen_proton_cycle@1`](cells/laws/cycle.quinol_oxygen_proton_cycle@1.md) | Two quinols reduce one oxygen molecule to water while pumping a declared integer number of protons across the membrane against the electrochemical gradient. | Not stated | — |
+| [`cells.cycle.sodium_calcium_exchange_symmetric_barrier@1`](cells/laws/cycle.sodium_calcium_exchange_symmetric_barrier@1.md) | Three sodium ions cross a membrane one way for each calcium ion that crosses the other way, each exchange carrying one charge, at a rate whose form is synthetic. | Not stated | — |
 
 ### `cells.transfer_factor_law@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.transfer_factor.hill_product_factor@1`](cells/laws/transfer_factor.hill_product_factor@1.md) | A number between zero and one that rises or falls smoothly with each of the concentrations it reads, by which a transfer's rate is multiplied. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.transfer_factor.hill_product_factor@1`](cells/laws/transfer_factor.hill_product_factor@1.md) | A number between zero and one that rises or falls smoothly with each of the concentrations it reads, by which a transfer's rate is multiplied. | Not stated | — |
 
 ## Kinds
 
 ### `cells.kind@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.kind.species_condition@1`](cells/kinds/kind.species_condition@1.md) | A condition at a node reads the concentrations of chosen substances there and gives a number between zero and one that opens or closes routes and channels. | Not stated |
-| [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md) | Membrane machines that move a fixed number of ions or molecules across a membrane in each cycle, some of them paid for by ATP, even against a gradient. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.kind.species_condition@1`](cells/kinds/kind.species_condition@1.md) | A condition at a node reads the concentrations of chosen substances there and gives a number between zero and one that opens or closes routes and channels. | Not stated | — |
+| [`cells.kind.transporter@1`](cells/kinds/kind.transporter@1.md) | Membrane machines that move a fixed number of ions or molecules across a membrane in each cycle, some of them paid for by ATP, even against a gradient. | Not stated | — |
 
 ## Operators
 
 ### `cells.operator@1`
 
-| Page | In one sentence | Status |
-| --- | --- | --- |
-| [`cells.operator.cell_growth@1`](cells/operators/operator.cell_growth@1.md) | Expands active cell volumes and membrane areas continuously while conserving solute inventories, two-plate charge, and exact buffered chemical and electrostatic free energy. | Not stated |
-| [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md) | Moving or stationary cells exchange dissolved solutes with a three-dimensional diffusing grid through finite staging spaces, conserving matter and free energy across depletion, overlap, buffers, and boundary reservoirs. | Not stated |
-| [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md) | Water crosses each cell membrane toward the side with more dissolved particles, so cells swell or shrink until an elastic back-pressure balances that pull. | Not stated |
-| [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) | A few membrane machines switch on and off one at a time, each working machine moves a dissolved substance across the membrane, and switching depends on how much is there. | Not stated |
-| [`cells.operator.local_species_reactions@1`](cells/operators/operator.local_species_reactions@1.md) | Local reactions convert dissolved substances within cells and finite outside spaces on the shared inventory, conserving matter, charge, and free energy across driven and reversible enzymatic networks. | Not stated |
-| [`cells.operator.moving_slot_division@1`](cells/operators/operator.moving_slot_division@1.md) | Splits a growing cell in place while awakening a dormant daughter slot, conserving volume, membrane, solutes, charge, and motors across diffusing fields with exact free-energy accounting. | Not stated |
-| [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md) | It follows when material of one substance arrived, by keeping each pool's shares of older and newer material, without changing how the substance behaves. | Not stated |
+| Page | In one sentence | Status | Scope & source |
+| --- | --- | --- | --- |
+| [`cells.operator.cell_growth@1`](cells/operators/operator.cell_growth@1.md) | Expands active cell volumes and membrane areas continuously while conserving solute inventories, two-plate charge, and exact buffered chemical and electrostatic free energy. | `landed` | Landed on CPU with full stack gate and 1-ULP voxel-cap fix (D505) for continuous rod, spherical, and explicit volume/area/capacitance growth with exact buffered chemical dilution and capacitance energy accounting; leaves out osmotic shrinkage, excluded-volume exterior fluid displacement, and active membrane retrieval; no pre-registered comparison yet. ([`docs/DECISIONS.md` (D503)](../DECISIONS.md#d503-engine-stack-2-landed--fr-65fr-73-phase-a1-cellsoperatorcell_growth1-065a51bc6-and-public-frozen-snapshot-demo-a-spatial-replay-v2-package-d87680e85)); also: `landed` ([`docs/DECISIONS.md` (D505)](../DECISIONS.md#d505-engine-stack-3-landed--cell_growth-1-ulp-voxel-cap-fix-468b1915d-and-fr-90-local_species_reactions1--isopotential_partition1-composition-0e567014f)) |
+| [`cells.operator.continuum_field_exchange@1`](cells/operators/operator.continuum_field_exchange@1.md) | Moving or stationary cells exchange dissolved solutes with a three-dimensional diffusing grid through finite staging spaces, conserving matter and free energy across depletion, overlap, buffers, and boundary reservoirs. | `landed` | Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, and increment storage; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet. ([`docs/DECISIONS.md` (D502)](../DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8)); also: `landed` ([`docs/DECISIONS.md` (D491)](../DECISIONS.md#d491-visualizer-96e1ce174-ce2e02d62-and-fr-84-phase-1-2730fb2f3-tag-fr84-moving-field-phase1-landed-2026-12-09-landed-via-2-head-lane-a-full-src-stack-gate)), `landed` ([`docs/DECISIONS.md` (D497)](../DECISIONS.md#d497-wave-2-landed-via-3-head-lane-a-full-src-stack-gate--fr-89-e4b1ed8a3-fr-88-0e8d3a4eb-and-fr-84-phase-2c-f0ad458b4)) |
+| [`cells.operator.ideal_osmosis_linear_compliance_water@1`](cells/operators/operator.ideal_osmosis_linear_compliance_water@1.md) | Water crosses each cell membrane toward the side with more dissolved particles, so cells swell or shrink until an elastic back-pressure balances that pull. | Not stated | — |
+| [`cells.operator.integer_unit_population@1`](cells/operators/operator.integer_unit_population@1.md) | A few membrane machines switch on and off one at a time, each working machine moves a dissolved substance across the membrane, and switching depends on how much is there. | Not stated | — |
+| [`cells.operator.local_species_reactions@1`](cells/operators/operator.local_species_reactions@1.md) | Local reactions convert dissolved substances within cells and finite outside spaces on the shared inventory, conserving matter, charge, and free energy across driven and reversible enzymatic networks. | Not stated | — |
+| [`cells.operator.moving_slot_division@1`](cells/operators/operator.moving_slot_division@1.md) | Splits a growing cell in place while awakening a dormant daughter slot, conserving volume, membrane, solutes, charge, and motors across diffusing fields with exact free-energy accounting. | `landed` | Landed on CPU with independent non-builder review for fixed preallocated slot capacity (monotonic dormant-slot awakening) and LiveMotorSession online division (D513); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet. ([`docs/DECISIONS.md` (D509)](../DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed)); also: `landed` ([`docs/DECISIONS.md` (D513)](../DECISIONS.md#d513-fr-65fr-73-phase-b2-b95005ded-and-moving_slot_division--spatial_replay-hygiene-fixes-46ea58787-landed)) |
+| [`cells.operator.neutral_arrival_labels@1`](cells/operators/operator.neutral_arrival_labels@1.md) | It follows when material of one substance arrived, by keeping each pool's shares of older and newer material, without changing how the substance behaves. | Not stated | — |
 
 ## Models
 

@@ -4216,3 +4216,437 @@ def test_continuum_replay_live_growth_volume_and_fallback_pH(tmp_path):
     with pytest.raises(crep.RecordingRefused, match="non-positive active cell volumes"):
         with crep.ContinuumReplayRecorder(tmp_path / "pkg-bad-vol", spec, metadata=meta, options=opts) as r:
             r.record_initial(0.0, _grow_state(0, -0.002))
+
+
+def test_continuum_replay_buffered_division_lifetimes_and_dormant_ports(tmp_path):
+    """Findings 6 & 7 regression: buffered dividing continuum replay in both 'total' and
+    'increment' storage modes exports canonical entity lifetimes and track validity masks directly
+    from division_active_cell_mask (preserving the pre-event sample convention and left-limit
+    boundary masking), skips free-proton positivity checks on inactive dormant ports while keeping
+    active-port <= 0 fail-closed, leaves non-dividing packages unchanged, and passes both the
+    Python validator and the Node JS spatial replay reader with alive('cell_1', t) exact."""
+    import copy
+    import json
+    import math
+    import shutil
+    import subprocess
+    from typing import NamedTuple
+
+    h_free_target = 10.0 ** (-6.5) * 1000.0  # ~0.000316228 mM (pH 6.5)
+    ph_expected = -math.log10(h_free_target / 1000.0)
+    v_vox = 0.125  # 5 um cube -> 0.125 pL
+    bounds = {
+        fk: {"kind": "neumann"} for fk in ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high")
+    }
+    base_conc = np.array([2.0, 1.0, 2.0], dtype=np.float64)  # [S, H, B] mM
+
+    def _make_spec(storage_mode: str, *, dividing: bool = True) -> dict:
+        grid_cfg = {
+            "shape": [2, 2, 2],
+            "low_m": [0.0, 0.0, 0.0],
+            "spacing_m": [5e-6, 5e-6, 5e-6],
+            "boundaries": bounds,
+            "storage_mode": storage_mode,
+        }
+        grid_species = [
+            {"id": sid, **({"baseline_concentration_mM": val} if storage_mode == "increment" else {})}
+            for sid, val in (("S", 2.0), ("H", 1.0), ("B", 2.0))
+        ]
+        operators = [
+            {
+                "law": "cells.operator.continuum_field_exchange@1",
+                "overlap_mode": "disjoint_only",
+                "electrolyte": {"kind": "grounded_electrolyte"},
+                "grid": grid_cfg,
+                "species": grid_species,
+                "ports": [
+                    {
+                        "id": "p_0",
+                        "outside_node": "port_0",
+                        "exchange_interval_steps": 1,
+                        "initial_position_m": [2.5e-6, 2.5e-6, 2.5e-6],
+                    },
+                    {
+                        "id": "p_1",
+                        "outside_node": "port_1",
+                        "exchange_interval_steps": 1,
+                        "initial_position_m": [7.5e-6, 7.5e-6, 2.5e-6],
+                    },
+                ],
+            }
+        ]
+        exp_cfg: dict = {"end_time": 4e-3}
+        if dividing:
+            operators.append(
+                {
+                    "law": "cells.operator.moving_slot_division@1",
+                    "dormant_cells": ["cell_1"],
+                }
+            )
+            exp_cfg["moving_slot_division_events"] = [
+                {
+                    "time": 2e-3,
+                    "mother": "cell_0",
+                    "daughter": "cell_1",
+                    "volume_fraction": 0.5,
+                    "area_fraction": 0.5,
+                }
+            ]
+        return {
+            "model": {
+                "id": "cells.model.resolved_pump_composite@1",
+                "inner_model": "cells.model.resolved_pump_tissue@3",
+                "standard_concentration_mM": 1000.0,
+                "species": [
+                    {"id": "S"},
+                    {"id": "H", "standard_mu_RT": 0.0},
+                    {
+                        "id": "B",
+                        "standard_mu_RT": 0.0,
+                        "protonated_standard_mu_RT": -6.5 * math.log(10.0),
+                    },
+                ],
+                "stage_reads": [
+                    {
+                        "read_id": "cells.kind.rapid_proton_buffer@1",
+                        "proton_row": "H",
+                        "buffers": {
+                            "cell_0": ["B"],
+                            "cell_1": ["B"],
+                            "port_0": ["B"],
+                            "port_1": ["B"],
+                        },
+                    }
+                ],
+                "cells": [
+                    {
+                        "id": "cell_0",
+                        "volume_pL": 0.002,
+                        "initial_amount_fmol": {"S": 0.004, "H": 0.002, "B": 0.004},
+                    },
+                    {
+                        "id": "cell_1",
+                        "volume_pL": 0.002,
+                        "initial_amount_fmol": {"S": 0.004, "H": 0.002, "B": 0.004},
+                    },
+                ],
+                "extracellular": [
+                    {"id": "port_0", "volume_pL": v_vox},
+                    {"id": "port_1", "volume_pL": v_vox},
+                ],
+                "membranes": [
+                    {"id": "mem_0", "inside": "cell_0", "outside": "port_0"},
+                    {"id": "mem_1", "inside": "cell_1", "outside": "port_1"},
+                ],
+                "operators": operators,
+            },
+            "experiment": exp_cfg,
+            "execution": {
+                "dt": 1e-3,
+                "solver": "cells.solver.imex_ars222_face_electromigration@1",
+                "precision": "float64",
+                "backend": "cpu",
+                "jit": False,
+            },
+        }
+
+    def _row_state(
+        step_k: int,
+        storage_mode: str,
+        *,
+        div_mask: tuple[int, int] | None,
+        h_sampled: tuple[float, float],
+    ):
+        grid_tot = np.broadcast_to(base_conc[:, None, None, None] * v_vox, (3, 2, 2, 2)).copy()
+        sampled = np.array(
+            [[2.0, 2.0 if h_sampled[1] > 0.0 else 0.0], list(h_sampled), [2.0, 2.0]],
+            dtype=np.float64,
+        )
+        debit = np.zeros((3, 2, 1), dtype=np.float64)
+        if step_k > 0:
+            debit[0, 0, 0] = 1e-4
+            if div_mask is None or div_mask[1] > 0:
+                debit[0, 1, 0] = 1e-4
+        kw = {
+            "field_step_count": np.array([step_k], dtype=np.int64),
+            "field_sampled_concentration_mM": sampled,
+            "field_anchored_voxels": np.array([[0], [3]], dtype=np.int64),
+            "field_anchored_weights": np.array([[1.0], [1.0]], dtype=np.float64),
+            "field_stage_in_amount_fmol": np.full((3, 2), 2.0 * v_vox, dtype=np.float64),
+            "field_last_interval_uptake_fmol": debit[:, :, 0],
+            "field_last_interval_slot_debit_fmol": debit,
+            "amount_increment": np.zeros((3, 2), dtype=np.float64),
+        }
+        if storage_mode == "increment":
+            kw["field_amount_increment_fmol"] = np.zeros_like(grid_tot)
+        else:
+            kw["field_amount_fmol"] = grid_tot
+        if div_mask is not None:
+            kw["division_active_cell_mask"] = np.array(div_mask, dtype=np.int64)
+        return kw
+
+    meta = _continuum_metadata()
+    masks = [(1, 0), (1, 0), (1, 0), (1, 1), (1, 1)]  # pre-event sample at t=2ms, birth at t=3ms
+    times = np.array([k * 1e-3 for k in range(5)], dtype=np.float64)
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    repo_root = Path(__file__).resolve().parents[2]
+    pkg_js_uri = (repo_root / "visualizer/src/spatial/package.js").as_uri()
+    folder_mjs_uri = (repo_root / "visualizer/tools/lib/package_folder.mjs").as_uri()
+
+    for storage_mode in ("total", "increment"):
+        spec = _make_spec(storage_mode, dividing=True)
+        run_id = f"div-{storage_mode}"
+        opts = crep.ContinuumReplayOptions(
+            run_id=run_id,
+            run_label=f"Buffered dividing replay ({storage_mode})",
+            include_intracellular_species=("S",),
+            primary_field_species="pH",
+        )
+        pkg_dir = tmp_path / f"pkg-{storage_mode}"
+
+        if storage_mode == "total":
+            # Offline record_window path
+            row_dicts = [
+                _row_state(
+                    k,
+                    storage_mode,
+                    div_mask=masks[k],
+                    h_sampled=(h_free_target, h_free_target if masks[k][1] else 0.0),
+                )
+                for k in range(5)
+            ]
+            fields = tuple(row_dicts[0].keys())
+            Hist = NamedTuple("Hist", [(f, np.ndarray) for f in fields])
+            hist = Hist(*(np.stack([rd[f] for rd in row_dicts], axis=0) for f in fields))
+            win = SimpleNamespace(times=times, history=hist, observations=None, start_step=0)
+            rep = crep.export_continuum_replay(pkg_dir, spec, win, metadata=meta, options=opts)
+        else:
+            # Live segment path with dormant NaN readout + interior stream cut at birth (t=3ms)
+            with crep.ContinuumReplayRecorder(pkg_dir, spec, metadata=meta, options=opts) as r:
+                s0 = SimpleNamespace(
+                    **_row_state(
+                        0, storage_mode, div_mask=masks[0], h_sampled=(h_free_target, 0.0)
+                    )
+                )
+                r.record_initial(
+                    0.0,
+                    s0,
+                    field_readout=SimpleNamespace(
+                        sampled_pH=np.array([ph_expected, np.nan]),
+                        live_cell_pH=np.array([ph_expected, np.nan]),
+                    ),
+                )
+                for k in range(1, 5):
+                    sk = SimpleNamespace(
+                        **_row_state(
+                            k,
+                            storage_mode,
+                            div_mask=masks[k],
+                            h_sampled=(h_free_target, h_free_target if masks[k][1] else 0.0),
+                        )
+                    )
+                    ctx = None
+                    if k == 3:
+                        # Stage a discrete port position update at t=3ms to exercise left_limit
+                        ctx = crep.LiveStepContext(
+                            boundary_event=SimpleNamespace(
+                                positions_m={
+                                    "p_0": [2.5e-6, 2.5e-6, 2.5e-6],
+                                    "p_1": [7.5e-6, 7.0e-6, 2.5e-6],
+                                },
+                                wrap_increments={},
+                                reflection_increments={},
+                                clamped_axes={},
+                            )
+                        )
+                    r.record_live_segment(
+                        SimpleNamespace(
+                            end_time=float(times[k]),
+                            end_step=k,
+                            checkpoint=SimpleNamespace(state=sk),
+                            propulsion=None,
+                            observations=None,
+                            field_readout=SimpleNamespace(
+                                sampled_pH=np.array(
+                                    [ph_expected, ph_expected if masks[k][1] else np.nan]
+                                ),
+                                live_cell_pH=np.array(
+                                    [ph_expected, ph_expected if masks[k][1] else np.nan]
+                                ),
+                            ),
+                            port_positions=None,
+                            divisions=(),
+                        ),
+                        context=ctx,
+                    )
+                rep = r.finalize()
+
+        assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+        checked = V.check(pkg_dir)
+        assert [checked["readable"], checked["problems"], checked["notes"]] == [True, [], []]
+
+        tracks_map, view = entries(pkg_dir, run_id)
+        assert C.LIFETIME_CAPABILITY in view["required_capabilities"]
+        ents = {e["id"]: e for e in view["entities"]}
+        assert ents["cell_0"]["lifetime"] == {"birth_s": None, "death_s": None}
+        assert ents["cell_1"]["lifetime"] == {"birth_s": 0.003, "death_s": None}
+        desc = [rel for rel in view["relationships"] if rel["kind"] == "descends_from"]
+        assert desc == [
+            {
+                "kind": "descends_from",
+                "from": "cell_1",
+                "to": "cell_0",
+                "intervals": [{"start_s": 0.003, "end_s": None}],
+            }
+        ]
+        ev_doc = json.loads((pkg_dir / "runs" / run_id / "events.json").read_text())
+        div_evs = [ev for ev in ev_doc["events"] if ev["kind"].endswith("cell_divided")]
+        assert len(div_evs) == 1
+        assert div_evs[0]["timing"]["time_s"] == 0.003
+        assert div_evs[0]["state_change"]["scheduled_time_s"] == 0.002
+
+        if storage_mode == "total":
+            pos_val = stored(pkg_dir, tracks_map["cell-position"][0]["arrays"]["validity"], run_id)
+            assert pos_val.tolist() == [[1, 0], [1, 0], [1, 0], [1, 1], [1, 1]]
+            sph_arr = stored(pkg_dir, tracks_map["sampled-pH"][0]["arrays"]["value"], run_id)
+            sph_val = stored(pkg_dir, tracks_map["sampled-pH"][0]["arrays"]["validity"], run_id)
+            assert sph_val.tolist() == [[1, 0], [1, 0], [1, 0], [1, 1], [1, 1]]
+            assert np.all(np.isfinite(sph_arr))
+            assert np.allclose(sph_arr[:3, 1], 0.0)
+            assert np.allclose(sph_arr[3:, 1], ph_expected, rtol=1e-12, atol=0.0)
+        else:
+            # Stream cut at 3ms: s0 ends in a left_limit sample where cell_1 MUST be masked,
+            # while s1 has both cells alive throughout so no redundant validity array is written.
+            s0_pos, s1_pos = tracks_map["cell-position"]
+            assert stored(pkg_dir, s0_pos["arrays"]["validity"], run_id).tolist() == [
+                [1, 0],
+                [1, 0],
+                [1, 0],
+                [0, 0],
+            ]
+            assert "validity" not in s1_pos["arrays"]
+            s0_sph, s1_sph = tracks_map["sampled-pH"]
+            assert stored(pkg_dir, s0_sph["arrays"]["validity"], run_id).tolist() == [
+                [1, 0],
+                [1, 0],
+                [1, 0],
+                [1, 0],
+            ]
+            assert "validity" not in s1_sph["arrays"]
+
+        exch_val = stored(pkg_dir, tracks_map["exchange-S"][0]["arrays"]["validity"], run_id)
+        assert exch_val.tolist() == [[0, 0], [1, 0], [1, 0], [1, 1], [1, 1]]
+
+        # Pack source -> play and verify end-to-end in Python + Node JS spatial replay reader
+        play_dir = tmp_path / f"play-{storage_mode}"
+        pack_py = repo_root / "visualizer/tools/pack_replay.py"
+        subprocess.run(
+            [sys.executable, str(pack_py), str(pkg_dir), str(play_dir)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        play_checked = V.check(play_dir)
+        assert [play_checked["readable"], play_checked["problems"], play_checked["notes"]] == [
+            True,
+            [],
+            [],
+        ]
+        js_script = f"""
+import {{ checkPackage, openPackage }} from {json.dumps(pkg_js_uri)};
+import {{ folderResolver }} from {json.dumps(folder_mjs_uri)};
+const folder = {json.dumps(str(play_dir))};
+const report = await checkPackage(folderResolver(folder));
+const pkg = await openPackage(folderResolver(folder));
+const run = await pkg.openRun({json.dumps(run_id)});
+const ts = [0, 0.001, 0.002, 0.003, 0.004];
+for (const t of ts) await run.prepare(t);
+const alive0 = ts.map((t) => run.alive("cell_0", t));
+const alive1 = ts.map((t) => run.alive("cell_1", t));
+const alive1Before = run.alive("cell_1", 0.003, "before");
+const counts = ts.map((t) => Number(run.alive("cell_0", t)) + Number(run.alive("cell_1", t)));
+const pos0 = Array.from(run.entitiesAt("cell-position", 0).valid);
+const pos3 = Array.from(run.entitiesAt("cell-position", 0.003).valid);
+const ph0 = Array.from(run.entitiesAt("sampled-pH", 0).valid);
+const ph3 = Array.from(run.entitiesAt("sampled-pH", 0.003).valid);
+console.log(JSON.stringify({{
+  problems: report.problems,
+  notes: report.notes,
+  alive0, alive1, alive1Before, counts, pos0, pos3, ph0, ph3,
+}}));
+"""
+        proc = subprocess.run(
+            [node_bin, "--input-type=module", "-e", js_script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        js_res = json.loads(proc.stdout)
+        assert js_res["problems"] == [] and js_res["notes"] == []
+        assert js_res["alive0"] == [True, True, True, True, True]
+        assert js_res["alive1"] == [False, False, False, True, True]
+        assert js_res["alive1Before"] is False
+        assert js_res["counts"] == [1, 1, 1, 2, 2]
+        assert js_res["pos0"] == [1, 0] and js_res["pos3"] == [1, 1]
+        assert js_res["ph0"] == [1, 0] and js_res["ph3"] == [1, 1]
+
+        # Fail-closed negative controls: active port <= 0 MUST still be refused in both modes
+        bad_act0 = SimpleNamespace(
+            **_row_state(0, storage_mode, div_mask=(1, 0), h_sampled=(0.0, 0.0))
+        )
+        with pytest.raises(
+            crep.RecordingRefused, match="non-positive sampled free proton concentration"
+        ):
+            with crep.ContinuumReplayRecorder(
+                tmp_path / f"bad-act0-{storage_mode}", spec, metadata=meta, options=opts
+            ) as r:
+                r.record_initial(0.0, bad_act0)
+
+        bad_act1 = SimpleNamespace(
+            **_row_state(0, storage_mode, div_mask=(1, 1), h_sampled=(h_free_target, -1e-6))
+        )
+        with pytest.raises(
+            crep.RecordingRefused, match="non-positive sampled free proton concentration"
+        ):
+            with crep.ContinuumReplayRecorder(
+                tmp_path / f"bad-act1-{storage_mode}", spec, metadata=meta, options=opts
+            ) as r:
+                r.record_initial(0.0, bad_act1)
+
+    # Without division_active_cell_mask, all ports default to active: <= 0 fails, positive passes
+    # without lifetimes@1 or extra validity arrays.
+    spec_plain = copy.deepcopy(_make_spec("total", dividing=False))
+    opts_plain = crep.ContinuumReplayOptions(
+        run_id="non-dividing",
+        run_label="Non-dividing buffered replay",
+        include_intracellular_species=("S",),
+        primary_field_species="pH",
+    )
+    with pytest.raises(
+        crep.RecordingRefused, match="non-positive sampled free proton concentration"
+    ):
+        with crep.ContinuumReplayRecorder(
+            tmp_path / "bad-plain", spec_plain, metadata=meta, options=opts_plain
+        ) as r:
+            r.record_initial(
+                0.0,
+                SimpleNamespace(
+                    **_row_state(0, "total", div_mask=None, h_sampled=(h_free_target, 0.0))
+                ),
+            )
+    pkg_plain = tmp_path / "pkg-plain"
+    with crep.ContinuumReplayRecorder(pkg_plain, spec_plain, metadata=meta, options=opts_plain) as r:
+        r.record_initial(
+            0.0,
+            SimpleNamespace(
+                **_row_state(0, "total", div_mask=None, h_sampled=(h_free_target, h_free_target))
+            ),
+        )
+        rep_plain = r.finalize()
+    assert [rep_plain["readable"], rep_plain["problems"], rep_plain["notes"]] == [True, [], []]
+    tracks_plain, view_plain = entries(pkg_plain, "non-dividing")
+    assert C.LIFETIME_CAPABILITY not in view_plain["required_capabilities"]
+    assert "validity" not in tracks_plain["cell-position"][0]["arrays"]
+    assert "validity" not in tracks_plain["sampled-pH"][0]["arrays"]
+

@@ -654,3 +654,210 @@ def test_window_control_table_respects_remaining_max_trace_bytes_budget():
             it_lo.close()
         for a, b in zip(w_lo.final.state, ref_win.final.state, strict=True):
             assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+
+def test_window_bath_schedule_avoids_full_history_allocation(monkeypatch):
+    """Finding 8 regression: a 2,000-change, 4-species, extracellular_capacity=32 bath-schedule
+    world under an 800,000 B max_trace_bytes budget must never allocate a (2000, 4, 32) = 2,048,000 B
+    temporary during 1-row estimation or 4-step uncached iter_windows, while preserving 0-ULP parity."""
+    import tracemalloc
+
+    from cells.execution import schedule
+    from cells.execution.windows import _plan_windows_metadata
+    from cells.operators import bath_schedule as bath_op
+    from validation.tissue import bath_schedule_fixtures as bfx
+
+    units = {**bfx.CARGO, **bfx.SALTS}
+    events = [
+        (round(i * 1e-3, 6), ["bath"], {"cargo": 5e-4 if (i % 2) else 2.5e-4})
+        for i in range(1, 2000)
+    ]
+    raw_tight = bfx.with_bath_schedule(bfx.dosed_world(dt=1e-3, end=2.0), ("bath",), units, events)
+    raw_tight["execution"].update(extracellular_capacity=32, max_trace_bytes=800_000, max_steps=4000)
+    raw_tight["experiment"]["observation_times"] = [0.0, 2.0]
+    spec_tight = parse_spec(raw_tight)
+    assert len(spec_tight.experiment.changes) == 2000
+    assert len(spec_tight.model.species_ids) == 4
+    assert spec_tight.execution.extracellular_capacity == 32
+
+    raw_roomy = bfx.with_bath_schedule(bfx.dosed_world(dt=1e-3, end=2.0), ("bath",), units, events)
+    raw_roomy["execution"].update(
+        extracellular_capacity=32, max_trace_bytes=32 * 1024 * 1024, max_steps=4000
+    )
+    raw_roomy["experiment"]["observation_times"] = [0.0, 2.0]
+    spec_roomy = parse_spec(raw_roomy)
+
+    pol = WindowPolicy(4, "checkpoints")
+    meta = _plan_windows_metadata(spec_tight, pol, energy_check=True)
+    assert meta.estimated_working_bytes <= spec_tight.execution.max_trace_bytes
+    remaining = spec_tight.execution.max_trace_bytes - meta.estimated_working_bytes
+
+    # Record every numpy.zeros allocation shape & size (detecting any 2 MB (2000, 4, 32) expansion).
+    real_zeros = np.zeros
+    allocs: list[tuple[tuple[int, ...], int]] = []
+
+    def _tracked_zeros(shape, dtype=float, *args, **kwargs):
+        arr = real_zeros(shape, dtype=dtype, *args, **kwargs)
+        allocs.append((tuple(arr.shape), int(arr.nbytes)))
+        return arr
+
+    # 1. Pre-allocation budget check, 1-row estimation, and 4-row direct controls stay well < 800 KB.
+    monkeypatch.setattr(bath_op.np, "zeros", _tracked_zeros)
+    tracemalloc.start()
+    try:
+        table_tight = schedule.prepare_control_table(spec_tight, max_bytes=remaining)
+        c1 = schedule.control_values(spec_tight, [0.0])
+        c4 = schedule.control_values(spec_tight, [0.0, 1e-3, 2e-3, 3e-3])
+        _, peak_est_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert table_tight is None
+    assert (1, 4, 32) in [shp for shp, _ in allocs]
+    assert (4, 4, 32) in [shp for shp, _ in allocs]
+    assert (2000, 4, 32) not in [shp for shp, _ in allocs]
+    assert max(nb for _, nb in allocs) == 4 * 4 * 32 * 8  # 4,096 B, never 2,048,000 B
+    assert peak_est_bytes < spec_tight.execution.max_trace_bytes
+
+    # 2. Live 4-step uncached iter_windows never allocates a full-history temporary & matches 0-ULP.
+    allocs.clear()
+    it_tight = iter_windows(spec_tight, pol)
+    try:
+        w_tight = next(it_tight)
+        exec_tight = it_tight.gi_frame.f_locals["execution"]
+        assert exec_tight.control_table is None and not exec_tight.const_dev_controls
+    finally:
+        it_tight.close()
+    assert max(nb for _, nb in allocs) < spec_tight.execution.max_trace_bytes
+    padded_bath_shapes = [shp for shp, _ in allocs if len(shp) == 3 and shp[1:] == (4, 32)]
+    assert (4, 4, 32) in padded_bath_shapes
+    assert (2000, 4, 32) not in padded_bath_shapes
+    assert max(nb for shp, nb in allocs if len(shp) == 3 and shp[1:] == (4, 32)) == 4 * 4 * 32 * 8
+
+    # Restore uninstrumented numpy.zeros and compare 0-ULP parity against roomy control-table path.
+    monkeypatch.undo()
+    table_roomy = schedule.prepare_control_table(
+        spec_roomy, max_bytes=spec_roomy.execution.max_trace_bytes
+    )
+    assert table_roomy is not None
+    ref_c1 = table_roomy.slice_padded(np.array([0.0], dtype=np.float64), 1)
+    ref_c4 = table_roomy.slice_padded(np.array([0.0, 1e-3, 2e-3, 3e-3], dtype=np.float64), 4)
+    for a, b in zip(c1, ref_c1, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    for a, b in zip(c4, ref_c4, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    it_roomy = iter_windows(spec_roomy, pol)
+    try:
+        w_roomy = next(it_roomy)
+        assert it_roomy.gi_frame.f_locals["execution"].control_table is not None
+    finally:
+        it_roomy.close()
+    for a, b in zip(w_tight.final.state, w_roomy.final.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    # 3. BufferedScheduledBathComposition with decimal timestamps (snapped by applied_definition):
+    # parse_spec, _plan_windows_metadata, and refuse_unmeasured_steps (including 2,000 completely
+    # distinct states) must never allocate (2000, S, 32) or pass all 2,000 states in one batch.
+    import math
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import proton_buffer
+    from tests.unit.test_bath_schedule import _buffered_bath_base, _total_h_mM
+
+    buf_base = _buffered_bath_base(dt=1e-3, end_time=2.0)
+    bath_id = buf_base["model"]["extracellular"][0]["id"]
+    h70, h695, h705 = _total_h_mM(7.0), _total_h_mM(6.95), _total_h_mM(7.05)
+    buf_events = [
+        (round(i * 1e-3, 6), [bath_id], {"HM": (h695 - h70) if (i % 2) else (h705 - h70)})
+        for i in range(1, 2000)
+    ]
+    raw_buf = bfx.with_bath_schedule(
+        cs.frozen_definition(buf_base), [bath_id], {"HM": {"H": 1, "M": 1}}, buf_events
+    )
+    raw_buf["execution"].update(
+        capacity=1,
+        membrane_capacity=1,
+        edge_capacity=0,
+        channel_capacity=0,
+        extracellular_capacity=32,
+        max_trace_bytes=1_600_000,
+        max_steps=4000,
+    )
+    raw_buf["experiment"]["observation_times"] = [0.0, 2.0]
+    n_sp_buf = len(raw_buf["model"]["species"])
+
+    real_eval = proton_buffer.evaluate_held_bath_targets
+    real_ones = np.ones
+    eval_lens: list[int] = []
+    buf_allocs: list[tuple[tuple[int, ...], int]] = []
+
+    def _tracked_eval(spec_arg, outside_list):
+        eval_lens.append(len(outside_list))
+        return real_eval(spec_arg, outside_list)
+
+    def _tracked_ones(shape, dtype=float, *args, **kwargs):
+        arr = real_ones(shape, dtype=dtype, *args, **kwargs)
+        buf_allocs.append((tuple(arr.shape), int(arr.nbytes)))
+        return arr
+
+    monkeypatch.setattr(proton_buffer, "evaluate_held_bath_targets", _tracked_eval)
+    monkeypatch.setattr(proton_buffer.np, "ones", _tracked_ones)
+    spec_buf = parse_spec(raw_buf)
+    meta_buf = _plan_windows_metadata(spec_buf, pol, energy_check=True)
+    assert meta_buf.declared is not None  # Decimal timestamps triggered applied_definition re-parse.
+    rem_buf = spec_buf.execution.max_trace_bytes - meta_buf.estimated_working_bytes
+    assert rem_buf > 0
+    assert schedule.prepare_control_table(spec_buf, max_bytes=rem_buf) is None
+    bc4 = schedule.control_values(spec_buf, [0.0, 1e-3, 2e-3, 3e-3])
+    assert max(eval_lens) <= 32
+    assert (2000, n_sp_buf, 32) not in [shp for shp, _ in buf_allocs]
+    assert not [shp for shp, _ in buf_allocs if len(shp) == 3 and shp[1:] == (n_sp_buf, 32) and shp[0] > 32]
+
+    # Distinct-state buffered schedule: peak temporary allocation in refuse_unmeasured_steps < 256 KB.
+    ((_, buf_decl, buf_sched),) = [e for e in cs.entries(spec_buf) if e[0].LAW_ID == bath_op.LAW_ID]
+    ids_buf = list(spec_buf.model.species_ids)
+    h_idx, m_idx = ids_buf.index("H"), ids_buf.index("M")
+    v_bath = float(spec_buf.model.extracellular[0].volume_pL)
+    decl_amt = buf_sched.held[0][0][1]
+    distinct_series = [(0.0, decl_amt)]
+    for i in range(1, 2000):
+        delta_fmol = (_total_h_mM(7.0 + 0.08 * math.sin(0.013 * i) + 1e-6 * i) - h70) * v_bath
+        amt = list(decl_amt)
+        amt[h_idx] += delta_fmol
+        amt[m_idx] += delta_fmol
+        distinct_series.append((round(i * 1e-3, 6), tuple(amt)))
+    distinct_sched = replace(buf_sched, held=(tuple(distinct_series),))
+    eval_lens.clear()
+    buf_allocs.clear()
+    tracemalloc.start()
+    try:
+        bath_op.refuse_unmeasured_steps(spec_buf, buf_decl, distinct_sched)
+        _, peak_refuse_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak_refuse_bytes < 256 * 1024
+    assert max(eval_lens) <= 32
+    assert not [shp for shp, _ in buf_allocs if len(shp) == 3 and shp[1:] == (n_sp_buf, 32) and shp[0] > 32]
+
+    # Chunk-boundary refusal parity: oversized pH step right across a chunk boundary still refuses.
+    bad_series = list(distinct_series)
+    bad_amt = list(decl_amt)
+    bad_delta = (_total_h_mM(5.0) - h70) * v_bath
+    bad_amt[h_idx] += bad_delta
+    bad_amt[m_idx] += bad_delta
+    bad_series[19] = (bad_series[19][0], tuple(bad_amt))
+    with pytest.raises(ConfigError, match="buffered_proton"):
+        bath_op.refuse_unmeasured_steps(spec_buf, buf_decl, replace(buf_sched, held=(tuple(bad_series),)))
+
+    monkeypatch.undo()
+    raw_buf_roomy = json.loads(json.dumps(raw_buf))
+    raw_buf_roomy["execution"]["max_trace_bytes"] = 64 * 1024 * 1024
+    spec_buf_roomy = parse_spec(raw_buf_roomy)
+    tbl_buf_roomy = schedule.prepare_control_table(
+        spec_buf_roomy, max_bytes=spec_buf_roomy.execution.max_trace_bytes
+    )
+    assert tbl_buf_roomy is not None
+    ref_bc4 = tbl_buf_roomy.slice_padded(np.array([0.0, 1e-3, 2e-3, 3e-3], dtype=np.float64), 4)
+    for a, b in zip(bc4, ref_bc4, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+

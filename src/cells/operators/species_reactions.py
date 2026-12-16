@@ -182,6 +182,8 @@ PASSIVE_HEAT_TOL_PJ = 1e-12  # Explicit fail-closed rounding tolerance on passiv
 SERIES_BELOW = 1e-6  # |x| below which mu-bar's ratio (1 + x) log1p(x) / x takes its series.
 LOG_EXP_MAX = 709.782712893384  # Largest log strictly below float64 exp overflow.
 LOG_EXP_MIN = -745.0  # Below float64 subnormal exp floor (~5e-324); avoids underflow traps.
+TINY_NORMAL = float(np.finfo(np.float64).tiny)  # Smallest positive normal float64 (~2.225e-308).
+LOG_NORMAL_MIN = math.log(TINY_NORMAL)  # Smallest normal float64 log (~-708.3964).
 CONTROLS_KEY = "reaction_controls"
 TURNOVER_LAW = "cells.operator.scheduled_species_turnover@1"
 PARTITION_LAW = "cells.operator.isopotential_partition@1"
@@ -1388,28 +1390,65 @@ class Network(NamedTuple):
 
 
 def _safe_scale_product(*factors, xp):
-    """Exact left-to-right product on finite representable scales; masks only entries whose
-    partial or final float64 product would exceed exp(LOG_EXP_MAX - 1e-6), returning 0.0 when any
-    finite factor is zero and +inf otherwise (zero-diff & AD-preserving everywhere else)."""
-    limit = LOG_EXP_MAX - 1e-6
+    """Exact left-to-right product on normal float64 scales; tracks both intermediate overflow and
+    intermediate subnormal/underflow risk across forward prefixes and reverse-AD suffixes,
+    excluding subnormal inputs before log-space evaluation so compiled CPU JAX (DAZ/FTZ) and
+    NumPy agree identically with NaN-free autodiff while keeping exact 0.0/-0.0 handling and
+    0-ULP D148 bitwise parity on all ordinary normal-range worlds."""
+    hi_limit = LOG_EXP_MAX - 1e-6
+    lo_limit = LOG_NORMAL_MIN + 1e-6
     f0 = factors[0]
     all_finite = xp.isfinite(f0)
-    any_zero = f0 == 0.0
-    nz0 = all_finite & (f0 != 0.0)
-    acc = xp.log(xp.where(nz0, xp.abs(f0), 1.0))
-    ovf = all_finite & (acc > limit)
+    any_nan = xp.isnan(f0)
+    z0 = f0 == 0.0
+    any_zero = z0
+    nz0 = all_finite & (xp.abs(f0) >= TINY_NORMAL)
+    subn0 = all_finite & ~nz0 & ~z0
+    any_subn = subn0
+    neg = f0 < 0.0
+    abs0 = xp.abs(xp.where(nz0, f0, 1.0))
+    log0 = xp.log(abs0)
+    logs = [log0]
+    acc = log0
+    risk = subn0 | (nz0 & ((acc < lo_limit) | (acc > hi_limit)))
     for f in factors[1:]:
         fin = xp.isfinite(f)
-        nz = fin & (f != 0.0)
+        zf = f == 0.0
+        nz = fin & (xp.abs(f) >= TINY_NORMAL)
+        subn = fin & ~nz & ~zf
         all_finite = all_finite & fin
-        any_zero = any_zero | (f == 0.0)
-        acc = acc + xp.log(xp.where(nz, xp.abs(f), 1.0))
-        ovf = ovf | (all_finite & (acc > limit))
-    ovf = ovf & all_finite
-    prod = xp.where(ovf, 1.0, f0)
+        any_nan = any_nan | xp.isnan(f)
+        any_zero = any_zero | zf
+        any_subn = any_subn | subn
+        neg = neg ^ (f < 0.0)
+        abs_f = xp.abs(xp.where(nz, f, 1.0))
+        lf = xp.log(abs_f)
+        logs.append(lf)
+        acc = acc + lf
+        risk = risk | subn | (all_finite & ((acc < lo_limit) | (acc > hi_limit)))
+    if len(logs) >= 3:
+        suf = logs[-1]
+        for lf in reversed(logs[1:-1]):
+            suf = suf + lf
+            risk = risk | (all_finite & ((suf < lo_limit) | (suf > hi_limit)))
+    use_safe = (~all_finite) | risk
+    prod = xp.where(use_safe, 1.0, f0)
     for f in factors[1:]:
-        prod = prod * xp.where(ovf, 1.0, f)
-    return xp.where(ovf, xp.where(any_zero, 0.0, xp.inf), prod)
+        prod = prod * xp.where(use_safe, 1.0, f)
+    sign = xp.where(neg, -1.0, 1.0)
+    any_eff_zero = any_zero | any_subn
+    log_active = all_finite & risk & ~any_eff_zero
+    log_over = log_active & (acc > LOG_EXP_MAX)
+    log_in = log_active & (acc >= LOG_NORMAL_MIN) & (acc <= LOG_EXP_MAX)
+    log_val = xp.where(
+        log_over,
+        sign * xp.inf,
+        xp.where(log_in, sign * xp.exp(xp.where(log_in, acc, 0.0)), 0.0),
+    )
+    finite_safe_val = xp.where(any_eff_zero, 0.0, log_val)
+    nonfinite_val = xp.where(any_nan | any_eff_zero, xp.nan, sign * xp.inf)
+    safe_val = xp.where(all_finite, finite_safe_val, nonfinite_val)
+    return xp.where(use_safe, safe_val, prod)
 
 
 def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None):
@@ -3244,6 +3283,7 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     driven_high = driven_active & (
         ~(net.driven_scale > 0.0)
         | ~xp.isfinite(net.driven_scale)
+        | (net.driven_scale < 1e-300)
         | ~xp.isfinite(saturation)
         | (xp.abs(catalysis_log) > 700.0)
         | (log_phi_all < -700.0)
@@ -3258,9 +3298,14 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         0.0,
     )
     log_driven_high = log_driven_scale + log_phi_all + catalysis_log - log_sat_dr
+    dr_over = driven_high & (log_driven_high > LOG_EXP_MAX)
+    dr_in = driven_high & (log_driven_high >= LOG_NORMAL_MIN) & (log_driven_high <= LOG_EXP_MAX)
+    driven_log_val = xp.where(
+        dr_over, xp.inf, xp.where(dr_in, xp.exp(xp.where(dr_in, log_driven_high, 0.0)), 0.0)
+    )
     driven = xp.where(
         driven_high,
-        xp.exp(xp.where(driven_high, log_driven_high, 0.0)),
+        driven_log_val,
         xp.where(
             driven_norm,
             xp.where(driven_norm, net.driven_scale, 0.0)

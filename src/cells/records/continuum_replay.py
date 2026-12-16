@@ -57,6 +57,7 @@ RECORDER = {"module": "cells.records.continuum_replay", "version": "0.4.0"}
 LEVEL = "source"
 
 _CFE_LAW_ID = "cells.operator.continuum_field_exchange@1"
+_DIVISION_LAW_ID = "cells.operator.moving_slot_division@1"
 _RXN_LAW_ID = "cells.operator.local_species_reactions@1"
 _PROTON_BUFFER_V1_ID = "cells.kind.rapid_proton_buffer@1"
 _RAPID_BINDING_ID = "cells.binding.rapid_binding@1"
@@ -187,6 +188,7 @@ class LiveStepContext:
     control_event: Any = None
     propulsion: Mapping[str, Any] | None = None
     rotor_speeds_rad_s: Mapping[str, float] | None = None
+    division_events: Sequence[Any] | None = None
 
 
 # ------------------------------------------------------------------ ID & contract helpers
@@ -927,6 +929,99 @@ def _build_host_closure(
     return None
 
 
+def _is_entity_alive(
+    life: tuple[float | None, float | None], time_s: float, *, before: bool
+) -> bool:
+    """Exact Spatial Replay v2 lifetime predicate over ``[birth_s, death_s)`` (rule 5).
+
+    On a segment's terminal ``left_limit`` sample (``before=True``, the state just before
+    ``time_s``), an entity is alive iff ``birth_s < time_s <= death_s``; otherwise
+    ``birth_s <= time_s < death_s``. Matches ``spatial_replay_validate.check_lives`` and
+    ``visualizer/src/spatial/package.js::RunView.lives``.
+    """
+    birth, death = life
+    if before:
+        return (birth is None or birth < time_s) and (death is None or time_s <= death)
+    return (birth is None or birth <= time_s) and (death is None or time_s < death)
+
+
+def _derive_lifetime(
+    active_series: np.ndarray, times: np.ndarray, *, dt_hint: float
+) -> tuple[float | None, float | None]:
+    """Derive canonical Spatial Replay v2 ``(birth_s, death_s)`` from a per-sample active mask.
+
+    - Always active -> ``(None, None)`` (unrestricted; no ``lifetimes@1`` needed).
+    - Never active during ``[start_s, end_s]`` (unawakened dormant slot) -> ``(birth_s > end_s,
+      None)`` so ``alive(id, t)`` is strictly ``False`` for every ``t in [start_s, end_s]`` on
+      both ``"at"`` and ``"before"`` sides.
+    - Single contiguous active interval ``[first, last]`` -> ``birth_s = None`` if ``first == 0``
+      else ``times[first]``, and ``death_s = None`` if ``last == len(times) - 1`` else
+      ``times[last + 1]``.
+    - Non-contiguous active mask (re-birth of the same entity ID) -> refused fail-closed.
+    """
+    active = np.asarray(active_series, dtype=bool)
+    if bool(np.all(active)):
+        return None, None
+    on_idx = np.flatnonzero(active)
+    if on_idx.size == 0:
+        end_s = float(times[-1])
+        cand = end_s + float(dt_hint) if dt_hint > 0.0 else end_s + 1.0
+        never_born = (
+            float(cand)
+            if (math.isfinite(cand) and cand > end_s)
+            else float(math.nextafter(end_s, math.inf))
+        )
+        return never_born, None
+    first = int(on_idx[0])
+    last = int(on_idx[-1])
+    if int(on_idx.size) != last - first + 1:
+        raise RecordingRefused(
+            "non-contiguous entity active mask: an entity ID cannot be born twice under "
+            "Spatial Replay v2"
+        )
+    birth_s = None if first == 0 else float(times[first])
+    death_s = None if last == len(times) - 1 else float(times[last + 1])
+    return birth_s, death_s
+
+
+def _extract_division_event_record(raw: Any) -> dict[str, Any] | None:
+    """Normalize a spec dict, ``LiveDivisionResult``, or ``LiveDivisionEvent`` into a plain
+    ``{mother, daughter, time}`` lineage record without importing engine modules."""
+    if raw is None:
+        return None
+    if isinstance(raw, Mapping):
+        mother = raw.get("mother") or raw.get("mother_cell_id")
+        daughter = raw.get("daughter") or raw.get("daughter_cell_id")
+        t_val = raw.get("time")
+        if mother is None or daughter is None:
+            return None
+        out: dict[str, Any] = {"mother": str(mother), "daughter": str(daughter)}
+        if t_val is not None:
+            out["time"] = float(t_val)
+        for key in ("volume_fraction", "area_fraction", "rotor_fraction"):
+            if raw.get(key) is not None:
+                out[key] = float(raw[key])
+        return out
+    if getattr(raw, "executed", True) is False:
+        return None
+    ev = getattr(raw, "event", raw)
+    if ev is None:
+        return None
+    mother = getattr(ev, "mother_cell_id", None) or getattr(ev, "mother", None)
+    daughter = getattr(ev, "daughter_cell_id", None) or getattr(ev, "daughter", None)
+    if mother is None or daughter is None:
+        return None
+    out = {"mother": str(mother), "daughter": str(daughter)}
+    t_val = getattr(ev, "time", None)
+    if t_val is not None:
+        out["time"] = float(t_val)
+    for key in ("volume_fraction", "area_fraction", "rotor_fraction"):
+        val = getattr(ev, key, None)
+        if val is not None:
+            out[key] = float(val)
+    return out
+
+
 def _eval_prescribed_positions(
     trajectories: Mapping[str, Sequence[Mapping[str, Any]]],
     port_ids: Sequence[str],
@@ -1313,6 +1408,7 @@ class _ParsedContinuumSpec:
     grid_species_ids: tuple[str, ...]
     all_species_ids: tuple[str, ...]
     port_ids: tuple[str, ...]
+    port_outside_slots: tuple[int, ...]
     port_initial_positions_m: dict[str, tuple[float, float, float]]
     k_exch: int
     cell_ids: tuple[str, ...]
@@ -1321,6 +1417,8 @@ class _ParsedContinuumSpec:
     cell_primary_membrane_idx: dict[str, int]
     port_owner_cells: tuple[tuple[str, ...], ...]
     collapse_ports_to_cells: bool
+    dormant_cells: tuple[str, ...]
+    division_events_raw: tuple[dict[str, Any], ...]
     rotor_ids: tuple[str, ...]
     rotor_owner_cell: dict[str, str]
     rotor_initial_directions: dict[str, int]
@@ -1541,6 +1639,27 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         raise RecordingRefused("continuum_field_exchange@1 declares no ports")
     port_ids = tuple(str(pt["id"]) for pt in ports)
     port_outside_nodes = tuple(str(pt["outside_node"]) for pt in ports)
+    extracellular_raw = list(model.get("extracellular", ()))
+    extracellular_index = {
+        str(ex["id"]): idx
+        for idx, ex in enumerate(extracellular_raw)
+        if isinstance(ex, Mapping) and "id" in ex
+    }
+    port_outside_slots = tuple(extracellular_index.get(oid, -1) for oid in port_outside_nodes)
+    div_op = next(
+        (op for op in operators if isinstance(op, Mapping) and op.get("law") == _DIVISION_LAW_ID),
+        None,
+    )
+    dormant_cells = (
+        tuple(str(cid) for cid in div_op.get("dormant_cells", ()))
+        if isinstance(div_op, Mapping)
+        else ()
+    )
+    division_events_raw = tuple(
+        rec_ev
+        for entry in (experiment.get("moving_slot_division_events") or ())
+        if (rec_ev := _extract_division_event_record(entry)) is not None
+    )
     k_set = {int(pt["exchange_interval_steps"]) for pt in ports}
     if len(k_set) != 1 or next(iter(k_set)) < 1:
         raise RecordingRefused(f"unsupported exchange_interval_steps set: {sorted(k_set)}")
@@ -1718,6 +1837,7 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         grid_species_ids=grid_species_ids,
         all_species_ids=all_species_ids,
         port_ids=port_ids,
+        port_outside_slots=port_outside_slots,
         port_initial_positions_m=port_init_pos,
         k_exch=k_exch,
         cell_ids=cell_ids,
@@ -1726,6 +1846,8 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         cell_primary_membrane_idx=cell_primary_mem,
         port_owner_cells=port_owner_cells,
         collapse_ports_to_cells=collapse,
+        dormant_cells=dormant_cells,
+        division_events_raw=division_events_raw,
         rotor_ids=rotor_ids,
         rotor_owner_cell=rotor_owner_cell,
         rotor_initial_directions=r_init_dir,
@@ -2154,7 +2276,16 @@ class _RunBuilder:
         )
 
         # Bodies stream buffers
+        self._cell_index: dict[str, int] = {
+            cid: ci for ci, cid in enumerate(self._parsed.cell_ids)
+        }
         self._bodies_times: list[float] = []
+        self._bodies_cell_active: list[np.ndarray] = []  # [C] uint8
+        self._bodies_port_active: list[np.ndarray] = []  # [P] uint8
+        self._has_division_mask = False
+        self._division_lineage: dict[str, dict[str, Any]] = {
+            rec_ev["daughter"]: dict(rec_ev) for rec_ev in self._parsed.division_events_raw
+        }
         self._bodies_positions: list[np.ndarray] = []  # [P, 3] in length_unit
         self._bodies_quats: list[np.ndarray] = []  # [P, 4] xyzw (port-ordered)
         self._bodies_cell_quats: list[dict[str, np.ndarray]] = []  # {cell_id: [4] xyzw}
@@ -2233,12 +2364,50 @@ class _RunBuilder:
 
     # ------------------------------------------------------------ extraction helpers
 
+    def _extract_active_masks(self, state: Any) -> tuple[np.ndarray, np.ndarray, bool]:
+        """Return ``(active_cells [C], active_ports [P], has_division_mask)`` from state.
+
+        Maps ``division_active_cell_mask`` through the cell-to-port ownership table (and
+        intersects with ``division_active_outside_mask`` when present). Defaults to all-active
+        when no ``division_active_cell_mask`` exists on ``state``.
+        """
+        c_cnt = len(self._parsed.cell_ids)
+        p_cnt = len(self._parsed.port_ids)
+        div_mask = getattr(state, "division_active_cell_mask", None)
+        if div_mask is None:
+            return np.ones(c_cnt, dtype=bool), np.ones(p_cnt, dtype=bool), False
+        raw_c = np.asarray(div_mask, dtype=np.int64)
+        if raw_c.ndim != 1 or raw_c.shape[0] < c_cnt:
+            raise RecordingRefused("invalid division_active_cell_mask shape")
+        active_c = raw_c[:c_cnt] > 0
+        active_ports = np.ones(p_cnt, dtype=bool)
+        for pi, owners in enumerate(self._parsed.port_owner_cells):
+            if owners:
+                active_ports[pi] = any(bool(active_c[self._cell_index[cid]]) for cid in owners)
+        out_mask = getattr(state, "division_active_outside_mask", None)
+        if out_mask is not None:
+            raw_o = np.asarray(out_mask, dtype=np.int64)
+            if raw_o.ndim == 1:
+                for pi, slot in enumerate(self._parsed.port_outside_slots):
+                    if 0 <= slot < raw_o.shape[0]:
+                        active_ports[pi] = bool(active_ports[pi]) and bool(raw_o[slot] > 0)
+        return active_c, active_ports, True
+
+    def _ingest_division_events(self, raw_events: Sequence[Any] | None) -> None:
+        if not raw_events:
+            return
+        for item in raw_events:
+            rec_ev = _extract_division_event_record(item)
+            if rec_ev is not None:
+                self._division_lineage[rec_ev["daughter"]] = rec_ev
+
     def _extract_positions_and_orientations(
         self,
         context: LiveStepContext | None,
         fallback_positions_m: np.ndarray,
         *,
         is_initial: bool,
+        active_cells: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray | None, dict[str, np.ndarray] | None]:
         pos_m = fallback_positions_m.copy()
         if context is not None and context.port_positions_m is not None:
@@ -2268,11 +2437,19 @@ class _RunBuilder:
 
         assert context is not None
 
+        def _is_key_dormant(key: str) -> bool:
+            if active_cells is None:
+                return False
+            ci = self._cell_index.get(key)
+            return ci is not None and not bool(active_cells[ci])
+
         def _resolve_key_quat(key: str) -> np.ndarray:
             prev_q = self._prev_cell_quats.get(key)
             if has_so3:
                 assert context.cell_orientations_so3 is not None
                 if key not in context.cell_orientations_so3:
+                    if _is_key_dormant(key):
+                        return _IDENTITY_QUAT.copy()
                     raise RecordingRefused(f"missing SO(3) orientation for {key!r}")
                 q = _so3_to_quat_xyzw(
                     context.cell_orientations_so3[key],
@@ -2282,13 +2459,16 @@ class _RunBuilder:
             else:
                 assert context.cell_quaternions_xyzw is not None
                 if key not in context.cell_quaternions_xyzw:
+                    if _is_key_dormant(key):
+                        return _IDENTITY_QUAT.copy()
                     raise RecordingRefused(f"missing quaternion xyzw for {key!r}")
                 q = _check_quaternion_xyzw(
                     context.cell_quaternions_xyzw[key], f"cell_quaternions_xyzw[{key!r}]"
                 )
                 if prev_q is not None and float(np.dot(q, prev_q)) < 0.0:
                     q = -q
-            self._prev_cell_quats[key] = q
+            if not _is_key_dormant(key):
+                self._prev_cell_quats[key] = q
             return q
 
         cell_quats: dict[str, np.ndarray] = {}
@@ -2310,7 +2490,9 @@ class _RunBuilder:
 
         return pos_m, port_quats, cell_quats
 
-    def _extract_vm(self, observations: Any, time_s: float) -> tuple[np.ndarray, np.ndarray]:
+    def _extract_vm(
+        self, observations: Any, time_s: float, *, active_cells: np.ndarray | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         c_cnt = len(self._parsed.cell_ids)
         vals = np.zeros(c_cnt, dtype=np.float64)
         valid = np.zeros(c_cnt, dtype=np.uint8)
@@ -2328,6 +2510,8 @@ class _RunBuilder:
             return vals, valid
         row = np.asarray(vm_arr, dtype=np.float64)[int(hits[-1])]
         for ci, cid in enumerate(self._parsed.cell_ids):
+            if active_cells is not None and not bool(active_cells[ci]):
+                continue
             mi = self._parsed.cell_primary_membrane_idx.get(cid)
             if mi is not None and mi < row.shape[0]:
                 v = float(row[mi])
@@ -2345,6 +2529,8 @@ class _RunBuilder:
         time_s: float,
         propulsion: Mapping[str, Any] | None,
         override: Mapping[str, float] | None,
+        *,
+        active_rotors: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         w_cnt = len(self._parsed.rotor_ids)
         vals = np.zeros(w_cnt, dtype=np.float64)
@@ -2352,6 +2538,7 @@ class _RunBuilder:
         if not self._options.include_rotors or w_cnt == 0:
             return vals, valid
         r_index = {rid: i for i, rid in enumerate(self._parsed.rotor_ids)}
+        act_r = np.ones(w_cnt, dtype=bool) if active_rotors is None else active_rotors
 
         # 1. Observations
         if observations is not None:
@@ -2363,10 +2550,10 @@ class _RunBuilder:
                 if hits.size > 0:
                     row = np.asarray(rs_arr, dtype=np.float64)[int(hits[-1])]
                     if row.shape[0] == w_cnt:
-                        if not bool(np.all(np.isfinite(row))):
+                        if not bool(np.all(np.isfinite(row[act_r]))):
                             raise RecordingRefused("non-finite rotor_speed_rad_s in observations")
-                        vals[:] = _norm_zero_array(row)
-                        valid[:] = 1
+                        vals[:] = np.where(act_r, _norm_zero_array(np.where(act_r, row, 0.0)), 0.0)
+                        valid[:] = act_r.astype(np.uint8)
 
         # 2. Propulsion readout (available even when observe=None)
         if propulsion is not None:
@@ -2376,7 +2563,7 @@ class _RunBuilder:
                 if bp_omega is not None:
                     om = np.asarray(bp_omega, dtype=np.float64)
                     for k, rid in enumerate(bp_rids):
-                        if rid in r_index:
+                        if rid in r_index and bool(act_r[r_index[rid]]):
                             v = _check_finite_real(om[k], f"propulsion.rotor_speed_rad_s[{rid!r}]")
                             vals[r_index[rid]] = v
                             valid[r_index[rid]] = 1
@@ -2384,7 +2571,7 @@ class _RunBuilder:
         # 3. Explicit caller override
         if override is not None:
             for rid, omega_val in override.items():
-                if rid in r_index:
+                if rid in r_index and bool(act_r[r_index[rid]]):
                     vals[r_index[rid]] = _check_finite_real(
                         omega_val, f"rotor_speeds_rad_s[{rid!r}]"
                     )
@@ -2398,6 +2585,8 @@ class _RunBuilder:
         self,
         propulsion: Mapping[str, Any] | None,
         cell_quats: Mapping[str, np.ndarray] | None,
+        *,
+        active_cells: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         c_cnt = len(self._parsed.cell_ids)
         speed = np.zeros(c_cnt, dtype=np.float64)
@@ -2408,6 +2597,8 @@ class _RunBuilder:
             return speed, vel, power, valid
 
         for ci, cid in enumerate(self._parsed.cell_ids):
+            if active_cells is not None and not bool(active_cells[ci]):
+                continue
             bp = propulsion.get(cid)
             if bp is None:
                 continue
@@ -2437,9 +2628,10 @@ class _RunBuilder:
         return speed, vel, power, valid
 
     def _extract_cell_intra_and_pH(
-        self, state: Any, field_readout: Any | None
+        self, state: Any, field_readout: Any | None, *, active_cells: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray | None]:
         c_cnt = len(self._parsed.cell_ids)
+        active_c = active_cells
         if hasattr(state, "amount_increment"):
             inc = np.asarray(state.amount_increment, dtype=np.float64)[:, :c_cnt]
             tot_amt = self._parsed.cell_initial_amount_fmol + inc
@@ -2447,32 +2639,26 @@ class _RunBuilder:
             tot_amt = np.asarray(state.amount, dtype=np.float64)[:, :c_cnt]
         else:
             tot_amt = self._parsed.cell_initial_amount_fmol.copy()
-        if not bool(np.all(np.isfinite(tot_amt))):
+        if not bool(np.all(np.isfinite(tot_amt[:, active_c]))):
             raise RecordingRefused("non-finite intracellular cell amounts")
-        div_mask = getattr(state, "division_active_cell_mask", None)
-        if div_mask is not None:
-            active_c = np.asarray(div_mask, dtype=np.int64)[:c_cnt] > 0
-            if active_c.shape != (c_cnt,):
-                raise RecordingRefused("invalid division_active_cell_mask shape")
-        else:
-            active_c = np.ones(c_cnt, dtype=bool)
         vol_pL = self._parsed.cell_volumes_pL.copy()
         growth_inc = getattr(state, "growth_volume_increment_pL", None)
         vol_inc = getattr(state, "volume_increment_pL", None)
         if growth_inc is not None:
             inc_v = np.asarray(growth_inc, dtype=np.float64)[:c_cnt]
-            if inc_v.shape != (c_cnt,) or not bool(np.all(np.isfinite(inc_v))):
+            if inc_v.shape != (c_cnt,) or not bool(np.all(np.isfinite(inc_v[active_c]))):
                 raise RecordingRefused("invalid or non-finite growth_volume_increment_pL")
-            vol_pL = vol_pL + inc_v
+            vol_pL = vol_pL + np.where(active_c, inc_v, 0.0)
         elif vol_inc is not None:
             inc_v = np.asarray(vol_inc, dtype=np.float64)[:c_cnt]
-            if inc_v.shape != (c_cnt,) or not bool(np.all(np.isfinite(inc_v))):
+            if inc_v.shape != (c_cnt,) or not bool(np.all(np.isfinite(inc_v[active_c]))):
                 raise RecordingRefused("invalid or non-finite volume_increment_pL")
-            vol_pL = vol_pL + inc_v
+            vol_pL = vol_pL + np.where(active_c, inc_v, 0.0)
         if not bool(np.all(np.isfinite(vol_pL[active_c]) & (vol_pL[active_c] > 0.0))):
             raise RecordingRefused("non-finite or non-positive active cell volumes")
         safe_vol = np.where(active_c, vol_pL, 1.0)
-        conc_all = np.where(active_c[None, :], tot_amt / safe_vol[None, :], 0.0)
+        safe_amt = np.where(active_c[None, :], tot_amt, 0.0)
+        conc_all = np.where(active_c[None, :], safe_amt / safe_vol[None, :], 0.0)
         intra = (
             _norm_zero_array(conc_all[self._intra_all_idx])
             if self._intra_all_idx
@@ -2481,9 +2667,9 @@ class _RunBuilder:
         cell_ph: np.ndarray | None = None
         if field_readout is not None and getattr(field_readout, "live_cell_pH", None) is not None:
             arr = np.asarray(field_readout.live_cell_pH, dtype=np.float64)[:c_cnt]
-            if not bool(np.all(np.isfinite(arr))):
+            if not bool(np.all(np.isfinite(arr[active_c]))):
                 raise RecordingRefused("non-finite live_cell_pH")
-            cell_ph = _norm_zero_array(arr)
+            cell_ph = _norm_zero_array(np.where(active_c, arr, 0.0))
         elif self._parsed.cell_closure is not None and self._parsed.cell_closure.proton_name:
             if bool(np.all(active_c)):
                 _, cell_ph = self._parsed.cell_closure.solve_free(conc_all)
@@ -2496,6 +2682,15 @@ class _RunBuilder:
                 cell_ph = np.zeros(c_cnt, dtype=np.float64)
         return intra, cell_ph
 
+    def _active_rotors_from_cells(self, active_c: np.ndarray) -> np.ndarray:
+        w_cnt = len(self._parsed.rotor_ids)
+        act_r = np.ones(w_cnt, dtype=bool)
+        for ri, rid in enumerate(self._parsed.rotor_ids):
+            owner_cid = self._parsed.rotor_owner_cell.get(rid)
+            if owner_cid is not None and owner_cid in self._cell_index:
+                act_r[ri] = bool(active_c[self._cell_index[owner_cid]])
+        return act_r
+
     def _append_bodies_row(
         self,
         time_s: float,
@@ -2503,6 +2698,9 @@ class _RunBuilder:
         pos_m: np.ndarray,
         quats: np.ndarray | None,
         *,
+        active_c: np.ndarray,
+        active_ports: np.ndarray,
+        has_div_mask: bool,
         cell_quats: Mapping[str, np.ndarray] | None,
         field_readout: Any | None,
         observations: Any | None,
@@ -2511,6 +2709,10 @@ class _RunBuilder:
     ) -> int:
         row_idx = len(self._bodies_times)
         self._bodies_times.append(float(time_s))
+        self._bodies_cell_active.append(active_c.astype(np.uint8))
+        self._bodies_port_active.append(active_ports.astype(np.uint8))
+        if has_div_mask:
+            self._has_division_mask = True
         self._bodies_positions.append(_norm_zero_array(pos_m * self._scale_L))
         if quats is not None:
             self._bodies_quats.append(quats.copy())
@@ -2518,55 +2720,78 @@ class _RunBuilder:
             self._bodies_cell_quats.append({k: v.copy() for k, v in cell_quats.items()})
 
         sampled_full = np.asarray(state.field_sampled_concentration_mM, dtype=np.float64)
-        if not bool(np.all(np.isfinite(sampled_full))):
+        if sampled_full.ndim != 2 or sampled_full.shape != (
+            len(self._parsed.grid_species_ids),
+            len(self._parsed.port_ids),
+        ):
+            raise RecordingRefused("invalid field_sampled_concentration_mM shape")
+        if not bool(np.all(np.isfinite(sampled_full[:, active_ports]))):
             raise RecordingRefused("non-finite field_sampled_concentration_mM")
-        self._bodies_sampled.append(_norm_zero_array(sampled_full[self._exp_grid_idx]))
+        sampled_exp = np.where(active_ports[None, :], sampled_full[self._exp_grid_idx], 0.0)
+        self._bodies_sampled.append(_norm_zero_array(sampled_exp))
 
         if self._emit_field_pH and self._parsed.exterior_closure is not None:
             p_name = self._parsed.exterior_closure.proton_name
             assert p_name is not None
             p_gidx = self._parsed.grid_species_ids.index(p_name)
             if field_readout is not None and getattr(field_readout, "sampled_pH", None) is not None:
-                sph = np.asarray(field_readout.sampled_pH, dtype=np.float64)
+                raw_sph = np.asarray(field_readout.sampled_pH, dtype=np.float64)
+                if raw_sph.shape != (len(self._parsed.port_ids),):
+                    raise RecordingRefused("invalid sampled_pH shape")
+                if not bool(np.all(np.isfinite(raw_sph[active_ports]))):
+                    raise RecordingRefused("non-finite sampled_pH")
+                sph = np.where(active_ports, raw_sph, 0.0)
             else:
                 h_free = sampled_full[p_gidx]
-                if not bool(np.all(h_free > 0.0)):
+                if not bool(np.all(h_free[active_ports] > 0.0)):
                     raise RecordingRefused("non-positive sampled free proton concentration")
-                sph = -np.log10(h_free / _PH_REFERENCE_MM)
-            if not bool(np.all(np.isfinite(sph))):
-                raise RecordingRefused("non-finite sampled_pH")
+                safe_h = np.where(active_ports, h_free, _PH_REFERENCE_MM)
+                sph = np.where(active_ports, -np.log10(safe_h / _PH_REFERENCE_MM), 0.0)
+                if not bool(np.all(np.isfinite(sph[active_ports]))):
+                    raise RecordingRefused("non-finite sampled_pH")
             self._bodies_sampled_pH.append(_norm_zero_array(sph))
 
         if hasattr(state, "field_stage_volume_scale"):
             sig = np.asarray(state.field_stage_volume_scale, dtype=np.float64)
-            if not bool(np.all(np.isfinite(sig))):
+            if not bool(np.all(np.isfinite(sig[active_ports]))):
                 raise RecordingRefused("non-finite field_stage_volume_scale")
-            self._bodies_sigma.append(_norm_zero_array(sig))
+            self._bodies_sigma.append(_norm_zero_array(np.where(active_ports, sig, 0.0)))
             self._has_sigma = True
 
-        intra, cell_ph = self._extract_cell_intra_and_pH(state, field_readout)
+        intra, cell_ph = self._extract_cell_intra_and_pH(
+            state, field_readout, active_cells=active_c
+        )
         if self._intra_all_idx:
             self._bodies_intra.append(intra)
         if cell_ph is not None:
             self._bodies_cell_pH.append(cell_ph)
             self._has_cell_pH = True
 
-        vm, vm_v = self._extract_vm(observations, time_s)
+        vm, vm_v = self._extract_vm(observations, time_s, active_cells=active_c)
         self._bodies_vm.append(vm)
         self._bodies_vm_valid.append(vm_v)
 
         if self._options.include_rotors and self._parsed.rotor_ids:
+            act_r = self._active_rotors_from_cells(active_c)
             ang = np.asarray(state.rotor_angle_rad, dtype=np.float64)
-            if ang.shape != (len(self._parsed.rotor_ids),) or not bool(np.all(np.isfinite(ang))):
+            if ang.shape != (len(self._parsed.rotor_ids),) or not bool(
+                np.all(np.isfinite(ang[act_r]))
+            ):
                 raise RecordingRefused("invalid or non-finite rotor_angle_rad")
-            self._bodies_rotor_angle.append(_norm_zero_array(ang))
+            self._bodies_rotor_angle.append(_norm_zero_array(np.where(act_r, ang, 0.0)))
             rs, rs_v = self._extract_rotor_speeds(
-                observations, time_s, propulsion, rotor_speeds_override
+                observations,
+                time_s,
+                propulsion,
+                rotor_speeds_override,
+                active_rotors=act_r,
             )
             self._bodies_rotor_speed.append(rs)
             self._bodies_rotor_speed_valid.append(rs_v)
 
-        ps, pv, pp, pvalid = self._extract_propulsion(propulsion, cell_quats)
+        ps, pv, pp, pvalid = self._extract_propulsion(
+            propulsion, cell_quats, active_cells=active_c
+        )
         self._bodies_prop_speed.append(ps)
         self._bodies_prop_vel.append(pv)
         self._bodies_prop_power.append(pp)
@@ -2974,8 +3199,11 @@ class _RunBuilder:
                 f"(field_step_count={init_step} is not a non-negative multiple of "
                 f"k_exch={self._parsed.k_exch})"
             )
+        active_c, active_ports, has_div_mask = self._extract_active_masks(state)
+        if context is not None and context.division_events is not None:
+            self._ingest_division_events(context.division_events)
         pos_m, quats, cell_quats = self._extract_positions_and_orientations(
-            context, self._last_positions_m, is_initial=True
+            context, self._last_positions_m, is_initial=True, active_cells=active_c
         )
         self._last_positions_m = pos_m.copy()
         prop = None if context is None else context.propulsion
@@ -2985,6 +3213,9 @@ class _RunBuilder:
             state,
             pos_m,
             quats,
+            active_c=active_c,
+            active_ports=active_ports,
+            has_div_mask=has_div_mask,
             cell_quats=cell_quats,
             field_readout=field_readout,
             observations=observations,
@@ -3225,10 +3456,16 @@ class _RunBuilder:
             if changed_rids:
                 self._record_control_point(time_s, new_dirs, new_trqs, new_lcks)
                 self._bodies_cuts.add(row_idx)
+                row_active_c = self._bodies_cell_active[row_idx] > 0
+                row_active_r = self._active_rotors_from_cells(row_active_c)
                 # Right-limit rotor speed and propulsion after control switch
                 if propulsion is not None or rotor_speeds_override is not None:
                     rs_r, rs_rv = self._extract_rotor_speeds(
-                        None, time_s, propulsion, rotor_speeds_override
+                        None,
+                        time_s,
+                        propulsion,
+                        rotor_speeds_override,
+                        active_rotors=row_active_r,
                     )
                     overrides["rotor-speed"] = (rs_r, rs_rv, from_same_step_context)
                 elif from_same_step_context:
@@ -3248,7 +3485,9 @@ class _RunBuilder:
                         if right_cell_quats is not None
                         else (self._bodies_cell_quats[row_idx] if self._has_orientations else None)
                     )
-                    ps, pv, pp, pvalid = self._extract_propulsion(propulsion, q_use)
+                    ps, pv, pp, pvalid = self._extract_propulsion(
+                        propulsion, q_use, active_cells=row_active_c
+                    )
                     overrides["prop-speed"] = (ps, pvalid, from_same_step_context)
                     overrides["prop-vel"] = (pv, pvalid, from_same_step_context)
                     overrides["prop-power"] = (pp, pvalid, from_same_step_context)
@@ -3323,6 +3562,11 @@ class _RunBuilder:
         )
         is_exch_boundary = self._check_step_cadence(step_count)
 
+        active_c, active_ports, has_div_mask = self._extract_active_masks(state)
+        self._ingest_division_events(getattr(segment, "divisions", None))
+        if context is not None and context.division_events is not None:
+            self._ingest_division_events(context.division_events)
+
         # Resolve fallback positions from segment.port_positions or last recorded
         fallback_pos = self._last_positions_m.copy()
         seg_ports = getattr(segment, "port_positions", None)
@@ -3333,7 +3577,7 @@ class _RunBuilder:
                         seg_ports.positions_m[pid], f"segment.port_positions[{pid!r}]"
                     )
         pos_m, quats, cell_quats = self._extract_positions_and_orientations(
-            context, fallback_pos, is_initial=False
+            context, fallback_pos, is_initial=False, active_cells=active_c
         )
         self._last_positions_m = pos_m.copy()
 
@@ -3348,6 +3592,9 @@ class _RunBuilder:
             state,
             pos_m,
             quats,
+            active_c=active_c,
+            active_ports=active_ports,
+            has_div_mask=has_div_mask,
             cell_quats=cell_quats,
             field_readout=getattr(segment, "field_readout", None),
             observations=getattr(segment, "observations", None),
@@ -3403,7 +3650,10 @@ class _RunBuilder:
                 cell_quaternions_xyzw=cell_quaternions_xyzw,
             )
             _, right_quats, right_cell_quats = self._extract_positions_and_orientations(
-                ctx, self._last_positions_m, is_initial=False
+                ctx,
+                self._last_positions_m,
+                is_initial=False,
+                active_cells=(self._bodies_cell_active[row_idx] > 0),
             )
         self._register_boundary_and_control_events(
             row_idx,
@@ -3499,8 +3749,11 @@ class _RunBuilder:
             )
             is_exch_boundary = self._check_step_cadence(step_count)
 
+            active_c, active_ports, has_div_mask = self._extract_active_masks(row_state)
+            if ctx is not None and ctx.division_events is not None:
+                self._ingest_division_events(ctx.division_events)
             pos_m, quats, cell_quats = self._extract_positions_and_orientations(
-                ctx, prescribed_pos, is_initial=False
+                ctx, prescribed_pos, is_initial=False, active_cells=active_c
             )
             self._last_positions_m = pos_m.copy()
             prop = None if ctx is None else ctx.propulsion
@@ -3510,6 +3763,9 @@ class _RunBuilder:
                 row_state,
                 pos_m,
                 quats,
+                active_c=active_c,
+                active_ports=active_ports,
+                has_div_mask=has_div_mask,
                 cell_quats=cell_quats,
                 field_readout=None,
                 observations=observations,
@@ -3601,6 +3857,8 @@ class _RunBuilder:
         *,
         override_key: str | None = None,
         base_valid: np.ndarray | None = None,
+        entity_ids: Sequence[str] | None = None,
+        entity_lifetimes: Mapping[str, tuple[float | None, float | None]] | None = None,
         fill_value: Any = 0.0,
         range_needed: bool = False,
         index_maps: Mapping[str, Any] | None = None,
@@ -3636,6 +3894,26 @@ class _RunBuilder:
                 if ovr is not None and ovr[2]:
                     rows[-1] = fill_value
                     mask[-1] = 0
+
+            # Enforce exact Spatial Replay v2 entity lifetimes [birth_s, death_s), judging a
+            # segment's terminal left_limit sample on side="before" (birth_s < t <= death_s).
+            n_seg_rows = len(seg_times)
+            if entity_ids is not None and entity_lifetimes is not None:
+                for k, eid in enumerate(entity_ids):
+                    life = entity_lifetimes.get(eid)
+                    if life is None or (life[0] is None and life[1] is None):
+                        if not bool(np.all(mask[:, k])):
+                            for r in range(n_seg_rows):
+                                if mask[r, k] == 0:
+                                    rows[r, k] = fill_value
+                        continue
+                    for r in range(n_seg_rows):
+                        before = g < n_segs - 1 and r == n_seg_rows - 1
+                        if mask[r, k] == 0 or not _is_entity_alive(
+                            life, float(seg_times[r]), before=before
+                        ):
+                            mask[r, k] = 0
+                            rows[r, k] = fill_value
 
             arr_map: dict[str, str] = {}
             use_mask = None if bool(mask.all()) else mask
@@ -3686,12 +3964,65 @@ class _RunBuilder:
         max_bodies_dt = float(np.max(np.diff(bodies_times))) if len(bodies_times) > 1 else 0.0
         max_field_dt = float(np.max(np.diff(field_times))) if len(field_times) > 1 else 0.0
 
-        # Ensure control stream spans to end_s when rotors exist
+        # Derive canonical Spatial Replay v2 lifetimes from division_active_cell_mask
+        cell_active_stack = np.stack(self._bodies_cell_active, axis=0)  # [T_b, C] uint8
+        port_active_stack = np.stack(self._bodies_port_active, axis=0)  # [T_b, P] uint8
+        if opt.include_rotors and p.rotor_ids:
+            rotor_active_stack = np.stack(
+                [
+                    self._active_rotors_from_cells(row > 0).astype(np.uint8)
+                    for row in self._bodies_cell_active
+                ],
+                axis=0,
+            )  # [T_b, W] uint8
+        else:
+            rotor_active_stack = np.zeros((len(bodies_times), 0), dtype=np.uint8)
+
+        entity_lifetimes: dict[str, tuple[float | None, float | None]] = {"medium": (None, None)}
+        for ci in range(len(p.cell_ids)):
+            entity_lifetimes[self._cell_entity_ids[ci]] = _derive_lifetime(
+                cell_active_stack[:, ci] > 0, bodies_times, dt_hint=p.dt
+            )
+        if not p.collapse_ports_to_cells:
+            for pi in range(len(p.port_ids)):
+                entity_lifetimes[self._port_entity_ids[pi]] = _derive_lifetime(
+                    port_active_stack[:, pi] > 0, bodies_times, dt_hint=p.dt
+                )
+        if opt.include_rotors and p.rotor_ids:
+            for ri in range(len(p.rotor_ids)):
+                entity_lifetimes[self._rotor_entity_ids[ri]] = _derive_lifetime(
+                    rotor_active_stack[:, ri] > 0, bodies_times, dt_hint=p.dt
+                )
+
+        # Ensure control stream spans to end_s when rotors exist, and carries held samples at
+        # any interior rotor birth/retirement instants so newly awakened rotors are active on time.
         has_control_stream = bool(opt.include_rotors and p.rotor_ids and self._control_times)
         if has_control_stream and self._control_times[-1] < end_s:
             self._record_control_point(
                 end_s, self._last_dir_map, self._last_trq_map, self._last_lck_map
             )
+        ctrl_times_list = list(self._control_times)
+        ctrl_dirs_list = [arr.copy() for arr in self._control_dirs]
+        ctrl_torques_list = [arr.copy() for arr in self._control_torques]
+        ctrl_locked_list = [arr.copy() for arr in self._control_locked]
+        if has_control_stream:
+            rotor_life_cuts = sorted(
+                {
+                    t_cut
+                    for reid in self._rotor_entity_ids
+                    for t_cut in entity_lifetimes[reid]
+                    if t_cut is not None and start_s < t_cut < end_s
+                }
+            )
+            for t_cut in rotor_life_cuts:
+                ins = bisect_right(ctrl_times_list, t_cut)
+                if ins > 0 and ctrl_times_list[ins - 1] == t_cut:
+                    continue
+                src = max(0, ins - 1)
+                ctrl_times_list.insert(ins, float(t_cut))
+                ctrl_dirs_list.insert(ins, ctrl_dirs_list[src].copy())
+                ctrl_torques_list.insert(ins, ctrl_torques_list[src].copy())
+                ctrl_locked_list.insert(ins, ctrl_locked_list[src].copy())
 
         # ---- Build streams
         streams_json: list[dict[str, Any]] = []
@@ -3770,7 +4101,7 @@ class _RunBuilder:
             exch_times = np.zeros(0, dtype=np.float64)
 
         if has_control_stream:
-            ctrl_times = np.asarray(self._control_times, dtype=np.float64)
+            ctrl_times = np.asarray(ctrl_times_list, dtype=np.float64)
             rec.stream_times(ctrl_times, "control stream")
             ctrl_time_aid = self._arrays.add_array(
                 "control-time-s0", ctrl_times, ("sample",), times=ctrl_times
@@ -3828,16 +4159,106 @@ class _RunBuilder:
         res_type = _resolve_entity_type("reservoir", mode)
 
         # Cells & their frames/shapes
+        lifecycle_events: list[_PendingEvent] = []
         for ci, cid in enumerate(p.cell_ids):
             ceid = self._cell_entity_ids[ci]
             geom = opt.body_geometry.get(cid)
+            b_s, d_s = entity_lifetimes[ceid]
             ent: dict[str, Any] = {
                 "id": ceid,
                 "label": cid,
                 "type": cell_type,
                 "instance_kind": "individual",
-                "lifetime": always,
+                "lifetime": {"birth_s": b_s, "death_s": d_s},
             }
+            if b_s is not None and start_s <= b_s <= end_s:
+                lin = self._division_lineage.get(cid)
+                mother_cid = lin["mother"] if (lin is not None and lin["mother"] in self._cell_index) else None
+                if mother_cid is not None:
+                    mother_eid = self._entity_ids.get(mother_cid)
+                    relationships.append(
+                        {
+                            "kind": "descends_from",
+                            "from": ceid,
+                            "to": mother_eid,
+                            "intervals": [{"start_s": b_s, "end_s": d_s}],
+                        }
+                    )
+                    state_chg: dict[str, Any] = {
+                        "mother": mother_cid,
+                        "daughter": cid,
+                        "born": [ceid],
+                    }
+                    assert lin is not None
+                    if "time" in lin:
+                        state_chg["scheduled_time_s"] = float(lin["time"])
+                    for fkey in ("volume_fraction", "area_fraction", "rotor_fraction"):
+                        if fkey in lin:
+                            state_chg[fkey] = float(lin[fkey])
+                    lifecycle_events.append(
+                        _PendingEvent(
+                            event_id=f"cell-divided-{len(lifecycle_events) + 1}",
+                            kind=_resolve_event_kind("cell_divided", mode),
+                            label=f"Cell division ({mother_cid} -> {cid})",
+                            time_s=b_s,
+                            entity_ids=[mother_eid, ceid],
+                            origin={
+                                "kind": "simulated",
+                                "provider_ref": _DIVISION_LAW_ID,
+                                "says": (
+                                    "Moving-slot cell division activation instant derived from "
+                                    "division_active_cell_mask."
+                                ),
+                            },
+                            state_change=state_chg,
+                            breaks_tracks=[],
+                            continuous_tracks=[],
+                            source_resolution_s=p.dt or None,
+                        )
+                    )
+                else:
+                    lifecycle_events.append(
+                        _PendingEvent(
+                            event_id=f"cell-born-{len(lifecycle_events) + 1}",
+                            kind=_resolve_event_kind("cell_born", mode),
+                            label=f"Activation of {cid}",
+                            time_s=b_s,
+                            entity_ids=[ceid],
+                            origin={
+                                "kind": "simulated",
+                                "provider_ref": _DIVISION_LAW_ID,
+                                "says": (
+                                    "Cell activation instant derived from "
+                                    "division_active_cell_mask."
+                                ),
+                            },
+                            state_change={"cell_id": cid, "born": [ceid]},
+                            breaks_tracks=[],
+                            continuous_tracks=[],
+                            source_resolution_s=p.dt or None,
+                        )
+                    )
+            if d_s is not None and start_s <= d_s <= end_s:
+                lifecycle_events.append(
+                    _PendingEvent(
+                        event_id=f"cell-retired-{len(lifecycle_events) + 1}",
+                        kind=_resolve_event_kind("cell_retired", mode),
+                        label=f"Retirement of {cid}",
+                        time_s=d_s,
+                        entity_ids=[ceid],
+                        origin={
+                            "kind": "simulated",
+                            "provider_ref": _DIVISION_LAW_ID,
+                            "says": (
+                                "Cell retirement instant derived from division_active_cell_mask."
+                            ),
+                        },
+                        state_change={"cell_id": cid, "retired": [ceid]},
+                        breaks_tracks=[],
+                        continuous_tracks=[],
+                        source_resolution_s=p.dt or None,
+                    )
+                )
             if geom is not None and geom.taxon is not None:
                 ent["taxon"] = rec.check_taxon(geom.taxon, f"body_geometry[{cid!r}].taxon")
             if self._has_orientations and p.collapse_ports_to_cells:
@@ -3897,24 +4318,31 @@ class _RunBuilder:
         if not p.collapse_ports_to_cells:
             for pi, pid in enumerate(p.port_ids):
                 peid = self._port_entity_ids[pi]
+                pb_s, pd_s = entity_lifetimes[peid]
                 entities.append(
                     {
                         "id": peid,
                         "label": f"Continuum port {pid}",
                         "type": port_type,
                         "instance_kind": "individual",
-                        "lifetime": always,
+                        "lifetime": {"birth_s": pb_s, "death_s": pd_s},
                     }
                 )
                 for owner_cid in p.port_owner_cells[pi]:
-                    relationships.append(
-                        {
-                            "kind": "part_of",
-                            "from": peid,
-                            "to": self._entity_ids.get(owner_cid),
-                            "intervals": [{"start_s": start_s, "end_s": None}],
-                        }
-                    )
+                    owner_eid = self._entity_ids.get(owner_cid)
+                    ob_s, od_s = entity_lifetimes[owner_eid]
+                    rel_start = max(x for x in (start_s, pb_s, ob_s) if x is not None)
+                    rel_end_cands = [x for x in (pd_s, od_s) if x is not None]
+                    rel_end = min(rel_end_cands) if rel_end_cands else None
+                    if rel_end is None or rel_start < rel_end:
+                        relationships.append(
+                            {
+                                "kind": "part_of",
+                                "from": peid,
+                                "to": owner_eid,
+                                "intervals": [{"start_s": rel_start, "end_s": rel_end}],
+                            }
+                        )
                 representations.append(
                     {
                         "representation_id": _checked_id(f"{peid}-marker", "port marker_id"),
@@ -4008,13 +4436,14 @@ class _RunBuilder:
                         "origin": r_origin,
                     }
                 )
+                rb_s, rd_s = entity_lifetimes[reid]
                 entities.append(
                     {
                         "id": reid,
                         "label": f"Rotor {rid}",
                         "type": rotor_type,
                         "instance_kind": "individual",
-                        "lifetime": always,
+                        "lifetime": {"birth_s": rb_s, "death_s": rd_s},
                         "frame_id": rfid,
                     }
                 )
@@ -4024,7 +4453,9 @@ class _RunBuilder:
                             "kind": "part_of",
                             "from": reid,
                             "to": self._entity_ids.get(owner_cid),
-                            "intervals": [{"start_s": start_s, "end_s": None}],
+                            "intervals": [
+                                {"start_s": rb_s if rb_s is not None else start_s, "end_s": rd_s}
+                            ],
                         }
                     )
                 shaft_len = (0.6e-6) * self._scale_L
@@ -4085,7 +4516,7 @@ class _RunBuilder:
                 seg_times = bodies_times[first : last + 1]
                 p_rows = pos_stack[first : last + 1].copy()
                 q_rows = quat_stack[first : last + 1].copy()
-                mask = np.ones((len(seg_times), len(self._port_entity_ids)), dtype=np.uint8)
+                mask = port_active_stack[first : last + 1].astype(np.uint8).copy()
                 if (
                     (g > 0 or (first == 0 and len(bodies_times) > 1))
                     and first in self._cut_overrides
@@ -4102,6 +4533,24 @@ class _RunBuilder:
                         p_rows[-1] = 0.0
                         q_rows[-1] = _IDENTITY_QUAT
                         mask[-1] = 0
+                n_seg_rows = len(seg_times)
+                for k, eid in enumerate(self._port_entity_ids):
+                    life = entity_lifetimes.get(eid)
+                    if life is None or (life[0] is None and life[1] is None):
+                        if not bool(np.all(mask[:, k])):
+                            for r in range(n_seg_rows):
+                                if mask[r, k] == 0:
+                                    p_rows[r, k] = 0.0
+                                    q_rows[r, k] = _IDENTITY_QUAT
+                        continue
+                    for r in range(n_seg_rows):
+                        before = g < n_segs - 1 and r == n_seg_rows - 1
+                        if mask[r, k] == 0 or not _is_entity_alive(
+                            life, float(seg_times[r]), before=before
+                        ):
+                            mask[r, k] = 0
+                            p_rows[r, k] = 0.0
+                            q_rows[r, k] = _IDENTITY_QUAT
                 use_mask = None if bool(mask.all()) else mask
                 arr_map = {
                     "position": self._arrays.add_array(
@@ -4165,6 +4614,9 @@ class _RunBuilder:
                 bodies_times,
                 pos_interp,
                 override_key="position",
+                base_valid=port_active_stack,
+                entity_ids=self._port_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])},
             )
             tracks.append(
@@ -4427,6 +4879,13 @@ class _RunBuilder:
                 amts_padded[ri, :, :, :k_r] = self._exchange_amounts[ri]
             if np.any(valid_exch[0] != 0):
                 raise RecordingRefused("exchange row 0 must be masked (validity[0, :] == 0)")
+            for ri in range(1, r_cnt):
+                t_ex = float(exch_times[ri])
+                for pi in range(p_cnt):
+                    life = entity_lifetimes[self._port_entity_ids[pi]]
+                    if not _is_entity_alive(life, t_ex, before=False):
+                        valid_exch[ri, pi] = 0
+                        amts_padded[ri, :, pi, :] = 0.0
             exch_origin = (
                 {
                     "kind": "reconstructed",
@@ -4601,6 +5060,9 @@ class _RunBuilder:
                 bodies_spans,
                 bodies_times,
                 hold_interp,
+                base_valid=port_active_stack,
+                entity_ids=self._port_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 range_needed=True,
             )
             tracks.append(
@@ -4628,6 +5090,9 @@ class _RunBuilder:
                 bodies_spans,
                 bodies_times,
                 hold_interp,
+                base_valid=port_active_stack,
+                entity_ids=self._port_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 range_needed=True,
             )
             tracks.append(
@@ -4664,6 +5129,9 @@ class _RunBuilder:
                 bodies_spans,
                 bodies_times,
                 hold_interp,
+                base_valid=port_active_stack,
+                entity_ids=self._port_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 range_needed=True,
             )
             tracks.append(
@@ -4717,6 +5185,9 @@ class _RunBuilder:
                     bodies_spans,
                     bodies_times,
                     lin_bodies_interp,
+                    base_valid=cell_active_stack,
+                    entity_ids=self._cell_entity_ids,
+                    entity_lifetimes=entity_lifetimes,
                     range_needed=True,
                 )
                 tracks.append(
@@ -4748,6 +5219,9 @@ class _RunBuilder:
                 bodies_spans,
                 bodies_times,
                 lin_bodies_interp,
+                base_valid=cell_active_stack,
+                entity_ids=self._cell_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 range_needed=True,
             )
             tracks.append(
@@ -4780,7 +5254,9 @@ class _RunBuilder:
                 bodies_spans,
                 bodies_times,
                 lin_bodies_interp,
-                base_valid=vm_valid,
+                base_valid=(vm_valid & cell_active_stack),
+                entity_ids=self._cell_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 range_needed=True,
             )
             tracks.append(
@@ -4836,6 +5312,9 @@ class _RunBuilder:
                     bodies_spans,
                     bodies_times,
                     phase_interp,
+                    base_valid=rotor_active_stack[:, ri : ri + 1],
+                    entity_ids=[reid],
+                    entity_lifetimes=entity_lifetimes,
                 )
                 tracks.append(
                     {
@@ -4866,7 +5345,9 @@ class _RunBuilder:
                     bodies_times,
                     hold_interp,
                     override_key="rotor-speed",
-                    base_valid=rs_valid,
+                    base_valid=(rs_valid & rotor_active_stack),
+                    entity_ids=self._rotor_entity_ids,
+                    entity_lifetimes=entity_lifetimes,
                     range_needed=True,
                 )
                 tracks.append(
@@ -4895,10 +5376,29 @@ class _RunBuilder:
                 "provider_ref": "experiment.rotor_controls",
                 "says": "Piecewise-constant rotor control state applied during the run.",
             }
-            dir_arr = np.stack(self._control_dirs, axis=0)  # [T_c, W] uint8
+            ctrl_valid = np.ones((len(ctrl_times), len(self._rotor_entity_ids)), dtype=np.uint8)
+            for ri, reid in enumerate(self._rotor_entity_ids):
+                life = entity_lifetimes[reid]
+                if life[0] is not None or life[1] is not None:
+                    for r in range(len(ctrl_times)):
+                        if not _is_entity_alive(life, float(ctrl_times[r]), before=False):
+                            ctrl_valid[r, ri] = 0
+            use_ctrl_mask = None if bool(ctrl_valid.all()) else ctrl_valid
+
+            dir_arr = np.stack(ctrl_dirs_list, axis=0)  # [T_c, W] uint8
+            if use_ctrl_mask is not None:
+                dir_arr = np.where(ctrl_valid > 0, dir_arr, np.uint8(0))
             dir_aid = self._arrays.add_array(
                 "rotor-direction-value-s0", dir_arr, ("sample", "entity"), times=ctrl_times
             )
+            dir_arrays: dict[str, str] = {"value": dir_aid}
+            if use_ctrl_mask is not None:
+                dir_arrays["validity"] = self._arrays.add_array(
+                    "rotor-direction-validity-s0",
+                    use_ctrl_mask,
+                    ("sample", "entity"),
+                    times=ctrl_times,
+                )
             tracks.append(
                 {
                     "track_id": "rotor-direction",
@@ -4916,7 +5416,7 @@ class _RunBuilder:
                     "segments": [
                         {
                             "segment_id": "s0",
-                            "arrays": {"value": dir_aid},
+                            "arrays": dir_arrays,
                             "interpolation": {"value": "hold"},
                         }
                     ],
@@ -4925,14 +5425,25 @@ class _RunBuilder:
             control_track_ids.append("rotor-direction")
 
             if self._any_nonzero_torque:
-                trq_arr = np.stack(self._control_torques, axis=0)
+                trq_arr = np.stack(ctrl_torques_list, axis=0)
+                if use_ctrl_mask is not None:
+                    trq_arr = np.where(ctrl_valid > 0, trq_arr, 0.0)
                 trq_aid = self._arrays.add_array(
                     "rotor-torque-value-s0",
                     trq_arr,
                     ("sample", "entity"),
                     times=ctrl_times,
                     range_needed=True,
+                    mask=use_ctrl_mask,
                 )
+                trq_arrays: dict[str, str] = {"value": trq_aid}
+                if use_ctrl_mask is not None:
+                    trq_arrays["validity"] = self._arrays.add_array(
+                        "rotor-torque-validity-s0",
+                        use_ctrl_mask,
+                        ("sample", "entity"),
+                        times=ctrl_times,
+                    )
                 tracks.append(
                     {
                         "track_id": "rotor-torque",
@@ -4950,7 +5461,7 @@ class _RunBuilder:
                         "segments": [
                             {
                                 "segment_id": "s0",
-                                "arrays": {"value": trq_aid},
+                                "arrays": trq_arrays,
                                 "interpolation": {"value": "hold"},
                             }
                         ],
@@ -4959,10 +5470,20 @@ class _RunBuilder:
                 control_track_ids.append("rotor-torque")
 
             if self._any_locked:
-                lck_arr = np.stack(self._control_locked, axis=0)
+                lck_arr = np.stack(ctrl_locked_list, axis=0)
+                if use_ctrl_mask is not None:
+                    lck_arr = np.where(ctrl_valid > 0, lck_arr, np.uint8(0))
                 lck_aid = self._arrays.add_array(
                     "rotor-locked-value-s0", lck_arr, ("sample", "entity"), times=ctrl_times
                 )
+                lck_arrays: dict[str, str] = {"value": lck_aid}
+                if use_ctrl_mask is not None:
+                    lck_arrays["validity"] = self._arrays.add_array(
+                        "rotor-locked-validity-s0",
+                        use_ctrl_mask,
+                        ("sample", "entity"),
+                        times=ctrl_times,
+                    )
                 tracks.append(
                     {
                         "track_id": "rotor-locked",
@@ -4980,7 +5501,7 @@ class _RunBuilder:
                         "segments": [
                             {
                                 "segment_id": "s0",
-                                "arrays": {"value": lck_aid},
+                                "arrays": lck_arrays,
                                 "interpolation": {"value": "hold"},
                             }
                         ],
@@ -5035,7 +5556,9 @@ class _RunBuilder:
                     bodies_times,
                     hold_interp,
                     override_key=ovr_k,
-                    base_valid=pvalid_stack,
+                    base_valid=(pvalid_stack & cell_active_stack),
+                    entity_ids=self._cell_entity_ids,
+                    entity_lifetimes=entity_lifetimes,
                     range_needed=True,
                 )
                 tracks.append(
@@ -5061,7 +5584,9 @@ class _RunBuilder:
                 bodies_times,
                 hold_interp,
                 override_key="prop-vel",
-                base_valid=pvalid_stack,
+                base_valid=(pvalid_stack & cell_active_stack),
+                entity_ids=self._cell_entity_ids,
+                entity_lifetimes=entity_lifetimes,
                 range_needed=False,
                 index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])},
             )
@@ -5310,7 +5835,10 @@ class _RunBuilder:
         seq_counter: dict[float, int] = {}
         events_json: list[dict[str, Any]] = []
         emitted_event_kinds: set[str] = set()
-        for pev in self._pending_events:
+        all_pending_events = sorted(
+            [*self._pending_events, *lifecycle_events], key=lambda ev: float(ev.time_s)
+        )
+        for pev in all_pending_events:
             t_ev = float(pev.time_s)
             seq = seq_counter.get(t_ev, 0)
             seq_counter[t_ev] = seq + 1
@@ -5611,6 +6139,12 @@ class _RunBuilder:
             needed.add(C.EVENTS_CAPABILITY)
         if body_models:
             needed.add(C.BODY_MODEL_CAPABILITY)
+        if any(
+            (ent.get("lifetime") or {}).get("birth_s") is not None
+            or (ent.get("lifetime") or {}).get("death_s") is not None
+            for ent in entities
+        ):
+            needed.add(C.LIFETIME_CAPABILITY)
         req_caps = sorted(needed)
         view_base["required_capabilities"] = req_caps
         view_base["optional_capabilities"] = []
@@ -5790,6 +6324,29 @@ def _auto_presentation(
     if primary_exchange is None and hints_ctx["exchange_track_ids"]:
         primary_exchange = hints_ctx["exchange_track_ids"][0]
 
+    ftimes = hints_ctx["field_times"]
+    open_time = (
+        float(ftimes[len(ftimes) // 2])
+        if len(ftimes) > 0
+        else float(view["time"]["start_s"])
+    )
+
+    life_by_eid = {
+        ent["id"]: (
+            (ent.get("lifetime") or {}).get("birth_s"),
+            (ent.get("lifetime") or {}).get("death_s"),
+        )
+        for ent in view.get("entities", ())
+        if isinstance(ent, Mapping) and isinstance(ent.get("id"), str)
+    }
+
+    def _pick_alive(cands: Sequence[str]) -> str | None:
+        for eid in cands:
+            life = life_by_eid.get(eid)
+            if life is None or _is_entity_alive(life, open_time, before=False):
+                return eid
+        return cands[0] if cands else None
+
     focal_cand: str | None = hints_ctx.get("focal_entity_id")
     if focal_cand is None and hints_ctx["focal_cell_id"] is not None:
         focal_cand = _replay_id(hints_ctx["focal_cell_id"])
@@ -5798,14 +6355,7 @@ def _auto_presentation(
     focal_eid = (
         focal_cand
         if (focal_cand is not None and C.view_declares(view, focal_cand))
-        else (port_eids[0] if port_eids else (cell_eids[0] if cell_eids else None))
-    )
-
-    ftimes = hints_ctx["field_times"]
-    open_time = (
-        float(ftimes[len(ftimes) // 2])
-        if len(ftimes) > 0
-        else float(view["time"]["start_s"])
+        else (_pick_alive(port_eids) if port_eids else _pick_alive(cell_eids))
     )
 
     opening: dict[str, Any] = {

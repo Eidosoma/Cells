@@ -6,27 +6,35 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [38 of 38 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of 39 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 26 of 26 | 25 checked · 1 failed | 20 |
-| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 49 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 42 of 42 | 40 checked · 2 failed | 29 |
-| [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 19 checked | 19 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 30 of 30 | 28 checked · 2 failed | 20 |
+| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 49 of 49 | 46 checked · 3 failed | 29 |
+| [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 66 of 171 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 66 of 183 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
+All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results, and the [moving-slot charge and work comparison](claims/moving-slot-charge.md) passes all 16 cases.
+
+Six numerical checks still fail on D513. [Integer rotor allocation](claims/moving-slot-rotors.md) changes just below one half and one. The [cutoff test](PROGRESS.md#d513-rotor-products) separates the added offset from rounding in the product itself. [Standalone reaction rates](claims/ideal-flux-sensitivity.md) lose the equilibrium derivative while the operator passes. The [recheck](PROGRESS.md#d513-numerical-recheck) also covers binding, GARD v1 and the two field depletion limits.
+
+The [mitochondrial charge check](claims/mitochondrial-combined-charge.md) now covers the low-phosphate anchor and the 10 mM start. Both share the matrix charge invariant. Reusing the combined inventory would miss by 1.385 mmol of charge equivalents per litre of mitochondria. [Initial states, time steps and limits](PROGRESS.md#mt1b-g5-inventories)
+
 With all outside voltages fixed and positive capacitance at every free cell, the diagonal capacitor solve gives the unique solution of the full charge equations. A test with a free outside node shows why that condition matters. Forcing the shortcut missed by 31.25 mV. Cells selected the full solve. [Proof and assumptions](claims/grounded-capacitor.md) · [Voltage and charge checks](PROGRESS.md#grounded-capacitor)
 
-On D505, two equal daughters matched the continued parent’s stocks and cumulative reaction extents exactly. Doubling one daughter’s passive multiplier raised their total passive rate by 50% without changing affinity. Five independently located reaction-rate zeros closed two passive cycles. In the wash replay, release from occupied sites raised free ligand about 50-fold in 10 ms after complete liquid replacement. [Division replay](PROGRESS.md#d505-division) · [Cycle results](PROGRESS.md#passive-cycle-roots) · [Wash results](PROGRESS.md#division-and-wash) · [Sibling measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance) · [Surface and intracellular label](WET_LAB_EVIDENCE.md#pair-wash-transferrin-pools)
+Across symmetric divisions, sum stocks over living cells and count reaction history from every generation. Lean proves this for any finite split tree under common kinetics and time steps. All 16 two-generation cases on D508 matched the undivided cell’s live stocks exactly. [Lineage proof](claims/reaction-division.md) · [Two-generation results](PROGRESS.md#d508-lineage) · [Sibling measurements](WET_LAB_EVIDENCE.md#pair-division-concentration-inheritance)
+
+Five independently located reaction-rate zeros closed two passive cycles. In the wash replay, release from occupied sites raised free ligand about 50-fold in 10 ms after complete liquid replacement. [Cycle results](PROGRESS.md#passive-cycle-roots) · [Wash results](PROGRESS.md#division-and-wash) · [Surface and intracellular label](WET_LAB_EVIDENCE.md#pair-wash-transferrin-pools)
 
 FR-89’s public saturable reaction law is declared inside the local species reaction operator. Its proof covers flux direction, equilibrium and dissipation across all eight affinity shares. After D499, both extreme-rate controls pass on CPU. The rate returns zero at equilibrium and the spectral check accepts the valid step. Independent rabbit-muscle measurements give equilibrium ratios of 0.298 and 0.300. The Wave 2 claims also cover finite-reservoir conservation and force-free motor power. [FR-89 proof and original failures](PROGRESS.md#fr89-saturable-kinetics) · [Repair and replay](PROGRESS.md#fr89-landed-replay) · [Paired equilibrium measurements](WET_LAB_EVIDENCE.md#pair-saturable-pgi-haldane-equilibrium) · [Reservoir face balance](claims/reservoir-face-balance.md) · [Force-free resistance](claims/force-free-shaft-resistance.md)
 
@@ -64,19 +72,21 @@ The loaded-rotor proof bounds the error in a trial rate using the exact equation
 
 The registered FR-51 channel blocker has proofs for changing voltage and for changing ion concentration on either side of a membrane. The compiled engine passed all 6,546 endpoint concentration checks. Two independent nerve studies support the direction of voltage-dependent proton block. The separate Kir2.1 registration stopped under §3 when the 10 mM trace could not be identified. Both the 10 and 20 mM curves remain unread and unscored. [Blocker proof and evidence](claims/fr51-weighted-channel-block.md) · [Concentration replay and fault controls](PROGRESS.md#fr51-concentration-bounds) · [Panama registration stop](PROGRESS.md#fr51-panama-holdouts)
 
-FR-65 now runs scheduled turnover alongside osmotic water and records amount, volume and concentration separately. In swollen hepatocytes ATP concentration fell while ATP amount rose slightly. Two rat liver studies found different proteolysis responses under different nutrient and preparation conditions. A quantitative comparison still needs a clearance rate matched to the preparation. [FR-65 proof and measurements](claims/fr65-turnover-volume.md) · [Saved-run check](https://github.com/Eidosoma/Cells/blob/ae349721e16b3bb4bc056c27b90d4f4bf43ffd83/tests/unit/test_shared_inventory_volume.py#L359-L392) · [Two-lab proteolysis comparison](WET_LAB_EVIDENCE.md#pair-liver-swelling-proteolysis)
+In swollen hepatocytes ATP concentration fell while ATP amount rose slightly. Two rat liver studies found different proteolysis responses under different nutrient and preparation conditions. A quantitative comparison still needs a clearance rate matched to the preparation. [FR-65 proof and measurements](claims/fr65-turnover-volume.md) · [Saved-run check](https://github.com/Eidosoma/Cells/blob/ae349721e16b3bb4bc056c27b90d4f4bf43ffd83/tests/unit/test_shared_inventory_volume.py#L359-L392) · [Two-lab proteolysis comparison](WET_LAB_EVIDENCE.md#pair-liver-swelling-proteolysis)
 
 The original reversible GARD v1 law can refuse an extreme catalyst ratio, and the rapid-binding solver can misclassify a ligand inventory at the limit of binary64 precision. The repaired XC0 initial charge check on main admits all 15 balanced inputs, including the two midpoint cases, and rejects both deliberately mischarged inputs. The repaired FR-38 retention check detects an unresolved export interval. Its separate survival check now accepts the one-step rounding discrepancy and still rejects a changed loss rate. The public pore-clock cutoff and all four lossless RNA fate records also pass their earlier controls. [Current failures](COVERAGE.md#failing-numerical-checks) · [XC0 rounding controls](claims/xc0-charge-anchor.md) · [Retention repair](PROGRESS.md#fr38-retention-window-repair) · [Survival repair](PROGRESS.md#fr38-survival-rounding) · [Pore-clock retest](PROGRESS.md#fr31-pore-endpoint-repair) · [Lossless RNA retest](claims/release-fate-export.md)
 
 FR-42’s neutral arrival-time labels now have a proof and a compiled comparison. With constant loss and arrivals, every positive final amount up to the available supply determines a unique loss exponent. The label amounts sum to the physical pool. Enabling labels preserved all 42 shared history fields and 76 shared observations bit for bit in the tested tissue. With quadratic loss, the new cohort held 0.24999987 fmol at one second, against the exact ¼ fmol. [Finite-step proof and checks](claims/fr42-survival-exponent.md) · [Quadratic cohort and blank](claims/fr42-cohort-shares.md)
 
-FR-38 follows a producer’s RNA through cell replacement. Lean bounds the original producer’s RNA inside a replacement cell by the amount that returned. In registered v1, R1 failed and R2 was inconclusive. A follow-up traced R1 to a difference between gross and net loss. Registered v2 and v3 subsequently passed. In v3 the independent checker confirmed all nine runs, all three readout controls and detection of all 15 planted faults. [Producer balance and restart](claims/producer-replacement-rna.md) · [v1 verdict](https://github.com/Eidosoma/Cells/blob/81a98ca025ee662a0846aa13868dfc93fa87ea22/docs/DECISIONS.md#L9867) · [v2 verdict](../docs/history/DECISIONS_D001_D400.md#d381-fr-38s-second-registered-comparison-passes-and-its-independent-checker-agrees-the-pre-rename-stack-lands-fr-54-and-fr-57s-protocol-is-tagged) · [Independent v3 verdict](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L1968)
+FR-38 follows a producer’s RNA through cell replacement. In a [two-replacement replay](PROGRESS.md#fr38-replacement-energy), the departing cell carried away its unfinished chains and attached RNA. Both machine-return policies preserved the energy balance with zero heat assigned to replacement.
+
+Lean bounds the original producer’s RNA inside a replacement cell by the amount that returned. In registered v1, R1 failed and R2 was inconclusive. A follow-up traced R1 to a difference between gross and net loss. Registered v2 and v3 subsequently passed. In v3 the independent checker confirmed all nine runs, all three readout controls and detection of all 15 planted faults. [Producer balance and restart](claims/producer-replacement-rna.md) · [v1 verdict](https://github.com/Eidosoma/Cells/blob/81a98ca025ee662a0846aa13868dfc93fa87ea22/docs/DECISIONS.md#L9867) · [v2 verdict](../docs/history/DECISIONS_D001_D400.md#d381-fr-38s-second-registered-comparison-passes-and-its-independent-checker-agrees-the-pre-rename-stack-lands-fr-54-and-fr-57s-protocol-is-tagged) · [Independent v3 verdict](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L1968)
 
 ## Biological evidence
 
 Each row in the paired wet-lab register names the assumption, what each study measured and whether the groups collected independent data. The Cells replay column records what the law predicts for the shared observable, including fitted or missing inputs. The work lists show which claims have measurements ready to pair and which still need a second dataset. [Paired evidence](WET_LAB_EVIDENCE.md) · [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) · [Claims awaiting paired review](WET_LAB_EVIDENCE.md#awaiting-paired-review)
 
-Two independent labs measured net taurine loss from red cells recovering from swelling. Both measured amount per dry mass, so water uptake alone cannot explain the decline. Separate production and loss rates remain open. [Flounder and trout measurements](WET_LAB_EVIDENCE.md#pair-fish-taurine-recovery) · [Amount and water calculation](PROGRESS.md#fish-taurine-loss)
+Two independent labs measured net taurine loss from red cells recovering from swelling. In trout, the four measured solute changes predicted water loss in sodium and water gain in potassium. Omitting taurine made both estimates worse. The reconstructed concentrations depend on the baseline, and separate production and loss rates remain open. [Flounder and trout measurements](WET_LAB_EVIDENCE.md#pair-fish-taurine-recovery) · [FR-65 turnover and water replay](PROGRESS.md#d508-turnover)
 
 A red-beet proton pump stopped producing measurable current near −147 mV. Using its reported fuel energy and one proton per ATP from a separate assay, Cells predicts −171.66 mV. The paper gives no uncertainty for that endpoint. [Charged and neutral cargo proof, replay and measurement](claims/atp-cargo-stall.md)
 
@@ -299,6 +309,29 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D508 checks
+
+The [original comparisons](PROGRESS.md#d508-operator-checks) and [D512 replay](PROGRESS.md#d512-replay) use the same nine expectations. For the reaction operator select `heat`, `scale` or `tangent`. The field driver runs all six checks by default or accepts `gaussian`, `trace`, `diffusion`, `cap`, `concentration` or `order`. Each command prints JSON and exits 1 on a miss.
+
+```bash
+"$cells_python" -B checks/ideal_reaction_limits.py heat
+"$cells_python" -B checks/ideal_reaction_limits.py scale
+"$cells_python" -B checks/ideal_reaction_limits.py tangent
+"$cells_python" -B checks/field_observations.py
+```
+
+The reaction driver's new [`flux` section](PROGRESS.md#d512-flux) also runs when no section is selected. It exits 1 on D512 and D513 because both standalone helpers return a zero derivative at equilibrium. For [moving-slot division](PROGRESS.md#d512-moving-slot-charge), `paired` checks charges and work. [`rotors` and `windows`](PROGRESS.md#d512-moving-slot-rotors) exit 1 on D512. The event check also fails on D513. The window check spends several minutes compiling the full trajectory and device checks.
+
+[`precision`](PROGRESS.md#d513-rotor-products) compares each division with the exact product of the stored inputs. It exits 1 on D513. Its separate arithmetic check tests a possible correction using the product remainder, with five modes and counts up to 2⁵³.
+
+```bash
+"$cells_python" -B checks/ideal_reaction_limits.py flux
+"$cells_python" -B checks/moving_slot_division.py paired
+"$cells_python" -B checks/moving_slot_division.py rotors
+"$cells_python" -B checks/moving_slot_division.py precision
+"$cells_python" -B checks/moving_slot_division.py windows
+```
+
 <details>
 <summary>Commands for individual comparisons</summary>
 
@@ -307,6 +340,7 @@ Replay the reaction kinetics, symmetric division, signed grid and reservoir tran
 ```bash
 "$cells_python" -B checks/passive_cycles.py
 "$cells_python" -B checks/reaction_division.py
+"$cells_python" -B checks/reaction_division.py --lineage
 "$cells_python" -B checks/saturable_reaction.py
 "$cells_python" -B checks/saturable_reaction_range.py
 "$cells_python" -B checks/saturable_reaction_range.py --composite
@@ -422,6 +456,8 @@ For mitochondrial respiration and ATP delivery, check the seven reaction columns
 ```bash
 "$cells_python" -B checks/mitochondrial_cycles.py
 ```
+
+To reconstruct both mitochondrial initial states with Cells’ rate laws and check the [outer charge ledger](PROGRESS.md#mt1b-g5-inventories) in compiled CPU JAX, run `"$cells_python" -B checks/mitochondrial_start.py`. The driver solves all four roots before reading the independent reference.
 
 Check the stall conditions of all seven cycles, compare instantaneous heat and flux with the independent component equations on both CPU backends, and reproduce the yeast synthase load comparison. [Thresholds, measurements and limits](PROGRESS.md#mitochondrial-stall-heat)
 
@@ -539,6 +575,12 @@ For regulated availability, pulse and wash out a ligand in both operator version
 "$cells_python" -B checks/regulated_availability.py
 "$cells_python" -B checks/regulated_availability.py --controls-only
 "$cells_python" -B checks/regulated_availability.py --ramp-only
+```
+
+For changing water volume, check a synthetic turnover run and replay [two red-cell datasets](PROGRESS.md#d508-turnover). The experimental concentrations are reconstructed from the reported amounts and water. The trout water calculation uses the four measured solute changes as inputs.
+
+```bash
+"$cells_python" -B checks/turnover_volume.py
 ```
 
 For scheduled turnover, the driver checks production, clearance and chemical work, then compares a neuronal protein chase and a chamber with independently metered flow. The full run also checks that both extreme-rate worlds retain the 1 fmol net change and its chemical work. The second command runs the ordinary controls. [Proof, measurements and engine finding](claims/scheduled-species-turnover.md)
@@ -722,6 +764,8 @@ For a chain with a terminal RNA hold, check both machine-return policies as the 
 "$cells_python" -B checks/terminal_release.py
 "$cells_python" -B checks/terminal_release.py --lossless
 ```
+
+For [residue and energy accounting across replacements](claims/release-replacement-balances.md), run `"$cells_python" -B checks/release_replacement.py`. It checks the events at 60 and 120 s separately from the next step and tests whether missing material or a wrong energy reference would be detected.
 
 On a Cells revision with the replacement fixture, run `python -m validation.gene_regulation.replace_restart --out NEW_DIRECTORY`. In the same Cells environment, `python checks/producer_replacement.py NEW_DIRECTORY/replace_restart.json` checks the saved counters and labels. Keep the JSON beside the run’s `checkpoint/` directory. [Results and public admission status](PROGRESS.md#fr38-producer-replacement)
 

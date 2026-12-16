@@ -130,16 +130,33 @@ def test_every_registered_piece_has_its_entry_and_every_entry_is_registered():
     assert stale == [f"listed {p} {i} is not registered" for p, i in sorted(PLANTED)]
 
 
+@pytest.fixture(scope="module")
+def _live_doc():
+    """One live declarations manifest shared across read-only contract checks (avoids repeated
+    `git status` subprocess spawns inside a single test run)."""
+    return declarations.manifest()
+
+
 def test_the_format_round_trips_and_the_reader_refuses_a_malformed_manifest(tmp_path, capsys):
     out = tmp_path / "declarations.json"
-    assert main(["declarations", "--out", str(out)]) == 0
-    assert json.loads(capsys.readouterr().out)["kind"] == declarations.FORMAT
+    stand_out = tmp_path / "standing_manifest.json"
+    assert main(["declarations", "--out", str(out), "--standing-out", str(stand_out)]) == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert cli_out["kind"] == declarations.FORMAT
+    assert cli_out["standing_format"] == declarations.STANDING_MANIFEST_FORMAT
     written = out.read_bytes()
     doc = declarations.read(out)
     assert declarations.dumps(doc).encode() == written  # Read back, written again: the same bytes.
     assert declarations.dumps(declarations.manifest()).encode() == written  # No time stamp.
+    assert stand_out.read_text(encoding="utf-8") == declarations.dumps(
+        declarations.standing_manifest(doc=doc)
+    )
     with pytest.raises(FileExistsError):
         declarations.write(out)
+    decl_collision = tmp_path / "declarations_collision.json"
+    with pytest.raises(FileExistsError):
+        declarations.write(decl_collision, standing_out=stand_out)
+    assert not decl_collision.exists()
     entry = doc["pieces"][0]
     kind = next(e for e in doc["pieces"] if e["piece"] == "kind")
     operator = next(e for e in doc["pieces"] if e["reads"] and e["piece"] == "operator")
@@ -150,7 +167,7 @@ def test_the_format_round_trips_and_the_reader_refuses_a_malformed_manifest(tmp_
             doc, pieces=[{k: v for k, v in entry.items() if k != "status"}]
         ),
         "listed once": dict(doc, pieces=[entry, entry]),
-        "copied from a record": dict(doc, pieces=[dict(entry, status="judged")]),
+        "copied from a record": dict(doc, pieces=[dict(entry, status="judged", status_source=None)]),
         "not extracted, so null": dict(doc, pieces=[dict(kind, ledgers=["material"])]),
         "each read has exactly the keys": dict(
             doc, pieces=[dict(operator, reads=[{"name": operator["reads"][0]["name"]}])]
@@ -201,11 +218,11 @@ def joins(doc, definition):
     return {(path, i): spellings.get(i) for path, i in sorted(set(_ids(definition)))}
 
 
-def test_an_id_s_three_parts_are_its_identity_and_its_page():
+def test_an_id_s_three_parts_are_its_identity_and_its_page(_live_doc):
     """D345: a piece's namespace, name and version are its ID's parts, the name its last one, with
     one spelling; its page is named by what follows the namespace. Planted: a bare ID and an ID of
     two parts, which are refused."""
-    for entry in declarations.manifest()["pieces"]:
+    for entry in _live_doc["pieces"]:
         parts = ids.parts(entry["id"])
         stated = (entry["namespace"], entry["name"], entry["version"])
         assert stated == (parts.namespace, parts.name, parts.major), entry["id"]
@@ -218,8 +235,10 @@ def test_an_id_s_three_parts_are_its_identity_and_its_page():
             declarations.page_path("law", planted)
 
 
-def test_it_joins_a_real_definition_and_states_lines_reads_and_units(tmp_path, monkeypatch):
-    doc = declarations.manifest()
+def test_it_joins_a_real_definition_and_states_lines_reads_and_units(
+    tmp_path, monkeypatch, _live_doc
+):
+    doc = _live_doc
     definition = id_table.load(DEFINITION)["definition"]
     found = joins(doc, definition)
     assert {path for (path, _), joined in found.items() if joined is None} == UNDECLARED
@@ -328,7 +347,7 @@ def test_reads_are_one_per_stage_and_a_cycle_form_gives_its_change_rows(monkeypa
     assert pieces["tests.cycle.planted_formed_cycle@2"]["fields"]["cycle"] == {"form": "planted"}
 
 
-def test_operator_representation_is_registered_and_listed_in_manifest():
+def test_operator_representation_is_registered_and_listed_in_manifest(_live_doc):
     """D175 / D301 / D454 B3 item 2: cells.operator_representation@1 registers its built-in law,
     exposes its D175 fields and lowering kernel in the manifest, and refuses broken declarations."""
     from cells.laws.representations import site_uptake_saturable_sink as site_sink
@@ -338,7 +357,7 @@ def test_operator_representation_is_registered_and_listed_in_manifest():
     assert law is site_sink.LAW and type(law).LEVEL_OF_DETAIL is True
     assert law.errors() == []
     assert law in representations.registered()
-    doc = declarations.manifest()
+    doc = _live_doc
     assert declarations.format_errors(doc) == [] and declarations.coverage_errors(doc) == []
     pieces = {e["id"]: e for e in doc["pieces"]}
     entry = pieces[site_sink.LAW_ID]
@@ -500,3 +519,272 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
     with operator_registry.scope(operator_registry.BUILTIN.extended(BasePlanted)):
         with pytest.raises(ValueError, match="redefines STATE_AXES"):
             declarations.manifest()
+
+
+def test_standing_record_contract_and_roundtrip(tmp_path, monkeypatch, _live_doc):
+    """O1 single standing record (`docs/library/standing.json`, `cells.standing@1`): one O(N)
+    pure-host contract test (O(1) test IDs as entries grow) checking schema, live IDs, partition
+    coverage, resolvable file/anchor citations, companion standing manifest parity, in-memory
+    negative failure cases, toggle round-trip across manifest/standing/pages/index, and graceful
+    degradation when `standing.json` is absent."""
+    from cells.ensemble import cli as ensemble_cli
+    from scripts import library_pages as library
+
+    doc = _live_doc
+    standing = declarations.load_standing()
+    assert standing is not None and standing["format"] == declarations.STANDING_FORMAT
+    assert declarations.format_errors(doc) == [] and declarations.coverage_errors(doc) == []
+    declarations.validate_standing(standing, doc)
+
+    pieces_by_id = {e["id"]: e for e in doc["pieces"]}
+    models_by_id = {m["id"]: m for m in doc["models"]}
+    stated_ids = set(standing["pieces"])
+    legacy_ids = set(standing["legacy_unstated_pieces"])
+    assert stated_ids & legacy_ids == set()
+    assert stated_ids | legacy_ids == set(pieces_by_id)
+    assert set(standing["models"]) <= set(models_by_id)
+    for pid, entry in standing["pieces"].items():
+        assert pieces_by_id[pid]["status"] == entry["status"]
+        assert pieces_by_id[pid]["status_source"] == entry["status_source"]
+    for pid in legacy_ids:
+        assert pieces_by_id[pid]["status"] is None and pieces_by_id[pid]["status_source"] is None
+
+    # Companion standing manifest shares pinned revision/dirty/origin and carries scope + models.
+    sdoc = declarations.standing_manifest(doc=doc)
+    assert sdoc["format"] == declarations.STANDING_MANIFEST_FORMAT
+    assert sdoc["revision"] == doc["revision"] and sdoc["dirty"] == doc["dirty"]
+    assert sdoc["origin"] == doc["origin"]
+    assert sdoc["pieces"] == standing["pieces"] and sdoc["models"] == standing["models"]
+
+    # Negative failure cases (all strictly in-memory; must raise ValueError).
+    valid_source = "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed"
+    neg_cases = []
+
+    bad_unknown_piece = copy.deepcopy(standing)
+    bad_unknown_piece["pieces"]["cells.operator.no_such_piece@1"] = {
+        "status": "landed",
+        "status_source": valid_source,
+        "scope": "Unknown piece ID.",
+    }
+    neg_cases.append(("unknown piece ID", bad_unknown_piece))
+
+    bad_unknown_model = copy.deepcopy(standing)
+    bad_unknown_model["models"]["cells.model.no_such_model@1"] = {
+        "status": "qualified",
+        "status_source": valid_source,
+        "scope": "Unknown model ID.",
+    }
+    neg_cases.append(("unknown model ID", bad_unknown_model))
+
+    bad_missing_file = copy.deepcopy(standing)
+    bad_missing_file["pieces"]["cells.operator.moving_slot_division@1"]["status_source"] = (
+        "docs/NO_SUCH_RECORD.md"
+    )
+    neg_cases.append(("status_source file not found", bad_missing_file))
+
+    bad_anchor = copy.deepcopy(standing)
+    bad_anchor["pieces"]["cells.operator.moving_slot_division@1"]["status_source"] = (
+        "docs/DECISIONS.md#no-such-heading-anchor"
+    )
+    neg_cases.append(("status_source anchor not found", bad_anchor))
+
+    bad_empty_scope = copy.deepcopy(standing)
+    bad_empty_scope["pieces"]["cells.operator.moving_slot_division@1"]["scope"] = "   "
+    neg_cases.append(("scope must be a non-empty", bad_empty_scope))
+
+    bad_multiline_scope = copy.deepcopy(standing)
+    bad_multiline_scope["pieces"]["cells.operator.moving_slot_division@1"]["scope"] = (
+        "Line one\nLine two."
+    )
+    neg_cases.append(("scope must be a non-empty single-line", bad_multiline_scope))
+
+    bad_status = copy.deepcopy(standing)
+    bad_status["pieces"]["cells.operator.moving_slot_division@1"]["status"] = "certified"
+    neg_cases.append(("not in status_vocabulary", bad_status))
+
+    bad_overlap = copy.deepcopy(standing)
+    bad_overlap["legacy_unstated_pieces"] = sorted(
+        [*bad_overlap["legacy_unstated_pieces"], "cells.operator.moving_slot_division@1"]
+    )
+    neg_cases.append(("both pieces and legacy_unstated_pieces", bad_overlap))
+
+    bad_unrecorded = copy.deepcopy(standing)
+    dropped_id = bad_unrecorded["legacy_unstated_pieces"].pop(0)
+    neg_cases.append((f"unrecorded piece ID {dropped_id}", bad_unrecorded))
+
+    bad_subrecord = copy.deepcopy(standing)
+    bad_subrecord["pieces"]["cells.operator.moving_slot_division@1"]["records"][0][
+        "status_source"
+    ] = "docs/DECISIONS.md#missing-subrecord-anchor"
+    neg_cases.append(("status_source anchor not found", bad_subrecord))
+
+    for match, broken in neg_cases:
+        with pytest.raises(ValueError, match=match):
+            declarations.validate_standing(broken, doc)
+
+    # Newly registered piece absent from `standing.json` must fail validation immediately.
+    planted_doc = dict(doc, pieces=[*doc["pieces"], {"piece": "law", "id": PLANTED_LAW.law_id}])
+    with pytest.raises(ValueError, match=f"unrecorded piece ID {PLANTED_LAW.law_id}"):
+        declarations.validate_standing(standing, planted_doc)
+
+    # Pin revision so repeated in-process manifest/write calls never re-spawn `git status`.
+    pinned_rev = {"revision": doc["revision"], "dirty": doc["dirty"], "origin": doc["origin"]}
+    monkeypatch.setattr(ensemble_cli, "source_revision", lambda: pinned_rev)
+
+    div_id = "cells.operator.moving_slot_division@1"
+    div_page = "docs/library/cells/operators/operator.moving_slot_division@1.md"
+    model_id = "cells.model.resolved_pump_tissue@3"
+    model_page = "docs/library/cells/models/model.resolved_pump_tissue@3.md"
+
+    # Malformed standing files fail closed across manifest(), standing_manifest(), and write().
+    for idx, payload in enumerate(
+        (
+            "null",
+            "[]",
+            declarations.dumps(dict(standing, format="cells.standing@99")),
+            declarations.dumps(dict(standing, pieces={**standing["pieces"], div_id: "landed"})),
+            declarations.dumps(
+                dict(
+                    standing,
+                    pieces={
+                        **standing["pieces"],
+                        div_id: {"status": "landed", "status_source": "   ", "scope": "Blank src."},
+                    },
+                )
+            ),
+        )
+    ):
+        bad_file = tmp_path / f"bad_standing_{idx}.json"
+        bad_file.write_text(payload, encoding="utf-8")
+        with pytest.raises(ValueError):
+            declarations.manifest(standing_file=bad_file)
+        with pytest.raises(ValueError):
+            declarations.standing_manifest(standing_file=bad_file, doc=doc)
+        bad_out = tmp_path / f"bad_out_{idx}.json"
+        with pytest.raises(ValueError):
+            declarations.write(bad_out, standing_file=bad_file)
+        assert not bad_out.exists()
+
+    # Refusing --out == --standing-out prevents silently overwriting cells.declarations@3.
+    same_out = tmp_path / "same_out.json"
+    with pytest.raises(ValueError, match="distinct files"):
+        declarations.write(same_out, standing_out=same_out)
+    assert not same_out.exists()
+
+    # Library renderer refuses bare status, blank/whitespace scopes, and bad sub-records uniformly.
+    for bad_standing, piece_kind, page, entry in (
+        ({"pieces": {}, "models": {}}, "operator", div_page, pieces_by_id[div_id]),
+        (
+            {
+                "pieces": {
+                    div_id: {"status": "landed", "status_source": valid_source, "scope": "   "}
+                },
+                "models": {},
+            },
+            "operator",
+            div_page,
+            pieces_by_id[div_id],
+        ),
+        (
+            {
+                "pieces": {},
+                "models": {
+                    model_id: {"status": "qualified", "status_source": valid_source, "scope": ""}
+                },
+            },
+            "model",
+            model_page,
+            models_by_id[model_id],
+        ),
+        (
+            {
+                "pieces": {
+                    div_id: {
+                        "status": "landed",
+                        "status_source": valid_source,
+                        "scope": "Valid parent scope.",
+                        "records": [
+                            {"status": "landed", "status_source": valid_source, "scope": " "}
+                        ],
+                    }
+                },
+                "models": {},
+            },
+            "operator",
+            div_page,
+            pieces_by_id[div_id],
+        ),
+    ):
+        with pytest.raises(ValueError, match="never render a bare status badge"):
+            library.Render(doc, standing=bad_standing).status(page, entry, piece=piece_kind)
+
+    # Section 10.4 toggle round-trip in tmp_path.
+    files = library.load()
+    kv_id = "cells.channel.kv1p5_mh@1"
+    kv_page = "docs/library/cells/laws/channel.kv1p5_mh@1.md"
+    base_div_block = library.Render(doc, standing=sdoc).blocks(div_page, "operator", div_id)[
+        "status"
+    ]
+    base_kv_block = library.Render(doc, standing=sdoc).blocks(kv_page, "law", kv_id)["status"]
+    base_index = library.render_index(doc, files, standing=sdoc)
+
+    toggle_file = tmp_path / "standing_toggle.json"
+    toggled = copy.deepcopy(standing)
+    toggled_scope = "Temporary fixture toggle: paused in O1 round-trip verification."
+    toggled_source = "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
+    toggled["pieces"][div_id] = {
+        "status": "paused",
+        "status_source": toggled_source,
+        "scope": toggled_scope,
+    }
+    toggled["legacy_unstated_pieces"].remove(kv_id)
+    kv_scope = "Temporary fixture toggle: Kv1.5 parity channel marked development in O1 test."
+    toggled["pieces"][kv_id] = {
+        "status": "development",
+        "status_source": toggled_source,
+        "scope": kv_scope,
+    }
+    toggle_file.write_text(declarations.dumps(toggled), encoding="utf-8")
+
+    mut_doc = declarations.manifest(standing_file=toggle_file)
+    mut_sdoc = declarations.standing_manifest(standing_file=toggle_file, doc=mut_doc)
+    mut_pieces = {e["id"]: e for e in mut_doc["pieces"]}
+    assert mut_pieces[div_id]["status"] == "paused"
+    assert mut_pieces[div_id]["status_source"] == toggled_source
+    assert mut_pieces[kv_id]["status"] == "development"
+    assert mut_sdoc["pieces"][div_id]["scope"] == toggled_scope
+    assert mut_sdoc["pieces"][kv_id]["scope"] == kv_scope
+
+    mut_render = library.Render(mut_doc, standing=mut_sdoc)
+    mut_div_block = mut_render.blocks(div_page, "operator", div_id)["status"]
+    mut_kv_block = mut_render.blocks(kv_page, "law", kv_id)["status"]
+    mut_index = library.render_index(mut_doc, files, standing=mut_sdoc)
+    for rendered in (mut_div_block, mut_index):
+        assert "`paused`" in rendered and toggled_scope in rendered and "D268" in rendered
+    for rendered in (mut_kv_block, mut_index):
+        assert "`development`" in rendered and kv_scope in rendered and "D268" in rendered
+
+    # Restore original standing and verify all four outputs revert byte-for-byte.
+    toggle_file.write_text(declarations.dumps(standing), encoding="utf-8")
+    rest_doc = declarations.manifest(standing_file=toggle_file)
+    rest_sdoc = declarations.standing_manifest(standing_file=toggle_file, doc=rest_doc)
+    rest_render = library.Render(rest_doc, standing=rest_sdoc)
+    assert declarations.dumps(rest_doc) == declarations.dumps(doc)
+    assert declarations.dumps(rest_sdoc) == declarations.dumps(sdoc)
+    assert rest_render.blocks(div_page, "operator", div_id)["status"] == base_div_block
+    assert rest_render.blocks(kv_page, "law", kv_id)["status"] == base_kv_block
+    assert library.render_index(rest_doc, files, standing=rest_sdoc) == base_index
+
+    # Graceful degradation when `docs/library/standing.json` is absent (minimal snapshot safety).
+    monkeypatch.setattr(
+        declarations, "standing_path", lambda repo_root=None: tmp_path / "missing_standing.json"
+    )
+    assert declarations.load_standing() is None
+    absent_doc = declarations.manifest()
+    assert declarations.format_errors(absent_doc) == []
+    assert all(
+        e["status"] is None and e["status_source"] is None for e in absent_doc["pieces"]
+    )
+    absent_sdoc = declarations.standing_manifest(doc=absent_doc)
+    assert absent_sdoc["format"] == declarations.STANDING_MANIFEST_FORMAT
+    assert absent_sdoc["pieces"] == {} and absent_sdoc["models"] == {}
