@@ -327,9 +327,18 @@ try {
     const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
     check("the planarian's bench: 31 of its 32 machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein a card), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 54 && layout.shapes.length === 54 && drawn("machine:") === 31 && drawn("unit.") === 23 && layout.cards.length === 17 && JSON.stringify(layout.cards.filter((id) => id.startsWith("machine:"))) === JSON.stringify(["machine:axonemal-dynein"]) && layout.shapes.includes("machine:nuclear-pore") && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
-    // A real press on a unit's outline, at the middle of its box: the bench's instanced outlines are picked by their instance.
+    // A real press on a unit's outline, at a point of its box that the page shows uncovered and where the unit is the nearest
+    // thing (the middle of its box first): the bench's instanced outlines are picked by their instance. Since 16 December 2026
+    // a neighbour's outline may stand in front of a unit's middle at the opening view of a wide window (the bench widened for the
+    // nuclear pore's ring), and a press there chooses the neighbour, as it should.
     const middleOf = (id) =>
-      evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const p = v.current.root.position.clone().set(item.x, item.y + item.h / 2, item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+      evaluate(`(() => { const v = ${V}, lens = v.current, item = lens.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const r = v.canvas.getBoundingClientRect();
+        for (const [fx, fy, fz] of [[0, 0.5, 0], [0, 0.75, 0], [-0.25, 0.5, 0], [0.25, 0.5, 0], [0, 0.5, -0.25], [0, 0.5, 0.25], [0, 0.25, 0], [-0.25, 0.75, 0], [0.25, 0.75, 0]]) {
+          const p = lens.root.position.clone().set(item.x + fx * item.w, item.y + fy * item.h, item.z + fz * item.d); const q = v.stage.project(p, p.clone());
+          const x = r.left + q.x, y = r.top + q.y, top = v.shadowRoot.elementFromPoint(x, y);
+          if ((top === v.canvas || top?.tagName === "CANVAS") && v.stage.pick(x, y, lens.pickRoots)?.id === ${JSON.stringify(id)}) return { x, y };
+        }
+        return null; })()`);
     await evaluate(`${V}.stage.rig.setView(${V}.current.homeView())`);
     await sleep(800);
     const pump = await middleOf("unit.U39");

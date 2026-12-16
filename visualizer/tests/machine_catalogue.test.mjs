@@ -592,7 +592,7 @@ test("the dossiers on the benches: which machines, named by what, their proteins
   // as a ring from three integrative models of the whole pore; the gathering's pick stays beside it, not measured.
   const pore = catalogue.item("human", "machine:nuclear-pore");
   assert.ok(pore.sized && pore.size.shape === "ring" && pore.size.entry === "7R5J");
-  assert.match(fact(words("human", "machine:nuclear-pore"), "The gathering's pick"), /^Protein Data Bank entry 9AAV,/);
+  assert.match(fact(words("human", "machine:nuclear-pore"), "The gathering's pick"), /^Protein Data Bank entry 9AAV,.*: not the entry this size is measured from$/);
   // Parts are sub-assemblies, each the genes the overlay groups from the dossier's rows; subunits are chains, each its protein.
   const size = catalogue.item("human", "machine:proteasome").size;
   assert.deepEqual(size.parts.map((part) => part.id), ["core", "base", "lid"]);
