@@ -9,9 +9,9 @@
  "made": "2026-11-22",
  "modelled": {
   "state": "modelled",
-  "model": "cells.assembly_lineages@2",
-  "text": "Development run of Cells' engine (cells.assembly_lineages@2), not judged.",
-  "record": [{"path":"visualizer/schema/ASSEMBLY_RUN.md","where":"Vesicle replays in recorded seconds"}],
+  "model": "cells.model.assembly_lineages@2",
+  "text": "Development run of Cells' engine (cells.model.assembly_lineages@2), not judged. The engine itself stands qualified within its milestones OL1 to OL3, OL5 and OL6 (D474); these runs are not among the judged ones.",
+  "record": [{"path":"visualizer/schema/ASSEMBLY_RUN.md","where":"Vesicle replays in recorded seconds"},{"path":"docs/DECISIONS.md","where":"D474: `visualizer` old-plan link archive and Engine map refresh merged (`14ad28e87`); OL4 Engine-map ruling recorded"}],
   "design": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md"
  },
  "view": {"kind":"vesicle","catalysis_entry":"gard"},

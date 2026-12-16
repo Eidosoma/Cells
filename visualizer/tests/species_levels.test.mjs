@@ -471,3 +471,51 @@ test("a species may say under which heading it stands in the list, and the scene
   const firsts = [...new Set(headings)];
   assert.deepEqual(headings, firsts.flatMap((group) => headings.filter((other) => other === group)), "the species of one heading follow one another");
 });
+
+// ---------------------------------------------------------------- the legend's counts
+
+test("the legend's counts are those of the data, for each species as the page opens it", async () => {
+  // The legend counts the statuses of what the view gives it (src/ui/viewer.js, drawLegend: the lens's entities()). Here they are
+  // counted again from the files alone, apart from the lens: each capability of the scene, less what the species' file places as
+  // absent or keeps out of its picture, what belongs to a level it lacks, and what is drawn at a structure its cell does not hold;
+  // and each level it has that carries a status.
+  const scene = JSON.parse(await readFile(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8"));
+  const table = JSON.parse(await readFile(path.join(ROOT, "data", "parts", "structures.json"), "utf8")).structures;
+  const { openingStage, speciesAt } = await import("../src/scene/life_stages.js");
+  const capabilities = scene.entities.filter((entity) => entity.kind === "capability"), scales = scene.entities.filter((entity) => entity.kind === "scale");
+  const LEVEL = { "scale.molecule": "molecules", "scale.cell": "cell", "scale.tissue": "tissue", "scale.organ": "organ", "scale.organism": "organism" };
+  const fromFiles = (species) => {
+    const levels = new Set(species.levels.map((level) => level.id)), parts = species.cell.parts || {}, said = species.cell.capabilities || {};
+    const organelles = parts.organelles || (parts.nucleus ? ["er", "golgi", "mitochondria"] : []);
+    const holds = (need) => (need.held_when === "nucleus" ? Boolean(parts.nucleus) : organelles.includes(need.held_when.replace(/^organelle:/, "")));
+    const counts = {};
+    for (const entity of capabilities) {
+      const place = said[entity.id];
+      if (place?.place === "absent" || place?.left_out || !levels.has(entity.scale)) continue;
+      if (!place && table[entity.part] && !holds(table[entity.part])) continue;
+      counts[entity.status] = (counts[entity.status] || 0) + 1;
+    }
+    for (const entity of scales) if (entity.status && levels.has(LEVEL[entity.id])) counts[entity.status] = (counts[entity.status] || 0) + 1;
+    return counts;
+  };
+  const byLens = (species, { forget = false } = {}) => {
+    const lens = { species, model: { ofKind: (kind) => scene.entities.filter((entity) => entity.kind === kind), entities: scene.entities }, sizeMode: "schematic" };
+    CellLens.prototype.plan.call(lens);
+    if (forget) lens.leftHere = new Map(); // planted below: a lens that forgets what a file keeps out of its picture
+    lens.inSpecies = (entity) => entity;
+    const counts = {};
+    for (const entity of CellLens.prototype.entities.call(lens)) if (entity.status) counts[entity.status] = (counts[entity.status] || 0) + 1;
+    return counts;
+  };
+  const sorted = (counts) => Object.fromEntries(Object.entries(counts).sort());
+  for (const file of scene.species) {
+    const stage = openingStage(file), species = stage ? speciesAt(file, stage) : file;
+    assert.deepEqual(sorted(byLens(species)), sorted(fromFiles(species)), `${file.id}${stage ? ` at ${stage}` : ""}`);
+    // Each species shows the two parts of 16 December 2026, where its file gives them a place: growth implemented and guarded, the rotors qualified.
+    assert.ok(byLens(species).landed >= 1 && byLens(species).qualified >= 1, file.id);
+  }
+  // Planted: a lens that forgets the bacteria's machines kept out of their picture counts one too many, and is caught.
+  const ecoli = scene.species.find((item) => item.id === "ecoli");
+  assert.notDeepEqual(sorted(byLens(ecoli, { forget: true })), sorted(fromFiles(ecoli)));
+  assert.equal(byLens(ecoli, { forget: true }).planned, fromFiles(ecoli).planned + 1);
+});

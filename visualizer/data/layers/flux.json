@@ -5,8 +5,8 @@
   "colours": "A bead of sodium or of potassium wears that ion's own colour (data/layers/ions.json, rule 8). Every other bead wears the one neutral tone of that file: only three colours were validated together, so no hue of the cell picture stands beside them.",
   "engine": {
     "branch": "main",
-    "revision": "34253235",
-    "read": "2026-11-16",
+    "revision": "80b91d5e",
+    "read": "2026-12-16",
     "says": "Each law cited here was read in the engine's source at this revision. The viewer keeps the words and does not read the engine: when a law changes, this file is brought up to date by hand."
   },
   "illustration": {
@@ -27,20 +27,20 @@
   },
   "laws": {
     "sodium-potassium pump": {
-      "id": "nak_atp_mass_action_positive@1",
-      "path": "src/cells/processes/kinetic_pump.py",
+      "id": "cells.cycle.nak_atp_mass_action_positive@1",
+      "path": "src/cells/laws/pumps/nak_atp_mass_action_positive.py",
       "declares": "SODIUM_PER_CYCLE = -3 and POTASSIUM_PER_CYCLE = 2, counted positive into the cell (\"3 Na out / 2 K in\")",
       "limit": "The law's cycles are signed. The direction drawn is that of a forward cycle, which spends fuel; whether a pump runs forward at a given moment is a run's to say."
     },
     "calcium pump": {
-      "id": "ca_atp_mass_action_positive@1",
-      "path": "src/cells/processes/calcium_atpase.py",
+      "id": "cells.cycle.ca_atp_mass_action_positive@1",
+      "path": "src/cells/laws/pumps/ca_atp_mass_action_positive.py",
       "declares": "CALCIUM_PER_CYCLE = -1, counted positive into the cell (\"Positive cycles move one divalent Ca from the cytosol to the outside\")",
       "limit": "The law's cycles are signed. The direction drawn is that of a forward cycle, which spends fuel; whether a pump runs forward at a given moment is a run's to say."
     },
     "exchange routes": {
-      "id": "scheduled_species_exchange@1",
-      "path": "src/cells/models/operators/species_exchange.py",
+      "id": "cells.operator.scheduled_species_exchange@1",
+      "path": "src/cells/operators/species_exchange.py",
       "declares": "DIRECTIONS = (\"export\", \"import\"): \"export (secretion, cell to node) or import (uptake, node to cell)\"",
       "limit": "Which routes a cell has, and how much each carries, is a world's declaration and a run's result."
     }

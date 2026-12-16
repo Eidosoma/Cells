@@ -994,6 +994,8 @@ def build_species(c, membrane):
         "cap.replacement": {"place": "absent", "why": "It forms no tissue, so there is no neighbour for a new cell to replace."},
         "cap.mechanics": {"place": "absent", "why": "It forms no sheet: its cells share no edges to pull on."},
         "cap.sheet": {"place": "absent", "why": "It lives as single cells and forms no sheet of coupled cells."},
+        "cap.growth": {"place": "present", "note": "It grows and divides as a single cell, doubling in about 105 minutes in rich medium. How its cell grows was not looked for in the sources read for this file."},
+        "cap.rotors": {"place": "present", "note": "Its ATP synthase sits in the cell membrane. In the 2019 reconstruction of its metabolism the ATP synthase pushes protons out, against a passive leak of protons inwards; that is a model's reading, and no source read for this file measured it."},
     }
     facts = [
         {"label": "Shape and size", "value": "a sphere about 400 nm across; two cells measured in electron tomograms were 403 nm and 495 nm across", "sources": ["breuer2019", "gilbert2021"]},
@@ -1019,6 +1021,7 @@ def build_species(c, membrane):
         "cap.energy": ["breuer2019"], "cap.mitochondria": ["breuer2019"], "cap.circuits": ["breuer2019", "gilbert2021"],
         "cap.trafficking": ["genbank"], "cap.assembly": ["genbank"], "cap.machines": ["gilbert2021", "genbank", "uniparc"],
         "cap.secretion": ["breuer2019"], "cap.division": ["breuer2019", "zhang2023"],
+        "cap.growth": ["breuer2019", "zhang2023"], "cap.rotors": ["breuer2019"],
     }
     sources = sources_of_species(c) | RIBOSOME.sources()
     for where, keys in [*capability_sources.items(), *((fact["label"], fact["sources"]) for fact in facts)]:

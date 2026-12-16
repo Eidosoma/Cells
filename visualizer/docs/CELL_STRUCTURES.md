@@ -39,7 +39,7 @@ proteins known to be in it in the Protein atlas ("yes").
 | Nucleus | Planned | The user's decision above. Nothing of the nucleus is in the engine: no compartment, no envelope, no transport through its pores |
 | Golgi apparatus | Planned | The user's decision above. The roadmap's item 9 (`docs/ROADMAP.md`) plans membrane trafficking through the endoplasmic reticulum, the Golgi and vesicles, and leaves the Golgi's own structure out of its scope; it is not started |
 | Ribosomes | Planned | The user's decision above. Nothing of protein synthesis is in the engine |
-| Regulatory circuits | Established, as before | The repository's README, "What Cells can do": isolated regulatory circuits and a bounded two-cell regulatory and ionic model. It is a separate small model that runs on its own and does not model the nucleus; it is drawn at the cell's DNA, the chromatin inside the nucleus or the free chromosome of a cell without one |
+| Regulatory circuits | Implemented and guarded (16 December 2026; established until then) | Two live mechanisms of the composite tissue model: the one-gene expression unit (its RNA release passed a registered comparison after a failed first; the full unit scored inconclusive, 30 of 32 passing and none failing: the engine's `docs/STATUS.md`) and regulated availability (numerically qualified in its first version's scope), with FR-89's regulated reactions (D497). The word is the lowest the Engine map gives these mechanisms. The circuits of several genes and the bounded two-cell regulatory and ionic model that this row rested on before left the engine with the older code on 26 November 2026 (D390), and none has been rebuilt. It does not model the nucleus; it is drawn at the cell's DNA, the chromatin inside the nucleus or the free chromosome of a cell without one |
 | Membrane trafficking | Planned, as before | The roadmap's item 9. It is drawn as the vesicles between the endoplasmic reticulum, the Golgi and the membrane, now that the Golgi is a part of its own |
 
 "Planned" is the map's word for what is named in the plan or the roadmap, or decided by the
@@ -97,3 +97,41 @@ no number from a paper stands behind them:
   for one stack. `tests/cell_structures.test.mjs` holds a ceiling on what the cell's parts draw.
 - **The carriers of membrane trafficking** leave from the point of the ER nearest the Golgi's cis
   face, and go from its trans face to the membrane.
+
+## Cell growth and ion-driven rotors (16 December 2026)
+
+The owner decided on 16 December 2026 that two things the engine has gained become parts of the
+Cell view of their own, each with a drawing, a status with its sources, a panel and a place in each
+species: cell growth (`cap.growth`, drawn at the part `growth`) and ion-driven rotors (`cap.rotors`,
+drawn at the part `rotor`). Their entries in `data/architecture/overlay.json` cite the record.
+
+| Part | Status | Rests on |
+| --- | --- | --- |
+| Cell growth | Implemented and guarded, 16 December 2026; prescribed | `cells.operator.cell_growth@1` (D503, D505) and the division into slots made ahead, set off by a cell's size, also in a live session (D509, D513). No registered protocol has judged it. What is prescribed is the rate of growth and the size that sets off a split; the engine computes the rest step by step. A split is one event and not mitosis, of which nothing is built (the roadmap's item 7) |
+| Ion-driven rotors | Qualified or judged, 2 December 2026, in one registered protocol's scope only: the step law, `cells.cycle.ion_rotary_step@1`, for a generic rotor on CPU (D463), after two registrations that failed; modelled in aggregate | The rest is implemented and guarded: the serial law and shared loads (D481), scheduled and live controls (D490, D495, D497). The laws claim no machine's numbers. Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine (FR-13) |
+
+Where each is drawn, and why:
+
+- **Growth** has a place in every species' cell. The three bacteria's files say so, each with its own sources;
+  the others state no place for it, and by the species contract (`schema/SPECIES.md`) a capability a
+  file leaves out has a place in its cell. The picture shows it in one still
+  as the cell's outline as it was a while before, inside the membrane, with arrows out to where the
+  membrane stands now: in a rod (E. coli, M. pneumoniae) the same rod shorter at both ends at the
+  same width, as the engine's rod of constant radius grows; in any other cell its own outline a little
+  smaller all round, as the engine's sphere grows. Two other ways were weighed: a ghost of the larger
+  cell outside the membrane, which in a sheet falls into the neighbours, and a strip of three cells
+  growing and splitting beside the cell, which is not in the cell. How much smaller is the picture's
+  choice, and the panel says so. The split itself stays the drawing of Cell division.
+- **Rotors** have a place in every cell of today's species: the three bacteria's files say that their ATP
+  synthase stands in their cell membrane, each with its sources; the others state no place for them, and
+  have one by the species contract. They are drawn
+  as a sign, never as a machine: a ring of beads set in a membrane, an axle, an arrow for the way it
+  turns and an ion crossing beside it. In a cell with mitochondria they stand on the folds of the inner
+  membrane of the mitochondria lying open at the cut (dots in them, to scale); in a cell without, in its
+  cell membrane at the cut edge and on its surface (about 5 nm across to scale, the picture's choice).
+  They are never drawn at the foot of a flagellum: the motor there is scenery, with a panel of its own
+  that says that Cells has no model of it.
+- **Neither is bound to a structure**, so neither has a row in `data/parts/structures.json`, which
+  lists only the parts a cell holds or lacks by what its file says of a nucleus or an organelle: a
+  rotor keyed to the mitochondria there would have no place in a bacterium.
+

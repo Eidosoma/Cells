@@ -35,7 +35,9 @@ class CellsPanel extends HTMLElement {
       chips.push(h("span", { class: chip.swatch ? "chip" : "chip chip-plain", title: chip.title || "" }, chip.swatch ? statusSwatch(chip.swatch) : null, chip.label));
     }
     if (status) {
-      chips.push(h("span", { class: "chip", title: status.description }, statusSwatch(entity.status), status.label, entity.as_of ? ` · ${formatDate(entity.as_of)}` : ""));
+      chips.push(h("span", { class: "chip", title: entity.status_scope ? `${status.description} In this part's case: ${entity.status_scope}.` : status.description }, statusSwatch(entity.status), status.label, entity.as_of ? ` · ${formatDate(entity.as_of)}` : ""));
+      // The scope its status holds in, where the map gives one (a registered pass in one protocol's scope): beside the status, never only in the words below.
+      if (entity.status_scope) chips.push(h("span", { class: "chip chip-plain chip-scope" }, `In scope: ${entity.status_scope}`));
     }
     const representation = (model.raw.representations || []).find((item) => item.id === entity.representation);
     if (representation) chips.push(h("span", { class: "chip chip-plain", title: representation.description }, representation.label));

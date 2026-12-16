@@ -6,6 +6,10 @@
 // words for each mark are here and nowhere else. They are the lead's words, given to the
 // viewer on 17 November 2026, and stand letter for letter: "tested" is the inventory's word for
 // a passing test of the old kernel, not a judgement of the engine, and "declared" is not a level.
+// On 16 December 2026 the words for "port as is" were brought level with D386 and D454, in the
+// engine lead's suggested wording: the kernels are kept in the engine's live laws for later
+// porting, and no port is scheduled. Three laws that the inventory marks have moved on since
+// (D386): they have words of their own (MOVED_SINCE).
 //
 // A law the inventory has no row for keeps the words the unit's panel gave it before (in
 // laws_card.js): no mark is guessed.
@@ -18,12 +22,24 @@ export const LAW_PORT_FORMAT = "cells.visualizer.law_port@1";
  * none, and keeps the panel's earlier words.
  */
 export const PORT_PHRASES = {
-  "port as is": "Listed in Cells' law inventory, implemented in older code and tested; not yet declared by an active model. Porting is planned (D211).",
+  "port as is": "Listed in Cells' law inventory, implemented in older code and tested; not yet declared by an active model. Retained in the engine's live laws for later porting (D211, D386); unscheduled under D454.",
   "fold into an owner's planned law": "Listed in the law inventory; to be rebuilt as the cardiac lane's laws (D211).",
   "not a port": {
     "mitochondrial_passive_continuous_si@1": "Covered by the mitochondria design (D193)",
     "junction_flux() of emt_mirna_pair@1 (no ID)": "A feature request (FR-16)",
   },
+};
+
+/**
+ * Laws the inventory of 17 November 2026 marks, which the engine has moved on from since (D386, with the
+ * cleanup of older code that landed on 26 November 2026, D390): their own words, in place of their mark's.
+ * Two were built again under new names, which the Laws library shows, though not as the same IDs (so the unit's
+ * panel names them in words, and opens no door); the third's source left the engine.
+ */
+export const MOVED_SINCE = {
+  "nkcc_reversible_tanh@1": "Listed in the law inventory and tested in older code; built again on 25 November 2026 under a new name, cells.cycle.na_k_2anion_symport_reversible_tanh@1, which the Laws library shows: a manufactured rate form (D386).",
+  "ncx_3na_1ca_symmetric_barrier@1": "Listed in the law inventory and tested in older code; built again on 25 November 2026 under a new name, cells.cycle.sodium_calcium_exchange_symmetric_barrier@1, which the Laws library shows: a synthetic form of three sodium for one calcium, not the cardiac lane's exchanger, which stays designed (D386, D387).",
+  "cell_zone_transporter@1": "Listed in the law inventory and tested in older code; its source left the engine with the older code, and it is not to be ported: it is BETSE's transporter network, which the engine's own code does not hold (D386).",
 };
 
 /** A law ID as the atlas writes it: a name and a version, with no space. */
@@ -32,6 +48,7 @@ const firstWord = (text) => String(text).trim().split(/\s+/)[0];
 
 /** The words for one row of the table, or null where the source has none. */
 export function phraseOf(row) {
+  if (typeof MOVED_SINCE[row?.law] === "string") return MOVED_SINCE[row.law];
   const said = PORT_PHRASES[row?.mark];
   if (typeof said === "string") return said;
   return said && typeof said === "object" && typeof said[row.law] === "string" ? said[row.law] : null;

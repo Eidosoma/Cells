@@ -690,7 +690,10 @@ export class CellLens {
       // The foot of a machine that has a file of its own: a closer view of it can be had.
       const closer = this.machine?.door(scenery);
       if (!closer) return panel;
-      return { ...panel, plain: `The machine at the foot of each of the cell's ${String(scenery.of).toLowerCase()}. Nothing in the engine stands behind it: Cells has no model of it. Look closer to see it drawn from published sizes, as an illustration.`, doors: [...(panel.doors || []), closer] };
+      // What Cells models of it is the machine file's own sentence (the scene carries it): this organism's machine, and
+      // the engine's general laws of its kind in their own scope, where the file names any.
+      const own = this.machine.entryAt?.(scenery.base?.id)?.modelled || "Nothing in the engine stands behind it: Cells has no model of it.";
+      return { ...panel, plain: `The machine at the foot of each of the cell's ${String(scenery.of).toLowerCase()}. ${own} Look closer to see it drawn from published sizes.`, doors: [...(panel.doors || []), closer] };
     }
     if (this.flux.has(id)) return this.flux.describe(id);
     if (!species.id || id !== `species:${species.id}`) return null;

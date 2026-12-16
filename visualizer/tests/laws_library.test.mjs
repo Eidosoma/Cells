@@ -19,7 +19,7 @@ import { drawStars, starLayout } from "../src/lenses/laws_star_scene.js";
 import { StarLight } from "../src/lenses/laws_starlight.js";
 import { LAWS_CSS } from "../src/lenses/laws_styles.js";
 import { sections as listSections } from "../src/lenses/laws_card.js";
-import { LAW_PORT_FORMAT, PORT_PHRASES, phraseOf, portLines, portTable } from "../src/lenses/law_port.js";
+import { LAW_PORT_FORMAT, MOVED_SINCE, PORT_PHRASES, phraseOf, portLines, portTable } from "../src/lenses/law_port.js";
 
 const raw = JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8"));
 const overlay = JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "overlay.json"), "utf8"));
@@ -478,9 +478,10 @@ test("the tool refuses an inventory of another kind, and one whose rows do not h
 });
 
 test("each mark's words are the lead's, letter for letter, in one place, and every row of the table has its own", () => {
-  // The words given to the viewer on 17 November 2026, for this merge (D211).
+  // The words given to the viewer on 17 November 2026, for this merge (D211); those for "port as is" brought level with
+  // D386 and D454 on 16 December 2026, in the engine lead's suggested wording.
   assert.deepEqual(PORT_PHRASES, {
-    "port as is": "Listed in Cells' law inventory, implemented in older code and tested; not yet declared by an active model. Porting is planned (D211).",
+    "port as is": "Listed in Cells' law inventory, implemented in older code and tested; not yet declared by an active model. Retained in the engine's live laws for later porting (D211, D386); unscheduled under D454.",
     "fold into an owner's planned law": "Listed in the law inventory; to be rebuilt as the cardiac lane's laws (D211).",
     "not a port": {
       "mitochondrial_passive_continuous_si@1": "Covered by the mitochondria design (D193)",
@@ -491,13 +492,16 @@ test("each mark's words are the lead's, letter for letter, in one place, and eve
   for (const row of port.rows) {
     const phrase = phraseOf(row);
     assert.ok(phrase, `${row.law}: no words for its mark`);
-    assert.equal(phrase, typeof PORT_PHRASES[row.mark] === "string" ? PORT_PHRASES[row.mark] : PORT_PHRASES[row.mark][row.law], row.law);
+    assert.equal(phrase, MOVED_SINCE[row.law] ?? (typeof PORT_PHRASES[row.mark] === "string" ? PORT_PHRASES[row.mark] : PORT_PHRASES[row.mark][row.law]), row.law);
   }
+  // The laws the engine has moved on from since the inventory (D386) have words of their own, each a row of the table.
+  assert.deepEqual(Object.keys(MOVED_SINCE).sort(), ["cell_zone_transporter@1", "ncx_3na_1ca_symmetric_barrier@1", "nkcc_reversible_tanh@1"]);
+  for (const law of Object.keys(MOVED_SINCE)) assert.ok(port.rows.some((row) => row.law === law), law);
   // A law that is not a port has words of its own only where it is a row of that mark: none is kept for a row that is gone.
   assert.deepEqual(Object.keys(PORT_PHRASES["not a port"]).sort(), port.rows.filter((row) => row.mark === "not a port").map((row) => row.law).sort());
   // The words are written only there: no other source of the page holds them.
   const sources = ["laws_card.js", "proteins.js", "protein_shelves.js", "machines_card.js"].map((name) => readFileSync(path.join(ROOT, "src", "lenses", name), "utf8")).join("\n");
-  for (const phrase of [PORT_PHRASES["port as is"], PORT_PHRASES["fold into an owner's planned law"], ...Object.values(PORT_PHRASES["not a port"])]) assert.ok(!sources.includes(phrase), phrase);
+  for (const phrase of [PORT_PHRASES["port as is"], PORT_PHRASES["fold into an owner's planned law"], ...Object.values(PORT_PHRASES["not a port"]), ...Object.values(MOVED_SINCE)]) assert.ok(!sources.includes(phrase), phrase);
 });
 
 test("a unit's laws of several marks say each, in the marks' order, and a law with no row, or a row with no words, keeps the earlier words", () => {

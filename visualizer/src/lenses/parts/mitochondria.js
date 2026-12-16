@@ -13,7 +13,7 @@ export default {
   draws: ["mitochondria", "atp"],
   build(env) {
     const { ctx } = env;
-    const { real, style, has, organelle, outline, random, inside, vacuole, inCytoplasm, scatter, seat, NUCLEUS, coreAt, coreRadius, fine } = env.layout;
+    const { real, style, has, organelle, outline, random, inside, vacuole, inCytoplasm, scatter, seat, NUCLEUS, coreAt, coreRadius, fine, inCut } = env.layout;
     if (!organelle("mitochondria")) {
       // No mitochondria: the fuel is made in the cytoplasm, and is drawn through it near the cut.
       if (has("atp") && fine) {
@@ -29,6 +29,8 @@ export default {
     const lying = MITO_AT_SURFACE.map(([x, z, turn, margin]) => ({ at: seat(new THREE.Vector3(x, CUT - 0.12, z), margin), turn }));
     const mitochondria = ctx.part("mitochondria", lying[1].at.clone().setY(CUT + 0.75));
     const fuel = ctx.part("atp", new THREE.Vector3(-0.9, CUT + 0.55, 7.4));
+    // Where the mitochondria were drawn, handed on for the parts after it (parts/rotor.js): drawing nothing, it moves nothing.
+    let held = { lying };
     if (!real) {
       // The shell of one cut open stays out of contact shade: the gap between its wall and the
       // floor laid in it would go dark like a pit, where the approved picture has a bright rim.
@@ -41,7 +43,11 @@ export default {
       stadium.absarc(-1.0, 0, 0.8, Math.PI / 2, (3 * Math.PI) / 2, false);
       for (const { at, turn } of lying) {
         const one = new THREE.Group();
-        one.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.95, 2.0, 10, 24).rotateZ(Math.PI / 2), outer));
+        const shell = new THREE.Mesh(new THREE.CapsuleGeometry(0.95, 2.0, 10, 24).rotateZ(Math.PI / 2), outer);
+        // The part of its shell that the cut takes away is not there to be pressed (as the membrane's, parts/membrane.js): a press
+        // in the opened mitochondrion reaches its folds, its floor, and the rotors on its folds (parts/rotor.js).
+        shell.userData.pickFilter = (hit) => !inCut(hit.point);
+        one.add(shell);
         const floor = new THREE.Mesh(new THREE.ShapeGeometry(stadium, 16).rotateX(-Math.PI / 2), matrix);
         floor.position.y = 0.1;
         one.add(floor);
@@ -125,6 +131,7 @@ export default {
           }
         }
       });
+      held = { placed: shapes.flatMap((shape, which) => placed[which].map((one) => ({ ...one, shape }))) };
       const shelves = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.05, 14), fold, folds.length);
       folds.forEach((matrix, index) => shelves.setMatrixAt(index, matrix));
       shelves.instanceMatrix.needsUpdate = true;
@@ -139,6 +146,8 @@ export default {
       fuel.add(dots(haze, fuel.points({ hue: "bioFuel", size: 1.3, opacity: 0.55 })));
       fuel.anchor.copy(mitochondria.anchor).add(new THREE.Vector3(1.2, 0, 1.2));
     }
+    return { mitochondria: held };
     }
+    return {};
   },
 };

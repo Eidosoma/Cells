@@ -23,7 +23,6 @@
   "5ab4326abbbed07f025bc5e9d1f590f19fbafd50",
   "621e2bebd42be75c5b4a442a4b0900b5acde5ff0",
   "628a3d0b5b417683b73eaabb300f22cc327beeed",
-  "7049da98a024233a59ac15829f62f54783e64fdb",
   "718405b287d0d5623d522d4e7ca0523a7d151722",
   "7688e9f466dbd2f9756f94b944732de5c0587932",
   "776824f77ed857cf72275d66b9f341f1cd69414b",
@@ -124,18 +123,6 @@
    "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
-  },
-  {
-   "card": "assembly",
-   "path": "visualizer/docs/ORIGIN_OF_LIFE.md",
-   "where": "Its opening: the user's request of 16 November 2026; Decided; and Status",
-   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
-  },
-  {
-   "card": "assembly",
-   "path": "docs/DECISIONS.md",
-   "where": "D192, the design choices; D194, the order; D197, GARD is one law set, for comparison only",
-   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
   },
   {
    "card": "fr6",
@@ -258,6 +245,14 @@
    "missing": "place"
   },
   {
+   "card": "l4-agreement",
+   "part": "exp.l4_agreement",
+   "path": "docs/DECISIONS.md",
+   "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
    "card": "conduction",
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
@@ -357,33 +352,58 @@
    "stamped": [
     {
      "path": "visualizer/docs/ORIGIN_OF_LIFE.md",
-     "where": "Its opening: the user's request of 16 November 2026; Decided; and Status",
-     "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+     "where": "Its opening: Ideas and options for the user, 16 November 2026; and Status",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     },
     {
      "path": "docs/GARD_DESIGN.md",
      "where": "Status: DECIDED, 16 November 2026 (D192)",
-     "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     },
     {
-     "path": "docs/DECISIONS.md",
-     "where": "D192, the design choices; D194, the order; D197, GARD is one law set, for comparison only",
-     "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D192: GARD: the design choices, and the comparison approved",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D194: The order after 16 November",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+    },
+    {
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 1, merged into main (17 November 2026, afternoon)",
-     "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 2, on main (17 November 2026, evening)",
-     "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D199: The origin-of-life engine's first decisions, and relationship tracking",
-     "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D322: OL6 Protocol G passes in both scopes",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+    },
+    {
+     "path": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md",
+     "where": "A ladder of physics, matrix-paired",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D268: Lanes paused again for FR work; four FR choices decided with the advisor",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     }
    ]
   },
@@ -392,7 +412,12 @@
     {
      "path": "visualizer/schema/ASSEMBLY_RUN.md",
      "where": "Vesicle replays in recorded seconds",
-     "revision": "7049da98a024233a59ac15829f62f54783e64fdb"
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D474: `visualizer` old-plan link archive and Engine map refresh merged (`14ad28e87`); OL4 Engine-map ruling recorded",
+     "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
     }
    ]
   },

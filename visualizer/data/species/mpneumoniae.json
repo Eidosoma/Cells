@@ -404,6 +404,14 @@
    "cap.sheet": {
     "place": "absent",
     "why": "It lives as single cells and forms no sheet of coupled cells."
+   },
+   "cap.growth": {
+    "place": "present",
+    "note": "It grows and divides in two as a single cell; the division gene ftsZ is in its genome. How its cell grows was not looked for in the sources read for this file."
+   },
+   "cap.rotors": {
+    "place": "present",
+    "note": "Its ATP synthase sits in the cell membrane. In a model of its metabolism published in 2020 the ATP synthase runs in reverse and pumps protons out of the cell; that is the model's result, and no source read for this file measured it."
    }
   }
  },
@@ -467,6 +475,16 @@
    "parrott2016",
    "nakane2021",
    "genbank"
+  ],
+  "cap.growth": [
+   "parrott2016",
+   "nakane2021",
+   "genbank"
+  ],
+  "cap.rotors": [
+   "gaspari2020",
+   "li2021",
+   "uniprot"
   ]
  },
  "sources": {

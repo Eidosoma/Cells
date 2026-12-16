@@ -27,6 +27,23 @@ test("the generated scene is structurally valid", () => {
 test("the extractor placed every engine file and raised no warning", () => {
   assert.equal(scene.meta.counts.engine_files_placed, scene.meta.counts.engine_files);
   assert.deepEqual(scene.meta.warnings, []);
+  // A feature that states a built status while every engine part named as implementing it is left out of the scene, or
+  // none is named, is a warning, so a strict build refuses it (16 December 2026). Planted on the scene's own list of
+  // what is left out: the fuel feature as it stood until then, and a qualified feature that names no part.
+  const code = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; d = json.load(sys.stdin); gone = set(d['gone']); print(json.dumps(x.built_without_engine(d['capabilities'], d['statuses'], gone.__contains__)))";
+  const warned = (capabilities) => {
+    const run = spawnSync("python3", ["-c", code, path.join(ROOT, "tools")], { input: JSON.stringify({ capabilities, statuses: overlay.statuses, gone: scene.left_out.map((item) => item.id) }), encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  assert.deepEqual(warned(overlay.capabilities), []);
+  const planted = overlay.capabilities.map((item) => (item.id === "cap.energy" ? { ...item, status: "established", implemented_by: ["laws.energy"] } : item.id === "cap.membrane" ? { ...item, implemented_by: [] } : item));
+  assert.deepEqual(warned(planted), [
+    "cap.membrane: it states 'qualified', but no engine part that implements it is in the scene (none is named)",
+    "cap.energy: it states 'established', but no engine part that implements it is in the scene (laws.energy)",
+  ]);
+  // A feature not built (planned) names no part and is not warned about.
+  assert.deepEqual(warned(overlay.capabilities.filter((item) => item.id === "cap.nucleus")), []);
 });
 
 test("a source links to the engine at the revision the map was read at, and to the viewer's own files on its branch", () => {
@@ -85,6 +102,54 @@ test("each capability is drawn: it names a part of the cell and how it is repres
     assert.ok(capability.part, `${capability.id} has no part`);
     assert.ok(representations.has(capability.representation), `${capability.id}: representation ${capability.representation}`);
   }
+});
+
+// Cell growth and the ion-driven rotors (16 December 2026, docs/CELL_STRUCTURES.md): what each part of the map says of its status, at
+// what scope, on what record, and, for the rotors, what the law is not. The problems found in one entity; none when all is well.
+const DECIDED = (id) => (source) => source.path === "docs/DECISIONS.md" && source.where.startsWith(`${id}:`);
+function saysOfItself(entity) {
+  const problems = [], plain = entity?.plain || "", first = plain.split(". ")[0];
+  const cites = (test_, what) => (entity?.sources || []).some(test_) || problems.push(`cites no ${what}`);
+  if (entity?.id === "cap.growth") {
+    if (entity.status !== "landed" || entity.representation !== "prescribed" || entity.as_of !== "2026-12-16") problems.push(`status ${entity.status}, ${entity.representation}, ${entity.as_of}`);
+    if (entity.status_scope) problems.push("a scope for a status no protocol gave");
+    for (const id of ["D503", "D509", "D513"]) cites(DECIDED(id), id);
+    cites((source) => source.path === "docs/library/cells/operators/operator.cell_growth@1.md", "page of the growth operator");
+    if (!/What is prescribed is the rate of growth/.test(plain) || !/the rule that sets off a split/.test(plain)) problems.push("does not say what is prescribed");
+    if (!/not qualified: no registered protocol has judged it/.test(plain)) problems.push("does not say that it is not qualified");
+    if (!/it is not mitosis/.test(plain)) problems.push("does not say that a split is not mitosis");
+  } else if (entity?.id === "cap.rotors") {
+    if (entity.status !== "qualified" || entity.representation !== "modelled" || entity.as_of !== "2026-12-02") problems.push(`status ${entity.status}, ${entity.representation}, ${entity.as_of}`);
+    if (!/^one registered protocol, for the step law: a generic rotor, on CPU$/.test(entity.status_scope || "")) problems.push(`its status's scope is ${JSON.stringify(entity.status_scope)}`);
+    cites(DECIDED("D463"), "D463");
+    for (const id of ["D481", "D495"]) cites(DECIDED(id), id);
+    cites((source) => source.path === "docs/library/cells/laws/cycle.ion_rotary_step@1.md", "page of the step law");
+    // The first sentence says what it is and what it is not; the qualified part is said with its scope, the rest as landed.
+    if (!/^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine$/.test(first)) problems.push(`its first sentence: ${first}`);
+    if (!/Qualified within one registered protocol only: rotary-load-v3 passed on 2 December 2026 for the step law, for a generic rotor on CPU \(D463\), the third registration of its comparison, after two that failed/.test(plain)) problems.push("its pass is not said with its scope");
+    if (!/Landed and guarded, not qualified: a second law, cells\.cycle\.ion_rotary_serial@1/.test(plain)) problems.push("the serial law is not said to be landed only");
+    if (/models? (the|E\. coli's|its) flagellar motor|simulates|the engine's motor/i.test(plain)) problems.push("it reads as a model of a machine");
+  } else problems.push(`no such part: ${entity?.id}`);
+  return problems;
+}
+
+test("cell growth and the ion-driven rotors state their status with its scope and its record, and the rotors claim no machine", () => {
+  const byId = (id) => scene.entities.find((entity) => entity.id === id);
+  for (const id of ["cap.growth", "cap.rotors"]) {
+    assert.deepEqual(saysOfItself(byId(id)), [], id);
+    assert.equal(byId(id).kind, "capability");
+    assert.ok(byId(id).sources.every((source) => !source.path.includes("lead-answers")), `${id}: the record, never a relayed answer`);
+  }
+  // The scene carries what the overlay says, and nothing else is given a scope.
+  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id), ["cap.rotors"]);
+  // Planted: each fault is caught.
+  const planted = (id, change) => saysOfItself(change(structuredClone(byId(id))));
+  assert.ok(planted("cap.rotors", (entity) => (delete entity.status_scope, entity)).length, "a qualified rotor with no scope beside its status");
+  assert.ok(planted("cap.rotors", (entity) => ((entity.plain = entity.plain.replace(", nor of the ATP synthase as a machine", "")), entity)).length, "a first sentence that leaves the synthase out");
+  assert.ok(planted("cap.rotors", (entity) => ((entity.plain = `${entity.plain} Cells models E. coli's flagellar motor.`), entity)).length, "a sentence that reads as a machine");
+  assert.ok(planted("cap.rotors", (entity) => ((entity.sources = entity.sources.filter((source) => !DECIDED("D463")(source))), entity)).length, "a pass with no decision behind it");
+  assert.ok(planted("cap.growth", (entity) => ((entity.status = "qualified"), entity)).length, "growth raised above its record");
+  assert.ok(planted("cap.growth", (entity) => ((entity.plain = entity.plain.replace("it is not mitosis", "it is mitosis")), entity)).length, "a split said to be mitosis");
 });
 
 test("the scene and the protein snapshot hold no machine-specific paths", () => {
