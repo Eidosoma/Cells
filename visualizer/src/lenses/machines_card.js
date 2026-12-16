@@ -171,13 +171,17 @@ export function recordLines(catalogue, item, scene) {
   const lines = [];
   const lawLine = (line) => typeof line === "object" && Array.isArray(line.laws);
   // A line on laws is said only where each of its laws is a record that names it, read at a revision.
-  const held = (line) => line.laws.length > 0 && line.laws.every((key) => catalogue.record(key)?.law && catalogue.record(key).revision);
+  const held = (line) => line.laws.length > 0 && line.laws.every((key) => catalogue.record(key)?.law && catalogue.record(key).revision && catalogue.record(key).names?.path);
   const laws = (item.kind?.records || []).some((line) => lawLine(line) && held(line));
   for (const line of item.kind?.records || []) {
     if (lawLine(line)) {
       if (!held(line)) continue;
       const records = line.laws.map((key) => catalogue.record(key));
-      const sources = records.map((record) => ({ path: record.path, where: record.where, revision: record.revision }));
+      // Each law in its file, and the line of the engine's own record that names the machine or its class.
+      const named = (record) => `${record.names.where}: “${record.names.words}”`;
+      const sources = records.flatMap((record) => (record.names.path === record.path
+        ? [{ path: record.path, where: `${named(record)}; ${record.where}`, revision: record.revision }]
+        : [{ path: record.path, where: record.where, revision: record.revision }, { path: record.names.path, where: named(record), revision: record.revision }]));
       lines.push({ label: line.label, detail: line.status, lines: [line.says], source: sources[0], sources, laws: records.map((record) => record.law) });
       continue;
     }

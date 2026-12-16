@@ -79,19 +79,31 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
 - **A line on laws** (since 16 December 2026) is a kind's where the engine holds the machine's
   cycle, or the cycle of its class, in laws: `{ "laws": [<record>, ...], "label", "status", "says" }`.
   Each of its records names one law (`law`, its ID) in its file (`path`, `where` "LAW_ID, line N")
-  at a full `revision`, and `says` names each law by its ID, its grade as the record gives it
-  (landed, development, not judged; the decision that landed it; the mitochondria lane paused,
-  D268), and that the laws hold the machine in aggregate, as a population's rate, and are not a
-  model of the machine itself. The tool refuses a line whose records name no law, are read at no
-  full revision, or that does not say each law's ID (`record_line_problem`); the page leaves out a
-  line whose laws it does not hold. Where a kind has one, FR-13's line says that no model of the
+  at a full `revision`, and the line of the engine's own record that names the machine or its
+  class (`names`: `scope` "machine" or "class", `path`, `where` ending in its line, and the `words`
+  there: the law's docstring, its library page, or the decision that names it). A link is never
+  made from the look of a law's name: where no record of the engine names the machine or its
+  class, the kind has no line on laws. A line whose records name a class is labelled "A law of its
+  class" or "Laws of its class", says the class in the record's own scope words, and says that the
+  law claims no organism's or machine's numbers where the record says so. `says` names each law by
+  its ID, its grade as the record gives it (landed, development, not judged; the decision that
+  landed it; the mitochondria lane paused, D268), and that the laws hold the machine in aggregate,
+  as a population's rate, and are not a model of the machine itself. The tool refuses a line whose
+  records name no law, are read at no full revision, give no naming line, are labelled against
+  their scope, or that does not say each law's ID (`record_line_problem`); the page leaves out a
+  line whose laws it does not hold, and lists each law's file and naming line among its sources. Where a kind has one, FR-13's line says that no model of the
   machine itself is built (a kind it names) or that a model of the machine itself is not on the
   engine's plan (one it does not), never that the engine has no model of it. Six kinds have one:
-  the ATP synthase (D193's `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, and FR-82's and
-  FR-86's general synthase laws), the flagellar motor (the general rotor's
-  `cells.cycle.ion_rotary_step@1` and `cells.cycle.ion_rotary_serial@1`, which claim no motor's
-  numbers), complexes I, III and IV (the mitochondria lane's laws of their cycles) and cytochrome
-  bo3 (FR-82's general quinol:oxygen terminal oxidase, a law of its class). The V-ATPase and the
+  the ATP synthase (D193's `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, named M1's law in
+  D209, and FR-82's and FR-86's synthase laws, whose library pages name ATP synthases), the
+  flagellar motor (laws of its class: `cells.cycle.ion_rotary_step@1`, whose page names the
+  bacterial flagellar motor among the rotary motors in membranes, and
+  `cells.cycle.ion_rotary_serial@1`; neither claims a motor's numbers), complexes I, III and IV
+  (the mitochondria lane's laws, whose docstrings begin "Complex I/III/IV on the cycle kind"; not
+  FR-82's `cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`, a type-II enzyme that pumps no
+  protons, which is no complex I) and cytochrome bo3 (a law of its class: FR-82's general
+  quinol:oxygen terminal oxidase; the Gene Ontology's term that names bo3 is a ubiquinol
+  oxidase's). The V-ATPase and the
   chloroplast's ATP synthase have none: whether a general law counts for them is not settled. No
   line says that a machine is modelled, designed, qualified or judged.
 - **What names it** is a capability's note in the species' file, of which the entry keeps the one

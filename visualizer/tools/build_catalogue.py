@@ -523,7 +523,9 @@ def structure_bench(species, path, group_ids, kinds, sources, inputs, cite):
 def record_line_problem(kind_id, line, records):
     """What is wrong with a line of a kind's `records`, or None: a record's key; a line of the kind's own on a record (its
     status and what it says); or, since 16 December 2026, a line on the engine's laws of the machine's cycle or of its class,
-    each law a record of the overlay that names it (`law`) in its file at a full revision, the line saying each by its ID."""
+    each law a record of the overlay that names it (`law`) in its file at a full revision, with the line of the engine's own
+    record that names the machine or its class (`names`: its `scope`, `path`, `where` with the line, and the `words` there);
+    a line any of whose laws names a class only says so in its label, and the line says each law by its ID."""
     if isinstance(line, dict) and "laws" in line:
         if "ref" in line or not (isinstance(line["laws"], list) and line["laws"] and line.get("label") and line.get("status") and line.get("says")):
             return f"the kind {kind_id}: a line on laws names its laws and gives its label, its status and what it says"
@@ -533,6 +535,12 @@ def record_line_problem(kind_id, line, records):
                 return f"the kind {kind_id}: {key} is not a record of the overlay that names a law in its file at a full revision"
             if record["law"] not in line["says"]:
                 return f"the kind {kind_id}: its line on laws does not say {record['law']} by its ID"
+            names = record.get("names") or {}
+            if names.get("scope") not in ("machine", "class") or not names.get("path") or not names.get("words") or not re.search(r"\bline \d+$", names.get("where") or ""):
+                return f"the kind {kind_id}: {key} does not give the line of the engine's record that names the machine or its class"
+        of_class = any(records[key]["names"]["scope"] == "class" for key in line["laws"])
+        if of_class != bool(re.match(r"^(A law|Laws) of its class\b", line["label"])):
+            return f"the kind {kind_id}: its line on laws is labelled {line['label']!r}, and its records name {'a class' if of_class else 'the machine'}"
         return None
     key = line.get("ref") if isinstance(line, dict) else line
     if key not in records:

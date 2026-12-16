@@ -149,7 +149,8 @@ test("what Cells models of a machine is said only as a record says it: a status 
   for (const record of Object.values(raw.records)) if (record.revision) assert.match(record.revision, /^[0-9a-f]{40}$/, "a link at a full revision, never a branch");
   // Since 16 December 2026 the six kinds whose cycle, or whose class, the engine holds in laws say so in a line of their own; the
   // V-ATPase and the chloroplast's synthase are not among them, since whether a general law counts for them is not settled. Each
-  // law is a record that names it in its file, at the line the record gives, at the revision it was read at.
+  // law is a record that names it in its file, at the line the record gives, at the revision it was read at, with the line of the
+  // engine's own record that names the machine (or its class: then the line's label says so) in the words the record quotes.
   const withLaws = [];
   for (const kind of raw.kinds) {
     for (const line of kind.records) {
@@ -161,6 +162,9 @@ test("what Cells models of a machine is said only as a record says it: a status 
           const file = execFileSync("git", ["-C", ROOT, "show", `${record.revision}:${record.path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
           assert.equal(file.split("\n")[at - 1], `LAW_ID = "${record.law}"`, `${kind.id}: ${key}`);
           assert.ok(line.says.includes(record.law), `${kind.id} says ${record.law} by its ID`);
+          const naming = execFileSync("git", ["-C", ROOT, "show", `${record.revision}:${record.names.path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+          assert.ok(naming.split("\n")[Number(/line (\d+)$/.exec(record.names.where)[1]) - 1].includes(record.names.words), `${kind.id}: ${key} names its ${record.names.scope} where it says`);
+          assert.equal(/^(A law|Laws) of its class$/.test(line.label), record.names.scope === "class", `${kind.id}: ${line.label}`);
         }
         assert.match(line.says, /not a machine (that turns|of its own)|neither is a model of this motor/, `${kind.id}: its laws are not a model of the machine itself`);
         continue;
@@ -189,7 +193,7 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
   assert.equal(fr13("thalecress", "v-atpase"), "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
   const laws = recordLines(catalogue, catalogue.item("human", "machine:atp-synthase"), scene).find((line) => line.laws);
-  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Landed, not judged", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py"]]);
+  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Landed, not judged", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
   assert.ok(describe(catalogue, "human", "machine:atp-synthase", { scene }).sources.some((source) => source.path.endsWith("proton_coupled_multi_atp_synthase.py")), "every law's file stands in the panel's list");
   // Planted: a line on laws that names a record of no law, or a law's record read at no revision, is not said, and FR-13's line
   // keeps its general words.
@@ -199,7 +203,7 @@ test("what Cells models of a machine is said only as a record says it: a status 
     const other = new Catalogue({ ...raw, records, kinds }, scene);
     return recordLines(other, other.item("human", "machine:complex-i"), scene);
   };
-  for (const change of [() => ["fr13"], (records, keys) => { delete records[keys[0]].revision; return keys; }, (records, keys) => { delete records[keys[0]].law; return keys; }, () => []]) {
+  for (const change of [() => ["fr13"], (records, keys) => { delete records[keys[0]].revision; return keys; }, (records, keys) => { delete records[keys[0]].law; return keys; }, (records, keys) => { delete records[keys[0]].names; return keys; }, () => []]) {
     const lines = planted(change);
     assert.ok(!lines.some((line) => line.laws), String(change));
     assert.equal(lines.find((line) => line.label.startsWith("FR-13")).lines[0], "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
@@ -207,10 +211,11 @@ test("what Cells models of a machine is said only as a record says it: a status 
   // The tool refuses the same faults, and a line of a kind's own that names a law's record.
   const real = raw.kinds.find((kind) => kind.id === "complex-i").records.find((line) => line.laws);
   const problems = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; records, lines = json.loads(sys.argv[2]); print(json.dumps([b.record_line_problem("complex-i", line, records) for line in lines]))`, path.join(ROOT, "tools"),
-    JSON.stringify([{ ...overlay.records, short: { ...overlay.records[real.laws[0]], revision: "1eee3617f" } }, [real, "fr13", { ...real, laws: ["fr13"] }, { ...real, laws: ["short"] }, { ...real, label: "" }, { ...real, ref: "fr13" }, { ...real, says: real.says.replace(/cells\.cycle\.\w+@1/, "its law") }, real.laws[0], { ref: real.laws[0], status: "Landed", says: "a law" }]])], { encoding: "utf8" }));
+    JSON.stringify([{ ...overlay.records, short: { ...overlay.records[real.laws[0]], revision: "1eee3617f" }, unnamed: { ...overlay.records[real.laws[0]], names: { ...overlay.records[real.laws[0]].names, where: "its docstring" } }, ofclass: { ...overlay.records[real.laws[0]], names: { ...overlay.records[real.laws[0]].names, scope: "class" } } },
+      [real, "fr13", { ...real, laws: ["fr13"] }, { ...real, laws: ["short"] }, { ...real, label: "" }, { ...real, ref: "fr13" }, { ...real, says: real.says.replace(/cells\.cycle\.\w+@1/, "its law") }, real.laws[0], { ref: real.laws[0], status: "Landed", says: "a law" }, { ...real, laws: ["unnamed"] }, { ...real, laws: ["ofclass"] }, { ...real, label: "A law of its class" }]])], { encoding: "utf8" }));
   assert.equal(problems[0], null);
   assert.equal(problems[1], null);
-  assert.deepEqual(problems.slice(2).map((value) => typeof value === "string" && value.startsWith("the kind complex-i")), [true, true, true, true, true, true, true]);
+  assert.deepEqual(problems.slice(2).map((value) => typeof value === "string" && value.startsWith("the kind complex-i")), [true, true, true, true, true, true, true, true, true, true]);
 });
 
 test("a species' machines: its own entries, and the law inventory's units its atlas found there", () => {
