@@ -584,7 +584,7 @@ try {
     // The planarian's bench by family: the machines its records name and the candidates by family, counted apart in the card.
     // Since the species' own scan (19 November 2026) every machine looked for has a candidate, myosin II among them, so none
     // is listed apart (Syn3A's bench, below, holds that list, and a candidate's card there says so on its face: on the
-    // planarian's every machine by family is drawn but the axonemal dynein, since 16 December 2026).
+    // planarian's every machine by family is drawn, since 16 December 2026).
     const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
     check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.list.length === 0, JSON.stringify(family));
     // The search finds a machine by a candidate's name.

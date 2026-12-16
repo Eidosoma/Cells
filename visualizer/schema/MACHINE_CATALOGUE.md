@@ -196,7 +196,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   41.1 open, 72.2 tall), 7R5J (the pore in cells, dilated: 159.7, 53.1, 76.5; the one drawn) and 5A9Q (an earlier model of
   its scaffold alone: 121.5, 73.4, 71.4); its catalogue entry, 9AAV (the basket alone), stays the gathering's pick,
   not measured.
-- **The catalogue's folder** (`data/catalogue/`): 18,995,181 bytes on 16 December 2026. Decided that day: it may grow
+- **The catalogue's folder** (`data/catalogue/`): 19,278,824 bytes on 16 December 2026, with the axonemal dynein's arm (18,995,181
+  with the nuclear pore's ring, before it). Decided that day: it may grow
   past the earlier bound of about 20 MB for one committed set; what counts is that the bench is fast for the visitor, who
   fetches a bench's file when its bench opens and a shape pack when a machine in it is drawn, and nothing else of it.
 - **The second round of 13 December 2026.** Twenty machines that were cards on the human's bench are measured from its
