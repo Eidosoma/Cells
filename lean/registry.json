@@ -1,4 +1,5 @@
 {
+  "dirty": false,
   "law": {
     "cells.assembly_geometry.bilayer_geometry@1": "src/cells/models/assembly_lineages_v2/geometry.py#L540",
     "cells.assembly_geometry.prescribed_shell@1": "src/cells/models/assembly_lineages_v2/prescribed_shell.py#L108",
@@ -116,5 +117,6 @@
     "cells.operator.species_regulated_availability@2": "src/cells/operators/species_regulated_availability.py#L2048",
     "cells.operator.templated_polymerisation@1": "src/cells/operators/templated_polymerisation.py#L2937",
     "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172"
-  }
+  },
+  "revision": "5597ed22f58bf59ae76f5e7c817374d2217d84ed"
 }
