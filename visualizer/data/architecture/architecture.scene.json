@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-15T23:19:45Z",
-  "revision": "33a36e88a",
-  "revision_date": "2026-12-15",
+  "generated_at": "2026-12-16T11:28:32Z",
+  "revision": "80b91d5ee",
+  "revision_date": "2026-12-16",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/33a36e88a8ce844c006f250b9f78c36bf0fbb3c8/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "33a36e88a8ce844c006f250b9f78c36bf0fbb3c8",
+   "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
    "pieces": {
     "kind": 6,
     "law": 75,
@@ -28,7 +28,7 @@
    "engine_files_read": 355,
    "engine_files_legacy": 0,
    "parts": 276,
-   "relations": 1356,
+   "relations": 1358,
    "by_kind": {
     "operator": 30,
     "component": 164,
@@ -554,7 +554,7 @@
      ],
      [
       "models/assembly_lineages_v2",
-      32
+      31
      ]
     ],
     "review": {
@@ -566,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "33a36e88a"
+   "checked_at": "80b91d5ee"
   },
   "counts": {
    "units": 48,
@@ -22308,7 +22308,7 @@
    "group": "operators",
    "status": "qualified",
    "as_of": "2026-11-15",
-   "plain": "Reactions between species in the tissue's one inventory, with exact energy bookings. Numerically qualified on 15 November 2026 within the scope of its protocol, MG0c: the judged run passed all 55 criteria, the guards and every kept control. The scope is driven mass-action reactions at outside nodes with the composite's species transport, on CPU. Since 17 November 2026 it declares its run view, its layer, routes, readout axes, units, kinds and signs, so a reactions world writes a view; these are declarations only, and no computation changed. The gap-junction work needs it (D207). On 19 November 2026 it was widened in place under D148 to admit charged species where every reaction conserves charge, a charged row keeping the tissue model's own routes only as a declared counter-ion that the tissue model's own bound covers (FR-15's S1); crossrev's sets stayed identical, and nothing was judged again. On 6 December 2026 FR-74 widened it on CPU (D473): a neutral species may start at exactly zero at a finite outside node beside driven mass-action reactions, which then take up nothing of a missing substrate and make an absent product from zero with their energy accounts closed. FR-59's refusals of charged rows that start empty are unchanged. Crossrev's eleven sets stayed identical and all 113 saved worlds equal, and an independent review approved it. On 9 December 2026 (D494) its check of operators that change a volume came to pass over a port of the continuum field exchange that holds neither a route of its reactions nor a proton buffer, so that it may run beside that exchange in its volume-partitioned mode; at every other outside node it refuses them as before, and crossrev's eleven sets stayed identical. On 10 December 2026 (D496) it came also to pass over a port of the exchange's buffered variant that holds no route of its reactions, whether a buffer holds that port or not. On 10 December 2026 FR-89 landed (D497): a second passive law, reversible saturable kinetics with detailed balance (cells.species_reaction.reversible_saturable_detailed_balance@1, a law that a reaction of this operator names, and not a piece of the engine's list of declarations), run by a variant of the operator chosen when a world declares it, so that choosing it changes no world that does not declare it. A reaction under it saturates in each substrate and product it names, by one of two published denominators; it may be catalysed by a species it reads and does not consume, and activated or inhibited by others through factors that never bring its rate to zero; it may have up to twelve molecules on a side and share its affinity over up to eight steps; and its forward and backward rates keep the ratio its free energy sets, so that it stops exactly at equilibrium. Its steps are bounded so that, near its equilibrium, a reaction does not overshoot it, each half-step's change of free energy is checked before its heat is shared among the routes, and the heat of each route is kept as it falls, checked and never clamped. Beside it run the rapid binding closure with one ligand that binds one proton, the older rapid proton buffer except beside cycles that move protons through a material term, the bioenergetic cycles of FR-82 and FR-86, coupled rotors and the live motor control, the scheduled bath, labels, and the continuum field exchange in all its modes, with no reaction's route at a port. It refuses an open reaction under the law and a binding closure with several ligands or more than one proton beside reactions or rotors, and, as before, driven reactions, open sources and sinks and templates beside a buffer or rotors, and the GPU and RK4 beside them. As before, no reaction runs beside FR-59's exact booking of charged heat on the tissue model's membranes, and none but driven mass action beside an outside row that starts empty, so the new law is refused there too. The same landing came to hold every world's closed reactions to the moieties its model declares, which had passed unchecked; every world that was valid runs bit for bit as before. An independent review approved it at its first round. On 11 December 2026 the engine's list of declarations came to list with the operator the variant's heat by route and its readout of dissipation, and the engine's library gained a page for it, after an independent review at its second round (D498). On 12 December 2026 (D499) the variant was mended for two extreme cases in double precision that the Lean project's numerical checks had found (D498): its net rate is now taken from its two one-way rates, so that no infinity and no not-a-number arise, with the slope at equilibrium kept exact, and a tiny step times a huge rate is kept from a compiler's folding that flushed it to zero; the operator's worlds without that law are untouched, and an independent review approved the fix at its second round. On 13 December 2026 (D503) its check of the operators that change a volume came to admit cell growth beside it, and the same day (D504) its passive routes that are switched off, or have no passive rate, came to skip an exponential they do not use, which had overflowed and spoiled a sum at large differences of standard potential; every active route and every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round. On 14 December 2026 FR-90 landed (D505): it runs beside the division of a cell into two of equal volume (the isopotential partition), in either order, through one or two generations, with driven and passive mass action, the retired parent's accounts frozen and the daughters' slots idle until they are born, every total and energy account closed across a restart at the split; an independent review approved it. On 15 December 2026 (D509) it gained variants for dormant slots, of both its laws, so that it runs beside the division into slots made ahead.",
+   "plain": "Reactions between species in the tissue's one inventory, with exact energy bookings. Numerically qualified on 15 November 2026 within the scope of its protocol, MG0c: the judged run passed all 55 criteria, the guards and every kept control. The scope is driven mass-action reactions at outside nodes with the composite's species transport, on CPU. Since 17 November 2026 it declares its run view, its layer, routes, readout axes, units, kinds and signs, so a reactions world writes a view; these are declarations only, and no computation changed. The gap-junction work needs it (D207). On 19 November 2026 it was widened in place under D148 to admit charged species where every reaction conserves charge, a charged row keeping the tissue model's own routes only as a declared counter-ion that the tissue model's own bound covers (FR-15's S1); crossrev's sets stayed identical, and nothing was judged again. On 6 December 2026 FR-74 widened it on CPU (D473): a neutral species may start at exactly zero at a finite outside node beside driven mass-action reactions, which then take up nothing of a missing substrate and make an absent product from zero with their energy accounts closed. FR-59's refusals of charged rows that start empty are unchanged. Crossrev's eleven sets stayed identical and all 113 saved worlds equal, and an independent review approved it. On 9 December 2026 (D494) its check of operators that change a volume came to pass over a port of the continuum field exchange that holds neither a route of its reactions nor a proton buffer, so that it may run beside that exchange in its volume-partitioned mode; at every other outside node it refuses them as before, and crossrev's eleven sets stayed identical. On 10 December 2026 (D496) it came also to pass over a port of the exchange's buffered variant that holds no route of its reactions, whether a buffer holds that port or not. On 10 December 2026 FR-89 landed (D497): a second passive law, reversible saturable kinetics with detailed balance (cells.species_reaction.reversible_saturable_detailed_balance@1, a law that a reaction of this operator names, and not a piece of the engine's list of declarations), run by a variant of the operator chosen when a world declares it, so that choosing it changes no world that does not declare it. A reaction under it saturates in each substrate and product it names, by one of two published denominators; it may be catalysed by a species it reads and does not consume, and activated or inhibited by others through factors that never bring its rate to zero; it may have up to twelve molecules on a side and share its affinity over up to eight steps; and its forward and backward rates keep the ratio its free energy sets, so that it stops exactly at equilibrium. Its steps are bounded so that, near its equilibrium, a reaction does not overshoot it, each half-step's change of free energy is checked before its heat is shared among the routes, and the heat of each route is kept as it falls, checked and never clamped. Beside it run the rapid binding closure with one ligand that binds one proton, the older rapid proton buffer except beside cycles that move protons through a material term, the bioenergetic cycles of FR-82 and FR-86, coupled rotors and the live motor control, the scheduled bath, labels, and the continuum field exchange in all its modes, with no reaction's route at a port. It refuses an open reaction under the law and a binding closure with several ligands or more than one proton beside reactions or rotors, and, as before, driven reactions, open sources and sinks and templates beside a buffer or rotors, and the GPU and RK4 beside them. As before, no reaction runs beside FR-59's exact booking of charged heat on the tissue model's membranes, and none but driven mass action beside an outside row that starts empty, so the new law is refused there too. The same landing came to hold every world's closed reactions to the moieties its model declares, which had passed unchecked; every world that was valid runs bit for bit as before. An independent review approved it at its first round. On 11 December 2026 the engine's list of declarations came to list with the operator the variant's heat by route and its readout of dissipation, and the engine's library gained a page for it, after an independent review at its second round (D498). On 12 December 2026 (D499) the variant was mended for two extreme cases in double precision that the Lean project's numerical checks had found (D498): its net rate is now taken from its two one-way rates, so that no infinity and no not-a-number arise, with the slope at equilibrium kept exact, and a tiny step times a huge rate is kept from a compiler's folding that flushed it to zero; the operator's worlds without that law are untouched, and an independent review approved the fix at its second round. On 13 December 2026 (D503) its check of the operators that change a volume came to admit cell growth beside it, and the same day (D504) its passive routes that are switched off, or have no passive rate, came to skip an exponential they do not use, which had overflowed and spoiled a sum at large differences of standard potential; every active route and every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round. On 14 December 2026 FR-90 landed (D505): it runs beside the division of a cell into two of equal volume (the isopotential partition), in either order, through one or two generations, with driven and passive mass action, the retired parent's accounts frozen and the daughters' slots idle until they are born, every total and energy account closed across a restart at the split; an independent review approved it. On 15 December 2026 (D509) it gained variants for dormant slots, of both its laws, so that it runs beside the division into slots made ahead. The same day (D512) an outside review's last findings were mended: at a node with passive and driven reactions, a passive route's heat no longer takes a negative share of a step, under the first law as under the second; a passive route switched off is told apart from one whose rate underflows, which is now reckoned in logarithms and refused only where even they fail; and a step's extent has its exact derivative at equilibrium again. Every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round.",
    "detail": "Operator cells.operator.local_species_reactions@1: reactions on the shared species inventory (D152, version 1).",
    "facts": [
     [
@@ -22355,6 +22355,10 @@
    "sources": [
     {
      "path": "src/cells/operators/species_reactions.py"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D512: External review Species Reactions fixes (`bff63f365` → `588d11c36`, Findings 4, 11, 12) landed — completing 18/18 external review findings"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -22545,8 +22549,8 @@
    "kind": "operator",
    "group": "operators",
    "status": "landed",
-   "as_of": "2026-12-15",
-   "plain": "Divides a cell in two in place, in a world whose shapes are fixed before it runs: each daughter's slot, with its own outside nodes, is made ahead and stays dormant and closed until a division wakes it, never to sleep again (FR-65 and FR-73's Phase B1, landed on 15 December 2026, D509). At a division the mother keeps one share in place and the daughter takes the rest: volume, membrane area, capacitance, channel units, what the cell holds, its fixed charge, the outside counter-ions on the plates, its transporters and its rotors are split with nothing lost, the buffers' equilibria and the membrane's voltage unchanged, and an unequal split books the work of unmixing and no heat. Several divisions may come in one run, compiled once. The continuum field exchange, the shared-inventory reactions and cell growth run beside it, their dormant slots masked, with the field kept whole or as an increment. It refuses the GPU, RK4, the step-doubled energy check, the projective mode, fine windows, a floating capacitor, other operators that close or retire slots, junctions on dormant slots, a division off an exchange boundary, a mother and daughter whose patches, channels, buffers or transporters differ, rotor couplings across cells, readouts of the grid's faces and finite reservoirs, and any split that leaves a volume or an amount not positive; a cell's death and the septum's contraction are left out. An independent review approved it at its second round. Its use from the live motor control, with the daughter's port moved, is the design note's Phase B2.",
+   "as_of": "2026-12-16",
+   "plain": "Divides a cell in two in place, in a world whose shapes are fixed before it runs: each daughter's slot, with its own outside nodes, is made ahead and stays dormant and closed until a division wakes it, never to sleep again (FR-65 and FR-73's Phase B1, landed on 15 December 2026, D509). At a division the mother keeps one share in place and the daughter takes the rest: volume, membrane area, capacitance, channel units, what the cell holds, its fixed charge, the outside counter-ions on the plates, its transporters and its rotors are split with nothing lost, the buffers' equilibria and the membrane's voltage unchanged, and an unequal split books the work of unmixing and no heat. Several divisions may come in one run, compiled once. The continuum field exchange, the shared-inventory reactions and cell growth run beside it, their dormant slots masked, with the field kept whole or as an increment. It refuses the GPU, RK4, the step-doubled energy check, the projective mode, fine windows, a floating capacitor, other operators that close or retire slots, junctions on dormant slots, a division off an exchange boundary, a mother and daughter whose patches, channels, buffers or transporters differ, rotor couplings across cells, readouts of the grid's faces and finite reservoirs, and any split that leaves a volume or an amount not positive; a cell's death and the septum's contraction are left out. An independent review approved it at its second round. On 16 December 2026 FR-65 and FR-73's Phase B2 landed (D513): the live motor control may divide a cell as the run goes, at a call or when a trigger fires, still compiled once, moving the daughter's port while the pair keeps its centre of mass, checking the cap on a growing cell's share of a voxel before it commits, extending a body's resistance to the daughter's rotors, and exporting the lineage of its divisions; when the slots made ahead run out, the run stops and says it is incomplete. The same day its rotors driven only from outside, with no population, came to be guarded against an index out of range (D513). An independent review approved each at its second round.",
    "detail": "Operator cells.operator.moving_slot_division@1: conserved Option-2 monotonic-awakening cell division for growing and moving-field populations (FR-65 / FR-73 Phase B1).",
    "facts": [
     [
@@ -22589,6 +22593,14 @@
    "sources": [
     {
      "path": "src/cells/operators/moving_slot_division.py"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D513: FR-65/FR-73 Phase B2 (`b95005ded`) and `moving_slot_division` / `spatial_replay` hygiene fixes (`46ea58787`) landed"
+    },
+    {
+     "path": "docs/GROWTH_DIVISION_MOVING_FIELD_DESIGN.md",
+     "where": "(Phase B2)"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -24416,7 +24428,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 33a36e88"
+     "cells.declarations@3, written at 80b91d5e"
     ],
     [
      "Laws, kinds and operators",
@@ -25772,8 +25784,8 @@
    "kind": "component",
    "group": "execution",
    "status": "landed",
-   "as_of": "2026-12-15",
-   "plain": "A session that runs one world of the pump tissue model's version @3 or of the composite model, with rotors, compiled once, while a program outside it sets the rotors' controls as the run goes: FR-87, landed on 9 December 2026 (D495). Until then every switch of a rotor's direction, its drag, a coupled group's resistance, an outside torque or a lock had to be scheduled before the run began (FR-85); now the caller may stop at any time, on the step lattice or between its points, read the world's state and readouts there, change any of those controls in one update that is checked whole before any of it applies, and go on. The interval up to the stop is closed under the old controls before the new ones apply, so a switch gives no impulse; the session does not compile again, however many switches it makes, and the shafts' angles, both capacitor plates, the chemistry and the work and heat booked carry on unchanged. A segment that fails a check is undone whole. A session is saved and resumed through the engine's standard checkpoints, and it exports its switches as an ordinary FR-85 schedule, whose run reproduces it bit for bit at the same window width. In the composite model it runs beside the scheduled bath, liquid routing and the continuum field exchange; beside the exchange, or liquid routing that has events or flows, it stops on the step lattice only. It runs on CPU, and refuses a model other than those two or one without rotors, the GPU, RK4, the step-doubled energy check, fine windows, the projective mode, and a definition that already schedules rotor controls after its start. The transporter kind checks and assembles resistance matrices in host helpers that the session shares, and the two models' observations may take the controls in force from the caller; no traced step of any world changed. An independent review approved it. FR-88 landed on 10 December 2026 (D497). The session may now also move the continuum field exchange's ports, at the boundaries of the exchange's intervals only, never at the start and never within an interval, in the exchange's first mode, its volume-partitioned mode or with an electrolyte, while a rotor's switch may still come at any step. A port placed outside the box is refused unless the caller asks for walls that reflect it or, axis by axis, for a periodic wrap, a reflection or a clamp, each checked against the grid's own walls; in the first mode, ports whose footprints would overlap are refused. It reads out the field's concentration at a port or at any point as the exchange samples it, fields that hold a buffer among them; the extents of cycles, of reactions and of the field's debits; and, given how each body's rotors drive it, the body's velocity and rotation, in its own frame or, given its orientation, in the lab's, with the displacement and rotation integrated in the body's frame. A resistance given for a body must agree with the rotors' own loads, and is checked at every change of a load. Saved and resumed, it keeps the ports' prescribed paths as they were and appends the live moves as points held from a step, and the replay it exports reproduces both bit for bit; a loop closed by the caller must also restore the caller's own state. The session still compiles once; the exchange's evaluation of a port's place was mended so that the live run and its replay agree bit for bit (see the continuum field exchange). An independent review approved it at its second round. On 13 December 2026 (D503) it came to change a growing cell's rates as the run goes, still compiled once, and to scale a rod's drag on its rotors as the cell grows (see cell growth). On 15 December 2026 (D510) an outside review's findings were mended: a growing rod's drag follows the published rule for a cylinder with rounded ends, from the sphere up to thirty diameters long, and a length between one and two diameters, or above thirty, is refused; a change of a growing cell's rate is checked whole before it applies and undone whole if refused, so that its replay is accepted; and a growth event off the step lattice, restored, finds its step exactly. An independent review approved them.",
+   "as_of": "2026-12-16",
+   "plain": "A session that runs one world of the pump tissue model's version @3 or of the composite model, with rotors, compiled once, while a program outside it sets the rotors' controls as the run goes: FR-87, landed on 9 December 2026 (D495). Until then every switch of a rotor's direction, its drag, a coupled group's resistance, an outside torque or a lock had to be scheduled before the run began (FR-85); now the caller may stop at any time, on the step lattice or between its points, read the world's state and readouts there, change any of those controls in one update that is checked whole before any of it applies, and go on. The interval up to the stop is closed under the old controls before the new ones apply, so a switch gives no impulse; the session does not compile again, however many switches it makes, and the shafts' angles, both capacitor plates, the chemistry and the work and heat booked carry on unchanged. A segment that fails a check is undone whole. A session is saved and resumed through the engine's standard checkpoints, and it exports its switches as an ordinary FR-85 schedule, whose run reproduces it bit for bit at the same window width. In the composite model it runs beside the scheduled bath, liquid routing and the continuum field exchange; beside the exchange, or liquid routing that has events or flows, it stops on the step lattice only. It runs on CPU, and refuses a model other than those two or one without rotors, the GPU, RK4, the step-doubled energy check, fine windows, the projective mode, and a definition that already schedules rotor controls after its start. The transporter kind checks and assembles resistance matrices in host helpers that the session shares, and the two models' observations may take the controls in force from the caller; no traced step of any world changed. An independent review approved it. FR-88 landed on 10 December 2026 (D497). The session may now also move the continuum field exchange's ports, at the boundaries of the exchange's intervals only, never at the start and never within an interval, in the exchange's first mode, its volume-partitioned mode or with an electrolyte, while a rotor's switch may still come at any step. A port placed outside the box is refused unless the caller asks for walls that reflect it or, axis by axis, for a periodic wrap, a reflection or a clamp, each checked against the grid's own walls; in the first mode, ports whose footprints would overlap are refused. It reads out the field's concentration at a port or at any point as the exchange samples it, fields that hold a buffer among them; the extents of cycles, of reactions and of the field's debits; and, given how each body's rotors drive it, the body's velocity and rotation, in its own frame or, given its orientation, in the lab's, with the displacement and rotation integrated in the body's frame. A resistance given for a body must agree with the rotors' own loads, and is checked at every change of a load. Saved and resumed, it keeps the ports' prescribed paths as they were and appends the live moves as points held from a step, and the replay it exports reproduces both bit for bit; a loop closed by the caller must also restore the caller's own state. The session still compiles once; the exchange's evaluation of a port's place was mended so that the live run and its replay agree bit for bit (see the continuum field exchange). An independent review approved it at its second round. On 13 December 2026 (D503) it came to change a growing cell's rates as the run goes, still compiled once, and to scale a rod's drag on its rotors as the cell grows (see cell growth). On 15 December 2026 (D510) an outside review's findings were mended: a growing rod's drag follows the published rule for a cylinder with rounded ends, from the sphere up to thirty diameters long, and a length between one and two diameters, or above thirty, is refused; a change of a growing cell's rate is checked whole before it applies and undone whole if refused, so that its replay is accepted; and a growth event off the step lattice, restored, finds its step exactly. An independent review approved them. On 16 December 2026 (D513) it came to divide cells as the run goes, FR-65 and FR-73's Phase B2 (see division into slots made ahead): at a call or by a trigger, still compiled once, a division is checked whole before it commits and undone whole if refused, and a session that divides is saved and resumed with its lineage and replayed bit for bit; an independent review approved it at its second round.",
    "detail": "Live / event-time public motor control, moving-port field coupling, and propulsion readouts (FR-87 + FR-88).",
    "facts": [
     [
@@ -25782,10 +25794,14 @@
     ],
     [
      "Lines of Python",
-     "5,150"
+     "8,314"
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D513: FR-65/FR-73 Phase B2 (`b95005ded`) and `moving_slot_division` / `spatial_replay` hygiene fixes (`46ea58787`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D510: External review Live Session fixes (`cc39c7353`, Findings 1, 3, 13) and Host Execution fixes (`6c6c381ca`, Findings 7, 8, 14, 15) landed"
@@ -25902,7 +25918,7 @@
    "files": [
     "src/cells/execution/live_session.py"
    ],
-   "weight": 5150
+   "weight": 8314
   },
   {
    "id": "exec.observers",
@@ -32273,7 +32289,7 @@
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 33a36e88"
+     "lean/claims.json, its index, at 80b91d5e"
     ],
     [
      "Claims",
@@ -32515,7 +32531,7 @@
     ],
     [
      "Lines of Python",
-     "221,672"
+     "223,705"
     ],
     [
      "Tier 1 test files",
@@ -32585,7 +32601,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 221672
+   "weight": 223705
   },
   {
    "id": "val.results_gate",
@@ -85737,6 +85753,12 @@
   },
   {
    "from": "exec.live_session",
+   "to": "exec.relations",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.live_session",
    "to": "exec.runner",
    "kind": "uses",
    "weight": 2
@@ -85828,6 +85850,12 @@
   {
    "from": "exec.live_session",
    "to": "op.cells.operator.local_species_reactions@1",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.live_session",
+   "to": "op.cells.operator.moving_slot_division@1",
    "kind": "uses",
    "weight": 1
   },
@@ -88625,7 +88653,7 @@
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "laws.reactions",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.local_species_reactions@1",
