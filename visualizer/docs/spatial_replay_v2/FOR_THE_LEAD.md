@@ -2234,3 +2234,58 @@ draw): mended on the view's side alone, no watched file, and next after this hea
 brought level, on the lead's answers (it moves the map's date). A preset's picture drawn into the room the page's
 cards leave (the seventh head's note): built and checked, waiting for the owner's look. Two features Scope lacks,
 cell growth and rotors turned by ions, in the record's own scope words. The larger parts of the Machines bench.
+
+### The ninth head: a review's finding 9 in Eaten, as recorded, for the gate, 16 December 2026
+
+One push that stands on the eighth head (`8d2e1db92`), which is not merged as this is written: the two may be gated
+as one, or the eighth first. The lead is asked for a gate and a merge, and for no decision. Four files change, and
+this note: `src/lenses/spatial_eaten.js`, `src/lenses/spatial_field.js`, `tests/spatial_view.test.mjs` and
+`docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`. Nothing outside `visualizer/`, and no file the gate watches:
+nothing under `visualizer/src/spatial/`, and the reader is as it was.
+
+**The finding, held on reading and mended** (the review of main at `088e53f8e`, its finding 9; section 20.11, item 8;
+`6daa1c27d`, `19d2550c6`). The reader answers a read with what it did: read, or past its budget with the bytes and
+the budget, or why not. The view did not look at the answer.
+
+| What was wrong | The mend | The row that fails without it |
+| --- | --- | --- |
+| Where the whole run needed more than the read budget, the scale's read summed nothing and kept a most of 1 as the run's; a later sum of 10 was then drawn against 1, with no word of it. | A scale is kept as the run's only where it was read whole. Otherwise it is kept as unread, with the reader's numbers, once, and not asked for again; the cloud is drawn against the most met in the pictures drawn so far, which rises and does not fall; the legend says so, and the key's own end reads "… so far". | The whole run asked for once and refused; nothing kept as the run's scale; the end the most met, risen with a larger picture and not fallen with a smaller; the words. Planted: a most of 1 kept as the run's, as it was. |
+| Where the stretch at the playhead was past the budget, each refusal drew the page again, which asked again, on and on with the run paused. | A refusal stands until the stretch changes: said in the legend with the reader's numbers, and nothing redraws for it while the page rests. Only a refusal is final: rows read, drawn and later let go are read again, as before. | The stretch asked for once over twelve draws at rest, and the page not told to draw again. Planted: an unchanged stretch asked for again at each draw, as it was (the page then told to draw again each time). |
+
+The rows are in the exchange's test, on a lens of its own (about 0.3 s), with the view's budget set between what one
+of the package's two segments needs and what the whole run needs, so that the refusals are the reader's own.
+
+**Found by the lane beside it, and mended in the same commits.**
+
+- *Rows whose segment's times had been let go were waited for and never asked for.* They are asked for now.
+- *On a run past the budget as a whole, what the reader kept for Eaten grew with every stretch the playhead came
+  to*, since each read checks its own stretch against the budget and nothing was let go. The rows kept for the
+  stretch before are now let go before the next are read. Held by a row; planted: never let go.
+- *An unread scale was never said.* The view had a mark for it that no word read.
+
+**Watched in a browser** on the public full tank, the budget forced to one byte from a probe: at rest early on, the
+end was the picture's own most; over the run's 20 s it rose three times, never fell, nothing was drawn past it, and
+it ended at the scale the run gives when read whole.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `19d2550c6` (this head but for this note) | All 129 scenarios, 3,571 of 3,571 rows, 59.2 minutes, at a load of about 32 (the card and the machine shared with the lane's builders and other work). The grids scenario, which holds Eaten's browser rows, 102 of 102. |
+| `npm run test:release` at `19d2550c6` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `19d2550c6` | 240 of 240 on its first run. One late file was set apart by the rule of the fifth head (held 841 ms after the next page's navigation began, its Referer the release's page left just before), said in the row's note. The wait did not reach its bound. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The run's own scale for a run past the budget is not built.** Such a run is drawn against the most met so far,
+  said. Its scale needs the rows a window at a time, each let go once summed.
+- **The whole run so far is not drawn past the budget**: said in the legend, with the reader's numbers. The recent
+  stretch is.
+- **Read, not measured: the store has one budget for every reader.** A read sets it to the larger of what stands and
+  what is asked, and lets go of what the asking reader does not keep. A field's rows and an exchange's rows that
+  together pass it can each let go of the other's. No run in hand does this; the view now says so and stops asking
+  where a stretch is read three times running with no picture to show for it. It is a matter for the reader's next
+  revision, with the one pass along the saved rows that the sixth head asked for.
+- **The budget for one stretch is the view's own**, 256 MiB as the exchange's marks have it. The owner has said it may
+  be raised if a run needs it; none in hand does.
