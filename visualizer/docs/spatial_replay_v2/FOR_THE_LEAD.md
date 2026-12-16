@@ -2419,10 +2419,16 @@ The legend for the human cell reads qualified or judged 14, implemented and guar
 
 **What is not level, said plainly.**
 
-- **The legend's words are still the view's own**, not the six of the engine's new standing file. "Implemented and
-  guarded" here covers what that file may call "development" or "landed", and the view's "established" is not the
-  file's. On the Laws card the lane's next head shows the file's own words with the file's own meanings; Scope and
-  the map follow when they read the same resolver.
+- **For the three features this head calls qualified or judged (injury and repair, ion channels, cell sheets), the
+  scope and E07-v1's negative result stand in the panel's first sentences, not in a line beside the status** as the
+  rotors' scope does. A level read off the chip alone is barer than it should be; the three lines come in the lane's
+  next head, before any public release of this one.
+- **The legend's words are still the view's own**, not the six of the engine's standing record, on main since D519.
+  "Implemented and guarded" here covers what that record calls "development" or "landed", and the view's
+  "established" is not the record's. Read against the record's seeded entries, the view nowhere says more than the
+  record does; in one place it says less (the record calls cell growth landed; the view claims no review of it). On
+  the Laws card the lane's next head shows the record's own words with its own meanings; Scope and the map follow
+  when they read the same resolver.
 - **The Engine map is at `80b91d5ee`.** Seven engine files have changed on main since (the review's fixes and the
   standing record). The one refresh the lead asked to wait for comes with the standing file and the resolver, so
   that no level is shown without its scope.
