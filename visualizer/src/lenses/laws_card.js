@@ -30,7 +30,7 @@ function pageOf(item, d, at, library, none) {
 /** The List's sign beside a piece whose standing the engine's files state: a mark of the library's own, never a status's colour. */
 export const STANDING_SWATCH = "laws-standing";
 /** What the sign means, said under a section that has one: the List shows no level word, only that one is stated, with its source and scope on the card. */
-export const STANDING_NOTE = "A square beside a part: the engine's files state a level for it, which its card gives with its source and its scope, or says why its scope is not given.";
+export const STANDING_NOTE = "A square: the engine states a level for it; its card gives it with its scope and record.";
 
 /** A model on a piece's line of its models: its ID, and, where the engine's files state its standing, that its card gives it (never a bare level). */
 function modelWords(library, id) {
