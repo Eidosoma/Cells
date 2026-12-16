@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-16 UTC (post-D518).
+Last updated: 2026-12-16 UTC (post-D519).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D518; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D519; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-16 (D518)
+## Active tracks as of 2026-12-16 (D519)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 16 December 2026
+
+- **`visualizer` heads 8+9 (`ca6065c8c` → `381c0cbcd` — Finding 9, completing 10/10 review findings) and Engine O1 standing declarations (`bdb381abf` → `00120e7ec`) landed (D519):**
+  - **`visualizer` heads 8+9 (`ca6065c8cc29` → `381c0cbcd335`, `16` files strictly under `visualizer/`, `0` watched files):** Engine map/Laws library/cards at `80b91d5ee`, `check_site.mjs` first-look fix, and Review Finding 9 (`spatial_eaten.js` over-budget fix — completing **10/10** 16 Dec review findings; `129/129` browser `3,571/3,571`, `1,191` Node, `240/240` site check).
+  - **Engine O1 (`o1-standing-declarations` `bdb381abfe33` → `00120e7ec794`, `12` files, `0` physics/operator/model/execution files, `+1` pure-host `0.31 s` ID):** adds single-source `docs/library/standing.json` (`cells.standing@1`, outside `src/cells/`, `15` seeded pieces + `2` core models + `105` legacy unstated), populates `cells.declarations@3` `status`/`status_source`, adds `--standing-out` (`cells.standing_manifest@1` with mandatory `scope`, resolvable `status_source`, optional `records`, and `models`), updates `scripts/library_pages.py` to always render `status` + `scope` + `status_source` together (`0 findings`), and adds a single O(1)-ID pure-host contract test (Round 2 [REVIEW.md](/mnt/workspaces/Cells/o1-standing-declarations-review-20261216/REVIEW.md) **`APPROVE`**, `74/74` checks `0 FAIL`).
+  - **[2-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-viz89-o1-20261216/out/gate/gate.log) PASS (`done = 0`, `26.0 min`, `LANE=B`, `PRELOCK=lane`, exact trees `e66390303d34`/`7d4efe60589f`):** `ruff` 0 (`3` `.py` files), IDs `12,333 → 12,334` (`+1`), pre-lock `8/8` (`112 s`), `crossrev` `11/11` identical (`156 s`), Tiers 1+2 `526/526` `0 changed` (`1,080 s`), G1 `113/113` equal (`172 s`), cold `0`, privacy `0/0/0/0`.
 
 - **16 December external follow-up review Wave 2 (`8c5d0be59` → `3532e7b21` — Finding 10) landed (D518) — completing 9/9 engine findings:**
   - `2` files (`src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions.py`, `+0` IDs, `0` new test files): subnormal-safe (`nz = fin & (xp.abs(f) >= TINY_NORMAL)`) and right-to-left suffix-guarded log-space `_safe_scale_product` + FR-89 `driven_high`, achieving `<= 1.15e-14` across all 24 Finding-10 permutations, zero XLA:CPU DAZ+FTZ `NaN` gradients, 100% NumPy == compiled JAX parity, and `1,332/1,332` 0-ULP D148 parity (Round 2 [REVIEW.md](/mnt/workspaces/Cells/review2-reactions-underflow-audit-20261216/REVIEW.md) **`APPROVE`**, `201/201` tests).
