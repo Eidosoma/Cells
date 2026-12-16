@@ -38,6 +38,7 @@ import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { within } from "./lib/measures.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { CEILING } from "../src/lenses/machines_layout.js";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -210,7 +211,7 @@ try {
     if (card) await click(card.x, card.y, 1500);
     s = await state();
     // The record's words are read from the catalogue the page carries, not written here.
-    const records = await evaluate(`(() => { const c = ${L}.catalogue, own = c.kinds.get("atp-synthase").records.find((line) => typeof line === "object"); return { fr13: c.record("fr13").status, own: own ? { status: own.status, label: c.record(own.ref).label.split(",")[0] } : null }; })()`);
+    const records = await evaluate(`(() => { const c = ${L}.catalogue, own = c.kinds.get("atp-synthase").records.find((line) => typeof line === "object"); return { fr13: c.record("fr13").status, own: own ? { status: own.status, label: c.record(own.ref).label.split(",")[0] } : null, laws: (c.kinds.get("atp-synthase").records.find((line) => Array.isArray(line.laws))?.laws || []).map((key) => c.record(key)?.law) }; })()`);
     const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     check("a real press on the RNA polymerase chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
     check("its panel's door opens the Protein atlas on its 7 proteins", s.doors.some((door) => /Show its 7 proteins in the Protein atlas/.test(door)), JSON.stringify(s.doors));
@@ -219,6 +220,9 @@ try {
     await sleep(1200);
     s = await state();
     check("the ATP synthase's panel gives its own record line, with its status and its decision", Boolean(records.own) && s.panel.includes(records.own.status) && s.panel.includes(records.own.label), JSON.stringify([records.own, s.panel.slice(0, 220)]));
+    // Since 16 December 2026: the engine's laws of its cycle, by their IDs as the catalogue the page carries gives them, and FR-13's
+    // line that no model of the machine itself is built; nothing says the machine is modelled.
+    check("its panel names the engine's three laws of its cycle in aggregate and says that no model of the machine itself is built", records.laws.length === 3 && records.laws.every((law) => law && s.panel.includes(law)) && /no model of the machine itself is built yet/.test(s.panel) && !/(?<!not )\bmodell?ed\b/i.test(s.panel), JSON.stringify([records.laws, s.panel.slice(0, 400)]));
     // The search.
     const field = await placeOf(`root.querySelector("#cells-find")`);
     if (field) await click(field.x, field.y, 300);
@@ -289,7 +293,7 @@ try {
     })()`);
     note(`${WIDTH} by ${HEIGHT}: ${JSON.stringify(cost)} (milliseconds, the median)`);
     check(`${WIDTH} by ${HEIGHT}: the view's work, its labels and the draw leave room at 60 frames a second`, within(`${WIDTH} by ${HEIGHT}: the view's update, its labels and the draw on a frame (the medians, summed)`, cost.update + cost.labels + cost.draw, 16.7), JSON.stringify(cost));
-    check("a frame draws within the ceiling the tests hold (40 draws, 40,000 triangles)", cost.cost.draws <= 40 && cost.cost.triangles <= 40000, JSON.stringify(cost.cost));
+    check("a frame draws within the ceiling the tests hold (40 draws, 120,000 triangles)", cost.cost.draws <= CEILING.draws && cost.cost.triangles <= CEILING.triangles, JSON.stringify(cost.cost));
     // While a card rises (with motion), each frame's update of the view, timed.
     const rising = await evaluate(`(() => {
       const v = ${V}, lens = v.current, still = v.stage.reducedMotion;
@@ -305,11 +309,12 @@ try {
     check(`${WIDTH} by ${HEIGHT}: while a chosen machine rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
     // Another species: the thale cress, its 80S drawn at the human's measure, and three units at the human structures of
     // the proteins they name (its ER and plasma-membrane calcium pumps and the potassium-chloride cotransporter, since 13
-    // December 2026); its other machines are cards, and the legend holds the card mark.
+    // December 2026), and since 16 December 2026 its microtubule and actin filament, stretches of their repeats at the human
+    // structures' measure; its other machines are cards, and the legend holds the card mark.
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
     const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
-    check("the thale cress's bench: its ribosome and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    check("the thale cress's bench: its ribosome, its two filaments and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
     // A real press on one of its cards.
     const plantCard = await itemAt("machine:rna-polymerase");
     if (plantCard) await click(plantCard.x, plantCard.y, 1500);
@@ -322,13 +327,24 @@ try {
     check("the page opens on lens=machines with the planarian", await open("lens=machines&entry=planarian", 3500));
     const layout = await evaluate(`(() => { const lens = ${L}; return { shapes: lens.layout.items.filter((i) => i.type === "shape").map((i) => i.id).sort(), cards: lens.layout.items.filter((i) => i.type === "card").map((i) => i.id).sort(), sized: lens.counts.sized, scale: Boolean(lens.scaleBar), outlines: lens.outlineItems.length }; })()`);
     // Since 13 December 2026 its machines by family take a relative's size (the overlay's borrowed_sizes), and eighteen more
-    // units a structure of the human protein they name: 30 of its 32 machines and 23 of its 39 units are drawn.
+    // units a structure of the human protein they name; since 16 December 2026 the nuclear pore is a ring with an opening and
+    // the axonemal dynein an outer arm on a strip of its doublet (a relative's, 7KZM), and its two filaments stretches of their
+    // repeats: all 34 of its machines and 23 of its 39 units are drawn.
     const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
-    check("the planarian's bench: 30 of its 32 machines drawn to scale at a relative's size (the nuclear pore and the axonemal dynein cards), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 53 && layout.shapes.length === 53 && drawn("machine:") === 30 && drawn("unit.") === 23 && layout.cards.length === 18 && JSON.stringify(layout.cards.filter((id) => id.startsWith("machine:"))) === JSON.stringify(["machine:axonemal-dynein", "machine:nuclear-pore"]) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
+    check("the planarian's bench: all 34 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet, the microtubule and the actin filament stretches of their repeats), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 57 && layout.shapes.length === 57 && drawn("machine:") === 34 && ["machine:microtubule", "machine:actin-filament"].every((id) => layout.shapes.includes(id)) && drawn("unit.") === 23 && layout.cards.length === 16 && layout.cards.every((id) => id.startsWith("unit.")) && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
-    // A real press on a unit's outline, at the middle of its box: the bench's instanced outlines are picked by their instance.
+    // A real press on a unit's outline, at a point of its box that the page shows uncovered and where the unit is the nearest
+    // thing (the middle of its box first): the bench's instanced outlines are picked by their instance. Since 16 December 2026
+    // a neighbour's outline may stand in front of a unit's middle at the opening view of a wide window (the bench widened for the
+    // nuclear pore's ring), and a press there chooses the neighbour, as it should.
     const middleOf = (id) =>
-      evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const p = v.current.root.position.clone().set(item.x, item.y + item.h / 2, item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+      evaluate(`(() => { const v = ${V}, lens = v.current, item = lens.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const r = v.canvas.getBoundingClientRect();
+        for (const [fx, fy, fz] of [[0, 0.5, 0], [0, 0.75, 0], [-0.25, 0.5, 0], [0.25, 0.5, 0], [0, 0.5, -0.25], [0, 0.5, 0.25], [0, 0.25, 0], [-0.25, 0.75, 0], [0.25, 0.75, 0]]) {
+          const p = lens.root.position.clone().set(item.x + fx * item.w, item.y + fy * item.h, item.z + fz * item.d); const q = v.stage.project(p, p.clone());
+          const x = r.left + q.x, y = r.top + q.y, top = v.shadowRoot.elementFromPoint(x, y);
+          if ((top === v.canvas || top?.tagName === "CANVAS") && v.stage.pick(x, y, lens.pickRoots)?.id === ${JSON.stringify(id)}) return { x, y };
+        }
+        return null; })()`);
     await evaluate(`${V}.stage.rig.setView(${V}.current.homeView())`);
     await sleep(800);
     const pump = await middleOf("unit.U39");
@@ -385,8 +401,16 @@ try {
     await until(`Boolean(${L}.built.get("unit.U36")?.surface)`, 60);
     const unitShape = await evaluate(`(() => { const b = ${L}.built.get("unit.U36"); return { level: b?.level, surface: Boolean(b?.surface), picked: b?.surface?.mesh.userData.pick({ faceIndex: 0 }) || null, cost: ${L}.cost() }; })()`);
     s = await state();
-    check("a real press on Shape draws the innexin channel's surfaces by the unit's id, within the ceiling, and says whose structure it is", unitShape.level === 4 && unitShape.surface && /^unit\.U36:chain-/.test(unitShape.picked || "") && unitShape.cost.draws <= 40 && unitShape.cost.triangles <= 40000 && /It is the shape of a structure of Caenorhabditis elegans/.test(s.panel), JSON.stringify([shapeButton, unitShape, s.panel.slice(0, 120)]));
+    check("a real press on Shape draws the innexin channel's surfaces by the unit's id, within the ceiling, and says whose structure it is", unitShape.level === 4 && unitShape.surface && /^unit\.U36:chain-/.test(unitShape.picked || "") && unitShape.cost.draws <= CEILING.draws && unitShape.cost.triangles <= CEILING.triangles && /It is the shape of a structure of Caenorhabditis elegans/.test(s.panel), JSON.stringify([shapeButton, unitShape, s.panel.slice(0, 120)]));
     await shot(`${NAME}-innexin-shape`);
+    // The microtubule, a stretch of its repeat (16 December 2026): chosen, its dimers lit as one instanced mesh, none a part
+    // with a panel of its own, and its panel saying it is a stretch of so many repeats of a filament that runs far longer.
+    await evaluate(`${V}.select("machine:microtubule", { fly: true })`);
+    await sleep(1500);
+    s = await state();
+    const tube = await evaluate(`(() => { const b = ${L}.built.get("machine:microtubule"); return { units: b?.bodies?.count ?? null, ids: b ? b.ids.size : null, cost: ${L}.cost() }; })()`);
+    check("the microtubule chosen: its 156 dimers one instanced mesh, none chosen apart, within the ceiling; its panel says it is a stretch of 12 repeats of a filament that runs far longer", s.selected === "machine:microtubule" && tube.units === 156 && tube.ids === 0 && tube.cost.triangles <= CEILING.triangles && /a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 97\.9 nm long, of a filament that runs far longer/.test(s.panel), JSON.stringify([tube, s.panel.slice(0, 240)]));
+    await shot(`${NAME}-microtubule`);
     await evaluate(`${V}.select(null); ${V}.stage.rig.setView(${V}.current.homeView())`);
     await sleep(1200);
     const cost = await evaluate(`(() => {
@@ -395,7 +419,7 @@ try {
       return { update: time(() => lens.update(16)), labels: time(() => v.labels.layout()), draw: time(() => { stage.renderer.render(stage.scene, stage.camera); stage.renderer.getContext().finish(); }, 12), cost: lens.cost() };
     })()`);
     note(`${WIDTH} by ${HEIGHT}: ${JSON.stringify(cost)} (milliseconds, the median)`);
-    check(`${WIDTH} by ${HEIGHT}: the planarian's bench within the ceiling the tests hold (40 draws, 40,000 triangles), and a frame leaves room at 60 a second`, cost.cost.draws <= 40 && cost.cost.triangles <= 40000 && within(`${WIDTH} by ${HEIGHT}: the planarian's bench, the view's update, its labels and the draw on a frame (the medians, summed)`, cost.update + cost.labels + cost.draw, 16.7), JSON.stringify(cost));
+    check(`${WIDTH} by ${HEIGHT}: the planarian's bench within the ceiling the tests hold (40 draws, 120,000 triangles), and a frame leaves room at 60 a second`, cost.cost.draws <= CEILING.draws && cost.cost.triangles <= CEILING.triangles && within(`${WIDTH} by ${HEIGHT}: the planarian's bench, the view's update, its labels and the draw on a frame (the medians, summed)`, cost.update + cost.labels + cost.draw, 16.7), JSON.stringify(cost));
     await shot(`${NAME}-rest`);
     // By address: a part of a unit, before the unit is drawn with its parts, opens on Machines with its own panel.
     check("the page opens on lens=machines&entry=planarian&select=unit.U39:alpha", await open("lens=machines&entry=planarian&select=unit.U39:alpha", 3500));
@@ -407,7 +431,7 @@ try {
     // ---------------------------------------------------------- the human's bench: its dossier's machines, and the way to and from the atlas
     check("the page opens on lens=machines with the human", await open("lens=machines&entry=human", 3500));
     const bench = await evaluate(`(() => { const lens = ${L}, counts = lens.catalogue.counts("human"); return { trays: lens.layout.trays.length, groups: counts.groups, machines: counts.machines, sized: counts.sized, shapes: lens.layout.items.filter((i) => i.type === "shape").length, cost: lens.cost() }; })()`);
-    check("the human's bench: a tray for each group, every measured machine and unit drawn to scale, and the frame within the ceiling (40 draws, 40,000 triangles)", bench.trays === bench.groups && bench.shapes === bench.sized && bench.sized >= 13 && bench.cost.draws <= 40 && bench.cost.triangles <= 40000, JSON.stringify(bench));
+    check("the human's bench: a tray for each group, every measured machine and unit drawn to scale, and the frame within the ceiling (40 draws, 120,000 triangles)", bench.trays === bench.groups && bench.shapes === bench.sized && bench.sized >= 13 && bench.cost.draws <= CEILING.draws && bench.cost.triangles <= CEILING.triangles, JSON.stringify(bench));
     // The opening view: no tray runs off the screen at its edge (the measured machines spread over most of the bench).
     const edges = await evaluate(`(() => { const v = ${V}, lens = v.current, r = v.canvas.getBoundingClientRect(), out = [];
       for (const tray of lens.layout.trays) for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -483,7 +507,7 @@ try {
     };
     let shown = await toShape("machine:atp-synthase");
     let built = await evaluate(`(() => { const b = ${L}.built.get("machine:atp-synthase"); return { level: b?.level, surface: Boolean(b?.surface), bodies: b?.bodies?.visible, cost: ${L}.cost() }; })()`);
-    check("a real press on Shape draws the ATP synthase's surfaces in the place of its ellipsoids, in one draw, within the ceiling", Boolean(shown.button) && built.level === 4 && built.surface && built.bodies === false && built.cost.draws <= 40 && built.cost.triangles <= 40000, JSON.stringify([shown.button, built]));
+    check("a real press on Shape draws the ATP synthase's surfaces in the place of its ellipsoids, in one draw, within the ceiling", Boolean(shown.button) && built.level === 4 && built.surface && built.bodies === false && built.cost.draws <= CEILING.draws && built.cost.triangles <= CEILING.triangles, JSON.stringify([shown.button, built]));
     check("the Detail's four levels stand in one row on a wide screen, in two of two on a phone, and no label is cut", shown.row.count === 4 && shown.row.rows === (WIDTH < 560 ? 2 : 1) && shown.row.cut.length === 0, JSON.stringify(shown.row));
     let s = await state();
     check("its panel says what the shape is: the viewer's own surface of 6OQR's coordinates, an illustration, not a measurement", /The viewer's own smooth surface of Protein Data Bank entry 6OQR's coordinates \(a chain at 1\.0 nm\)/.test(s.panel) && /An illustration, not the structure and not a measurement/.test(s.panel), s.panel.slice(0, 200));
@@ -510,7 +534,7 @@ try {
     // The ribosome at Shape: its two subunits as solids; and the same in two tones, for the look only.
     shown = await toShape("machine:ribosome");
     built = await evaluate(`(() => { const b = ${L}.built.get("machine:ribosome"); return { surfaces: b?.surface?.surfaces.map((row) => row.partId) || [], cost: ${L}.cost() }; })()`);
-    check("the ribosome at Shape: its two subunits as solids, within the ceiling", JSON.stringify(built.surfaces.sort()) === JSON.stringify(["large", "small"]) && built.cost.draws <= 40 && built.cost.triangles <= 40000, JSON.stringify(built));
+    check("the ribosome at Shape: its two subunits as solids, within the ceiling", JSON.stringify(built.surfaces.sort()) === JSON.stringify(["large", "small"]) && built.cost.draws <= CEILING.draws && built.cost.triangles <= CEILING.triangles, JSON.stringify(built));
     await shot(`${NAME}-ribosome`);
     await evaluate(`(() => { const lens = ${L}; lens.surfaceTones = true; lens.rebuildMachine("machine:ribosome"); })()`);
     await until(`Boolean(${L}.built.get("machine:ribosome")?.surface)`, 40);
@@ -548,7 +572,7 @@ try {
     // Nothing before this case opens a page, so the server's count starts with it.
     check("by the server's own count: it answered catalogue/planarian.json exactly once, and was asked for no other species' bench", servedOnce(0, "catalogue/planarian.json"), JSON.stringify(served));
     const bench = await evaluate(`(() => { const lens = ${L}, counts = lens.catalogue.counts("planarian"); return { trays: lens.layout.trays.length, groups: counts.groups, machines: counts.machines, cost: lens.cost(), sections: ${V}.sections().length, apart: (lens.catalogue.noneFound("planarian").length ? 1 : 0) + (lens.catalogue.organellesOf("planarian").length ? 1 : 0) }; })()`);
-    check("the planarian's bench: a tray for each group, its machines and units, the List by group (and what was looked for and not found, and its organelles, apart), within the ceiling", bench.trays === bench.groups && bench.machines >= 60 && bench.sections === bench.groups + bench.apart && bench.cost.draws <= 40 && bench.cost.triangles <= 40000, JSON.stringify(bench));
+    check("the planarian's bench: a tray for each group, its machines and units, the List by group (and what was looked for and not found, and its organelles, apart), within the ceiling", bench.trays === bench.groups && bench.machines >= 60 && bench.sections === bench.groups + bench.apart && bench.cost.draws <= CEILING.draws && bench.cost.triangles <= CEILING.triangles, JSON.stringify(bench));
     const edges = await evaluate(`(() => { const v = ${V}, lens = v.current, r = v.canvas.getBoundingClientRect(), out = [];
       for (const tray of lens.layout.trays) for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         const p = lens.root.position.clone().set(tray.x + dx * tray.w / 2, 0, tray.z + dz * tray.d / 2); const q = v.stage.project(p, p.clone());
@@ -568,10 +592,10 @@ try {
     await shot(`${NAME}-planarian-proteasome`);
     // The planarian's bench by family: the machines its records name and the candidates by family, counted apart in the card.
     // Since the species' own scan (19 November 2026) every machine looked for has a candidate, myosin II among them, so none
-    // is listed apart (Syn3A's bench, below, holds that list); a candidate's card says so on its face (the nuclear pore's, a
-    // card since 13 December 2026 left the proteasome drawn).
-    const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), face: lens.plaques.some((plaque) => plaque.text === "candidates for 24 of 35 parts,"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
-    check("the planarian's card counts 1 machine its records name and 31 candidates by family (the vault's one gene model among them, since 19 November 2026); myosin II has candidates and stands on the bench, and none is listed apart; the nuclear pore's card says its candidates on its face", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 31 && family.bench === 32 && family.myosin && family.none.length === 0 && family.face && family.list.length === 0, JSON.stringify(family));
+    // is listed apart (Syn3A's bench, below, holds that list, and a candidate's card there says so on its face: on the
+    // planarian's every machine by family is drawn, since 16 December 2026).
+    const family = await evaluate(`(() => { const lens = ${L}, stats = Object.fromEntries(lens.chrome().card.stats.map(([value, label]) => [label, value])); return { stats, bench: lens.layout.items.filter((item) => !item.item.unit).length, none: lens.catalogue.noneFound("planarian").map((row) => row.id), myosin: lens.layout.items.some((item) => item.id === "machine:myosin-ii"), list: [...${V}.shadowRoot.querySelectorAll(".mach-none-found summary")].map((el) => el.textContent) }; })()`);
+    check("the planarian's card counts 1 machine its records name and 33 candidates by family (the vault's one gene model among them, since 19 November 2026; its two filaments by its atlas's families, since 16 December 2026); myosin II has candidates and stands on the bench, and none is listed apart", family.stats["named by its own records"] === 1 && family.stats["candidates by family"] === 33 && family.bench === 34 && family.myosin && family.none.length === 0 && family.list.length === 0, JSON.stringify(family));
     // The search finds a machine by a candidate's name.
     await evaluate(`(() => { const v = ${V}; v.select(null); v.current.setQuery("proteasome subunit alpha"); v.renderChrome(); })()`);
     await sleep(500);
@@ -595,7 +619,7 @@ try {
     await benchIn("thalecress");
     await sleep(1200);
     const plant = await evaluate(`(() => { const lens = ${L}; return { trays: lens.layout.trays.map((tray) => tray.group), machines: lens.catalogue.counts("thalecress").machines, cost: lens.cost() }; })()`);
-    check("the thale cress's bench: its machines of light in a tray of their own, within the ceiling", plant.trays.includes("light") && plant.machines >= 38 && plant.cost.draws <= 40 && plant.cost.triangles <= 40000, JSON.stringify(plant));
+    check("the thale cress's bench: its machines of light in a tray of their own, within the ceiling", plant.trays.includes("light") && plant.machines >= 38 && plant.cost.draws <= CEILING.draws && plant.cost.triangles <= CEILING.triangles, JSON.stringify(plant));
     await shot(`${NAME}-thalecress`);
     // Syn3A: what its own file names stays; the ten machines looked for by family with no candidate are off the bench,
     // listed in the card under their own heading, and the card's search finds one there, not as a machine of Syn3A.
@@ -604,8 +628,8 @@ try {
     await sleep(1200);
     await evaluate(`(() => { const v = ${V}; v.current.setQuery("bamA"); v.renderChrome(); })()`);
     await sleep(400);
-    const apart = await evaluate(`(() => { const v = ${V}, lens = v.current, block = v.shadowRoot.querySelector(".mach-none-found"); return { bench: lens.layout.items.filter((item) => !item.item.unit).map((item) => item.id.slice(8)).sort(), found: lens.chrome().legend.items.find((item) => item.id === "mach-found")?.count ?? 0, open: Boolean(block?.open), rows: block ? [...block.querySelectorAll("li")].map((li) => li.textContent) : [], summary: block?.querySelector("summary")?.textContent || null }; })()`);
-    check("Syn3A's bench: its file's six machines and three candidates by family; BAM complex is off it, and the card's search finds it in the list apart, with its reference, not as a machine of Syn3A", apart.bench.length === 9 && !apart.bench.includes("bam-complex") && ["ribosome", "rna-polymerase", "atp-synthase", "protein-translocon", "ftsh", "lon"].every((id) => apart.bench.includes(id)) && apart.found === 0 && apart.open && apart.rows.join() === "BAM complex: E. coli's, 5 parts looked for" && apart.summary === "Looked for by family, no candidate found · 1", JSON.stringify(apart));
+    const apart = await evaluate(`(() => { const v = ${V}, lens = v.current, block = v.shadowRoot.querySelector(".mach-none-found"); return { bench: lens.layout.items.filter((item) => !item.item.unit).map((item) => item.id.slice(8)).sort(), found: lens.chrome().legend.items.find((item) => item.id === "mach-found")?.count ?? 0, open: Boolean(block?.open), rows: block ? [...block.querySelectorAll("li")].map((li) => li.textContent) : [], summary: block?.querySelector("summary")?.textContent || null, face: lens.plaques.some((plaque) => plaque.text === "candidates for 4 of 6 parts,") }; })()`);
+    check("Syn3A's bench: its file's six machines and three candidates by family, a candidate's card saying so on its face (DNA polymerase III's, candidates for 4 of its 6 parts); BAM complex is off it, and the card's search finds it in the list apart, with its reference, not as a machine of Syn3A", apart.face && apart.bench.length === 9 && !apart.bench.includes("bam-complex") && ["ribosome", "rna-polymerase", "atp-synthase", "protein-translocon", "ftsh", "lon"].every((id) => apart.bench.includes(id)) && apart.found === 0 && apart.open && apart.rows.join() === "BAM complex: E. coli's, 5 parts looked for" && apart.summary === "Looked for by family, no candidate found · 1", JSON.stringify(apart));
     await shot(`${NAME}-syn3a-apart`);
     await evaluate(`(() => { const v = ${V}; v.current.setQuery(""); v.renderChrome(); })()`);
     await errorsAtEnd();
@@ -846,15 +870,21 @@ try {
       check(`the page opens on lens=machines with ${species}`, await open(`lens=machines&entry=${species}`, 3500));
       await shot(`${NAME}-${species}-bench`);
       const bench = await evaluate(`(() => { const lens = ${L}, item = lens.layout.items.find((value) => value.id === ${JSON.stringify(idOf)}); return { type: item?.type, tray: lens.layout.trays.some((tray) => tray.group === "unknown"), scale: Boolean(lens.scaleBar), cost: lens.cost(), long: item?.long_nm ?? null }; })()`);
-      check(`${species}: the vault stands drawn to scale in a tray of its own group, with the 100 nm bar, within the ceiling (40 draws, 40,000 triangles)`, bench.type === "shape" && bench.tray && bench.scale && bench.cost.draws <= 40 && bench.cost.triangles <= 40000, JSON.stringify(bench));
-      // At the opening view the vault hides no unit of the law inventory: its tray stands behind theirs (its group's `stands: "behind"`), and a
-      // press at the middle of each unit's shape reaches that unit. The vault stood in the row before the units' tray at first, and hid them.
+      check(`${species}: the vault stands drawn to scale in a tray of its own group, with the 100 nm bar, within the ceiling (40 draws, 120,000 triangles)`, bench.type === "shape" && bench.tray && bench.scale && bench.cost.draws <= CEILING.draws && bench.cost.triangles <= CEILING.triangles, JSON.stringify(bench));
+      // At the opening view the vault hides no unit of the law inventory: its tray stands behind theirs (its group's `stands: "behind"`), and
+      // each unit's shape is reached by a press on it (its middle first, else another point of its box), none reaching the vault. The vault
+      // stood in the row before the units' tray at first, and hid them. Since 16 December 2026 (the filaments' tray) a neighbour unit may
+      // stand in front of a unit's middle on a phone, and a press there reaches the neighbour, as it should.
       await evaluate(`${V}.stage.rig.setView(${V}.current.homeView())`);
       await sleep(800);
       const clear = await evaluate(`(() => { const v = ${V}, lens = v.current, r = v.canvas.getBoundingClientRect(), tray = (group) => lens.layout.trays.find((value) => value.group === group);
-        const reach = lens.layout.items.filter((item) => item.type === "shape" && item.item.unit).map((item) => { const p = lens.root.position.clone().set(item.x, item.y + item.h / 2, item.z); const q = v.stage.project(p, p.clone()); return [item.id, v.stage.pick(r.left + q.x, r.top + q.y, lens.pickRoots)?.id || null]; });
+        const points = [[0, 0.5, 0], [0, 0.75, 0], [-0.25, 0.5, 0], [0.25, 0.5, 0], [0, 0.5, -0.25], [0, 0.5, 0.25], [0, 0.25, 0]];
+        const reach = lens.layout.items.filter((item) => item.type === "shape" && item.item.unit).map((item) => {
+          const got = points.map(([fx, fy, fz]) => { const p = lens.root.position.clone().set(item.x + fx * item.w, item.y + fy * item.h, item.z + fz * item.d); const q = v.stage.project(p, p.clone()); return v.stage.pick(r.left + q.x, r.top + q.y, lens.pickRoots)?.id || null; });
+          return [item.id, got.includes(item.id) ? item.id : got[0], got.some((id) => id === ${JSON.stringify(idOf)})];
+        });
         return { behind: tray("unknown").z + tray("unknown").d / 2 < tray("ions").z - tray("ions").d / 2, reach }; })()`);
-      check(`${species}: the vault's tray stands behind the units' tray, and at the opening view a press at the middle of each unit's shape reaches that unit`, clear.behind && clear.reach.length >= 5 && clear.reach.every(([id, got]) => got === id), JSON.stringify(clear));
+      check(`${species}: the vault's tray stands behind the units' tray, and at the opening view a press on each unit's shape reaches that unit, none the vault`, clear.behind && clear.reach.length >= 5 && clear.reach.every(([id, got, vault]) => got === id && !vault), JSON.stringify(clear));
       await evaluate(`${V}.select(${JSON.stringify(idOf)}, { fly: true })`);
       await sleep(1800);
       let s = await state();
@@ -865,7 +895,7 @@ try {
         await until(`Boolean(${L}.built.get(${JSON.stringify(idOf)})) && (${JSON.stringify(level)} !== "4" || Boolean(${L}.built.get(${JSON.stringify(idOf)}).surface))`, 80);
         await sleep(700);
         const cost = await evaluate(`${L}.cost()`);
-        check(`${species}: the vault at level ${level}, within the ceiling`, cost.draws <= 40 && cost.triangles <= 40000, JSON.stringify(cost));
+        check(`${species}: the vault at level ${level}, within the ceiling`, cost.draws <= CEILING.draws && cost.triangles <= CEILING.triangles, JSON.stringify(cost));
         await shot(`${NAME}-${species}-level-${level}`);
       }
     }
@@ -924,7 +954,7 @@ try {
     // 1. The bench's stop.
     let s = await at();
     const opening = { rail: await shown(".rail"), toggle: await shown(".rail-toggle"), bar: await shown(".scalebar-text"), cost: await evaluate(`${L}.cost()`), names: await shelfNames() };
-    check(`at the bench's stop: the scale rail ${narrow ? "folded behind its button" : "at the side"}, the page's scale bar, the shelf not drawn, and the frame what the bench alone draws (under 40 draws and 40,000 triangles)`, s.stop === "bench" && (narrow ? opening.toggle && !opening.rail : opening.rail && !opening.toggle) && opening.bar && Boolean(s.bar) && s.drawn === false && opening.cost.draws < 40 && opening.cost.triangles < 40000, JSON.stringify({ ...opening, s }));
+    check(`at the bench's stop: the scale rail ${narrow ? "folded behind its button" : "at the side"}, the page's scale bar, the shelf not drawn, and the frame what the bench alone draws (under 40 draws and 120,000 triangles)`, s.stop === "bench" && (narrow ? opening.toggle && !opening.rail : opening.rail && !opening.toggle) && opening.bar && Boolean(s.bar) && s.drawn === false && opening.cost.draws < CEILING.draws && opening.cost.triangles < CEILING.triangles, JSON.stringify({ ...opening, s }));
     // On a first visit (the page as it opens, the first-visit line standing), every organelle is named above the bench and pressable.
     if (!narrow) {
       const first = await evaluate(`(() => { const root = ${V}.shadowRoot, ids = ${L}.organelles.map((item) => item.id); const ok = new Set([...root.querySelectorAll('.labels .label[data-label^="organelle:"]')].filter((el) => { const r = el.getBoundingClientRect(), top = root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !el.classList.contains("is-off") && top && (top === el || el.contains(top)); }).map((el) => el.dataset.label)); return { off: ids.filter((id) => !ok.has(id)), line: Boolean(root.querySelector(".intro-close")?.getClientRects().length) }; })()`);

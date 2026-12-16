@@ -222,6 +222,13 @@
     "sources": [
      "dutta2025"
     ]
+   },
+   {
+    "label": "Rhabdite",
+    "value": "in another planarian, Polycelis tenuis, its rhabdites in the outer ventral epidermal layer, by transmission electron microscopy: “pointed, elongated granules (8.5±4.5 µm long, n =100)”; the paper gives no width, and no length for the other planarian it examined, Schmidtea polychroa",
+    "sources": [
+     "hayes2017"
+    ]
    }
   ],
   "parts": {
@@ -232,6 +239,9 @@
     "er",
     "golgi",
     "mitochondria"
+   ],
+   "shelf": [
+    "rhabdites"
    ]
   },
   "capabilities": {}
@@ -250,6 +260,13 @@
    "licence": "CC BY, as the article's permissions state",
    "class": "permissive",
    "accessed": "2026-11-20"
+  },
+  "hayes2017": {
+   "text": "Hayes MJ (2017) Sulphated glycosaminoglycans support an assortment of planarian rhabdite structures. Biology Open 6(5):571. Results, \"Rhabdites unfold into topologically closed spheroids\". Read as Europe PMC full text PMC5450325.",
+   "doi": "10.1242/bio.024554",
+   "licence": "CC BY 3.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-16"
   }
  }
 }

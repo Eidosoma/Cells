@@ -38,6 +38,7 @@
    "data/catalogue/measures/animals.ribosome.json",
    "data/catalogue/measures/animals.serca.json",
    "data/catalogue/measures/animals.sodium-pump.json",
+   "data/catalogue/measures/chlamydomonas.axonemal-dynein.json",
    "data/catalogue/measures/ecoli.atp-synthase.json",
    "data/catalogue/measures/ecoli.bam-complex.json",
    "data/catalogue/measures/ecoli.chaperonin.json",
@@ -77,6 +78,7 @@
    "data/catalogue/measures/haloferax.samp2.json",
    "data/catalogue/measures/haloferax.trm112-hvo0019.json",
    "data/catalogue/measures/haloferax.wor83.json",
+   "data/catalogue/measures/human.actin-filament.json",
    "data/catalogue/measures/human.atp-synthase.json",
    "data/catalogue/measures/human.cct.json",
    "data/catalogue/measures/human.cmg-helicase.json",
@@ -90,8 +92,10 @@
    "data/catalogue/measures/human.dynactin.json",
    "data/catalogue/measures/human.emc.json",
    "data/catalogue/measures/human.mediator.json",
+   "data/catalogue/measures/human.microtubule.json",
    "data/catalogue/measures/human.mitochondrial-ribosome.json",
    "data/catalogue/measures/human.myosin-ii.json",
+   "data/catalogue/measures/human.nuclear-pore.json",
    "data/catalogue/measures/human.oligosaccharyltransferase.json",
    "data/catalogue/measures/human.origin-recognition-complex.json",
    "data/catalogue/measures/human.proteasome.json",
@@ -142,6 +146,7 @@
    "data/catalogue/shapes/animals.ribosome.json",
    "data/catalogue/shapes/animals.serca.json",
    "data/catalogue/shapes/animals.sodium-pump.json",
+   "data/catalogue/shapes/chlamydomonas.axonemal-dynein.json",
    "data/catalogue/shapes/ecoli.atp-synthase.json",
    "data/catalogue/shapes/ecoli.bam-complex.json",
    "data/catalogue/shapes/ecoli.chaperonin.json",
@@ -226,10 +231,15 @@
    "data/machines/ecoli.flagellar-motor.json",
    "data/proteins/ecoli/proteins.tsv",
    "data/proteins/ecoli/shelves.json",
+   "data/proteins/fruitfly/shelves.json",
    "data/proteins/haloferax/shelves.json",
+   "data/proteins/human/shelves.json",
+   "data/proteins/mouse/shelves.json",
    "data/proteins/mpneumoniae/shelves.json",
    "data/proteins/physarum/shelves.json",
+   "data/proteins/planarian/shelves.json",
    "data/proteins/syn3a/shelves.json",
+   "data/proteins/thalecress/shelves.json",
    "data/species/ecoli.json",
    "data/species/fruitfly.json",
    "data/species/human.json",
@@ -240,7 +250,7 @@
    "data/species/thalecress.json"
   ]
  },
- "decided": "The tab and its catalogue were asked for on 17 November 2026: a catalogue of molecular machines by species, gathered as the proteins were, in a design of its own. Decided 17 November 2026 (D209): the tab is the first milestone (M0) of the engine's path for machines, a catalogue with drawing levels labelled illustration; no machine is in the engine, and the drawing levels are the viewer's, not simulation detail. The coordinator ruled the same evening that a machine keeps one identity on the page.",
+ "decided": "The tab and its catalogue were asked for on 17 November 2026: a catalogue of molecular machines by species, gathered as the proteins were, in a design of its own. Decided 17 November 2026 (D209): the tab is the first milestone (M0) of the engine's path for machines, a catalogue with drawing levels labelled illustration; no machine is in the engine, and the drawing levels are the viewer's, not simulation detail (since then the engine has gained laws of some machines' cycles, or of their class, and their panels name them). The coordinator ruled the same evening that a machine keeps one identity on the page.",
  "groups": [
   {
    "id": "proteins",
@@ -328,6 +338,11 @@
    "plain": "Endonucleases and their deposited complexes."
   },
   {
+   "id": "skeleton",
+   "label": "The cell's skeleton",
+   "plain": "Filaments that give a cell its shape, and the tracks its motors walk along: each drawn as a stretch of its repeat."
+  },
+  {
    "id": "traffic",
    "label": "Carrying cargo",
    "plain": "Motors that walk along the cell's filaments, carrying cargo from place to place."
@@ -351,9 +366,9 @@
   "fr13": {
    "label": "FR-13, Molecular machines, individually and in aggregate",
    "path": "docs/FEATURE_REQUESTS.md",
-   "where": "FR-13, line 655",
-   "revision": "7538b0cd87c024ef62e0b469caa93499924afed6",
-   "status": "No model yet (D209)",
+   "where": "FR-13's row, line 23, and its section, line 915",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "status": "No machine model of its own yet (D209)",
    "names_absent": [
     "ribosome",
     "RNA polymerase",
@@ -367,9 +382,126 @@
   },
   "d209": {
    "label": "D209, Molecular machines: M0 now, then M1",
-   "path": "docs/DECISIONS.md",
-   "where": "D209, line 6723",
-   "revision": "7538b0cd87c024ef62e0b469caa93499924afed6"
+   "path": "docs/history/DECISIONS_D001_D400.md",
+   "where": "D209, line 6744",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26"
+  },
+  "law-atp-synthesis-cycle": {
+   "label": "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+   "law": "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+   "path": "src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py",
+   "where": "LAW_ID, line 31",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "machine",
+    "path": "docs/history/DECISIONS_D001_D400.md",
+    "where": "D209, line 6755",
+    "words": "M1's law is D193's `proton_coupled_atp_synthesis_cycle@1`"
+   }
+  },
+  "law-atp-synthase-stoichiometric": {
+   "label": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+   "law": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+   "path": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py",
+   "where": "LAW_ID, line 44",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "machine",
+    "path": "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md",
+    "where": "its heading, line 1",
+    "words": "Stoichiometric proton-coupled ATP synthase"
+   }
+  },
+  "law-multi-atp-synthase": {
+   "label": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+   "law": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+   "path": "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py",
+   "where": "LAW_ID, line 52",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "machine",
+    "path": "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md",
+    "where": "In plain words, line 7",
+    "words": "Rotary membrane ATP synthases couple a full turn of a multi-subunit proton ring"
+   }
+  },
+  "law-ion-rotary-step": {
+   "label": "cells.cycle.ion_rotary_step@1",
+   "law": "cells.cycle.ion_rotary_step@1",
+   "path": "src/cells/laws/cycles/ion_rotary_step.py",
+   "where": "LAW_ID, line 48",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "class",
+    "path": "docs/library/cells/laws/cycle.ion_rotary_step@1.md",
+    "where": "In plain words, line 7",
+    "words": "Rotary motors in membranes, such as the bacterial flagellar motor and the rotor of ATP synthase,"
+   }
+  },
+  "law-ion-rotary-serial": {
+   "label": "cells.cycle.ion_rotary_serial@1",
+   "law": "cells.cycle.ion_rotary_serial@1",
+   "path": "src/cells/laws/cycles/ion_rotary_serial.py",
+   "where": "LAW_ID, line 41",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "class",
+    "path": "docs/library/cells/laws/cycle.ion_rotary_serial@1.md",
+    "where": "In plain words, line 7",
+    "words": "Ion-driven rotary motors in membranes couple an electrochemical transit step"
+   }
+  },
+  "law-complex-i-cycle": {
+   "label": "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+   "law": "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+   "path": "src/cells/laws/cycles/nadh_ubiquinone_proton_cycle.py",
+   "where": "LAW_ID, line 16",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "machine",
+    "path": "src/cells/laws/cycles/nadh_ubiquinone_proton_cycle.py",
+    "where": "its docstring, line 1",
+    "words": "Complex I on the cycle kind"
+   }
+  },
+  "law-complex-iii-cycle": {
+   "label": "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1",
+   "law": "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1",
+   "path": "src/cells/laws/cycles/ubiquinol_cytochrome_c_proton_cycle.py",
+   "where": "LAW_ID, line 30",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "machine",
+    "path": "src/cells/laws/cycles/ubiquinol_cytochrome_c_proton_cycle.py",
+    "where": "its docstring, line 1",
+    "words": "Complex III on the cycle kind"
+   }
+  },
+  "law-complex-iv-cycle": {
+   "label": "cells.cycle.cytochrome_c_oxygen_proton_cycle@1",
+   "law": "cells.cycle.cytochrome_c_oxygen_proton_cycle@1",
+   "path": "src/cells/laws/cycles/cytochrome_c_oxygen_proton_cycle.py",
+   "where": "LAW_ID, line 33",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "machine",
+    "path": "src/cells/laws/cycles/cytochrome_c_oxygen_proton_cycle.py",
+    "where": "its docstring, line 1",
+    "words": "Complex IV on the cycle kind"
+   }
+  },
+  "law-quinol-oxidase-cycle": {
+   "label": "cells.cycle.quinol_oxygen_proton_cycle@1",
+   "law": "cells.cycle.quinol_oxygen_proton_cycle@1",
+   "path": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py",
+   "where": "LAW_ID, line 44",
+   "revision": "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26",
+   "names": {
+    "scope": "class",
+    "path": "docs/library/cells/laws/cycle.quinol_oxygen_proton_cycle@1.md",
+    "where": "Seen from each field, line 20",
+    "words": "general quinol:oxygen terminal oxidase spanning uncoupled, Q-loop, and"
+   }
   },
   "cell-structures": {
    "label": "The Cell view's structures",
@@ -476,14 +608,149 @@
     {
      "ref": "d209",
      "status": "Planned, first",
-     "says": "Decided 17 November 2026 (D209): the ATP synthase is to be the first machine built in the engine (M1), as general pieces, after the core-seams pass; its law is to be D193's proton_coupled_atp_synthesis_cycle@1, built by the mitochondria lane. There is no model of it yet."
+     "says": "Decided 17 November 2026 (D209): the ATP synthase is to be the first machine built in the engine (M1), as general pieces, after the core-seams pass; its law is to be D193's proton_coupled_atp_synthesis_cycle@1, built by the mitochondria lane. That law has since landed, and two more synthase laws after it (the line on its laws): they hold the synthase in aggregate, as a population's cycle. The machine M1 is to build is not built."
     },
-    "fr13"
+    "fr13",
+    {
+     "laws": [
+      "law-atp-synthesis-cycle",
+      "law-atp-synthase-stoichiometric",
+      "law-multi-atp-synthase"
+     ],
+     "label": "Laws of its cycle in aggregate",
+     "status": "Landed: one not judged, two independently reviewed",
+     "says": "Three laws of the engine hold the synthase's cycle in aggregate: the rate at which a population of synthases on a membrane makes ATP as protons cross it, or spends ATP to pump them back, and not a machine that turns. D193's cells.cycle.proton_coupled_atp_synthesis_cycle@1, three protons to each ATP, is from D. A. Beard's model of oxidative phosphorylation in mitochondria and claims nothing of any organism's own; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268). cells.cycle.proton_coupled_atp_synthase_stoichiometric@1 (FR-82, landed 8 December 2026, D488) and cells.cycle.proton_coupled_multi_atp_synthase@1 (FR-86, landed 9 December 2026, D493) are general: a population declares how many protons cross for each ATP. Both were independently reviewed, and the record names no registered comparison of them. None of the three is the machine D209 plans (M1)."
+    }
    ],
    "species": [
     "syn3a",
     "mpneumoniae",
     "ecoli",
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "complex-i",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-complex-i-cycle"
+     ],
+     "label": "A law of its cycle in aggregate",
+     "status": "Landed, development, not judged",
+     "says": "One law of the engine holds complex I's cycle in aggregate: the rate of a population of complexes on a membrane, not a machine of its own. cells.cycle.nadh_ubiquinone_proton_cycle@1, one NADH oxidized and four protons pumped in each cycle, is from D. A. Beard's model of oxidative phosphorylation in mitochondria and claims nothing of any organism's own; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268)."
+    }
+   ],
+   "label": "Complex I (NADH dehydrogenase)",
+   "group": "atp",
+   "plain": "Takes electrons from NADH and uses their energy to pump protons across the membrane.",
+   "species": [
+    "ecoli",
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "complex-iii",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-complex-iii-cycle"
+     ],
+     "label": "A law of its cycle in aggregate",
+     "status": "Landed, development, not judged",
+     "says": "One law of the engine holds complex III's cycle in aggregate: the rate of a population of complexes on a membrane, not a machine of its own. cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1, one ubiquinol oxidized, two cytochrome c reduced and four protons pumped in each cycle, is from D. A. Beard's model of oxidative phosphorylation in mitochondria and claims nothing of any organism's own; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268)."
+    }
+   ],
+   "label": "Complex III (cytochrome bc1)",
+   "group": "atp",
+   "plain": "Passes electrons along the chain and pumps protons as it does.",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "complex-iv",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-complex-iv-cycle"
+     ],
+     "label": "A law of its cycle in aggregate",
+     "status": "Landed, development, not judged",
+     "says": "One law of the engine holds complex IV's cycle in aggregate: the rate of a population of complexes on a membrane, not a machine of its own. cells.cycle.cytochrome_c_oxygen_proton_cycle@1, four cytochrome c oxidized and four protons pumped for each oxygen, is from D. A. Beard's model of oxidative phosphorylation in mitochondria and claims nothing of any organism's own; it landed with the mitochondria lane on 20 November 2026 (development, not judged), a lane paused since 21 November 2026 (D268)."
+    }
+   ],
+   "label": "Complex IV (cytochrome c oxidase)",
+   "group": "atp",
+   "plain": "Hands the electrons to oxygen, making water, and pumps protons as it does.",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "cytochrome-bo3",
+   "records": [
+    "fr13",
+    {
+     "laws": [
+      "law-quinol-oxidase-cycle"
+     ],
+     "label": "A law of its class",
+     "status": "Landed, independently reviewed",
+     "says": "One general law of the engine is of its class, the quinol:oxygen terminal oxidases (the Gene Ontology's term that names this one is a ubiquinol oxidase's, GO:0009319), held in aggregate: the rate of a population on a membrane, not a machine of its own. cells.cycle.quinol_oxygen_proton_cycle@1: two quinols oxidized for each oxygen, the protons moved a population's to declare (FR-82, landed 8 December 2026, D488; independently reviewed, and the record names no registered comparison of it). It claims no enzyme's own numbers: a population declares them."
+    }
+   ],
+   "label": "Cytochrome bo3 oxidase",
+   "group": "atp",
+   "plain": "Hands electrons to oxygen at the end of a bacterium's chain and pumps protons as it does.",
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "microtubule",
+   "label": "Microtubule",
+   "group": "skeleton",
+   "plain": "A hollow tube of tubulin, its dimers of one α- and one β-tubulin laid end to end in protofilaments side by side: the track of kinesins and dyneins, and the spindle that parts the chromosomes.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "actin-filament",
+   "label": "Actin filament",
+   "group": "skeleton",
+   "plain": "A thin helix of actin subunits, each turned a little less than half a turn from the last: the cell's cortex, the track of myosins, and the ring that pinches an animal cell in two.",
+   "records": [
+    "fr13"
+   ],
+   "species": [
     "human",
     "mouse",
     "planarian",
@@ -558,7 +825,16 @@
    "absent_as": "flagellar motor",
    "machine_file": "flagellar-motor",
    "records": [
-    "fr13"
+    "fr13",
+    {
+     "laws": [
+      "law-ion-rotary-step",
+      "law-ion-rotary-serial"
+     ],
+     "label": "Laws of its class",
+     "status": "Landed; one passed for a generic rotor",
+     "says": "Two laws of the engine are of its class, the rotary motors in membranes that ions turn as they cross (the engine's library names the bacterial flagellar motor among them): cells.cycle.ion_rotary_step@1, which passed its registered comparison for a generic rotor on CPU (D463), and cells.cycle.ion_rotary_serial@1, which landed on 7 December 2026 (D481). Neither claims a real motor's numbers, and neither is a model of this motor."
+    }
    ],
    "plain": "The rotary motor at the foot of each flagellum. A rotor of rings sits in the inner membrane; stator units round it let protons into the cell and push on it; a straight drive shaft passes through the wall and the outer membrane to a flexible hook, which turns the long filament.",
    "species": [
@@ -726,6 +1002,16 @@
    ]
   },
   {
+   "id": "rhabdite",
+   "label": "Rhabdite",
+   "group": "organelles",
+   "plain": "A rod-shaped secretory body of a planarian's skin that swells, once released, into the mucus the animal glides on.",
+   "records": [],
+   "species": [
+    "planarian"
+   ]
+  },
+  {
    "id": "lysosome",
    "label": "Lysosome",
    "group": "organelles",
@@ -878,24 +1164,6 @@
    ]
   },
   {
-   "id": "complex-i",
-   "label": "Complex I (NADH dehydrogenase)",
-   "group": "atp",
-   "plain": "Takes electrons from NADH and uses their energy to pump protons across the membrane.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "ecoli",
-    "human",
-    "mouse",
-    "planarian",
-    "fruitfly",
-    "thalecress"
-   ]
-  },
-  {
    "id": "complex-ii",
    "label": "Complex II (succinate dehydrogenase)",
    "group": "atp",
@@ -911,19 +1179,6 @@
     "planarian",
     "fruitfly",
     "thalecress"
-   ]
-  },
-  {
-   "id": "cytochrome-bo3",
-   "label": "Cytochrome bo3 oxidase",
-   "group": "atp",
-   "plain": "Hands electrons to oxygen at the end of a bacterium's chain and pumps protons as it does.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "ecoli"
    ]
   },
   {
@@ -1021,40 +1276,6 @@
    "label": "RNA polymerase III",
    "group": "genes",
    "plain": "Copies the genes of small RNAs, such as transfer RNAs and the ribosome's smallest RNA.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "human",
-    "mouse",
-    "planarian",
-    "fruitfly",
-    "thalecress"
-   ]
-  },
-  {
-   "id": "complex-iii",
-   "label": "Complex III (cytochrome bc1)",
-   "group": "atp",
-   "plain": "Passes electrons along the chain and pumps protons as it does.",
-   "records": [
-    "fr13"
-   ],
-   "from": "gather",
-   "species": [
-    "human",
-    "mouse",
-    "planarian",
-    "fruitfly",
-    "thalecress"
-   ]
-  },
-  {
-   "id": "complex-iv",
-   "label": "Complex IV (cytochrome c oxidase)",
-   "group": "atp",
-   "plain": "Hands the electrons to oxygen, making water, and pumps protons as it does.",
    "records": [
     "fr13"
    ],
@@ -6687,6 +6908,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-kv-channel/3LUT-assembly1.cif.gz"
   },
+  "catalogue:pdb5a9q": {
+   "text": "Protein Data Bank entry 5A9Q: Human nuclear pore complex. Electron microscopy, 23 Å; an integrative model of its scaffold; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5A9Q",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-nuclear-pore-m/5A9Q.cif.gz"
+  },
   "catalogue:pdb5h1r": {
    "text": "Protein Data Bank entry 5H1R: C. elegans INX-6 gap junction channel. Electron microscopy, 3.6 Å; Caenorhabditis elegans, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/5H1R",
@@ -6879,6 +7108,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-sodium-pump/7E1Z.cif.gz"
   },
+  "catalogue:pdb7kzm": {
+   "text": "Protein Data Bank entry 7KZM: Outer dynein arm bound to doublet microtubules from C. reinhardtii. Electron microscopy, 7.5 Å; Chlamydomonas reinhardtii, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7KZM",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz"
+  },
   "catalogue:pdb7miy": {
    "text": "Protein Data Bank entry 7MIY: Human N-type voltage-gated calcium channel Cav2.2 at 3.1 Angstrom resolution. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7MIY",
@@ -6934,6 +7171,30 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-proteasome-g/7QYB.cif.gz"
+  },
+  "catalogue:pdb7r5j": {
+   "text": "Protein Data Bank entry 7R5J: Human nuclear pore complex (dilated). Electron microscopy, 50 Å; an integrative model; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7R5J",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-nuclear-pore-m/7R5J.cif.gz"
+  },
+  "catalogue:pdb7r5k": {
+   "text": "Protein Data Bank entry 7R5K: Human nuclear pore complex (constricted). Electron microscopy, 12 Å; an integrative model; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7R5K",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-nuclear-pore-m/7R5K.cif.gz"
+  },
+  "catalogue:pdb7sj7": {
+   "text": "Protein Data Bank entry 7SJ7: Undecorated 13pf wildtype microtubule from recombinant human tubulin. Electron microscopy, 3.8 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7SJ7",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-filaments-m/7SJ7.cif.gz"
   },
   "catalogue:pdb7ssx": {
    "text": "Protein Data Bank entry 7SSX: Structure of human Kv1.3. Electron microscopy, 2.89 Å; Homo sapiens, by the entry's own source records.",
@@ -7047,6 +7308,13 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-atp-synthase-g/8H9T.cif.gz"
   },
+  "catalogue:pdb8j07": {
+   "text": "Protein Data Bank entry 8J07: 96nm repeat of human respiratory doublet microtubule and associated axonemal complexes. Electron microscopy, 4.1 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8J07",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16"
+  },
   "catalogue:pdb8j0n": {
    "text": "Protein Data Bank entry 8J0N: cryo-EM structure of human EMC. Electron microscopy, 3.47 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8J0N",
@@ -7078,6 +7346,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-mediator-g/8TQW.cif.gz"
+  },
+  "catalogue:pdb8v2o": {
+   "text": "Protein Data Bank entry 8V2O: Cryo-EM Structure of Wildtype Smooth Muscle Gamma Actin (ACTG2). Electron microscopy, 2.45 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8V2O",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16",
+   "saved": "planarian/wwpdb-filaments-m/8V2O.cif.gz"
   },
   "catalogue:pdb8we6": {
    "text": "Protein Data Bank entry 8WE6: Human L-type voltage-gated calcium channel Cav1.2 at 2.9 Angstrom resolution. Electron microscopy, 2.9 Å; Homo sapiens, by the entry's own source records.",
@@ -7309,6 +7585,13 @@
    "text": "Zhuang XY, Lo CJ (2025) Decoding Bacterial Motility: From Swimming States to Patterns and Chemotactic Strategies. Biomolecules 15:170.",
    "doi": "10.3390/biom15020170",
    "licence": "CC BY",
+   "class": "permissive",
+   "accessed": "2026-11-15"
+  },
+  "fruitfly:uniprot": {
+   "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000803 (Drosophila melanogaster), its entries and its gene-by-gene set.",
+   "url": "https://www.uniprot.org/proteomes/UP000000803",
+   "licence": "CC BY 4.0",
    "class": "permissive",
    "accessed": "2026-11-15"
   },
@@ -7948,6 +8231,13 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
+  "mouse:uniprot": {
+   "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000589 (Mus musculus (strain C57BL/6J)), its entries and its gene-by-gene set.",
+   "url": "https://www.uniprot.org/proteomes/UP000000589",
+   "licence": "CC BY 4.0",
+   "class": "permissive",
+   "accessed": "2026-11-16"
+  },
   "mouse:wikipedia-autophagosome": {
    "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
    "url": "https://en.wikipedia.org/wiki/Autophagosome",
@@ -8312,6 +8602,13 @@
    "licence": "CC BY",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "thalecress:uniprot": {
+   "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000006548 (Arabidopsis thaliana), its entries and its gene-by-gene set, and UniProt's vocabulary of subcellular locations.",
+   "url": "https://www.uniprot.org/proteomes/UP000006548",
+   "licence": "CC BY 4.0",
+   "class": "permissive",
+   "accessed": "2026-11-15"
   }
  },
  "benches": {
@@ -8329,27 +8626,27 @@
   },
   "human": {
    "file": "catalogue/human.json",
-   "machines": 33,
+   "machines": 35,
    "organelles": 11
   },
   "mouse": {
    "file": "catalogue/mouse.json",
-   "machines": 33,
+   "machines": 35,
    "organelles": 5
   },
   "planarian": {
    "file": "catalogue/planarian.json",
-   "machines": 32,
-   "organelles": 4
+   "machines": 34,
+   "organelles": 5
   },
   "fruitfly": {
    "file": "catalogue/fruitfly.json",
-   "machines": 32,
+   "machines": 34,
    "organelles": 4
   },
   "thalecress": {
    "file": "catalogue/thalecress.json",
-   "machines": 38,
+   "machines": 40,
    "organelles": 6
   },
   "physarum": {

@@ -6,16 +6,17 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
-import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf } from "../src/lenses/machines_data.js";
-import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor } from "../src/lenses/machines_card.js";
-import { layoutOf, shapeOf, UNIT_NM, CARD } from "../src/lenses/machines_layout.js";
+import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/lenses/machines_data.js";
+import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords } from "../src/lenses/machines_card.js";
+import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
+import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
 import { organelles as organellesOfCell } from "../src/lenses/cell_structures.js";
 
@@ -144,11 +145,41 @@ test("the Haloferax bench holds the archive results, the DS2 matches and the mix
   assert.ok(mixed.size.chains.filter((chain) => chain.organism.startsWith("Sulfolobus")).every((chain) => !chain.in_atlas));
 });
 
-test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone", () => {
+test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone, and a line on the engine's laws names each law in its file", (t) => {
   for (const record of Object.values(raw.records)) if (record.revision) assert.match(record.revision, /^[0-9a-f]{40}$/, "a link at a full revision, never a branch");
+  // Since 16 December 2026 the six kinds whose cycle, or whose class, the engine holds in laws say so in a line of their own; the
+  // V-ATPase and the chloroplast's synthase are not among them, since whether a general law counts for them is not settled. Each
+  // law is a record that names it in its file, at the line the record gives, at the revision it was read at, with the line of the
+  // engine's own record that names the machine (or its class: then the line's label says so) in the words the record quotes.
+  // Read where the checkout holds the revision the records are pinned at (main's); a frozen copy with no history skips these
+  // rows alone, as tests/laws_library.test.mjs does, and every other row of this test still runs.
+  const pinned = new Set(Object.values(raw.records).filter((record) => record.law).map((record) => record.revision));
+  const history = [...pinned].every((revision) => spawnSync("git", ["-C", ROOT, "cat-file", "-e", `${revision}^{commit}`]).status === 0);
+  if (!history) t.diagnostic(`the revision the law records are pinned at (${[...pinned].join(", ")}) is not in this checkout: their lines are not read`);
+  const withLaws = [];
   for (const kind of raw.kinds) {
     for (const line of kind.records) {
       if (typeof line !== "object") continue;
+      if (line.laws) {
+        withLaws.push(kind.id);
+        for (const key of line.laws) {
+          const record = raw.records[key], at = Number(/^LAW_ID, line (\d+)$/.exec(record.where)?.[1]);
+          assert.ok(line.says.includes(record.law), `${kind.id} says ${record.law} by its ID`);
+          assert.equal(record.revision, "088e53f8e197cd2ef10c1d05cf9a7c64b725eb26", `${kind.id}: ${key} is read at main's revision`);
+          if (!history) continue;
+          const file = execFileSync("git", ["-C", ROOT, "show", `${record.revision}:${record.path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+          assert.equal(file.split("\n")[at - 1], `LAW_ID = "${record.law}"`, `${kind.id}: ${key}`);
+          const naming = execFileSync("git", ["-C", ROOT, "show", `${record.revision}:${record.names.path}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+          assert.ok(naming.split("\n")[Number(/line (\d+)$/.exec(record.names.where)[1]) - 1].includes(record.names.words), `${kind.id}: ${key} names its ${record.names.scope} where it says`);
+          assert.equal(/^(A law|Laws) of its class$/.test(line.label), record.names.scope === "class", `${kind.id}: ${line.label}`);
+        }
+        assert.match(line.says, /not a machine (that turns|of its own)|neither is a model of this motor/, `${kind.id}: its laws are not a model of the machine itself`);
+        // A law from a model of mitochondria says, on every bench (a bacterium's too), that it claims nothing of any organism's own;
+        // a grade is the record's own: "not judged" only beside "development", as FR-13's row says it.
+        if (/model of oxidative phosphorylation in mitochondria/.test(line.says)) assert.match(line.says, /in mitochondria and claims nothing of any organism's own/, kind.id);
+        assert.doesNotMatch(line.says.replace(/development, not judged/g, ""), /not judged/, kind.id);
+        continue;
+      }
       assert.equal(kind.id, "atp-synthase", `${kind.id} has a status line of its own`);
       assert.ok(raw.records[line.ref]?.revision, `${kind.id}: its line names a record read at a revision`);
       assert.match(line.says, /^Decided \d{1,2} [A-Z][a-z]+ \d{4} \(D\d+\): /, "said as what was decided, in plain past tense, with its date and its decision");
@@ -165,6 +196,37 @@ test("what Cells models of a machine is said only as a record says it: a status 
       if (item.kind) for (const line of recordLines(catalogue, item, scene)) assert.ok(line.source.path, `${item.id}: a record line names its record`);
     }
   }
+  assert.deepEqual(withLaws.sort(), ["atp-synthase", "complex-i", "complex-iii", "complex-iv", "cytochrome-bo3", "flagellar-motor"]);
+  // FR-13's line beside them says that no model of the machine itself is built, never that the engine has nothing of it.
+  const fr13 = (species, id) => recordLines(catalogue, catalogue.item(species, `machine:${id}`), scene).find((line) => line.label.startsWith("FR-13")).lines[0];
+  assert.equal(fr13("human", "atp-synthase"), "It names the ATP synthase among the machines it asks for, and no model of the machine itself is built yet.");
+  assert.equal(fr13("ecoli", "flagellar-motor"), "It names the flagellar motor among the machines it asks for, and no model of the machine itself is built yet.");
+  assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
+  assert.equal(fr13("thalecress", "v-atpase"), "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
+  const laws = recordLines(catalogue, catalogue.item("human", "machine:atp-synthase"), scene).find((line) => line.laws);
+  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Landed: one not judged, two independently reviewed", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
+  assert.ok(describe(catalogue, "human", "machine:atp-synthase", { scene }).sources.some((source) => source.path.endsWith("proton_coupled_multi_atp_synthase.py")), "every law's file stands in the panel's list");
+  // Planted: a line on laws that names a record of no law, or a law's record read at no revision, is not said, and FR-13's line
+  // keeps its general words.
+  const planted = (change) => {
+    const records = structuredClone(raw.records);
+    const kinds = raw.kinds.map((kind) => (kind.id === "complex-i" ? { ...kind, records: kind.records.map((line) => (line.laws ? { ...line, laws: change(records, line.laws) } : line)) } : kind));
+    const other = new Catalogue({ ...raw, records, kinds }, scene);
+    return recordLines(other, other.item("human", "machine:complex-i"), scene);
+  };
+  for (const change of [() => ["fr13"], (records, keys) => { delete records[keys[0]].revision; return keys; }, (records, keys) => { delete records[keys[0]].law; return keys; }, (records, keys) => { delete records[keys[0]].names; return keys; }, () => []]) {
+    const lines = planted(change);
+    assert.ok(!lines.some((line) => line.laws), String(change));
+    assert.equal(lines.find((line) => line.label.startsWith("FR-13")).lines[0], "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
+  }
+  // The tool refuses the same faults, and a line of a kind's own that names a law's record.
+  const real = raw.kinds.find((kind) => kind.id === "complex-i").records.find((line) => line.laws);
+  const problems = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; records, lines = json.loads(sys.argv[2]); print(json.dumps([b.record_line_problem("complex-i", line, records) for line in lines]))`, path.join(ROOT, "tools"),
+    JSON.stringify([{ ...overlay.records, short: { ...overlay.records[real.laws[0]], revision: "1eee3617f" }, unnamed: { ...overlay.records[real.laws[0]], names: { ...overlay.records[real.laws[0]].names, where: "its docstring" } }, ofclass: { ...overlay.records[real.laws[0]], names: { ...overlay.records[real.laws[0]].names, scope: "class" } } },
+      [real, "fr13", { ...real, laws: ["fr13"] }, { ...real, laws: ["short"] }, { ...real, label: "" }, { ...real, ref: "fr13" }, { ...real, says: real.says.replace(/cells\.cycle\.\w+@1/, "its law") }, real.laws[0], { ref: real.laws[0], status: "Landed", says: "a law" }, { ...real, laws: ["unnamed"] }, { ...real, laws: ["ofclass"] }, { ...real, label: "A law of its class" }]])], { encoding: "utf8" }));
+  assert.equal(problems[0], null);
+  assert.equal(problems[1], null);
+  assert.deepEqual(problems.slice(2).map((value) => typeof value === "string" && value.startsWith("the kind complex-i")), [true, true, true, true, true, true, true, true, true, true]);
 });
 
 test("a species' machines: its own entries, and the law inventory's units its atlas found there", () => {
@@ -189,7 +251,7 @@ test("a species' machines: its own entries, and the law inventory's units its at
   assert.equal(catalogue.item("ecoli", "machine:uvrabc").size.of, "Mycobacterium tuberculosis", "no entry holds E. coli's own UvrA and UvrB together");
   assert.ok(!catalogue.item("syn3a", "machine:ftsh").sized, "Syn3A's FtsH takes no size from E. coli's cage: a card");
   // The thale cress: its 80S drawn at the human's measure, and its ER calcium pump at the human's SERCA2b, the unit its atlas finds.
-  assert.deepEqual(catalogue.of("thalecress").filter((item) => item.sized).map((item) => item.id).sort(), ["machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]); // with the units' sizes of 13 December 2026, the two more its atlas finds there: the plasma-membrane calcium pump and the potassium-chloride cotransporter, each at a human structure
+  assert.deepEqual(catalogue.of("thalecress").filter((item) => item.sized).map((item) => item.id).sort(), ["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]); // with the units' sizes of 13 December 2026, the two more its atlas finds there: the plasma-membrane calcium pump and the potassium-chloride cotransporter, each at a human structure
   // The list and the text page: every machine once, by group (what was looked for by family and not found, apart).
   for (const species of SPECIES) {
     const shelfLabel = core.benches[species]?.shelf_label || "Organelles";
@@ -312,14 +374,15 @@ test("the view draws within a ceiling, with the flagellar motor at each of its l
   const outline = lens.cost();
   // The measured machines' outlines are one instanced mesh for the whole bench: a bench of many machines stays light on a phone.
   console.log(`# E. coli's bench: ${JSON.stringify(outline)}`);
-  assert.ok(outline.draws <= 40 && outline.triangles <= 40000, JSON.stringify(outline));
+  assert.ok(outline.draws <= CEILING.draws && outline.triangles <= CEILING.triangles, JSON.stringify(outline));
   lens.setSelection("machine:flagellar-motor");
   assert.equal(lens.built.get("machine:flagellar-motor").level, 2, "chosen, it shows its parts");
   assert.ok(lens.has("machine:flagellar-motor:c-ring") || [...lens.built.get("machine:flagellar-motor").ids].length > 3, "its parts can be chosen under their closer view's ids");
   lens.setMode("3");
   const subunits = lens.cost();
   assert.ok(subunits.draws <= 120 && subunits.triangles <= 120000, JSON.stringify(subunits));
-  const { lens: many } = lensFor("thalecress");
+  // The thale cress with no size in hand, every machine a card (its filaments are drawn since 16 December 2026).
+  const { lens: many } = lensFor("thalecress", { raw: bareScene });
   const cards = many.cost();
   assert.ok(cards.draws <= 30 && cards.triangles <= 10000, `the cards are instances: ${JSON.stringify(cards)}`);
   // The animals' benches, at a phone's size: the outlines of every measured machine and unit are one draw, and a
@@ -328,7 +391,7 @@ test("the view draws within a ceiling, with the flagellar motor at each of its l
     const { lens: bench } = lensFor(species, { width: 390, height: 844 });
     const cost = bench.cost();
     console.log(`# ${species}'s bench at 390 by 844: ${JSON.stringify(cost)}`);
-    assert.ok(cost.draws <= 40 && cost.triangles <= 40000, `${species}: ${JSON.stringify(cost)}`);
+    assert.ok(cost.draws <= CEILING.draws && cost.triangles <= CEILING.triangles, `${species}: ${JSON.stringify(cost)}`);
   }
   const { lens: planarian } = lensFor("planarian", { width: 390, height: 844 });
   const before = planarian.cost();
@@ -346,13 +409,118 @@ test("the animals' benches: the machines they share, each measured from a struct
     for (const unit of ["unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"]) if (catalogue.item(species, unit)) assert.ok(catalogue.item(species, unit).size, `${species}: ${unit}`);
   }
   // Since 13 December 2026 the planarian's machines may take a relative's size (the overlay's borrowed_sizes): first the eight the human's bench had measured, then the twenty it measured the same day, and the units with a size.
-  assert.deepEqual(sized("planarian"), ["machine:atp-synthase", "machine:cct", "machine:cmg-helicase", "machine:cohesin", "machine:complex-i", "machine:complex-ii", "machine:complex-iii", "machine:complex-iv", "machine:condensin", "machine:cytoplasmic-dynein", "machine:dynactin", "machine:emc", "machine:mediator", "machine:mitochondrial-ribosome", "machine:myosin-ii", "machine:oligosaccharyltransferase", "machine:origin-recognition-complex", "machine:proteasome", "machine:protein-translocon", "machine:ribosome", "machine:rna-exosome", "machine:rna-polymerase", "machine:rna-polymerase-i", "machine:rna-polymerase-iii", "machine:signal-recognition-particle", "machine:spliceosome", "machine:tim22", "machine:tom-complex", "machine:v-atpase", "machine:vault", "unit.U01", "unit.U02", "unit.U03", "unit.U06", "unit.U07", "unit.U11", "unit.U13", "unit.U20", "unit.U22", "unit.U24", "unit.U25", "unit.U28", "unit.U29", "unit.U30", "unit.U31", "unit.U32", "unit.U36", "unit.U39", "unit.U40", "unit.U41", "unit.U42", "unit.U43", "unit.U44"]);
-  // Its two machines that stay cards (the nuclear pore and the axonemal dynein wait), and the units that have no size say why.
-  assert.deepEqual(catalogue.of("planarian").filter((item) => !item.unit && !item.size).map((item) => item.id).sort(), ["machine:axonemal-dynein", "machine:nuclear-pore"]);
-  for (const [id, said] of [["unit.U04", /It names no single protein/], ["unit.U05", /No entry of the Protein Data Bank over 100 kDa holds the human protein it names .*smaller entries, such as a domain alone/], ["unit.U21", /over 100 kDa that holds the human protein it names is a chimera of two channels/]]) assert.match(describe(catalogue, "planarian", id, { scene }).note, said, id);
+  assert.deepEqual(sized("planarian"), ["machine:actin-filament", "machine:atp-synthase", "machine:axonemal-dynein", "machine:cct", "machine:cmg-helicase", "machine:cohesin", "machine:complex-i", "machine:complex-ii", "machine:complex-iii", "machine:complex-iv", "machine:condensin", "machine:cytoplasmic-dynein", "machine:dynactin", "machine:emc", "machine:mediator", "machine:microtubule", "machine:mitochondrial-ribosome", "machine:myosin-ii", "machine:nuclear-pore", "machine:oligosaccharyltransferase", "machine:origin-recognition-complex", "machine:proteasome", "machine:protein-translocon", "machine:ribosome", "machine:rna-exosome", "machine:rna-polymerase", "machine:rna-polymerase-i", "machine:rna-polymerase-iii", "machine:signal-recognition-particle", "machine:spliceosome", "machine:tim22", "machine:tom-complex", "machine:v-atpase", "machine:vault", "unit.U01", "unit.U02", "unit.U03", "unit.U06", "unit.U07", "unit.U11", "unit.U13", "unit.U20", "unit.U22", "unit.U24", "unit.U25", "unit.U28", "unit.U29", "unit.U30", "unit.U31", "unit.U32", "unit.U36", "unit.U39", "unit.U40", "unit.U41", "unit.U42", "unit.U43", "unit.U44"]);
+  // No machine of it stays a card since 16 December 2026 (the nuclear pore a ring, the axonemal dynein an outer arm on a strip of its
+  // doublet, a piece, from the alga Chlamydomonas reinhardtii's 7KZM), and the units that have no size say why.
+  assert.deepEqual(catalogue.of("planarian").filter((item) => !item.unit && !item.size).map((item) => item.id).sort(), []);
   const howBig = (species, id) => describe(catalogue, species, id, { scene }).facts.find(([label]) => label === "How big")[1];
-  // The nuclear pore says why it stays a card on both benches: the human pore's models make a ring with an opening, which the bench cannot draw.
-  for (const species of ["planarian", "human"]) assert.match(howBig(species, "machine:nuclear-pore"), /7R5K, 7R5J and 5A9Q\).*a ring with an opening through its middle, and the bench has no drawing of a ring with an opening/, species);
+  // The arm: a relative's measure, said to be a piece of a cilium's axoneme, its parts the entry's own entities.
+  const arm = catalogue.item("planarian", "machine:axonemal-dynein");
+  assert.deepEqual([arm.size.entry, arm.size.of, arm.size.parts.map((part) => part.id)], ["7KZM", "Chlamydomonas reinhardtii", ["arm", "docking-complex", "doublet"]]);
+  assert.match(howBig("planarian", "machine:axonemal-dynein"), /Protein Data Bank entry 7KZM, a structure of Chlamydomonas reinhardtii \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species.* a piece of a cilium's axoneme, not the whole: one outer dynein arm .* standing on a strip of its doublet microtubule's wall, two protofilaments seven tubulins long/);
+  assert.ok(!catalogue.item("human", "machine:axonemal-dynein").size, "the human's own entry (8J07) holds the arm's heavy chains at 16 to 18 per cent: its card stays, as only the planarian borrows a size");
+  // Laid along its strip (the measure's --frame-along), the arm standing on it, as its card says; the human entry's two kinds of
+  // outer-arm heavy chain beside the alga's three, and that no source in hand gives a planarian's. Planted: laid along a part
+  // the size does not hold, the card says nothing of it.
+  assert.equal(arm.size.laid_along, "doublet");
+  assert.match(howBig("planarian", "machine:axonemal-dynein"), /The human's entry 8J07 holds two kinds of outer-arm heavy chain, DNAH5 and DNAH9, four copies each in its 96 nm repeat, where the alga's arm drawn here holds three; no source in hand gives a planarian's\..* Laid with a strip of its doublet's wall along the tray, the rest standing on it\./);
+  assert.doesNotMatch(sizeWords(catalogue, { ...arm.size, laid_along: "stalk" }, { organism: "Schmidtea mediterranea", species: "planarian" }), /along the tray/);
+  assert.deepEqual(arm.size.parts.find((part) => part.id === "doublet").axes[0], [1, 0, 0], "the strip's longest axis along the tray");
+  assert.ok(arm.size.parts.find((part) => part.id === "arm").centre_nm[1] > arm.size.parts.find((part) => part.id === "doublet").centre_nm[1], "the arm above its strip");
+  for (const [id, said] of [["unit.U04", /It names no single protein/], ["unit.U05", /No entry of the Protein Data Bank over 100 kDa holds the human protein it names .*smaller entries, such as a domain alone/], ["unit.U21", /over 100 kDa that holds the human protein it names is a chimera of two channels/]]) assert.match(describe(catalogue, "planarian", id, { scene }).note, said, id);
+  // The nuclear pore, a ring with an opening on both benches (16 December 2026): the range of the human pore's three models, which
+  // model gives each end, an indication from models; drawn at one model's measure, never at a size worked out from several; on the
+  // planarian's, of another organism, an approximation for this species.
+  for (const species of ["planarian", "human"]) {
+    const said = howBig(species, "machine:nuclear-pore");
+    assert.match(said, /^A ring with an opening through its middle: 121\.5 to 159\.7 nm \(5A9Q to 7R5J\) across and 71\.4 to 76\.5 nm \(5A9Q to 7R5J\) tall, with an opening of 41\.1 to 73\.4 nm \(7R5K to 5A9Q\), by the viewer's own measure of 3 models/, species);
+    assert.match(said, /an indication, from models, and not one number\..*Drawn at 7R5J's: 159\.7 nm across, 76\.5 tall, open 53\.1 nm, its axis upright; a ring is never drawn at a size worked out from several models\./, species);
+  }
+  assert.match(howBig("planarian", "machine:nuclear-pore"), /a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species/);
+  assert.doesNotMatch(howBig("human", "machine:nuclear-pore"), /An approximation for this species|none in hand/);
+  // The ring as the bench lays it out: as wide as its measure, as tall, open through its middle. Planted: its opening left out,
+  // or as wide as the ring, it is no ring and no shape.
+  const pore = catalogue.item("planarian", "machine:nuclear-pore");
+  const laid = shapeOf(pore);
+  assert.deepEqual([laid.kind, ...[laid.w, laid.d, laid.h, laid.bore].map((n) => Number(n.toFixed(3)))], ["ring", 15.97, 15.97, 7.65, 5.31], "in tens of nanometres");
+  for (const opening_nm of [0, undefined, 159.7]) assert.equal(shapeOf({ ...pore, size: { ...pore.size, opening_nm } }), null, `a ring opened ${opening_nm} nm`);
+  // Drawn on the bench as one mesh, open through its middle: a ray down its axis meets nothing of it, one through its wall meets
+  // it. Planted: the same ring drawn with no opening is met down its axis, and the rule fails it.
+  const { lens: planarianBench } = lensFor("planarian");
+  const drawnPore = planarianBench.shapeMeshes.get("machine:nuclear-pore");
+  assert.equal(drawnPore.entry.shape.kind, "ring");
+  const open = (holder, radius) => {
+    holder.updateMatrixWorld(true);
+    const top = holder.localToWorld(new THREE.Vector3(radius, drawnPore.entry.shape.h + 5, 0));
+    return new THREE.Raycaster(top, new THREE.Vector3(0, -1, 0)).intersectObject(holder, true).length === 0;
+  };
+  const wall = (drawnPore.entry.shape.bore + drawnPore.entry.shape.w) / 4;
+  assert.ok(open(drawnPore.holder, 0) && !open(drawnPore.holder, wall), "open down its axis, solid through its wall");
+  const shut = new THREE.Group().add(new THREE.Mesh(ringGeometry(0, drawnPore.entry.shape.w / 2, 0, drawnPore.entry.shape.h, 40)));
+  shut.position.copy(drawnPore.holder.position);
+  assert.ok(!open(shut, 0), "a ring drawn with no opening is met down its axis");
+  assert.ok(planarianBench.cost().draws <= CEILING.draws && planarianBench.cost().triangles <= CEILING.triangles, JSON.stringify(planarianBench.cost()));
+  // The filaments, a repeat along an axis on every bench whose own Protein atlas files their subunits' families (16 December
+  // 2026): the human's, the mouse's, the fruit fly's, the thale cress's and the planarian's; none on a bacterium's, whose atlas
+  // files no tubulin and no actin, nor on the structure benches. Each is the stretch its card says: its units carried by the
+  // measured screw, the stretch as long as its count of steps.
+  const filaments = Object.keys(core.benches).filter((species) => catalogue.item(species, "machine:microtubule") || catalogue.item(species, "machine:actin-filament"));
+  assert.deepEqual(filaments.sort(), ["fruitfly", "human", "mouse", "planarian", "thalecress"]);
+  // By the rule of each bench's other machines: on the planarian's, read by family, they are candidates by family (its card's
+  // count of them rises by two, and of what its own records name stays 1); on the others, read from their own reviewed entries,
+  // their own records name them. Planted: a filament counted as named by its own records on the planarian's bench.
+  for (const species of filaments) for (const id of ["machine:microtubule", "machine:actin-filament"]) assert.match(describe(catalogue, species, id, { scene }).facts.find(([label]) => label === (species === "planarian" ? "Candidates by family" : "Named by"))[1], /^Its own Protein atlas files \d+ under /, `${species} ${id}`);
+  assert.deepEqual(["named", "family"].map((key) => catalogue.counts("planarian")[key]), [1, 33]);
+  assert.ok(["machine:microtubule", "machine:actin-filament"].every((id) => byFamily(catalogue.item("planarian", id))) && !byFamily(catalogue.item("human", "machine:microtubule")));
+  const counted = new Catalogue({ ...raw, entries: raw.entries.map((entry) => (entry.species === "planarian" && entry.id === "microtubule" ? { ...entry, named: { ...entry.named, by: "its Protein atlas" } } : entry)) }, scene);
+  assert.deepEqual(["named", "family"].map((key) => counted.counts("planarian")[key]), [2, 32], "planted: the rule's count catches a filament named by its own records");
+  const tube = catalogue.item("planarian", "machine:microtubule"), rope = catalogue.item("human", "machine:actin-filament");
+  assert.deepEqual([tube.size.shape, tube.size.entry, tube.size.around, tube.size.count, tube.size.length_nm], ["repeat", "7SJ7", 13, 12, 97.91]);
+  assert.deepEqual([rope.size.shape, rope.size.entry, rope.size.around ?? null, rope.size.count, rope.size.length_nm], ["repeat", "8V2O", null, 36, 99.22]);
+  assert.match(howBig("planarian", "machine:microtubule"), /^A filament 29\.1 nm across .* one tubulin dimer every 8\.16 nm along each of its 13 protofilaments.* a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species.* Drawn: a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 97\.9 nm long, of a filament that runs far longer/);
+  assert.match(howBig("human", "machine:actin-filament"), /^A filament 9\.3 nm across .* one actin subunit every 2\.76 nm along it, each turned 166\.66° round the axis.* Drawn: a stretch of 36 of its repeats, 36 actin subunits, 99\.2 nm long, of a filament that runs far longer/);
+  assert.doesNotMatch(howBig("human", "machine:actin-filament"), /approximation/, "the human's own structure");
+  assert.match(howBig("mouse", "machine:actin-filament"), /one of Mus musculus: none in hand.* An approximation for this species: the size is that of a structure of Homo sapiens\./);
+  // Drawn: every unit placed by the screw, lying along the tray; the stretch's units span its length along the tray, less one
+  // step (and, round a microtubule, the twelve steps up from the first protofilament to the last).
+  const span = (bodies) => Math.max(...bodies.map((body) => body.centre_nm[0])) - Math.min(...bodies.map((body) => body.centre_nm[0]));
+  const laidTube = shapeOf(tube), laidRope = shapeOf(rope);
+  assert.ok(laidTube.repeat && laidTube.chains.length === 156 && laidRope.chains.length === 36);
+  assert.ok(Math.abs(span(laidTube.chains) - (11 * tube.size.along.rise_nm + 12 * tube.size.screw.rise_nm)) < 0.01, String(span(laidTube.chains)));
+  assert.ok(Math.abs(span(laidRope.chains) - 35 * rope.size.screw.rise_nm) < 0.01, String(span(laidRope.chains)));
+  // Each unit at the same distance from the axis as the measure's unit: a tube, not a rod.
+  const fromAxis = (body) => Math.hypot(body.centre_nm[1], body.centre_nm[2]);
+  assert.ok(laidTube.chains.every((body) => Math.abs(fromAxis(body) - Math.hypot(tube.size.unit.centre_nm[0], tube.size.unit.centre_nm[2])) < 1e-6));
+  // Planted: a stretch whose stated length is not its count of steps, a count of one, a step along with no count round, a
+  // unit with no axes: no shape, and a card.
+  for (const planted of [{ length_nm: 120 }, { count: 1, length_nm: rope.size.screw.rise_nm }, { unit: { ...rope.size.unit, axes: undefined } }]) assert.equal(shapeOf({ ...rope, size: { ...rope.size, ...planted } }), null, JSON.stringify(Object.keys(planted)));
+  assert.equal(shapeOf({ ...tube, size: { ...tube.size, around: undefined } }), null, "a step along with no count round");
+  // Its outline is the bench's instanced outlines; it never coarsens the other machines': the detail is set by them alone.
+  for (const species of ["mouse", "fruitfly", "thalecress"]) {
+    const { lens } = lensFor(species);
+    const others = lens.outlineItems.filter((item) => !item.entry.shape.repeat).length;
+    const detail = [[16, 12], [12, 9], [10, 8], [8, 6]].find(([across, down]) => others * across * down * 2 <= 30000) || [8, 6];
+    assert.deepEqual(lens.outlineDetail, detail, species);
+    assert.ok(lens.outlineItems.length - others === 192, `${species}: the two stretches' 192 units are outlines too`);
+    assert.ok(lens.cost().draws <= CEILING.draws && lens.cost().triangles <= CEILING.triangles, `${species}: ${JSON.stringify(lens.cost())}`);
+  }
+  // The tool refuses a repeat whose stretch names no count, or a count of one, and a screw round a microtubule that does not
+  // close in a whole number of steps (a twist of 27° gives 13.3); the measure as it is gives the stretch the card says.
+  const spec = overlay.measures["human-microtubule"];
+  const refused = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b
+spec, record = json.loads(sys.argv[2]), json.load(open(sys.argv[3]))
+def tried(spec, record):
+    try:
+        size = b.repeat_from_record(spec, record, "planted", lambda key: key)
+        return [size["count"], size["around"], size["length_nm"]]
+    except b.Breach as error:
+        return str(error)
+bent = json.loads(json.dumps(record)); bent["measured"]["7SJ7"]["screw"]["twist_deg"] = -27.0
+print(json.dumps([tried(spec, record), tried({**spec, "stretch": {}}, record), tried({**spec, "stretch": {"count": 1}}, record), tried(spec, bent)]))`, path.join(ROOT, "tools"), JSON.stringify(spec), path.join(ROOT, spec.file)], { encoding: "utf8" }));
+  assert.deepEqual(refused[0], [12, 13, 97.91]);
+  assert.match(refused[1], /names how many repeats are drawn/);
+  assert.match(refused[2], /names how many repeats are drawn/);
+  assert.match(refused[3], /does not close in a whole number of steps/);
   // Each such size says whose structure it is and that it is an approximation for this species; no protein of the relative's structure is joined to the planarian's candidates; the human's own bench says neither.
   for (const id of ["machine:proteasome", "machine:atp-synthase", "machine:ribosome", "unit.U39"]) assert.match(howBig("planarian", id), /a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species: the Protein Data Bank holds no structure of Schmidtea mediterranea/, id);
   assert.doesNotMatch(howBig("human", "machine:proteasome"), /An approximation for this species/);
@@ -538,7 +706,7 @@ test("the dossiers on the benches: which machines, named by what, their proteins
     for (const id of kinds) assert.ok(catalogue.item(species, id), `${species}: ${id}`);
   }
   assert.equal(catalogue.of("ecoli").filter((item) => !item.unit).length, 24); // its dossier's 21, and the pilus's rod, the porins and FtsZ, which its species' file names (13 December 2026)
-  assert.equal(catalogue.of("human").filter((item) => !item.unit).length, 33); // 32, and the vault (19 November 2026)
+  assert.equal(catalogue.of("human").filter((item) => !item.unit).length, 35); // 32, the vault (19 November 2026) and the two filaments (16 December 2026)
   const words = (species, id) => describe(catalogue, species, id, { scene });
   const fact = (panel, label) => panel.facts.find(([name]) => name === label)?.[1];
   const rnap = words("ecoli", "machine:rna-polymerase");
@@ -550,17 +718,20 @@ test("the dossiers on the benches: which machines, named by what, their proteins
   const proteasome = words("human", "machine:proteasome");
   assert.deepEqual(proteasome.sections.map((section) => section.title).filter((title) => /^Its parts|^Named with/.test(title)), ["Its parts, held by the structure", "Its parts by UniProt's keyword, not held by the structure", "Named with it by the Gene Ontology alone"].filter((title) => proteasome.sections.some((section) => section.title === title)));
   assert.match(fact(proteasome, "Its proteins"), /^\d+ parts and \d+ named with it alone, by the Gene Ontology and UniProt \(its dossier\)/);
-  // What Cells models of it: FR-13 names the proteasome among the machines with no model; a kind it does not name is said so.
+  // What Cells models of it: FR-13 names the proteasome among the machines with no model; a kind it does not name is said so,
+  // and a kind whose cycle the engine holds in a law (complex I, since 16 December 2026) says that law beside it.
   assert.ok(proteasome.sections[0].items.some((line) => /It names the proteasome among the machines the engine has no model of/.test(line.lines[0])));
-  assert.ok(words("human", "machine:complex-i").sections[0].items.some((line) => /does not name this one: it is not on the engine's plan/.test(line.lines[0])));
+  assert.ok(words("human", "machine:complex-ii").sections[0].items.some((line) => /does not name this one: it is not on the engine's plan/.test(line.lines[0])));
+  assert.ok(words("human", "machine:complex-i").sections[0].items.some((line) => line.label === "A law of its cycle in aggregate" && /cells\.cycle\.nadh_ubiquinone_proton_cycle@1/.test(line.lines[0])));
   // The mitochondrial ATP synthase reads D209's line as the kind's own, in its own words.
   assert.ok(words("human", "machine:atp-synthase").chips.some((chip) => /Planned, first/.test(chip.label)));
   // The gathering's pick, beside the entry measured where they differ.
   assert.match(fact(words("ecoli", "machine:ribosome"), "The gathering's pick"), /^Protein Data Bank entry 6BU8, “70S ribosome with S1 domains 1 and 2 \(Class 1\)” \(3\.5 Å\), which holds 53 of the 55 proteins its dossier seeks: not the entry this size is measured from$/);
-  // The nuclear pore stays a card, and says why in one line.
+  // The nuclear pore, a card from 17 November to 16 December 2026 (its entry, 9AAV, holds about a third of its proteins), is drawn
+  // as a ring from three integrative models of the whole pore; the gathering's pick stays beside it, not measured.
   const pore = catalogue.item("human", "machine:nuclear-pore");
-  assert.ok(!pore.sized);
-  assert.match(fact(words("human", "machine:nuclear-pore"), "How big"), /^Decided 17 November 2026: the nuclear pore stays a card\. Its entry, 9AAV, is an integrative model that holds about a third of the proteins/);
+  assert.ok(pore.sized && pore.size.shape === "ring" && pore.size.entry === "7R5J");
+  assert.match(fact(words("human", "machine:nuclear-pore"), "The gathering's pick"), /^Protein Data Bank entry 9AAV,.*: not the entry this size is measured from$/);
   // Parts are sub-assemblies, each the genes the overlay groups from the dossier's rows; subunits are chains, each its protein.
   const size = catalogue.item("human", "machine:proteasome").size;
   assert.deepEqual(size.parts.map((part) => part.id), ["core", "base", "lid"]);
@@ -607,7 +778,7 @@ test("the Shape level: offered where a shape file is published, one draw, each s
     const { lens: bench } = lensFor(species, { width: 390, height: 844 });
     const cost = bench.cost();
     const heaviest = Math.max(0, ...catalogue.of(species).map((item) => item.size?.surface?.triangles || 0));
-    assert.ok(cost.draws + 1 <= 40 && cost.triangles + heaviest <= 40000, `${species}: the bench ${JSON.stringify(cost)} and its heaviest shape, ${heaviest} triangles`);
+    assert.ok(cost.draws + 1 <= CEILING.draws && cost.triangles + heaviest <= CEILING.triangles, `${species}: the bench ${JSON.stringify(cost)} and its heaviest shape, ${heaviest} triangles`);
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const { lens } = lensFor("ecoli");
@@ -620,7 +791,7 @@ test("the Shape level: offered where a shape file is published, one draw, each s
   assert.equal(built.level, 4);
   assert.ok(built.surface && !built.bodies.visible, "the surfaces drawn, the ellipsoids put away");
   const cost = lens.cost();
-  assert.ok(cost.draws <= 40 && cost.triangles <= 40000 && cost.triangles - bench.triangles <= 9348 + 400, `${JSON.stringify(cost)} against the bench's ${JSON.stringify(bench)}`);
+  assert.ok(cost.draws <= CEILING.draws && cost.triangles <= CEILING.triangles && cost.triangles - bench.triangles <= 9348 + 400, `${JSON.stringify(cost)} against the bench's ${JSON.stringify(bench)}`);
   // A press on a surface chooses its chain; the chain is lit in the page's accent, the others are not.
   const row = built.surface.surfaces.find((value) => value.partId === "head");
   const picked = built.surface.mesh.userData.pick({ faceIndex: row.first });
@@ -703,7 +874,7 @@ test("a unit's shape: drawn by its page id, its surfaces chosen as its chains, a
   assert.ok(built.surface, "the innexin channel's surfaces drawn");
   const picked = built.surface.mesh.userData.pick({ faceIndex: 0 });
   assert.match(picked, /^unit\.U36:chain-[A-P]$/);
-  assert.ok(lens.cost().draws <= 40 && lens.cost().triangles <= 40000, JSON.stringify(lens.cost()));
+  assert.ok(lens.cost().draws <= CEILING.draws && lens.cost().triangles <= CEILING.triangles, JSON.stringify(lens.cost()));
   const said = lens.describe("unit.U36").facts.find(([label]) => label === "Its shape")[1];
   assert.match(said, /Protein Data Bank entry 5H1R's coordinates \(a chain at 1\.0 nm\)/);
   assert.match(said, /It is the shape of a structure of Caenorhabditis elegans, as its size is\.$/);
@@ -771,7 +942,7 @@ test("the eight dossiers on the benches: candidates by family said as such, and 
   assert.ok(looked.some((value) => /not in the table: no line of the species' table carries its family, which says what the table holds, not that the species lacks the protein/.test(value)) && !looked.some((value) => /cannot tell/.test(value)));
   // The words for a table that cannot tell stay, for a species whose table's scan is older than a family: on planted rows.
   assert.match(lookedFor({ looked_for: [["A", "part", "cannot tell"], ["B", "part", "candidates"], ["C", "part", "cannot tell"]], proteins: [["p1"]] }, "Planarian", "Human"), /^1 of Planarian's proteins is a candidate, by its InterPro family, for 1 of the 3 parts of Human's machine\. For 0 parts no line of Planarian's table carries the family, which says what the table holds, not that Planarian lacks the protein; for 2 the table cannot tell, its scan being older than the family; 0 have no family to look for\.$/);
-  // The proteasome is drawn at the human structure's size since 13 December 2026, so its size names that entry; a machine that is still a card keeps the line of a structure elsewhere.
+  // The proteasome is drawn at the human structure's size since 13 December 2026, so its size names that entry; a machine drawn at a relative's measure keeps the line of a structure elsewhere (the axonemal dynein, an alga's arm since 16 December 2026, keeps the human's pick).
   assert.match(fact(proteasome, "How big"), /Protein Data Bank entry 7QYB, a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\)/);
   assert.match(fact(describe(catalogue, "planarian", "machine:axonemal-dynein", { scene }), "A structure elsewhere"), /^Protein Data Bank entry 8J07, “96nm repeat of human respiratory doublet microtubule and associated axonemal complexes” \(4\.1 Å\), a structure of Homo sapiens; none of Planarian's own is in hand$/);
   // The species' own records keep their place above the dossier's.
@@ -910,7 +1081,7 @@ test("a bench by family holds only the machines its species' records name or tha
   // No bench holds a machine its family route alone names with no candidate; each such machine is listed apart, with its reference.
   for (const species of Object.keys(core.benches)) {
     const bench = benchOf(species);
-    for (const entry of bench.entries) assert.ok(!(entry.named?.by === "family signature" && !entry.gathered?.proteins?.length), `${species} ${entry.id}: on the bench with no candidate`);
+    for (const entry of bench.entries) assert.ok(!(entry.named?.by === "family signature" && !entry.gathered?.proteins?.length && !entry.named.families?.length), `${species} ${entry.id}: on the bench with no candidate`);
     for (const row of bench.none_found || []) {
       assert.ok(!bench.entries.some((entry) => entry.id === row.id) && !raw.kinds.find((kind) => kind.id === row.id).species.includes(species), `${species} ${row.id}: listed apart, and in no kind's species`);
       assert.ok(row.looked_for.length && row.looked_for.every(([, , outcome, count]) => outcome !== "candidates" && count === 0), `${species} ${row.id}: no candidate`);
@@ -923,7 +1094,7 @@ test("a bench by family holds only the machines its species' records name or tha
   // The three benches by family: what stands on each, and what is listed apart.
   const shown = (species) => ({ machines: benchOf(species).entries.length, named: benchOf(species).entries.filter((entry) => entry.named?.by !== "family signature").length, family: benchOf(species).entries.filter((entry) => entry.named?.by === "family signature").length, none: (benchOf(species).none_found || []).map((row) => row.id) });
   // Since the planarian's own scan (19 November 2026) every machine looked for has a candidate: myosin II stands on the bench, and none is listed apart.
-  assert.deepEqual(shown("planarian"), { machines: 32, named: 1, family: 31, none: [] }); // and the vault, a candidate by family (19 November 2026)
+  assert.deepEqual(shown("planarian"), { machines: 34, named: 1, family: 33, none: [] }); // and the vault, a candidate by family (19 November 2026); the two filaments, candidates by family too (16 December 2026)
   assert.deepEqual(shown("syn3a"), { machines: 9, named: 6, family: 3, none: ["tat-translocase", "bam-complex", "chaperonin", "clpxp", "hslv", "complex-i", "complex-ii", "cytochrome-bo3", "recbcd", "chemoreceptor-array"] });
   assert.deepEqual(shown("mpneumoniae"), { machines: 11, named: 7, family: 4, none: ["tat-translocase", "bam-complex", "clpxp", "hslv", "complex-i", "complex-ii", "cytochrome-bo3", "recbcd", "chemoreceptor-array"] });
   // What the species' own file names stays, whatever the family route found.
@@ -943,7 +1114,8 @@ test("a bench by family holds only the machines its species' records name or tha
       assert.equal(faces.includes(said) && faces.includes("by family"), item.entry.named?.by === "family signature" ? true : faces.includes(said), `${species} ${item.id}`);
     }
   }
-  assert.ok(lensFor("planarian").lens.plaques.some((plaque) => plaque.text === "candidates for 13 of 14 parts," && plaque.tone === "soft"));
+  // (The planarian's axonemal dynein was its last card by family, "candidates for 13 of 14 parts,", until it was drawn on 16 December 2026.)
+  assert.ok(lensFor("syn3a").lens.plaques.some((plaque) => plaque.text === "candidates for 4 of 6 parts," && plaque.tone === "soft"));
   // Listed apart: in the List under its own heading with the caveat, each with its reference; the search finds it there.
   const list = sections(catalogue, "syn3a");
   const apart = list.find((section) => section.label === "Looked for by family, no candidate found");
@@ -1045,7 +1217,7 @@ test("every measured machine and unit, at every level it has, stays within the c
         lens.setMode(String(level.id));
         await settle();
         const cost = lens.cost();
-        assert.ok(cost.draws <= 40 && cost.triangles <= 40000, `${species} ${item.id} at level ${level.id}: ${JSON.stringify(cost)}`);
+        assert.ok(cost.draws <= CEILING.draws && cost.triangles <= CEILING.triangles, `${species} ${item.id} at level ${level.id}: ${JSON.stringify(cost)}`);
         if (cost.triangles > heaviest.triangles) heaviest = { species, id: item.id, level: level.id, ...cost };
       }
       lens.setSelection(null);
@@ -1070,7 +1242,7 @@ test("a chain named by an address while a shape of parts is shown: the machine g
   assert.equal(lens.built.get("machine:mitochondrial-ribosome").level, 3, "its shape is of its two parts: the chain is drawn at Subunits");
   assert.equal(lens.chrome().card.modes.active, "3");
   assert.ok(told > 0, "the card is drawn again");
-  assert.ok(lens.cost().triangles <= 40000, JSON.stringify(lens.cost()));
+  assert.ok(lens.cost().triangles <= CEILING.triangles, JSON.stringify(lens.cost()));
 });
 
 // Since 19 November 2026: the Complex Portal's forms in a kind's panel, and the vault with its three footings. About 0.1 s
@@ -1172,7 +1344,7 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
   for (const word of [held.source.doi, "Iida", "510 ± 121", "non-commercial"]) assert.ok(!nucleusPanel.includes(word), word);
   assert.ok(Math.abs(at("organelle:mitochondrion").w - 118) < 1 && Math.abs(at("organelle:mitochondrion").h - 55) < 1, "the mitochondrion 1.18 µm long and 0.55 µm wide");
   assert.deepEqual(drawn.filter((entry) => entry.type === "card").map((entry) => entry.id), [], "every organelle of the human's shelf is drawn (20 November 2026, step D)");
-  assert.ok(lens.shelf.root.visible === false && lens.cost().triangles < 40000, "at the bench's stop the shelf is not drawn, and the bench costs what it did");
+  assert.ok(lens.shelf.root.visible === false && lens.cost().triangles < CEILING.triangles, "at the bench's stop the shelf is not drawn, and the bench costs what it did");
   assert.deepEqual(lens.railOf().map((stop) => stop.id).filter((id) => !id.startsWith("nm")), ["shelf", "small", "bench"]);
   // Step D (20 November 2026): the rest as 3D models. The reticulum and the Golgi by the Cell view's models, at a general figure's
   // sheet and cisterna; a centriole as one barrel of the Cell view's centrosome; the others simple models of their own; the small
@@ -1226,7 +1398,7 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
     human: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "lipid-droplet", "mitochondrion", "autophagosome", "lysosome", "peroxisome", "centriole", "endocytic-vesicle", "copi-vesicle"],
     mouse: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "autophagosome"],
     fruitfly: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
-    planarian: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
+    planarian: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "rhabdite"], // the rhabdite a card since 16 December 2026: one paper's length, another planarian's, and no width
     thalecress: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "chloroplast", "vacuole"],
     ecoli: [], syn3a: [], mpneumoniae: [], xenopus: [],
     physarum: ["nucleus","mitochondrion","slime-vesicle","endoplasmic-reticulum","golgi-apparatus","plasmodial-vacuole","lysosome"],

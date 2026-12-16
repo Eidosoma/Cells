@@ -4379,6 +4379,204 @@
    }
   },
   {
+   "id": "microtubule",
+   "species": "mouse",
+   "label": "Microtubule",
+   "named": {
+    "text": "Its own Protein atlas files 7 under Alpha tubulin (IPR002452) and 8 under Beta tubulin (IPR002453), the families of α- and β-tubulin.",
+    "by": "its Protein atlas",
+    "word": "α- and β-tubulin",
+    "families": [
+     "IPR002452",
+     "IPR002453"
+    ],
+    "file": "data/proteins/mouse/shelves.json",
+    "sources": [
+     "mouse:uniprot"
+    ]
+   },
+   "size": {
+    "shape": "repeat",
+    "entry": "7SJ7",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.microtubule.json",
+    "title": "Undecorated 13pf wildtype microtubule from recombinant human tubulin",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": "3.8",
+    "unit": {
+     "chains": [
+      "H",
+      "A"
+     ],
+     "entities": [
+      "2",
+      "1"
+     ],
+     "atoms": 6785,
+     "across_nm": [
+      10.6,
+      5.9,
+      5.1
+     ],
+     "axes": [
+      [
+       -0.1017,
+       0.9896,
+       0.1021
+      ],
+      [
+       0.8406,
+       0.0306,
+       0.5408
+      ],
+      [
+       0.532,
+       0.1409,
+       -0.8349
+      ]
+     ],
+     "centre_nm": [
+      11.18,
+      0.0,
+      0.0
+     ]
+    },
+    "unit_label": "tubulin dimer",
+    "screw": {
+     "rise_nm": 0.973,
+     "twist_deg": -27.75,
+     "fit_rms_nm": 0.011,
+     "unit": [
+      "H",
+      "A"
+     ],
+     "next": [
+      "I",
+      "C"
+     ]
+    },
+    "along": {
+     "rise_nm": 8.159,
+     "twist_deg": -0.09,
+     "chains": [
+      "B",
+      "K"
+     ]
+    },
+    "around": 13,
+    "count": 12,
+    "length_nm": 97.91,
+    "width_nm": 29.1,
+    "opening_nm": 16.4,
+    "middle_98_percent": {
+     "width_nm": 27.4,
+     "opening_nm": 17.6
+    },
+    "helical_record": {
+     "rise_nm": 8.15,
+     "twist_deg": 0.05,
+     "symmetry": "C1"
+    },
+    "note": "an undecorated microtubule of 13 protofilaments, from recombinant human tubulin (α1B and β3); its deposited model holds three protofilaments four tubulins long, from which the unit, the step round the tube and the step along a protofilament are read; drawn by those steps alone, the stretch has the seam where the thirteenth protofilament meets the first, as a microtubule has, and draws each dimer as one ellipsoid",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, and its opening, twice the nearest, each beside the middle 98% of the unit's atoms. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7sj7"
+    ]
+   }
+  },
+  {
+   "id": "actin-filament",
+   "species": "mouse",
+   "label": "Actin filament",
+   "named": {
+    "text": "Its own Protein atlas files 27 under Actin family (IPR004000), the family of actin.",
+    "by": "its Protein atlas",
+    "word": "actin",
+    "families": [
+     "IPR004000"
+    ],
+    "file": "data/proteins/mouse/shelves.json",
+    "sources": [
+     "mouse:uniprot"
+    ]
+   },
+   "size": {
+    "shape": "repeat",
+    "entry": "8V2O",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.actin-filament.json",
+    "title": "Cryo-EM Structure of Wildtype Smooth Muscle Gamma Actin (ACTG2)",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": "2.45",
+    "unit": {
+     "chains": [
+      "A"
+     ],
+     "entities": [
+      "1"
+     ],
+     "atoms": 2893,
+     "across_nm": [
+      6.7,
+      6.2,
+      3.2
+     ],
+     "axes": [
+      [
+       0.4779,
+       0.1776,
+       0.8603
+      ],
+      [
+       0.0074,
+       0.9785,
+       -0.2061
+      ],
+      [
+       -0.8784,
+       0.1049,
+       0.4663
+      ]
+     ],
+     "centre_nm": [
+      1.58,
+      0.0,
+      0.0
+     ]
+    },
+    "unit_label": "actin subunit",
+    "screw": {
+     "rise_nm": 2.756,
+     "twist_deg": -166.66,
+     "fit_rms_nm": 0.012,
+     "unit": [
+      "A"
+     ],
+     "next": [
+      "B"
+     ]
+    },
+    "count": 36,
+    "length_nm": 99.22,
+    "width_nm": 9.3,
+    "opening_nm": 0.5,
+    "middle_98_percent": {
+     "width_nm": 8.0,
+     "opening_nm": 0.9
+    },
+    "helical_record": {
+     "rise_nm": 2.75,
+     "twist_deg": -166.6,
+     "symmetry": "C1"
+    },
+    "note": "a filament of human smooth-muscle γ-actin (ACTG2), five subunits deposited; the stretch is drawn by the screw from subunit A to subunit B alone",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, and its opening, twice the nearest, each beside the middle 98% of the unit's atoms. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8v2o"
+    ]
+   }
+  },
+  {
    "id": "mitochondrial-ribosome",
    "species": "mouse",
    "label": "Mitochondrial ribosome",

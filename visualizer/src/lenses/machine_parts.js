@@ -175,6 +175,9 @@ function ringProfile(inner, outer, lo, hi, step = null) {
 
 const lathe = (points, segments, start = 0, length = Math.PI * 2) => new THREE.LatheGeometry(points, segments, start, length);
 
+/** A ring with an opening as a solid of revolution about y, from `lo` to `hi`: the closer view's own ring, for the bench too. */
+export const ringGeometry = (inner, outer, lo, hi, segments = 40) => lathe(ringProfile(inner, outer, lo, hi), segments);
+
 /** A thin band round the axis: what a mark on a ring looks like when it is turned too fast to be seen. */
 const sweptRing = (inner, outer, lo, hi, segments) => lathe([new THREE.Vector2(inner, lo), new THREE.Vector2(outer, lo), new THREE.Vector2(outer, hi), new THREE.Vector2(inner, hi), new THREE.Vector2(inner, lo)], segments);
 
