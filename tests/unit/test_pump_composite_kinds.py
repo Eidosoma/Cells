@@ -319,6 +319,149 @@ SLOT_CHANGERS = (
 )
 
 
+def _external_source_rotor_division_spec():
+    """2-cell Option-2 moving_slot_division@1 world with external_source-only rotors
+    (populations=()) for NumPy + compiled CPU JAX RotaryMovingSlotDivision.ledger_terms checks."""
+    from cells.kinds import transporter
+    from cells.numerics import surface_imex as imex
+    from cells.operators import cell_growth, membrane_state
+    from cells.operators import moving_slot_division as msd
+
+    v, a, c = 4e-3, 2e-11, 2e-13
+    cells, mems, m_ctrls, g_cells, g_ctrls, rots, r_ctrls = [], [], [], [], [], [], []
+    for i in range(2):
+        cid, mid, rid = f"cell_{i}", f"m_{i}", f"r_{i}"
+        s = 0.5 if i else 1.0
+        amts = {"K": 140.0 * s * v, "Cl": 140.0 * s * v}
+        cells.append(
+            dict(
+                id=cid,
+                volume_pL=s * v,
+                initial_amount_fmol=amts,
+                fixed_charge_equivalent_fmol=0.0,
+                initial_charge_C=0.0,
+            )
+        )
+        mems.append(
+            dict(
+                id=mid,
+                inside=cid,
+                outside="bath",
+                area_m2=s * a,
+                capacitance_F=s * c,
+                permeability_m_per_s={"K": 0.0, "Cl": 0.0},
+                law="cells.route.constant_field@1",
+                pump=None,
+                calcium_pump=None,
+            )
+        )
+        m_ctrls.append(dict(membrane_id=mid, schedule=[dict(time=0.0, availability=1.0)]))
+        g_cells.append(
+            dict(
+                cell_id=cid,
+                area_coupling="explicit",
+                patches=[dict(membrane_id=mid, specific_capacitance_F_per_m2=c / a)],
+            )
+        )
+        g_ctrls.append(
+            dict(
+                cell_id=cid,
+                schedule=[dict(time=0.0, volume_rate_pL_per_s=0.0, area_rate_m2_per_s=0.0)],
+            )
+        )
+        rots.append(
+            dict(
+                id=rid,
+                host=mid,
+                count=4,
+                drag=dict(value=0.85, per="rad_per_s"),
+                external_source="load",
+            )
+        )
+        r_ctrls.append(dict(rotor_id=rid, torque=[dict(time=0.0, torque_pN_nm=1.5)]))
+
+    return parse_spec(
+        dict(
+            schema_version=1,
+            model=dict(
+                id=cs.MODEL_ID,
+                inner_model="cells.model.resolved_pump_tissue@3",
+                operators=[
+                    dict(law=membrane_state.LAW_ID, populations=[]),
+                    dict(
+                        law=cell_growth.LAW_ID,
+                        cells=g_cells,
+                        capacitance_accounting="dissipated_heat",
+                        max_dilute_volume_fraction=0.25,
+                    ),
+                    dict(law=msd.LAW_ID, dormant_cells=["cell_1"]),
+                ],
+                temperature_K=310.15,
+                standard_concentration_mM=1000.0,
+                species=[
+                    dict(id="K", valence=1, standard_mu_RT=0.0),
+                    dict(id="Cl", valence=-1, standard_mu_RT=0.0),
+                ],
+                cells=cells,
+                extracellular=[
+                    dict(
+                        id="bath",
+                        volume_pL=1.0,
+                        initial_amount_fmol={"K": 140.0, "Cl": 140.0},
+                        fixed_charge_equivalent_fmol=0.0,
+                        initial_charge_C=0.0,
+                        reservoir=True,
+                        boundary_potential_V=0.0,
+                    )
+                ],
+                closure=dict(
+                    law="cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                    gauge_reference=None,
+                ),
+                membranes=mems,
+                channels=[],
+                junctions=[],
+                faces=[],
+                **{transporter.MODEL_KEY: dict(populations=[], rotors=rots)},
+                heat_bookings={transporter.KIND_ID: transporter.TRAPEZOID_BOOKING},
+            ),
+            experiment=dict(
+                end_time=0.002,
+                observation_times=[0.0, 0.001, 0.002],
+                membrane_controls=m_ctrls,
+                channel_controls=[],
+                pump_controls=[],
+                calcium_pump_controls=[],
+                junction_controls=[],
+                rotor_controls=r_ctrls,
+                **{
+                    cell_growth.CONTROLS_KEY: g_ctrls,
+                    msd.EVENTS_KEY: [
+                        dict(time=0.001, mother="cell_0", daughter="cell_1", volume_fraction=0.5)
+                    ],
+                },
+            ),
+            execution=dict(
+                backend="cpu",
+                solver=imex.ARS222_ID,
+                field_solver="cells.solver.capacitive_reduction_gauged_damped_newton@2",
+                precision="float64",
+                dt=1e-3,
+                max_steps=8,
+                capacity=2,
+                extracellular_capacity=1,
+                membrane_capacity=2,
+                edge_capacity=0,
+                face_capacity=0,
+                channel_capacity=0,
+                max_trace_bytes=1 << 26,
+                jit=True,
+                material_balance_atol_fmol={"K": 1e-12, "Cl": 1e-12},
+            ),
+        )
+    )
+
+
 @pytest.mark.parametrize("law", SLOT_CHANGERS)
 def test_every_operator_that_opens_closes_or_retires_slots_is_refused_beside_a_kind(law):
     """The carrier keeps per-patch state (membrane_slot), which no closer resets."""
@@ -337,6 +480,27 @@ def test_every_operator_that_opens_closes_or_retires_slots_is_refused_beside_a_k
     for other in set(OPERATORS) - set(SLOT_CHANGERS):  # Every other operator, by declaration.
         op = OPERATORS[other]
         assert not (op.CLOSES or op.RETIRES or set(op.VIEW_FIELDS) & set(pump3.MASK_FIELDS)), other
+    if law == "cells.operator.moving_slot_division@1":
+        # Regression (~10 s compiled CPU JAX): moving_slot_division@1 beside external_source-only
+        # rotors (populations=()) must not index empty cycle_step_angle/cycle_rotor_scale arrays
+        # in RotaryMovingSlotDivision.ledger_terms (NumPy or JAX) and conserves rotor_turns == 0.
+        spec = _external_source_rotor_division_spec()
+        result = run(spec)
+        model = get_model(spec.model)
+        _, p = model.initial_values(spec)
+        assert p.cycle_turns.shape == (0,)
+        st = result.final.state
+        assert np.array_equal(np.asarray(st.division_active_cell_mask), [1, 1])
+        rc = np.asarray(p.rotor_count + st.division_rotor_count_increment)
+        assert np.allclose(rc, [2.0, 2.0])
+        assert np.all(np.asarray(st.rotor_angle_rad) > 0.0)
+        st_np = model.STATE_TYPE(*(np.asarray(v) for v in st))
+        bal_np = model.balances(st_np, p)
+        bal_jx = jax.jit(model.device_balances)(st, p)
+        assert np.array_equal(np.asarray(bal_np["rotor_turns"]), np.zeros(2))
+        assert np.array_equal(np.asarray(bal_jx["rotor_turns"]), np.zeros(2))
+        assert np.allclose(np.asarray(bal_np["rotor_energy"]), 0.0, atol=1e-12)
+        assert np.allclose(np.asarray(bal_jx["rotor_energy"]), 0.0, atol=1e-12)
 
 
 def test_a_division_is_refused_beside_a_kind_with_per_patch_state():

@@ -2008,14 +2008,18 @@ class RotaryMovingSlotDivision(TransporterMovingSlotDivision):
     def ledger_terms(self, result, row, p, *, xp):
         result, own = super().ledger_terms(result, row, p, xp=xp)
         if "rotor_turns" in result and "rotor_geared_turn_rad" not in type(row)._fields:
-            scale_cur = _current_rotor_scale(row, p, xp=xp)
-            pop = p.rotor_population
-            cycles_now = _turning_cycles_for_rotor(row, p, xp=xp)
-            corr = row.division_rotor_turns_offset_rad + xp.where(
-                p.rotor_turned,
-                p.cycle_step_angle[pop] * (scale_cur[pop] - p.cycle_rotor_scale[pop]) * cycles_now,
-                0.0,
-            )
+            corr = row.division_rotor_turns_offset_rad
+            if p.cycle_turns.shape[0]:
+                scale_cur = _current_rotor_scale(row, p, xp=xp)
+                pop = p.rotor_population
+                cycles_now = _turning_cycles_for_rotor(row, p, xp=xp)
+                corr = corr + xp.where(
+                    p.rotor_turned,
+                    p.cycle_step_angle[pop]
+                    * (scale_cur[pop] - p.cycle_rotor_scale[pop])
+                    * cycles_now,
+                    0.0,
+                )
             result["rotor_turns"] = result["rotor_turns"] - corr
         return result, own
 
