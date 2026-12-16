@@ -860,6 +860,7 @@ export class SpatialLens {
     this.autoplay = this.player.playing;
     this.player.pause();
     this.active = false;
+    stage.setDrawInto?.(false); // the other views draw the stage's own picture: a preset's drawn into the room is this view's (section 18.28)
     this.checks.stop(); // a visitor who leaves the view stops its checks (the reader's `signal`)
     this.workbench.rest();
     stage.dress?.({ rich: false }); // the other views keep the look they had
@@ -974,6 +975,9 @@ export class SpatialLens {
    */
   fit() {
     const { stage } = this;
+    // The opening view is fitted to the room by its distance and moved there at its size: a preset's picture drawn into the
+    // room is let go (section 18.28), and so is it for the address's camera, unless the address says it (`picture=room`).
+    stage.setDrawInto?.(false);
     const { left = 0, right = 0, bottom = 0 } = stage.insets || {};
     const tall = Math.max(120, stage.height - bottom), across = Math.max(120, stage.width - left - right);
     const half = Math.tan((stage.camera.fov * Math.PI) / 360), aspect = across / tall;

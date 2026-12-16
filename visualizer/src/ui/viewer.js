@@ -8,6 +8,7 @@
 
 import { css } from "./styles.js";
 import { h, barLength, formatDate, svg } from "./dom.js";
+import { focalOf } from "../core/focal.js";
 import "./legend.js";
 import "./index.js";
 import { item as listed } from "./panel.js";
@@ -2388,7 +2389,8 @@ class CellsViewer extends HTMLElement {
     let key = "none", width = 0, text = "";
     if (info?.micronsPerUnit) {
       const { camera, rig, height } = this.stage;
-      const pixelsPerMicron = height / (2 * rig.distance * Math.tan((camera.fov * Math.PI) / 360)) / info.micronsPerUnit;
+      // The projection's own (core/focal.js): a picture drawn smaller into the room is measured as drawn.
+      const pixelsPerMicron = focalOf(camera, height) / rig.distance / info.micronsPerUnit;
       // The longest bar we would draw is 150 pixels: its length and its words by one rule at every zoom (barLength).
       const { microns: length, words: size } = barLength(150 / pixelsPerMicron);
       width = Math.round(length * pixelsPerMicron);

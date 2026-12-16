@@ -288,9 +288,40 @@ export class Stage {
 
   applyInsets() {
     const { right = 0, bottom = 0, left = 0 } = this.insets || {};
-    if (right || bottom || left) this.camera.setViewOffset(this.width, this.height, (right - left) / 2, bottom / 2, this.width, this.height);
-    else this.camera.clearViewOffset();
+    if (this.drawInto && (right || left)) {
+      // The whole window's picture drawn smaller into the room (setDrawInto): the camera stands where it stood, and its
+      // picture of the whole window, `whole` times its size, is centred in the room the cards leave. The view offset's
+      // whole is that smaller picture and the window a view about it, from its corner at (-x, -y): a whole smaller than the
+      // view widens the frustum (a larger whole would narrow it, a part of the picture made larger).
+      const width = this.width, height = this.height, across = Math.max(1, width - left - right), tall = Math.max(1, height - bottom);
+      const whole = Math.min(1, across / width, tall / height);
+      const x = left + across / 2 - (whole * width) / 2, y = tall / 2 - (whole * height) / 2;
+      this.camera.setViewOffset(whole * width, whole * height, -x, -y, width, height);
+      this.drawn = whole;
+    } else if (right || bottom || left) {
+      this.camera.setViewOffset(this.width, this.height, (right - left) / 2, bottom / 2, this.width, this.height);
+      this.drawn = 1;
+    } else {
+      this.camera.clearViewOffset();
+      this.drawn = 1;
+    }
     this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Whether the whole window's picture is drawn smaller into the room the insets leave (on), or moved to the room's middle
+   * at its size (off: as the stage has always drawn it, and as every view but a camera preset's has it). Asked for by the
+   * experiments view while a package's camera preset places the camera (src/lenses/spatial_presets.js): a preset says
+   * where the camera stands, and what it frames across the window is then all in view beside the page's cards, never under
+   * them. Only where cards stand at the picture's side (a wide window): a sheet along a phone's foot moves the picture up as
+   * before. `drawn` is how large the picture is drawn: 1, or less while it is drawn into the room. What measures by the
+   * picture reads its projection (core/focal.js), which says it.
+   */
+  setDrawInto(on) {
+    if (Boolean(on) === Boolean(this.drawInto)) return;
+    this.drawInto = Boolean(on);
+    this.applyInsets();
+    this.invalidate();
   }
 
   // ------------------------------------------------------------ theme
