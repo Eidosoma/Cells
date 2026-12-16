@@ -3901,7 +3901,9 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
 // over the stretch, every body's added or one body's own share, nothing between two saved rows, the sign as recorded; a
 // body's row-by-row amounts the reader's; each trail joined only within its body's unbroken stretches. The browser check
 // reads the picture itself (tools/lib/spatial_exchange_rows.mjs). About 3.5 s (3.4 s measured on 15 December 2026): three
-// small packages packed, three lenses opened, the third (field-exchange-drawn) for Eaten's member and where its sums stand.
+// small packages packed, three lenses opened, the third (field-exchange-drawn) for Eaten's member and where its sums stand;
+// and a fourth lens on the second package for a run past the read budget (about 0.3 s of it, measured on 16 December
+// 2026: the reader's refusal is its own, got by a budget set between what one segment and the whole run need).
 test("an exchange drawn: each mark the reader's sum on its cell over the stretch, every body's or one body's own, nothing between saved rows; every body's trail joined only where the run has it", async () => {
   assert.ok(DRAWS.includes("field_exchange@1"));
   const folder = path.join(scratch, "exchange");
@@ -4126,6 +4128,143 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
       assert.equal(stale.chosen === "body-2" && own(stale, "body-2"), false, "planted: the choice not told to the fields, found");
       assert.equal(steady(dropped) && dropped.asked === S + 2, false, `planted: the scales dropped at a choice, found (${dropped.atOnce.status}, asked ${dropped.asked} times)`);
       assert.ok(dropped.asked >= S * 33, "as it was, a choice asked the reader for every body's scale again");
+    }
+    // A run past the read budget (finding 9 of a review of main at 088e53f8e): what the reader answers is looked at
+    // before a scale is kept or anything is asked again. A lens of its own, with the view's budget for an exchange set
+    // to what the package's larger segment needs, less than the whole run needs. (a) A recent stretch is drawn; the
+    // whole run is asked for once and refused; no number is kept as the run's scale: it is kept as unread, with the
+    // reader's numbers, and the cloud is drawn against the most met in the pictures drawn so far, which rises with a
+    // larger sum (never past the end) and does not fall, said in the legend and under the key. (b) With the store
+    // holding nothing of the exchange, as on a run too large to hold, each segment's stretch is read as the playhead
+    // comes to it and the one before let go, so that what is kept of the exchange stays within the budget; rows read,
+    // drawn and then let go (as another view's read lets go of them) are read again when a body is chosen at rest. (c)
+    // The whole run so far, past the budget at the playhead, is not drawn, said with the reader's numbers, and at rest
+    // is asked for once, and the page told to draw again not once more, however often it draws. Planted: the rows of
+    // the stretch before never let go; a most of 1 kept as the run's, as it was; an unchanged stretch asked for again
+    // at each draw, as it was (the page then told to draw again each time); each found.
+    {
+      // The exchange lies in two segments (rows to 0.375 s, rows from 0.5 s): the budget is what the larger needs.
+      const bytesOf = (r, from, to) => r.exchangeNeeds("uptake", from, to).resources.reduce((sum, name) => sum + r.store.index.resources[name].byte_length, 0);
+      const last = eaten.saved.times[eaten.saved.times.length - 1], budget = bytesOf(run, -0.125, 0.375), whole = bytesOf(run, run.start - 1, last);
+      assert.ok(budget >= bytesOf(run, 0.5, 1) && budget < whole && whole === bytesOf(run, run.start - 1, 0.875), JSON.stringify({ budget, whole }));
+      const big = await viewOf(path.join(folder, "exchange-many"));
+      big.setSelection(null);
+      big.setField("level;drawn=volume");
+      big.setFieldWay("eaten", { stretch: "last", length: 0.5 });
+      const arm = big.arms[0], brun = arm.run, cloudOf = () => big.fields.of(arm)?.eaten;
+      for (let k = 0; k < 600 && !cloudOf(); k += 1) {
+        big.player.seek(0.125, "at");
+        big.show(true);
+        if (!cloudOf()) await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const cloud = cloudOf(), bu = big.fields.of(arm).drawings.get("volume").box.uniforms, prepares = brun.prepareExchange, asked = [];
+      cloud.budget = budget; // set before its saved times are read: it has asked the reader for nothing yet
+      brun.prepareExchange = (...args) => (asked.push(`${args[1]},${args[2]}`), prepares.apply(brun, args));
+      const asks = (from, to) => asked.filter((stretch) => stretch === `${from},${to}`).length;
+      let before = null;
+      const rest = async (time, draws = 0) => {
+        for (let k = 0; k < (draws || 600); k += 1) {
+          before?.();
+          big.player.seek(time, "at");
+          big.show(true);
+          if (!draws && big.fields.of(arm).placedAt === time && cloud.state.status !== "loading" && !cloud.reading && !cloud.endsReading) break;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      };
+      // The store made to let go of the exchange's rows, but for those its reader keeps (`all`: of those too), as on a
+      // run too large to hold; everything else the page reads is left alone.
+      const reader = brun.exchanges.get("uptake"), store = brun.store, rowsOf = run.exchangeNeeds("uptake", run.start - 1, last).resources;
+      const forget = (all = false) => {
+        if (all) reader.held.clear();
+        for (const name of rowsOf) if (!reader.held.has(name)) store.release(name);
+      };
+      const held = () => [...reader.held].reduce((sum, name) => sum + store.index.resources[name].byte_length, 0);
+      const most = (from, to) => Math.max(...sums(from, to)), note = () => big.chrome().legend.note.text;
+      const refusal = /^the whole run needs \S+ MiB, past the \S+ MiB the page holds of an exchange at a time$/;
+      // (a) A recent stretch drawn, the run's scale unread and said, the end the picture's own most, then and later.
+      await rest(0.125);
+      const early = { status: cloud.state.status, same: same(cloud.all.data, sums(-0.375, 0.125)), unread: cloud.ends?.unread ?? null, kept: cloud.scales.get(cloud.want.shared), end: bu.uSpEatEnd.value, loading: bu.uSpLoading.value };
+      assert.ok(early.status === "drawn" && early.same && early.loading === 0 && refusal.test(early.unread ?? "") && early.end === most(-0.375, 0.125), JSON.stringify(early));
+      assert.ok(refusal.test(early.kept.unread) && !("group" in early.kept) && !("body" in early.kept), "nothing is kept as the run's scale");
+      assert.ok(note().some((line) => line.startsWith("Its scale could not be read from the run (the whole run needs ") && line.includes("so the cloud is drawn against the most met in the pictures drawn so far")), note().join(" | "));
+      assert.match(big.fields.legendScale().said, /^From nothing to the most met in the pictures drawn so far: the run's own scale could not be read/);
+      await rest(0.375);
+      const later = { status: cloud.state.status, same: same(cloud.all.data, sums(-0.125, 0.375)), end: bu.uSpEatEnd.value, past: [...cloud.all.data].filter((value) => value > bu.uSpEatEnd.value).length, bounded: cloud.bounded };
+      assert.ok(later.status === "drawn" && later.same && later.end === most(-0.125, 0.375) && later.end > early.end && later.past === 0 && later.bounded, JSON.stringify({ later, early: early.end }));
+      await rest(0.125);
+      assert.deepEqual([cloud.state.status, bu.uSpEatEnd.value], ["drawn", later.end], "the end does not fall with a smaller picture");
+      assert.equal(asks(brun.start - 1, last), 1, `the whole run asked for once: ${asked.join(" ")}`);
+      // (b) Nothing of the exchange in the store: the first segment's stretch read, then the second's, the first let go.
+      // Asked of the cloud itself, as a frame does, so that no other read of the page comes first.
+      const frame = async (time) => {
+        const guest = big.fields.of(arm), choice = { stretch: "last", length: 0.5, chosen: null, member: 0 };
+        for (let k = 0; k < 600; k += 1) {
+          if (cloud.update(time, guest.epoch, choice).status !== "loading" && !cloud.reading && !cloud.endsReading) break;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      };
+      forget(true);
+      await frame(0.25);
+      const first = { status: cloud.state.status, same: same(cloud.all.data, sums(-0.25, 0.25)), held: held(), asked: asks(-0.25, 0.25) };
+      forget();
+      await frame(1);
+      const second = { status: cloud.state.status, same: same(cloud.all.data, sums(0.5, 1)), held: held(), asked: asks(0.5, 1) };
+      assert.ok(first.status === "drawn" && first.same && first.held === budget && first.asked === 1 && second.status === "drawn" && second.same && second.held > 0 && second.held <= budget && second.asked === 1, JSON.stringify({ first, second, budget }));
+      // Rows read and drawn, then let go as another view's read lets go of them: a body chosen at rest reads them again.
+      forget(true);
+      const body = "spatial:side-by-side:body-0", chose = { stretch: "last", length: 0.5, chosen: body, member: 0 };
+      for (let k = 0; k < 600; k += 1) {
+        if (cloud.update(1, big.fields.of(arm).epoch, chose).status !== "loading" && !cloud.reading && !cloud.endsReading) break;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      assert.deepEqual([cloud.state.status, asks(0.5, 1), same(cloud.own.data, sums(0.5, 1, body))], ["drawn", 2, true], "rows let go after their picture are read again for a choice at rest");
+      // Planted: the rows of the stretch before never let go, found (both segments held, past the budget).
+      cloud.bounded = false;
+      forget();
+      await frame(0.25);
+      assert.ok(held() > budget, `planted: the rows of the stretch before never let go, found (${held()} bytes held, a budget of ${budget})`);
+      cloud.bounded = true;
+      await rest(0.375);
+      // Planted: a most of 1 kept as the run's, as it was: no word of it, and sums past the end of the scale, found.
+      const keptWas = cloud.scales.get(cloud.want.shared);
+      cloud.scales.set(cloud.want.shared, { group: 1, body: 1, bodies: 0 });
+      cloud.ends = cloud.endsNow();
+      big.show(true);
+      const falsely = { unread: cloud.ends.unread ?? null, end: bu.uSpEatEnd.value, said: note().some((line) => line.startsWith("Its scale could not be read")) };
+      assert.ok(falsely.unread === null && !falsely.said && falsely.end === 1, `planted: a most of 1 kept as the run's, found (${JSON.stringify(falsely)})`);
+      cloud.scales.set(cloud.want.shared, keptWas);
+      // (c) The whole run so far, past the budget at the playhead and never held: not drawn, said with the reader's
+      // numbers, and at rest asked for once (and the whole run once more, for the scale of this other stretch), however
+      // often the page draws.
+      // The first segment's rows are never held (let go again before each draw); the second's, about the playhead, the
+      // page reads itself to place the frame.
+      const wholeWas = asks(brun.start - 1, last), firstRows = run.exchangeNeeds("uptake", -0.125, 0.375).resources;
+      const tells = big.guestRead;
+      let told = 0; // how often a guest tells the page that something was read: each is a draw the page schedules
+      big.guestRead = (...args) => ((told += 1), tells?.apply(big, args));
+      const forgetFirst = () => {
+        for (const name of firstRows) {
+          reader.held.delete(name);
+          store.release(name);
+        }
+      };
+      before = forgetFirst;
+      big.setFieldWay("eaten", { stretch: "all" });
+      await rest(0.875);
+      const refused = { status: cloud.state.status, why: cloud.state.why, reason: cloud.state.reason, loading: bu.uSpLoading.value, asked: asks(brun.start - 1, 0.875), whole: asks(brun.start - 1, last) - wholeWas };
+      assert.ok(refused.status === "none" && refused.why === "over_budget" && /^The reader could not read it: this stretch needs \S+ MiB, past the \S+ MiB the page holds of an exchange at a time\.$/.test(refused.reason ?? "") && refused.loading === 1 && refused.asked === 1 && refused.whole === 1, JSON.stringify(refused));
+      assert.ok(note().some((line) => line.startsWith("Not drawn at this time. The reader could not read it: this stretch needs ")), note().join(" | "));
+      const toldWas = told;
+      await rest(0.875, 12);
+      assert.deepEqual([asks(brun.start - 1, 0.875), asks(brun.start - 1, last) - wholeWas, cloud.state.status, told - toldWas], [1, 1, "none", 0], "at rest, twelve draws ask the reader for nothing more and the page is not told to draw again");
+      // Planted: the reader's answer not kept, as it was: an unchanged stretch asked for again at each draw, found.
+      before = () => (forgetFirst(), (cloud.asked = null));
+      await rest(0.875, 12);
+      before = null;
+      assert.ok(asks(brun.start - 1, 0.875) >= 3 && told - toldWas >= 2, `planted: an unchanged stretch asked for again at each draw, found (${asks(brun.start - 1, 0.875)} times, the page told to draw again ${told - toldWas} times)`);
+      big.guestRead = tells;
+      brun.prepareExchange = prepares;
+      big.dispose();
     }
     many.setSelection(null);
     many.setFieldWay(null);
