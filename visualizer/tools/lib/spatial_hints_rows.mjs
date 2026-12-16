@@ -575,9 +575,12 @@ export async function hintsRows(t) {
     check("link: a part chosen on the card under “Keep in the middle” is written as centre=<its id>, and the run's own origin as centre=origin where the hint keeps a part there", kept5 === "body-5" && origin === "origin", JSON.stringify({ kept5, origin }));
 
     // The link to the view as it stands, opened cold: the same runs, time, camera (where it stands, what it looks at, its
-    // up, each to the number), part kept in the middle, colour, field, what moved, trails, part chosen and bench.
+    // up, each to the number), part kept in the middle, colour, field, what moved, trails, part chosen and bench; and the
+    // picture itself: where two known points of the scene land on the screen (to a thousandth of a pixel), so that a
+    // picture drawn into the room the cards leave (a preset's: VIEWER_AND_PACKAGER.md, section 18.28) is held as drawn, not
+    // by the rig's numbers alone.
     const view = () =>
-      evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, c = stage.camera, r = stage.rig; return { arms: lens.arms.map((arm) => arm.run.id), comparison: lens.comparing.id, space: lens.comparing.space, lineup: lens.lining.choice?.id ?? null, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, follow: lens.follow, scale: lens.scale, body: lens.bodies.id, colour: lens.colourChoice, field: lens.fields.address(), exchange: lens.exchanges.address(), trails: lens.trails.address(), path: lens.paths.address(), selected: ${VIEWER}.state.selected, bench: lens.workbench.open, charts: lens.workbench.open ? lens.workbench.address() : null, camera: { position: [c.position.x, c.position.y, c.position.z], target: [r.target.x, r.target.y, r.target.z], up: [c.up.x, c.up.y, c.up.z] } }; })()`);
+      evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, c = stage.camera, r = stage.rig, V3 = c.position.constructor, o = lens.arms[0]?.offset ?? 0; c.updateMatrixWorld(); const screen = [new V3(o, 0, 0), new V3(o + 1, 0.5, 0.25)].map((p) => { const s = stage.project(p, new V3()); return [Math.round(s.x * 1000) / 1000, Math.round(s.y * 1000) / 1000]; }); return { arms: lens.arms.map((arm) => arm.run.id), comparison: lens.comparing.id, space: lens.comparing.space, lineup: lens.lining.choice?.id ?? null, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, follow: lens.follow, scale: lens.scale, body: lens.bodies.id, colour: lens.colourChoice, field: lens.fields.address(), exchange: lens.exchanges.address(), trails: lens.trails.address(), path: lens.paths.address(), selected: ${VIEWER}.state.selected, bench: lens.workbench.open, charts: lens.workbench.open ? lens.workbench.address() : null, camera: { position: [c.position.x, c.position.y, c.position.z], target: [r.target.x, r.target.y, r.target.z], up: [c.up.x, c.up.y, c.up.z] }, drawn: stage.drawn, screen }; })()`);
     const copied = async () => {
       await evaluate(`${ROOT_}.querySelector(".sp-link-copy").click()`);
       await until(`Boolean(${ROOT_}.querySelector(".sp-link-href")?.textContent)`, 10000);
@@ -638,6 +641,15 @@ export async function hintsRows(t) {
     const byHand = await view(), byHandHref = await copied(), byHandLink = new URL(byHandHref).searchParams;
     const byHandCold = await openCold(byHandHref);
     check("link: on comparisons with a run chosen by hand, its preset's own up held and the hint's charts open over a stretch of time, the link copied opens cold on the same runs (runs=), comparison, time and side, the camera to the number with the preset's up, and the same charts and stretch", same(byHandCold, byHand) && byHandLink.get("runs") === `${other},${second}` && same(byHand.camera.up, doc.camera_presets.find((item) => item.preset_id === presetId).up) && /t\(0\.25,0\.75\)$/.test(byHand.charts ?? ""), JSON.stringify({ byHand, byHandCold, link: byHandHref }));
+    // The preset's picture is drawn into the room the cards leave (section 18.28): the link says so (picture=room), and
+    // opened cold the two known points land where they did. Planted: the word left out (the picture drawn at its size).
+    const noRoom = (href) => {
+      const url = new URL(href);
+      url.searchParams.delete("picture");
+      return url.href;
+    };
+    const plantedRoom = await openCold(noRoom(byHandHref)), againRoom = await openCold(byHandHref);
+    check("link: a planted fault is caught: the link with picture=room left out (the preset's picture opened cold at its size, two known points elsewhere on the screen)", byHandLink.get("picture") === "room" && byHand.drawn < 1 && !same(plantedRoom.screen, byHand.screen) && same(againRoom, byHand), JSON.stringify({ word: byHandLink.get("picture"), failedWithTheFault: !same(plantedRoom.screen, byHand.screen), heldAgain: same(againRoom, byHand), planted: plantedRoom.screen, held: byHand.screen }));
     // The address's up is held until the visitor moves the camera, then turned back to the page's, as at a preset left.
     await drag();
     const upAfter = await evaluate(`[${VIEWER}.stage.camera.up.x, ${VIEWER}.stage.camera.up.y, ${VIEWER}.stage.camera.up.z]`);

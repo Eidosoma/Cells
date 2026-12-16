@@ -122,7 +122,7 @@ import { Outline } from "./spatial_outline.js";
 import { EXCHANGE_STYLES, ExchangeChoice } from "./spatial_exchange.js";
 import { TrailsChoice, parseTrails } from "./spatial_trails.js";
 import { HintChoice } from "./spatial_hints.js";
-import { CENTRE_ORIGIN, centreFor, linkWords, parseRuns, runsWord } from "./spatial_link.js";
+import { CENTRE_ORIGIN, PICTURE_ROOM, centreFor, linkWords, parseRuns, runsWord } from "./spatial_link.js";
 import { RunChecks } from "./spatial_checks.js";
 import { FETCH_STYLES, FetchLine } from "./spatial_fetch.js";
 import { SpatialChart } from "./spatial_chart.js";
@@ -987,11 +987,15 @@ export class SpatialLens {
     this.fitted = { room: this.room(), distance };
     // The address's camera words, at the first fit only: they stand as a visitor's move of the camera does. Its target is
     // in the picture's units; its up, where it gives one, is held until the visitor moves the camera (spatial_presets.js).
+    // The camera's bare words draw the picture as they always did; `picture=room` beside them (a link copied while a
+    // preset's picture was drawn into the room: spatial_link.js) draws it into the room again (section 18.28).
     if (this.addressView) {
       const { target, up, ...view } = this.addressView;
       stage.rig.setView(target ? { ...view, target: new T.Vector3(...target) } : view);
       if (up) this.hints.camera.holdUp(up);
+      if (this.addressInto) stage.setDrawInto?.(true);
       this.addressView = null;
+      this.addressInto = false;
     }
     // Where the words that the numbers are invented stand on the screen in this view (the page's view offset for its
     // cards taken in), to be kept there under any camera.
@@ -1701,10 +1705,14 @@ export class SpatialLens {
    * whether the address states the camera (`camera`: azimuth, polar or distance), told by the page as the lens is made;
    * or the card's press for the viewer's own opening once the runs are shown (spatial_hints.js, HintChoice.ask).
    */
-  setOpening(word, { camera = null, select = false } = {}) {
+  setOpening(word, { camera = null, select = false, picture = null } = {}) {
     // The address's camera ({ azimuth, polar, distance }, each where it is given), told before the runs are built: taken
-    // up by the first fit of the opening view, which would otherwise put the opening view in its place (fit).
-    if (camera && typeof camera === "object" && !this.built) this.addressView = camera;
+    // up by the first fit of the opening view, which would otherwise put the opening view in its place (fit). And whether
+    // its picture is drawn into the room the cards leave (`picture=room`, read only beside the camera's words: section 18.28).
+    if (camera && typeof camera === "object" && !this.built) {
+      this.addressView = camera;
+      this.addressInto = picture === PICTURE_ROOM;
+    }
     return this.hints.ask(word, { camera: Boolean(camera), select: Boolean(select) });
   }
 

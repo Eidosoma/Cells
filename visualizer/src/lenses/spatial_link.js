@@ -14,6 +14,12 @@
 //   target=<x>,<y>,<z>        what the camera looks at, in the picture's own units (a pan moves it; a preset sets its own)
 //   up=<x>,<y>,<z>            the camera's up, where it is not the page's (a preset's): held until the visitor moves the
 //                             camera, then turned back to the page's, as a preset's is (spatial_presets.js, holdUp)
+//   picture=room              the camera's picture of the whole window drawn smaller into the room the page's cards leave,
+//                             as a camera preset's is (core/stage.js, setDrawInto; VIEWER_AND_PACKAGER.md, section 18.28):
+//                             written by the copied link while it is so drawn, and read only beside the camera's words.
+//                             Without it the camera's words draw the picture as they always did, so that links given out
+//                             before it open as they did. It names the picture, not the camera: the camera's words alone
+//                             say where the camera stands.
 //
 // Each keeps the hint's own from being applied, as the other words do (spatial_hints.js, ADDRESS_WORDS). A number is
 // written as JavaScript writes it (String), so that it reads back as the same 64 bits.
@@ -32,6 +38,8 @@ import { partLabel } from "./spatial_path.js";
 
 /** The centre's word for nothing kept in the middle: the card's "The run's own origin". */
 export const CENTRE_ORIGIN = "origin";
+/** The word `picture`'s one value: the picture drawn into the room the page's cards leave. */
+export const PICTURE_ROOM = "room";
 
 /** What the copied link cannot carry, in the card's words (VIEWER_AND_PACKAGER.md, section 18.26). */
 export const LINK_LEAVES = Object.freeze([
@@ -140,5 +148,7 @@ export function linkWords(view) {
     time: String(view.player.time),
     side: view.player.side === "before" ? "before" : null,
     ...cameraWords(view.stage),
+    // The picture drawn into the room (a preset's, or a link's that said so), so that the link opens on the same picture.
+    picture: view.stage?.drawInto ? PICTURE_ROOM : null,
   };
 }
