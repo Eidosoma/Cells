@@ -12,7 +12,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 18 checked · 1 open | 19 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 19 checked | 19 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 30 of 30 | 28 checked · 2 failed | 20 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 49 of 49 | 46 checked · 3 failed | 29 |
@@ -27,6 +27,8 @@ Each category opens its detailed claim table on GitHub. The counts describe the 
 All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results, and the [moving-slot charge and work comparison](claims/moving-slot-charge.md) passes all 16 cases.
 
 Six numerical checks still fail on D513. [Integer rotor allocation](claims/moving-slot-rotors.md) changes just below one half and one. The [cutoff test](PROGRESS.md#d513-rotor-products) separates the added offset from rounding in the product itself. [Standalone reaction rates](claims/ideal-flux-sensitivity.md) lose the equilibrium derivative while the operator passes. The [recheck](PROGRESS.md#d513-numerical-recheck) also covers binding, GARD v1 and the two field depletion limits.
+
+The [mitochondrial charge check](claims/mitochondrial-combined-charge.md) now covers the low-phosphate anchor and the 10 mM start. Both share the matrix charge invariant. Reusing the combined inventory would miss by 1.385 mmol of charge equivalents per litre of mitochondria. [Initial states, time steps and limits](PROGRESS.md#mt1b-g5-inventories)
 
 With all outside voltages fixed and positive capacitance at every free cell, the diagonal capacitor solve gives the unique solution of the full charge equations. A test with a free outside node shows why that condition matters. Forcing the shortcut missed by 31.25 mV. Cells selected the full solve. [Proof and assumptions](claims/grounded-capacitor.md) · [Voltage and charge checks](PROGRESS.md#grounded-capacitor)
 
@@ -454,6 +456,8 @@ For mitochondrial respiration and ATP delivery, check the seven reaction columns
 ```bash
 "$cells_python" -B checks/mitochondrial_cycles.py
 ```
+
+To reconstruct both mitochondrial initial states with Cells’ rate laws and check the [outer charge ledger](PROGRESS.md#mt1b-g5-inventories) in compiled CPU JAX, run `"$cells_python" -B checks/mitochondrial_start.py`. The driver solves all four roots before reading the independent reference.
 
 Check the stall conditions of all seven cycles, compare instantaneous heat and flux with the independent component equations on both CPU backends, and reproduce the yeast synthase load comparison. [Thresholds, measurements and limits](PROGRESS.md#mitochondrial-stall-heat)
 

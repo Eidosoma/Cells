@@ -2799,6 +2799,54 @@
       "driver": "lean/checks/release_survival.py",
       "record": "lean/PROGRESS.md#fr38-survival-readout"
     },
+    "mt1b-g5-inventories": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+        "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1",
+        "cells.cycle.cytochrome_c_oxygen_proton_cycle@1",
+        "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+        "cells.cycle.electrogenic_nucleotide_exchange@1",
+        "cells.cycle.phosphate_proton_symport@1",
+        "cells.cycle.potassium_proton_exchange@1",
+        "cells.cycle.held_reductant_supply@1",
+        "cells.cycle.adenylate_kinase@1",
+        "cells.route.proton_constant_field_leak@2",
+        "cells.route.passive_neutral_permeation@1",
+        "cells.route.logmean_electrodiffusion_forms@1",
+        "cells.binding.rapid_binding@1"
+      ],
+      "engine_revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
+      "record_revision": "258468d1c7600d9a3a9f8914eeae44fe8c779190",
+      "sources": {
+        "G5 initial inventories and the outer membrane": "docs/MITOCHONDRIA_DESIGN.md#L2314-L2340",
+        "Trace concentration correction": "docs/MITOCHONDRIA_DESIGN.md#L2425-L2429",
+        "G5 reference charge at the corrected trace": "validation/mitochondria/references_r2/README.md#L389-L392",
+        "Independent steady state, comparison only": "validation/mitochondria/references_r2/interface.json",
+        "Declared constants": "validation/mitochondria/beard2005_cardiac.py#L103-L139",
+        "Inputs to the cycle laws": "validation/mitochondria/references/components/interface/inputs.json",
+        "Engine monomial adapters": "validation/mitochondria/component_comparison.py#L273-L407",
+        "Host P and nine cycle declarations": "tests/unit/test_mito_cycle_laws.py#L64-L175",
+        "Cycle rates": "src/cells/kinds/transporter.py",
+        "Free ligand concentrations": "src/cells/kinds/proton_buffer.py",
+        "Constant field law": "src/cells/laws/electrochemistry.py#L40-L48",
+        "Inner leak and oxygen transport": "src/cells/kinds/passive_routes.py",
+        "Mobile forms and valences": "src/cells/laws/routes/logmean_electrodiffusion_forms.py#L142-L187",
+        "Outer fluxes and row transfers": "src/cells/numerics/surface_transport.py#L107-L146",
+        "Charge tolerance": "src/cells/numerics/surface_field.py#L34-L65",
+        "IMEX update and bounds": "src/cells/models/surface_pump_v3.py#L3834-L4068",
+        "Compiled trajectory": "src/cells/execution/runner.py#L487"
+      },
+      "record_inputs": {
+        "Stationary rows and the two inventories": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
+        "Respiration and delivery columns": "lean/CellsProofs/Chemistry/MitochondrialCycles.lean"
+      },
+      "driver": "lean/checks/mitochondrial_start.py",
+      "record": "lean/PROGRESS.md#mt1b-g5-inventories"
+    },
     "mt1b-outer-admission": {
       "kind": "engine",
       "models": [
@@ -10530,7 +10578,8 @@
       "assumptions": [
         "Sum all species with their physical valences, including charge redistributed by internal redox and binding. There is no hidden counter-ion, external current source or outer-membrane capacitive charge.",
         "The seven inner-cycle columns conserve charge across both sides. Additional internal reactions must also conserve charge.",
-        "The passive single-face uniqueness result uses positive total charged conductance. Zero outer voltage at the anchor and start is the G5 initialization rule. Later voltages follow the current constraint."
+        "The passive single-face uniqueness result uses positive total charged conductance. Zero outer voltage at the anchor and start is the G5 initialization rule. Later voltages follow the current constraint.",
+        "The stationary reduction sets K/H exchange to zero and balances oxygen consumption, ATP export and intermembrane kinase turnover. It treats the fuel pair as held and includes the inner proton leak. Existence and uniqueness of the nonlinear steady states remain numerical questions."
       ],
       "formal": {
         "status": "proved",
@@ -10549,22 +10598,27 @@
           "CellsProofs.Chemistry.MitochondrialCharge.conserved_iff": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
           "CellsProofs.Chemistry.MitochondrialCharge.zero_current_iff": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
           "CellsProofs.Chemistry.MitochondrialCharge.anchor_ne": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
-          "CellsProofs.Chemistry.MitochondrialCharge.form_flux_charge": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean"
+          "CellsProofs.Chemistry.MitochondrialCharge.form_flux_charge": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
+          "CellsProofs.Chemistry.MitochondrialCharge.stationary_rows": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
+          "CellsProofs.Chemistry.MitochondrialCharge.stationary_face_current": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean",
+          "CellsProofs.Chemistry.MitochondrialCharge.inventory_shift": "lean/CellsProofs/Chemistry/MitochondrialCharge.lean"
         },
         "sources": {
           "Cells inner-cycle charge columns specialized to arbitrary signed extents": "lean/CellsProofs/Chemistry/MitochondrialCycles.lean",
           "Mathlib finite sum distribution, imported for the weighted row balance": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L267-L269",
           "Cells G5 and the seventh inventory": "https://github.com/Eidosoma/Cells/blob/e924f450ad74a878eda6727ac255527ec5d74ff7/docs/MITOCHONDRIA_DESIGN.md#g5-the-outer-membranes-potential",
-          "Mathlib exchange of finite sums, imported for form and ligand fluxes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L112-L121"
+          "Mathlib exchange of finite sums, imported for form and ligand fluxes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L112-L121",
+          "Cells respiratory_net and delivery_net, specialized locally to stationary row balances": "lean/CellsProofs/Chemistry/MitochondrialCycles.lean#L84-L99"
         }
       },
       "numerical": {
-        "status": "open",
+        "status": "checked",
         "comparisons": [
+          "mt1b-g5-inventories",
           "mt1b-outer-admission",
           "mt1b-charge-components"
         ],
-        "result": "In two compiled seven-cycle worlds with a potassium-only outer face, combined charge changed by at most 1.27 × 10⁻¹⁸ fmol of charge equivalents. Initial IMS-minus-bath voltage was 0 mV at matched K and −85.61293 mV at a 140:5 gradient. The original outer face admitted K and AMP individually and refused five other declared rows. The forms-aware law now has a [separate transport comparison](forms-face-carriage.md). The full MT-1b anchor/start comparison remains open."
+        "result": "On D513 the [three low-phosphate anchors and 10 mM start](../PROGRESS.md#mt1b-g5-inventories) matched the independent charge inventories within 7.22 × 10⁻¹⁶ mol/L. The combined inventory changes between initializations from 0.09597756760 to 0.09459266303 mol/L. In two compiled CPU steps at each endpoint, the largest combined charge drift was 3.03 × 10⁻¹⁶ fmol of charge equivalents. Both worlds used all 11 outer forms with normal guards. Omitting bound ligands exceeded the charge allowance. The earlier potassium-only and [form transport](forms-face-carriage.md) checks cover the separate components. The full ADP time course remains untested here."
       },
       "biology": {
         "status": "open",
