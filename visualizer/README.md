@@ -50,7 +50,9 @@ browser profile), so the line stands in their pictures where it finds room.
 Three things are encoded, and kept apart:
 
 - **Status**: qualified or judged, implemented and guarded, established, designed, planned,
-  failed, external reference. The first two follow the plan's four levels (D156). Where
+  failed, external reference. The first two follow the plan's four levels (D156). Where the
+  record gives a part its status only within one protocol's scope, the overlay says so in a
+  few words (`status_scope`) and the panel shows them beside the status, never only in its text. Where
   colour shows the kind of part, every part is drawn whole, whatever its status (the user,
   16 November 2026: "in the default mode show it all in the coolest possible way");
   "Colour: Status" shows what is not built as grey sketches. In the engine
@@ -78,6 +80,17 @@ Rules the map keeps, so it can be shown outside the team:
   "Regulatory circuits" is drawn at the cell's DNA, as the separate small model it is,
   and no longer names the nucleus. Choosing a structure offers a door into the Protein
   atlas where the species' own proteins can show its set.
+- Cell growth and ion-driven rotors are parts of the map of their own since 16 December 2026, by
+  the owner's decision (`docs/CELL_STRUCTURES.md`). Growth is drawn as the cell's outline as it
+  was a while before, inside the membrane, with arrows out to it (a rod shorter at both ends at
+  the same width); it is implemented and guarded, prescribed (its rate and the size that sets off
+  a split are given to the engine), and its panel says that a split at a size is not mitosis. The
+  rotors are a sign of the engine's general law of a rotor that ions turn, drawn where such a rotor
+  stands in the cell shown: on the folds of the mitochondria, or in a bacterium's membrane, never
+  at the foot of a flagellum. Their status is qualified only in one registered protocol's scope
+  (the step law, a generic rotor, on CPU), which the panel's chips state; the panel says first
+  that the law is general, with no real motor's numbers, and that Cells has no model of any
+  organism's flagellar motor, nor of the ATP synthase as a machine.
 - Where the Golgi stands follows the cell (the user, 17 November 2026, choosing option B
   of the review of "the position and scale of the golgi v. er and nucleaus";
   `docs/CELL_STRUCTURES.md`): in an animal cell beside the nucleus, round a centrosome,

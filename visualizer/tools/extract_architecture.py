@@ -876,6 +876,9 @@ class Build:
                     "kind": "capability",
                     "group": "biology",
                     "status": capability.get("status"),
+                    # The scope its status holds in, in a few words, where the record gives the status in one (a registered
+                    # pass in one protocol's scope): the panel shows it beside the status.
+                    "status_scope": capability.get("status_scope"),
                     "as_of": capability.get("as_of"),
                     "representation": capability.get("representation"),
                     "runs_in": capability.get("runs_in", []),

@@ -97,3 +97,37 @@ no number from a paper stands behind them:
   for one stack. `tests/cell_structures.test.mjs` holds a ceiling on what the cell's parts draw.
 - **The carriers of membrane trafficking** leave from the point of the ER nearest the Golgi's cis
   face, and go from its trans face to the membrane.
+
+## Cell growth and ion-driven rotors (16 December 2026)
+
+The owner decided on 16 December 2026 that two things the engine has gained become parts of the
+Cell view of their own, each with a drawing, a status with its sources, a panel and a place in each
+species: cell growth (`cap.growth`, drawn at the part `growth`) and ion-driven rotors (`cap.rotors`,
+drawn at the part `rotor`). Their entries in `data/architecture/overlay.json` cite the record.
+
+| Part | Status | Rests on |
+| --- | --- | --- |
+| Cell growth | Implemented and guarded, 16 December 2026; prescribed | `cells.operator.cell_growth@1` (D503, D505) and the division into slots made ahead, set off by a cell's size, also in a live session (D509, D513). No registered protocol has judged it. What is prescribed is the rate of growth and the size that sets off a split; the engine computes the rest step by step. A split is one event and not mitosis, of which nothing is built (the roadmap's item 7) |
+| Ion-driven rotors | Qualified or judged, 2 December 2026, in one registered protocol's scope only: the step law, `cells.cycle.ion_rotary_step@1`, for a generic rotor on CPU (D463), after two registrations that failed; modelled in aggregate | The rest is implemented and guarded: the serial law and shared loads (D481), scheduled and live controls (D490, D495, D497). The laws claim no machine's numbers. Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine (FR-13) |
+
+Where each is drawn, and why:
+
+- **Growth** has a place in every cell: every species' cell grows. The picture shows it in one still
+  as the cell's outline as it was a while before, inside the membrane, with arrows out to where the
+  membrane stands now: in a rod (E. coli, M. pneumoniae) the same rod shorter at both ends at the
+  same width, as the engine's rod of constant radius grows; in any other cell its own outline a little
+  smaller all round, as the engine's sphere grows. Two other ways were weighed: a ghost of the larger
+  cell outside the membrane, which in a sheet falls into the neighbours, and a strip of three cells
+  growing and splitting beside the cell, which is not in the cell. How much smaller is the picture's
+  choice, and the panel says so. The split itself stays the drawing of Cell division.
+- **Rotors** have a place in every cell of today's species: each holds an ATP synthase. They are drawn
+  as a sign, never as a machine: a ring of beads set in a membrane, an axle, an arrow for the way it
+  turns and an ion crossing beside it. In a cell with mitochondria they stand on the folds of the inner
+  membrane of the mitochondria lying open at the cut (dots in them, to scale); in a cell without, in its
+  cell membrane at the cut edge and on its surface (about 5 nm across to scale, the picture's choice).
+  They are never drawn at the foot of a flagellum: the motor there is scenery, with a panel of its own
+  that says that Cells has no model of it.
+- **Neither is bound to a structure**, so neither has a row in `data/parts/structures.json`, which
+  lists only the parts a cell holds or lacks by what its file says of a nucleus or an organelle: a
+  rotor keyed to the mitochondria there would have no place in a bacterium.
+
