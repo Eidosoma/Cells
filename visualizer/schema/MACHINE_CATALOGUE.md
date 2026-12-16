@@ -120,7 +120,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   under Beta tubulin (IPR002453), the families of α- and β-tubulin". By that rule the microtubule
   (α- and β-tubulin) and the actin filament (the actin family, IPR004000, which holds the
   actin-related proteins too) stand on the human's, the mouse's, the fruit fly's, the thale cress's
-  and the planarian's benches; E. coli's, Syn3A's and M. pneumoniae's atlases file neither family,
+  and the planarian's benches; by each bench's rule for its other machines, they are candidates by family on the planarian's
+  (read by family: its card counts them so) and named by its own records on the others (read from their own reviewed
+  entries); E. coli's, Syn3A's and M. pneumoniae's atlases file neither family,
   and the structure benches (Physarum, Haloferax) carry no families in their atlases. The filaments
   stand in a group of their own, the cell's skeleton.
 - **A count** is a fact of the species' file, whole, with its sources, and what it counts where

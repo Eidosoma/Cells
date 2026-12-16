@@ -36824,8 +36824,8 @@
    "species": "planarian",
    "label": "Microtubule",
    "named": {
-    "text": "Its own Protein atlas files 98 under Alpha tubulin (IPR002452) and 18 under Beta tubulin (IPR002453), the families of α- and β-tubulin.",
-    "by": "its Protein atlas",
+    "text": "Its own Protein atlas files 98 under Alpha tubulin (IPR002452) and 18 under Beta tubulin (IPR002453), the families of α- and β-tubulin: candidates by their family, as the bench's other machines are, not proteins its own records name.",
+    "by": "family signature",
     "word": "α- and β-tubulin",
     "families": [
      "IPR002452",
@@ -36928,8 +36928,8 @@
    "species": "planarian",
    "label": "Actin filament",
    "named": {
-    "text": "Its own Protein atlas files 26 under Actin family (IPR004000), the family of actin.",
-    "by": "its Protein atlas",
+    "text": "Its own Protein atlas files 26 under Actin family (IPR004000), the family of actin: candidates by their family, as the bench's other machines are, not proteins its own records name.",
+    "by": "family signature",
     "word": "actin",
     "families": [
      "IPR004000"

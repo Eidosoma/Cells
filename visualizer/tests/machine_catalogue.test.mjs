@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
-import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf } from "../src/lenses/machines_data.js";
+import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/lenses/machines_data.js";
 import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords } from "../src/lenses/machines_card.js";
 import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
@@ -466,7 +466,14 @@ test("the animals' benches: the machines they share, each measured from a struct
   // measured screw, the stretch as long as its count of steps.
   const filaments = Object.keys(core.benches).filter((species) => catalogue.item(species, "machine:microtubule") || catalogue.item(species, "machine:actin-filament"));
   assert.deepEqual(filaments.sort(), ["fruitfly", "human", "mouse", "planarian", "thalecress"]);
-  for (const species of filaments) for (const id of ["machine:microtubule", "machine:actin-filament"]) assert.match(describe(catalogue, species, id, { scene }).facts.find(([label]) => label === "Named by")[1], /^Its own Protein atlas files \d+ under /, `${species} ${id}`);
+  // By the rule of each bench's other machines: on the planarian's, read by family, they are candidates by family (its card's
+  // count of them rises by two, and of what its own records name stays 1); on the others, read from their own reviewed entries,
+  // their own records name them. Planted: a filament counted as named by its own records on the planarian's bench.
+  for (const species of filaments) for (const id of ["machine:microtubule", "machine:actin-filament"]) assert.match(describe(catalogue, species, id, { scene }).facts.find(([label]) => label === (species === "planarian" ? "Candidates by family" : "Named by"))[1], /^Its own Protein atlas files \d+ under /, `${species} ${id}`);
+  assert.deepEqual(["named", "family"].map((key) => catalogue.counts("planarian")[key]), [1, 33]);
+  assert.ok(["machine:microtubule", "machine:actin-filament"].every((id) => byFamily(catalogue.item("planarian", id))) && !byFamily(catalogue.item("human", "machine:microtubule")));
+  const counted = new Catalogue({ ...raw, entries: raw.entries.map((entry) => (entry.species === "planarian" && entry.id === "microtubule" ? { ...entry, named: { ...entry.named, by: "its Protein atlas" } } : entry)) }, scene);
+  assert.deepEqual(["named", "family"].map((key) => counted.counts("planarian")[key]), [2, 32], "planted: the rule's count catches a filament named by its own records");
   const tube = catalogue.item("planarian", "machine:microtubule"), rope = catalogue.item("human", "machine:actin-filament");
   assert.deepEqual([tube.size.shape, tube.size.entry, tube.size.around, tube.size.count, tube.size.length_nm], ["repeat", "7SJ7", 13, 12, 97.91]);
   assert.deepEqual([rope.size.shape, rope.size.entry, rope.size.around ?? null, rope.size.count, rope.size.length_nm], ["repeat", "8V2O", null, 36, 99.22]);
@@ -1074,7 +1081,7 @@ test("a bench by family holds only the machines its species' records name or tha
   // No bench holds a machine its family route alone names with no candidate; each such machine is listed apart, with its reference.
   for (const species of Object.keys(core.benches)) {
     const bench = benchOf(species);
-    for (const entry of bench.entries) assert.ok(!(entry.named?.by === "family signature" && !entry.gathered?.proteins?.length), `${species} ${entry.id}: on the bench with no candidate`);
+    for (const entry of bench.entries) assert.ok(!(entry.named?.by === "family signature" && !entry.gathered?.proteins?.length && !entry.named.families?.length), `${species} ${entry.id}: on the bench with no candidate`);
     for (const row of bench.none_found || []) {
       assert.ok(!bench.entries.some((entry) => entry.id === row.id) && !raw.kinds.find((kind) => kind.id === row.id).species.includes(species), `${species} ${row.id}: listed apart, and in no kind's species`);
       assert.ok(row.looked_for.length && row.looked_for.every(([, , outcome, count]) => outcome !== "candidates" && count === 0), `${species} ${row.id}: no candidate`);
@@ -1087,7 +1094,7 @@ test("a bench by family holds only the machines its species' records name or tha
   // The three benches by family: what stands on each, and what is listed apart.
   const shown = (species) => ({ machines: benchOf(species).entries.length, named: benchOf(species).entries.filter((entry) => entry.named?.by !== "family signature").length, family: benchOf(species).entries.filter((entry) => entry.named?.by === "family signature").length, none: (benchOf(species).none_found || []).map((row) => row.id) });
   // Since the planarian's own scan (19 November 2026) every machine looked for has a candidate: myosin II stands on the bench, and none is listed apart.
-  assert.deepEqual(shown("planarian"), { machines: 34, named: 3, family: 31, none: [] }); // and the vault, a candidate by family (19 November 2026); the two filaments, named by its atlas (16 December 2026)
+  assert.deepEqual(shown("planarian"), { machines: 34, named: 1, family: 33, none: [] }); // and the vault, a candidate by family (19 November 2026); the two filaments, candidates by family too (16 December 2026)
   assert.deepEqual(shown("syn3a"), { machines: 9, named: 6, family: 3, none: ["tat-translocase", "bam-complex", "chaperonin", "clpxp", "hslv", "complex-i", "complex-ii", "cytochrome-bo3", "recbcd", "chemoreceptor-array"] });
   assert.deepEqual(shown("mpneumoniae"), { machines: 11, named: 7, family: 4, none: ["tat-translocase", "bam-complex", "clpxp", "hslv", "complex-i", "complex-ii", "cytochrome-bo3", "recbcd", "chemoreceptor-array"] });
   // What the species' own file names stays, whatever the family route found.

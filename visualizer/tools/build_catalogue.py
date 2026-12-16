@@ -742,7 +742,12 @@ def build():
                     held.append((family, lines[0]["label"], count))
                 inputs.add(rel(shelves_path))
                 listed = " and ".join(f"{count} under {label} ({family})" for family, label, count in held)
-                entry["named"] = {"text": f"Its own Protein atlas files {listed}, the {'families' if len(held) > 1 else 'family'} of {named['word']}.", "by": "its Protein atlas", "word": named["word"], "families": [family for family, _, _ in held], "file": rel(shelves_path), "sources": cite(species, ["uniprot"], species_file, where) if (species_file.get("sources") or {}).get("uniprot") else []}
+                # The same rule as the bench's other machines: on a bench read by family (gather.json's route, the planarian's), a
+                # protein filed under the family is a candidate by its family, as there; else the species' own records name it.
+                by_family = ((gather.get("species") or {}).get(species) or {}).get("route") == "family"
+                said_family = f"the {'families' if len(held) > 1 else 'family'} of {named['word']}"
+                entry["named"] = {"text": (f"Its own Protein atlas files {listed}, {said_family}: candidates by their family, as the bench's other machines are, not proteins its own records name." if by_family else f"Its own Protein atlas files {listed}, {said_family}."),
+                                  "by": FAMILY if by_family else "its Protein atlas", "word": named["word"], "families": [family for family, _, _ in held], "file": rel(shelves_path), "sources": cite(species, ["uniprot"], species_file, where) if (species_file.get("sources") or {}).get("uniprot") else []}
             elif "protein" in named:
                 # A protein of the species' own catalogue (data/proteins/<species>/proteins.tsv) whose entry names the machine.
                 table = ROOT / "data" / "proteins" / species / "proteins.tsv"

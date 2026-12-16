@@ -606,6 +606,8 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   const familyNamed = (said) => family && said?.by === FAMILY;
   if (entry.structures) facts.push(["Reference", `PDB ${entry.size.surface.entry} · biological assembly ${entry.size.surface.assembly}`]);
   else if (familyNamed(entry.named)) facts.push(["Looked for, by family", lookedFor(gathered, where, reference)]);
+  // A filament on a bench read by family (the planarian's): its atlas's families give it candidates, as the bench's other machines have.
+  else if (entry.named?.by === FAMILY && entry.named.families) facts.push(["Candidates by family", entry.named.text]);
   else if (entry.named?.by) facts.push(["Named by", entry.named.text]);
   else if (entry.named?.text) facts.push(["Named by", `${speciesLabel(scene, species)}'s file: “${entry.named.text}”`]);
   else if (entry.named?.record) facts.push(["Named by", `${catalogue.record(entry.named.record)?.path.replace(/^visualizer\//, "") || entry.named.record}: ${entry.named.word}`]);

@@ -341,16 +341,17 @@ wall (two protofilaments seven tubulins long), a piece of a cilium's axoneme, at
 Chlamydomonas reinhardtii's 7KZM (79.5 by 22.0 by 15.8 nm, its three parts the entry's own entities), since the human's
 own entry, 8J07, holds the arm's heavy chains at 16 to 18 per cent; its card says it is a piece and names the organism
 and the entry (its outline 37 chains' ellipsoids among the bench's instanced outlines, its Shape one draw of 11,860
-triangles). Its two filaments followed, named by its own Protein atlas (98 gene models under α-tubulin's family and 18
-under β-tubulin's; 26 under the actin family) and drawn as stretches of their repeats at the viewer's measure of human
-structures: a microtubule of 156 tubulin dimers, 97.9 nm (7SJ7), and an actin filament of 36 subunits, 99.2 nm (8V2O),
-each said to be a stretch of a filament that runs far longer. Not drawn: the cilium's larger pieces. No deposited model
-holds the nine doublets round the central pair, nor a whole centriole or basal body; those found hold a part: one
-doublet's 96 nm repeat (the human's 8J07, Trypanosoma brucei's 9E5C), the central apparatus alone (Chlamydomonas
-reinhardtii's 7SQC, the mouse sperm's 9IJJ, in situ) and the centriole's cartwheel (Trichonympha agilis's SAS-6, 9ZMK).
-On the shelf the rhabdite stands as a card: one paper (Hayes 2017) gives another planarian's, Polycelis tenuis's, as 8.5
-± 4.5 µm long by electron microscopy, an indication, and no width. The endoplasmic reticulum, the Golgi apparatus and
-the mitochondrion stay cards: looked for again the same day, no paper read gives a size.
+triangles). Its two filaments followed, candidates by family as its other machines are (its atlas files 98 of its
+proteins under α-tubulin's family and 18 under β-tubulin's; 26 under the actin family) and drawn as stretches of their
+repeats at the viewer's measure of human structures: a microtubule of 156 tubulin dimers, 97.9 nm (7SJ7), and an actin
+filament of 36 subunits, 99.2 nm (8V2O), each said to be a stretch of a filament that runs far longer. Not drawn: the
+cilium's larger pieces. No deposited model holds the nine doublets round the central pair, nor a whole centriole or
+basal body; those found hold a part: one doublet's 96 nm repeat (the human's 8J07, Trypanosoma brucei's 9E5C), the
+central apparatus alone (Chlamydomonas reinhardtii's 7SQC, the mouse sperm's 9IJJ, in situ) and the centriole's
+cartwheel (Trichonympha agilis's SAS-6, 9ZMK). On the shelf the rhabdite stands as a card: one paper (Hayes 2017) gives
+another planarian's, Polycelis tenuis's, as 8.5 ± 4.5 µm long by electron microscopy, an indication, and no width. The
+endoplasmic reticulum, the Golgi apparatus and the mitochondrion stay cards: looked for again the same day, no paper
+read gives a size.
 
 **How the machine dossiers read it: two rules side by side.** A dossier looks for each part of
 a human machine by its narrowest InterPro families (`schema/MACHINE_DOSSIERS.md`). The scan's
