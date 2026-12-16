@@ -1197,8 +1197,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "qualified",
+   "status_source": "docs/CORE_LAWS_ROADMAP.md#12-status-at-a-glance",
    "test": null,
    "units": {
     "patch_damage": "1",
@@ -2002,8 +2002,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "established",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d298-the-vesicle-rupture-blind-test-passes-set-1-five-of-five-set-2-five-of-five-one-sided-weak",
    "test": "tests/unit/test_assembly_lineages_v2_pores.py::test_the_rate_is_the_sheets_closed_form",
    "units": {},
    "version": 1,
@@ -2109,8 +2109,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "established",
+   "status_source": "docs/DECISIONS.md#d434-liquid-routing-is-registered-and-fr-54-passes-its-judged-run-fr-39s-landing-1-is-accepted-and-landed-fr-66-fr-56-fr-60-and-the-x2-cache-fix-land",
    "test": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py::test_a_vesicle_swells_to_sigma_max_and_lyses_with_its_volume_released",
    "units": {},
    "version": 1,
@@ -2210,8 +2210,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "established",
+   "status_source": "docs/DECISIONS.md#d434-liquid-routing-is-registered-and-fr-54-passes-its-judged-run-fr-39s-landing-1-is-accepted-and-landed-fr-66-fr-56-fr-60-and-the-x2-cache-fix-land",
    "test": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py::test_a_vesicle_swells_to_sigma_max_and_lyses_with_its_volume_released",
    "units": {},
    "version": 1,
@@ -2345,8 +2345,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "established",
+   "status_source": "docs/DECISIONS.md#d444-30-november-early-fr-59s-landing-1-and-fr-58s-l1-are-landed-a2-accepts-fr-39s-landing-2-and-fr-38-v3s-rehearsal-passes-its-constants-moving-to-κ_a-7-and-κ_l-8",
    "test": "tests/unit/test_assembly_lineages_v2_pore_episode.py::test_an_episode_opens_leaks_and_reseals_as_the_independent_solve",
    "units": {},
    "version": 1,
@@ -2878,8 +2878,8 @@
    "reads": [],
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "development",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d356-kir21-is-a-composition-not-a-law-the-users-decision-one-declared-voltage-shift-on-the-channel-population-fr-64-with-fr-63-re-formed-panamas-10-and-20-mm-become-holdouts",
    "test": null,
    "units": {
     "rk4_step_s": "s",
@@ -3806,8 +3806,8 @@
    "signs": {
     "sides": "s in a_k = s sgn(z_B) m_k F/(R T); K_k grows with V_ref where a_k is positive"
    },
-   "status": null,
-   "status_source": null,
+   "status": "qualified",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d377-fr-51s-judged-pass-is-recorded-progress-and-the-feature-index-are-brought-up-to-date-three-design-notes-are-final-corrections-to-the-legacy-plans-figures",
    "test": "tests/unit/test_surface_pump_v3_populations.py::test_each_registered_plant_fails_its_criterion",
    "units": {
     "blocker_range_mM": "mM",
@@ -5826,8 +5826,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083",
    "test": "tests/unit/test_cycle_kind.py::test_coupled_rotors_and_serial_loaded_motor_match_reference_and_close_ledgers",
    "units": {},
    "version": 1,
@@ -6016,8 +6016,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "qualified",
+   "status_source": "docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0",
    "test": "tests/unit/test_cycle_kind.py::test_the_rotary_step_holds_detailed_balance_under_its_load_and_each_plant_misses_it",
    "units": {},
    "version": 1,
@@ -12919,8 +12919,8 @@
     ]
    },
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d503-engine-stack-2-landed--fr-65fr-73-phase-a1-cellsoperatorcell_growth1-065a51bc6-and-public-frozen-snapshot-demo-a-spatial-replay-v2-package-d87680e85",
    "test": null,
    "units": {
     "electrode_charge_transferred_C": "C",
@@ -13419,8 +13419,8 @@
      "to": "cell"
     }
    },
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8",
    "test": null,
    "units": {
     "extracellular_amount_increment": null,
@@ -14601,8 +14601,8 @@
      "to": "node"
     }
    },
-   "status": null,
-   "status_source": null,
+   "status": "qualified",
+   "status_source": "docs/DECISIONS.md#d435-liquid-routings-registered-comparison-passes-fr-54-and-fr-57-confirmed-by-the-independent-checker",
    "test": null,
    "units": {
     "extracellular_amount_increment": null,
@@ -14706,7 +14706,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 2399,
+   "line": 2438,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15019,7 +15019,7 @@
     "division_material_split",
     "division_geometry_split"
    ],
-   "line": 1658,
+   "line": 2680,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15096,8 +15096,8 @@
     ]
    },
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed",
    "test": null,
    "units": {
     "amount_increment": null,
@@ -15928,7 +15928,7 @@
     "bath_dose_free_energy",
     "bath_neutrality"
    ],
-   "line": 971,
+   "line": 1037,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -17309,8 +17309,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "qualified",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d368-ol6-protocol-d-v2-passes-its-independent-check-on-the-first-seed-set-d318s-failure-stays-on-record",
    "test": "tests/unit/test_assembly_lineages_v2_division.py::test_c3x_and_the_lumen_split_are_rule_9_and_10_s_laws",
    "units": {},
    "version": 1,
@@ -17651,8 +17651,8 @@
    "reads": null,
    "requires": null,
    "signs": {},
-   "status": null,
-   "status_source": null,
+   "status": "qualified",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes",
    "test": "tests/unit/test_assembly_lineages_v2_size_division.py::test_each_division_keeps_protocol_g_s_contract",
    "units": {},
    "version": 1,
@@ -18467,5 +18467,5 @@
    "writes": null
   }
  ],
- "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465"
+ "revision": "7b27e564f916cf66fab2d41a3a36b0c21dcd21b8"
 }

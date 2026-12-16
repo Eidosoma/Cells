@@ -44,6 +44,24 @@ test("the extractor placed every engine file and raised no warning", () => {
   ]);
   // A feature not built (planned) names no part and is not warned about.
   assert.deepEqual(warned(overlay.capabilities.filter((item) => item.id === "cap.nucleus")), []);
+  // A feature that says "qualified" with no scope line beside it is a warning too (16 December 2026, the refresh at
+  // 7b27e564f): planted, ion channels with its line taken away, and a blank line on cell sheets; a landed feature needs none.
+  const scoped = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; print(json.dumps(x.qualified_without_scope(json.load(sys.stdin))))";
+  const bare = (capabilities) => {
+    const run = spawnSync("python3", ["-c", scoped, path.join(ROOT, "tools")], { input: JSON.stringify(capabilities), encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  assert.deepEqual(bare(overlay.capabilities), []);
+  const unscoped = overlay.capabilities.map((item) => {
+    if (item.id === "cap.channels") return Object.fromEntries(Object.entries(item).filter(([key]) => key !== "status_scope"));
+    return item.id === "cap.sheet" ? { ...item, status_scope: " " } : item;
+  });
+  assert.deepEqual(bare(unscoped), [
+    "cap.channels: it states 'qualified' with no scope line (status_scope) beside it",
+    "cap.sheet: it states 'qualified' with no scope line (status_scope) beside it",
+  ]);
+  assert.deepEqual(bare(overlay.capabilities.filter((item) => item.status === "landed")), []);
 });
 
 test("a source links to the engine at the revision the map was read at, and to the viewer's own files on its branch", () => {
@@ -140,8 +158,10 @@ test("cell growth and the ion-driven rotors state their status with its scope an
     assert.equal(byId(id).kind, "capability");
     assert.ok(byId(id).sources.every((source) => !source.path.includes("lead-answers")), `${id}: the record, never a relayed answer`);
   }
-  // The scene carries what the overlay says, and nothing else is given a scope.
-  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id), ["cap.rotors"]);
+  // The scene carries what the overlay says: since 16 December 2026 every feature that says "qualified" has its scope
+  // line, and nothing else is given one (growth, landed, has none).
+  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id).sort(), scene.entities.filter((entity) => entity.kind === "capability" && entity.status === "qualified").map((entity) => entity.id).sort());
+  assert.ok(scene.entities.some((entity) => entity.id === "cap.sheet" && /negative/.test(entity.status_scope)), "the sheets' line carries E07-v1's negative result");
   // Planted: each fault is caught.
   const planted = (id, change) => saysOfItself(change(structuredClone(byId(id))));
   assert.ok(planted("cap.rotors", (entity) => (delete entity.status_scope, entity)).length, "a qualified rotor with no scope beside its status");
