@@ -55,6 +55,8 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
       size.note ? `Of the entry: ${size.note}.` : "",
       size.modelled ? shareWords(size) : "",
       size.between_nm && size.parts?.length === 2 && !size.chains?.length ? `Its two subunits' centres are ${Number(size.between_nm).toFixed(1)} nm apart.` : "",
+      // Laid along one of its parts (the measure's frame): which part lies along the tray.
+      size.laid_along && size.parts?.find((part) => part.id === size.laid_along) ? `Laid with ${size.parts.find((part) => part.id === size.laid_along).label.replace(/^[A-Z]/, (c) => c.toLowerCase())} along the tray, the rest standing on it.` : "",
       size.membrane && membraneOf(size) ? `${size.membrane.says}: ${membraneOf(size).thick_nm.toFixed(1)} nm.` : "",
       size.outline === "whole"
         ? `Drawn as the whole's ellipsoid among the others; chosen, as each chain's. (${source})`

@@ -7298,6 +7298,13 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-atp-synthase-g/8H9T.cif.gz"
   },
+  "catalogue:pdb8j07": {
+   "text": "Protein Data Bank entry 8J07: 96nm repeat of human respiratory doublet microtubule and associated axonemal complexes. Electron microscopy, 4.1 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8J07",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-16"
+  },
   "catalogue:pdb8j0n": {
    "text": "Protein Data Bank entry 8J0N: cryo-EM structure of human EMC. Electron microscopy, 3.47 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8J0N",

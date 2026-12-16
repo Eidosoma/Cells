@@ -12,7 +12,7 @@ import path from "node:path";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf } from "../src/lenses/machines_data.js";
-import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor } from "../src/lenses/machines_card.js";
+import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords } from "../src/lenses/machines_card.js";
 import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
@@ -419,6 +419,14 @@ test("the animals' benches: the machines they share, each measured from a struct
   assert.deepEqual([arm.size.entry, arm.size.of, arm.size.parts.map((part) => part.id)], ["7KZM", "Chlamydomonas reinhardtii", ["arm", "docking-complex", "doublet"]]);
   assert.match(howBig("planarian", "machine:axonemal-dynein"), /Protein Data Bank entry 7KZM, a structure of Chlamydomonas reinhardtii \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species.* a piece of a cilium's axoneme, not the whole: one outer dynein arm .* standing on a strip of its doublet microtubule's wall, two protofilaments seven tubulins long/);
   assert.ok(!catalogue.item("human", "machine:axonemal-dynein").size, "the human's own entry (8J07) holds the arm's heavy chains at 16 to 18 per cent: its card stays, as only the planarian borrows a size");
+  // Laid along its strip (the measure's --frame-along), the arm standing on it, as its card says; the human entry's two kinds of
+  // outer-arm heavy chain beside the alga's three, and that no source in hand gives a planarian's. Planted: laid along a part
+  // the size does not hold, the card says nothing of it.
+  assert.equal(arm.size.laid_along, "doublet");
+  assert.match(howBig("planarian", "machine:axonemal-dynein"), /The human's entry 8J07 holds two kinds of outer-arm heavy chain, DNAH5 and DNAH9, four copies each in its 96 nm repeat, where the alga's arm drawn here holds three; no source in hand gives a planarian's\..* Laid with a strip of its doublet's wall along the tray, the rest standing on it\./);
+  assert.doesNotMatch(sizeWords(catalogue, { ...arm.size, laid_along: "stalk" }, { organism: "Schmidtea mediterranea", species: "planarian" }), /along the tray/);
+  assert.deepEqual(arm.size.parts.find((part) => part.id === "doublet").axes[0], [1, 0, 0], "the strip's longest axis along the tray");
+  assert.ok(arm.size.parts.find((part) => part.id === "arm").centre_nm[1] > arm.size.parts.find((part) => part.id === "doublet").centre_nm[1], "the arm above its strip");
   for (const [id, said] of [["unit.U04", /It names no single protein/], ["unit.U05", /No entry of the Protein Data Bank over 100 kDa holds the human protein it names .*smaller entries, such as a domain alone/], ["unit.U21", /over 100 kDa that holds the human protein it names is a chimera of two channels/]]) assert.match(describe(catalogue, "planarian", id, { scene }).note, said, id);
   // The nuclear pore, a ring with an opening on both benches (16 December 2026): the range of the human pore's three models, which
   // model gives each end, an indication from models; drawn at one model's measure, never at a size worked out from several; on the

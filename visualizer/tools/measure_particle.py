@@ -50,7 +50,7 @@ and writes nothing, where a subunit, a part or a frame's part has no atom.
 
     python3 -I tools/measure_particle.py ENTRY.cif.gz [MORE.cif.gz ...] [--exclude IDS] [--out FILE]
     python3 -I tools/measure_particle.py --machine ENTRY.cif.gz [--exclude IDS] \
-        [--part NAME=ENTITY,ENTITY | --part NAME=chains:A,B ...] [--frame-from PART --frame-to PART] [--out FILE]
+        [--part NAME=ENTITY,ENTITY | --part NAME=chains:A,B ...] [--frame-from PART --frame-to PART [--frame-along PART]] [--out FILE]
     python3 -I tools/measure_particle.py --ring ENTRY.cif.gz [MORE.cif.gz ...] [--exclude IDS] [--out FILE]
 """
 
@@ -347,7 +347,21 @@ def body(points, origin, inside):
     }
 
 
-def measure_machine(path, parts, exclude=(), frame=None):
+def laid_frame(axes, y):
+    """A right-handed frame laid along a part: x that part's longest axis (`axes`, its own, longest first; the sign set so that
+    its largest component is positive), y as given made square to x, z = x × y. A y that runs along the part gives no frame."""
+    x = unit(axes[0])
+    big = max(range(3), key=lambda i: abs(x[i]))
+    if x[big] < 0:
+        x = [-v for v in x]
+    square = [y[i] - dot(y, x) * x[i] for i in range(3)]
+    if dot(square, square) < 1e-6:
+        raise SystemExit("the frame's y runs along the part it is laid along; no frame is made")
+    square = unit(square)
+    return [x, square, cross(x, square)]
+
+
+def measure_machine(path, parts, exclude=(), frame=None, along=None):
     """One entry's measure as a machine: the whole, the parts the caller names, each chain, and how whole each entity is."""
     data = categories(opened(path), ["entity", "entity_poly_seq", "atom_site", "struct", "exptl", "em_3d_reconstruction", "refine"])
     file = Path(path).name
@@ -375,7 +389,10 @@ def measure_machine(path, parts, exclude=(), frame=None):
     between = None
     if frame:
         start, end = spread(chosen[frame[0]])["centre"], spread(chosen[frame[1]])["centre"]
-        axes = framed(whole, unit([end[i] - start[i] for i in range(3)]))
+        y = unit([end[i] - start[i] for i in range(3)])
+        # Laid along a part (--frame-along): that part's longest axis along x, the tray's, and y from the one part to the other
+        # made square to it, so that the rest stands on that part; else x the whole's longest axis made square to y.
+        axes = laid_frame(spread(chosen[along])["axes"], y) if along else framed(whole, y)
         between = nm(math.dist(start, end), 1)
     else:
         axes = framed(whole)
@@ -417,7 +434,7 @@ def measure_machine(path, parts, exclude=(), frame=None):
             "middle_98_percent_nm": [nm(v, 1) for v in whole["middle"]],
             "radius_of_gyration_nm": nm(whole["gyration"]),
         },
-        **({"frame": {"from": frame[0], "to": frame[1], "between_centres_nm": between}} if frame else {}),
+        **({"frame": {"from": frame[0], "to": frame[1], **({"along": along} if along else {}), "between_centres_nm": between}} if frame else {}),
         "parts": {name: {"by": parts[name][0], "ids": list(parts[name][1]), **body(points, origin, inside)} for name, points in chosen.items()},
         "chains": [{"chain": chain, "entity": entity, "description": names.get(entity, ""), **body(points, origin, inside)} for chain, (entity, points) in chains.items()],
         "entities": entities,
@@ -743,6 +760,7 @@ def main():
     parser.add_argument("--part", action="append", default=[], help="machine mode: NAME=ENTITY,ENTITY or NAME=chains:A,B (may be given again)")
     parser.add_argument("--frame-from", help="machine mode: the part whose centre the frame's y runs from")
     parser.add_argument("--frame-to", help="machine mode: the part whose centre the frame's y runs to")
+    parser.add_argument("--frame-along", help="machine mode, with --frame-from and --frame-to: the part laid along the frame's x (its longest axis), y then made square to it, so that the rest stands on that part")
     parser.add_argument("--large", action="append", default=[], help="two-subunit mode: entity ids to place in the large subunit whatever their description says (comma-separated)")
     parser.add_argument("--small", action="append", default=[], help="two-subunit mode: entity ids to place in the small subunit whatever their description says (comma-separated)")
     arguments = parser.parse_args()
@@ -754,7 +772,7 @@ def main():
                 raise SystemExit(f"the entity {entity} is named for both subunits")
             named[entity] = side
     if arguments.repeat:
-        if arguments.ring or arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to or arguments.exclude:
+        if arguments.ring or arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to or arguments.frame_along or arguments.exclude:
             raise SystemExit("--repeat measures a filament's repeat alone: no --ring, --machine, --part, --frame-from, --frame-to, --exclude, --large or --small")
         if len(arguments.entries) != 1:
             raise SystemExit("--repeat measures one entry")
@@ -770,7 +788,7 @@ def main():
             sys.stdout.write(text)
         return
     if arguments.ring:
-        if arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to:
+        if arguments.machine or named or arguments.part or arguments.frame_from or arguments.frame_to or arguments.frame_along:
             raise SystemExit("--ring measures a ring alone: no --machine, --part, --frame-from, --frame-to, --large or --small")
         record = {
             "format": "cells.visualizer.ring-measure@1",
@@ -788,7 +806,7 @@ def main():
     if named and arguments.machine:
         raise SystemExit("--large and --small are for the two-subunit mode; the machine mode names its parts with --part")
     if not arguments.machine:
-        if arguments.part or arguments.frame_from or arguments.frame_to:
+        if arguments.part or arguments.frame_from or arguments.frame_to or arguments.frame_along:
             raise SystemExit("--part, --frame-from and --frame-to are for the machine mode: add --machine")
         record = {
             "format": "cells.visualizer.particle@1",
@@ -810,18 +828,22 @@ def main():
             for name in frame:
                 if not name or name not in parts:
                     raise SystemExit(f"the frame's part {name or '(none)'} is not given with --part; nothing is measured")
+        if arguments.frame_along and (not frame or arguments.frame_along not in parts):
+            raise SystemExit(f"--frame-along names a part given with --part, with --frame-from and --frame-to: {arguments.frame_along} is not; nothing is measured")
         record = {
             "format": "cells.visualizer.machine-measure@1",
             "tool": "tools/measure_particle.py",
             "definition": MACHINE_DEFINITION,
             "frame": (
+                f"origin at the centre of the whole's atoms; x along the part {arguments.frame_along}'s longest axis; y from the part {frame[0]}'s centre to the part {frame[1]}'s, made square to x; z = x × y"
+                if frame and arguments.frame_along else
                 f"origin at the centre of the whole's atoms; y from the part {frame[0]}'s centre to the part {frame[1]}'s; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y"
                 if frame else "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y"
             ),
             "measured": {},
         }
         for path in arguments.entries:
-            measured = measure_machine(path, parts, exclude, frame)
+            measured = measure_machine(path, parts, exclude, frame, arguments.frame_along)
             record["measured"][measured["entry"] + (f"-assembly{measured['assembly']}" if measured.get("assembly") else "")] = measured
     text = json.dumps(record, indent=1, ensure_ascii=False) + "\n"
     if arguments.out:

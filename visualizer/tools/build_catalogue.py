@@ -164,6 +164,8 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
         "outline": spec.get("outline", "parts" if parts else "whole"),
         "parts": parts, "chains": chains,
         "between_nm": frame.get("between_centres_nm", first.get("between_centres_nm")),
+        # A measure laid along one of its parts (the tool's --frame-along): that part lies along the tray, the rest stands on it.
+        **({"laid_along": frame["along"]} if frame.get("along") else {}),
         "kinds": len(entities) or None, "modelled": [min(shares), max(shares)] if shares else None,
         "beside": {"entry": beside["entry"], "across_nm": beside["whole"]["across_nm"]} if beside else None,
         **({"note": spec["note"]} if spec.get("note") else {}),

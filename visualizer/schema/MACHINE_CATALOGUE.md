@@ -144,7 +144,11 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   it). The overlay's own `sources` hold the entries, each CC0 1.0.
 - **Its parts and chains.** The tool's machine mode (`--machine`) gives the whole, the named parts
   the overlay asks for (`--part NAME=ENTITY,ENTITY`, by the entry's entity ids) in a frame from
-  one part's centre to another's, and each chain. A measure's spec in the overlay names its entry
+  one part's centre to another's, and each chain; with `--frame-along PART` (16 December 2026) that part's
+  longest axis is the frame's x and the frame's y runs from the one part to the other made square to it, so that the
+  machine lies along the tray on that part with the rest standing on it, and the card says which part lies along the
+  tray (`laid_along`; the axonemal dynein's arm on its strip of doublet). The shape tool reads the same option from the
+  measure's frame, so that a shape sits in it. A measure's spec in the overlay names its entry
   (and one beside it), its parts with their labels (and a hue of the page's palette for a part a
   visitor should tell apart), whether its chains are drawn, and its outline: its parts, or the
   whole where it has none. A measured machine's levels are Outline (its outline's bodies in its

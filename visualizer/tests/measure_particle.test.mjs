@@ -177,6 +177,21 @@ test("any machine: the whole but for what is left out, named parts, each chain, 
     const plain = JSON.parse(run("--machine", file, "--exclude", "3").stdout);
     assert.match(plain.frame, /its own axes, longest first/);
     assert.equal(plain.measured.MADE.frame, undefined);
+    // Laid along a part (--frame-along, 16 December 2026): that part's longest axis is the frame's x, the tray's, and y runs from
+    // the one part to the other made square to it, so that the rest stands on that part. Here the rotor (30 Å long along the
+    // file's x) lies along x, and y still runs from the low motor to the high one.
+    const laid = JSON.parse(run("--machine", file, "--exclude", "3", "--part", "rotor=2", "--part", "low=chains:A", "--part", "high=chains:B", "--frame-from", "low", "--frame-to", "high", "--frame-along", "rotor").stdout);
+    assert.match(laid.frame, /x along the part rotor's longest axis; y from the part low's centre to the part high's, made square to x/);
+    assert.deepEqual(laid.measured.MADE.frame, { from: "low", to: "high", along: "rotor", between_centres_nm: 10 });
+    assert.deepEqual(laid.measured.MADE.parts.rotor.axes[0], [1, 0, 0]);
+    assert.deepEqual([laid.measured.MADE.parts.low.centre_nm, laid.measured.MADE.parts.high.centre_nm], [[0, -5, 0], [0, 5, 0]]);
+    // Planted: a part laid along that is not given, and a part laid along with no frame to stand in.
+    let refused = run("--machine", file, "--part", "rotor=2", "--part", "low=chains:A", "--part", "high=chains:B", "--frame-from", "low", "--frame-to", "high", "--frame-along", "stalk");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /--frame-along names a part given with --part, with --frame-from and --frame-to: stalk is not/);
+    refused = run("--machine", file, "--part", "rotor=2", "--frame-along", "rotor");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /--frame-along names a part given with --part, with --frame-from and --frame-to/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

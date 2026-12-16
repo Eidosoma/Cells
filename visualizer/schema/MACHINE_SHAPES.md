@@ -42,7 +42,7 @@ numbers the viewer worked out itself.
   as gzip serves it) and at most 373 KB (130 KB), where its own file was a median of 81 KB (29 KB) and
   at most 246 KB (87 KB); every other machine of the pack then costs nothing. On 16 December 2026
   the axonemal dynein's arm (7KZM, an alga's) made 105 shapes in 47 packs, its own a pack alone
-  (211,489 bytes; 51,669 as brotli serves it, 66,705 as gzip): the page's files 495 of 511. The
+  (213,028 bytes; 50,405 as brotli serves it, 66,364 as gzip): the page's files 495 of 511. The
   shapes' packs are held to 60 files (`tests/entries_page.test.mjs`).
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
   no Shape level.
@@ -360,7 +360,7 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.kv1-2.json` | `human/wwpdb-kv-channel/3LUT-assembly1.cif.gz` | `data/catalogue/measures/animals.kv1-2.json` | | 5,704 | 102,250 |
 | `animals.connexin-channel.json` | `human/wwpdb-gap-junction-cx43/7Z22.cif.gz` | `data/catalogue/measures/animals.connexin-channel.json` | | 5,352 | 94,064 |
 | `animals.innexin-channel.json` | `planarian/wwpdb-innexin-channel/5H1R.cif.gz` | `data/catalogue/measures/animals.innexin-channel.json` | | 11,680 | 209,460 |
-| `chlamydomonas.axonemal-dynein.json` | `planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz` | `data/catalogue/measures/chlamydomonas.axonemal-dynein.json` | `--width 1.5` | 11,860 | 211,392 |
+| `chlamydomonas.axonemal-dynein.json` | `planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz` | `data/catalogue/measures/chlamydomonas.axonemal-dynein.json` | `--width 1.5` | 11,860 | 212,931 |
 
 The same call made twice gives the same bytes. `tests/machine_shapes.test.mjs` makes every file
 again, two at a time, and compares them byte for byte, wherever the downloads are on the
