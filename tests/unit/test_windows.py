@@ -654,3 +654,104 @@ def test_window_control_table_respects_remaining_max_trace_bytes_budget():
             it_lo.close()
         for a, b in zip(w_lo.final.state, ref_win.final.state, strict=True):
             assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+
+def test_window_bath_schedule_avoids_full_history_allocation(monkeypatch):
+    """Finding 8 regression: a 2,000-change, 4-species, extracellular_capacity=32 bath-schedule
+    world under an 800,000 B max_trace_bytes budget must never allocate a (2000, 4, 32) = 2,048,000 B
+    temporary during 1-row estimation or 4-step uncached iter_windows, while preserving 0-ULP parity."""
+    import tracemalloc
+
+    from cells.execution import schedule
+    from cells.execution.windows import _plan_windows_metadata
+    from cells.operators import bath_schedule as bath_op
+    from validation.tissue import bath_schedule_fixtures as bfx
+
+    units = {**bfx.CARGO, **bfx.SALTS}
+    events = [
+        (round(i * 1e-3, 6), ["bath"], {"cargo": 5e-4 if (i % 2) else 2.5e-4})
+        for i in range(1, 2000)
+    ]
+    raw_tight = bfx.with_bath_schedule(bfx.dosed_world(dt=1e-3, end=2.0), ("bath",), units, events)
+    raw_tight["execution"].update(extracellular_capacity=32, max_trace_bytes=800_000, max_steps=4000)
+    raw_tight["experiment"]["observation_times"] = [0.0, 2.0]
+    spec_tight = parse_spec(raw_tight)
+    assert len(spec_tight.experiment.changes) == 2000
+    assert len(spec_tight.model.species_ids) == 4
+    assert spec_tight.execution.extracellular_capacity == 32
+
+    raw_roomy = bfx.with_bath_schedule(bfx.dosed_world(dt=1e-3, end=2.0), ("bath",), units, events)
+    raw_roomy["execution"].update(
+        extracellular_capacity=32, max_trace_bytes=32 * 1024 * 1024, max_steps=4000
+    )
+    raw_roomy["experiment"]["observation_times"] = [0.0, 2.0]
+    spec_roomy = parse_spec(raw_roomy)
+
+    pol = WindowPolicy(4, "checkpoints")
+    meta = _plan_windows_metadata(spec_tight, pol, energy_check=True)
+    assert meta.estimated_working_bytes <= spec_tight.execution.max_trace_bytes
+    remaining = spec_tight.execution.max_trace_bytes - meta.estimated_working_bytes
+
+    # Record every numpy.zeros allocation shape & size (detecting any 2 MB (2000, 4, 32) expansion).
+    real_zeros = np.zeros
+    allocs: list[tuple[tuple[int, ...], int]] = []
+
+    def _tracked_zeros(shape, dtype=float, *args, **kwargs):
+        arr = real_zeros(shape, dtype=dtype, *args, **kwargs)
+        allocs.append((tuple(arr.shape), int(arr.nbytes)))
+        return arr
+
+    # 1. Pre-allocation budget check, 1-row estimation, and 4-row direct controls stay well < 800 KB.
+    monkeypatch.setattr(bath_op.np, "zeros", _tracked_zeros)
+    tracemalloc.start()
+    try:
+        table_tight = schedule.prepare_control_table(spec_tight, max_bytes=remaining)
+        c1 = schedule.control_values(spec_tight, [0.0])
+        c4 = schedule.control_values(spec_tight, [0.0, 1e-3, 2e-3, 3e-3])
+        _, peak_est_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert table_tight is None
+    assert (1, 4, 32) in [shp for shp, _ in allocs]
+    assert (4, 4, 32) in [shp for shp, _ in allocs]
+    assert (2000, 4, 32) not in [shp for shp, _ in allocs]
+    assert max(nb for _, nb in allocs) == 4 * 4 * 32 * 8  # 4,096 B, never 2,048,000 B
+    assert peak_est_bytes < spec_tight.execution.max_trace_bytes
+
+    # 2. Live 4-step uncached iter_windows never allocates a full-history temporary & matches 0-ULP.
+    allocs.clear()
+    it_tight = iter_windows(spec_tight, pol)
+    try:
+        w_tight = next(it_tight)
+        exec_tight = it_tight.gi_frame.f_locals["execution"]
+        assert exec_tight.control_table is None and not exec_tight.const_dev_controls
+    finally:
+        it_tight.close()
+    assert max(nb for _, nb in allocs) < spec_tight.execution.max_trace_bytes
+    padded_bath_shapes = [shp for shp, _ in allocs if len(shp) == 3 and shp[1:] == (4, 32)]
+    assert (4, 4, 32) in padded_bath_shapes
+    assert (2000, 4, 32) not in padded_bath_shapes
+    assert max(nb for shp, nb in allocs if len(shp) == 3 and shp[1:] == (4, 32)) == 4 * 4 * 32 * 8
+
+    # Restore uninstrumented numpy.zeros and compare 0-ULP parity against roomy control-table path.
+    monkeypatch.undo()
+    table_roomy = schedule.prepare_control_table(
+        spec_roomy, max_bytes=spec_roomy.execution.max_trace_bytes
+    )
+    assert table_roomy is not None
+    ref_c1 = table_roomy.slice_padded(np.array([0.0], dtype=np.float64), 1)
+    ref_c4 = table_roomy.slice_padded(np.array([0.0, 1e-3, 2e-3, 3e-3], dtype=np.float64), 4)
+    for a, b in zip(c1, ref_c1, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    for a, b in zip(c4, ref_c4, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    it_roomy = iter_windows(spec_roomy, pol)
+    try:
+        w_roomy = next(it_roomy)
+        assert it_roomy.gi_frame.f_locals["execution"].control_table is not None
+    finally:
+        it_roomy.close()
+    for a, b in zip(w_tight.final.state, w_roomy.final.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+

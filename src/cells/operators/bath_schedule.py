@@ -1006,11 +1006,16 @@ class ScheduledBathComposition(Operator):
         outside = [c.id for c in spec.model.extracellular]
         slots = [outside.index(b) for b in declaration.baths]
         x = spec.execution
-        values = np.zeros((len(records), len(spec.model.species_ids), x.extracellular_capacity))
-        for i, record in enumerate(records):
+        idx_arr = np.asarray(indices, dtype=np.intp)
+        values = np.zeros(
+            (int(idx_arr.shape[0]), len(spec.model.species_ids), x.extracellular_capacity),
+            dtype=np.float64,
+        )
+        for row, rec_idx in enumerate(idx_arr.tolist()):
+            record = records[rec_idx]
             for slot, amounts in zip(slots, record, strict=True):
-                values[i, :, slot] = amounts
-        return (values[indices],)
+                values[row, :, slot] = amounts
+        return (values,)
 
     def check_definition(self, spec, declaration, schedule, model):
         check_definition(spec, declaration, schedule, model)
@@ -1247,25 +1252,47 @@ class BufferedScheduledBathComposition(ScheduledBathComposition):
         outside = [c.id for c in m.extracellular]
         slots = [outside.index(b) for b in declaration.baths]
         s, o = len(m.species_ids), x.extracellular_capacity
+        idx_arr = np.asarray(indices, dtype=np.intp)
+        n_rows = int(idx_arr.shape[0])
+        if n_rows == 0:
+            return (
+                np.zeros((0, s, o), dtype=float),
+                np.zeros((0, s, o), dtype=float),
+                np.zeros((0, o), dtype=float),
+            )
         scheduled = np.zeros(o, dtype=bool)
         for slot in slots:
             scheduled[slot] = True
-        values = np.zeros((len(records), s, o), dtype=float)
         base_outside = np.zeros((s, o), dtype=float)
         for j, node in enumerate(m.extracellular):
             base_outside[:, j] = np.asarray(node.initial_amount_fmol, dtype=float)
+        unique_rec: list[int] = []
+        rec_to_pos: dict[int, int] = {}
+        local_idx = np.empty(n_rows, dtype=np.intp)
+        for out_row, rec_idx in enumerate(idx_arr.tolist()):
+            pos = rec_to_pos.get(rec_idx)
+            if pos is None:
+                pos = len(unique_rec)
+                rec_to_pos[rec_idx] = pos
+                unique_rec.append(rec_idx)
+            local_idx[out_row] = pos
+        n_uniq = len(unique_rec)
+        unique_values = np.zeros((n_uniq, s, o), dtype=float)
         outside_list = []
-        for i, record in enumerate(records):
+        for pos, rec_idx in enumerate(unique_rec):
+            record = records[rec_idx]
             arr = base_outside.copy()
             for slot, amounts in zip(slots, record, strict=True):
                 amt = np.asarray(amounts, dtype=float)
-                values[i, :, slot] = amt
+                unique_values[pos, :, slot] = amt
                 arr[:, slot] = amt
             outside_list.append(arr)
         _, free_concs, delta_scs, _ = proton_buffer.evaluate_held_bath_targets(spec, outside_list)
         free_targets = np.where(scheduled[None, None, :], free_concs, 0.0)
         sc_targets = np.where(scheduled[None, :], delta_scs, 0.0)
-        return (values[indices], free_targets[indices], sc_targets[indices])
+        if n_uniq == n_rows and bool(np.array_equal(local_idx, np.arange(n_rows, dtype=np.intp))):
+            return (unique_values, free_targets, sc_targets)
+        return (unique_values[local_idx], free_targets[local_idx], sc_targets[local_idx])
 
 
 BUFFERED_OPERATOR = check_declarations(BufferedScheduledBathComposition)()
