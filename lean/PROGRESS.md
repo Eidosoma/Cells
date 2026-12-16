@@ -1,5 +1,25 @@
 # Cells proof comparisons
 
+<a id="fr38-replacement-energy"></a>
+
+## 16 December 2026 · Energy and residues at two producer replacements
+
+The [replacement balance](claims/release-replacement-balances.md) now has a numerical check on [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465). The [driver](https://github.com/Eidosoma/Cells/blob/60b66de44d31551504eb9f8ce3c6023eb3aff04c/lean/checks/release_replacement.py) ran in 58 s for both policies. It follows the one-cell R1 fixture for 180 s in compiled CPU JAX with 2 s steps. It repeats with machines returned at completion or held until detachment. The newcomer at 60 s has half the founder’s initiation rate. At 120 s the next newcomer restores that rate and brings 1.75 fmol of N instead of 2. The cell has fixed volume, neutral reacting rows and no external RNA transport.
+
+A sample at the event time still shows the departing occupant. The next sample includes the new occupant’s first step. The driver therefore applies both operators’ event maps to the saved departure state, once in NumPy and once in compiled CPU JAX, and checks the removal, supply and generation counters against the next saved sample. Heat counters stay unchanged across the event itself. The two departed generations’ stage exits plus the last occupant’s exits recover the final counter exactly.
+
+[Lean proves the reference conversion](CellsProofs/Chemistry/ReleaseEnergy.lean). The replacement operator prices mixing against 1 mM. For a gene row with standard potential μ°/RT at concentration c° expressed in mM, add RT (μ°/RT − ln c°) times the net incoming amount. Subtract the standard energy carried out in unfinished and attached residues. The driver also computes endpoint energies directly at 1 M using 65-digit decimal arithmetic.
+
+| Maximum absolute difference | Returned at completion | Held until detachment |
+| --- | ---: | ---: |
+| Residue balance (fmol of residues) | 4.23 × 10⁻²⁰ | 1.17 × 10⁻¹⁹ |
+| Event energy from incoming and outgoing rows (pJ) | 4.59 × 10⁻¹⁵ | 6.06 × 10⁻¹⁵ |
+| Event energy from the converted mixing entry (pJ) | 6.29 × 10⁻¹⁵ | 6.60 × 10⁻¹⁵ |
+| Cumulative standard energy outside the events (pJ) | 1.76 × 10⁻¹⁴ | 8.65 × 10⁻¹⁵ |
+| Energy balance over the full trajectory (pJ) | 1.22 × 10⁻¹⁴ | 8.29 × 10⁻¹⁵ |
+
+All eight event checks and 182 saved states passed. Entries above round up. Energy checks allow 2 × 10⁻¹⁰ times the sum of absolute terms. The material allowance is 64 × binary64 epsilon × 91 samples times that sum. Omitting either unfinished or held residues, or skipping the concentration conversion, failed at every event. The smallest planted energy error exceeded 4.66 × 10⁻⁵ pJ. This tests bookkeeping in the stated fixture. The partition of energy in a biological replacement remains unmeasured here.
+
 <a id="d513-rotor-products"></a>
 
 ## 16 December 2026 · Rotor cutoffs after rounding
