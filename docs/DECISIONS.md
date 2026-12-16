@@ -3334,6 +3334,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **3-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-review2-wave1-20261216/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `29.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `a3e7f162336e` [tree `085acfb54b91`], `7568d918baef` [tree `50e3375eed7a`], and `479560c5a737` [tree `9a250bf63331`] landed bit-for-bit on `main` `5597ed22f`):** `preflight` 0, `ruff` 0 (`9` `.py` files), IDs `12,331 → 12,333` (`+2` exact additions, `0` missing), pre-lock `10/10` (`155 s`, `cold 0`), `crossrev` **`11/11` identical** (`0` declared, `150 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`516` ran + `10` reused, `1,148 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `243 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D518: 16 December external follow-up review Wave 2 (`8c5d0be59` → `3532e7b21` — Finding 10) landed — completing 9/9 engine findings
+
+2026-12-16.
+
+- **Species reactions extreme-scale NumPy/JAX parity (`review2-reactions-underflow` `8c5d0be59f09` → `3532e7b214ad`, `2` files, `0` new test files, `+0` IDs; Finding 10):**
+  - Hardens `_safe_scale_product` and FR-89 `_extended_route_rates` (`driven_high`) in `src/cells/operators/species_reactions.py` with `TINY_NORMAL` / `LOG_NORMAL_MIN` intermediate subnormal/overflow tracking, log-space recovery, pre-`log` subnormal exclusion (`nz = fin & (xp.abs(f) >= TINY_NORMAL)`, eliminating x86_64 XLA:CPU MXCSR DAZ+FTZ `0.0 / subnormal = NaN` VJP poisoning across classic and FR-89 laws), and right-to-left suffix partial log-sum guarding for reverse-mode AD (`24/24` Finding-10 permutations achieve `max_val_rel = 1.15e-14` and `max_normal_grad_rel = 1.15e-14`, 100% NumPy == compiled CPU JAX forward parity across extreme and subnormal inputs, exact equilibrium `jax.grad`, `1,332/1,332` D148 arrays 0-ULP bitwise identical).
+  - Hardens regression assertions inside existing `tests/unit/test_species_reactions.py::test_passive_mixed_heat_sign_and_equilibrium_autodiff` (`+0` IDs, `25 == 25`). Independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/review2-reactions-underflow-audit-20261216/REVIEW.md), Round 2): **`APPROVE`** (`201/201` branch/guard tests).
+- **Solo D148 Lane B full `src/` gate (`/mnt/workspaces/Cells/gate-review2-reactions-20261216/{crossrev-expected.txt,out/gate.log}`):**
+  - **PASS (`done = 0`, `28.1 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `3532e7b214ad` [tree `6d01ae000170`] landed bit-for-bit on `main` `a645a94f8`):** `preflight` 0, `ruff` 0 (`2` `.py` files), IDs `12,333 → 12,333` (`+0` exact, `0` missing), pre-lock `8/8` (`125 s`, `cold 0`), `crossrev` **`8/11` identical + `3/11` exact match to all `14` declared `.checked_step.txt` files** (`154 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`518` ran + `8` reused, `1,211 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `196 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
