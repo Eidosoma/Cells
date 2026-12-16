@@ -95,4 +95,49 @@ theorem four_rotors :
   dsimp only
   apply shifted_quota 1 <;> norm_num
 
+/-- Suppose the rounded product p is at least as close to x as any integer in
+the allocation range. This holds when x is rounded to nearest and those integers
+are representable. The error e need only have the right sign at integer p. -/
+theorem floor_from_product {n : ℕ} {x p e : ℝ} (hx : 0 ≤ x) (hxn : x ≤ n)
+    (hpn : p ≤ n) (hnear : ∀ i : ℕ, i ≤ n → |x - p| ≤ |x - (i : ℝ)|)
+    (herr : p = (⌊p⌋₊ : ℝ) → (e < 0 ↔ x < p)) :
+    ⌊x⌋₊ = if p = (⌊p⌋₊ : ℝ) ∧ e < 0 then ⌊p⌋₊ - 1 else ⌊p⌋₊ := by
+  let k := ⌊x⌋₊
+  have lo : (k : ℝ) ≤ x := Nat.floor_le hx
+  have hi : x < (k : ℝ) + 1 := Nat.lt_floor_add_one x
+  have left : (k : ℝ) ≤ p := by
+    have h := hnear k (Nat.floor_le_of_le hxn)
+    rw [abs_of_nonneg (sub_nonneg.mpr lo)] at h
+    linarith [le_abs_self (x - p)]
+  have right : p ≤ (k : ℝ) + 1 := by
+    by_cases h : k + 1 ≤ n
+    · have near := hnear (k + 1) h
+      push_cast at near
+      rw [abs_of_nonpos (sub_nonpos.mpr hi.le)] at near
+      linarith [neg_le_abs (x - p)]
+    · have hn : n ≤ k + 1 := le_of_not_ge h
+      exact hpn.trans (by exact_mod_cast hn)
+  have hp := (Nat.cast_nonneg k).trans left
+  rcases right.eq_or_lt with edge | inner
+  · have hk : ⌊p⌋₊ = k + 1 := by
+      apply (Nat.floor_eq_iff hp).mpr
+      push_cast
+      constructor <;> linarith
+    have he : p = (⌊p⌋₊ : ℝ) := by rw [hk, Nat.cast_add, Nat.cast_one, edge]
+    rw [if_pos ⟨he, (herr he).mpr (by linarith)⟩, hk, Nat.add_sub_cancel]
+  · have hk : ⌊p⌋₊ = k := (Nat.floor_eq_iff hp).mpr ⟨left, inner⟩
+    have keep : ¬(p = (⌊p⌋₊ : ℝ) ∧ e < 0) := by
+      rintro ⟨he, he'⟩
+      have lt := (herr he).mp he'
+      rw [hk] at he
+      linarith
+    rw [if_neg keep, hk]
+
+/-- Three times the binary64 approximation from below to one third is
+exactly the midpoint between one and its predecessor. -/
+theorem three_rotors :
+    let r : ℝ := 6004799503160661 / 2 ^ 54
+    3 * r = 1 - 1 / 2 ^ 54 ∧ ⌊3 * r⌋₊ = 0 ∧ ⌊(1 : ℝ)⌋₊ = 1 := by
+  norm_num
+
 end CellsProofs.Tissue.MovingSlotDivision

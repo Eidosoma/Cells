@@ -2,6 +2,7 @@
 
 The paired and rotor sections score the event kernel with CPU JAX x64 and NumPy.
 The optional windows section also follows the two witnesses through the compiled runner.
+Precision checks the exact stored-input convention separately from rounded multiplication.
 """
 
 import argparse
@@ -22,6 +23,7 @@ from cells.execution.windows import WindowPolicy, iter_windows
 from cells.kinds import transporter
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, R
 from cells.models import pump_composite_adapter as adapter
+from cells.operators import cell_growth
 from cells.operators import moving_slot_division as division
 from cells.registry.models import get_model
 from tests.unit.test_pump_composite_writers import _msd_phase2b_world
@@ -212,6 +214,101 @@ def rotors():
     return rows
 
 
+def quota_grid():
+    """Concentrate the arithmetic test on integer cuts, up to the public count cap."""
+    samples = set()
+    for n in [*range(2, 65), 100, 2**20 + 1, 2**32 - 1, 2**52 + 1, 2**53 - 1, 2**53]:
+        cuts = range(1, n + 1) if n <= 100 else (1, 2, n // 2, n - 1, n)
+        samples.add((n, 0.0))
+        for k in cuts:
+            t = k / n
+            for r in (math.nextafter(t, 0.0), t, math.nextafter(t, 1.0)):
+                samples.add((n, r))
+    return sorted(samples)
+
+
+def compare_products():
+    # For a rounded integer p only, the lost product's sign decides which side
+    # of p contains the exact quota. Check the sign directly against Fractions.
+    points = quota_grid()
+    n, r = np.asarray(points, dtype=np.float64).T
+    exact = [Fraction(x) * count for count, x in points]
+    floor = np.asarray([math.floor(x) for x in exact], dtype=np.int64)
+    nearest = np.asarray([float(x) for x in exact])
+    correction = np.asarray([x < Fraction(float(x)) for x in exact])
+    nj, rj = jnp.asarray(n), jnp.asarray(r)
+
+    def product(a, b, xp=jnp):
+        p, e = cell_growth._two_prod(a, b, xp=xp)
+        k = xp.floor(p)
+        down = (p == k) & (e < 0)
+        return p, down, xp.where(down, k - 1.0, k)
+
+    checks = {
+        "numpy": product(n, r, xp=np),
+        "jax": jax.jit(product)(nj, rj),
+        "fixed_count": jax.jit(lambda b: product(nj, b))(rj),
+        "fixed_share": jax.jit(lambda a: product(a, rj))(nj),
+        "fixed_both": jax.jit(lambda: product(nj, rj))(),
+    }
+    stats = {}
+    for key, (p, down, recovered) in checks.items():
+        p, down, recovered = np.asarray(p), np.asarray(down), np.asarray(recovered)
+        at_cut = p == np.floor(p)
+        stats[key] = dict(
+            rounding_misses=int(np.sum(p != nearest)),
+            sign_misses=int(np.sum(down != (at_cut & correction))),
+            corrected_floor_misses=int(np.sum(recovered != floor)),
+        )
+    return dict(
+        samples=len(points),
+        plain_product_misses=int(np.sum(np.floor(nearest) != floor)),
+        modes=stats,
+        passed=all(not any(v.values()) for v in stats.values()),
+    )
+
+
+def precision():
+    """Compare the published event to floor of the exact product of the two inputs."""
+    compiled = jax.jit(partial(division.apply_events, xp=jnp))
+    rows = []
+    for n, r in (
+        (2, BELOW),
+        (3, 1 / 3),
+        (3, math.nextafter(1 / 3, 1.0)),
+        (3, 2 / 3),
+        (10, 0.1),
+        (10, 0.3),
+        (100, 0.58),
+        (4, 0.5),
+    ):
+        quota = Fraction(r) * n
+        first = math.floor(quota)
+        for allow in (False, True):
+            expected = [first, n - first] if allow or 0 < first < n else None
+            for backend, _, _, p, post, ok in run_event(rotor_spec(n, r, allow), compiled, r):
+                assert p.rotor_count[0] == n
+                actual = (
+                    (p.rotor_count + post.division_rotor_count_increment).tolist() if ok else None
+                )
+                rows.append(
+                    dict(
+                        backend=backend,
+                        rotors=n,
+                        fraction=r,
+                        allow_nonmotile=allow,
+                        exact_product=str(quota),
+                        rounded_product=r * n,
+                        plain_floor=math.floor(r * n),
+                        exact_floor=first,
+                        expected=expected,
+                        observed=actual,
+                        passed=actual == expected,
+                    )
+                )
+    return rows
+
+
 def windows():
     rows = []
     for n in (2, 4):
@@ -236,10 +333,15 @@ def windows():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", choices=["paired", "rotors", "windows"])
+    parser.add_argument("section", choices=["paired", "rotors", "windows", "precision"])
     selected = parser.parse_args().section
     assert jax.config.x64_enabled and jax.default_backend() == "cpu"
-    rows = {"paired": paired, "rotors": rotors, "windows": windows}[selected]()
-    passed = all(r["passed"] for r in rows)
-    print(json.dumps({selected: dict(rows=rows, passed=passed)}, indent=2, allow_nan=False))
-    raise SystemExit(int(not passed))
+    rows = {"paired": paired, "rotors": rotors, "windows": windows, "precision": precision}[
+        selected
+    ]()
+    result = dict(rows=rows, passed=all(r["passed"] for r in rows))
+    if selected == "precision":
+        result["arithmetic"] = compare_products()
+        result["passed"] &= result["arithmetic"]["passed"]
+    print(json.dumps({selected: result}, indent=2, allow_nan=False))
+    raise SystemExit(int(not result["passed"]))
