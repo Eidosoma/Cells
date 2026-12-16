@@ -449,7 +449,6 @@ function describePiece(library, piece, drawn, map, claims = null) {
   facts.push(...standingFacts(standing));
   sources.push(...standing.sources);
   const records = recordsSection(standing, map);
-  if (records) sections.push(records);
   facts.push(["Page", d.doc ? d.doc : "none given yet: the engine's pages are written in batches"]);
   if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
   const declared = (piece.declared_by || []).map((entry) => ({ id: pageId(entry.frame), label: entry.how === "direct" ? entry.frame : `${entry.frame} (through ${entry.via})`, swatch: "laws-rack" }));
@@ -460,6 +459,8 @@ function describePiece(library, piece, drawn, map, claims = null) {
   // Its proofs in the Lean project: a part of their own, first after its facts and apart from its status (laws_claims.js).
   const proofs = claims ? proofsPart(claims, piece, map, library.manifest) : null;
   if (proofs) sections.unshift(proofs.section);
+  // Its standing's records go first after its facts, beside the Status row they belong to; then its proofs, apart.
+  if (records) sections.unshift(records);
   return {
     id: pageId(piece.id),
     label: piece.id,

@@ -355,8 +355,9 @@ of standing is written by hand.
   the standing file give different words, both are said.
 - **Records apart.** Each record is a line of its own, in the file's order, with its word, its
   meaning, its scope and its source, each in the same form, a `judged_negative` as plain as a
-  `qualified`; no verdict is made of them. The entry's own status and scope are the Status row,
-  said to be the engine's summary of its records.
+  `qualified`; no verdict is made of them. They stand first after the card's facts, beside the
+  Status row they belong to, and before its proofs. The entry's own status and scope are the Status
+  row, said to be the engine's summary of its records.
 - **The source is a link** into the repository at the standing file's own revision (the full hash),
   a path and its heading's anchor; a tree with changes is said beside the revision. The card says
   the standing file's revision and whether it is the declarations'; where they differ it says both.
