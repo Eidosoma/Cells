@@ -317,4 +317,12 @@ test("what the panel says of a piece of scenery: that it is scenery, the file's 
   assert.match(panel, /emit\(this, "cells-door", door\)/);
   assert.match(viewer, /"cells-door", \(event\) => this\.openDoor\(event\.detail\)/);
   assert.match(viewer, /view\.setMode\(show, \{ user: true \}\)[^]*view\.setMark\?\.\(mark\)[^]*view\.setFinding\?\.\(String\(value\)\)/);
+  // A foot with a closer view says what its machine's own file says Cells models of it (16 December 2026): the scene
+  // carries that sentence on the species' machine entry, word for word, and the Cell view puts it in the foot's panel,
+  // with the plain words where a file says nothing.
+  const scene = JSON.parse(readFileSync(path.join(ROOT, "data/architecture/architecture.scene.json"), "utf8"));
+  const motorFile = JSON.parse(readFileSync(path.join(ROOT, "data/machines/ecoli.flagellar-motor.json"), "utf8"));
+  assert.equal(scene.species.find((item) => item.id === "ecoli").machines[0].modelled, motorFile.modelled.text);
+  assert.match(motorFile.modelled.text, /^Cells has no model of this motor[^]*Neither claims a real motor's numbers\./);
+  assert.match(readFileSync(path.join(ROOT, "src/lenses/cell.js"), "utf8"), /entryAt\?\.\(scenery\.base\?\.id\)\?\.modelled \|\| "Nothing in the engine stands behind it: Cells has no model of it\."/);
 });

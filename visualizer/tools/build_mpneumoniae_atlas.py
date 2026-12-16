@@ -1230,6 +1230,8 @@ def build_species(c):
         "cap.replacement": {"place": "absent", "why": "It forms no tissue, so there is no neighbour for a new cell to replace."},
         "cap.mechanics": {"place": "absent", "why": "It forms no sheet: its cells share no edges to pull on. Its own movement, gliding on a surface, is not what this capability models."},
         "cap.sheet": {"place": "absent", "why": "It lives as single cells and forms no sheet of coupled cells."},
+        "cap.growth": {"place": "present", "note": "It grows and divides in two as a single cell; the division gene ftsZ is in its genome. How its cell grows was not looked for in the sources read for this file."},
+        "cap.rotors": {"place": "present", "note": "Its ATP synthase sits in the cell membrane. In a model of its metabolism published in 2020 the ATP synthase runs in reverse and pumps protons out of the cell; that is the model's result, and no source read for this file measured it."},
     }
     # What each capability's words rest on: permissive sources only. A capability that is
     # left out rests on the others by reasoning, or says that nothing was read.
@@ -1239,6 +1241,7 @@ def build_species(c):
         "cap.energy": ["gaspari2020", "awadh2021", "li2021"], "cap.mitochondria": ["li2021", "uniprot"], "cap.circuits": ["li2021", "uniprot"],
         "cap.trafficking": ["genbank", "uniprot"], "cap.assembly": ["nakane2015", "uniprot"], "cap.machines": ["weber2023", "genbank", "uniprot"],
         "cap.secretion": ["awadh2021"], "cap.division": ["parrott2016", "nakane2021", "genbank"],
+        "cap.growth": ["parrott2016", "nakane2021", "genbank"], "cap.rotors": ["gaspari2020", "li2021", "uniprot"],
     }
     # A fact rests on its sources, all of them permissive. "see" names papers whose terms do
     # not allow a copy, as places to read more: nothing in the fact is taken from them.

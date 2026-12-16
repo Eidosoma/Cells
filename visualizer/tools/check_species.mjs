@@ -210,7 +210,11 @@ const state = () =>
       ownMarkers: atlas?.mounted ? atlas.mounted.nodes.size : null,
       notice: text(".view-card .card-notice"),
       shows: [...root.querySelectorAll(".view-card [data-show]")].map((b) => b.dataset.show + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" "),
-      panel: panel.hidden ? null : { title: panel.querySelector("h2")?.textContent, eyebrow: panel.querySelector(".eyebrow")?.textContent, chips: [...panel.querySelectorAll(".chip")].map((c) => c.textContent).join(" | "), plain: panel.querySelector(".panel-plain")?.textContent, heads: [...panel.querySelectorAll(".panel-list h4")].map((h) => h.textContent).join(" | ") },
+      panel: panel.hidden ? null : { title: panel.querySelector("h2")?.textContent, eyebrow: panel.querySelector(".eyebrow")?.textContent, chips: [...panel.querySelectorAll(".chip")].map((c) => c.textContent).join(" | "), plain: panel.querySelector(".panel-plain")?.textContent, heads: [...panel.querySelectorAll(".panel-list h4")].map((h) => h.textContent).join(" | "), sources: [...panel.querySelectorAll(".sources li")].map((li) => li.textContent).join(" | ") },
+      // The legend's status rows as drawn, and the same count made from the parts the cell view gives it.
+      legend: [...root.querySelectorAll("cells-legend .legend-item")].filter((item) => item.querySelector(".legend-count")).map((item) => [item.querySelector(".legend-label")?.textContent ?? "", Number(item.querySelector(".legend-count").textContent)]),
+      statusLabels: Object.fromEntries((v.model.raw.statuses || []).map((status) => [status.label, status.id])),
+      counted: cell ? (() => { const counts = {}; for (const entity of cell.entities()) if (entity.status) counts[entity.status] = (counts[entity.status] || 0) + 1; return counts; })() : null,
       barRows: (() => { const tops = [...root.querySelector(".bar").children].filter(shown).map((el) => Math.round(el.getBoundingClientRect().top / 20)); return new Set(tops).size; })(),
     };
   })()`);
@@ -708,6 +712,7 @@ try {
   // Every cell has both size modes (the plan for bacteria drawn to scale, 17 November 2026); the card says what the schematic picture enlarges in this cell.
   check("Syn3A: both size modes, and the card says what the schematic picture enlarges in it", s.modes === "schematic real" && /Sizes/.test(s.sizes) && /the membrane, its proteins and ribosomes about twice their size/.test(s.viewNote || ""), JSON.stringify([s.modes, s.sizes, s.viewNote]));
   check("Syn3A: what has no place in it is not drawn", s.absent.includes("cap.junctions") && s.absent.includes("cap.mitochondria") && !s.drawn.includes("cap.junctions") && !s.drawn.includes("cap.mitochondria") && !s.drawn.includes("cap.sheet"), `absent: ${s.absent}; drawn: ${s.drawn}`);
+  check("Syn3A: cell growth and the ion-driven rotors are drawn in it, as its file gives them a place", ["cap.growth", "cap.rotors"].every((id) => s.drawn.split(" ").includes(id) && !s.absent.split(" ").includes(id)), `absent: ${s.absent}; drawn: ${s.drawn}`);
   check("Syn3A: the bar says what Cells models of it, in the ladder's words", s.state === syn3aWord && /, not modelled$/.test(s.state), String(s.state));
   check("Syn3A: its cell is drawn at its own size", s.u < 0.05 && s.distance < 3, JSON.stringify([s.u, s.distance]));
   const syn = s;
@@ -729,6 +734,19 @@ try {
   await pressSpecies("human");
   s = await state();
   check("the panel follows the species to Human", s.species === "human" && s.selected === "species:human" && s.panel?.title === "Human", JSON.stringify([s.species, s.selected, s.panel?.title]));
+  // The legend counts what the cell view gives it, growth and the rotors among them, as the status rows show it (the counts
+  // themselves are held to the files by tests/species_levels.test.mjs).
+  const rows = s.legend.filter(([label]) => label in s.statusLabels);
+  check("Human: the legend's status rows count the cell's parts as the view gives them, one implemented and guarded among them", rows.length === Object.keys(s.statusLabels).length && rows.every(([label, count]) => count === (s.counted[s.statusLabels[label]] || 0)) && s.counted.landed >= 1 && s.counted.qualified >= 1, JSON.stringify([s.legend, s.counted]));
+  // Each new part's panel: its status with its date, the scope of a status held in one protocol's scope beside it, and its record.
+  for (const [id, title, status, scope, cites] of [["cap.rotors", "Ion-driven rotors", "Qualified or judged · 2 Dec 2026", "In scope: one registered protocol, for the step law: a generic rotor, on CPU", /docs\/DECISIONS\.md · D463: /], ["cap.growth", "Cell growth", "Implemented and guarded · 16 Dec 2026", null, /docs\/DECISIONS\.md · D513: /]]) {
+    await evaluate(`${V}.select(${JSON.stringify(id)})`);
+    await sleep(400);
+    s = await state();
+    const chips = (s.panel?.chips || "").split(" | ");
+    check(`Human: the panel of ${title} states its status with its date${scope ? ", the scope it holds in beside it," : ""} and its record`, s.selected === id && s.panel?.title === title && chips[0] === status && (scope ? chips[1] === scope : !chips.some((chip) => chip.startsWith("In scope"))) && cites.test(s.panel.sources || ""), JSON.stringify([s.selected, s.panel?.title, chips, (s.panel?.sources || "").slice(0, 200)]));
+  }
+  check("Human: the rotors' panel says first what the law is and what it is not", /^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine\./.test((await evaluate(`${V}.select("cap.rotors"), new Promise((done) => setTimeout(() => done(${V}.shadowRoot.querySelector("cells-panel .panel-plain")?.textContent || ""), 400))`)) || ""));
   await evaluate(`${V}.select(null)`);
   await sleep(200);
 

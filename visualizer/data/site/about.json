@@ -16,8 +16,8 @@
  },
  "lead": [
   {
-   "text": "Cells is a physics simulator for biology. It builds cells and tissues from explicit physical laws, from electrodiffusion, chemistry and transport to mechanics and molecular assembly, with energy, charge and matter accounted for at every step.",
-   "from": "the repository's README.md, its opening paragraph, the first two sentences"
+   "text": "Cells is a physics simulator for biology. It builds molecules, compartments, cells and tissues from explicit physical laws, from electrodiffusion, chemistry and gene expression to mechanics and molecular assembly, with matter, charge, volume and free energy accounted for at every step.",
+   "from": "the repository's README.md, its opening paragraph: its first sentence, and its third, whose opening “Cells builds” is given as “It builds”"
   },
   {
    "text": "This page is a 3D map of it: the parts and laws of its engine, the species, proteins and machines it draws, and replays of its experiments' runs.",
@@ -66,8 +66,8 @@
   },
   {
    "id": "experiments",
-   "text": "Everything Cells has run, on cards, each with its standing in the record's words; a card opens its saved run, replayed.",
-   "from": "the viewer's README, \"Experiment replays\" (its opening sentence) and the table of views, Experiments (\"A saved run replayed\")"
+   "text": "Runs of Cells on cards, each with its standing in the record's words; not every run the record holds has a card yet. A card opens its saved run, replayed.",
+   "from": "the viewer's README, \"Experiment replays\" (its opening sentence, which says that not every run the record holds has a card yet) and the table of views, Experiments (\"A saved run replayed\")"
   }
  ],
  "source": {

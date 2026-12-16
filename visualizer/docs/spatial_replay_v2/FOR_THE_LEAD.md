@@ -2289,3 +2289,152 @@ it ended at the scale the run gives when read whole.
   revision, with the one pass along the saved rows that the sixth head asked for.
 - **The budget for one stretch is the view's own**, 256 MiB as the exchange's marks have it. The owner has said it may
   be raised if a run needs it; none in hand does.
+
+### The tenth head: a preset's picture drawn into the room the page's cards leave, for the gate, 16 December 2026
+
+One push that stands on the ninth head (`ca6065c8c`). The lead is asked for a gate and a merge, and for no decision:
+the owner saw it on a staged copy and approved it on 16 December 2026. Eighteen files change, and this note, all the
+view's own. Nothing outside `visualizer/`, and no file the gate watches. `PRESENTATION.md` is not changed, and
+nothing of what a preset or a hint means is.
+
+**What it does** (section 18.28 of `VIEWER_AND_PACKAGER.md`; the proposal the fifth head promised and the seventh said
+was not needed as one). A package's camera preset places the camera exactly, and the stage only moved the picture's
+middle into the room the card, the legend and the charts leave. So a preset that frames a whole scene across the
+window opened with its ends under the cards: with the charts' bench open, the full tank's front preset showed 43% of
+the tank at 1440 by 813. Now, where a preset places the camera, the camera stands exactly where the preset says
+(within 1e-14 of its place), and the page draws what the preset frames across the whole window smaller, into the
+room the cards leave, by the projection alone.
+
+| What | Where |
+| --- | --- |
+| The projection drawn into the room, and how large the picture is drawn | `src/core/stage.js` (`setDrawInto`, `applyInsets`) |
+| Everything that measures by the picture reads the projection's focal length: the scale bar, a mark's size, a body's level of detail, a press, the pan | `src/core/focal.js`, and its readers in `src/ui/viewer.js`, `src/core/controls.js` and the replay view |
+| When it is so drawn: from a preset's placing until the view is fitted again or left; never by the camera's bare words in an address, so that links given out before open as they did | `src/lenses/spatial_presets.js`, `spatial.js` |
+| The copied link's word `picture=room` | `src/lenses/spatial_link.js` |
+| The rows (the hints part, those that begin "drawn:"), each with a planted fault, and their package: the full tank opened from the front with two charts, invented numbers, made from the demonstration's own maker | `tools/lib/spatial_drawn_rows.mjs`, `tools/lib/spatial_tank_front.mjs` |
+
+**What is off, and why.** On a phone's window (no card stands beside the picture there, and a part's sheet comes and
+goes with every press). In the opening view with no preset, and in every other view, which draw the stage's own
+picture (held by rows). And never below a fifth of the window's size: a room narrower than that draws the picture at
+a fifth, its ends under the cards, said.
+
+**Rows that moved, with every bound as it was.** With a preset's picture drawn into the room the hinted fixtures'
+bodies stand smaller on the screen. Four rows that worked out pixels from the field of view now read the
+projection. Five rows that read those bodies at a size are run in a larger window, where the room draws the picture
+at least as large as the whole window of 1440 by 900 did: the bodies part's rows 9, 9b and 12 at 2560 by 1440, and
+its row 0 and the grids part's row 7 at 3200 by 1440. The lane's lead accepted this; no bound was loosened.
+
+**Found by this head's own whole check, and mended** (`50c117fd5`). The rows that go from a package to the landing and
+on to another pressed the landing's button for a local package at once; the landing lists the server's packages a
+moment after it opens, and under a heavy load there was nothing yet to press: the check stopped there and the 21
+rows after it were lost. Each such press now waits for its control. A fault of the rows, not of the view.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `fed05374e` (this head but for the rows' mend and this note) | 128 of 129 scenarios, 3,578 of 3,579 rows, 54.3 minutes: the hints scenario stopped at the press said above (78 of its rows read, 21 lost). |
+| The hints scenario by itself at `50c117fd5`, with the mend | Three runs, each 101 of 101 rows, at a load of about 14. |
+| `npm run test:release` at `fed05374e` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `fed05374e` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. |
+| The same work on the seventh head, before the eighth and ninth (at `9cd3f469c`) | All 129 scenarios, 3,601 of 3,601 rows; the Node suite, none failed; the site's check 240 of 240. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The whole check at this head's own tree has one scenario read apart from the rest**: the hints scenario at the
+  mended rows, by itself; the other 128 at the tree before the mend, which changes one file of the check's rows.
+- **Where an address names a comparison, a hint's preset still frames the first of the two runs** (the fifth head's
+  note): the whole picture, both runs, is drawn into the room as one, but what the preset looks at is that run's.
+  A question of what a hint means, left as it is.
+
+### The eleventh head: the statuses and statements brought level with the record, and two features Scope lacked, for the gate, 16 December 2026
+
+Pushed with the tenth head, on which it stands: one push, a fast-forward of the ninth (`ca6065c8c`), with main's
+`7b27e564f` (D519) merged. The lead is asked for a gate and a merge of both, and for no decision. Forty-nine files
+change beyond the tenth head, and this note, all the view's own. Nothing outside `visualizer/`, and no file the gate
+watches.
+
+**Why.** Two read-only reviews by the lane on 16 December 2026 read every statement the pages show of what the engine
+does and does not do: 36 of 162 were stale, and no feature of the Scope tab had had its status changed since 15
+November. The lead answered the lane's nine questions on the levels the same day; this head is written on those
+answers, each status with the record's own line as its source.
+
+**The statuses that moved** (`data/architecture/overlay.json`; the scene made strictly at a clean checkout of
+`80b91d5ee`, the record read at main `088e53f8e`).
+
+| Where | Was | Is, in the view's legend | The record |
+| --- | --- | --- | --- |
+| Scope: Calcium and the ER; the map's part for calcium | established | implemented and guarded, in the composite: a port check only, not judged | D387, D389, D390; `docs/STATUS.md` |
+| Scope: Mitochondria | established | implemented and guarded; the lane paused | FR-13's row; D488, D493; D268 |
+| Scope: Fuel (ATP) | established | implemented and guarded, for ATP as species rows in the cycle laws and reactions; a pump's finite fuel designed and refused | `docs/FINITE_ENERGY_POOLS.md`; `kinds/transporter.py`; D488, D493, D497 |
+| Scope: Regulatory circuits | established | implemented and guarded: the lowest word among the mechanisms it now points at, said so; circuits of several genes retired and not rebuilt | `docs/STATUS.md`; D390 |
+| Scope: Injury and repair | established | qualified, within FR-5's registered scope only | FR-5's row (51 of 51); D195 |
+| Scope: Ion channels | established | qualified, in a narrow scope; Kir2.1's response to outside potassium for development only | D377; `docs/STATUS.md`; D391 |
+| Scope: Cell sheets | established | judged, with E07-v1's negative result beside the word | `docs/STATUS.md`; D388 |
+
+The frog's early cleavage keeps "planned" and says the work is paused (D452). Everything else is words: division
+kept apart from the endogenous lifecycle and mitosis (the lead's answer 5), machines, chemistry, the space between
+cells, pumps, water, the two "Runs together in" groups, and the map's parts the reviews named, two of which
+contradicted themselves. About no longer says that everything Cells has run is on cards. The Protein atlas's two moved
+laws and its 36 kept kernels are worded by the lead's answer 9.
+
+**The date in the top bar now moves, and what it means is written down.** The view's README says that the statuses
+are as of that date. It is now 16 December 2026, and both READMEs say that it is the day the curated statuses were
+last reviewed, that a refresh of the map's files and pieces does not move it, and what this review covered: every
+feature of Scope, the levels' notes, the two groups, every part that said "established" and every part a review
+named were read against the record; the other parts' statuses were checked against every later decision that fails,
+retires, removes, stops or pauses something, and their words were not all read again. So no status is known to stand
+higher than the record allows at that date; a part's status may stand lower.
+
+**A guard, as a row with planted faults:** the strict extraction refuses a feature that states a built status when
+every engine part it stands on is left out of the scene. On the overlay as it stood it fired on the fuel feature
+alone.
+
+**Two features Scope lacked** (`src/lenses/parts/growth.js`, `rotor.js`; two entries appended to the overlay), each
+with a drawing, a panel, a place in every species and rows with planted faults. The owner saw both and approved.
+
+- *Cell growth*: implemented and guarded, prescribed. The panel says what is given to the engine (the rate, and the
+  size rule that sets off a split) and what the engine computes from it, that no registered protocol has judged it,
+  and that a split is one event and not mitosis (D503, D509, D513; ROADMAP item 7). D503's entry names no review by
+  anyone but its builder, and the words claim none.
+- *Ion-driven rotors*: qualified, and never without its scope: a line beside the status reads "In scope: one
+  registered protocol, for the step law: a generic rotor, on CPU" (D463, the third registration after two that
+  failed). The panel's first sentence says that the law has no real motor's numbers and that Cells has no model of
+  any organism's flagellar motor, nor of the ATP synthase as a machine. It is drawn as a plain sign, on the
+  mitochondria's folds or in a bacterium's cell membrane, never at a flagellum's foot, whose own panel stands.
+
+The legend for the human cell reads qualified or judged 14, implemented and guarded 5, established 0, planned 8
+(it read 10, 0, 7 and 8).
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `6b22f3c5b` (this head but for the two notes and the merge of main) | All 129 scenarios, 3,627 of 3,627 rows, 43.1 minutes. It holds the tenth head's work whole too, the hints scenario among the 129. |
+| `npm run test:release` at `6b22f3c5b` | 1,196 tests: 1,190 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `6b22f3c5b` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. |
+| Main's `7b27e564f` (D519) merged after all of the above | It changes nothing under `visualizer/` beyond the eighth and ninth heads, which it holds; the lane's selection finds no test and no scenario that reads what it changed. The five Node files that read the engine's tree and its record were run again at the merged head: 96 tests, none failed. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **For the three features this head calls qualified or judged (injury and repair, ion channels, cell sheets), the
+  scope and E07-v1's negative result stand in the panel's first sentences, not in a line beside the status** as the
+  rotors' scope does. A level read off the chip alone is barer than it should be; the three lines come in the lane's
+  next head, before any public release of this one.
+- **The legend's words are still the view's own**, not the six of the engine's standing record, on main since D519.
+  "Implemented and guarded" here covers what that record calls "development" or "landed", and the view's
+  "established" is not the record's. Read against the record's seeded entries, the view nowhere says more than the
+  record does; in one place it says less (the record calls cell growth landed; the view claims no review of it). On
+  the Laws card the lane's next head shows the record's own words with its own meanings; Scope and the map follow
+  when they read the same resolver.
+- **The Engine map is at `80b91d5ee`.** Seven engine files have changed on main since (the review's fixes and the
+  standing record). The one refresh the lead asked to wait for comes with the standing file and the resolver, so
+  that no level is shown without its scope.
+- **Rows of the reviews left as they are**, because the record gives no line either way: whether the passive law of
+  the membrane's voltage is qualified; three of the map's parts; the queue of FR-7's third item; two sentences of the
+  test sheet; and the units the calcium store now serves. The Machines bench's panels are mended on a head of their
+  own.
+- **The cards do not cover every judgement of the record.** The lane listed twenty that have none; the owner's word
+  is not to build them for now. About says so.

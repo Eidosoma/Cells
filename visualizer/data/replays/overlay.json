@@ -62,7 +62,7 @@
           },
           {
             "label": "Scope of the tissue replay",
-            "says": "The 9×9 sheet is a Cells development extension. The preprint’s 25×25×25 tissue case and its results on depolarization, connexin expression, and invasion are outside these comparisons.",
+            "says": "The 9×9 sheet is a Cells development extension. The preprint’s 25×25×25 tissue case and its results on depolarisation, connexin expression, and invasion are outside these comparisons.",
             "source": {
               "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
               "where": "Section 7.6, the sheet",
@@ -446,9 +446,9 @@
           "stated.mir200_minus_zeb_mrna"
         ]
       },
-      "label": "Cells' extension: a tissue sheet of 9 by 9 cells, a 3 by 3 tumor in the middle, at six strengths of coupling",
+      "label": "Cells' extension: a tissue sheet of 9 by 9 cells, a 3 by 3 tumour in the middle, at six strengths of coupling",
       "short": "The tissue sheet, Cells' extension",
-      "plain": "Cells' extension of the example, not part of the replication: 9 by 9 touching cells with junctions to their four neighbours and a 3 by 3 tumor patch in the middle, with the line's switch, seeds and uncoupled 500 s, at six values of the junction diffusion constant D, with x2 the line's threshold. Each cell is coloured by its miR200 minus Zeb mRNA, as the experiment's driver states it beside each run.",
+      "plain": "Cells' extension of the example, not part of the replication: 9 by 9 touching cells with junctions to their four neighbours and a 3 by 3 tumour patch in the middle, with the line's switch, seeds and uncoupled 500 s, at six values of the junction diffusion constant D, with x2 the line's threshold. Each cell is coloured by its miR200 minus Zeb mRNA, as the experiment's driver states it beside each run.",
       "tissue": {
         "says": [
           "Development work, not judged.",

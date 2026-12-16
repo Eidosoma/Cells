@@ -765,6 +765,8 @@ def build(datasets_folder, snapshot):
         "cap.replacement": {"place": "absent", "why": "It forms no tissue, so there is no neighbour for a new cell to replace."},
         "cap.mechanics": {"place": "absent", "why": "It forms no sheet: its cells share no edges to pull on. Its own movement, swimming with flagella, is not what this capability models."},
         "cap.sheet": {"place": "absent", "why": "It lives as single cells and forms no sheet of coupled cells."},
+        "cap.growth": {"place": "present", "note": "It grows and divides as a single cell: its proteome names the cell division protein FtsZ. How its cell grows was not looked for in the sources read for this file."},
+        "cap.rotors": {"place": "present", "note": "Its ATP synthase is stated to be in the inner membrane. The motor of its flagella stands at the foot of each flagellum, drawn as the species' scenery with a panel of its own."},
     }
     species = {
         "format": "cells.visualizer.species@1",

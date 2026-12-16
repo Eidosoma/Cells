@@ -34,6 +34,7 @@
 // each member; it casts shadows through a depth material of its own that places each member as the picture does.
 
 import * as T from "../three.js";
+import { focalOf } from "../core/focal.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { memberId, memberParts, memberNumber } from "../spatial/contract.js";
 import { levelFor, unitForm } from "./spatial_forms.js";
@@ -655,7 +656,7 @@ export class CrowdDrawing {
       this.uniforms.uSpMode.value = mapping ? (mapping.mode === 3 ? 1 : mapping.mode) : 0;
       // Which members are drawn whole: the camera in the arm's own coordinates, and the pixels one picture unit covers
       // one unit away (spatial_scene.js, pixelsPerUnit, at a distance of one).
-      const view = scene.view, eye = this.eyeOf(scene), focal = view ? view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360)) : 0, reach = this.recipe.reach * s;
+      const view = scene.view, eye = this.eyeOf(scene), focal = view ? focalOf(view.camera, view.height) : 0, reach = this.recipe.reach * s;
       const whole = this.recipe.mark ? null : view ? (reach * focal) / this.detailPixels : Infinity; // within this distance a member is a form
       // Each member's value as it is written (its place on the scale's table, its category's place, or -1 for none),
       // first, into scratch of its own; then every member's place, heading and value, by one kernel (writeMembers).
@@ -724,7 +725,7 @@ export class CrowdDrawing {
   resplit(scene) {
     if (this.recipe.mark || !scene.view) return false;
     const [forms, marks] = this.sets, eye = this.eyeOf(scene), view = scene.view;
-    const focal = view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360)), whole = (this.recipe.reach * scene.scale * focal) / this.detailPixels, most = whole * whole;
+    const focal = focalOf(view.camera, view.height), whole = (this.recipe.reach * scene.scale * focal) / this.detailPixels, most = whole * whole;
     let moved = false;
     const kept = marks.count; // the marks before: those that came from the forms are not looked at again
     for (let k = 0; k < forms.count; ) {
@@ -772,7 +773,7 @@ export class CrowdDrawing {
     }
     if (scene?.view && this.markUniforms) {
       const view = scene.view;
-      this.markUniforms.uSpFocal.value = view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360));
+      this.markUniforms.uSpFocal.value = focalOf(view.camera, view.height);
       this.markUniforms.uSpView.value.set(view.height * view.camera.aspect, view.height);
     }
     if (scene && this.resplit(scene)) changed = true;

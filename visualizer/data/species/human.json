@@ -11,11 +11,19 @@
  "made": "2026-11-15",
  "modelled": {
   "state": "generic",
-  "text": "Cells models a generic cell and a sheet of such cells, with laws whose candidate proteins are named by their human genes; that generic cell is the one drawn. No human cell type, organ or body is modelled yet. The first human cell type is designed, not modelled: a ventricular heart cell, whose laws follow O'Hara and Rudy's model of 2011 (the endocardial cell). Its design note is on main, and its status there reads proposed, with its choices decided by D184 (decisions D183 and D184, 16 November 2026); nothing of it is built yet. The heart and the body are placeholder outlines.",
+  "text": "Cells models a generic cell and a sheet of such cells, with laws whose candidate proteins are named by their human genes; that generic cell is the one drawn. No human cell type, organ or body is modelled yet. The first human cell type is designed, not modelled: a ventricular heart cell, whose laws follow O'Hara and Rudy's model of 2011 (the endocardial cell). Its design note is on main, and its status there reads proposed, with its choices decided by D184 (decisions D183 and D184, 16 November 2026); nothing of it is built yet, and the present plan lists the human cardiac law set among its deferred items. The heart and the body are placeholder outlines.",
   "record": [
    {
-    "path": "docs/DECISIONS.md",
-    "where": "D183: The human cardiac law set is brought forward; D184: The human cardiac law set's choices"
+    "path": "docs/history/DECISIONS_D001_D400.md",
+    "where": "D183: The human cardiac law set is brought forward"
+   },
+   {
+    "path": "docs/history/DECISIONS_D001_D400.md",
+    "where": "D184: The human cardiac law set's choices, and the whole-cell comparison approved for O'Hara–Rudy 2011"
+   },
+   {
+    "path": "docs/CURRENT_PLAN.md",
+    "where": "human cardiac law set (Track E; D184)"
    },
    {
     "path": "docs/HUMAN_CARDIAC_LAWS_DESIGN.md",

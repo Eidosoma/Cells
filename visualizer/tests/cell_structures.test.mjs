@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { buildCell } from "../src/lenses/cell_parts.js";
 import { structureAbsence, structureDoors, organelles } from "../src/lenses/cell_structures.js";
 import { makeLayout, enlargementOf } from "../src/lenses/cell_layout.js";
+import { CellLens } from "../src/lenses/cell.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const json = (file) => JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));
@@ -269,5 +270,108 @@ test("the stacks are one shared geometry: what a frame pays for the cell's struc
     assert.ok(golgi.draws <= ceiling.golgi[0] && golgi.triangles <= ceiling.golgi[1], `${key}: the Golgi draws ${golgi.draws} objects and ${golgi.triangles} triangles`);
     const all = cost([...parts.values()].flat().flatMap((part) => part.objects));
     assert.ok(all.draws <= ceiling.cell[0] && all.triangles <= ceiling.cell[1], `${key}: the cell's structures and parts draw ${all.draws} objects and ${all.triangles} triangles`);
+  }
+});
+
+// ------------------------------------------------------------------ cell growth and ion-driven rotors (16 December 2026, docs/CELL_STRUCTURES.md)
+
+const MAP = json("data/architecture/overlay.json").capabilities.filter((item) => !item.left_out);
+const NEW = { "cap.growth": "growth", "cap.rotors": "rotor" };
+/** What has no place in a species' cell, as the lens plans it (cell.js, plan), and what the lens then lets the builder draw (cell.js, draws). */
+function planOf(file) {
+  const lens = { species: file, model: { ofKind: (kind) => (kind === "capability" ? MAP.map((item) => ({ id: item.id, scale: item.scale, part: item.part })) : []) }, sizeMode: "schematic" };
+  CellLens.prototype.plan.call(lens);
+  const capabilityByPart = new Map(MAP.map((item) => [item.part, { id: item.id }]));
+  return { absent: lens.absent, draws: (part) => CellLens.prototype.draws.call({ leftOut: new Set(), capabilityByPart, absent: lens.absent, leftHere: lens.leftHere }, part) };
+}
+/** The cell built as the lens builds it, with `has` as the lens's own test of what it draws, in a scene that knows every part. */
+function drawnWith(file, mode, has) {
+  const levels = Object.fromEntries(file.levels.map((level) => [level.id, level]));
+  const known = MAP.map((item) => item.part);
+  const a = stand(known);
+  const cell = { shape: levels.cell.shape, parts: file.cell.parts || {}, has, neighbours: Boolean(levels.tissue), notes: [] };
+  const handles = buildCell(a.ctx, stand(known).ctx, mode, cell);
+  return { handles, parts: a.parts, layout: makeLayout(mode, cell) };
+}
+/** Where growth and the rotors are drawn against where the species' file gives them a place: each difference, none when all is well. */
+function misplaced(file, mode, has) {
+  const { absent } = planOf(file), { parts } = drawnWith(file, mode, has);
+  return Object.entries(NEW).filter(([id, part]) => parts.has(part) === absent.has(id)).map(([id, part]) => `${file.id} ${mode}: ${id} ${parts.has(part) ? "drawn where its file gives it no place" : "not drawn where it has one"}`);
+}
+const everySpecies = ["human", "mouse", "planarian", "fruitfly", "xenopus", "thalecress", "ecoli", "syn3a", "mpneumoniae"];
+
+test("cell growth and the ion-driven rotors are drawn where the species' file gives them a place, and nowhere else", () => {
+  for (const id of everySpecies) for (const mode of ["schematic", "real"]) assert.deepEqual(misplaced(species(id), mode, planOf(species(id)).draws), [], `${id} ${mode}`);
+  // Planted: a file that says the rotors have no place in E. coli. The lens draws none, and a lens that forgot the file's word is caught.
+  const without = structuredClone(species("ecoli"));
+  without.cell.capabilities["cap.rotors"] = { place: "absent", why: "Planted for the check." };
+  for (const mode of ["schematic", "real"]) {
+    assert.deepEqual(misplaced(without, mode, planOf(without).draws), [], mode);
+    assert.ok(!drawnWith(without, mode, planOf(without).draws).parts.has("rotor"), `${mode}: no rotor drawn where the file says it has no place`);
+    assert.deepEqual(misplaced(without, mode, () => true), [`ecoli ${mode}: cap.rotors drawn where its file gives it no place`], `${mode}: the planted fault is caught`);
+  }
+  // Planted: a lens that draws nothing of growth where it has a place is caught too.
+  assert.deepEqual(misplaced(species("human"), "schematic", (part) => part !== "growth"), ["human schematic: cap.growth not drawn where it has one"]);
+  // A scene made before they were parts of the map draws neither, not even as scenery.
+  const before = built("human", "schematic");
+  assert.ok(!before.parts.has("growth") && !before.parts.has("rotor"));
+});
+
+test("the rotors stand where such a rotor stands in the cell shown, as a sign; growth as the earlier outline, inside the membrane", () => {
+  for (const mode of ["schematic", "real"]) {
+    // A cell with mitochondria: on them, never in its cell membrane.
+    const human = drawnWith(species("human"), mode, () => true);
+    const rotor = human.parts.get("rotor")[0], mitochondria = human.parts.get("mitochondria")[0];
+    const homes = mode === "schematic" ? mitochondria.objects.filter((object) => object.isGroup).map((group) => group.position) : null;
+    const points = vertices(rotor.objects);
+    assert.ok(points.length > 0, `human ${mode}: drawn`);
+    if (homes) assert.ok(points.every((point) => homes.some((home) => point.distanceTo(home) < 2.4)), `human ${mode}: every rotor on a mitochondrion lying at the cut`);
+    else assert.ok(rotor.objects.every((object) => object.isPoints), `human ${mode}: to scale, dots`);
+    assert.ok(points.every((point) => human.layout.inside(point) > 0.4), `human ${mode}: none in the cell membrane`);
+    assert.match(human.handles.structures.rotor[0][1], /mitochondria.*ATP synthase/);
+    // A bacterium: in its cell membrane, never at the foot of a flagellum, whose motor's panel is its own.
+    const ecoli = drawnWith(species("ecoli"), mode, () => true);
+    const near = vertices(ecoli.parts.get("rotor")[0].objects);
+    assert.ok(near.every((point) => Math.abs(ecoli.layout.inside(point)) < ecoli.layout.frame.top * 0.2), `ecoli ${mode}: in the membrane`);
+    const said = ecoli.handles.structures.rotor.map(([label, text]) => `${label}: ${text}`).join(" ");
+    assert.match(said, /Not drawn: At the foot of each flagellum stands its motor.*Cells has no model of it/);
+    assert.match(said, /the picture's choice/);
+    for (const cell of [human, ecoli]) {
+      const hues = new Set(cell.parts.get("rotor")[0].materials.map((item) => item.options.hue));
+      assert.deepEqual([...hues].sort(), mode === "schematic" || cell === ecoli ? ["bioIon", "bioProtein"] : ["bioIon", "bioProtein"].filter((hue) => hues.has(hue)), `${mode}: the sign's own colours`);
+      for (const name of ["rotor", "growth"]) for (const { options } of cell.parts.get(name)[0].materials) assert.ok(!options.line && !options.wire, `${mode}: ${name} asks for no sketch of its own`);
+    }
+    // Growth: the earlier outline lies inside the membrane, at the cut; in a rod only at its two ends, at the same width.
+    const grown = vertices(human.parts.get("growth")[0].objects);
+    assert.ok(grown.every((point) => human.layout.inside(point) > 0) && grown.every((point) => Math.abs(point.y - human.layout.frame.cut) < 0.6), `human ${mode}: inside, at the cut`);
+    const reach = ecoli.layout.outline.radius(0);
+    const ends = vertices(ecoli.parts.get("growth")[0].objects);
+    assert.ok(ends.every((point) => Math.abs(point.x) > reach * 0.4 && ecoli.layout.inside(point) > -ecoli.layout.style.wound * 0.1), `ecoli ${mode}: at the rod's ends, inside it (where its ends meet the sides, the line's own half width outside)`);
+    for (const cell of [human, ecoli]) assert.match(cell.handles.structures.growth[0][1], /the picture's choice: no run of this cell stands behind it/);
+    assert.match(ecoli.handles.structures.growth[0][1], /^The rod as it was a while before: \d+% shorter at the same width/);
+  }
+});
+
+test("what a frame pays for growth and the rotors stays under its ceiling", () => {
+  // Builder objects (each one a draw) and triangles, measured on 16 December 2026 when they were added, the triangles with a tenth
+  // to spare: growth is its earlier outline as one shape and its arrows' shafts and heads as two instanced ones; the rotors one
+  // instanced shape for each of the sign's three pieces, or dots to scale in a large cell, and on the mitochondria one more that
+  // draws nothing, the bodies a press reaches. Three or four draws each, however many copies: E. coli to scale stands at 99 of
+  // the 100 draws tests/cell_small_scale.test.mjs allows it.
+  const ceilings = {
+    "human:schematic": { growth: [3, 560], rotor: [4, 40000] },
+    "human:real": { growth: [3, 560], rotor: [1, 0] },
+    "thalecress:schematic": { growth: [3, 560], rotor: [4, 40000] },
+    "ecoli:schematic": { growth: [3, 240], rotor: [3, 9800] },
+    "ecoli:real": { growth: [3, 240], rotor: [3, 28000] },
+    "syn3a:real": { growth: [3, 560], rotor: [3, 9800] },
+  };
+  for (const [key, ceiling] of Object.entries(ceilings)) {
+    const [id, mode] = key.split(":");
+    const { parts } = drawnWith(species(id), mode, () => true);
+    for (const name of ["growth", "rotor"]) {
+      const paid = cost(parts.get(name).flatMap((part) => part.objects));
+      assert.ok(paid.draws <= ceiling[name][0] && paid.triangles <= ceiling[name][1], `${key}: ${name} draws ${paid.draws} objects and ${paid.triangles} triangles`);
+    }
   }
 });

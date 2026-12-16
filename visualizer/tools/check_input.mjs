@@ -613,6 +613,21 @@ try {
   check("cell: a click on the uncut side reaches the membrane", ["cap.membrane", "cap.channels", "cap.pumps", "cap.division"].includes(onSkin), String(onSkin));
   await clear();
 
+  // Cell growth and the ion-driven rotors (16 December 2026): where the cell draws them, a press on each chooses it, as on any
+  // part, and the List has a row for each.
+  for (const [where, id] of [["growth", "cap.growth"], ["rotor", "cap.rotors"]]) {
+    const drawn = await evaluate(`${VIEWER}.current.byEntity.has(${JSON.stringify(id)})`);
+    if (!(await evaluate(`Boolean(${VIEWER}.model.get(${JSON.stringify(id)}))`))) continue; // a scene made before they were parts of the map
+    check(`cell: ${id} is drawn, with a place a press can reach`, drawn && (await evaluate(`Boolean(${VIEWER}.current.probes.${where})`)), String(drawn));
+    if (!drawn) continue;
+    const at = await screen(probe(where));
+    await click(at.x, at.y);
+    check(`cell: a press on ${id} chooses it`, (await selected()) === id, String(await selected()));
+    await clear();
+  }
+  const listed = await evaluate(`${VIEWER}.current.sections().flatMap((section) => section.entities.map((entity) => entity.id))`);
+  check("cell: the List has a row for cell growth and one for the ion-driven rotors", listed.includes("cap.growth") && listed.includes("cap.rotors"), JSON.stringify(listed));
+
   // ---------------------------------------------------------------- the view switches
   const press = async (text) => {
     const spot = await evaluate(`(() => {

@@ -4,7 +4,7 @@
  "built_from": {
   "map": {
    "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
-   "as_of": "2026-11-22"
+   "as_of": "2026-12-16"
   },
   "record": {
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
@@ -250,7 +250,7 @@
    "title": "The assembly",
    "asks": "How could heredity begin before genes?",
    "standing": {
-    "says": "Modelled for comparison only (D197): GARD's two forms are one law set on Cells' stochastic assembly family, on main since 17 November 2026 with its own tests. Its runs so far are development runs, not judged; the comparison is still to come.",
+    "says": "Modelled for comparison only (D197): GARD's two forms are one law set on Cells' stochastic assembly family, on main since 17 November 2026 with its own tests. Its runs so far are development runs, not judged. Cells' own origin-of-life engine, set at its GARD limit, reproduced this law set's pair-consistent form under its registered comparison, Protocol G of OL6, in both scopes on 23 November 2026 (D322); the fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268).",
     "status": null,
     "level": null
    },
@@ -290,7 +290,7 @@
    "title": "A vesicle’s life",
    "asks": "What happens to a lipid vesicle as it grows, divides or bursts?",
    "standing": {
-    "says": "Development run of Cells' engine (cells.assembly_lineages@2), not judged.",
+    "says": "Development run of Cells' engine (cells.model.assembly_lineages@2), not judged. The engine itself stands qualified within its milestones OL1 to OL3, OL5 and OL6 (D474); these runs are not among the judged ones.",
     "status": null,
     "level": null
    },
@@ -1134,7 +1134,7 @@
    "title": "The composite on the L4",
    "asks": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance?",
    "standing": {
-    "says": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing.",
+    "says": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing. On 7 December 2026 a different protocol, registered before its runs, qualified two of the composite's execution paths on this card under the deterministic flag, rows checked on the device and vector windows (D482; see NVIDIA L4 GPU); this entry's judged run and its Q7 verdict stand, and its level is unchanged.",
     "status": "landed",
     "level": {
      "label": "Implemented and guarded",

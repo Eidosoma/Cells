@@ -72,7 +72,9 @@ SNAPSHOT = ROOT / "data" / "proteins" / "inventory.snapshot.json"
 SPECIES_FILE = ROOT / "data" / "species" / "xenopus.json"
 STAGES_FILE = ROOT / "data" / "species" / "stages" / "xenopus.json"  # the frog's life stages, kept by hand
 # The files of the project's record that the egg's own word, "planned", rests on, in the order the block cites them.
-EGG_RECORD = ["docs/history/DECISIONS_D001_D400.md", "docs/history/DECISIONS_D001_D400.md", "docs/CELL_DIVISION_PLAN.md", "docs/CELL_DIVISION_DESIGN.md", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md"]
+# The egg's word rests on these files of the record, in this order; since 16 December 2026 also on the pause of its
+# early cleavage with the Xenopus lane (D452, and the roadmap's item 7), as the engine's lead answered that day.
+EGG_RECORD = ["docs/history/DECISIONS_D001_D400.md", "docs/history/DECISIONS_D001_D400.md", "docs/CELL_DIVISION_PLAN.md", "docs/CELL_DIVISION_DESIGN.md", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md", "docs/DECISIONS.md", "docs/ROADMAP.md"]
 SHAPES_FILE = ROOT / "data" / "species" / "shapes" / "xenopus.json"
 ATLAS_FILE = ROOT / "data" / "proteins" / "atlases" / "xenopus.json"
 OUT_DIR = ROOT / "data" / "proteins" / "xenopus"

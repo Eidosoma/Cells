@@ -83,6 +83,9 @@ export function buildCell(ctx, studsCtx, mode, cell, modules = CELL_PARTS) {
     cutGel: outline.point(Math.atan2(-7.6, -3.9), -1.7, CUT), // on the cut face of the cytoplasm, well inside the membrane's edge
     uncutSide, // on the side that faces the viewer, below the cut
     sheetCell: new THREE.Vector3(73.4, 6.5, 31.8),
+    // On cell growth's arrow and on an ion-driven rotor, where the cell draws them (parts/growth.js, parts/rotor.js).
+    ...(built.growthProbe ? { growth: built.growthProbe } : {}),
+    ...(built.rotorProbe ? { rotor: built.rotorProbe } : {}),
   };
   // The outline, for the lens: a point of it, and how far inside it a point is.
   handles.shape = { point: outline.point, depth: (point) => outline.depth(point.x, point.z) };

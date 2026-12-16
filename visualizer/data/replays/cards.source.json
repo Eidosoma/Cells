@@ -72,7 +72,7 @@
       "kind": "replay",
       "title": "The assembly",
       "asks": "How could heredity begin before genes?",
-      "standing": { "from": "entry", "entry": "gard" },
+      "standing": { "from": "entry", "entry": "gard", "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465" },
       "replay": {
         "opens": { "entry": "gard" },
         "experiments": [],
@@ -85,7 +85,7 @@
       "kind": "replay",
       "title": "A vesicle’s life",
       "asks": "What happens to a lipid vesicle as it grows, divides or bursts?",
-      "standing": { "from": "entry", "entry": "origin-vesicles", "revision": "7049da98a024233a59ac15829f62f54783e64fdb" },
+      "standing": { "from": "entry", "entry": "origin-vesicles", "revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465" },
       "replay": {
         "opens": { "entry": "origin-vesicles" },
         "experiments": [],

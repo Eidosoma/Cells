@@ -634,8 +634,10 @@ try {
     unit = await state();
     check("the unit's door opens the library on that law, chosen", unit.lens === "laws" && (await evaluate(`${L}.selected`)) === "laws:cells.channel.kv1p5_mh@1" && /cells.channel.kv1p5_mh@1/.test(unit.panel), JSON.stringify([unit.lens, unit.selected]));
     // A unit of each mark of the law-port inventory: its law, a colon, and that mark's words, in one line that opens nothing.
+    // U41's two laws share the fold mark; U42's law has words of its own since the engine built it again under a new name
+    // (law_port.js, MOVED_SINCE; D386), which its line says in the same one line.
     check(`a unit whose every law the law-port table marks "port as is", none of them declared, is found (${PORT_AS_IS?.join(" ")})`, Boolean(PORT_AS_IS));
-    for (const [id, law] of [...(PORT_AS_IS ? [PORT_AS_IS] : []), ["U42", "ncx_3na_1ca_symmetric_barrier@1"], ["U47", "mitochondrial_passive_continuous_si@1"], ["U37", "junction_flux() in the nominal profile"]]) {
+    for (const [id, law] of [...(PORT_AS_IS ? [PORT_AS_IS] : []), ["U41", "er_calcium_pump_positive@1"], ["U42", "ncx_3na_1ca_symmetric_barrier@1"], ["U47", "mitochondrial_passive_continuous_si@1"], ["U37", "junction_flux() in the nominal profile"]]) {
       const row = PORT.rows.find((item) => item.units.includes(id) && (item.has_id ? item.law === law : true));
       await open(`select=unit.${id}`);
       const doors = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel .panel-door")].map((door) => ({ text: door.textContent, button: Boolean(door.querySelector("button")) }))`);

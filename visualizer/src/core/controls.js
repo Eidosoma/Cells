@@ -3,6 +3,7 @@
 // patch to a whole organism.
 
 import * as THREE from "../three.js";
+import { focalOf } from "./focal.js";
 
 const TWO_PI = Math.PI * 2;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -210,9 +211,10 @@ export class OrbitRig {
   }
 
   pan(dx, dy) {
-    // Move the target in the camera's plane, by the world size of one pixel at the target.
+    // Move the target in the camera's plane, by the world size of one pixel at the target, as the projection draws it
+    // (core/focal.js: a picture drawn smaller into the room moves with the pointer all the same).
     const height = this.element.clientHeight || 1;
-    const scale = (2 * this.distance * Math.tan((this.camera.fov * Math.PI) / 360)) / height;
+    const scale = this.distance / focalOf(this.camera, height);
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1);
     this.target.addScaledVector(right, -dx * scale).addScaledVector(up, dy * scale);

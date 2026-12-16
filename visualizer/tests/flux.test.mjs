@@ -149,7 +149,7 @@ test("every law a direction is drawn from is cited: its id, the file it was read
   for (const kind of declarations.kinds) for (const group of kind.groups) if (group.law) used.add(group.law);
   assert.deepEqual([...used].sort(), Object.keys(declarations.laws).sort(), "every law declared is used, and every law used is declared");
   for (const law of Object.values(declarations.laws)) {
-    assert.match(law.id, /^[a-z0-9_]+@\d+$/, "an engine law's own id");
+    assert.match(law.id, /^cells\.[a-z_]+\.[a-z0-9_]+@\d+$/, "an engine law's own id, namespaced as the engine declares it since 26 November 2026");
     assert.match(law.path, /^src\/cells\/.+\.py$/);
     assert.ok(law.declares.length > 20 && law.limit.length > 20);
   }
@@ -227,7 +227,7 @@ test("for each species the plan follows its file: nothing for a part it lacks, a
     assert.deepEqual(pumps.groups.map((group) => [group.id, group.claimed]), [["sodium-potassium", true], ["calcium", true]]);
     assert.deepEqual(pumps.groups[0].lanes.map((lane) => [lane.species, lane.way, lane.count]), [["Na", "out", 3], ["K", "in", 2]]);
     assert.deepEqual(pumps.groups[1].lanes.map((lane) => [lane.species, lane.way, lane.count]), [["Ca", "out", 1]]);
-    assert.match(pumps.groups[0].basis, /^Basis: the engine's law nak_atp_mass_action_positive@1, read in src\/cells\/processes\/kinetic_pump\.py at main [0-9a-f]{8}\. It declares SODIUM_PER_CYCLE = -3 and POTASSIUM_PER_CYCLE = 2/);
+    assert.match(pumps.groups[0].basis, /^Basis: the engine's law cells\.cycle\.nak_atp_mass_action_positive@1, read in src\/cells\/laws\/pumps\/nak_atp_mass_action_positive\.py at main [0-9a-f]{8}\. It declares SODIUM_PER_CYCLE = -3 and POTASSIUM_PER_CYCLE = 2/);
     assert.match(pumps.groups[0].basis, /The law's cycles are signed\./);
     assert.match(plans[id].kinds[4].groups[0].basis, /scheduled_species_exchange@1/);
   }
@@ -525,7 +525,7 @@ test("choosing a part shows that part's flux alone, with bloom, the look's motio
   assert.equal(section.title, "Flux. Illustration: not a run");
   assert.deepEqual(section.items.map((item) => item.label), ["Ions through the pumps: Sodium–potassium pump", "Ions through the pumps: Calcium pump"]);
   assert.equal(section.items[0].detail, "sodium, out of the cell; potassium, into the cell");
-  assert.match(section.items[0].lines[1], /^Basis: the engine's law nak_atp_mass_action_positive@1, read in src\/cells\/processes\/kinetic_pump\.py at main /);
+  assert.match(section.items[0].lines[1], /^Basis: the engine's law cells\.cycle\.nak_atp_mass_action_positive@1, read in src\/cells\/laws\/pumps\/nak_atp_mass_action_positive\.py at main /);
   assert.match(section.items[1].lines[1], /ca_atp_mass_action_positive@1/);
   // Choosing nothing again: all of it goes, and the stage is as it was.
   lens.choose(null);
@@ -651,8 +651,8 @@ test("the Flux switch shows all of it under one legend, and a panel says what st
   assert.deepEqual(panel.sections.map((section) => section.title), ["Drawn", "Not drawn", "The laws the directions are drawn from", "The two forms of illustration"]);
   assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["Ions through the channels: Ions", "Ions through the pumps: Sodium–potassium pump", "Ions through the pumps: Calcium pump", "Exchange with neighbours: Ions", "Water", "Secreted signals: Signals"]);
   assert.deepEqual(panel.sections[1].items.map((item) => item.label), ["Fuel (ATP)"]);
-  assert.deepEqual(panel.sections[2].items.map((item) => item.label), ["nak_atp_mass_action_positive@1", "ca_atp_mass_action_positive@1", "scheduled_species_exchange@1"]);
-  assert.match(panel.sections[2].items[0].detail, /^src\/cells\/processes\/kinetic_pump\.py at main [0-9a-f]{8}$/);
+  assert.deepEqual(panel.sections[2].items.map((item) => item.label), ["cells.cycle.nak_atp_mass_action_positive@1", "cells.cycle.ca_atp_mass_action_positive@1", "cells.operator.scheduled_species_exchange@1"]);
+  assert.match(panel.sections[2].items[0].detail, /^src\/cells\/laws\/pumps\/nak_atp_mass_action_positive\.py at main [0-9a-f]{8}$/);
   assert.match(panel.sections[3].items[1].lines[0], /None is entered yet, so this form is not offered\.$/);
   // With the switch on, a chosen part shows alone; choosing a part nothing flows through leaves all of it.
   lens.choose("cap.water");
