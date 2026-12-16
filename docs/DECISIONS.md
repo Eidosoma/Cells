@@ -3284,6 +3284,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-phase-b2-hygiene-20261216/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `28.3 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `b95005ded10c` [tree `85b89d0a4a11`] and `46ea58787a77` [tree `77df67391132`] landed bit-for-bit on `main` `8bc40cf37`):** `preflight` 0, `ruff` 0 (`6` `.py` files), IDs `12,329 → 12,331` (`+2` exact additions, `0` missing), pre-lock `10/10` (`140 s`, `cold 0`), `crossrev` **`11/11` identical** (`0` declared, `144 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`516` ran + `10` reused, `1,190 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `183 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D514: `visualizer` head 7 (`6814fef6e` → `4493a4fe4`, Engine map / Laws library / cards refreshed at `33a36e88a`) landed
+
+2026-12-16.
+
+- **`visualizer` head 7 (`origin/visualizer` `6814fef6e694` → `4493a4fe468f`, `11` files strictly under `visualizer/`, `0` `src/` files, `0` watched files):**
+  - Refreshes the Engine map, Laws library, and cards from `6c43294dd` to `33a36e88a` (D506–D511): `355/355` engine files placed with `0` warnings; `120` pieces (`75` laws, `6` kinds, `39` operators, `14` models) adding `cells.operator.moving_slot_division@1` (D509) in its own part and listing it on the composite model; Lean index updated from `166` to `171` claims (`1be032002`); closes head 5's open placement item by giving `src/cells/numerics/buffered_volume_gauge.py` its own numerics part referenced by both osmotic water and cell growth. Page size `6,663,703 B` (`< 6,860,000 B` cap). Note: written before D512/D513; the next refresh picks up D512 (`species_reactions.py`) and D513 (Phase B2 `live_session.py` + `moving_slot_division.py` guard).
+  - **Lane verification (`eb8553bcb`):** `129/129` release browser scenarios (`3,571/3,571` rows), `1,191` `npm run test:release` (`0` failed), `240/240` staged site check, privacy scan `0/0/0/0`.
+- **Governed non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-6814fef6e-20261216/out/{stack.json,stack.log,gate/gate.log}`, D223):**
+  - **PASS (`done = 0`, `21.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto` falling back to full tiers due to `selection-stopped`, exact gated trial commit `4493a4fe468f` [tree `0df6df764f0c`] landed bit-for-bit on `main` `80b91d5ee`):** `preflight` 0, IDs `12,331 → 12,331` (`0` additions, `0` missing), pre-lock `7/7` (`110 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`519` ran + `7` reused, `1,110 s`, `cold 0`), privacy scan `0/0/0/0`.
+- **Cold nightly `20261216` (`80b91d5ee`, `02:30–03:31 UTC`, Lane A):** `524/526` passed (`0` assertion failures); `tests/unit/test_cycle_kind.py` (`300.1 s`) and `tests/unit/test_gates_gate.py` (`300.0 s`) hit the `300 s` cap under `strace -f` (`~3.5×` overhead), leaving `selection-stopped` active until D515 raises the `strace`-traced nightly cap.
+
 
 
 
