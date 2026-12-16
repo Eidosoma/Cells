@@ -73,4 +73,34 @@ theorem form_flux_charge {ι κ : Type*} (forms : Finset ι) (ligands : Finset �
   simp_rw [add_mul, Finset.sum_mul, mul_assoc, Finset.sum_add_distrib, Finset.mul_sum]
   exact congrArg (_ + ·) Finset.sum_comm
 
+open MitochondrialCycles.Row
+
+/-- At zero K/H turnover, these signed rates balance every weighted row of the finite
+compartments. Oxygen turnover is o, ATP export is a, and IMS kinase turnover is k.
+The supply restores NADH. Its external fuel is held. The leak returns 20 o − 4 a
+protons. The remaining terms are inward oxygen and the net outer row transfers.
+This checks the reduction, conditional on the rates. It does not solve the kinetics. -/
+theorem stationary_rows (w : Row → ℝ) (ampP o a k : ℝ) :
+    respiratory (2 * o) (2 * o) o w + a * delivery w +
+        2 * o * (w nadh - w nad + w hN) + k * (w atpP + ampP - 2 * w adpP) +
+        (20 * o - 4 * a) * (w hN - w hP) + o * w oxygen +
+        (a + 2 * k) * w adpP - (a + k) * w atpP - k * ampP +
+        a * (w piP + w hP) = 0 := by
+  rw [respiratory_net, delivery_net]
+  ring
+
+/-- The outer ADP, ATP, AMP, phosphate and proton rates carry zero charge together.
+Total Mg and K have zero net rates here, including any bound Mg on the nucleotides. -/
+theorem stationary_face_current (a k : ℝ) :
+    (-3) * (a + 2 * k) + (-4) * (-(a + k)) + (-2) * (-k) + (-2) * a + a = 0 := by
+  ring
+
+/-- Comparing two separate initializations with the same matrix charge invariant.
+Only the change in IMS charge in excess of the capacitor change shifts the combined
+inventory. The potential convention is IMS minus matrix. -/
+theorem inventory_shift {n₀ n₁ p₀ p₁ c v₀ v₁ : ℝ}
+    (matrix : n₁ + c * v₁ = n₀ + c * v₀) :
+    (n₁ + p₁) - (n₀ + p₀) = (p₁ - p₀) - c * (v₁ - v₀) := by
+  linarith
+
 end CellsProofs.Chemistry.MitochondrialCharge
