@@ -1722,6 +1722,13 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
             argnums=(0, 1, 2, 3),
         )(a, b, c, d)
 
+    @jax.jit
+    def eval_safe_prod2_jax(a, b):
+        return jax.value_and_grad(
+            lambda x0, x1: species_reactions._safe_scale_product(x0, x1, xp=jnp)[0],
+            argnums=(0, 1),
+        )(a, b)
+
     dmu_400 = 400.0 * math.log(10.0)
     raw_2sp = rfx.face_free_network(
         ("P",),
@@ -1778,9 +1785,15 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
             assert abs(float(grad_val) - fd) < 1e-10
 
         # Finding 10: intermediate subnormal underflow in _safe_scale_product (m=1e-200, k=1e200,
-        # c0=3e-124 mM) on NumPy + compiled CPU JAX (+ exact finite jax.grad wrt (S, P, k, m))
-        # and all 24 permuted factor orders + signed / intermediate-overflow recovery.
-        for s_f10, exp_r10, exp_e10 in ((2.0, 1.0, exact_tangent), (1.0, 0.0, 0.0)):
+        # c0=3e-124 mM) on NumPy + compiled CPU JAX (+ exact finite jax.grad wrt (S, P, k, m)),
+        # all 24 permuted factor orders (forward + reverse-AD suffix guards), reverse-overflow
+        # tuples, signed/ordinary zero preservation, and subnormal DAZ/FTZ NaN-free AD + parity.
+        tiny_normal = species_reactions.TINY_NORMAL
+        d_ext_d_alpha = h12 - 2.0 * h12 * h12 + 2.0 * h12 * h12 * h12
+        for s_f10, exp_r10, exp_e10, exp_gk, exp_gm in (
+            (2.0, 1.0, exact_tangent, d_ext_d_alpha * 1e-200, d_ext_d_alpha * 1e200),
+            (1.0, 0.0, 0.0, 0.0, 0.0),
+        ):
             ((ext_f10, (rate_f10, ok_f10)), g_f10), _ = eval_classic_jax(
                 jnp.float64(s_f10),
                 one_j,
@@ -1796,6 +1809,35 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
             assert all(math.isfinite(float(g)) for g in g_f10)
             assert float(g_f10[0]) == pytest.approx(+exact_tangent, rel=1e-10)
             assert float(g_f10[1]) == pytest.approx(-exact_tangent, rel=1e-10)
+            if exp_gk == 0.0:
+                assert float(g_f10[2]) == 0.0
+                assert float(g_f10[3]) == 0.0
+            else:
+                assert float(g_f10[2]) == pytest.approx(exp_gk, rel=1e-10)
+                assert float(g_f10[3]) == pytest.approx(exp_gm, rel=1e-10)
+
+        # Classic half_step_terms subnormal m/k inputs: zero NaN grads on compiled CPU JAX.
+        sub_below_tiny = math.nextafter(tiny_normal, 0.0)
+        for k_sub, m_sub in (
+            (1e200, 1e-308),
+            (1e-308, 1e200),
+            (1e200, 1e-315),
+            (1.0, sub_below_tiny),
+        ):
+            ((ext_sub, (rate_sub, ok_sub)), g_sub), _ = eval_classic_jax(
+                jnp.float64(2.0),
+                one_j,
+                jnp.float64(k_sub),
+                jnp.float64(m_sub),
+                one_j,
+                s2_eq,
+                p2_eq,
+            )
+            assert bool(ok_sub)
+            assert float(rate_sub) == 0.0
+            assert float(ext_sub) == 0.0
+            assert all(math.isfinite(float(g)) and float(g) == 0.0 for g in g_sub)
+
         for perm in itertools.permutations((1e-200, 1.0, 3e-124, 1e200)):
             np_p = float(
                 species_reactions._safe_scale_product(*(np.array([x]) for x in perm), xp=np)[0]
@@ -1803,11 +1845,22 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
             j_p, j_pg = eval_safe_prod_jax(*(jnp.array([x], dtype=jnp.float64) for x in perm))
             assert np_p == pytest.approx(3e-124, rel=1e-12)
             assert float(j_p) == pytest.approx(3e-124, rel=1e-12)
-            assert all(np.all(np.isfinite(np.asarray(g))) for g in j_pg)
-        for tup, exp_p in (
-            ((-1e-200, 1.0, 3e-124, 1e200), -3e-124),
-            ((1e200, 1e200, 1e-200, 1e-200), 1.0),
-            ((0.0, 1e-200, 3e-124, 1e200), 0.0),
+            for x_i, g_i in zip(perm, j_pg, strict=True):
+                gf = float(g_i[0])
+                assert math.isfinite(gf)
+                exp_g = 3e-124 / x_i
+                if exp_g >= tiny_normal:
+                    assert gf == pytest.approx(exp_g, rel=1e-12)
+
+        # Forward-safe / reverse-overflow tuples, signed/ordinary zeros, and sign recovery.
+        for tup, exp_p, exp_grads in (
+            ((-1e-200, 1.0, 3e-124, 1e200), -3e-124, (+3e76, -3e-124, -1.0, 0.0)),
+            ((1e200, 1e200, 1e-200, 1e-200), 1.0, (1e-200, 1e-200, 1e200, 1e200)),
+            ((1e-200, 1e-100, 1e200, 1e200), 1e100, (1e300, 1e200, 1e-100, 1e-100)),
+            ((1.0, 1e-200, 1e200, 1e200), 1e200, (1e200, math.inf, 1.0, 1.0)),
+            ((0.0, 2.0, 3.0, 4.0), 0.0, (24.0, 0.0, 0.0, 0.0)),
+            ((0.0, 1e-200, 3e-124, 1e200), 0.0, (0.0, 0.0, 0.0, 0.0)),
+            ((1e-308, 1e308, 1e-308, 1e308), 0.0, (0.0, 0.0, 0.0, 0.0)),
         ):
             np_p = float(
                 species_reactions._safe_scale_product(*(np.array([x]) for x in tup), xp=np)[0]
@@ -1815,7 +1868,44 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
             j_p, j_pg = eval_safe_prod_jax(*(jnp.array([x], dtype=jnp.float64) for x in tup))
             assert np_p == pytest.approx(exp_p, rel=1e-12, abs=0.0)
             assert float(j_p) == pytest.approx(exp_p, rel=1e-12, abs=0.0)
-            assert all(np.all(np.isfinite(np.asarray(g))) for g in j_pg)
+            for gf_arr, eg in zip(j_pg, exp_grads, strict=True):
+                gf = float(gf_arr[0])
+                if math.isinf(eg):
+                    assert math.isinf(gf) and math.copysign(1.0, gf) == math.copysign(1.0, eg)
+                elif eg == 0.0:
+                    assert gf == 0.0
+                else:
+                    assert gf == pytest.approx(eg, rel=1e-12)
+
+        # Subnormal inputs & exact TINY_NORMAL / signed -0.0 boundaries: NP == JAX parity & no NaNs.
+        for tup2, exp2, exp_g2, check_sign in (
+            ((1e-308, 1e200), 0.0, (0.0, 0.0), False),
+            ((1e-315, 1e200), 0.0, (0.0, 0.0), False),
+            ((sub_below_tiny, 1.0), 0.0, (0.0, 0.0), False),
+            ((1e-308, math.inf), math.nan, (0.0, 0.0), False),
+            ((tiny_normal, 1.0), tiny_normal, (1.0, tiny_normal), False),
+            ((-0.0, 2.0), -0.0, (2.0, 0.0), True),
+        ):
+            np_2 = float(
+                species_reactions._safe_scale_product(*(np.array([x]) for x in tup2), xp=np)[0]
+            )
+            j_2, j_2g = eval_safe_prod2_jax(*(jnp.array([x], dtype=jnp.float64) for x in tup2))
+            j_2f = float(j_2)
+            if math.isnan(exp2):
+                assert math.isnan(np_2) and math.isnan(j_2f)
+            else:
+                assert np_2 == pytest.approx(exp2, rel=1e-12, abs=0.0)
+                assert j_2f == pytest.approx(exp2, rel=1e-12, abs=0.0)
+                if check_sign:
+                    assert math.copysign(1.0, np_2) == math.copysign(1.0, exp2)
+                    assert math.copysign(1.0, j_2f) == math.copysign(1.0, exp2)
+            for gf_arr, eg in zip(j_2g, exp_g2, strict=True):
+                gf = float(gf_arr[0])
+                assert math.isfinite(gf)
+                if eg == 0.0:
+                    assert gf == 0.0
+                else:
+                    assert gf == pytest.approx(eg, rel=1e-12)
 
     # --- Extreme edge regressions (Blockers 1-4 + scale overflow) under strict warnings ---
     def _ctrl(vals):
@@ -2024,3 +2114,53 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
                 reaction_route_denom_independent=np.array([False, denom_ind], dtype=bool),
             )
             op_ext.half_step(st_ext, h12, _ctrl([1.0, 1.0]), pe_ea, xp=np)
+
+        # FR-89 subnormal m/k JAX AD across PASSIVE, PASSIVE_SATURABLE, and DRIVEN_MASS_ACTION:
+        # zero NaN poisoning (including on PASSIVE_SATURABLE routes whose passive/driven scales
+        # are unused).
+        amt_esub = p_ext.amount_reference.copy()
+        amt_esub[se_row, 0] = 2.0
+        amt_esub[pe_row, 0] = 1.0
+        st_ext_j = type(st_ext)(*(jnp.asarray(v) for v in st_ext))
+        p_ext_j = type(p_ext)(
+            *(jnp.asarray(v) for v in p_ext._replace(amount_reference=amt_esub))
+        )
+
+        @jax.jit
+        def eval_ext_sub_jax(kv, mv, law_vec):
+            def fn(k_, m_):
+                pe_j = p_ext_j._replace(
+                    reaction_rate_constant=k_,
+                    reaction_route_law=law_vec,
+                )
+                step = species_reactions._extended_half_step_terms(
+                    st_ext_j, m_, h12, pe_j, xp=jnp
+                )
+                return jnp.sum(step.extent), step.valid
+
+            return jax.value_and_grad(fn, argnums=(0, 1), has_aux=True)(kv, mv)
+
+        laws_passive = jnp.array(
+            [species_reactions.PASSIVE, species_reactions.PASSIVE_SATURABLE], dtype=jnp.int64
+        )
+        laws_driven = jnp.array(
+            [species_reactions.DRIVEN_MASS_ACTION, species_reactions.PASSIVE_SATURABLE],
+            dtype=jnp.int64,
+        )
+        for kvec, mvec, law_vec in (
+            ([1e200, 1.0], [1e-308, 0.0], laws_passive),
+            ([1e-308, 1.0], [1e200, 0.0], laws_passive),
+            ([1.0, 1e200], [0.0, 1e-308], laws_passive),
+            ([1.0, sub_below_tiny], [0.0, 1.0], laws_passive),
+            ([1e200, 1.0], [1e-308, 0.0], laws_driven),
+            ([1e-308, 1.0], [1e200, 0.0], laws_driven),
+        ):
+            (ext_es, ok_es), (gk_es, gm_es) = eval_ext_sub_jax(
+                jnp.array(kvec, dtype=jnp.float64),
+                jnp.array(mvec, dtype=jnp.float64),
+                law_vec,
+            )
+            assert bool(ok_es)
+            assert float(ext_es) == 0.0
+            assert np.all(np.isfinite(np.asarray(gk_es))) and np.all(np.asarray(gk_es) == 0.0)
+            assert np.all(np.isfinite(np.asarray(gm_es))) and np.all(np.asarray(gm_es) == 0.0)

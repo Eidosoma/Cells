@@ -1391,41 +1391,53 @@ class Network(NamedTuple):
 
 def _safe_scale_product(*factors, xp):
     """Exact left-to-right product on normal float64 scales; tracks both intermediate overflow and
-    intermediate subnormal/underflow risk at every partial multiplication step, evaluating any
-    at-risk non-zero finite product in log-space (with exact sign and overflow/underflow-guarded
-    exp) while keeping exact 0.0 short-circuit on zeros and 0-ULP D148 bitwise parity + AD on
-    all ordinary normal-range worlds."""
+    intermediate subnormal/underflow risk across forward prefixes and reverse-AD suffixes,
+    excluding subnormal inputs before log-space evaluation so compiled CPU JAX (DAZ/FTZ) and
+    NumPy agree identically with NaN-free autodiff while keeping exact 0.0/-0.0 handling and
+    0-ULP D148 bitwise parity on all ordinary normal-range worlds."""
     hi_limit = LOG_EXP_MAX - 1e-6
     lo_limit = LOG_NORMAL_MIN + 1e-6
     f0 = factors[0]
     all_finite = xp.isfinite(f0)
     any_nan = xp.isnan(f0)
-    any_zero = f0 == 0.0
+    z0 = f0 == 0.0
+    any_zero = z0
+    nz0 = all_finite & (xp.abs(f0) >= TINY_NORMAL)
+    subn0 = all_finite & ~nz0 & ~z0
+    any_subn = subn0
     neg = f0 < 0.0
-    nz0 = all_finite & (f0 != 0.0)
     abs0 = xp.abs(xp.where(nz0, f0, 1.0))
-    acc = xp.log(abs0)
-    risk = nz0 & ((abs0 < TINY_NORMAL) | (acc < lo_limit) | (acc > hi_limit))
+    log0 = xp.log(abs0)
+    logs = [log0]
+    acc = log0
+    risk = subn0 | (nz0 & ((acc < lo_limit) | (acc > hi_limit)))
     for f in factors[1:]:
         fin = xp.isfinite(f)
-        nz = fin & (f != 0.0)
+        zf = f == 0.0
+        nz = fin & (xp.abs(f) >= TINY_NORMAL)
+        subn = fin & ~nz & ~zf
         all_finite = all_finite & fin
         any_nan = any_nan | xp.isnan(f)
-        any_zero = any_zero | (f == 0.0)
+        any_zero = any_zero | zf
+        any_subn = any_subn | subn
         neg = neg ^ (f < 0.0)
         abs_f = xp.abs(xp.where(nz, f, 1.0))
-        acc = acc + xp.log(abs_f)
-        risk = (
-            risk
-            | (nz & (abs_f < TINY_NORMAL))
-            | (all_finite & ((acc < lo_limit) | (acc > hi_limit)))
-        )
+        lf = xp.log(abs_f)
+        logs.append(lf)
+        acc = acc + lf
+        risk = risk | subn | (all_finite & ((acc < lo_limit) | (acc > hi_limit)))
+    if len(logs) >= 3:
+        suf = logs[-1]
+        for lf in reversed(logs[1:-1]):
+            suf = suf + lf
+            risk = risk | (all_finite & ((suf < lo_limit) | (suf > hi_limit)))
     use_safe = (~all_finite) | risk
     prod = xp.where(use_safe, 1.0, f0)
     for f in factors[1:]:
         prod = prod * xp.where(use_safe, 1.0, f)
     sign = xp.where(neg, -1.0, 1.0)
-    log_active = all_finite & risk & ~any_zero
+    any_eff_zero = any_zero | any_subn
+    log_active = all_finite & risk & ~any_eff_zero
     log_over = log_active & (acc > LOG_EXP_MAX)
     log_in = log_active & (acc >= LOG_NORMAL_MIN) & (acc <= LOG_EXP_MAX)
     log_val = xp.where(
@@ -1433,8 +1445,8 @@ def _safe_scale_product(*factors, xp):
         sign * xp.inf,
         xp.where(log_in, sign * xp.exp(xp.where(log_in, acc, 0.0)), 0.0),
     )
-    finite_safe_val = xp.where(any_zero, 0.0, log_val)
-    nonfinite_val = xp.where(any_nan | any_zero, xp.nan, sign * xp.inf)
+    finite_safe_val = xp.where(any_eff_zero, 0.0, log_val)
+    nonfinite_val = xp.where(any_nan | any_eff_zero, xp.nan, sign * xp.inf)
     safe_val = xp.where(all_finite, finite_safe_val, nonfinite_val)
     return xp.where(use_safe, safe_val, prod)
 
