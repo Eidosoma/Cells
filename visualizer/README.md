@@ -1133,7 +1133,7 @@ run outputs ──adapters (next)── run view ──────────�
 | Path | Holds |
 | --- | --- |
 | `tools/extract_architecture.py`, `tools/lib/static_eval.py` | The extractor. Standard library only; parses source with `ast` and never imports `cells`. Since 17 November 2026 it takes the engine's operators (the composite's, and a family's own), laws, kinds and models from the engine's declarations manifest (`data/engine/declarations.json`, `cells.declarations@3`), and refuses one of another major, one written at another revision than the checkout read, or one from a tree with changes (`tests/engine_declarations.test.mjs`). From the source it still reads the files, their sizes and imports, and the plan's shared-state table, which the manifest does not hold (not the plan's gates, which the plan holds no more since 30 November 2026); each model module's `MODEL_ID`, only to place a declared model on its part; and four things of an operator that the manifest does not hold apart: `RK4`, `ACCEPTS_WRITES`, and which of its `provides` and `controls` are view fields and multiplied availabilities |
-| `data/architecture/overlay.json` | The curated layer: layers, statuses with sources and dates, plain lines, planned parts, the capability map. Each part names the engine files it holds by pattern; the first part whose pattern matches a file takes it, so the catch-all parts stand last. It was last reviewed entry by entry against the record on 16 December 2026 (the record read at main 088e53f8e, the scene made at 80b91d5ee, no engine file differing between them), after two read-only reviews of every statement the pages make and the engine lead's answers to the questions they left; that day is its top `as_of`, the date in the top bar (before it, 16 November 2026, at main 3b7f1cff) |
+| `data/architecture/overlay.json` | The curated layer: layers, statuses with sources and dates, plain lines, planned parts, the capability map. Each part names the engine files it holds by pattern; the first part whose pattern matches a file takes it, so the catch-all parts stand last. It was last reviewed against the record on 16 December 2026 (the record read at main 088e53f8e, the scene made at 80b91d5ee, no engine file differing between them), after two read-only reviews of every statement the pages make and the engine lead's answers to the questions they left. That review read every feature of Scope, the levels' notes, the two groups and every part that says "established" against the record, and every part a review named; the other parts' statuses were checked against every later decision that fails, retires, removes, stops or pauses something, and their words were not all read again. So no status is known to stand higher than the record allows at that date, and a part's status may stand lower than the record now allows. That day is its top `as_of`, the date in the top bar (before it, 16 November 2026, at main 3b7f1cff) |
 | `data/architecture/architecture.scene.json` | The generated scene (committed, so changes show in diffs) |
 | `tools/import_protein_inventory.py` | Makes the slim snapshot of the law inventory. It leaves out machine paths, Xenbase identifiers and every field the view does not show |
 | `tools/lib/protein_atlas.py` | Turns the snapshot into the atlas's parts, and checks every law record against the checkout |
@@ -1511,10 +1511,16 @@ Ideas kept for after the basics (the user, 14 November 2026):
   dots are counted from a model's actual abundances yet; that would be a good use of the
   run view once replays exist.
 - Statuses are as of the date in the top bar; the map does not update itself. That date is
-  the overlay's top `as_of`: the day the curated statuses were last reviewed entry by entry
-  against the record. A refresh of the map's files and pieces at a newer revision of the
-  engine does not move it (the revision beside it does move); only such a review does
-  (`data/engine/README.md`). Each part's own date is the date of its evidence.
+  the overlay's top `as_of`: the day the curated statuses were last reviewed against the
+  record. On 16 December 2026 every feature of Scope, the levels' notes, the two groups and
+  every part that says "established" were read against the record, and every part a review
+  named; the other parts' statuses were checked against every later decision that fails,
+  retires, removes, stops or pauses something, and their words were not all read again. So
+  no status is known to stand higher than the record allows at that date, and a part's
+  status may stand lower than the record now allows. A refresh of the map's files and pieces
+  at a newer revision of the engine does not move the date (the revision beside it does
+  move); only such a review does (`data/engine/README.md`). Each part's own date is the date
+  of its evidence.
 - In the plant cell a few of the Golgi's small stacks fall on the floor and the far
   walls and show only through the glass; the label points at the first, beside the
   nucleus. A cell's proportions (the review's option C: a larger animal nucleus, tighter
