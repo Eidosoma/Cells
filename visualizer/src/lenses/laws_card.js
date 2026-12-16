@@ -6,7 +6,7 @@
 import { Library, PREFIX, WHERE, FAMILY, pageId, engineId, namespaced, interfaceWords, isId } from "./laws_data.js";
 import { portLines, portTable } from "./law_port.js";
 import { LIST_ID, claimOf, claimsSeen, claimsState, describeClaim, describeList, listEntries, proofsPart } from "./laws_claims.js";
-import { recordsSection, standingFacts, standingOf } from "./laws_standing.js";
+import { signWords, standingFacts, standingOf, standingSections } from "./laws_standing.js";
 
 /** The List's sign beside a piece whose standing the engine's files state: a mark of the library's own, never a status's colour. */
 export const STANDING_SWATCH = "laws-standing";
@@ -22,7 +22,7 @@ function modelWords(library, id) {
 /** A List row's sign and words of standing, by the one resolver: a sign where a level is stated, its words the card's whole sentence. */
 function standingRow(library, id) {
   const standing = id ? standingOf(id, library) : null;
-  return standing?.stated ? { words: `${standing.summary.word} ${standing.words}`, sign: { swatch: STANDING_SWATCH, title: standing.words } } : { words: null, sign: null };
+  return standing?.stated ? { words: `${standing.word} ${standing.summary.scope || ""}`, sign: { swatch: STANDING_SWATCH, title: signWords(standing) } } : { words: null, sign: null };
 }
 
 /** A piece's swatch in the list and the panel: the mark it is drawn with on the wall (laws.js MARKS, laws_styles.js). */
@@ -447,8 +447,7 @@ function describePiece(library, piece, drawn, map, claims = null) {
   // scope is not given; its word's meaning in the standing file's own words; each record apart, never one verdict of them.
   const standing = standingOf(d.id, library);
   facts.push(...standingFacts(standing));
-  sources.push(...standing.sources);
-  const records = recordsSection(standing, map);
+  const records = standingSections(standing, map);
   facts.push(["Page", d.doc ? d.doc : "none given yet: the engine's pages are written in batches"]);
   if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
   const declared = (piece.declared_by || []).map((entry) => ({ id: pageId(entry.frame), label: entry.how === "direct" ? entry.frame : `${entry.frame} (through ${entry.via})`, swatch: "laws-rack" }));
@@ -459,8 +458,8 @@ function describePiece(library, piece, drawn, map, claims = null) {
   // Its proofs in the Lean project: a part of their own, first after its facts and apart from its status (laws_claims.js).
   const proofs = claims ? proofsPart(claims, piece, map, library.manifest) : null;
   if (proofs) sections.unshift(proofs.section);
-  // Its standing's records go first after its facts, beside the Status row they belong to; then its proofs, apart.
-  if (records) sections.unshift(records);
+  // How it stands goes first after its facts, beside the Status row it belongs to; then its proofs, apart.
+  if (records.length) sections.unshift(...records);
   return {
     id: pageId(piece.id),
     label: piece.id,
@@ -530,8 +529,7 @@ function describeModel(library, frame, drawn, map) {
   facts.push(["Page", d.doc ? d.doc : d.type === "family" && !d.rows.length ? "none: a family with no rows gets no page" : "none given yet: the engine's pages are written in batches"]);
   const sources = [{ path: d.module_path, line: d.line, where: `its parse${at.words}`, revision: at.revision }];
   if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
-  if (standing?.stated) sources.push(...standing.sources);
-  const records = recordsSection(standing, map);
+  const records = standingSections(standing, map);
   const boxes = (frame.boxes || []).filter((box) => drawn && drawn(box.id)).map((box) => box.id);
   return {
     id: pageId(frame.id),
@@ -542,7 +540,7 @@ function describeModel(library, frame, drawn, map) {
     chips: [{ label: "An active model of the engine's declarations" }],
     plain: (frame.kind === FAMILY && frame.rows.length ? MODEL_WORDS["family with rows"] : MODEL_WORDS[frame.kind]) || null,
     facts,
-    ...(records ? { sections: [records] } : {}),
+    ...(records.length ? { sections: records } : {}),
     opens,
     related: boxes.length ? [{ title: "On the Engine view", ids: boxes }] : [],
     sources,

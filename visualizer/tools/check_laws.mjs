@@ -454,7 +454,7 @@ try {
     check("its panel says where the engine declares it", new RegExp(`Declared in\\s*${literally(fileOf(id))}, line ${lineOf(id)}(?!\\d)`).test(s.panel), (s.panel.match(/Declared in.{0,80}/) || [""])[0]);
     // Its status as the engine's files state it, by the one resolver: "not stated" where the manifest gives no level, else its level with its source.
     const stated = MANIFEST.pieces.find((piece) => piece.id === id)?.status;
-    check(stated ? "and its level, with its source" : "and that no level is stated, and says none", stated ? new RegExp(`Status${literally(stated)} \\(from |Statusnot shown: `).test(s.panel) : /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
+    check(stated ? "and its level, with its scope in the engine's words and its record beside it" : "and that no level is stated, and says none", stated ? new RegExp(`Status${literally(stated)}[\\s\\S]*How it stands, in the engine's words[\\s\\S]*(Scope, in the engine's words: |Its scope is not given)`).test(s.panel) : /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
     check("the panel links its Engine view box", /On the Engine view/.test(s.panel));
     await shot(`${NAME}-piece`);
     const order = await evaluate(`${L}.order()`);
@@ -725,7 +725,7 @@ try {
     const panel = await evaluate(`(() => { const p = ${V}.shadowRoot.querySelector("cells-panel"); return p && !p.hidden ? p.textContent : ""; })()`);
     // Its Status row is the resolver's (src/lenses/laws_standing.js): "not stated" where the manifest gives no level, else a level with its source.
     const kir = MANIFEST.pieces.find((piece) => piece.id === "cells.channel.kir2p1_mh2@1");
-    check("a piece chosen from the list has its panel, its status as the engine's files state it", kir?.status ? new RegExp(`Status${literally(kir.status)} \\(from `).test(panel) || /Statusnot shown: /.test(panel) : /not stated: the engine's declarations give no level for it/.test(panel), panel.slice(0, 120));
+    check("a piece chosen from the list has its panel, its status as the engine's files state it", kir?.status ? new RegExp(`Status${literally(kir.status)}[\\s\\S]*How it stands, in the engine's words[\\s\\S]*(Scope, in the engine's words: |Its scope is not given)`).test(panel) : /not stated: the engine's declarations give no level for it/.test(panel), panel.slice(0, 120));
     // Its proofs in the Lean project come in as text too, read beside the page, and the list of every claim answers.
     await until(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/"), 120);
     check("where no 3D can be drawn, a piece's card has its proofs in the Lean project", await evaluate(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/")));
