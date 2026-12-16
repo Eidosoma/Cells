@@ -9361,6 +9361,123 @@
           "where": "Track E, M1's development work landed (15 November 2026)"
         }
       ]
+    },
+    {
+      "id": "cap.growth",
+      "label": "Cell growth",
+      "part": "growth",
+      "scale": "cell",
+      "status": "landed",
+      "representation": "prescribed",
+      "runs_in": [
+        "composite"
+      ],
+      "plain": "A cell grows: its volume and its membrane's area grow together, as a rod of constant radius, as a sphere growing in every direction, or at rates given for each, and a cell that reaches a size may then be divided in two (cells.operator.cell_growth@1, landed on 13 December 2026, D503; the division, D509 and D513). What is prescribed is the rate of growth, which a run sets in advance, piece by piece, or a program that steers a live session changes as it goes, and the rule that sets off a split, a size that the cell's volume, area or length reaches. From these the engine computes, on each split half-step, the cell's volume and its membrane's area, capacitance and, if asked, channel units, while what the cell holds is kept as it is diluted, its buffers included, so that its concentrations follow, and the charge on the membrane is kept, the free energy of each change booked. At a split, the mother keeps one share in place and a daughter wakes in a slot made ahead with the rest: volume, membrane, contents, fixed charge, transporters and rotors, with nothing lost; a live session may divide cells as it runs, at a call or when the size is reached, and keeps the lineage of its divisions. Landed and guarded, not qualified: no registered protocol has judged it. A split is one event, with the septum's contraction left out; it is not mitosis, which the roadmap holds in scope down the road (chromosomes, spindle, kinetochores) with nothing built for it.",
+      "implemented_by": [
+        "op.cells.operator.cell_growth@1",
+        "op.cells.operator.moving_slot_division@1",
+        "exec.live_session",
+        "num.buffered_volume_gauge"
+      ],
+      "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D503: Engine Stack 2 landed — FR-65/FR-73 Phase A1 `cells.operator.cell_growth@1` (`065a51bc6`) and public frozen-snapshot Demo A Spatial Replay v2 package (`d87680e85`)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D509: FR-65/FR-73 Phase B1 `cells.operator.moving_slot_division@1` (`91414880c`) and Continuum/Replay/Lean-order review fixes (`434ed804d`) landed"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D513: FR-65/FR-73 Phase B2 (`b95005ded`) and `moving_slot_division` / `spatial_replay` hygiene fixes (`46ea58787`) landed"
+        },
+        {
+          "path": "docs/library/cells/operators/operator.cell_growth@1.md",
+          "where": "Continuous cell volume and membrane growth"
+        },
+        {
+          "path": "docs/library/cells/operators/operator.moving_slot_division@1.md",
+          "where": "Moving-slot cell division"
+        },
+        {
+          "path": "src/cells/execution/live_session.py",
+          "where": "Host size-threshold trigger configuration evaluated at exchange boundaries (FR-73 Phase B2)"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "Mitosis (chromosomes, spindle, kinetochores) is in scope down the road"
+        }
+      ],
+      "as_of": "2026-12-16"
+    },
+    {
+      "id": "cap.rotors",
+      "label": "Ion-driven rotors",
+      "part": "rotor",
+      "scale": "cell",
+      "status": "qualified",
+      "status_scope": "one registered protocol, for the step law: a generic rotor, on CPU",
+      "representation": "modelled",
+      "runs_in": [
+        "composite"
+      ],
+      "plain": "A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine. Each time one ion crosses the membrane down its gradient, the rotor turns by one fixed step, and the work its load takes, its drag and any torque applied from outside, slows the crossing (cells.cycle.ion_rotary_step@1). Rotary motors in membranes, such as the bacterial flagellar motor and the rotor of ATP synthase, turn this way, in the law's own words; it claims no machine's numbers, not a real motor's step, rates or ion count, and leaves out slip, the rotor's inertia and thermal motion. Its rates are those of a population, its mean one-way fluxes, not one motor's steps. Qualified within one registered protocol only: rotary-load-v3 passed on 2 December 2026 for the step law, for a generic rotor on CPU (D463), the third registration of its comparison, after two that failed and stay on record. Landed and guarded, not qualified: a second law, cells.cycle.ion_rotary_serial@1, a motor of two steps in series that takes no organism's measured numbers, with rotors that share one load (D481); controls scheduled before a run (D490) and set as it goes (D495, D497). A package of the engine's own run, public and for development only, not judged, has two cells driven by their rotors through a field in three dimensions (D503). The molecular machines the engine plans, the ATP synthase first, are not built (FR-13). It is drawn where such a rotor stands in the cell shown, as a sign of the law, not a machine.",
+      "implemented_by": [
+        "laws.transporters",
+        "exec.live_session"
+      ],
+      "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D463: `rotary-load-v3` (FR-61, FR-62) passed registered judgement & independent code-blind check (`rotary-load-v3-registered-2026-12-02` at `20ac6c5a0`)"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-61 — An overdamped rotational load: angle, speed, work and dissipation"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-62 — Ion transfer coupled to a rotary step"
+        },
+        {
+          "path": "docs/library/cells/laws/cycle.ion_rotary_step@1.md",
+          "where": "In plain words"
+        },
+        {
+          "path": "docs/library/cells/laws/cycle.ion_rotary_serial@1.md",
+          "where": "In plain words"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D481: FR-78 joint SPD viscous rotor loads and `cells.cycle.ion_rotary_serial@1` landed (`1fdcbf083`)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D490: FR-85 (`c2ebd3258`, tag `fr85-scheduled-rotor-controls-landed-2026-12-08`) and Docs & Validator Alignment (`215458355`) landed via 2-head Lane A full `src/` restack gate"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D495: FR-87 compile-once live / event-time public motor control and stateful segment continuation landed (`405f0a28e`, tag `fr87-live-motor-control-landed-2026-12-09`)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D497: Wave 2 landed via 3-head Lane A full `src/` stack gate — FR-89 (`e4b1ed8a3`), FR-88 (`0e8d3a4eb`), and FR-84 Phase 2c (`f0ad458b4`)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D503: Engine Stack 2 landed — FR-65/FR-73 Phase A1 `cells.operator.cell_growth@1` (`065a51bc6`) and public frozen-snapshot Demo A Spatial Replay v2 package (`d87680e85`)"
+        },
+        {
+          "path": "visualizer/tests/engine-packages/README.md",
+          "where": "coupled-bioenergetic-swimmers"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-13 — Molecular machines, individually and in aggregate"
+        }
+      ],
+      "as_of": "2026-12-02"
     }
   ],
   "scales": [
