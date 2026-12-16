@@ -1,5 +1,31 @@
 # Cells proof comparisons
 
+<a id="d513-replay"></a>
+
+## 16 December 2026 · Live division and the D513 replay
+
+[D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465) added live division and changed the event operator and several test fixtures. The [D512 expectations and tolerances](#d512-replay) stayed fixed. Four JSON reports were byte-identical across the two engine revisions.
+
+| Command under `checks/` | D513 | Comparison |
+| --- | ---: | --- |
+| `field_observations.py` | 98/98 | All six [field and replay checks](#d512-replay), including all 72 port orders and cap cases |
+| `cell_growth_accounting.py --voxel-cap` | 60/60 | Five modes and both storage representations |
+| `moving_slot_division.py paired` | 16/16 | [Charges, voltage, stocks and split work](#d512-moving-slot-charge) |
+| `moving_slot_division.py rotors` | 32/48 | [The same 16 cutoff discrepancies](#d512-moving-slot-rotors) |
+
+In a separate live check, the [division preflight](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/execution/live_session.py#L4787) and the post-event state confirm both kinds of decision error. Start a fresh `LiveMotorSession` per case using `_msd_tier3_compiled_world(events=[], jit=False)` with the founder count set before parsing. Advance to 4 ms, call `divide_cell("cell_0", rotor_fraction=r)` with default area and volume shares and, on acceptance, advance to 6 ms. Read layout counts plus checkpoint count increments. A refusal must leave the event history empty.
+
+| Initial count | r | Expected | Live result |
+| ---: | --- | --- | --- |
+| 2 | 0.25 | Refuse | Refused |
+| 2 | next float below 0.5 | Refuse | Accepted (1, 1) |
+| 2 | 0.5 | (1, 1) | (1, 1) |
+| 4 | next float below 0.5 | (1, 3) | (2, 2) |
+| 4 | 0.5 | (2, 2) | (2, 2) |
+| 4 | next float below 1 | (3, 1) | Refused |
+
+These are six checks of the same deterministic split in the host session. The two device-checked trajectories below used D512.
+
 <a id="d512-replay"></a>
 
 ## 16 December 2026 · Published repairs and moving-slot division
@@ -62,8 +88,6 @@ The [integer rule](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512
 The `rotors` section uses exact fractions of the supplied binary64 values. Multiplication by two or four is exact here. For each count it tests 0.25, both neighbors of 0.5, 0.5 itself, 0.75 and the predecessor of 1. Both permission settings and both backends are exercised. Exactly 32/48 agree. All 16 misses occur at the two lower neighbors in the table. With zero-count daughters permitted, both edge cases still give the wrong counts. The check also verifies unchanged state on kernel refusal.
 
 The `windows` section runs both below-half witnesses through the compiled runner with two-step windows. At 4 ms in a 10 ms trajectory both splits go through with no device check failure. Volume and area shares are each exactly one half. The independent rotor fraction alone is varied. This is a deterministic allocation rule. It gives no evidence for how a real cell distributes motors.
-
-The [D513 live preflight](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/execution/live_session.py#L4787) calls the same kernel. In the two-slot compiled-world fixture with `events=[]` and `jit=False`, advance a live session to 4 ms, then call `divide_cell("cell_0", rotor_fraction=math.nextafter(0.5, 0.0))`. With two rotors the session accepts and its checkpoint at 6 ms shows (1, 1). The control at 0.25 refuses at preflight. This is an additional host check of the same cutoff.
 
 <a id="d508-operator-checks"></a>
 
