@@ -17,6 +17,7 @@ from scipy.integrate import solve_ivp
 
 from cells.definitions import pump_composite_spec as cs
 from cells.execution.runner import run
+from cells.laws.reactions import mass_action
 from cells.operators import species_reactions as sr
 from tests import partition_fixtures as partition
 from tests.unit.test_species_reactions_halfstep import CELL, bind
@@ -104,6 +105,44 @@ def tangent():
             dict(a_fmol=x, extent_fmol=float(y), ad=float(derivative), centered=centered, passed=ok)
         )
     return dict(slope=slope, rows=rows, passed=all(r["passed"] for r in rows))
+
+
+def flux():
+    """Unit-rate A ⇌ B at B=1. Compare both standalone helpers with the operator."""
+    alpha = jnp.array([1.0, 0.0])
+    beta = jnp.array([0.0, 1.0])
+
+    def dense(x):
+        a = jnp.stack((x, jnp.ones_like(x)))[:, None]
+        return mass_action.reversible_flux(a, alpha[:, None], beta[:, None], 0.0, 1.0)[0][0]
+
+    def entries(x):
+        log_a = jnp.log(jnp.stack((x, jnp.ones_like(x))))
+        return mass_action.reversible_flux_entries(log_a, alpha, beta, 0.0, 1.0)[0]
+
+    def operator(x):
+        return sr._passive_ideal_flux(jnp.log(x), 0.0, 1.0, 0.0, True, xp=jnp)[0]
+
+    rows = []
+    h = 1e-6
+    for fn in (dense, entries, operator):
+        evaluate = jax.jit(jax.value_and_grad(fn))
+        for x in (0.99, 1.0, 1.01):
+            value, slope = map(float, evaluate(x))
+            centered = float((fn(x + h) - fn(x - h)) / (2 * h))
+            rows.append(
+                dict(
+                    path=fn.__name__,
+                    activity=x,
+                    rate=value,
+                    ad=slope,
+                    centered=centered,
+                    passed=abs(value - (x - 1)) < 1e-14
+                    and abs(slope - 1) < 1e-13
+                    and abs(centered - 1) < 1e-9,
+                )
+            )
+    return dict(rows=rows, passed=all(row["passed"] for row in rows))
 
 
 def heat_reference(case, volume, temperature, h):
@@ -267,9 +306,11 @@ def heat():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", nargs="?", choices=["heat", "scale", "tangent"])
+    parser.add_argument("section", nargs="?", choices=["heat", "scale", "tangent", "flux"])
     selected = parser.parse_args().section
     assert jax.config.x64_enabled and jax.default_backend() == "cpu"
-    report = {f.__name__: f() for f in (scale, tangent, heat) if selected in (None, f.__name__)}
+    report = {
+        f.__name__: f() for f in (scale, tangent, heat, flux) if selected in (None, f.__name__)
+    }
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(int(not all(row["passed"] for row in report.values())))

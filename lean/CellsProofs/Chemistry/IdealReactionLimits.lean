@@ -19,6 +19,14 @@ theorem compensated_reverse {k m : ℝ} (hk : 0 < k) (hm : 0 < m) :
     k * m * Real.exp (-(Real.log k + Real.log m)) = 1 := by
   rw [combined_reverse hk hm, add_neg_cancel, Real.exp_zero]
 
+/-- At unit rate, zero standard bias and fixed product activity, the net
+flux increases one-for-one with reactant activity, even at the reversal. -/
+theorem unit_flux_slope {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
+    HasDerivAt (fun x => Real.exp (Real.log x) - Real.exp (Real.log b)) 1 a := by
+  apply ((hasDerivAt_id' a).sub_const b).congr_of_eventuallyEq
+  filter_upwards [lt_mem_nhds ha] with x hx
+  rw [Real.exp_log hx, Real.exp_log hb]
+
 /-- The signed SSPRK(3,3) extent of a symmetric first-order pair, c = h k. -/
 noncomputable def extent (b c x : ℝ) : ℝ :=
   let d := c * (x - b)
