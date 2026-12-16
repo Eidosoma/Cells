@@ -1,5 +1,70 @@
 # Cells proof comparisons
 
+<a id="d512-replay"></a>
+
+## 16 December 2026 · Published repairs and moving-slot division
+
+On [D512](https://github.com/Eidosoma/Cells/commit/8bc40cf37d14250e267512d30b68fb3299327dff), all nine comparisons that failed on [D508](#d508-operator-checks) pass. The original failures remain linked from each claim. These are CPU checks with float64 arithmetic. The results say nothing about GPU rounding or new biological validation.
+
+| Replayed property | Passing cases | Independent check |
+| --- | ---: | --- |
+| [Mixed passive heat](claims/ideal-mixed-heat.md) | 2/2 | NumPy and compiled JAX each book +1.60112 × 10⁻⁵ pJ on the first half-step. |
+| [Active and disabled rate factors](claims/ideal-positive-rate.md) | 6/6 | Two positive factors of 10⁻²⁰⁰ yield −1 fmol/s with the compensating drive. An explicitly disabled route stays off. |
+| [Half-step derivative](claims/ideal-extent-tangent.md) | 3/3 | The compiled derivative is 0.04758333333 at and on either side of the unit-activity equilibrium. |
+| [Gaussian sampling](claims/gaussian-single-layer.md) | 4/4 | Moving along the one-layer axis preserves the 2 mM sample and all nine support voxels. |
+| [Explicit baseline](claims/explicit-field-baseline.md) | 4/4 | 3 × 10⁻¹⁷ and 10⁻¹⁸ mM both survive initialization beside 1 mM. |
+| [Two-voxel diffusion](claims/two-voxel-decay.md) | 8/8 | Neutral and equal-diffusivity buffered grids retain 4/9 of the antisymmetric mode. |
+| [Moving footprint](claims/moving-voxel-limit.md) | 8/8 | Growth absent or idle gives the same boundary decisions under both storage modes. |
+| [Saved concentration](claims/growth-replay-concentration.md) | 2/2 | The finalized package stores 2, 4/3 and 1 mM at constant 0.004 fmol through growth. The fixed-volume control stays at 2 mM. |
+| [Order at a voxel cap](claims/port-order-limit.md) | 72/72 | All six orders agree with the exact fraction at initialization and after moving, including caps one representable value away. |
+
+The heat test checks the allocation and its sign. It also quantifies a resolution limit. DOP853 and RK45 still locate two reversals inside the 500 µs step. The coarse quadrature captures only 8.14% of their 1.96633 × 10⁻⁴ pJ. At 256 equal substeps the relative shortfall is 0.00375%. The full-step balance alone cannot distinguish those results.
+
+Three neighboring comparisons also passed. The [growth limit](claims/growth-voxel-limit.md) matched 60/60 decisions across five execution modes. The [lineage replay](claims/reaction-division.md) matched living stocks exactly in 16 cases with a maximum signed extent error of 2.17 × 10⁻¹⁸ fmol. The [changing-water replay](claims/fr65-turnover-volume.md) closed six concentration samples within 6.94 × 10⁻¹⁷ mM. It reuses the two previously recorded studies.
+
+One remaining export issue concerns the description of the data. The growth package passes validation and its arrays use the current volume. Its [cell bioenergetics entry](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/records/continuum_replay.py#L5429) still declares constant volume when the cell grows from 0.002 to 0.004 pL.
+
+<a id="d512-flux"></a>
+
+### Two standalone flux functions lose the equilibrium derivative
+
+For a symmetric reaction with unit scale, zero standard bias and fixed product activity 1, the net flux is `x − 1`. Run `checks/ideal_reaction_limits.py flux` on D512. All three functions give the correct value at 0.99, 1 and 1.01. Centered differences with step 10⁻⁶ give a slope within 10⁻⁹ of 1 in all nine cases.
+
+| CPU JAX derivative | 0.99 | 1 | 1.01 |
+| --- | ---: | ---: | ---: |
+| Dense standalone flux | 1 | 0 | 1 |
+| Entry-based standalone flux | 1 | 0 | 1 |
+| Local passive operator | 1 | 1 | 1 |
+
+The two [standalone helpers](claims/ideal-flux-sensitivity.md) take the sign times a magnitude at the zero. The local operator uses a signed exponential difference. This explains why the operator's repaired half-step derivative passes while the direct helper check exits 1. The check does not establish any change to integrated trajectories.
+
+<a id="d512-moving-slot-charge"></a>
+
+### Charge and work when an inactive slot becomes a daughter
+
+[Moving-slot charge](claims/moving-slot-charge.md) uses the two live stocks after the event. The dormant template supplies reference values only. For volume share `f`, area share `a` and initial charge `Q`, the weighted potassium and chloride corrections move `(a − f) Q` onto the retained cell. Exterior chloride restores each capacitor's opposite plate. Only the intracellular unmixing term has a proved nonnegative sign. The exterior contribution can have either sign.
+
+The `paired` section of `checks/moving_slot_division.py` applies the event to the declared stocks at a clean exchange boundary. Four combinations of voltage and volume/area shares (−60 mV at 0.5/0.5 and 0.4/0.6, +40 mV at 0.6/0.4, zero at 0.4/0.6) run in total and increment storage on NumPy and compiled CPU JAX. All 16 pass. The largest plate imbalance is 6.29 × 10⁻²⁷ C, voltage deviation 3.61 × 10⁻¹⁴ V and capacitor energy error 1.19 × 10⁻¹⁶ pJ. Split work agrees within 8.50 × 10⁻²⁰ pJ with an independent 60-digit evaluation of the ideal endpoints including the two fixed, equal exterior volumes.
+
+<a id="d512-moving-slot-rotors"></a>
+
+### Integer rotor allocation changes below a cutoff
+
+The [integer rule](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/docs/library/cells/operators/operator.moving_slot_division@1.md#L115) assigns `floor(r N)` to the retained cell and the remainder to the new slot. Both counts are positive exactly when `1 ≤ r N < N`. The [implementation](https://github.com/Eidosoma/Cells/blob/8bc40cf37d14250e267512d30b68fb3299327dff/src/cells/operators/moving_slot_division.py#L1414) adds 10⁻¹² before flooring. The [proof and comparison](claims/moving-slot-rotors.md) separate preservation of the sum from the split itself.
+
+| Rotor share, both cells required to remain motile | N | Required | Observed |
+| --- | ---: | --- | --- |
+| 0.5 − 2⁻⁵⁴ | 2 | Refuse (0, 2) | Accepted (1, 1) |
+| 0.5 − 2⁻⁵⁴ | 4 | Accept (1, 3) | Accepted (2, 2) |
+| 0.5 | 2 or 4 | Accept equal counts | Equal counts |
+| 1 − 2⁻⁵³ | 2 or 4 | Accept (N − 1, 1) | Refused |
+
+The `rotors` section uses exact fractions of the supplied binary64 values. Multiplication by two or four is exact here. For each count it tests 0.25, both neighbors of 0.5, 0.5 itself, 0.75 and the predecessor of 1. Both permission settings and both backends are exercised. Exactly 32/48 agree. All 16 misses occur at the two lower neighbors in the table. With zero-count daughters permitted, both edge cases still give the wrong counts. The check also verifies unchanged state on kernel refusal.
+
+The `windows` section runs both below-half witnesses through the compiled runner with two-step windows. At 4 ms in a 10 ms trajectory both splits go through with no device check failure. Volume and area shares are each exactly one half. The independent rotor fraction alone is varied. This is a deterministic allocation rule. It gives no evidence for how a real cell distributes motors.
+
+The [D513 live preflight](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/execution/live_session.py#L4787) calls the same kernel. In the two-slot compiled-world fixture with `events=[]` and `jit=False`, advance a live session to 4 ms, then call `divide_cell("cell_0", rotor_fraction=math.nextafter(0.5, 0.0))`. With two rotors the session accepts and its checkpoint at 6 ms shows (1, 1). The control at 0.25 refuses at preflight. This is an additional host check of the same cutoff.
+
 <a id="d508-operator-checks"></a>
 
 ## 15 December 2026 · Reaction and field checks on D508
