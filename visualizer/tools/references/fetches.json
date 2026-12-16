@@ -13,11 +13,11 @@
   },
   {
    "id": "protein-unit",
-   "says": "Opening a planarian unit reads that species' detailed evidence. Its shelves and machine catalogue supply the links in the panel. On 16 December 2026 it measured 1,791,479 bytes in 3 files (the shelves 640,492, the catalogue 722,891, the evidence 428,096), 29,916 more than on 14 December 2026: the planarian's bench in the catalogue, 692,975 bytes then, gained the nuclear pore's ring, the axonemal dynein's arm and its two filaments, each drawn at a relative's measure with the organism and the entry the size is from. Its bound was set a tenth above that measure.",
+   "says": "Opening a planarian unit reads that species' detailed evidence. Its shelves and machine catalogue supply the links in the panel. On 16 December 2026 it measured 1,792,962 bytes in 3 files (the shelves 640,492, the catalogue 724,374, the evidence 428,096), 31,399 more than on 14 December 2026: the planarian's bench in the catalogue, 692,975 bytes then, gained the nuclear pore's ring, the axonemal dynein's arm, its two filaments and the rhabdite's card, each drawn at a relative's measure with the organism and the entry the size is from, the card with its paper. Its bound was set a tenth above that measure.",
    "query": "lens=proteins&species=planarian&show=units&select=unit.U01",
    "must": ["proteins/planarian/unit-evidence.json"],
    "allowed": ["proteins/planarian/unit-evidence.json", "proteins/planarian/shelves.json", "catalogue/planarian.json"],
-   "bytes": 1971000
+   "bytes": 1973000
   },
   {
    "id": "experiments",
