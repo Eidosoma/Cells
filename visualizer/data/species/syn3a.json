@@ -351,6 +351,14 @@
    "cap.sheet": {
     "place": "absent",
     "why": "It lives as single cells and forms no sheet of coupled cells."
+   },
+   "cap.growth": {
+    "place": "present",
+    "note": "It grows and divides as a single cell, doubling in about 105 minutes in rich medium. How its cell grows was not looked for in the sources read for this file."
+   },
+   "cap.rotors": {
+    "place": "present",
+    "note": "Its ATP synthase sits in the cell membrane. In the 2019 reconstruction of its metabolism the ATP synthase pushes protons out, against a passive leak of protons inwards; that is a model's reading, and no source read for this file measured it."
    }
   }
  },
@@ -406,6 +414,13 @@
   "cap.division": [
    "breuer2019",
    "zhang2023"
+  ],
+  "cap.growth": [
+   "breuer2019",
+   "zhang2023"
+  ],
+  "cap.rotors": [
+   "breuer2019"
   ]
  },
  "sources": {
