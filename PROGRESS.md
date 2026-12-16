@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-16 UTC (post-D516).
+Last updated: 2026-12-16 UTC (post-D517).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D516; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D517; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-16 (D516)
+## Active tracks as of 2026-12-16 (D517)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,12 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 16 December 2026
+
+- **16 December external follow-up review Wave 1 (`a3e7f1623`, `7568d918b`, `479560c5a` — Findings 1–8) landed (D517):**
+  - **Track 1 (`review2-division-operator` `ad013eb3f` → `a3e7f162336e`, `2` files, `+0` IDs; Findings 2, 3, 4):** canonical patch/entity inheritance correspondence (failing closed on ambiguous duplicates), strict dormant-slot template compatibility across all operators & unscheduled multi-founder slots (separating founder `t=0` live controls), and spherocylinder minimum volume floor (`4*eps`) across initial/dormant geometry, static schedule, NumPy, and compiled JAX (Round 2 [REVIEW.md](/mnt/workspaces/Cells/review2-division-operator-audit-20261216/REVIEW.md) **`APPROVE`**).
+  - **Track 2 (`review2-live-session` `f58090914` → `7568d918baef`, `2` files, `+0` IDs; Findings 1, 4, 5):** chronological `_PropulsionSubSegment` multi-interval integration & consistent endpoint velocity readouts (`< 1e-14` vs interval-by-interval, exact `0.0` newborn pre-birth displacement, 0-ULP late-attach parity), bit-for-bit per-division work invariance across call stops/restarts (`compile_count == 1`, fail-closed missing-meta guard), and `4*eps`-aligned live pre-commit rod guard with atomic rollback (Round 2 [REVIEW.md](/mnt/workspaces/Cells/review2-live-session-audit-20261216/REVIEW.md) **`APPROVE`**).
+  - **Track 3 (`review2-replay-memory` `8ab17572b` → `479560c5a737`, `5` files, `+2` lean IDs; Findings 6, 7, 8):** canonical `lifetimes@1` & track `validity` (`alive == false` before birth, byte-identical non-dividing control, `60/60` Node parity), active-port dormant buffered masking in `"total"` & `"increment"` modes, and $O(\text{window})$ gather-first bath/schedule controls + chunked `refuse_unmeasured_steps` (`10.9 MB` → `32.9 KB` alternating / `116.3 KB` distinct, `0` `(2000, 4, 32)` allocations, 0-ULP parity; Round 2 [REVIEW.md](/mnt/workspaces/Cells/review2-replay-memory-audit-20261216/REVIEW.md) **`APPROVE`**).
+  - **[3-head Lane B full `src/` stack gate](/mnt/workspaces/Cells/stack-review2-wave1-20261216/out/gate/gate.log) PASS (`done = 0`, `29.0 min`, `LANE=B`, `PRELOCK=lane`, exact trees `085acfb54b91`/`50e3375eed7a`/`9a250bf63331`):** `ruff` 0 (`9` `.py` files), IDs `12,331 → 12,333` (`+2`), pre-lock `10/10` (`155 s`), `crossrev` `11/11` identical (`150 s`), Tiers 1+2 `526/526` `0 changed` (`1,148 s`), G1 `113/113` equal (`243 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Lean D508–D513 replay & mitochondrial charge proofs (`a9e8ef783` → `aaf0f2a97`, `183` verified claims) landed (D516):**
   - `43` files strictly under `lean/` (`0` `src/` files): reaches **`183` verified claims** (`+12`, `75/75` laws & `39/39` operators — 100% coverage; `66/183` wet-lab paired across `97` comparisons), verifying all 9 cleared D508 checks on D512, D513 field & `moving_slot_division@1` charge/work (`16/16`), `IdealReactionLimits`, `ReleaseEnergy`, `TurnoverVolume`, and MT-1b G5 `MitochondrialCharge` balances (`lean-ready.sh GO` against `f9eb97add`, Lane B `done = 0` `526/526` `0 changed`, privacy `0/0/0/0`).
