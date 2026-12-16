@@ -356,12 +356,21 @@ test("the nuclear pore's ring is the tool's ring measure of the three models sav
  * carried by a screw of `twist` degrees about the axis and `rise` Å along it; chains A, B, C are the unit, the next and the one
  * after. `other` puts chain B in another entity (a planted fault).
  */
-function madeFilament({ twist = -166.6, rise = 27.5, other = false, residues = 12 } = {}) {
+function madeFilament({ twist = -166.6, rise = 27.5, other = false, residues = 12, tilted = false } = {}) {
   const unit = Array.from({ length: residues }, (_, k) => [20 + (k % 4) * 5, (k % 3) * 4 - 4, (k - residues / 2) * 1.5]);
   const atoms = [];
   for (const [index, chain] of ["A", "B", "C"].entries()) {
     const a = (index * twist * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
-    unit.forEach(([x, y, z], k) => atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", chain, other && chain === "B" ? 2 : 1, k + 1, "?", (100 + c * x - sn * y).toFixed(4), (100 + sn * x + c * y).toFixed(4), (z + index * rise).toFixed(4), 1, 0, chain, 1].join(" ")));
+    let placed = unit.map(([x, y, z]) => [100 + c * x - sn * y, 100 + sn * x + c * y, z + index * rise]);
+    // `tilted`: the one after (C) is the unit turned 3° about a line along x through its own centre, then moved 55 Å along z, so
+    // that its centre moves 55 Å along the axis while the fit's shift (the file origin's move) does not.
+    if (tilted && chain === "C") {
+      const first = unit.map(([x, y, z]) => [100 + x, 100 + y, z]);
+      const middle = [0, 1, 2].map((i) => first.reduce((sum, p) => sum + p[i], 0) / first.length);
+      const t = (3 * Math.PI) / 180;
+      placed = first.map(([x, y, z]) => [x, middle[1] + Math.cos(t) * (y - middle[1]) - Math.sin(t) * (z - middle[2]), middle[2] + Math.sin(t) * (y - middle[1]) + Math.cos(t) * (z - middle[2]) + 55]);
+    }
+    placed.forEach(([x, y, z], k) => atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", chain, other && chain === "B" ? 2 : 1, k + 1, "?", x.toFixed(4), y.toFixed(4), z.toFixed(4), 1, 0, chain, 1].join(" ")));
   }
   return [
     "data_MADE", "#", "_struct.title 'A made-up filament'", "_exptl.method 'ELECTRON MICROSCOPY'", "#",
@@ -388,6 +397,11 @@ test("the repeat mode: the screw from a filament's unit to the next, its rise an
     // The width: twice the farthest atom's distance from the axis; the opening, twice the nearest's.
     const farthest = Math.max(...[0, 1, 2, 3].flatMap((i) => [0, 1, 2].map((j) => Math.hypot(20 + i * 5, j * 4 - 4))));
     assert.ok(Math.abs(made.width_nm - Math.round(2 * farthest) / 10) <= 0.1, String(made.width_nm));
+    // The step along is the unit's centre's: a next unit along that is turned about another axis than the screw's, far from the
+    // file's origin, still steps 5.5 nm (the fit's shift alone read 8.299 nm for a microtubule whose centre moves 8.159).
+    writeFileSync(file, madeFilament({ tilted: true }));
+    const tilted = JSON.parse(run("--repeat", "A", "B", "--along", "C", file).stdout).measured.MADE.along;
+    assert.equal(tilted.rise_nm, 5.5, JSON.stringify(tilted));
     // Planted: the next unit of another entity; a twist the other way gives that twist, not this one; too few residues.
     writeFileSync(file, madeFilament({ other: true }));
     done = run("--repeat", "A", "B", file);

@@ -468,9 +468,9 @@ test("the animals' benches: the machines they share, each measured from a struct
   assert.deepEqual(filaments.sort(), ["fruitfly", "human", "mouse", "planarian", "thalecress"]);
   for (const species of filaments) for (const id of ["machine:microtubule", "machine:actin-filament"]) assert.match(describe(catalogue, species, id, { scene }).facts.find(([label]) => label === "Named by")[1], /^Its own Protein atlas files \d+ under /, `${species} ${id}`);
   const tube = catalogue.item("planarian", "machine:microtubule"), rope = catalogue.item("human", "machine:actin-filament");
-  assert.deepEqual([tube.size.shape, tube.size.entry, tube.size.around, tube.size.count, tube.size.length_nm], ["repeat", "7SJ7", 13, 12, 99.59]);
+  assert.deepEqual([tube.size.shape, tube.size.entry, tube.size.around, tube.size.count, tube.size.length_nm], ["repeat", "7SJ7", 13, 12, 97.91]);
   assert.deepEqual([rope.size.shape, rope.size.entry, rope.size.around ?? null, rope.size.count, rope.size.length_nm], ["repeat", "8V2O", null, 36, 99.22]);
-  assert.match(howBig("planarian", "machine:microtubule"), /^A filament 29\.1 nm across .* one tubulin dimer every 8\.30 nm along each of its 13 protofilaments.* a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species.* Drawn: a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 99\.6 nm long, of a filament that runs far longer/);
+  assert.match(howBig("planarian", "machine:microtubule"), /^A filament 29\.1 nm across .* one tubulin dimer every 8\.16 nm along each of its 13 protofilaments.* a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species.* Drawn: a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 97\.9 nm long, of a filament that runs far longer/);
   assert.match(howBig("human", "machine:actin-filament"), /^A filament 9\.3 nm across .* one actin subunit every 2\.76 nm along it, each turned 166\.66° round the axis.* Drawn: a stretch of 36 of its repeats, 36 actin subunits, 99\.2 nm long, of a filament that runs far longer/);
   assert.doesNotMatch(howBig("human", "machine:actin-filament"), /approximation/, "the human's own structure");
   assert.match(howBig("mouse", "machine:actin-filament"), /one of Mus musculus: none in hand.* An approximation for this species: the size is that of a structure of Homo sapiens\./);
@@ -510,7 +510,7 @@ def tried(spec, record):
         return str(error)
 bent = json.loads(json.dumps(record)); bent["measured"]["7SJ7"]["screw"]["twist_deg"] = -27.0
 print(json.dumps([tried(spec, record), tried({**spec, "stretch": {}}, record), tried({**spec, "stretch": {"count": 1}}, record), tried(spec, bent)]))`, path.join(ROOT, "tools"), JSON.stringify(spec), path.join(ROOT, spec.file)], { encoding: "utf8" }));
-  assert.deepEqual(refused[0], [12, 13, 99.59]);
+  assert.deepEqual(refused[0], [12, 13, 97.91]);
   assert.match(refused[1], /names how many repeats are drawn/);
   assert.match(refused[2], /names how many repeats are drawn/);
   assert.match(refused[3], /does not close in a whole number of steps/);

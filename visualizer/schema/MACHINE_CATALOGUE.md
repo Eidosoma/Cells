@@ -215,8 +215,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   levels and no Shape level. Its card says it is a stretch of so many repeats of a filament that
   runs far longer. The microtubule: 7SJ7 (13 protofilaments of recombinant human tubulin), its unit
   a dimer of one α- and one β-tubulin (chains H and A), the next round the tube I and C (0.97 nm up,
-  27.75° round), the next along B and K (8.30 nm); twelve repeats along each protofilament, 156
-  dimers, 99.6 nm, with the seam where the thirteenth protofilament meets the first. The actin
+  27.75° round), the next along B and K (8.16 nm, the step of the unit's centre); twelve repeats along each
+  protofilament, 156 dimers, 97.9 nm, with the seam where the thirteenth protofilament meets the first. The actin
   filament: 8V2O (human smooth-muscle γ-actin), its unit a subunit (A), the next B (2.76 nm, 166.66°
   round); 36 subunits, 99.2 nm. Both are drawn at the human structures' measure on every bench that
   has them, said as another organism's, and an approximation for the species, on each other bench.

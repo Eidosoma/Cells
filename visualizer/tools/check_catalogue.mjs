@@ -409,7 +409,7 @@ try {
     await sleep(1500);
     s = await state();
     const tube = await evaluate(`(() => { const b = ${L}.built.get("machine:microtubule"); return { units: b?.bodies?.count ?? null, ids: b ? b.ids.size : null, cost: ${L}.cost() }; })()`);
-    check("the microtubule chosen: its 156 dimers one instanced mesh, none chosen apart, within the ceiling; its panel says it is a stretch of 12 repeats of a filament that runs far longer", s.selected === "machine:microtubule" && tube.units === 156 && tube.ids === 0 && tube.cost.triangles <= CEILING.triangles && /a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 99\.6 nm long, of a filament that runs far longer/.test(s.panel), JSON.stringify([tube, s.panel.slice(0, 240)]));
+    check("the microtubule chosen: its 156 dimers one instanced mesh, none chosen apart, within the ceiling; its panel says it is a stretch of 12 repeats of a filament that runs far longer", s.selected === "machine:microtubule" && tube.units === 156 && tube.ids === 0 && tube.cost.triangles <= CEILING.triangles && /a stretch of 12 of its repeats along each protofilament, 156 tubulin dimers in all, 97\.9 nm long, of a filament that runs far longer/.test(s.panel), JSON.stringify([tube, s.panel.slice(0, 240)]));
     await shot(`${NAME}-microtubule`);
     await evaluate(`${V}.select(null); ${V}.stage.rig.setView(${V}.current.homeView())`);
     await sleep(1200);

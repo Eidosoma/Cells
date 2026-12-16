@@ -343,7 +343,7 @@ own entry, 8J07, holds the arm's heavy chains at 16 to 18 per cent; its card say
 and the entry (its outline 37 chains' ellipsoids among the bench's instanced outlines, its Shape one draw of 11,860
 triangles). Its two filaments followed, named by its own Protein atlas (98 gene models under α-tubulin's family and 18
 under β-tubulin's; 26 under the actin family) and drawn as stretches of their repeats at the viewer's measure of human
-structures: a microtubule of 156 tubulin dimers, 99.6 nm (7SJ7), and an actin filament of 36 subunits, 99.2 nm (8V2O),
+structures: a microtubule of 156 tubulin dimers, 97.9 nm (7SJ7), and an actin filament of 36 subunits, 99.2 nm (8V2O),
 each said to be a stretch of a filament that runs far longer. Not drawn: the cilium's larger pieces. No deposited model
 holds the nine doublets round the central pair, nor a whole centriole or basal body; those found hold a part: one
 doublet's 96 nm repeat (the human's 8J07, Trypanosoma brucei's 9E5C), the central apparatus alone (Chlamydomonas

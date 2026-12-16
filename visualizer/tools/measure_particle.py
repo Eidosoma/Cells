@@ -699,19 +699,22 @@ def measure_repeat(path, unit_chains, next_chains, along_chains=None):
     pairs = matched(next_chains)
     rotation, shift, left = fitted(pairs)
     axis, point, rise, twist = screw_of(rotation, shift)
+    points = [xyz for chain in unit_chains for xyz in atoms[chain]]
+    centre = [sum(p[i] for p in points) / len(points) for i in range(3)]
     along = None
     if along_chains is not None:
-        # The next unit along the filament: its step read along the axis of the screw round it, and what of it is not along it.
+        # The next unit along the filament: the step of the unit's centre, read along the axis of the screw round it, and what of
+        # it is not along it. (The fit's shift alone is the move of the file's origin, which a turn about another axis than the
+        # screw's carries far from the unit: read so, a microtubule's step came out 8.299 nm where its centre moves 8.159 nm.)
         turned, moved, off = fitted(matched(along_chains))
         w = [turned[2][1] - turned[1][2], turned[0][2] - turned[2][0], turned[1][0] - turned[0][1]]
         angle = math.degrees(math.atan2(dot(w, axis) / 2, (turned[0][0] + turned[1][1] + turned[2][2] - 1) / 2))
-        step = dot(moved, axis)
+        shifted = [dot(turned[i], centre) + moved[i] - centre[i] for i in range(3)]
+        step = dot(shifted, axis)
         if step < 0:
             raise SystemExit(f"{file}: the next unit along lies the other way along the axis from the next unit round it")
-        aside = math.sqrt(max(0.0, dot(moved, moved) - step * step))
+        aside = math.sqrt(max(0.0, dot(shifted, shifted) - step * step))
         along = {"chains": list(along_chains), "rise_nm": nm(step, 3), "twist_deg": round(angle, 2) + 0.0, "off_axis_nm": nm(aside, 3), "fit_rms_nm": nm(off, 3)}
-    points = [xyz for chain in unit_chains for xyz in atoms[chain]]
-    centre = [sum(p[i] for p in points) / len(points) for i in range(3)]
     height = dot([centre[i] - point[i] for i in range(3)], axis)
     foot = [point[i] + height * axis[i] for i in range(3)]
     outward = [centre[i] - foot[i] for i in range(3)]

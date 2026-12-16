@@ -1197,7 +1197,7 @@
      ]
     },
     "along": {
-     "rise_nm": 8.299,
+     "rise_nm": 8.159,
      "twist_deg": -0.09,
      "chains": [
       "B",
@@ -1206,7 +1206,7 @@
     },
     "around": 13,
     "count": 12,
-    "length_nm": 99.59,
+    "length_nm": 97.91,
     "width_nm": 29.1,
     "opening_nm": 16.4,
     "middle_98_percent": {
