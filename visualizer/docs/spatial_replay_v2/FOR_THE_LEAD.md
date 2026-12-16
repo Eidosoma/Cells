@@ -2163,3 +2163,73 @@ watches.
   picture. So the lane is building it on the view's side alone: the camera exactly where the preset says, the
   picture drawn smaller into the room the cards leave. It comes as a head of its own, with no change to the
   contract's documents.
+
+### The eighth head: the Engine map at `80b91d5ee`, and the site check's first look, for the gate, 16 December 2026
+
+One push on main's `088e53f8e` (D514), which holds the seventh head. The lead is asked for a gate and a merge, and for
+no decision. Eleven files change, and this note: ten data files of the map, the Laws library and the cards, and
+`tools/check_site.mjs`. Nothing outside `visualizer/`, and no file the gate watches.
+
+**What it holds.**
+
+- **The one refresh the lead asked for, at the revision where both engine heads have landed.** The seventh head's map
+  was written at `33a36e88a`; this one is written at `80b91d5ee`, and no engine file has changed on main since.
+  Between the two, main changed three engine files and added none (`species_reactions.py`, D512;
+  `moving_slot_division.py` and `live_session.py`, D513). The manifest is as it was: 120 pieces (75 laws, 6 kinds
+  and 39 operators; and 14 models), 355 of 355 engine files placed, no part added, no warning. Two uses are new: the
+  live motor control uses the division operator and the relations' writer. The words follow D512 and D513, each
+  from its decision: the division's part no longer says that its use in the live motor control is still to land,
+  and the reactions' part says the review's last findings, mended. The Lean index reads 171 claims. The page is
+  6,666,050 bytes, under its bound of 6,860,000.
+- **Two commits that cancel: the map's date.** `1eee3617f` moved the overlay's top `as_of` (the page's "As of" beside
+  the map's revision, which has stood at 22 November 2026 through every refresh of December) to the day of this
+  refresh, and `3516c3967` took it back whole. The view's README says that the statuses are as of that date, and
+  two reviews of the same day (below) found the curated statuses behind the record: a refresh of the map's files
+  and pieces must not move it. This head's tree is, file for file, the tree before the first of the two.
+- **The site check's first look of the cover, mended a third time, and this time by what it holds** (`ef811b2bf`). The
+  sixth head made the look wait for the cover whole. On a staged build of this head it failed another way: the
+  page's first piece ended in the text that stands before the cover, and the browser painted the page's own
+  background, the text hidden, a few milliseconds before the cover's element stood. Nothing a visitor should not see
+  was there. Three mends in three days went by which piece the cover came in, which is not the page's to say. The
+  row now holds what a visitor must never see: the first look is the cover's, on the first frame it stands whole;
+  where the page painted before that, no word of the text was seen, the page had not drawn, and the background was
+  the page's own for the theme. A cover not whole by 0.9 s of the page's clock fails it, and the planted fault (the
+  cover taken away as it stands) is caught so. **What the row gave up:** a first paint of the page's bare background
+  before the cover stands now passes, where since the fifth head it failed; the look at about one second is as it
+  was.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `1eee3617f`: this head's tree but for the map's date in five data files, which this head does not carry | All 129 scenarios, 3,571 of 3,571 rows, 38.4 minutes, at a load of about 17. |
+| `npm run test:release` at `1eee3617f` | 1,191 tests: 1,185 passed, none failed, 6 skipped (the five that need the map's build, as on any lane head, and one that reads a folder given by hand). |
+| At `3516c3967` (this head but for this note): `npm run test:release`, and the routine browser set, which is what the selection names for those five files | 1,191 tests: 1,185 passed, none failed, 6 skipped. All 116 scenarios of the routine set, 3,052 of 3,052 rows, 39.5 minutes (the graphics card shared with the lane's builders). |
+| The site's own check, as mended in this head, on a staged copy of the view's tree at `3516c3967` | 240 of 240 on its first run. No file was set apart, and the wait did not reach its bound. The page reads "As of 22 Nov 2026 · main 80b91d5ee". |
+| Before the site check's mend and the merge of main, at `209c0b946` | 128 of 129 scenarios and 3,570 of 3,571 rows (the one row is said below; its scenario run again by itself three times, 102 of 102 each time); 1,191 tests, none failed; the site's check as it stood failed two rows of the first look, and as mended passed 240 of 240 on the same staged files. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The curated layer's statuses are behind the record, and the page still says "As of 22 Nov 2026" beside this
+  revision.** The refresh in this head brings the map's files, its pieces and the parts' words for D512 and D513
+  level. It is not a review of the statuses. Two read-only reviews by the lane on 16 December 2026 read every
+  statement the pages show of what the engine does and does not do: 36 of 162 are stale, and no feature of the
+  Scope tab has had its status changed since 15 November (five that say "established" describe code that left with
+  D390; growth, the division set off by size and the rotor's laws are unsaid there). The lead answered the lane's
+  nine questions on the levels the same day. The mends are being written on those answers and come as a head of
+  their own, which is the one that moves the date.
+- **A planted fault of the grids part was not caught once, and why is not known.** In the whole run at `209c0b946`
+  the row "the newest row the check holds at or before the playhead left out while the run plays" read that its
+  fault was not found. Seven whole runs before caught it, three runs of the scenario by itself after, and the whole
+  run at `1eee3617f`: one miss in twelve. This head changes no code of the view. The fault can show only while the
+  run's check is behind the playhead, so the plant may lean on how the check and the play fall together; it is not
+  the machine's quiet alone, since an earlier whole run at a lower load caught it. Not mended in this head.
+- **The unsteady scenario of the fourth head** (`layers-switch`) passed again; its cause is still not found.
+
+**What follows, each as a head of its own.** A review's finding 9 in Eaten, as recorded (the reader's answer not
+looked at where a run is past the read budget: a false scale kept, and a refused stretch asked for again at every
+draw): mended on the view's side alone, no watched file, and next after this head. The statuses and statements
+brought level, on the lead's answers (it moves the map's date). A preset's picture drawn into the room the page's
+cards leave (the seventh head's note): built and checked, waiting for the owner's look. Two features Scope lacks,
+cell growth and rotors turned by ions, in the record's own scope words. The larger parts of the Machines bench.
