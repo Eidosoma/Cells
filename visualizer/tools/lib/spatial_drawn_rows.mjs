@@ -29,6 +29,14 @@ export async function drawnRows(t) {
   const restOther = () => settled({ moving: "auto" }).catch(() => {});
   const runs = (name) => !t.only || t.only.includes(name);
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
+  /**
+   * Press a control of the page once it stands. The landing lists the server's packages a moment after it opens, and a
+   * press before that found nothing to press: under a heavy load the check stopped there and lost every row after it.
+   */
+  const pressOnceThere = async (selector) => {
+    await until(`Boolean(${ROOT_}.querySelector(${JSON.stringify(selector)}))`, 60000);
+    await evaluate(`(() => { ${ROOT_}.querySelector(${JSON.stringify(selector)}).click(); return true; })()`);
+  };
   const size = (width, height) => page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   const theme = (dark) => page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
   /** Open a package by its address, and wait until it is at rest with its preset (where its hint gives one) placed. */
@@ -152,7 +160,7 @@ export async function drawnRows(t) {
     await size(WIDTH, 813);
     const landed = () => evaluate(`(() => { ${PRE} return { drawInto: Boolean(stage.drawInto), drawn: stage.drawn, landed: corners.map((p) => onScreen(p)), position: [camera.position.x, camera.position.y, camera.position.z] }; })()`);
     const copied = async () => {
-      await evaluate(`${ROOT_}.querySelector(".sp-link-copy").click()`);
+      await pressOnceThere(".sp-link-copy");
       await until(`Boolean(${ROOT_}.querySelector(".sp-link-href")?.textContent)`, 10000);
       await atRest();
       return evaluate(`${ROOT_}.querySelector(".sp-link-href").textContent`);
@@ -245,7 +253,7 @@ export async function drawnRows(t) {
     for (const [tab, name] of [["laws", "the Laws library"], ["engine", "the Engine map"], ["cell", "the Scope view"]]) {
       await open(`package=${TANK}`);
       const was = await evaluate(`${VIEWER}.stage.drawn`);
-      await evaluate(`(() => { ${ROOT_}.querySelector('button[data-lens="${tab}"]').click(); return true; })()`);
+      await pressOnceThere(`button[data-lens="${tab}"]`);
       await until(`${VIEWER}.state.lens === "${tab}" && ${LENS}?.id !== "spatial"`, 60000);
       await restOther();
       left.push({ name, was, ...(await own()) });
@@ -254,18 +262,18 @@ export async function drawnRows(t) {
     check("drawn: 11. after a package drawn into the room, the Laws library, the Engine map and the Scope view each draw the stage's own picture: not drawn into the room, the projection the stage draws for their room, to rounding", ok, JSON.stringify(left));
     // The landing, then another package from it, in the page (no new page).
     await open(`package=${TANK}`);
-    await evaluate(`(() => { ${ROOT_}.querySelector(".exp-back").click(); return true; })()`);
+    await pressOnceThere(".exp-back");
     await until(`Boolean(${VIEWER}.state.landing)`, 30000);
     await restOther();
     const landing = await own();
-    await evaluate(`(() => { ${ROOT_}.querySelector('.landing-local-open[data-package="driven-shaft"]').click(); return true; })()`);
+    await pressOnceThere('.landing-local-open[data-package="driven-shaft"]');
     await until(`${LENS}?.id === "spatial" && ${LENS}.built && ${LENS}.pkg?.experiment?.id !== undefined`, 60000);
     await atRest();
     const other = await own();
     check("drawn: 12. from a package drawn into the room, the landing and then another package opened from it draw the stage's own picture: not drawn into the room, the projection the stage draws for their room", landing.landing && !landing.drawInto && landing.drawn === 1 && landing.same && !other.drawInto && other.drawn === 1 && other.same, JSON.stringify({ landing, other }));
     const leaving = async () => {
       await open(`package=${TANK}`);
-      await evaluate(`(() => { ${ROOT_}.querySelector('button[data-lens="laws"]').click(); return true; })()`);
+      await pressOnceThere('button[data-lens="laws"]');
       await until(`${VIEWER}.state.lens === "laws"`, 60000);
       await restOther();
       const s = await own();
@@ -275,7 +283,7 @@ export async function drawnRows(t) {
     const plantLeft = async () => {
       await open(`package=${TANK}`);
       await evaluate(`(() => { const s = ${VIEWER}.stage; s.keptDrawInto = s.setDrawInto; s.setDrawInto = function (on) { return on ? this.keptDrawInto(true) : undefined; }; return true; })()`);
-      await evaluate(`(() => { ${ROOT_}.querySelector('button[data-lens="laws"]').click(); return true; })()`);
+      await pressOnceThere('button[data-lens="laws"]');
       await until(`${VIEWER}.state.lens === "laws"`, 60000);
       await restOther();
       const s = await own();
