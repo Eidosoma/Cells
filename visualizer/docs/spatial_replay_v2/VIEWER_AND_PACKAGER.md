@@ -4853,6 +4853,84 @@ from where the card opens, so that a visitor who does not scroll the column neve
    on `medium-compared-models`, the list of what the link does not carry folded (planted: no bringing). Sections 20.12 to
    20.14's rows hold as they were.
 
+### 18.28 A camera preset's picture drawn into the room the page's cards leave
+
+Built on 16 December 2026: the way chosen (B) among five pictured that day (the lane's example page). A preset
+places the camera exactly, and before this the stage only moved the picture's middle to the middle of the room the card,
+the legend and the charts leave and kept its size (`core/stage.js`, one view offset that shifts by half the insets): a
+preset that frames a package's whole scene across the window opened with its ends under the cards, and with the bench
+open the full tank's front preset showed 43% of the tank at 1440 by 813, 35% at 1280 by 720. The view's own fit (no
+preset) took the room into account by its distance; a preset did not.
+
+**The view's own rule, not the contract's.** `PRESENTATION.md` says what a preset is: a place to look from (`position`,
+`target`, `up`, a frame), with the tests of their geometry, and nothing of how large the page draws the picture. So this
+is the view's: where a preset places the camera, the camera stands exactly where the preset says, and the page draws what
+the preset frames across the whole window smaller into the room the cards leave, by the projection alone (a view offset
+whose whole is the window's picture made as much smaller as the room's tighter side asks, `min(room's width / window's
+width, room's height / window's height)`, and the window a view about it). Nothing the preset frames is under a card, the
+hint's charts stay open as it asks, and nothing is written into the contract's documents.
+
+| What | Where |
+| --- | --- |
+| The projection drawn into the room, and `drawn` (how large the picture is drawn) | `src/core/stage.js` (`setDrawInto`, `applyInsets`) |
+| What measures by the picture reads the projection's focal length | `src/core/focal.js` (`focalOf`); the scale bar (`src/ui/viewer.js`, `updateScaleBar`), a unit of the picture on the screen (`spatial_scene.js`, `pixelsPerUnit`: a mark's size), a body's level of detail (`spatial_body.js`, `judge`), a population's marks (`spatial_population.js`), the pan (`src/core/controls.js`, `pan`) |
+| When it is so drawn | `spatial_presets.js` (`aim`: on at the preset's placing; off where the view is left), `spatial.js` (`fit`: off; `deactivate`: off) |
+| The address's word | `spatial_link.js` (`picture=room`, `linkWords`), `spatial.js` (`setOpening`, `fit`), `src/ui/viewer.js` (`packageWords`, `VIEW_WORDS`) |
+| The rows; their package | `tools/lib/spatial_drawn_rows.mjs` (the hints part, rows that begin "drawn:"); `tools/lib/spatial_tank_front.mjs` (the full tank opened from the front with two charts: invented numbers, made from the demonstration's own maker) |
+
+**When.**
+1. From the preset's placing (by a package's hint, or the card's "Look from") until the view is fitted again (the
+   viewer's own opening, or any fit) or left. The visitor's first move lets the preset go and leaves the picture as large
+   as it was, so that nothing jumps; after it, the picture stays drawn into the room. Where the room changes (the bench
+   opened or closed, a part's panel opened, the window resized) the picture follows the room and the camera does not
+   move; with the preset still held, the camera stays exactly where the preset puts it.
+2. Never by the camera's bare words. An address that gives `azimuth`, `polar`, `distance` (with `target` and `up` or not)
+   and names no preset opens as it always did, so that links given out before this open as they did: two known points of
+   the scene land where the stage's projection before this puts them, to a millionth of a pixel (row 5).
+3. The copied link writes `picture=room` while the picture is so drawn, and an address with it beside the camera's words
+   draws the picture into the room again at its first fit; without the camera's words it is not read. The word names the
+   picture, not the camera (the camera's words say where it stands), and its absence is the picture at its size, as every
+   link before it says. The link rows hold where two known points land on the screen in the picture copied from and in
+   the one opened cold, not the rig's numbers alone (planted: the word left out).
+
+**What is off, and why.**
+- **A phone's window.** Only where cards stand at the picture's side (a wide window). On a phone no card stands beside
+  the picture; a part's panel there is a sheet along the foot that comes and goes with every press, and drawing the
+  picture smaller into the band above it would make it small and make it jump at each press. The picture is moved up by
+  the sheet as before (row 13); the hint's charts wait there already (section 18.1).
+- **The opening view with no preset, and the other views.** The fit takes the room into account by its distance and
+  draws the picture at its size; every other view (the Laws library, the Engine map, the Scope view, the landing, another
+  package) draws the stage's own picture (rows 11 and 12; planted: the projection left as it was).
+
+**The cases.**
+- *Two runs side by side* (a comparison): a preset is given in one run's world and places the camera in that run's
+  picture; the whole picture, both runs together, is drawn into the room as one, so that the two keep their places beside
+  each other (row 18).
+- *A part's panel open at the right*: the bench stands beside the panel, narrower, and the picture is drawn into the room
+  both leave, the camera unmoved and the preset held (row 15): at 1440 by 813 that is a fifth of the window's size.
+- *A part kept in the middle*: the preset is a direction and a distance about the middle, as before (section 19.11), and
+  its picture is drawn into the room as any preset's (row 17).
+- *The window resized with the preset held*: the camera stays where the preset puts it, to the number, and the picture
+  follows the new room (row 14).
+- *The dark page*: the same share, projection and camera as the light page's (row 16).
+
+**Measured, on the full tank opened from the front with two charts** (the picture's size against the whole window's;
+the tank whole and clear of every card in each): with the bench open, 0.386 at 1440 by 813, 0.540 at 1920 by 1080 and
+0.309 at 1280 by 720; with it closed (the left column alone), 0.794, 0.846 and 0.769. The camera stands within 1e-14 of
+the preset's place. The scale bar reads 7.90 pixels a micrometre at 1440 by 813 with the bench open, against 7.897 from two
+projected points; worked out from the field of view it would have read 20.45, 2.6 times too long (row 7). A press at the
+nearest swimmer's projected place names it (row 8); a unit of the picture on the screen is the projection's to a
+millionth (row 9); the pan moves a point at the target's depth 60 by 30 pixels for a pan of as many, to a hundredth
+(row 10). Each with a planted fault. The words that the water is drawn thinner near the eye follow by themselves: the
+thinning is by the distance from the eye, and the camera has not moved.
+
+**Rows that moved, brought back to their level without loosening.** With the preset's picture drawn into the room, the
+hinted fixtures' bodies stood smaller on the screen. The four rows that worked out pixels from the field of view read the
+projection (the bodies rows' machine width and threads' judgement, and the spatial check's two marks' sizes); bodies row 0
+takes the outline's share of the picture as drawn; bodies rows 9 and 9b run at 2560 by 1440, where the room draws the
+preset's picture at least as large on the screen as the whole window of 1440 by 900 did, so that the bodies ask for the
+levels those rows were written at.
+
 ## 19. Flagella that stop, start and reverse as the run's motors do
 
 Designed on 12 December 2026 on the branch `visualizer-flagella-1`, made from the lane's `visualizer-speed-3` at
