@@ -78,6 +78,7 @@ import CellsProofs.Tissue.FieldObservations
 import CellsProofs.Tissue.OverlappingFieldHeat
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
+import CellsProofs.Tissue.MovingSlotDivision
 import CellsProofs.Tissue.IntegerSegregation
 import CellsProofs.Tissue.MembraneInsertion
 import CellsProofs.Tissue.MembraneTrafficking
