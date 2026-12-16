@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-16 UTC (post-D513).
+Last updated: 2026-12-16 UTC (post-D514).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D513; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D514; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-16 (D513)
+## Active tracks as of 2026-12-16 (D514)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 16 December 2026
+
+- **`visualizer` head 7 (`6814fef6e` → `4493a4fe4`, Engine map / Laws library / cards refreshed at `33a36e88a`) landed (D514):**
+  - `11` files strictly under `visualizer/` (`0` `src/`, `0` watched files): `355/355` engine files placed, `120` pieces adding `cells.operator.moving_slot_division@1` (D509), `171` Lean claims (`1be032002`), and `buffered_volume_gauge.py` placed in its own numerics part (`129/129` browser `3,571/3,571`, `1,191` `npm run test:release`, `240/240` site check).
+  - **[Governed non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-viz-6814fef6e-20261216/out/gate/gate.log) PASS (`done = 0`, `21.0 min`, `CHECKS=tiers`, exact tree `0df6df764f0c`):** `preflight` 0, IDs `12,331 → 12,331`, `7/7` pre-lock (`110 s`), full Tiers 1+2 `526/526` `0 changed` (`1,110 s`), cold `0`, privacy `0/0/0/0`.
+  - **Cold nightly `20261216` (`80b91d5ee`):** `524/526` passed (`0` assertion failures); `test_cycle_kind.py` (`300.1 s`) and `test_gates_gate.py` (`300.0 s`) hit the `300 s` cap under `strace -f`.
 
 - **FR-65/FR-73 Phase B2 (`b95005ded`) and `moving_slot_division` / `spatial_replay` hygiene fixes (`46ea58787`) landed (D513):**
   - **Phase B2 (`901e8dab85` → `b95005ded10c`, `3` files, `+2` IDs, `0` new test files):** compile-once online `divide_cell` / `evaluate_division_triggers` / `advance_to(..., auto_trigger=True)` in `LiveMotorSession` (`compile_count == 1`, `row_checks_compile_count == 1`, `23 <= 31` device checks), CoM-preserving daughter port displacement with pre-commit dilute volume cap, dynamic `GrandResistanceCoupling` + `step_propulsion` (Tirado/Stokes), realized-schedule `bind_step_checks` + atomic rollback + coarse-grid division parity, `EventGrid.exact_index` + strict `live_division_meta.json` validation (`30/30` tamper refusals), `cells.relations@2` lineage export, 0-ULP replay & snapshot parity, Reference 5 (`1 → 2 → 4` + `slots_exhausted`, `7` validated lives), and exact 0-ULP D148 static absence (Round 2 [REVIEW.md](/mnt/workspaces/Cells/fr65-fr73-phase-b2-review-20261215/REVIEW.md) **`APPROVE`**).
