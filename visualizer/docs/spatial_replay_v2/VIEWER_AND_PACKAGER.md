@@ -4925,11 +4925,18 @@ millionth (row 9); the pan moves a point at the target's depth 60 by 30 pixels f
 thinning is by the distance from the eye, and the camera has not moved.
 
 **Rows that moved, brought back to their level without loosening.** With the preset's picture drawn into the room, the
-hinted fixtures' bodies stood smaller on the screen. The four rows that worked out pixels from the field of view read the
-projection (the bodies rows' machine width and threads' judgement, and the spatial check's two marks' sizes); bodies row 0
-takes the outline's share of the picture as drawn; bodies rows 9 and 9b run at 2560 by 1440, where the room draws the
-preset's picture at least as large on the screen as the whole window of 1440 by 900 did, so that the bodies ask for the
-levels those rows were written at.
+hinted fixtures' bodies stood smaller on the screen (at 1440 by 900 about two fifths of the window's size beside the
+charts, a fifth beside the charts and a part's panel). Every bound is as it was:
+- the four rows that worked out pixels from the field of view read the projection (the bodies rows' machine width and
+  threads' judgement, and the spatial check's two marks' sizes);
+- the rows that read the hinted fixtures' bodies at a size run where the room draws the preset's picture at least as large
+  on the screen as the whole window of 1440 by 900 did: bodies rows 9 and 9b (levels of detail) and the sweep's row 12 at
+  2560 by 1440 beside the charts (0.65 of 1440 pixels high), bodies row 0 (the see-through box's outline) and grids row 7
+  (bodies in a cloud) at 3200 by 1440 beside the charts and a part's panel (0.64). Row 12 reads the machines' rows against
+  the tubes' rows in order, which holds where every body whose thread is a tube is drawn at the machine's level, as at the
+  whole window's size; grids row 7's bound of a twentieth of a body's pixels dimmed past the limit is the share its edges
+  take, which grows as the bodies shrink on the screen;
+- bodies row 0 takes the outline's share of the picture as drawn (the window's pixels times the share drawn, squared).
 
 ## 19. Flagella that stop, start and reverse as the run's motors do
 

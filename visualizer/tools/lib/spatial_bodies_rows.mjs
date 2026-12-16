@@ -119,8 +119,12 @@ export async function motorPress(t, { body = 9, part = 0, pixels = 280, grid = 1
 export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 256] } = {}) {
   const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT } = t;
   const P = { ...BODY_ROW_PACKAGES, ...named };
-  /** A window whose room draws a preset's picture at least as large on the screen as the whole 1440 by 900 did (rows 9, 9b), and the check's own again. */
-  const roomy = () => page("Emulation.setDeviceMetricsOverride", { width: 2560, height: 1440, deviceScaleFactor: 1, mobile: false });
+  /**
+   * A window whose room draws a hinted package's preset at least as large on the screen as the whole 1440 by 900 did
+   * (VIEWER_AND_PACKAGER.md, section 18.28): 2560 by 1440 beside the charts (0.65 of 1440 pixels high), 3200 by 1440 beside
+   * the charts and a part's panel (0.64); and the check's own window again.
+   */
+  const roomy = (width = 2560) => page("Emulation.setDeviceMetricsOverride", { width, height: 1440, deviceScaleFactor: 1, mobile: false });
   const usual = () => page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -302,6 +306,9 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
   // the ink over all it holds (spatial_outline.js, GLASS_VERTEX). Planted: the box taking every press it meets, as before
   // (the bodies inside it never met); the box's hull drawn with no mask of its own near side (the whole of it in the ink).
   if (P.boxed) {
+    // Its hint's preset is drawn into the room the charts and a part's panel leave (section 18.28): read where that room
+    // draws it at least as large on the screen as the whole window did, and the outline's share of the picture as drawn.
+    await roomy(3200);
     await open(`package=${P.boxed}&field=level%3Bdrawn%3Dvolume&time=1`);
     const boxRead = () => evaluate(`(() => {
       const lens = ${LENS}, stage = lens.stage, rect = stage.canvas.getBoundingClientRect(), scene = lens.arms[0].scene, model = scene.body?.model;
@@ -357,6 +364,7 @@ export async function bodiesRows(t, named = BODY_ROW_PACKAGES, { sizes = [32, 25
       `(() => { const o = ${LENS}.outline; for (const hull of o.hulls.values()) if (hull.mask) (hull.mask.material.depthWrite = true); return true; })()`
     );
     await picture("spatial-bodies-boxed");
+    await usual();
   }
 
   // ---- 1. The opening (BODY_MODELS.md, answer 1): a package whose entries name a model and an organism this viewer holds
@@ -1011,6 +1019,10 @@ export async function unseenRows(t, P = BODY_ROW_PACKAGES) {
  */
 export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   const { page, evaluate, check, until, atRest, base, VIEWER, WIDTH, HEIGHT } = t;
+  // As bodiesRows': a window whose room draws the hinted package's preset at least as large on the screen as the whole 1440
+  // by 900 did (VIEWER_AND_PACKAGER.md, section 18.28), and the check's own window again.
+  const roomy = (width = 2560) => page("Emulation.setDeviceMetricsOverride", { width, height: 1440, deviceScaleFactor: 1, mobile: false });
+  const usual = () => page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
   const LENS = `${VIEWER}.current`, ROOT_ = `${VIEWER}.shadowRoot`, MODEL_ = `${LENS}.arms[0].scene.body.model`, PROTO = `Object.getPrototypeOf(${MODEL_})`;
   const open = async (query) => {
     await page("Page.navigate", { url: `${base}?lens=experiments&still=1&${query}` });
@@ -1164,6 +1176,10 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   // slice it was drawn as before (the address's `field`), no exchange, no trails, no part chosen (section 18.19).
   // With the threads rigid, the way back (section 19.7): the sweep's row holds the view's own swept form about the part's
   // axis, which a thread in its forms leaves for the room about its own centreline (rows 15 to 17).
+  // Where the room draws the hint's preset at least as large on the screen as the whole window did (section 18.28; as rows
+  // 9 and 9b): the sweep's row reads the machines' rows against the tubes' rows in order, which holds where every body whose
+  // thread is a tube is drawn at the machine's level, as it was at the whole window's size.
+  await roomy();
   await open(`package=${P.taxon}&time=0.25&field=level&body=${RIGID}`);
   await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
   await atRest();
@@ -1212,6 +1228,7 @@ export async function motorRows(t, P = BODY_ROW_PACKAGES) {
   await caught("what a part sweeps begun at the mount, over the machine's rings", async () => sweptHeld(await sweptRead()), `(() => { ${MODEL_}.sweptFrom = () => 0; ${LENS}.show(true); return true; })()`, `(() => { delete ${MODEL_}.sweptFrom; ${LENS}.show(true); return true; })()`);
   await evaluate(`(() => { delete ${LENS}.sharpen; ${LENS}.show(true); return true; })()`);
   await atRest();
+  await usual();
 
   // ---- 12. (point 7) Beads stand on the machine as drawn: medium-displays' rate of each motor, at body 9's rear foot near
   // enough for its machine, on a path along the machine's axis over its drawn span, beside it, each a tenth of that span

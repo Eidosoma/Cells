@@ -335,6 +335,10 @@ export async function gridRows(t) {
   // edges, the depth does not): a twentieth of them at most. On 13 December 2026: 0.4% to 0.7% with the limit, 14% without,
   // in the blue scale; 2.6% in the water's amber (section 20.10: a body behind the box, seen through the whole column of an
   // orange unlike its blue-grey, is changed by more).
+  // Its hint's preset is drawn into the room the charts and a part's panel leave (VIEWER_AND_PACKAGER.md, section 18.28): at
+  // 1440 by 900 a fifth of the window's size, its bodies' edges then most of their pixels. Read at 3200 by 1440, where that
+  // room draws the picture at least as large on the screen (0.64 of 1440 pixels high) as the whole window of 1440 by 900 did.
+  await page("Emulation.setDeviceMetricsOverride", { width: 3200, height: 1440, deviceScaleFactor: 1, mobile: false });
   await open("package=medium-models&body=rod-bacterium.ecoli&field=level%3Bdrawn%3Dvolume&time=1");
   const cloudOverBodies = async () => {
     const found = await evaluate(`(() => {
@@ -383,6 +387,8 @@ export async function gridRows(t) {
     `(() => { for (const volume of ${volumesOf}) { volume.box.onCamera = volume.realCamera; delete volume.realCamera; } ${LENS}.stage.invalidate(); return true; })()`
   );
   await picture("spatial-grid-cloud-bodies");
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  await atRest();
 
   // ---- 7. Water that clears (VIEWER_AND_PACKAGER.md, section 20.10), on the same medium: how the field starts is read
   // from its first saved row (asked of the run's check right after the playhead's own) and gives the water its power;
