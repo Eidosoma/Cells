@@ -75,7 +75,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives its
   `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today one
   kind has one: the ATP synthase, "Planned, first", on D209, which says that D193's law has since
-  come to main (20 November 2026; D235, D236) and that the machine M1 is to build is not built.
+  come to main (20 November 2026, 64565faa, as FR-13's row records) and that the machine M1 is to
+  build is not built.
 - **A line on laws** (since 16 December 2026) is a kind's where the engine holds the machine's
   cycle, or the cycle of its class, in laws: `{ "laws": [<record>, ...], "label", "says" }`.
   Each of its records names one law (`law`, its ID) in its file (`path`, `where` "LAW_ID, line N")
@@ -89,9 +90,11 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   its ID, that the laws hold the machine in aggregate, as a population's rate, and are not a model
   of the machine itself, and, for a law from a model of mitochondria, that it claims nothing of
   any organism's own (the line stands on every bench that has the kind, a bacterium's too). Where
-  it gives a decision's fact (came to main on a date, reviewed independently, no registered
+  it gives a recorded fact (came to main on a date, reviewed independently, no registered
   comparison named, the step law's pass at its comparison's third registration after two that
-  failed: D439, D459, D463), it says that fact with its decision's number, never by a level word.
+  failed: D439, D459, D463), it says that fact with its decision's number, or the record that
+  holds it where no decision does (FR-13's row for the mitochondria laws' commit), never by a
+  level word.
 - **How a law stands** (since 17 December 2026) is not written in the catalogue: a line on laws
   has no `status`. The page says it law by law from the engine's standing file
   (`cells.standing_manifest@1`, carried in the Laws library's list, `data/laws/pieces.json`, as
