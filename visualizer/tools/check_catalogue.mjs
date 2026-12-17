@@ -233,6 +233,10 @@ try {
     const laws = new Library(JSON.parse(await readFile(DEFAULT_LAWS, "utf8")));
     const standingLine = (law) => { const standing = standingOf(law, laws); return standing && `${law} · ${standing.stated ? signWords(standing) : standing.words}`; };
     check("its panel gives each law's standing as the one resolver words it, and a door to each law's card in the Laws library", records.laws.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.some((door) => door.startsWith(`Explore ${law} in the Laws atlas`))), JSON.stringify([records.laws.map(standingLine), s.doors]));
+    // A door that names a long engine ID stays inside the panel (17 December 2026): the panel's body does not scroll sideways
+    // (it is asked to, and stays where it was), and no door is wider than the line it stands in.
+    const wide = await evaluate(`(() => { const body = ${V}.shadowRoot.querySelector("cells-panel .panel-body"); if (!body) return null; const at = body.scrollLeft; body.scrollLeft = 99999; const sideways = body.scrollLeft; body.scrollLeft = at; return { sideways, doors: [...body.querySelectorAll(".panel-door button")].map((b) => Math.round(b.getBoundingClientRect().right - b.parentElement.getBoundingClientRect().right)) }; })()`);
+    check("no door of its panel, the longest law's ID among them, is wider than its line, and the panel does not scroll sideways", Boolean(wide) && wide.sideways === 0 && wide.doors.length >= 3 && wide.doors.every((over) => over <= 0), JSON.stringify(wide));
     // The search.
     const field = await placeOf(`root.querySelector("#cells-find")`);
     if (field) await click(field.x, field.y, 300);

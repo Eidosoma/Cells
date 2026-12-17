@@ -72,7 +72,8 @@ export const AREAS = [
   {
     area: "the Laws library",
     files: ["src/lenses/laws*.js", "src/lenses/law_port.js", "data/laws/**"],
-    scenarios: ["^laws-", "^origin-address$", "^landing-", "^look-loss$", "^catalogue-tabs$"],
+    // catalogue-main: the Machines panels' lines on laws read each law's standing from this library's list.
+    scenarios: ["^laws-", "^origin-address$", "^landing-", "^look-loss$", "^catalogue-tabs$", "^catalogue-main$"],
   },
   { area: "the Engine view", files: ["src/lenses/stack.js", "data/engine/**"], scenarios: ["^input-(engine|atlas)$", "^laws-(main|gone)$", "^landing-"] },
   {
