@@ -142,7 +142,9 @@ corrupted prefactors, alongside a composed bioenergetic world checking
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Aggregate configurable Frame-B quinol:oxygen terminal oxidase cycle law (FR-82, integer n_H in 0..12 H+/O2, q = +n_H, affinity share 4, synthetic O2-saturation detailed-balance prefactor, stage_term and material_term) landed on CPU with 3-round independent non-builder review (60-digit Decimal audit, ledger closure, 0-diff D148 jaxprs) and full stack gate (D488); leaves out uncoupled proton slip, peroxide/ROS side reactions, and enzyme-specific catalytic schemes; no pre-registered comparison protocol yet, and does NOT model a full biological electron-transport complex or multi-subunit assembly machine.
+- **Source:** [`docs/DECISIONS.md` (D488)](../../../DECISIONS.md#d488-fr-79-f8570d48e-fr-82-eaaa5be6e-and-fr-68-e730ade68-landed-via-3-head-lane-a-full-src-stack-gate)
 
 <!-- /generated -->
 
