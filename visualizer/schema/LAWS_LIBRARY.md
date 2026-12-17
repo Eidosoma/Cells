@@ -373,8 +373,10 @@ of standing is written by hand.
   `judged_negative` is as plain as a `qualified`, and no verdict is made of them. They follow the
   summary, before the card's proofs.
 - **The record is a short link.** A `status_source` is a path and a heading's anchor of up to 150
-  characters. The link's words are the file and the decision's number or the heading's first words
-  ("DECISIONS.md, D463"); the whole anchor is in its address only, at the standing file's own
+  characters. The link's words are the file and the decision's number ("DECISIONS.md, D463") or the
+  heading's words, without a section number at their head, which an anchor writes with its dots lost
+  ("CORE_LAWS_ROADMAP.md, status at a glance"), and cut after nine; the whole anchor is in its
+  address only, at the standing file's own
   revision (the full hash), or at the declarations' revision for a level only they state. The path
   is split from the anchor wherever a record is linked: the path is the file that must be there at
   that revision. The card says the standing file's revision and whether it is the declarations';

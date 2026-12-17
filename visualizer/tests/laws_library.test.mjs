@@ -1815,7 +1815,7 @@ function standingList(id, status, file) {
 test("how a piece or a model stands comes from one resolver, in the engine's words: absent, a level with no scope, a scoped result, records that differ, a word with no meaning, a revision apart", async () => {
   const { describe, sections } = await import("../src/lenses/laws_card.js");
   const { answersLine, testedLine } = await import("../src/lenses/laws_claims.js");
-  const { sourceLink, signWords } = await import("../src/lenses/laws_standing.js");
+  const { sourceLink, sourceParts, signWords } = await import("../src/lenses/laws_standing.js");
   const id = "cells.kind.patch_damage@1";
   const rev = manifest.revision, at = rev.slice(0, 8), other = "a".repeat(40);
   const map = { source_base_url: `https://github.com/Eidosoma/Cells/blob/${rev}/` };
@@ -1880,6 +1880,12 @@ test("how a piece or a model stands comes from one resolver, in the engine's wor
     } else assert.equal(part, undefined, one.name);
   }
   assert.equal(sourceLink(map, SOURCE, rev), `https://github.com/Eidosoma/Cells/blob/${rev}/${SOURCE}`, "a path and its heading's anchor, at the full hash");
+  // A link's words: a decision by its number; a heading by its words, whole up to nine, and without the section number an
+  // anchor has lost the dots of ("2.2" is "22" in it, and read as a count it would mislead).
+  assert.deepEqual(
+    ["docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed", "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main", "docs/CORE_LAWS_ROADMAP.md#12-status-at-a-glance", "docs/PLAN.md#2026", "docs/PLAN.md#a-b-c-d-e-f-g-h-i-j-k", "docs/PLAN.md"].map((source) => sourceParts(source).short),
+    ["DECISIONS.md, D463", "CORE_LAWS_ROADMAP.md, the prerequisites and their state on main", "CORE_LAWS_ROADMAP.md, status at a glance", "PLAN.md, 2026", "PLAN.md, a b c d e f g h i …", "PLAN.md"],
+  );
   // A model's standing, from the standing file's models, by the same resolver: its card, a piece's line of its models, and the List.
   const model = "cells.model.resolved_pump_composite@1";
   const withModel = standingList(id, null, standingFile({ models: { [model]: { ...scoped, records: records.slice(0, 2) } } }));
