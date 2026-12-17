@@ -30,7 +30,7 @@
     {
      "id": "qualified",
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     {
      "id": "failed",
@@ -38,7 +38,7 @@
      "says": "Built, then failed its registered qualification. Kept as evidence and not relied on."
     },
     {
-     "id": "landed",
+     "id": "guarded",
      "label": "Implemented and guarded",
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
     }
@@ -334,7 +334,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.e07v1"
    },
@@ -381,7 +381,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "fr.internal_compartment"
    },
@@ -416,7 +416,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "fr.site_occupancy"
    },
@@ -451,7 +451,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "fr.compartment_ph"
    },
@@ -486,7 +486,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "fr.internal_transfer"
    },
@@ -521,7 +521,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "laws.inventory_coupling"
    },
@@ -573,7 +573,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "fr.abundance_to_function"
    },
@@ -622,7 +622,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "op.cells.operator.scheduled_bath_composition@1"
    },
@@ -657,7 +657,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.mg0"
    },
@@ -703,7 +703,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.mg0c"
    },
@@ -738,7 +738,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.mg1"
    },
@@ -784,7 +784,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.d150"
    },
@@ -819,7 +819,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.division"
    },
@@ -882,7 +882,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "exp.parity"
    },
@@ -998,7 +998,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "models.water"
    },
@@ -1072,7 +1072,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "models.replacement"
    },
@@ -1135,7 +1135,7 @@
    "asks": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance?",
    "standing": {
     "says": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing. On 7 December 2026 a different protocol, registered before its runs, qualified two of the composite's execution paths on this card under the deterministic flag, rows checked on the device and vector windows (D482; see NVIDIA L4 GPU); this entry's judged run and its Q7 verdict stand, and its level is unchanged.",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
@@ -1215,7 +1215,7 @@
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
     },
     "part": "num.stationary"
    },
@@ -1355,7 +1355,7 @@
    "shows": "Seven planarian heredity cells on a hexagonal patch, a small current into the centre cell, packaged to loop: an illustration, not a measurement of a planarian.",
    "standing": {
     "says": "The first living-cell loop, on main since the evening of 16 November 2026 with the run-view writer: a builder for the planarian's loop and one driver for every package. The world is a seven-cell planarian patch whose centre cell receives a small current that alternates in sign each half period, so that it nets to zero, far below the voltage that would switch the cell. The writer's loop block measures how well one period closes. One development run of the loop was made, not judged: over its period it closes within 2.76e-5, against a tolerance of 1e-4. It is an illustration, never a result. Implemented and guarded.",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
@@ -1397,7 +1397,7 @@
    "asks": "Do the origin-of-life engine's first laws hold against references written without the engine's code?",
    "standing": {
     "says": "Landed for development, not judged (18 November 2026). The four laws of the origin-of-life engine's first milestone (OL1), physical chemistry in an assembly: mass action for a step's encounter, in exact molecule counts (cells.stochastic_mass_action@1); catalysis as a factor on the state a step and its reverse share, so that a catalyst speeds or slows both alike and never moves an equilibrium (cells.transition_state_factor@1); and two terms of one free energy of the counts, ideal mixing, exact in the counts, and the membrane's regular mixing (cells.ideal_mixing@1, cells.regular_mixing@1). Each step comes as a forward and reverse pair, the reverse rate from the exact change of that free energy, so every pair keeps local detailed balance. Each law is declared on the family's own interfaces of seam F's template, with the works it cites, and the engine's declarations list all four. They follow the lead's rulings written into the design note. Against OL5's references, registered before any engine output, they passed 6 of 6 rows on 18 November 2026. Nothing is judged under a registered protocol, and nothing is compared with experiment. Implemented and guarded: on main with their tests, among them the laws' registration and the kernel's detailed balance, in tiers 1 and 2 of the engine's test tiers.",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
@@ -1472,7 +1472,7 @@
    "asks": "Can membrane move from a cell's surface into a pool inside the cell and back, with its charge following it?",
    "standing": {
     "says": "Development, not judged. Membrane moves between a cell's plasma membrane and a receiving pool inside the cell, a compartment the cell owns, and back, with the charges following the membrane: version 1 of feature request FR-2, on main since 19 November 2026 (D217). The retrieved membrane keeps its charge, no fluid moves, the pool is one well-mixed compartment per cell, channel units taken in are silent and held in the operator's record until they return, and no fuel is drawn for the machinery, so the version claims no total energy of trafficking. The charge, heat and work of every move are booked, and the energy ledger closes. Its registered comparison against independent references written without its code ran twice on 19 November 2026: the first run passed 770 of its 782 rows; after a blind correction of the references' floor for one class of checks, the second passed all 782, which is weaker evidence after the failed first run. The comparison is on main and checks every row in every gate. The third external review's fix of the same day refuses two routes of one cell. Implemented and guarded: tests on main check its laws, its runs on batches and sheets, and every row of the comparison.",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
@@ -1489,7 +1489,7 @@
    "asks": "Why does the fine engine's order of accuracy drop when a cue switches a cell for good?",
    "standing": {
     "says": "Development, not judged. The measurements and the harness that come before a long-duration mode is chosen (feature request FR-8), all on today's fine engine. Stage 0 landed on main on 19 November 2026: five measurements, each with its criteria registered before its run, and the harness, a world of an hour whose cue at its midpoint switches a cell for good, run at three steps. Stage 0 makes no qualification claim, since its references are the engine's own runs. A ladder of rungs was then decided, with the user's agreement (D224): rung 0 first, to explain why the fine engine's order of accuracy drops through a switch, before any later rung is registered, and every later accuracy study judged against it. Rung 0 ran the same day, on the tissue model alone. Its registered verdict is \"instrument not validated\": its control for the slow phase had no power, so no cause is identified. Under an amendment registered blind before the main windows were read, the weaker evidence, the instruments pass and the cause is the transient before the step's order settles: the observed orders climb toward 2 as the step halves. The energy check X2 landed on 19 November 2026 (a part of its own). Rung 1's registered control, today's integrator with X2 on, then ran first, as the user chose (D232): its largest passing steps under the parity caps were 20 ms on the harness's calm stretch, held by charge stability, 1 ms through the cue, by the location rule, and 5 ms on a second world, by the junction-gate bound, and X2 refused nothing. By D232's rules a method was chosen on 20 November 2026 (D235): N2, the design note's linearly implicit step, as rung 1 as registered, then C, a fine-window executor, required and not optional. Rung 0's official verdict stays inconclusive (D232), and the fourth external review's fix makes its reader check each arm's identity, step and grid. Implemented and guarded: on main, with tests of the harness's judge and of the measurements M1, M2, M4 and M5, M1's on a registered world. M3, a measurement of cost, has no test of its own, and neither has rung 0's driver, which the engine's guard for restarts lists as a development tool.",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
      "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."

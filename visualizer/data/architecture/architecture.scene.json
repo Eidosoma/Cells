@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T02:07:39Z",
+  "generated_at": "2026-12-17T13:41:47Z",
   "revision": "7b27e564f",
   "revision_date": "2026-12-16",
   "dirty": false,
@@ -38,10 +38,10 @@
     "unit": 48
    },
    "by_status": {
-    "landed": 68,
+    "guarded": 68,
     "qualified": 56,
     "unstated": 69,
-    "established": 38,
+    "routine": 38,
     "planned": 24,
     "designed": 17,
     "failed": 1,
@@ -55,17 +55,17 @@
    "id": "qualified",
    "label": "Qualified or judged",
    "built": true,
-   "description": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+   "description": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict."
   },
   {
-   "id": "landed",
+   "id": "guarded",
    "label": "Implemented and guarded",
    "built": true,
    "description": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
   },
   {
-   "id": "established",
-   "label": "Established",
+   "id": "routine",
+   "label": "In routine use",
    "built": true,
    "description": "Built earlier and in routine use: older model families and shared infrastructure. Scope and evidence are in each guide."
   },
@@ -94,6 +94,7 @@
    "description": "Outside the engine: a reference simulator or data set, run out of process and compared through saved outputs."
   }
  ],
+ "status_reading": "These statuses are the map's own reading of the project's documents. The engine's own record of how each piece stands is in the Laws library, on each piece's card.",
  "representations": [
   {
    "id": "simulated",
@@ -21497,8 +21498,9 @@
    "label": "Cell growth",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-15",
+   "engine_id": "cells.operator.cell_growth@1",
    "plain": "Grows cells continuously: on each split half-step it adds to a growing cell's volume and to its membrane's area, capacitance and, if asked, channel units, as a rod of constant radius, as a sphere growing in every direction, or by explicit rates (FR-65's Phase A1, landed on 13 December 2026, D503). What a cell holds is kept as it dilutes, its buffers included, and the free energy of the dilution is booked as work that closes in the composite's energy account; as the membrane's capacitance grows with its area, the charge on both plates is kept, and their relaxation is booked as heat or, where the world declares it, as reversible work. It runs beside the continuum field exchange, the shared-inventory reactions, the membrane's state, the proton buffers and coupled rotors, and the live motor control may change its rates and scale a rod's drag on its rotors as it grows. A cell's share of the outside field's voxels is capped (at one tenth unless the world gives another), checked when the world is defined and as it runs; on 14 December 2026 that check was mended, after a finding of the Lean proofs project, so that a share exactly at the cap is admitted and one a unit in the last place above it refused, however it is run (D505). It refuses negative rates, explicit area rates on a cell whose geometry sets its area, a floating capacitor, the GPU and RK4 beside rotors, a second writer of the membrane's capacitance, and a share of a voxel above the cap; division, osmotic shrinking and the outside fluid pushed aside are left out. On 15 December 2026 (D509), after an outside review and a further finding of the Lean proofs project, the cap came to be checked as a run goes in every variant of the exchange, summed in an order that changes no bit whatever the order of the ports; growth's dormant slots are masked for the division into slots made ahead (see that operator), and the drag it scales was corrected (D510; see live motor control).",
    "detail": "Operator cells.operator.cell_growth@1: continuous cell volume and membrane growth.",
    "facts": [
@@ -21695,8 +21697,9 @@
    "label": "Continuum field exchange",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-15",
+   "engine_id": "cells.operator.continuum_field_exchange@1",
    "plain": "Exchange between cells and a field held on a uniform three-dimensional grid of voxels: FR-84's first phase, for one cell and neutral species, landed on 9 December 2026 (D491); the first part of its second phase, for several cells whose footprints may overlap, the same day (D494); its second part, for species that carry a charge or that a buffer holds, on 10 December 2026 (D496); and its third part, readouts of what crosses the grid's faces and finite reservoirs at its walls, the same day (D497). Each of its ports is a finite outside node of the tissue model, standing still or moving along a path of waypoints that the definition's schedule gives; its volume is one voxel's, or in the second phase's mode a share of one (below). At the start of each exchange interval the node is set to what the voxels under the port's footprint hold, by their weights; during the interval the cell's membrane routes take from it or add to it as from any finite node; at the interval's end what the cell took or gave goes back onto those voxels, and then the field diffuses. What the cell takes is debited from the field once, the heat of mixing at the footprint and of diffusion is booked and never negative, and each interval records the voxels, weights and concentration it sampled, so that the sample can be checked against the saved voxels alone. The grid's diffusion and the footprints are a part of their own, the continuum grid. Unless a world declares another mode, it runs as the first phase did: one cell, with one port or several whose footprints do not overlap; more than one cell, or footprints that overlap, are refused. A world that declares the volume-partitioned mode may have several cells, 32 or more on one grid, whose footprints overlap, several on one voxel among them. Each port's node then takes a share of a voxel's volume, one factor per port, so that the shares the ports take of any voxel add up to no more than the whole voxel; each port still samples the field's own concentration under its footprint, amounts stay positive, the heat booked is never negative, and the order in which the ports are declared changes no bit of the result. Each interval then also records what each port took from each voxel of its footprint, in the form the spatial replay's field exchange reads. In that mode the same world may also hold a shared held bath, buffered protons inside its cells, reactions of the shared inventory at nodes other than its ports and a group of coupled rotors in each cell; a world of several cells with no held bath may instead name one gauge node for each part of it that no membrane, junction or face joins to another. Without an electrolyte, in either mode, it admits neutral species on the grid and neutral routes alone on a port's membrane, and beside it a static buffered held bath, declared rotors, trapezoid heat and passive closed reactions. A world that declares an electrolyte for the field, a counter-ion of charge one and a background ionic strength, may carry on the grid species that carry a charge or that a buffer, the rapid proton buffer or the general binding closure, holds (D496). Each voxel then holds the totals of what it carries, and the buffer's equilibrium sets what is free in it; what a cell took or gave goes back to the voxels as to a well-mixed share of their volume, the heat of the buffer's new equilibrium booked and never negative; and the field diffuses with its buffer, mobile at the same rate, held still or mobile at another rate, at second order in time and in space. The membrane's charge is held across two plates, the outer one on the port: each such port is the gauge, at 0 V, of the cells it serves, and when a port is set again from the field its counter-ion changes by what keeps the port's charge unchanged; a step whose liquid-junction potential would pass its bound (0.1 mV unless the electrolyte gives another), or that would leave no counter-ion at a port, is refused. On the membrane at such a port it admits a passive proton leak, the electrogenic cycles of FR-82 and FR-86 and coupled serial rotors with trapezoid heat, over overlapping buffered voxels. With an electrolyte it refuses more than one of its ports on one cell, or on cells that junctions join, a port that is not the 0 V gauge of its cells or whose cells also reach a held bath or another gauge, a counter-ion that a route moves at a port, that the grid carries or that a buffer holds, a port that the grid's buffer does not hold with the same binders, and the general binding closure, where it has several ligands or several protons to bind, unless all its species diffuse at one rate or its binders are held still; it refuses an electrolyte on a field of neutral species alone, a field whose voxels' buffer is not at a closed equilibrium at the start, and at run time a step after which a voxel's buffer fails its closure checks. In every mode it runs on CPU in double precision, and refuses a held node as a port, a face between outside nodes that touches a port, liquid routing, water and the other operators that change a volume or close or retire a slot (cell growth and the division into slots made ahead excepted, below), RK4, the step-doubled energy check, fine windows, the GPU and the projective mode. Without an electrolyte it also refuses a charged species or one that a buffer holds on the grid, and in the volume-partitioned mode a port that a buffer holds; in the volume-partitioned mode it refuses a route on a port's membrane that moves a species the grid does not carry, and in that mode or with an electrolyte a reaction's route at a port. An independent review approved the first phase at its second and third rounds, the first part of the second phase after three rounds (D494), its second part at its second round (D496), and its third part at its third round (D497). On 9 December 2026 it came also to refuse a step whose staging changes of free energy are not finite, or whose node, once set from the field, would not hold a positive amount (D493). The third part adds two choices a world may make (D497). It may ask for what crosses the grid's faces over each exchange interval, as a total for each plane across an axis or for every face of every voxel, in every mode, with or without an electrolyte; each slab's or voxel's change by diffusion is then exactly what crosses its faces, and a world that asks for neither runs as before. And a wall that is not periodic may be a finite reservoir, a well-mixed chamber of a given volume and starting concentrations that exchanges with the voxels beside it: what it holds is conserved with the field, the heat of its mixing is booked and never negative, and it does no work. A finite reservoir is refused on a field with an electrolyte, opposite a periodic wall, and where it would take more than 32 substeps. A prescribed flow through the grid is left out of the third part and deferred. Since the same day the live motor control may move the exchange's ports as a run goes (FR-88, D497; see live motor control); so that a moved port's live run and its replay agree bit for bit, the exchange's evaluation of a port's place at a step came to be compiled so that its multiply and subtract cannot be fused, which mended a drift of four units in the last place when an interval is one step and replays that crashed at a wall or a periodic seam, and changed the compiled program of the exchange's worlds and of no other. On 11 December 2026 the exchange's own words in the code came to name all its phases, its refusals stopped saying the first phase where they hold in every phase, the engine's list of declarations came to list with it the state, readouts and records of its variants, and the engine's library gained a page for it, after an independent review (D498). On 13 December 2026 FR-84's Phase 2d landed (D502): a world may keep the field as a baseline concentration of each species and an increment over it, so that a large background, such as water at 55,000 mM in voxels of a picolitre, no longer swamps what a step changes; a world that keeps the default store runs as before, and an independent review approved it at its second round. Cell growth runs beside it, each growing cell's share of a voxel capped (see cell growth). The first design note's third phase plans a cell propelled by its own rotors and the field's export to the spatial replay; FR-88 has since landed the ports' live moves and the readouts of propulsion, and the export landed on 13 December 2026 (D500; see the spatial replay recorder). On 15 December 2026 (D509) its ports in dormant slots came to be masked for the division into slots made ahead, in either store, and an outside review's findings were mended: a narrow Gaussian footprint no longer underflows onto the first voxel, the cap on a growing cell's share of a voxel is checked in every variant, and a field given explicitly enters the increment store without a round trip through its mean; an independent review approved the fixes at its second round.",
    "detail": "Operator cells.operator.continuum_field_exchange@1: conservative moving-cell <-> 3D/nD reaction-diffusion continuum field exchange via Coupled Finite-Extracellular-Node Staging (FR-84).",
    "facts": [
@@ -22328,8 +22331,10 @@
    "kind": "operator",
    "group": "operators",
    "status": "qualified",
+   "status_scope": "one registered comparison, liquid-routing-v1 (FR-54 and FR-57), on CPU; FR-75's and FR-91's later widenings stand outside it, each with an independent review",
    "as_of": "2026-11-29",
-   "plain": "Routes liquid through finite extracellular nodes, inlets, sinks and collectors. The operator handles scheduled exchanges and continuous flow, records moved amounts and energy, and can carry neutral arrival labels. The independent checker confirmed the registered FR-54 and FR-57 comparison, including flow alongside diffusion and takeover of the scheduled wash. The scheduled compartment wash was retired on 29 November 2026: it is refused when a world is read, and each wash is one of this operator's portion events, a sample to a sink and buffer from an inlet at the wash's fraction. On 6 December 2026 FR-75 widened it on CPU (D473): a balanced partial wash of one node may bring in a neutral species at exactly zero concentration. The node keeps the part of what it held that the wash leaves, the sterile inlet supplies exactly nothing, and the dilution's heat of mixing is booked exactly. A negative inlet is refused, and a zero inlet is refused for a charged species, for a full replacement and for any other shape of wash. It also admits FR-74's neutral rows that start empty. An independent review approved it. On 8 December 2026 FR-81 admitted it beside declared rotors inside the composite model (D486), where it had been refused by name. It still acts on neutral rows only, so a rotor that moves an ion across a membrane beside a routed node closes every ledger; its earlier refusals stand beside a rotor, among them a charged mover at a node joined to another by a flow, and the step-doubled energy check. It is now also refused at a routed node where a buffer holds a neutral species. D486 calls the composition qualified; its evidence is tests against independent references and an independent review, approved at its first round. Since 9 December 2026 it and FR-84's continuum field exchange refuse each other: the router names the exchange among the laws it refuses, as one that stages finite outside nodes from a three-dimensional grid (D491). On 13 December 2026 FR-91 landed (D502): one replacement of a node's liquid at an event, equal in volume, is admitted beside a cell's taking in, through outward-facing sites, of a neutral ligand at that node, the sites' and the cells' stocks kept bit for bit across it; flows, arrival labels, site sets, charged ligands, collectors and links on the node, and faces touching it stay refused, and an independent review approved it.",
+   "engine_id": "cells.operator.liquid_routing@1",
+   "plain": "Routes liquid through finite extracellular nodes, inlets, sinks and collectors. The operator handles scheduled exchanges and continuous flow, records moved amounts and energy, and can carry neutral arrival labels. The independent checker confirmed the registered FR-54 and FR-57 comparison, including flow alongside diffusion and takeover of the scheduled wash. The scheduled compartment wash was retired on 29 November 2026: it is refused when a world is read, and each wash is one of this operator's portion events, a sample to a sink and buffer from an inlet at the wash's fraction. On 6 December 2026 FR-75 widened it on CPU (D473): a balanced partial wash of one node may bring in a neutral species at exactly zero concentration. The node keeps the part of what it held that the wash leaves, the sterile inlet supplies exactly nothing, and the dilution's heat of mixing is booked exactly. A negative inlet is refused, and a zero inlet is refused for a charged species, for a full replacement and for any other shape of wash. It also admits FR-74's neutral rows that start empty. An independent review approved it. On 8 December 2026 FR-81 admitted it beside declared rotors inside the composite model (D486), where it had been refused by name. It still acts on neutral rows only, so a rotor that moves an ion across a membrane beside a routed node closes every ledger; its earlier refusals stand beside a rotor, among them a charged mover at a node joined to another by a flow, and the step-doubled energy check. It is now also refused at a routed node where a buffer holds a neutral species. D486's title calls the composition qualified; the engine's standing record gives this operator no record of it, and its evidence is tests against independent references and an independent review, approved at its first round. Since 9 December 2026 it and FR-84's continuum field exchange refuse each other: the router names the exchange among the laws it refuses, as one that stages finite outside nodes from a three-dimensional grid (D491). On 13 December 2026 FR-91 landed (D502): one replacement of a node's liquid at an event, equal in volume, is admitted beside a cell's taking in, through outward-facing sites, of a neutral ligand at that node, the sites' and the cells' stocks kept bit for bit across it; flows, arrival labels, site sets, charged ligands, collectors and links on the node, and faces touching it stay refused, and an independent review approved it.",
    "detail": "cells.operator.liquid_routing@1: well-mixed liquid routed between holders, by portion events and by prescribed flows (FR-54, FR-57; docs/LIQUID_ROUTING_DESIGN.md, the note of record at 968bd182).",
    "facts": [
     [
@@ -22680,8 +22685,9 @@
    "label": "Division into slots made ahead",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-16",
+   "engine_id": "cells.operator.moving_slot_division@1",
    "plain": "Divides a cell in two in place, in a world whose shapes are fixed before it runs: each daughter's slot, with its own outside nodes, is made ahead and stays dormant and closed until a division wakes it, never to sleep again (FR-65 and FR-73's Phase B1, landed on 15 December 2026, D509). At a division the mother keeps one share in place and the daughter takes the rest: volume, membrane area, capacitance, channel units, what the cell holds, its fixed charge, the outside counter-ions on the plates, its transporters and its rotors are split with nothing lost, the buffers' equilibria and the membrane's voltage unchanged, and an unequal split books the work of unmixing and no heat. Several divisions may come in one run, compiled once. The continuum field exchange, the shared-inventory reactions and cell growth run beside it, their dormant slots masked, with the field kept whole or as an increment. It refuses the GPU, RK4, the step-doubled energy check, the projective mode, fine windows, a floating capacitor, other operators that close or retire slots, junctions on dormant slots, a division off an exchange boundary, a mother and daughter whose patches, channels, buffers or transporters differ, rotor couplings across cells, readouts of the grid's faces and finite reservoirs, and any split that leaves a volume or an amount not positive; a cell's death and the septum's contraction are left out. An independent review approved it at its second round. On 16 December 2026 FR-65 and FR-73's Phase B2 landed (D513): the live motor control may divide a cell as the run goes, at a call or when a trigger fires, still compiled once, moving the daughter's port while the pair keeps its centre of mass, checking the cap on a growing cell's share of a voxel before it commits, extending a body's resistance to the daughter's rotors, and exporting the lineage of its divisions; when the slots made ahead run out, the run stops and says it is incomplete. The same day its rotors driven only from outside, with no population, came to be guarded against an index out of range (D513). An independent review approved each at its second round. On 16 December 2026 an outside review's findings were mended (D517): a daughter's patches, channels, transporters, rotors and their couplings are matched to the mother's by their fixed templates, not by the order in which they are declared, and two that cannot be told apart are refused; every slot made ahead must fit its template, whatever the number of founders; and a rod may not be smaller than the sphere of its own radius. An independent review approved it at its second round.",
    "detail": "Operator cells.operator.moving_slot_division@1: conserved Option-2 monotonic-awakening cell division for growing and moving-field populations (FR-65 / FR-73 Phase B1).",
    "facts": [
@@ -22812,7 +22818,7 @@
    "label": "Unit producer (FR-7)",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "Development, not judged. A membrane population's units made from a precursor species: the precursor is consumed at first order into channel units through a declared number of maturation pools, and every unit of a routed population, those present at the start included, is removed at first order into a booked sink. Each half-step is the chain's exact solution, so its one material account closes by construction. It landed on 19 November 2026 as FR-7's first piece (F1), and on 20 November 2026 its assembly rate became a target of the coupling's rate route (F3) and it gained declared initial units per maturation pool. It holds removal inside itself, a departure from D177 that the user accepted as a scoped exception covering surface insertion and irreversible removal (D232). Its refusal is simulation-wide: it composes with no other writer of population units, so not with FR-2's recycling, membrane insertion or division, even on other populations. It runs in FR-7's first closed loop, whose comparison F4 was judged on 20 November 2026 and passed (a part of its own). Implemented and guarded: a test on main holds its chain, its writers and its refusals.",
    "detail": "Operator cells.operator.population_unit_turnover@1: a membrane population's units made from a precursor species through maturation pools, and removed at first order (FR-7's unit producer, F1).",
@@ -23223,7 +23229,7 @@
    "label": "Replacement over water",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-13",
    "plain": "Cell replacement in a tissue whose volumes change: the newcomer brings its own volume, booked in water's accounts. Implemented and guarded; not qualified on the heredity sheet.",
    "detail": "Operator cells.operator.scheduled_cell_replacement@2: scheduled carrier replacement over water.",
@@ -23423,7 +23429,7 @@
    "label": "Membrane retrieval and recycling",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-19",
    "plain": "Development, not judged. Membrane moves between a cell's plasma membrane and a receiving pool inside the cell, a compartment the cell owns, and back, with the charges following the membrane: version 1 of feature request FR-2, on main since 19 November 2026 (D217). The retrieved membrane keeps its charge, no fluid moves, the pool is one well-mixed compartment per cell, channel units taken in are silent and held in the operator's record until they return, and no fuel is drawn for the machinery, so the version claims no total energy of trafficking. The charge, heat and work of every move are booked, and the energy ledger closes. Its registered comparison against independent references written without its code ran twice on 19 November 2026: the first run passed 770 of its 782 rows; after a blind correction of the references' floor for one class of checks, the second passed all 782, which is weaker evidence after the failed first run. The comparison is on main and checks every row in every gate. The third external review's fix of the same day refuses two routes of one cell. Implemented and guarded: tests on main check its laws, its runs on batches and sheets, and every row of the comparison.",
    "detail": "Operator cells.operator.scheduled_membrane_trafficking@1: membrane retrieval and recycling (FR-2, version 1).",
@@ -23617,7 +23623,7 @@
    "label": "Species turnover",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "Production and clearance of secreted molecules, inside cells and between them. Implemented and guarded. Its first-order clearance is part of the numerically qualified secreted-species transport (D150 v1); production is guarded by tests only. The shared species code holds up to 16 species since 14 November 2026 (FR-9, D165); the transport's judged scope stays at 7 species or fewer. The shared species code refuses a species that one of these operators writes when it crosses the tissue model's own junction routes, here and in the reaction, exchange and site-occupancy operators, and it refuses charged species; a neutral species on a junction route of the passive routes is admitted, as the record corrected on 17 November 2026. Lifting the rest, for charged species that cross junctions, was requested the same day by the gap-junction work (FR-15) and scheduled on 18 November 2026 with the owners of the kinds and of the tissue model (D219). On 19 November 2026 the lead ruled its direction: charged species in the reactions operator first, then a charged constant-field route law on the passive routes kind, and both landed by 20 November 2026. In this operator charged routes wait for a version 2, when a consumer needs exact first-order clearance of a charged row.",
    "detail": "Operator cells.operator.scheduled_species_turnover@1: production and first-order clearance of neutral species.",
@@ -23800,7 +23806,7 @@
    "label": "Binding-site occupancy at cell replacement",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-22",
    "plain": "When a cell is replaced, this operator sets the incoming occupant’s binding-site populations from its template and records the material that arrived and departed. Environment-owned sites keep their occupancy.",
    "detail": "cells.operator.site_occupant_replacement@1, W (the section's comment above): an event map at replacement@1's event steps that resets the covered site populations through cells.operator.site_occupancy@1's accepted writes, with the departed and arrived records and the site free energy's jump, closed in the owner's ledgers (external terms) and @3's energy ledger. It reads no view and writes no @3 row. The reads of the site quantities stay exact (R3): it has only an event part, and events run before every split part's first half, so a routed target reads the newcomer's occupancy from the step leaving the event (a writer with a split part would need R3's order check extended to writers).",
@@ -23952,7 +23958,7 @@
    "label": "Regulated availability @2",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "Development, not judged. Version 2 of the coupling operator: version 1, plus a coupling's factor on another operator's rate, turnover's rate by route or a reaction's multiplier, evaluated at the start of each of that operator's half-steps, with a declared operating range refused when its source leaves it and the factor applied recorded exactly (B1′, the coupling's rate route; FR-7's part (a), D218). Since FR-7's F2 it also reads a channel population's abundance as a coupling's source, FR-7's part (b), through a factor operator's current read at the control view. It landed on 19 November 2026 in the same module as version 1, which is untouched, so FR-6's judged results stand on version 1. It runs in FR-7's first closed loop, whose comparison F4 was judged on 20 November 2026 and passed (a part of its own). Implemented and guarded: tests on main hold its refusals and its population source.",
    "detail": "cells.operator.species_regulated_availability@2: @1 plus operator targets (the module docstring; B1′, docs/INVENTORY_COUPLING_DESIGN.md §2.1) and the population source (FR-7's part (b)). It shares @1's laws, states, events and inner targets; its layout adds the operator targets' element tables, every route's operating range and the population routes' arrays. A population route is evaluated from its reader view of channel_abundance where the composite passes it (R2): control_factors, factor_valid and factor_record at the control view, and observe from the row's view. Elsewhere (@1's rate_checks and domain_valid, and the target half-steps' factor_record, where it stands in no table) its factor is @1's padding, exactly 1; at a step's end membrane state's domain (finite units, at least 0, positive area) keeps its density finite and nonnegative, so its factor lies in [b, 1]. Development, not judged.",
@@ -24033,7 +24039,7 @@
    "label": "One-gene expression and RNA release",
    "kind": "operator",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-22",
    "plain": "The composite tissue model can express one gene. Completed RNA can stay attached to its template, then enter a durable or a short-lived pool. Counters distinguish RNA still attached from cumulative releases. The registered test of the base unit (FR-25) was inconclusive overall. Thirty of 32 comparisons passed, and the two induction-and-decay comparisons were inconclusive. The release extension (FR-38) failed its first registered comparison (D313), then passed its second on 25 November 2026 (D381), a weaker test since its author had read the diagnosis, and its third on 30 November 2026, which an independent checker confirmed (D445, D446). The word here stays landed, lower than those passes, since the base unit's registered test was inconclusive. FR-38's row names no part of it still open.",
    "detail": "Operator cells.operator.templated_polymerisation@1: templated polymerisation, its products' degradation and its monomers' recharging, on the shared species inventory (gene regulation's option A, D235; FR-25).",
@@ -24128,7 +24134,7 @@
    "label": "CPU, float64",
    "kind": "component",
    "group": "compute",
-   "status": "established",
+   "status": "routine",
    "plain": "Every model runs on ordinary processors in double precision. These runs are the reference that GPU runs are checked against.",
    "sources": [
     {
@@ -24191,7 +24197,7 @@
    "label": "Ensemble workers",
    "kind": "component",
    "group": "compute",
-   "status": "established",
+   "status": "routine",
    "plain": "Workers take batches of independent simulations from a shared queue, one persistent process per GPU. Since 18 November 2026 a model family can join them through its row of the static model table, which names its adapter; no family's adapter is on main yet, and GARD's is to come from the builder of OL2 and OL3.",
    "facts": [
     [
@@ -24269,7 +24275,7 @@
    "label": "Command line",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "The command that runs a model from a configuration file and writes its results and checkpoints.",
    "detail": "Command line: validate, run, resume, and explicitly branch a saved world.",
    "facts": [
@@ -24298,7 +24304,7 @@
    "label": "Step-doubled energy check (X2)",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "An opt-in check of a run's energy ledger, the composite's answer to feature request FR-18, which found that its energy check refused honest worlds at moderate steps while a small misbooking passed it. Each accepted step is taken again as two half steps from the same state: the step's own integration error is then subtracted from the energy residual, and what remains holds any misbooking at its full size. The user adopted it on 19 November 2026 as an opt-in check that registered and judged runs must select, each registration declaring its own cap on the integration error, with no default; with it off, today's check and its programs stay bit for bit the same, and it runs only under the implicit–explicit step ARS(2,2,2), the one scheme its registration tested (D224). It landed on main the same day as FR-18's criterion X2, with the harness that registered and judged the criterion, the check's independent reference, beside it. Its qualification, which D224 set as one run on the boundary worlds against their saved verdicts, gave 13 rows, each with its saved verdict, and FR-3's planted energy error was refused at its step; its evidence on FR-8's worlds stops at a step of 5 ms. It costs about 1.22 times a run without it, compiling apart. Implemented and guarded: a test on main runs it in windows.",
    "facts": [
@@ -24355,7 +24361,7 @@
    "label": "Definitions",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Each run is declared as data: the model, the experiment and how to execute it. Definitions are checked before anything runs. On 17 November 2026 the value parsers and two declarations that the active families share were moved verbatim into the core's folder (D188's R3). Since move 2, on 18 November 2026, the definitions have a folder of their own.",
    "facts": [
     [
@@ -24402,7 +24408,7 @@
    "label": "Model registry",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Finds the model code for a definition. Today it is an ordered chain of type checks. Since 16 November 2026, for the tissue model and the models built on it, it returns one implementation for each declared structure.",
    "detail": "Small explicit model registry: no dynamic plugins or organ-name branches.",
    "facts": [
@@ -24569,7 +24575,7 @@
    "label": "Declarations manifest (FR-12)",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-16",
    "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which states a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it; the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
    "detail": "The declarations manifest: every registered law, kind and operator, and every active model, from the build's registries and the static model table.",
@@ -24657,7 +24663,7 @@
    "label": "Library of the engine's pieces",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-17",
    "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25.",
    "detail": "The library of human-readable pages: one per registered law, kind and operator, and per model with declared structure (docs/LAW_DOCUMENTATION_DESIGN.md; D203).",
@@ -24702,7 +24708,7 @@
    "label": "Static model table",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "One table of every active model: its type, the module that reads its definitions, the modules where its laws and operators are registered, the interfaces its family declares, its runner and, for a composition, its inner model and operators. The registries load from it, so that what they hold, and the declarations manifest written from them, no longer depends on what happened to be imported first; a test holds it to every module that registers a piece, and it feeds the manifest's models. It landed on 17 November 2026 with seam F's registry fixes, as the minimal form of the model table the core-seams design asks for. The chains of type checks that find a model's code are not replaced yet. Since 18 November 2026 its rows list each law's own module as a law home, and a new column names a family's adapter for the ensemble's workers, through which the family's runs join the queue with no edit to the ensemble's code (the lead's ruling, option (a)); today's ensemble kinds keep their chains. Implemented and guarded.",
    "detail": "The static model table: every active model, its homes and its interfaces (docs/CORE_SEAMS_DESIGN.md §8.4 in its minimal form, §15).",
@@ -24753,7 +24759,7 @@
    "label": "Source layout by role",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "The user decided on 16 November 2026 (D188) that the engine's source takes the modular layout: each law a module of its own, grouped by mechanism (channels, junctions, pumps, routes, reactions, transport), and folders of their own for kinds, operators, models, numerics, execution, the registry, definitions and records. The older model families move into a folder of legacy code that nothing outside it imports. It is reached by two scripted moves, the older families first, each checked at every commit: the same collected tests, the compiled programs unchanged, all 113 saved worlds the same, and tiers 1 and 2 with no changed outcome. Its first step is done: a read-only tool lists the families from the import graph, and on 16 November 2026 the user settled the list (D189). Nine families stay active, among them four that registered protocols name, whose shared code moves into the modular core; 102 become legacy. Its design note, proposed, and the two scripts that plan, make and check the moves have been on main since 17 November 2026. The note's probe ran the whole cycle on a scratch copy of the tree, never merged: a family moved, a coupled kernel taken out and moved, and every check came out identical. Five refactors came first, on 17 November 2026: the legacy entry point (R1), computed module paths named in full (R2), the parts of seven older modules that active code reaches taken verbatim into the core's folder (R3), and two roots taken from the package instead of from a file's depth (R4, R5). The first move then landed on main the same day: the older families' 334 modules went into src/cells/legacy/ by its committed map, with no hand edits, keeping their sub-packages and their names, with no law, kind, operator or model identifier changed, and every gate held, a continuity resume across the move among them. Move 2, which puts the modular parts into the folders by role, came next, and no checkpoint crosses it (D195). First, as decided on 17 November 2026 (D198), the processes folder is dissolved as the first batch of removals: what an active entry point reaches moves, and the rest retires with its tests. The user decided the same day that the physical laws in it are first carried onto seam F's law template, even those not used yet, each with one reference check against saved outputs of the old code and a visible not-qualified status, after a table that sorts its 33 modules and at a lower priority than the gap-junction work; its numerical methods and geometry machinery wait for the engine's own geometry design, and the batch was held until the user accepted that split (D206). Later that evening the user decided that tested laws of the older code are ported to the active engine, the 54 law IDs behind 38 of the protein atlas's 48 units first, after a read-only inventory and one pilot family, below GARD and the gap-junction work in priority; this amends D196, and the retire batch's two laws join it. Mechanisms already owned are not ported as they stand: calcium handling folds into the cardiac laws, mitochondria into their own design, and the junction flux into FR-16. A law that becomes declared is not thereby qualified (D211). The user then set the chain (D213): the retire batch lands once its gate passes, then move 2, then the core-seams pass. The retire batch landed that evening: 33 source modules that no active entry point reached, 64 validation modules and 951 test IDs retired, and a tag holds every removed path. Its table sorted the 33 modules into 2 laws, 16 methods and 15 machinery modules. The two laws, the held charged-surface work law and conduction (J = σE) on the rectangular grid around cells, are to be rebuilt under D206 and D211, and their reference outputs are saved. Four input kernels that carry BETSE's conventions moved out of the engine, to the BETSE comparison tools. Move 2's prerequisites landed on 18 November 2026. A checkpoint written before a declared source move is refused by both loaders and by the continuity route, and the refusal names the tag where it restores; the made moves are declared in one module of the engine, which this part holds. The one-thread pin for linear algebra has one home, and the planner counts a family as active when the static model table has its row, so GARD's family stays active. For this the lead amended D195 the same day, and the user confirmed the amendment before move 2 landed: the layout a checkpoint was written in is read from its recorded source map, and GARD's frozen lineage reader refuses any changed source without naming the tag, which GARD's documentation names instead. Move 2 landed on 18 November 2026, after the origin-of-life engine's first laws (OL1): 117 modules moved by the committed map, with no hand edits in the move commit, into the laws' seven groups (channels, junctions, mechanics, pumps, reactions, routes and transport) and the folders for kinds, operators, definitions, execution, the registry and records; the processes and core folders dissolved, and no law, kind, operator or model identifier changed. The module above declares the move, with the tag of the tree before it. Its first gate failed, and the record says so: the move's rule for dotted names had rewritten five strings that are recorded data, not live references, and four files built moved paths from separate parts. Each was fixed in a commit of its own, and the landing gate held: tiers 1 and 2 with no changed outcome, all 113 saved worlds, crossrev's 9 of 9, every fingerprint of R1's 274 saved definitions, the pin in all 556 modules, the continuity acceptance test 13 of 13, and GARD's frozen first version and OL1's probes unchanged. No gate covers the BETSE evidence verifiers, the frozen release verifiers, the reports' closeouts or the geometry validation's source maps, and tier 3 is to be frozen again later. The moves are the first step of the order the user set (D194). Files are moved, not rewritten: putting each law's declaration, mathematics and citation in one module is a separate pass. Implemented and guarded: both moves are on main with their gates.",
    "detail": "D188's scripted source moves: one move map, one import rewriter, one verifier.",
@@ -24929,7 +24935,7 @@
    "label": "State and resources",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "State is held as explicit arrays with fixed capacities and masks; memory needs are estimated before a run starts.",
    "detail": "Array state is separate from biological identity and host scheduling state.",
    "facts": [
@@ -24963,7 +24969,7 @@
    "label": "Schedules",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Timed changes an experiment makes, such as blocking a pump or a junction, applied at exact times. Since 8 December 2026 (FR-79, D488) the check of a schedule's rows against a world's initial state, made when the world is defined, runs on the host in bulk: rows that are the same to the bit are checked once, and what no row changes is computed once, with the same decisions to admit or refuse as before and no change to any compiled program. On 16 December 2026 (D517) the controls of a schedule came to be evaluated by gathering the times first, in time linear in their number, with the same results to the bit, after an outside review's finding; an independent review approved it at its second round.",
    "detail": "Host-side, right-continuous experiment controls; never physical fluxes.",
    "facts": [
@@ -25008,7 +25014,7 @@
    "label": "Phase markers",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-15",
    "plain": "Records that mark where each phase of a run started, ended or failed. Completion records came first; start and failure records landed on 15 November 2026 for every run path.",
    "detail": "Live phase markers of a run, and its timings grouped into phases.",
@@ -25042,7 +25048,7 @@
    "label": "Single-world runner",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Runs one world step by step with every check, in bounded windows. A reference path. Since the evening of 16 November 2026 its windows can, on request, have their rows checked on the device instead of on the host: on the CPU, and since 7 December 2026 on the L4 too, there only in the scope a registered protocol qualified (D482; see GPU-native execution). Since 29 November 2026 a module beside it gives each ledger's residual and tolerance at a run's last row, from the engine's own functions, as a registered run's export records the engine's own checks. On 11 December 2026 (D498) two rounds of speed-ups on the host landed, each said to change no result by a single unit in the last place (0 ULP): the first changed the compiled programs of one check alone, the device checks of a replication's five saved worlds, on purpose and declared at the gate, and the second changed no compiled program. Among them, a window's rows are checked on the device without visiting its unused slots, a run's windows are prepared once, a run's history reaches the host later and with far less memory at its peak, and the event grid's slices are taken in one vectorized pass; an independent review approved each round at its second round. On 15 December 2026 (D510) a run whose schedule of controls, laid out over its windows, would pass its working memory came to take them window by window instead, with the same bits.",
    "detail": "Host schedule + pure JAX rollout, with observations outside the dynamics.",
    "facts": [
@@ -25093,7 +25099,7 @@
    "label": "Guarded batch",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Runs many independent worlds, each on its own clock, with rows checked on the host.",
    "detail": "Independent worlds on their own clocks, using guarded compiled mapping.",
    "facts": [
@@ -25121,7 +25127,7 @@
    "label": "Batch windows",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Runs cohorts of worlds in bounded rounds, with complete cohort checkpoints.",
    "detail": "Bounded independent-clock rounds on the existing guarded batch kernel.",
    "facts": [
@@ -25149,7 +25155,7 @@
    "label": "Vector windows",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Advances many worlds as one vectorised batch with the checks on the device. The candidate for the one production path. Since the evening of 16 November 2026 it names the world in every refusal it raises, refuses with a typed error when memory runs short, and on request sets a refused world aside and carries on with the others: seams the packed planner asked for. Since 18 November 2026 its failure mask refuses, when a world is admitted, more model checks than the mask can hold, more than 31: the second of D214's two boundary fixes. On a GPU it refused the composite after the qualification that failed on 24 November 2026 (D336). Since 7 December 2026 (D482) it admits on a GPU only what a registered protocol qualified on the L4: the pump tissue model's versions @1, @2 and @3 and the composite, under the dense field solver or FR-17's sparse one, and only when XLA's deterministic flag is unambiguously set, with no operator that retires cells. It refuses every other model, field solver or setting on a GPU before any device is touched.",
    "detail": "Independent worlds advanced as one vectorized batch, with checks on the device.",
    "facts": [
@@ -25297,7 +25303,7 @@
    "label": "Run-view output",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-19",
    "plain": "Every run can save what a viewer needs to replay it: geometry, identities, record metadata, events and how each layer is represented (D154). The writer merged into main on the evening of 16 November 2026, with its tests. A run that asks for it writes one view file beside its definition, through the shared output paths, and writing it changes no result. It reads what the tissue model, its kinds and the operators declare of themselves, keeps no table of its own for any model, and writes door S's merged view of each field that operators change; what it cannot state it refuses, or lists as unstated. Its first version covers the composite model and the tissue model alone, and refuses the older families. It also writes the loop block of a living-cell loop (FR-11), with a measure of how well the loop closes. Three format items from the viewer's reader follow; the first, each passive route's kind given as a word and its law's ID under its laws, landed with the core fixes on 18 November 2026, and the rest with the tissue model's guard landing by 19 November 2026: what a route's carried species mean, and when a reference constant is written. Since seam D a heat record's claim to be monotone reads its field's declared energy role. Implemented and guarded.",
    "detail": "The run view: one declared record that makes a run viewable (D154; docs/RUN_VIEW_DESIGN.md).",
@@ -25364,7 +25370,7 @@
    "label": "Spatial replay recorder",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-16",
    "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round.",
    "detail": "Spatial replay source packages (``cells.experiment_package@3``, level ``source``) of runs.",
@@ -25465,7 +25471,7 @@
    "label": "Relationship tracking",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-16",
    "plain": "Records of who descends from whom, whose material is whose, who depends on whom and what history a state carries, written as plain tables of nodes and edges, so that a lineage tree or a flow of material is drawn from the raw data by a join (D200, 17 November 2026). One general feature of the engine, with its writer in a module of its own. The writer and its format, cells.relations@1, landed on 17 November 2026 with their tests: a second consumer built the lineages of cell partition and replacement from four real worlds' saved records, which changed the format once, and the format's provisional label was then lifted, so a change to it is now a new version (D202). A script beside it draws the tables without the engine. Since the evening of 17 November 2026 every bundle of the assembly-lineage family's runs writes them, GARD's step; tissue division and replacement follow (D202). A world that tracks nothing keeps its programs, and tracking changes no event or result. Implemented and guarded. A second version of the format, cells.relations@2, is on main; since 16 December 2026 the live motor control's divisions write their lineage in it (D513).",
    "detail": "Relationship tables, ``cells.relations@1``: descent, events, sources and edges as plain columns.",
@@ -25601,7 +25607,7 @@
    "label": "Planarian loop (FR-11)",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-16",
    "plain": "The first living-cell loop, on main since the evening of 16 November 2026 with the run-view writer: a builder for the planarian's loop and one driver for every package. The world is a seven-cell planarian patch whose centre cell receives a small current that alternates in sign each half period, so that it nets to zero, far below the voltage that would switch the cell. The writer's loop block measures how well one period closes. One development run of the loop was made, not judged: over its period it closes within 2.76e-5, against a tolerance of 1e-4. It is an illustration, never a result. Implemented and guarded.",
    "detail": "Looping replay packages of living cells for the viewer (FR-11; docs/LOOPING_REPLAY_DESIGN.md).",
@@ -25648,7 +25654,7 @@
    "label": "GPU-native execution",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-07",
    "plain": "What the rebuilt core already shows of the engine's GPU requirements. Since the rework landed on 16 November 2026, two hold, each shown by a test on main: a law that a world does not declare is absent from its compiled program, and a change of parameters alone reuses the compiled program and gives, bit for bit, what a fresh compile gives. Since the evening of the same day, a run of one world in windows can also check its saved rows on the device, on request: a second compiled program tests each window's rows, and any failure, or any account above half its bound, hands the window back to the usual checks on the host. This is opt-in, and it needs a compiled run. On the CPU it is qualified for every model that has device checks. On a GPU it was refused until a measurement there existed; a first qualification on the L4 closed as failed on 24 November 2026 (D336) and stays on record. On 7 December 2026 a fresh protocol, registered before its runs, passed all six of its gating criteria on the L4 (D482), and since then it is admitted on a GPU in that protocol's scope alone: the pump tissue model's versions @1, @2 and @3 and the composite, under the dense field solver or FR-17's sparse one, and only when XLA's deterministic flag is unambiguously set. Any other model or field solver, and a flag that is missing or contradicted, are refused there. A world with an operator that retires cells, as division does, stays refused on either device until a planted test exists. In the CPU's evidence of 16 November 2026, every run made both ways gave the same results bit for bit, and no window was handed back. Against the host's checks on the same processors, the measured runs were 1.05 to 4.8 times as fast, and two long runs, whose host side is estimated, about 9 and 14 times. In the registered runs on the L4, the two ways gave identical arrays on all five of the protocol's worlds, no window was handed back, a run of 20,000 steps met no refusal, and repeats in fresh processes were identical byte for byte, while a run without the flag did not repeat. What is still to come on the GPU is a part of its own.",
    "detail": "Compiled row checks of a scalar window's accepted rows (WindowPolicy row_checks=\"device\").",
@@ -25848,7 +25854,7 @@
    "label": "Device placement",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Says explicitly whether work runs on a CPU or a GPU.",
    "detail": "Explicit execution placement; CPU and GPU may coexist in one process.",
    "facts": [
@@ -25876,7 +25882,7 @@
    "label": "Checkpoints and files",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Saves complete checkpoints, so a run can restart exactly or branch into alternative futures. Since 18 November 2026 both of its loaders, and with them the continuity route, refuse a checkpoint written before a declared source move and name the tag of the tree where it restores (D195, amended by the lead and confirmed by the user the same day); the second source move, landed that day, is the move declared.",
    "detail": "Portable numeric artifacts, strict restoration, and non-overwriting output.",
    "facts": [
@@ -25921,7 +25927,7 @@
    "label": "Checkpoint continuity",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "Lets a checkpoint written by one version of the code resume under another, but only through a recorded admission. Refusal stays the default. In place for CPU vector windows, and on the GPU for its first case, whose extension landed on 14 November 2026. Since 18 November 2026 no admission carries a checkpoint across a declared source move: the continuity route refuses one written before such a move and names the tag of the tree where it restores (D195, amended by the lead and confirmed by the user the same day).",
    "detail": "Checkpoint continuity: one recorded admission per resume across a source change.",
@@ -25974,7 +25980,7 @@
    "label": "Live motor control",
    "kind": "component",
    "group": "execution",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-16",
    "plain": "A session that runs one world of the pump tissue model's version @3 or of the composite model, with rotors, compiled once, while a program outside it sets the rotors' controls as the run goes: FR-87, landed on 9 December 2026 (D495). Until then every switch of a rotor's direction, its drag, a coupled group's resistance, an outside torque or a lock had to be scheduled before the run began (FR-85); now the caller may stop at any time, on the step lattice or between its points, read the world's state and readouts there, change any of those controls in one update that is checked whole before any of it applies, and go on. The interval up to the stop is closed under the old controls before the new ones apply, so a switch gives no impulse; the session does not compile again, however many switches it makes, and the shafts' angles, both capacitor plates, the chemistry and the work and heat booked carry on unchanged. A segment that fails a check is undone whole. A session is saved and resumed through the engine's standard checkpoints, and it exports its switches as an ordinary FR-85 schedule, whose run reproduces it bit for bit at the same window width. In the composite model it runs beside the scheduled bath, liquid routing and the continuum field exchange; beside the exchange, or liquid routing that has events or flows, it stops on the step lattice only. It runs on CPU, and refuses a model other than those two or one without rotors, the GPU, RK4, the step-doubled energy check, fine windows, the projective mode, and a definition that already schedules rotor controls after its start. The transporter kind checks and assembles resistance matrices in host helpers that the session shares, and the two models' observations may take the controls in force from the caller; no traced step of any world changed. An independent review approved it. FR-88 landed on 10 December 2026 (D497). The session may now also move the continuum field exchange's ports, at the boundaries of the exchange's intervals only, never at the start and never within an interval, in the exchange's first mode, its volume-partitioned mode or with an electrolyte, while a rotor's switch may still come at any step. A port placed outside the box is refused unless the caller asks for walls that reflect it or, axis by axis, for a periodic wrap, a reflection or a clamp, each checked against the grid's own walls; in the first mode, ports whose footprints would overlap are refused. It reads out the field's concentration at a port or at any point as the exchange samples it, fields that hold a buffer among them; the extents of cycles, of reactions and of the field's debits; and, given how each body's rotors drive it, the body's velocity and rotation, in its own frame or, given its orientation, in the lab's, with the displacement and rotation integrated in the body's frame. A resistance given for a body must agree with the rotors' own loads, and is checked at every change of a load. Saved and resumed, it keeps the ports' prescribed paths as they were and appends the live moves as points held from a step, and the replay it exports reproduces both bit for bit; a loop closed by the caller must also restore the caller's own state. The session still compiles once; the exchange's evaluation of a port's place was mended so that the live run and its replay agree bit for bit (see the continuum field exchange). An independent review approved it at its second round. On 13 December 2026 (D503) it came to change a growing cell's rates as the run goes, still compiled once, and to scale a rod's drag on its rotors as the cell grows (see cell growth). On 15 December 2026 (D510) an outside review's findings were mended: a growing rod's drag follows the published rule for a cylinder with rounded ends, from the sphere up to thirty diameters long, and a length between one and two diameters, or above thirty, is refused; a change of a growing cell's rate is checked whole before it applies and undone whole if refused, so that its replay is accepted; and a growth event off the step lattice, restored, finds its step exactly. An independent review approved them. On 16 December 2026 (D513) it came to divide cells as the run goes, FR-65 and FR-73's Phase B2 (see division into slots made ahead): at a call or by a trigger, still compiled once, a division is checked whole before it commits and undone whole if refused, and a session that divides is saved and resumed with its lineage and replayed bit for bit; an independent review approved it at its second round. Later the same day an outside review's findings were mended (D517): a swimmer's displacement and turning are integrated interval by interval, so that a run advanced at once and one stepped interval by interval agree; the work booked at each division is the same, bit for bit, whatever the stops and restarts of a run; and a live division of a rod smaller than the sphere of its radius is refused before it commits. An independent review approved it at its second round.",
    "detail": "Live / event-time public motor control, moving-port field coupling, and propulsion readouts (FR-87 + FR-88).",
@@ -26120,7 +26126,7 @@
    "label": "Observers",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Read-only measurements taken from a run. Observing never changes the dynamics.",
    "detail": "Read-only observation of already accepted numerical states.",
    "facts": [
@@ -26149,7 +26155,7 @@
    "label": "Tissue preparation",
    "kind": "component",
    "group": "execution",
-   "status": "established",
+   "status": "routine",
    "plain": "Prepares a tissue before an experiment and hands its full state to the next phase, with no silent re-equilibration.",
    "facts": [
     [
@@ -26179,7 +26185,7 @@
    "label": "Checked RK4",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "A fixed-step integrator that checks every trial state and refuses a failed step; it never repairs one.",
    "detail": "Classical RK4 over a PyTree; the caller fixes inputs within each segment.",
    "facts": [
@@ -26208,7 +26214,7 @@
    "label": "IMEX step",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "The tissue models' time step, treating the fast electrical part implicitly. It refactorises a dense matrix every step, which limits tissue size. Since FR-17's sparse solve landed, a world may take it in place of the dense one, and the step then factorises a sparse plan: D476 timed the step so on the tissue of 825 nodes (see field solvers).",
    "detail": "Linearly implicit face electromigration for the resolved capacitor field.",
    "facts": [
@@ -26241,7 +26247,7 @@
    "label": "Field solvers",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "Solve for the voltages that keep charge consistent across membranes and the space between cells. The dense solves take at most 2,048 electrical nodes. Larger solves were requested on 17 November 2026 by the gap-junction work, for a published 3D table that needs 15,626 nodes (FR-17); on 18 November 2026 they were scheduled with numerics (D219). FR-17's first stage, a sparse solve, landed on 24 November 2026 (D317): it takes up to 65,536 nodes, and the fill of its factor, not the node count, sets the size it admits. On 6 December 2026 (D476) its plans came to hold their indices as 32-bit integers, refusing any that would not fit, and to split a large elimination tree into up to three bands of levels, and its results stayed the same bit for bit; a 2,500-node grid that it refused before is now admitted. An independent review approved it. Mitochondria are a second consumer (D210), unless condensing compartment nodes out of the dense solve, which is exact, serves them instead. On 9 December 2026 (D494) its binding came to take several gauge nodes, one for each part of a world that no membrane, junction or face joins to another, which a world of several cells with no held bath may name; the solve itself did not change, and a world with one gauge keeps its compiled program. On 13 December 2026 (D502) its refresh came to serve finite outside nodes held at their gauges, and to refresh a world of several gauges block by block in time linear in their number, lifting the cap of 64 nodes on the field's inputs; worlds without them keep their compiled programs, and an independent review approved it at its second round.",
    "detail": "Charge-constrained membrane surfaces with coupled return currents and baths.",
    "facts": [
@@ -26316,7 +26322,7 @@
    "label": "Continuum grid",
    "kind": "component",
    "group": "numerics",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-15",
    "plain": "The array kernels of FR-84's continuum field, landed on 9 December 2026 (D491); only the continuum field exchange uses them. A uniform three-dimensional grid of voxels holds an amount of each species it carries. It diffuses by Crank-Nicolson sweeps taken one axis at a time in an order symmetric in time, second order in space and in time, between walls that are periodic, closed or held at a set concentration; a world that would need more than 32 substeps on an axis is refused. A port's footprint on the grid is the nearest voxel, eight voxels by trilinear weights or 27 by Gaussian weights, and its weights sum to exactly one. Since the first part of FR-84's second phase (D494) it also gives each port its share of a voxel's volume where footprints overlap, samples the ports with those shares and returns what each took or gave, the heat of the return booked port by port; every sum onto the voxels is taken in a fixed order, by voxel and then by size, so that the order of the ports changes no bit, in NumPy and in JAX alike, and the heat of a secretion that vanishes is taken at its exact limit, with no warning. Since the second part (D496), where a field carries a buffer, it holds each voxel's totals and finds the buffer's equilibrium voxel by voxel, returns what a port took or gave to a well-mixed share of the voxels' volume with the heat of the new equilibrium booked and never negative, and diffuses the buffer with what it holds, at one rate, held still or at another rate, at second order in time and in space. Since FR-84's Phase 2d (D502) it can also keep a field as a baseline and an increment, diffusing it and booking its change of free energy on the increment alone, so that its accounts are not lost against a large background. Since the third part (D497) it can also add up what crosses each face over an interval, for each plane across an axis or for every face of every voxel, so that each slab's or voxel's change by diffusion is exactly what crosses its faces; and it can hold a finite reservoir at a wall that is not periodic, on a field without an electrolyte, solved at each implicit half-step exactly, in closed form with no iteration, what the reservoir holds kept as an increment over its start, so that its accounts close for reservoirs from 10^-6 to 10^15 pL, the heat of its mixing never negative and its work zero. Mass is conserved exactly and amounts stay positive: an uptake from a one-voxel footprint so deep that double precision cannot tell what is left from nothing is refused, and the voxel is kept as it was. The heat of diffusion, and of returning to the footprint what a cell took up or gave out, is booked in closed form and is never negative; the work at a wall held at a concentration is booked. The same kernels run in NumPy and in JAX, in double precision, with shapes fixed before a run. On 9 December 2026 two findings of the Lean proofs project were resolved (D493): the design note was corrected, since a field that is uniform under a footprint makes no heat when the sample is drawn but still makes some when the exchange is returned to voxels that take only part of it; and the change of free energy between two amounts came to be computed without overflow or underflow, down to the smallest and up to the largest amounts double precision holds. On 15 December 2026 (D509) a narrow Gaussian footprint came to be weighed in logarithms axis by axis, so that it no longer underflows onto the first voxel, and in a buffered field kept as an increment with one diffusivity its transfers came to be taken from the increment, exact to the last place.",
    "detail": "Pure array kernels for uniform 3D/nD finite-volume reaction-diffusion grids and conservative moving-cell finite-node stencil exchange (FR-84).",
@@ -26438,7 +26444,7 @@
    "label": "One thread for linear algebra",
    "kind": "component",
    "group": "numerics",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-15",
    "plain": "So that a run on ordinary processors gives the same bits however many processors it is given. The core found on 16 November 2026 that a run's bits followed the number of threads its linear-algebra libraries use, which follows the processors a run is given, and the user decided the same evening (D190) to run them on one thread. It merged into main just after midnight on 17 November 2026: every such library runs on one thread from the first import of the engine, and again at each of the eight places a run starts; the counts are read back, and a run is refused if any is not at one. Run manifests record each library's version, kernel and thread count, and checkpoints written before the pin still restore. With it, the 825-node world gives the same bits on 1, 2 and 4 processors. Runs of large worlds on several processors give up the threaded part of the step's factorization, 21 ms of the 825-node world's 91 ms step on one processor; one-processor and GPU runs are unchanged. Since move 2's prerequisites landed on 18 November 2026 the pin at import has one home, the engine package's first module, as D190 first said: all 530 modules measured are pinned, and a planted control unpins all 47 sampled. At move 2's landing gate the same day the pin held in every module, 556 of 556, and the pin's own module moved with the execution modules. Implemented and guarded. Since 11 December 2026 (D498) the live motor control checks the pin at each switch through a cached handle, and since 15 December 2026 (D510) that quick path is dropped whenever a shared library is loaded or unloaded during a run, so that a library loaded late is checked in full.",
    "detail": "One BLAS thread for every run, so a CPU run's bits do not follow its allocation (D190).",
@@ -26549,7 +26555,7 @@
    "label": "Transport kernels",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "Shared array kernels for moving ions across membranes and junctions.",
    "detail": "Resolved membrane surfaces and explicit open-compartment transport.",
    "facts": [
@@ -26572,7 +26578,7 @@
    "label": "Gate updates",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "Exact exponential updates for channel gates.",
    "detail": "Exponential update of relaxation gates over a step whose voltage varies.",
    "facts": [
@@ -26595,7 +26601,7 @@
    "label": "Water step",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "The numerical step for water flow and volume change.",
    "detail": "Conservative neutral-water exchange between finite compliant compartments.",
    "facts": [
@@ -26841,7 +26847,7 @@
    "label": "Membrane transport",
    "kind": "component",
    "group": "laws",
-   "status": "established",
+   "status": "routine",
    "plain": "Ions cross membranes driven by concentration and voltage, with each transfer counted once.",
    "detail": "Pure dimensioned membrane laws, independent of layouts, schedules, and solvers.",
    "facts": [
@@ -26886,7 +26892,7 @@
    "label": "Channel catalogue",
    "kind": "component",
    "group": "laws",
-   "status": "established",
+   "status": "routine",
    "plain": "Sodium, potassium, HCN, calcium and leak channel laws: twelve channel laws and one law of open-channel block (FR-51, judged on 24 November 2026, D377) are declared, and the older kernels beside them are kept for later porting (D211, D386), unscheduled under D454. The heredity channels NaV1.2 and Kir2.1 pass BETSE parity. Since 18 November 2026 the tissue model's five channel laws stand in modules of their own, which this catalogue's modules re-import, and the Kv1 catalogue takes its numbers from the five modules of the Kv1 port pilot; its own formula is kept as a recorded temporary second form, which retires with the older families. Those modules are in the part of the tissue model's declared laws, and since 19 November 2026 the five Kv1 laws are registered there as the tissue model's own. The same day this catalogue's always-open chloride leak gained a declaration on the tissue model under its own ID, in a module of its own beside them.",
    "facts": [
     [
@@ -26953,7 +26959,7 @@
    "label": "Pumps",
    "kind": "component",
    "group": "laws",
-   "status": "established",
+   "status": "routine",
    "plain": "The sodium–potassium pump and the calcium pumps, which spend ATP to move ions uphill. The pump law's binding, shared by the active pump families, was moved verbatim among the laws on 17 November 2026 (D188's R3). Since 18 November 2026 the tissue model's two pump laws stand in modules of their own, which this part's modules re-import for the older families; those modules are in the part of the tissue model's declared laws.",
    "detail": "Positive-domain 3 Na out / 2 K in ATPase with maintained metabolic pools.",
    "facts": [
@@ -27003,7 +27009,7 @@
    "label": "Gap junctions",
    "kind": "component",
    "group": "laws",
-   "status": "established",
+   "status": "routine",
    "as_of": "2026-11-22",
    "plain": "Gap junctions connect neighbouring cells. The series-gate law models how the two sides of a junction respond to voltage. It supports threshold relaxation and Boltzmann–Eyring gating. The Cx43 comparison awaits registration. Per-species floors and the proposed minimum and mean rules for combining gates remain open.",
    "detail": "Continuous physical-time junction conductance from the BETSE v1.5.0 rate equations.",
@@ -27058,7 +27064,7 @@
    "label": "Cotransport",
    "kind": "component",
    "group": "laws",
-   "status": "established",
+   "status": "routine",
    "plain": "Carriers that move two kinds of ion together, including the potassium–anion symport cells use to regulate volume.",
    "detail": "Electroneutral K+/anion symport by mass action, activated by cell volume (KCC-type).",
    "facts": [
@@ -27108,7 +27114,7 @@
    "label": "Reactions",
    "kind": "component",
    "group": "laws",
-   "status": "established",
+   "status": "routine",
    "plain": "Chemical reactions inside compartments, with mass and energy accounted for. The older closed-compartment chemistry that first used them left the engine with the older code on 26 November 2026 (D386, D390); the shared-inventory reactions use the same mass-action kernel on the composite.",
    "detail": "First-order reversible conversion between two explicitly supplied amount fields.",
    "facts": [
@@ -27146,7 +27152,7 @@
    "label": "Calcium and IP3",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-26",
    "plain": "The kernels of the calcium pumps, one calcium per turn on fuel held constant: one moves calcium from the cytosol into a store, the other out across the plasma membrane, and the pump laws evaluate them. They are this part of the calcium core that was built on the modular tissue model on 25 November 2026 and landed on 26 November 2026 with the cleanup of older code (D387, D390). Beside them, in other parts: the store, a compartment that the cell owns; its release, gated by IP3 and calcium through Hill factors of conditions on species (coupling out of the inventory); and the sodium–calcium exchanger, a cycle law of its own (cotransport). Implemented and guarded, not judged and not calibrated. The older IP3 release law and the older families that ran calcium left the engine then.",
    "detail": "The calcium pump's kernel from the cytosol into a store, on positive concentrations.",
@@ -27196,7 +27202,7 @@
    "label": "Respiration and ATP synthesis",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-22",
    "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the registered reference bands. The integrated organelle test, MT-1b, is still in development.",
    "facts": [
@@ -27577,7 +27583,7 @@
    "label": "Laws as declared pieces",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-01",
    "plain": "Before the rework, the tissue model's channel laws were a closed table: every law was computed for every channel population and the right one selected afterwards, even in a world with no channels. Since the rework landed on 16 November 2026, each of its five channel laws, its junction law and its two pump laws is declared once, under a fixed code, and a world's program is built from the laws that world declares: a law that is not declared is absent from the program. A probe had found that separating the laws moves no result: in seven worlds every value at every step stayed the same bit for bit, with smaller programs. Since 17 November 2026 each is declared on the law template, and since 18 November 2026 each stands in a module of its own, with its kernels: the core pass's seam F, laws as modules. Such a module registers nothing itself; the law registry's loader registers its law and records the module, and the older families' modules re-import the moved names, so that they run the one copy. Five more modules hold the laws of the Kv1 port pilot (D211). Since 19 November 2026 the tissue model's parser reads its channel table from the law registry, so all five are registered as its channel laws, codes 5 to 9, and the older Kv1 catalogue builds its tables from their numbers. The same day an always-open chloride leak joined them as code 10, one of the general features that real use cases found missing (D228, item 3): the tissue model's table of valences admits chloride at −1, and a chloride conductance sits on a patch beside its others, switched by the population's availability. The tissue model's own module keeps the tables its readers use, read from the registry, and seam D's switch: for each of the tissue model's classes of mover, channels, junctions, membranes, pumps and calcium pumps, a world may pick the trapezoid booking of heat beside the default, and a world that picks none keeps its programs. New kinds of piece join through the kind interface, and the operators declare what they read, change and book through the operator contract. Implemented and guarded: tests on main hold each law to its module and to the registry, and each of the five Kv1 laws to two references and to the older catalogue's numbers, and the landing's gates held, with no changed outcome in tiers 1 and 2, all 113 saved worlds and crossrev's ten sets. A test holds that a chloride population moves what a chloride patch does, and at the chloride leak's landing tiers 1 and 2 showed no changed outcome and crossrev's eleven sets were identical. On 1 December 2026 FR-59's second landing added cells.cycle.nak_atp_mass_action_nonnegative@1: the same sodium–potassium pump written in its one-way rates, so that its rate stays finite when an ion's concentration is zero. Its independent acceptance passed at its second round, after the first found a crash of the composite's runner that was fixed, and its D148 round left all 19 of its worlds bit for bit the same (D457).",
    "facts": [
@@ -27771,7 +27777,7 @@
    "label": "Kind interface",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "How a new kind of piece joins the tissue model. A kind is one module's contribution: its own fields, and hooks that the tissue model calls at fixed points of its step. Each kind registers itself on a registry that belongs to one model build, exactly as a package from outside Cells would, and a kind that a world does not declare changes nothing. Its name carries a namespace, so an outside kind cannot collide with a built-in one, and the order in which kinds add their fields is fixed by their sorted names. On main since the rework landed on 16 November 2026, with three built-in kinds: passive routes, a rapid proton buffer and transporters. Since the evening of the same day there are two more, for feature request FR-5: the damage of a membrane patch and a pH condition, which act on routes only through the routing door. A test on main registers a planted kind from outside the engine's source and runs it through every seam, and two kinds whose reads of one row could disagree are refused when a world is built. On the evening of 16 November 2026, with the core's next lane, it gained controls that change on a schedule, a routing door through which one kind's factors scale another's routes, and the terms finite fuel needs in the energy accounts. Since 18 November 2026 a kind writes only its own resolved, declared fields, its initial values, derivatives and control outputs, and a planted write to another's field is refused where the model is built and where it is traced: one of two boundary fixes that an external adviser's architecture review asked for, landed before move 2 as an exception to D195's order (D214). With the core pass's first landings on 18 November 2026, the kind contract gained the declarations its seams need, each checked at registration: a field's energy role, the heat bookings a kind admits, its partition roles and its ledgers, and the class of a kind's rates, which the tissue model now imports from it; and the core fixes, carried across the second source move, added a kind's material slope to the step's rule: an explicit stage is refused where the step times the largest slope at a node exceeds the explicit step's bound (D4). On 19 November 2026 it gained presence fields, which let a kind stand beside a closer, gated by its host's activity, with the built-in transporter declaring its own so that no kind code changed; the kinds' own ledgers, read into the inner model's checks; and one lifecycle for kinds' state at division and retirement, driven by each field's role. On 19 November 2026 the check that each kind field's array matches its declared axes where the tissue model binds it landed (D228, item 6), and the presence gate came to host channel and face slots, so that a kind with presence on channel populations or faces is admitted beside a closer. Implemented and guarded.",
    "detail": "The kind registry of cells.model.resolved_pump_tissue@3 (docs/INNER_MODEL_V4_DESIGN.md §7.4 (j), (k)).",
@@ -27878,7 +27884,7 @@
    "label": "Law template and registry",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-19",
    "plain": "How a law is declared and found. Since 17 November 2026 every law declares one record of its interface's type, a channel, membrane cycle, passive route, binding or junction law, with what runs it, where it comes from, a citation where one is cited, and the units and signs of its fields. Laws register on a registry that belongs to one model build, and a kind finds its laws by interface and host; a law that no definition declares changes nothing. The tissue model's laws use it, sixteen of them rows of its own since 19 November 2026. The template stays provisional until a first outside module arrives (D195). Since the core pass's landings of 18 and 19 November 2026 a cycle law may carry its general form, and a binding law the general closure's kernels, its free energy among them (seams A and C). Since the evening of 17 November 2026 the set of law interfaces is open to the engine's own families: a family declares its own in the static model table, each a type built on the template that checks its own fields. Since 18 November 2026 a law declared in a module of its own is listed as a law home in the model table, and the loader that registers it records its module; the cycle and route law types carry the step terms that the operators' admission reads, each the name of a kernel or none: a charge slope and a material slope for the step's rule, and bounds at definition for a charged and a neutral row. Declared extension, a law, operator or model that the engine records and checks as an extension of another, is on the backlog, requested and not scoped (FR-14, D205): today a subclass registers under an ID of its own, and nothing records or checks it as an extension. Implemented and guarded.",
    "detail": "The law template and the law registry (docs/CORE_SEAMS_DESIGN.md §8.1 and §8.3).",
@@ -27958,7 +27964,7 @@
    "label": "GARD catalysis (comparison)",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-17",
    "plain": "GARD's catalysis, kept only for comparison (D192, D197): the members of an assembly speed one another's joining and leaving through a fixed matrix. It is one declared law set on the assembly-lineage family, in two forms: the pair-consistent form, the engine's passive law and the default, and the preprint's single-event form, kept for comparison and declared driven. On main since 17 November 2026, with its tests. Since the evening of that day both forms are registered as laws of the family, and the engine's declarations list them. Its runs so far are development runs, and nothing is judged.",
    "detail": "GARD's catalysis: one declared law set, used only for comparison (D192, D197).",
@@ -28021,7 +28027,7 @@
    "label": "Origin-of-life laws (OL1)",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "Landed for development, not judged (18 November 2026). The four laws of the origin-of-life engine's first milestone (OL1), physical chemistry in an assembly: mass action for a step's encounter, in exact molecule counts (cells.stochastic_mass_action@1); catalysis as a factor on the state a step and its reverse share, so that a catalyst speeds or slows both alike and never moves an equilibrium (cells.transition_state_factor@1); and two terms of one free energy of the counts, ideal mixing, exact in the counts, and the membrane's regular mixing (cells.ideal_mixing@1, cells.regular_mixing@1). Each step comes as a forward and reverse pair, the reverse rate from the exact change of that free energy, so every pair keeps local detailed balance. Each law is declared on the family's own interfaces of seam F's template, with the works it cites, and the engine's declarations list all four. They follow the lead's rulings written into the design note. Against OL5's references, registered before any engine output, they passed 6 of 6 rows on 18 November 2026. Nothing is judged under a registered protocol, and nothing is compared with experiment. Implemented and guarded: on main with their tests, among them the laws' registration and the kernel's detailed balance, in tiers 1 and 2 of the engine's test tiers.",
    "facts": [
@@ -28097,7 +28103,7 @@
    "label": "Transporters and proton buffer",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-15",
    "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round. On 6 December 2026 FR-72 landed (D475): on CPU, the trapezoid booking of heat, cells.heat.trapezoid_nonnegative@1, which the rotor's first version refused, is admitted on the transporter kind beside public rotors under the two ARS(2,2,2) solvers, cells.solver.imex_ars222_face_electromigration@1 and cells.solver.imex_ars222_implicit_conductances@1. The kind contract gained a declaration for it, trapezoid_companion_fields: fields booked by trapezoid with a kind's heat, so that the kind's own ledgers stay closed. Through it the rotor's drag heat and both its works are booked jointly by trapezoid. IMEX Euler, RK4, net_flow, the projective mode and the batch and vector paths still refuse it. An independent review approved it. On 7 December 2026 FR-78 landed (D481), on CPU, in two parts. First, rotors can share a load: a world may declare a group of 2 to 16 rotors of equal count with a symmetric, positive-definite matrix of viscous resistance between them, so that the drag on each depends on how all of them turn and forcing one shaft changes the speed of its neighbours. Until then each rotor had only a scalar drag of its own, and forcing one left the others' speed unchanged. The balance of torques is solved for the whole group at once, and a group's drag heat equals, to rounding, the work its populations and its outside torques do on it; a world that declares no such group keeps its compiled program unchanged. Second, the cycle forms gained a fifth kinetic form, serial_loaded, and the kind a second rotary law on it, cells.cycle.ion_rotary_serial@1: a reversible motor of two steps in series, an ion's transit and a step that bears the load, through an intermediate state. Per forward cycle one ion moves from the P end of its host to the N end and the rotor advances by one step. Its forward and backward rates keep local detailed balance exactly, and the shares of the load and of the drive in them vary with both, where the first rotary law takes each share as a constant that a population declares; the ion's concentration at the N end inhibits it, without competing, by a declared constant. Each population declares every parameter, the steps per turn, the intermediate state's energy and the inhibition constant among them, and the law claims no organism's values. It reads the binding closure, as the first does, so it too may move buffered protons. An independent review of four rounds approved FR-78, and a test on main holds the coupled solve and the new law to reference values and closed ledgers. On 8 December 2026 FR-80 landed (D485): a held bath may now carry a rapid-equilibrium buffer, either the rapid proton buffer or the general binding closure, where both had been refused on a held bath. The supply the bath gives is now priced at the equilibrium free concentration of each species the buffer holds, not at its stored total, which would misstate the bath's chemical potential and leave the energy ledger open; a world with no buffered held bath keeps its compiled program. FR-80 refused a scheduled bath on a buffered held bath, while one on another, unbuffered held bath of the same world was admitted; membrane trafficking that carries a species the buffer holds, the projective mode, and any other kind that reads a held bath at each stage are refused there too. An independent review approved it at its first round. The same day FR-81 landed (D486): inside the composite model, the scheduled bath and liquid routing are now admitted beside declared rotors, of either rotary law, uncoupled or coupled, with or without FR-71's buffers and passive closed reactions, FR-72's trapezoid heat and FR-50's one-way records. Until then only the cell-owned compartments, and FR-71's passive closed reactions, were admitted beside a rotor. FR-81 left every other operator of the composite refused by name beside a rotor, refused liquid routing at a routed node where a buffer holds a neutral species, and left FR-80's refusal of a scheduled bath on a buffered held bath standing. The change is in the checks made when a world is defined: no step's code, layout field or compiled program of an existing qualified world changed. D486 calls the composition qualified; its evidence is tests against independent references and an independent review, approved at its first round. On 8 December 2026 FR-82 landed too (D488). A mode's count in a cycle form may now also be an exact integer affine expression of a population's integer parameter, such as n_H − 1, where before it was an integer or a parameter's name; a diagram form still takes integers only. With it the kind gained four general cycle laws, each in the monomial form, written in base forms and reading the binding closure, each population declaring its own constants and every standard potential taken from the species registry, with no biochemical number of the laws' own: a proton-coupled ATP synthase, cells.cycle.proton_coupled_atp_synthase_stoichiometric@1, whose population declares from 1 to 8 protons per ATP; a non-pumping NADH:quinone oxidoreductase, cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1, which moves no charge across the membrane; a quinol:oxygen terminal oxidase, cells.cycle.quinol_oxygen_proton_cycle@1, which moves a declared 0 to 12 protons across the membrane for each oxygen it reduces; and a sugar phosphotransferase, cells.cycle.pep_sugar_phosphotransferase@1, which carries a neutral sugar from the P end to the N end and phosphorylates it there with phosphoenolpyruvate, moving no charge. Each keeps local detailed balance exactly. A test on main holds the four against an independent 60-digit reference and in one composed world, and an independent review approved FR-82 at its second and third rounds. Later the same day FR-83 lifted FR-80's refusal of a scheduled bath on a buffered held bath (D489): a scheduled bath may now change a held bath that carries the rapid proton buffer or the general binding closure. The buffer's equilibrium is solved on the host for every scheduled value when the schedule's controls are built, so that at a switch the dose's free energy includes the change of the binding's own free energy and every rate after it reads the new free concentrations. A step that changes what the buffer holds is admitted only within a scope and measured steps of its own, which the scheduled bath's entry gives, and with any other kind reading the bath it stays refused. It composes with declared rotors, and a world with no scheduled buffered held bath keeps its compiled program. An independent review approved it at its second round. On 8 December 2026 FR-85 landed as well (D490), on CPU. Until then the sense in which each rotor's motor turned its shaft was fixed, and an uncoupled rotor's drag and a coupled group's matrix of viscous resistance held for the whole run; an outside torque and a lock were the only controls that changed in time. A world's experiment may now schedule, by values that hold from the start of a step, so that a switch falls between steps and gives a shaft no impulse: the sense in which a turned rotor's shaft turns, while its ion cycle keeps running down its gradient and is not driven backwards by an outside torque; an uncoupled rotor's drag; and a coupled group's whole matrix, each checked symmetric and positive definite when the world is read. The kind maps the shaft's load into the motor's own frame by changing the sign of each reversed shaft, which keeps the matrix positive definite and the drag heat equal to the work done on the shafts; a world that schedules a direction keeps a record of the turns its gears give, against which its shafts' angles are checked. A direction on a free rotor and a drag on a coupled one are refused, as are any backend but the CPU and the projective mode, and batch execution and vector windows stay refused for every world with a rotor. A world that schedules none of these keeps its compiled program. An independent review approved it at its second round. On 9 December 2026 FR-84's first phase admitted its continuum field exchange beside declared rotors, under a check of its own made when the world is defined (D491; see the continuum field exchange). The same day the design notes of FR-78 and FR-85 added how a coupled group's drag heat is to be read: the share booked on each of its shafts comes from a triangular factor of the group's matrix, depends on the order of the rotors and is not the heat made at that shaft, so the group's drag heat is reported as its total, while each shaft's works and speed stay its own (D492). Later the same day FR-86 landed (D493). A count in a cycle form may now also be an exact integer linear combination of several of a population's integer parameters, such as n_H − n_ATP, and a monomial rate's affinity share, the whole number that divides the affinity in its rate, may be a population's integer parameter from 1 to 8 rather than a fixed number; no compiled kernel changed. With them the kind gained a fifth general bioenergetic cycle law, a proton-coupled ATP synthase that makes several ATP per full cycle, cells.cycle.proton_coupled_multi_atp_synthase@1. Its population declares the protons per full cycle, from 1 to 24, and the ATP, from 1 to 6, so that a ratio such as 10 protons to 3 ATP is written whole, and the affinity share. Each full cycle carries its n_H protons from the P end to the N end, releases the n_H − n_ATP that are not taken into ATP at the N end, and releases n_ATP water at the P end as a row of its own; its rate saturates in ADP and in phosphate, keeps local detailed balance exactly, and is the same whether standard states are taken at 1 M or at 1 mM. The synthase law of FR-82 stays beside it: that one makes one ATP per cycle from 1 to 8 protons, with its water implicit, its share fixed at 1, inhibition by its product ATP and a symmetric barrier. Neither claims an organism's values. An independent review approved FR-86. The same day the first part of FR-84's second phase widened the exchange's check beside rotors to several cells on neutral fields, and FR-71's rules for such a world came to admit the exchange's share of a port's volume where the port holds neither a buffer nor a reaction's route (D494). Later the same day FR-87 (D495) moved the checks and the assembly of a coupled group's resistance matrix into host helpers that the kind's own control values and the live motor control share, so that both build the same matrices bit for bit; no traced step changed. On 10 December 2026 (D496) the exchange's buffered variant came to admit, at a port over buffered voxels, a passive proton leak, the electrogenic cycles of FR-82 and FR-86 and coupled serial rotors with trapezoid heat; and FR-71's rules came to admit that variant's share of a port's volume at a port a buffer holds, though still not at one where a reaction's route stands. On 10 December 2026 (D497) FR-89's reversible saturable reactions came to run beside rotors and buffers as passive closed reactions do, and FR-71's rules to admit, on that law only, a catalyst and factors that a reaction reads and does not consume. On 15 December 2026 (D510) the kind's cached host arrays came to be read-only, and what it hands a caller a copy, so that a caller's change to them cannot spoil a later readout.",
    "facts": [
@@ -28537,7 +28543,7 @@
    "label": "Membrane damage and pH condition",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-16",
    "plain": "Two kinds of piece of the tissue model that move nothing themselves: each acts on a route only as a factor between 0 and 1, through the routing door. The damage of a membrane patch grows under injury and falls as the patch reseals, each at a rate switched on a schedule: the older tissue families' injury and resealing, re-expressed as a kind. A pH condition opens a route as a node's pH falls below a declared threshold, reading the pH from the proton buffer. On main since the evening of 16 November 2026, for feature request FR-5, where they act on a compartment's leak and transfer. Implemented and guarded. Both ran in FR-5's judged acceptance on 17 November 2026, which passed all 51 judged criteria; its scope line names the compartment operator as built at 32a1d439.",
    "detail": "cells.kind.patch_damage@1: a membrane patch's damage, a source of the routing door (FR-5).",
@@ -28608,7 +28614,7 @@
    "label": "One identity per species",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-10",
    "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. That landing left the refusals of the GPU paths as they were. The registered qualification on the L4 that followed it passed the same day (D482): in its runs the host's and the device's readings of this ledger, in units of its bound, differed by at most 6.94e-18, against 0.514 in the attempt that had failed on 24 November 2026 (D336), and rows checked on the device and vector windows are now admitted on a GPU in its scope (see GPU-native execution). An independent review approved it at its second round. On 8 December 2026 FR-68 landed (D488), in a module of its own in the registry that imports no JAX. A definition may now give each declared standard potential its provenance: its source and the conditions it was tabulated at, its temperature, standard concentration, pH, ionic strength, free magnesium and frame. It may declare transforms that bridge one value of a condition to another, and cite reaction values for the registry's potentials to be checked against. An audit brings every equilibrium the world declares, of binding forms, passive reactions, the free energies its kinds and operators declare and the cited reactions, to one standard concentration, finds the independent closed loops among them in exact rational arithmetic, and checks that each loop's free energy sums to zero within its band (Hess's law and Wegscheider's condition). It also reports conditions that differ with no transform to bridge them, a temperature away from the world's, potentials with no source where sources are required, and potentials that disagree with a cited value. It runs from the command python -m cells audit-thermodynamics, and when a world is defined if that world asks for it. On 10 December 2026 (D497) it came to count FR-89's reversible saturable reactions among the passive reactions whose loops it closes. Every new field is optional: a definition that declares none parses to the same objects and keeps its compiled program. An independent review approved it at its second round. On 9 December 2026 the audit came to certify that a world's equilibria are consistent jointly, not loop by loop (D493). Checking the loops of one basis is not enough where each equilibrium has a band: three estimates of one reaction can pass in every loop a basis picks while no set of potentials meets them all, and whether such a check passed could depend on the order the equilibria were named in, as the Lean proofs project found. The audit now decides, in exact rational arithmetic and with no library beyond Python's own, whether one set of species potentials meets every equilibrium within its band; it reports either such a set or a cycle of equilibria that no set can meet, checks either answer exactly before it reports it, and gives the same answer whatever the order. Where a single tolerance is given for every loop, it checks the basis's loops only, and its report says so. An independent review approved it. On 10 December 2026 (D496) the registry's check of rows that a buffer holds came to admit them on the grid of the continuum field exchange's buffered variant, whose own checks then hold them.",
    "detail": "One authority for each species' identity, standard potential and background (D174, D176).",
@@ -28838,7 +28844,7 @@
    "label": "Passive routes and their laws",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "The tissue model's passive routes kind and the route laws it hosts. The first is a law for molecules that cross a membrane on their own, down their gradient: the one law added in the rework round, to show that adding a law changes nothing for worlds that do not use it. Since the rework landed on 16 November 2026 it is on main as one of the tissue model's passive routes, beside a proton leak that compartment pH uses. For an uncharged molecule its core computation is the membrane transport's own route at zero charge, and it books the heat it releases exactly, as the free energy lost by what it moved. In a closed test with two compartments it must conserve material, stop when both sides are at equal chemical potential, reverse with the driving force, and turn the free energy lost into heat with no work from outside. Its independent reference, written by a separate agent that read no engine code, landed on 15 November 2026: in it, flow and heat are exactly zero at equal concentrations, the flow reverses exactly, and heat never decreases. The engine's operator for secretion and uptake is a driven route that books work, so it does not count as passive. Implemented and guarded: on a closed pair of compartments, a test on main shows it relaxing as the independent closed form says, conserving material, and booking as heat the engine's own decrease of free energy, to rounding. It has not been judged against its own reference, and its composition with water is still a target; the passive routes ran in FR-4's and FR-5's judged acceptances on 17 November 2026, which passed, and their scope line names the compartment operator as built at 32a1d439. Until a later step, the composite model refuses an operator that writes a row such a route books exactly. The minimal-cell track's vesicle tests are its first user. On 17 November 2026 the gap-junction work found that its exact heat booking refused a step when a route's share of heat was negative by rounding alone (FR-19). It was fixed that evening: a share is refused only beyond a rounding floor scaled by its own terms, admitted shares are booked as computed, every step admitted before is bitwise unchanged, and the law keeps its identifier (D148). A band near 1 mM that the first floor left open was closed on 18 November 2026, the floor's scale now (|μ̄_in| + |μ̄_out| + 2)·|m|, and crossrev's record of the kinds was renewed at that landing, 9 of 9. On 19 and 20 November 2026 the passive routes gained two more route laws, each a general feature that real use cases found missing (D228), each cited, with its coefficients a definition's values, unsourced today, and neither judged: an instantaneous inward rectifier, its current linear in the driving force, rectified by a logistic of it and its conductance scaling as the square root of the outside potassium (D228, item 2; the Xenopus lane's first use); and the Goldman–Hodgkin–Katz constant-field flux of a charged species at its valence, read from its amounts at both ends, on membranes first (FR-15's P2). On 20 November 2026 the rectifier's square-root ratio was formed in place so that it cannot overflow (D148), a fix the Lean proofs project found. Tests on main hold the rectifier's route and the passive routes kind with both laws.",
    "detail": "cells.route.passive_neutral_permeation@1: the passive permeation law's kernel for neutral species (A5).",
@@ -28979,7 +28985,7 @@
    "label": "Levels of detail",
    "kind": "component",
    "group": "laws",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-03",
    "plain": "A mechanism can be represented in more or less detail, chosen for each mechanism and each question: no single detail level holds for a whole world. Two representations of one mechanism show the same quantities at their physical interface, each closes its own ledgers, and the difference between them belongs to a declared error budget. A reduced one must remove real work, not hide the detailed one behind a switch. Set in the architecture document on 15 November 2026 (D175) as a target. On 17 November 2026 the user confirmed it for mitochondria: the level is chosen per research question, and a simpler level is declared as a representation of the detailed one, never written as a second law (D210). Its four fields were to be designed once, against fuel, molecular machines and mitochondria, with fuel as their first user (D209). On 17 November 2026 the user decided that this static contract, with finite fuel as its first executable consumer, comes before the first step of the first molecular machine (D214, amending D209's order). The first executable static pair landed on 2 December 2026 (D462): cells.operator_representation.site_uptake_saturable_sink@1, chosen when a world is defined and never switched during a run, replaces the composite's site binding and internalisation (cells.operator.site_occupancy@1) with saturable uptake (cells.operator.scheduled_species_exchange@1) through one physical interface. Inside its declared validity envelope the reduced uptake stays within a declared error budget of the detailed one; a world outside it is refused, each refusal by name. A fully reduced world holds none of the detailed operator's state. Whether or not a world chooses a representation, one in which the detailed binding and the reduced uptake would both claim the same patch and species is refused. The pair passed an independent two-phase acceptance against outside references, with six planted failures caught, and the engine's design note records it as implemented and qualified. On 3 December 2026 its envelope was tightened, after a review found a world it admitted that broke its error budget (D464). Two laws declare the four fields today, what a representation represents, preserves and supports and how it is qualified: this pair and the origin-of-life family's deterministic representation, cells.assembly_representation.rate_equations@1.",
    "detail": "The operator representation contract (docs/STATIC_LOD_CONTRACT_DESIGN.md, D142, D175, D299, D301).",
@@ -29059,7 +29065,7 @@
    "label": "First bounded models",
    "kind": "component",
    "group": "models",
-   "status": "established",
+   "status": "routine",
    "plain": "The first small models. Of them only the reaction–transport model remains in the engine: local reversible conversion and passive transport on shared amounts, accepted in its own bounded scope. The others, one cell, a pair, a regulatory circuit and small graphs of cells, each accepted in its own bounded scope, were removed with the older code on 26 November 2026 (D390).",
    "detail": "Compose local reversible conversion and passive transport on shared amount state.",
    "facts": [
@@ -29463,7 +29469,7 @@
    "label": "Modular inner model",
    "kind": "component",
    "group": "models",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "The tissue model at the centre of the engine, rebuilt in place as one modular model: its channel laws, its junction law and its pumps are declared pieces, new kinds of piece join through a kind interface, and a world compiles only the pieces it declares. No second inner model is kept beside it, and it keeps its name, resolved_pump_tissue@3 (the user's decision, D172; D176). It landed on main on 16 November 2026 in one merge, together with the operators adapted to it, the merge of several operators' changes to one field (door S), a registry of species and one fixed order for sums over species (D182). It was accepted by results, not by identical programs. All 113 saved worlds gave the same results: bit for bit before the order of sums changed, and within its declared tolerance after it, with every physical quantity still bit for bit. The compiled programs kept the same constants and bindings in all eight sets compared. Tiers 1 and 2 of the tests showed no changed outcome, every registered small protocol run again passed, and a block of GPU runs on the L4 passed with none failing. The user held E07-v1's own re-run; its worlds are covered by the results comparison instead (D181). Landing grants no qualification: the new pieces are implemented and guarded, and nothing new is judged by it. The parts it delivers each say what landed and what is only reserved for a later user. On 18 November 2026 the core pass's first landing on the tissue model added its host table: every patch and junction is one row, with its kind and its two end nodes, read from the layout; it is the prerequisite of seam A.",
    "sources": [
@@ -29530,7 +29536,7 @@
    "label": "Core-seams pass",
    "kind": "component",
    "group": "models",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "One pass over the seams the engine's pieces share, the second step of the order set on 16 November 2026 (D194): membrane cycles, populations, binding, heat booking, finite fuel's core part, laws as modules, and the run view's format items, each piece joining by the same five declarations. The user approved it at its scope on 17 November 2026, within seven agents, with no checkpoint crossing the second source move (D195). Its design note is still marked proposed. Seam F's foundation, the law template and registry with the declarations manifest, landed the same day; the rest of the pass was to follow the second source move, which landed on 18 November 2026. Its step 0, the screens and probes that come before the seams' code, completed on 17 November 2026. That evening the user set the chain (D213): D198's retire batch lands, which it did the same evening, then the second source move, then the pass resumes at its steps 1 to 3 with about four owners within the cap of seven, with the Kv1 port pilot of D211 folded into seam F's second step. An external adviser's architecture follow-up, forwarded by the user, sent two boundary fixes ahead, which landed on 18 November 2026, and its other items to the core backlog, mapped to the seams and the plan's records: the shared physical interfaces through their consumers, the module system's first stage with one installed external module, at low priority, a minimal static contract for levels of detail, general composition through D191's rule, the packed GPU qualification on the merged core, and precise reporting (D214). A step B1′ joined the pass's table on 18 November 2026: the coupling operator's rate route, for FR-6 and FR-7, to go ahead only if the user's answer on the hold of D145 admitted a loop from species to control to production (D216, amended); the user's answer that evening admitted it, through the one routing door, each loop verified whole with a control in which the feedback is cut, and B1′ stays the operators owner's, after B1 (D218). The pass started the same day, with the lead's rulings at launch: the owner table checked again on the moved tree, the files of the builder of OL2 and OL3 added to it, the owners seated within the seven, and gates added before the first landing under the operators, the kinds or the tissue model @3: quick worlds of the feature-request lane's judged acceptances, compared bit for bit at every core landing, and tier 3 once on the final tree, with G3 and G4. Its first landings followed on the evening of 18 November 2026, each checked again at its merge with main: the core fixes, carried across the second source move with one semantic fix; the code-blind references for seams A and C, registered before either seam's first output; the tissue model's host table, every patch and junction a row with its kind and its two end nodes, the prerequisite of seam A; crossrev's set of the judged acceptances' quick worlds, and a second set of the gap-junction work's, which every core landing must regenerate bit for bit; and seam F's laws as modules, with the step terms the operators' admission reads, the hand-offs to the tissue model's owner and seam D's switch. At the landings whose gates the record states, the core fixes, the references, the host table, the second crossrev set and seam F's laws, tiers 1 and 2 showed no changed outcome, G1 passed on all 113 saved worlds, and crossrev's sets were identical. Composition's first milestone, the rules by which an operator reads another's current state, landed the same evening. Three amendments of seam C's references were registered before any output of its general binding. The same evening the user put the core and the feature requests first (D222): the core pass's owners, its verification owner and the references for seams A and C take seats and processors first, and the gate tooling counts as core, decided to move into the repository with tests (D220), which it did on 19 November 2026. Gates use both lanes of processors and are sized to what a landing changes (D223). Its next landings followed from the late evening of 18 November 2026, each merge's message recording its gates: refusal 4 version 1.3, which admits a compartment's kinds move by move; the first slices of B1, the operators' energy roles and seam E's hook for standard free energies; the tissue model's guard landing with the run view's format items; and seam F's hand-offs to the registry. By the morning of 19 November 2026 seam A, the general cycle kind, with its comparison against the code-blind references, seam C's second stage, the general rapid binding closure in whole worlds, and seam D, the heat bookings, had landed, with the presence gate that admits a kind beside a closer, the predictor for stage reads under a closure, B1's last slice, the lifecycle driven by roles at division and retirement, and the five Kv1 laws as the tissue model's own. The same day the user gave priority to the gaps that real use cases find, as general features scheduled into the pass as its current heads land (D228); the first, a chloride leak among the tissue model's channel laws, landed that day. Implemented and guarded, not judged: what the record says has landed is on main with its tests, named in the sources. That is seam F, seams A and D, seam C to its second stage, the run view's format items, B1 to its last slice, and of seam E the two adopted fixes, the hook for standard free energies and the kinds' own ledgers. B1′, the coupling operator's rate route, landed on 19 November 2026 on the coupling operator's version 2, and of seam E the species registry's check of every declared free-energy entry. On 19 November 2026 the user chose option 2 of the core-laws roadmap (D234): the energy groundwork and mitochondria go to the kinds and binding owners and a new mitochondria lane, while the operators, F and @3 owners keep D222's order for the feature requests and the Xenopus lane. The kinds and binding owners' first landings under it followed on 20 November 2026, on the cycle kind's and the binding closure's own parts. The design note's own status line still reads proposed.",
    "sources": [
@@ -29671,7 +29677,7 @@
    "label": "Resolved tissue families",
    "kind": "component",
    "group": "models",
-   "status": "established",
+   "status": "routine",
    "plain": "The older design: one module for each combination of features, which once spanned calcium, fuel, water, repair, profiles and interventions. What stays is kept frozen on purpose. At D172's landing on 16 November 2026, tier 3 of the tests found failures in some of these families that were there before the round, such as a missing refusal and an energy-accounting failure; they are open findings for the audit of the test suite (D187). The audit traced the missing refusal to a change of 9 November in field code these families share with the tissue model @3, so it reached @3 too. The core's fixes closed it on 16 November 2026: a definition whose floating or gauge component carries a charge is now refused when it is defined, and no registered world was affected. Since D188's first move most of these modules were held as older code and left out of this map, and they were removed with the older code on 26 November 2026 (D390). The modules that the active families build on stay, and the engine's declarations still list three of these families as models: resolved_tissue @1, @2 and @8.",
    "facts": [
     [
@@ -29782,7 +29788,7 @@
    "label": "Protein-cage assembly",
    "kind": "component",
    "group": "models",
-   "status": "established",
+   "status": "routine",
    "plain": "Protein cages forming from folded subunits drawn from finite pools, with an experimental link to cell models. Folding itself is out of scope. Its cage is left out of the Cell view and the Protein atlas for now: it is a designed protein, not a part of a cell.",
    "facts": [
     [
@@ -29832,7 +29838,7 @@
    "label": "Catalytic assemblies (GARD)",
    "kind": "component",
    "group": "models",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "Development runs, not judged (D192, D197). A model family for the origin of life after the GARD model, kept only for comparison (D197): assemblies that hold counts of many kinds of molecule, exchange them with a held reservoir, catalyse one another's joining and leaving through a fixed matrix, grow, split at random, and leave lineages. The design was decided on 16 November 2026 (D192). Events are simulated exactly, one molecule at a time. Assemblies are abstract at first. The catalysis matrix is per-world data with about 100 kinds of molecule. Catalysis comes in two forms: the single-event form of a preprint's reconstruction of GARD, for the comparison, and a pair-consistent form, in which every transfer and its reverse see the same catalysts, as the engine's law. An independent check found that in a closed world of two kinds of molecule the preprint's single-event form generically fails a test of reversibility (a catalysis matrix of rank one is the exception), and that the pair-consistent form is exactly reversible. The original authors' own event rates are not established either way, and the preprint's driven runs are not affected (D192). The first experiment measures the difference between the two forms. The first comparison is with that preprint's reconstruction, three ways, approved by the user: an independent reference, that work's own test code run unchanged outside the engine, and a comparison of distributions on 40 fresh matrices at tolerances set in advance. It is a stochastic family, registered as modules, CPU only. Its first part, the general family with this law set, and its independent references merged on 17 November 2026, each a part of its own on this map, and its second part, the family's laws and operators registered, followed that evening. Cells' own origin-of-life engine, set at its GARD limit, reproduced this family's pair-consistent GARD law set under its registered comparison, Protocol G of OL6, in both scopes on 23 November 2026 (D322); that verdict is the origin-of-life engine's, and this family's own runs stay development runs, not judged. The fuller comparison, OL9's ladder of physics from the GARD limit through a finite pool, geometry and shear, mixing, fuel and oligomers, is still to come, and the origin-of-life work is paused (D268). On 17 November 2026 GARD's work was given the highest priority, shared with the gap-junction work, and the two are to be shown in this viewer's Experiments at the next demo (D207, amended). Implemented and guarded: GARD's law set and the family it runs on are on main with their tests, among them the kernel's check of detailed balance, which admits only the pair-consistent form as passive, and the registration of its laws and operators; the gates of both landings held, and nothing of it is qualified.",
    "sources": [
@@ -29910,7 +29916,7 @@
    "label": "Assembly lineages",
    "kind": "component",
    "group": "models",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "A general family for chemistry in assemblies, simulated exactly, one event at a time: an assembly holds counts of declared kinds of molecule, exchanges single molecules with a held phase, splits at random once it reaches a declared size, and one daughter continues its lineage. A ledger books the heat of each event and refuses a passive run whose books do not close, and every run writes a record that describes itself. It is the machinery Cells' own origin-of-life engine runs on (D197), and GARD's law set runs on it for comparison: the engine's first laws landed on 18 November 2026 as the family's second major, which edits none of this version's modules, reuses its folds, keys and streams, and leaves every one of its worlds bitwise unchanged. It merged on 17 November 2026 as the first part of GARD's G1, with its own tests, and its second part followed the same evening: the family's three laws and two operators, which split an assembly at its threshold size and continue one daughter's lineage, are registered under the family's own interfaces and frozen, and the engine's declarations list all five. Every bundle of its runs writes its relationship tables. Its runs are development runs of the engine, not judged. Implemented and guarded.",
    "facts": [
@@ -29985,7 +29991,7 @@
    "label": "Assembly lineages @2",
    "kind": "component",
    "group": "models",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-06",
    "plain": "The origin-of-life model family declares reversible reactions across pool, membrane and lumen, with heat and work ledgers. It also declares bilayer geometry, division, rupture and population dynamics. FR-39's first Phase B landing adds area elasticity and a permeating lumen. Its independent A1 check accepted swelling and terminal rupture at pore opening in the specified test. Its second landing adds the open pore's episode: an open pore leaks liquid and solutes out of the lumen, then reseals or bursts. Its independent A2 check accepted it, and it landed on 30 November 2026. FR-56 adds lipid area from measured temperature tables to the existing bilayer geometry. FR-60 adds a schedule that changes standard potentials and books the work. FR-73 landed on 6 December 2026 (D473): on CPU, and only when a world asks for it, the division at a threshold size can continue both daughters, on one shared finite pool across a declared number of membrane slots. Extinct descendants stay in the life table, and a run whose slots run out ends with the status incomplete, its ledgers closed. Continuing one daughter stays bit for bit as it was. An independent review approved it at its second round.",
    "facts": [
@@ -30435,7 +30441,7 @@
    "label": "Operator contract",
    "kind": "component",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-13",
    "plain": "What every operator must declare: the state it owns, what it writes and reads, its energy bookings and its conflicts. Checked when a model is built. A matrix of which of the composite's 19 operators can run together is regenerated from these declarations by a test (15 November 2026). Since the rework landed on 16 November 2026 it also carries door S's declarations: the places an operator reads and changes, how its change combines and at which stage. Through it each operator declares what a run's view shows of it: its units, axes, kinds of record and their direction, layers and events. The run-view writer, on main since the evening of 16 November 2026, reads those declarations and keeps no table of its own. Since 17 November 2026 the operators register on a section of the build's registry, through the same call an outside package uses, which runs this check. Since the evening of 17 November 2026 a model family with operators of its own declares them on a separate template, with their own interface, host and checks; the composite's contract is unchanged.",
    "detail": "The operator contract of the composite pump-tissue model (docs/CELL_DIVISION_DESIGN.md §3.3).",
@@ -30506,7 +30512,7 @@
    "label": "Scoped composition (door S)",
    "kind": "component",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-18",
    "plain": "How several operators share one field. Before the rework, one operator supplied a field and replaced all of it, so two operators that touch different cells of the same field could not be combined. Since the rework landed on 16 November 2026, an operator can declare which cells or nodes it reads and changes, whether its change adds, multiplies or replaces, and at which stage of the step; the composite model then merges the changes place by place. Two operators that change separate places must give the same result in either order, and an overlap is refused unless a rule says how to combine it. Tests on main show its acceptance: two operators on separate places give the same bits in either order, and an overlap is refused unless both changes commute. In the round, operators that close cells still change whole masks, and the one pair newly admitted is the scheduled bath beside the shared-inventory reactions; the other pairs keep their refusals. With it the chain that is its test case runs with every ledger closing: a dose in the bath, taken up into a compartment, reacting there. Since composition's first milestone, on 18 November 2026, a current read of a field that nothing changes is admitted and reads the declared value, a change at another stage is seen whatever the declared order, and only a later change at the reader's own stage is refused. Implemented and guarded, not numerically qualified.",
    "sources": [
@@ -30774,7 +30780,7 @@
    "label": "Internalisation of membrane (FR-2)",
    "kind": "component",
    "group": "operators",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "Development, not judged. The request: membrane, with the populations on it, moves inward on a schedule and carries the compartment it forms, the reverse of membrane insertion. Version 1, on main, moves membrane into a receiving pool declared with the world, one per cell, and back, and moves no fluid. Logged on 14 November 2026, to follow the internal compartment. Its design note was proposed on 18 November 2026, with options and the user's questions, for the user and the lead to discuss: it answers once where retrieval's energy comes from, for three questions that earlier decisions left open (D216). The user answered it on 18 November 2026 (D217): version 1 is the retrieval and recycling of membrane and channels, retrieval following the membrane's charge, with no new explicit fuel drawn by the machinery in version 1, whose omitted cost is a declared limit, and one well-mixed receiving pool per cell, stated as such; fluid-phase uptake comes in version 1.1. Version 1 landed on main on 19 November 2026 as an operator of its own, Membrane retrieval and recycling, for development, not judged; it moves the charges with the split-and-merge kernel that landed the evening before. Its registered comparison against code-blind references: the first run passed 770 of 782 rows; the second, after a blind correction of the references, all 782, which is weaker evidence after the failed first run. The comparison is on main with its fixtures and checks every row in every gate. The third external review's fix of the same day refuses two routes of one cell, so that each cell has one receiving pool. The design note's own status line still reads proposed, and fluid-phase uptake comes in version 1.1. Implemented and guarded: the operator and its comparison are on main with their tests. On 19 November 2026 the user asked that FR-2's later design say who owns insertion and give each population one owner of terminal removal, so that a retrieved unit can either return or be destroyed and its loss is counted once (D232).",
    "detail": "FR-2 version 1's engine-side comparison with its code-blind references (D224: the user's choice (b), 19 November 2026; validation/membrane_trafficking/references/REFERENCES_USAGE.md).",
@@ -31313,7 +31319,7 @@
    "label": "Composite on the L4",
    "kind": "component",
    "group": "experiments",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-16",
    "plain": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing. On 7 December 2026 a different protocol, registered before its runs, qualified two of the composite's execution paths on this card under the deterministic flag, rows checked on the device and vector windows (D482; see NVIDIA L4 GPU); this entry's judged run and its Q7 verdict stand, and its level is unchanged.",
    "sources": [
@@ -31499,7 +31505,7 @@
    "label": "Excitable sheet (development)",
    "kind": "component",
    "group": "experiments",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-15",
    "plain": "Development runs of a travelling electrical front on the 127-cell sheet, on the tissue model as it stands with a generic excitable cell: both candidate cells carry the front. In the main configuration a disc of weaker cells delays it by up to 0.23 ms, and no run blocks it within the coupling range the design allows. The drivers, the conduction measurements and a proposed qualification protocol landed on 15 November 2026 as validation code with its tests. Nothing here is judged: the protocol is not registered, and three points stay open.",
    "sources": [
@@ -31797,7 +31803,7 @@
    "label": "Transcription-site measurements",
    "kind": "component",
    "group": "experiments",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-22",
    "plain": "This reader measures saved observations. It reports mean brightness per detected site and total detected signal per roster cell, including cells with zero detected sites. It also reports two-channel ratios. Incomplete observations are marked as such.",
    "detail": "Called transcription sites: roster denominators, two-channel ratios and per-copy detection.",
@@ -31830,7 +31836,7 @@
    "label": "Two-task readout",
    "kind": "component",
    "group": "experiments",
-   "status": "established",
+   "status": "routine",
    "plain": "Can one tissue trajectory carry both where a cue was and when it came? Further work on it is deferred.",
    "facts": [
     [
@@ -32007,7 +32013,7 @@
    "label": "BETSE comparison tools",
    "kind": "component",
    "group": "references",
-   "status": "established",
+   "status": "routine",
    "plain": "Runs BETSE out of process, extracts its output and compares Cells against it. Since 18 November 2026 BETSE's calcium functions also run unmodified in BETSE's own environment, as a child process, and a test refuses a capture whose BETSE sources differ from their pins; the helpers that ran them inside a Cells process are gone, and each calcium kernel is also checked against an independent form of its law. That mended a finding of D211's inventory. On 17 November 2026, with D198's retire batch, four input kernels that carry BETSE's conventions moved here from the engine's processes folder: physiological noise, global controls, and time and spatial modulation. A kernel with BETSE's conventions enters the engine only under a neutral name, with a citation (D206).",
    "facts": [
     [
@@ -32047,7 +32053,7 @@
    "label": "Tissue and heredity drivers",
    "kind": "component",
    "group": "references",
-   "status": "established",
+   "status": "routine",
    "plain": "The drivers, scorers and judges for the tissue and heredity experiments. Since 18 November 2026 the judges first check that a judged run's evidence is complete, and refuse an incomplete one before any score, as an external review asked (its finding 4); and crossrev, the comparison of compiled programs at every core landing, holds two new sets of quick worlds: one of the feature-request lane's judged acceptances, and one of the gap-junction work's, recorded before any core change.",
    "facts": [
     [
@@ -32084,7 +32090,7 @@
    "label": "Division references",
    "kind": "component",
    "group": "references",
-   "status": "established",
+   "status": "routine",
    "plain": "Independently written reference solutions for cell division, with the drivers that compare the engine against them.",
    "facts": [
     [
@@ -32108,7 +32114,7 @@
    "label": "Mechanics references",
    "kind": "component",
    "group": "references",
-   "status": "established",
+   "status": "routine",
    "plain": "Reference solutions and runners for the morphogenesis and mechanics checks.",
    "facts": [
     [
@@ -32127,7 +32133,7 @@
    "label": "Reaction references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-14",
    "plain": "Reference solutions for the shared-inventory reactions operator, written by an agent that never read the operator's code. MG0c was judged against them on 15 November 2026 and passed.",
    "facts": [
@@ -32164,7 +32170,7 @@
    "label": "Coupling references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-14",
    "plain": "Reference solutions for the regulated-availability operator, written by a separate agent that read no engine code. Their own tests are in the routine gate. The operator was judged against them on 15 November 2026 and passed.",
    "facts": [
@@ -32209,7 +32215,7 @@
    "label": "Excitable-tissue references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-14",
    "plain": "Reference solutions for the excitable-tissue probe, written by a separate agent that read no engine code: the single cell, the passive cable and its limits, and the chain protocols. Their own tests are in the routine gate. In a blind check, their junction voltages at block sites match the engine's to 0.02 mV.",
    "facts": [
@@ -32244,7 +32250,7 @@
    "label": "Site-occupancy references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-15",
    "plain": "Reference solutions for the site-occupancy operator, written by a separate agent that read no engine code: the full binding kinetics, a closed case, a quasi-steady case, the equilibrium, and an independent recomputation of the energy bookings. Their own tests are in the routine gate. They landed on 15 November 2026. The operator's judged acceptance on 18 November 2026 names the feature-request lane's own references (a part of their own).",
    "facts": [
@@ -32285,7 +32291,7 @@
    "label": "Compartment pH and fuel references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-17",
    "plain": "Reference solutions for compartment pH (FR-4), for transfer across a compartment's membrane with leak and reseal (FR-5), and for a pump that runs on a finite amount of fuel, written by a separate agent that read no engine code. In each, the energy accounts close. They found one of the pH design's checks too loose, and that FR-5's first test world could not show its claims; both were revised. Their own tests are in the routine gate. They landed on 15 November 2026. The folder also holds FR-4's and FR-5's qualification protocols, both registered on 17 November 2026, before any judged run; both were judged against these references the same day and passed, 21 of 21 and 51 of 51 judged criteria.",
    "facts": [
@@ -32345,7 +32351,7 @@
    "label": "GARD references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-17",
    "plain": "Independent references for GARD's components, written by an agent who never read the engine's code, from the preprint's appendix and the three original papers: ten of them, each with a planted control it must catch, among them the closed world's stationary law, an exact simulation oracle, the fission partition, conservation and the ledger. A harness reads run records through one adapter. Their own tests are in the routine gate. They merged on 17 November 2026, as GARD's G2. On the final set of development runs of G1's second part they pass all ten rows, with nothing tuned; that work merged into main the same evening.",
    "facts": [
@@ -32382,7 +32388,7 @@
    "label": "Origin-of-life references (OL5)",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-22",
    "plain": "Independent references for the origin-of-life engine's components (OL5), written without reading the engine's code, in NumPy, SciPy and exact rational arithmetic, after GARD's references as a model. OL1's were registered on 17 November 2026, before any engine output: worlds, probe states, a closed menu of convention tokens, and for every row its planted controls, with the statistical power required computed before any record is read. Five amendments followed, each before any engine output. Before registering, their author read the OL1 builder's draft format, declarations and forms with no values, and their README says so. An adapter written once the family's format existed reads the engine's saved records, and on 18 November 2026 OL1's laws passed all 6 of their rows. OL2's and OL3's references, for lipids going in and out and fission, were registered the same day, before any OL2 or OL3 engine output, under the lead's rulings, with a sixth amendment for the replay conventions; OL4's follow. Their own tests are in tiers 1 and 2 of the engine's test tiers. Read later against the engine's ten registered rows of OL2 and OL3, they passed 9 of 10 at their second judging, the tenth on a pool convention the format had not stated (D285; see the origin-of-life engine).",
    "facts": [
@@ -32437,7 +32443,7 @@
    "label": "Core-seams references (seams A and C)",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-19",
    "plain": "Independent references for two of the core pass's seams, membrane cycles (A) and binding (C), written without reading the engine's code: kinetic diagrams, with their cycles found by two methods and Wegscheider's condition decided exactly; cycle laws on a population, with their free energies, fluxes, heat, work and charge; and the binding of several ligands, solved by two routes, with conservation, charge and its free energy. Their worlds and synthetic constants were registered on 18 November 2026, before any engine output for either seam, and each planted error's power is recorded with them; their note says which design text they read, and that an earlier check's figures shaped which plants exist. Three amendments for seam C, its booked energy term, its convergence scale and a kinetic reference for two ligands, were registered the same evening, before any output of the general binding. Their own tests are in the routine gate. More amendments followed, each registered before the engine's outputs it is checked against: an erratum to A2, release steps in the binding envelope (C5), and F4, C4 and A2. Seam A landed on 19 November 2026 with its comparison against these references, a test of the routine gate, and seam C's general binding landed the same morning; nothing is judged against them.",
    "facts": [
@@ -32505,7 +32511,7 @@
    "label": "Long-duration measurements (FR-8)",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "Development, not judged. The measurements and the harness that come before a long-duration mode is chosen (feature request FR-8), all on today's fine engine. Stage 0 landed on main on 19 November 2026: five measurements, each with its criteria registered before its run, and the harness, a world of an hour whose cue at its midpoint switches a cell for good, run at three steps. Stage 0 makes no qualification claim, since its references are the engine's own runs. A ladder of rungs was then decided, with the user's agreement (D224): rung 0 first, to explain why the fine engine's order of accuracy drops through a switch, before any later rung is registered, and every later accuracy study judged against it. Rung 0 ran the same day, on the tissue model alone. Its registered verdict is \"instrument not validated\": its control for the slow phase had no power, so no cause is identified. Under an amendment registered blind before the main windows were read, the weaker evidence, the instruments pass and the cause is the transient before the step's order settles: the observed orders climb toward 2 as the step halves. The energy check X2 landed on 19 November 2026 (a part of its own). Rung 1's registered control, today's integrator with X2 on, then ran first, as the user chose (D232): its largest passing steps under the parity caps were 20 ms on the harness's calm stretch, held by charge stability, 1 ms through the cue, by the location rule, and 5 ms on a second world, by the junction-gate bound, and X2 refused nothing. By D232's rules a method was chosen on 20 November 2026 (D235): N2, the design note's linearly implicit step, as rung 1 as registered, then C, a fine-window executor, required and not optional. Rung 0's official verdict stays inconclusive (D232), and the fourth external review's fix makes its reader check each arm's identity, step and grid. Implemented and guarded: on main, with tests of the harness's judge and of the measurements M1, M2, M4 and M5, M1's on a registered world. M3, a measurement of cost, has no test of its own, and neither has rung 0's driver, which the engine's guard for restarts lists as a development tool.",
    "facts": [
@@ -32582,7 +32588,7 @@
    "label": "Mitochondria references (MR1)",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-22",
    "plain": "MR1 independently reconstructs Beard’s isolated cardiac mitochondrion from the published equations and checks the published curves against their digitisation uncertainty. The component references test individual engine laws. MR1 also supplies a model-level reference for MT-2.",
    "facts": [
@@ -32701,7 +32707,7 @@
    "label": "Feature-request references",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-20",
    "plain": "Independent references for the feature-request lane (D216), each written without reading the engine's code, on worlds registered before any engine output existed: FR-10's dose schedule, for the bath's faces, its ions and its records; FR-1's closed compartment; FR-3's site occupancy, whose worlds are registered here too; and FR-6's channel driven through a regulatory state from a per-cell prior. Each set has planted controls with their power, a usage note that the protocol calls inside its judged snapshot, and its own tests. Four judged acceptances passed against them: FR-10's on 17 November 2026, and FR-1's, FR-3's and FR-6's A5″ on 18 November 2026. FR-2's references, for its first version, were registered on 19 November 2026 before any comparison with the engine's output; their author corrected the floor of one class of checks as a dated erratum, auditing it blind, without seeing any result, and the comparison against them landed on main the same day, after the operator, for development, not judged. As the user's answer on FR-2's floors decided (D224, item 1), the engine's side reads only a named interface file of the floors and planted rows it needs, generated from the references' design file. Two inputs files of the lane, copied byte for byte into these references, stand beside them. FR-7's references, R-chain, R-clear and R-loop, were each tagged before any engine output, on 19 November 2026, R-loop following D233's five-fold template with its floor-sensitivity table, and they landed on main on 20 November 2026; FR-7's first closed loop was judged against R-loop the same day and passed. Their values are synthetic and labelled so (D217).",
    "facts": [
@@ -32782,7 +32788,7 @@
    "label": "Passive permeation reference",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-15",
    "plain": "A reference solution for the passive permeation law, written by a separate agent that read no engine code: a closed pair of compartments solved exactly, and any closed set of compartments integrated independently. In it, flow and heat are exactly zero at equal concentrations, the flow reverses exactly, heat never decreases, and material is conserved. Its own tests are in the routine gate. It landed on 15 November 2026; the law itself landed on main with the rework on 16 November 2026 and has not been judged against it yet.",
    "facts": [
@@ -32820,7 +32826,7 @@
    "label": "Results baseline",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-15",
    "plain": "The tool behind the rework's results gate. It saves what a defined set of worlds computes at a tagged version, on the CPU, and compares a later version with it, bit for bit or within a declared tolerance; a refused run must be refused in the same way. A second tool lists the engine models that each registered protocol names, so that the protocols a change affects can be run again. Validation code with its own tests in the routine gate, on main since 15 November 2026. On 16 November 2026 the 825-node world's bits at binding were found to depend on the number of processors a run uses, so the comparison now records that number and compares runs only at equal counts; the user decided the same evening to remove the dependence by running the linear algebra on one thread (D190). That pin merged on 17 November 2026, and the baseline's record of its environment now names each library's thread count.",
    "detail": "The results baseline at a tag, and the comparison integration commits are checked against.",
@@ -32867,7 +32873,7 @@
    "label": "Test tiers gate",
    "kind": "component",
    "group": "references",
-   "status": "established",
+   "status": "routine",
    "plain": "The routine gate: every test file's outcome is compared with a recorded baseline before code lands. A file counts as changed when its exit code or its count of failures or errors differs, when its count of passing tests falls, or when its count of skipped tests rises. At D172's landing on 16 November 2026, tiers 1 and 2 (492 files) showed no changed outcome. Of tier 3's 229 files, 187 passed, and each of the other 42 was classified, none of them a defect of the round: 23 failures and 16 time-outs that were there before, two tests the round left stale, fixed in the next commit, and one that passes when run alone. The user's rule of the same day (D187) is to test as little as possible but enough for the science: each claim is proved once, at the cheapest level that can prove it, a new test must catch a planted error, and each landing's tier-3 table is frozen as the record the next run is compared with. The audit's tools merged on the evening of 16 November 2026: tier 3's table is frozen test by test, so that a later run of tier 3 is compared test by test instead of running old code again. The user approved the audit's firm list of tests to retire the same evening (D189), and the retire merged early on 17 November 2026: 11 whole files of tier 3 and 40 of tiers 1 and 2 were deleted, and 811 cases were removed from 42 more, while eight rows were held instead, each with its reason. The tiers now hold 327, 152 and 222 files, and tier 3's frozen record holds 218 files and 6,869 tests. The saving is 5.5 processor-hours per run of tier 3 and 2 minutes per gate of tiers 1 and 2. The tree before the retire is tagged, so that every retired test stays recoverable. On 19 November 2026 the user set the suite's policy on cost (D224): a fix adds a row to an existing parametrized test or nothing, a new test that compiles or runs a world states its seconds and its reason at landing, and tests no longer needed are removed in batches, each with a removal list. Tiers 1 and 2 then held 589 files, 172 processor-minutes in all. The tier record's tools gained a fold and a merge, which put a landing's measured rows onto main's record.",
    "facts": [
     [
@@ -32953,7 +32959,7 @@
    "label": "Results gate",
    "kind": "component",
    "group": "references",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-09",
    "plain": "How the rework was accepted, and, through its comparison of saved worlds, how changes built on it are checked. A machine-readable list names every scientific result that must still hold, and the gate fails if any of them did not actually run. Every saved world is run before and after on the CPU and compared field by field (G1). At the landing, every registered protocol that uses the tissue model was also run again and had to keep its verdict (G2); the user held E07-v1's re-run, whose worlds the comparison covers instead (D181). The rework landed through it on 16 November 2026: all 113 saved worlds were the same bit for bit before the round's last change, and within its declared tolerance after it, and every registered small protocol run again passed. The comparison of saved worlds is what is in use since: it ran again at the core's next lane, at the core's fixes and on main a83d8f15, all 113 worlds the same bit for bit each time. The protocols' re-run (G2) ran at the landing and is not repeated for each lane: a lane whose comparison of saved worlds is bit for bit moves no registered result. Two parts were still owed in the plan before the reset of 30 November 2026, each shown as a part of its own: the planted changes that it must catch (G3), and the measurements of compile time, memory and run time (G4), both to run once with tier 3 of the tests on the source tree as D188's moves would leave it (D194). The present plan does not hold them, and the architecture note records no run of either. Since 18 November 2026 a gate is sized to what a landing changes: one that changes the engine's source runs the full gate, as before: tiers 1 and 2, G1's 113 worlds, crossrev's eleven sets and the IDs; one that does not runs G1 and crossrev only where a changed file is in their harnesses' import closures, computed at the landing's head (D223). On 19 November 2026 the gate tooling moved into the repository (D220, D222): the lane check, the snapshot freeze, the feature-request lane's bitwise landing set, crossrev's set runner, which fails closed, and the fingerprint check through a move map, each tool with tests that plant failures. The same day the user amended the sizing (D229): a landing that changes no engine source runs the files of tiers 1 and 2 it can reach, found from recorded imports and file reads, an always-run set of guards and the IDs, and tiers 1 and 2 run in full each night; once the plan's fail-fast steps are in, queued heads may be gated together as a stack of two or three. The comparison's own planted-difference self-test is a test on main, and the routine test gate also flags a test file whose count of passing tests falls or whose count of skipped tests rises. On 20 November 2026 the next part of the gate tooling landed: a gate that fails fast, gates stacked over queued heads, the map of what a landing that changes no engine source can reach, a qualifier of the gates' cache, and the nightly run of tiers 1 and 2, with its timer installed. On 9 December 2026 (D492) the gate gained a check before its lane's lock: whenever a landing changes the spatial replay's recorder modules (src/cells/records/spatial_replay*) or the viewer's files that the replay's parity test watches, it runs that test, the viewer's cross-language test of the replay's contract (visualizer/tests/spatial_replay.test.mjs), with the engine's own Python, in a writable copy beside the read-only snapshot, and stops on a failure, a missing Node or a deleted test file; a stacked gate runs it again when it looks for the head to blame. The full snapshot a gate freezes, which leaves the viewer's folder out, now keeps the small set of the viewer's files that the test needs, 41 files. On 12 December 2026 (D499) the viewer's packager of fields joined the files that start that test and that the snapshot keeps, and the test passed 60 of 60 before the lock at revision 2.0's landing.",
    "facts": [
@@ -33198,7 +33204,7 @@
    "label": "Buffered volume gauge",
    "kind": "component",
    "group": "numerics",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-13",
    "plain": "The free energy of a solution whose buffers hold part of what it carries, as its volume changes by any factor greater than zero, shared by the operators whose volume moves. Cell growth books with it the work of diluting what a growing cell holds, its buffers included (D503), and osmotic water, where a world asks for buffered osmolarity, counts with it what buffered species hold (D502). It landed on 13 December 2026 with FR-65 and FR-73's Phase A0 (D502); its values and their derivatives agree with independent references in 80-digit arithmetic and by numerical quadrature to within one part in 10^15, and the Lean proofs project's check of it passes.",
    "detail": "Cancellation-free arbitrary-sigma buffered volume-gauge free energy and osmotic pressure.",
@@ -33239,7 +33245,7 @@
    "label": "Other numerics",
    "kind": "component",
    "group": "numerics",
-   "status": "established",
+   "status": "routine",
    "plain": "Numerics and analysis modules not grouped elsewhere on this map.",
    "facts": [
     [
@@ -33271,7 +33277,7 @@
    "label": "Other validation areas",
    "kind": "component",
    "group": "references",
-   "status": "established",
+   "status": "routine",
    "plain": "Reference solutions and checks for assembly, channels, chemistry, geometry, transport and more.",
    "facts": [
     [
@@ -33721,7 +33727,7 @@
    "label": "Calcium and the ER",
    "kind": "capability",
    "group": "biology",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-11-26",
    "representation": "simulated",
    "runs_in": [
@@ -33770,7 +33776,7 @@
    "label": "Fuel (ATP)",
    "kind": "capability",
    "group": "biology",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-10",
    "representation": "simulated",
    "runs_in": [
@@ -33819,7 +33825,7 @@
    "label": "Mitochondria",
    "kind": "capability",
    "group": "biology",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-09",
    "representation": "simulated",
    "runs_in": [
@@ -33884,7 +33890,7 @@
    "label": "Regulatory circuits",
    "kind": "capability",
    "group": "biology",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-10",
    "representation": "simulated",
    "runs_in": [
@@ -34380,7 +34386,7 @@
    "label": "Cell growth",
    "kind": "capability",
    "group": "biology",
-   "status": "landed",
+   "status": "guarded",
    "as_of": "2026-12-16",
    "representation": "prescribed",
    "runs_in": [
