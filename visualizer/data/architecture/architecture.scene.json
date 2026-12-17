@@ -5,40 +5,40 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T16:16:20Z",
-  "revision": "fc66f4a23",
+  "generated_at": "2026-12-17T20:36:32Z",
+  "revision": "7914b6608",
   "revision_date": "2026-12-17",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/fc66f4a233e190ab33b5074732ffe6c14d5c01d5/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/7914b6608e9942d517eaaadc04f0c89da6368e1a/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+   "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
    "pieces": {
     "kind": 6,
     "law": 75,
     "operator": 39
    },
-   "models": 14
+   "models": 15
   },
   "counts": {
-   "engine_files": 355,
-   "engine_files_placed": 355,
-   "engine_files_read": 355,
+   "engine_files": 360,
+   "engine_files_placed": 360,
+   "engine_files_read": 360,
    "engine_files_legacy": 0,
-   "parts": 278,
-   "relations": 1384,
+   "parts": 281,
+   "relations": 1391,
    "by_kind": {
     "operator": 30,
-    "component": 164,
+    "component": 167,
     "state": 6,
     "capability": 25,
     "scale": 5,
     "unit": 48
    },
    "by_status": {
-    "guarded": 68,
+    "guarded": 71,
     "registered": 56,
     "unstated": 69,
     "routine": 38,
@@ -542,7 +542,7 @@
    ],
    "in_legacy": {},
    "gained": {
-    "added": 222,
+    "added": 225,
     "removed": 648,
     "where": [
      [
@@ -567,7 +567,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "fc66f4a23"
+   "checked_at": "7914b6608"
   },
   "counts": {
    "units": 48,
@@ -24370,11 +24370,11 @@
    "facts": [
     [
      "Files",
-     "19"
+     "20"
     ],
     [
      "Lines of Python",
-     "6,884"
+     "7,553"
     ],
     [
      "Model identifiers",
@@ -24405,7 +24405,7 @@
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
-   "weight": 6884
+   "weight": 7553
   },
   {
    "id": "exec.registry",
@@ -24422,7 +24422,7 @@
     ],
     [
      "Lines of Python",
-     "679"
+     "685"
     ]
    ],
    "sources": [
@@ -24444,7 +24444,7 @@
     "src/cells/registry/models.py",
     "src/cells/registry/renamed_ids.py"
    ],
-   "weight": 679
+   "weight": 685
   },
   {
    "id": "exec.registry_decl",
@@ -24581,7 +24581,7 @@
    "group": "execution",
    "status": "guarded",
    "as_of": "2026-12-17",
-   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
+   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, as development, with its scope: 22 pieces and 3 models. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
    "detail": "The declarations manifest: every registered law, kind and operator, and every active model, from the build's registries and the static model table.",
    "facts": [
     [
@@ -24594,7 +24594,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at fc66f4a2"
+     "cells.declarations@3, written at 7914b660"
     ],
     [
      "Laws, kinds and operators",
@@ -24602,10 +24602,14 @@
     ],
     [
      "Active models",
-     "14"
+     "15"
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
@@ -24677,7 +24681,7 @@
    "group": "execution",
    "status": "guarded",
    "as_of": "2026-11-17",
-   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend.",
+   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, and the page tool's check found nothing to mend.",
    "detail": "The library of human-readable pages: one per registered law, kind and operator, and per model with declared structure (docs/LAW_DOCUMENTATION_DESIGN.md; D203).",
    "facts": [
     [
@@ -24690,6 +24694,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
@@ -24735,7 +24743,7 @@
     ],
     [
      "Lines of Python",
-     "263"
+     "266"
     ]
    ],
    "sources": [
@@ -24768,7 +24776,7 @@
    "files": [
     "src/cells/registry/model_table.py"
    ],
-   "weight": 263
+   "weight": 266
   },
   {
    "id": "exec.layout",
@@ -24995,7 +25003,7 @@
     ],
     [
      "Lines of Python",
-     "592"
+     "613"
     ]
    ],
    "sources": [
@@ -25023,7 +25031,7 @@
    "files": [
     "src/cells/execution/schedule.py"
    ],
-   "weight": 592
+   "weight": 613
   },
   {
    "id": "exec.phase_markers",
@@ -25387,20 +25395,28 @@
    "kind": "component",
    "group": "execution",
    "status": "guarded",
-   "as_of": "2026-12-16",
-   "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round.",
+   "as_of": "2026-12-17",
+   "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round. On 17 December 2026 (D526) a recorder of the triangulated membrane model joined it, written in Python with no JAX: it writes checked packages of revision 2.0 (schema version 3.0.0) using capabilities the contract already has: sheet geometry and quantities on surfaces, which the design note and D526 both name, and quantities of entities, which D526 names too; the contract did not change. D526 records its packages checked both by the contract's validator in Python and by the contract's reader in Node.",
    "detail": "Spatial replay source packages (``cells.experiment_package@3``, level ``source``) of runs.",
    "facts": [
     [
      "Files",
-     "5"
+     "6"
     ],
     [
      "Lines of Python",
-     "18,537"
+     "18,978"
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "4. Pure-Host Read-Only Morphometrics Observer and Spatial Replay Exporter"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D517: 16 December external follow-up review Wave 1 (`a3e7f1623`, `7568d918b`, `479560c5a` — Findings 1–8) landed"
@@ -25475,12 +25491,13 @@
    ],
    "files": [
     "src/cells/records/continuum_replay.py",
+    "src/cells/records/membrane_replay.py",
     "src/cells/records/spatial_replay.py",
     "src/cells/records/spatial_replay_contract.py",
     "src/cells/records/spatial_replay_npy.py",
     "src/cells/records/spatial_replay_validate.py"
    ],
-   "weight": 18537
+   "weight": 18978
   },
   {
    "id": "exec.relations",
@@ -26859,6 +26876,44 @@
    "weight": 882
   },
   {
+   "id": "num.membrane_morphometrics",
+   "label": "Membrane morphometrics",
+   "kind": "component",
+   "group": "numerics",
+   "status": "guarded",
+   "as_of": "2026-12-17",
+   "plain": "A read-only observer of a triangulated membrane's shape, for the triangulated membrane model (D526; membrane_morphometrics@1 in the design note): it runs on the host in NumPy and SciPy, with no JAX, and never feeds a force back into a run. It gives each vertex's mean and Gaussian curvature, angle deficit and area, by the same smoothed mixed areas as the model; the total area, the enclosed and reduced volume, the Euler characteristic and the Gauss–Bonnet residual; the lowest eigenvalues of the generalised Laplace–Beltrami problem, Lφ = λMφ, normalised for scale; a localisation, vertex by vertex, of discrepancy from E_data and E_bend, with a coherence penalty over each vertex's ring of neighbours, and the residual of the physical balance of forces; and a scanner of the identifiability of (κ, ξ), which reports the fraction of its corridor and the condition number of its Jacobian. D526 records, for a synthetic inclusion of a local spontaneous curvature, a localisation with an AUROC of 0.935, and a rank-1 degeneracy ratio of 1.57 × 10⁻¹¹. Implemented and guarded: no registered protocol has passed or judged it.",
+   "detail": "membrane_morphometrics@1: pure-host, read-only 3-D membrane morphometrics and discrepancy.",
+   "facts": [
+    [
+     "Files",
+     "1"
+    ],
+    [
+     "Lines of Python",
+     "659"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "4. Pure-Host Read-Only Morphometrics Observer and Spatial Replay Exporter"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "5. Verification Plan and Non-Goal / License Boundaries"
+    }
+   ],
+   "files": [
+    "src/cells/analysis/membrane_morphometrics.py"
+   ],
+   "weight": 659
+  },
+  {
    "id": "laws.electrodiffusion",
    "label": "Membrane transport",
    "kind": "component",
@@ -27352,6 +27407,40 @@
     "src/cells/laws/mechanics/vertex_mechanics.py"
    ],
    "weight": 277
+  },
+  {
+   "id": "laws.membrane_surface",
+   "label": "Membrane surface mechanics",
+   "kind": "component",
+   "group": "laws",
+   "status": "guarded",
+   "as_of": "2026-12-17",
+   "plain": "The geometry and the energy of a triangulated membrane, which the triangulated membrane model runs (D526). On padded arrays of fixed shape, so that one compiled kernel serves any mesh up to its declared capacities, it gives each vertex its mixed dual area after Meyer and others (2003), smoothed across right angles so that the force has no jump there; its mean curvature from the cotangent Laplacian; and its Gaussian curvature as an exact angle deficit, whose sum over the surface is 2πχ (the discrete Gauss–Bonnet theorem). The energy is Helfrich bending, with a bending modulus κ, a Gaussian modulus κ̄ and a spontaneous curvature C₀ at each vertex; a global stretch of the area; and, on a closed surface only, a term of volume and pressure. Implemented and guarded: no registered protocol has passed or judged it.",
+   "detail": "3-D triangulated membrane mechanics: discrete Helfrich bending, area, volume and step bound.",
+   "facts": [
+    [
+     "Files",
+     "1"
+    ],
+    [
+     "Lines of Python",
+     "565"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "2. Discrete Differential Geometry and Energy Functional"
+    }
+   ],
+   "files": [
+    "src/cells/laws/mechanics/membrane_surface.py"
+   ],
+   "weight": 565
   },
   {
    "id": "laws.topology",
@@ -29809,6 +29898,66 @@
     "src/cells/models/apical_vertex.py"
    ],
    "weight": 564
+  },
+  {
+   "id": "models.membrane",
+   "label": "Triangulated membrane model",
+   "kind": "component",
+   "group": "models",
+   "status": "guarded",
+   "as_of": "2026-12-17",
+   "engine_id": "cells.model.triangulated_membrane_mechanics@1",
+   "plain": "A three-dimensional mechanical model of a membrane, which its design note calls the three-dimensional sibling of the two-dimensional apical vertex model; it came to main on 17 December 2026 (D526). A triangulated surface of fixed topology, either closed and orientable (a sphere of genus 0 or a torus of genus 1) or a periodic rectangular planar sheet, relaxes overdamped, each vertex moving against its own friction under the force of an energy: Helfrich bending, a global stretch of the area and, on a closed surface only, a term of volume and pressure (Membrane surface mechanics). The forces are that energy's gradient, by automatic differentiation. It runs on the CPU in 64-bit floats only, in reduced units, by Euler or RK4 steps within an explicit bound on the step; a request for the GPU is refused. Each accepted row closes its ledger of energy, dissipation and the work of scheduled controls within the bound the design note states (D526 calls the closure exact), and keeps its momentum, to rounding, and the discrete Gauss–Bonnet sum, 2πχ; a state that fails a check of its mesh or its step (an edge below its floor, a triangle too thin or too obtuse, a vertex normal of zero length, a closed volume that is not positive, a step beyond its bound, a rise in energy beyond rounding) is refused, never repaired. It leaves out the GPU, edge flips and every change of topology (fission, fusion, pores), stochastic undulations, physical units, and any coupling to transport or to the bioelectric model. D526 records its benchmarks against independent references: a sphere's closed-form Helfrich energy, converging as the square of the mesh spacing, to 0.61%; the Laplace–Hooke radius to 0.016%; the Clifford torus's Willmore energy to 1.09%; the small-amplitude relaxation of a periodic sheet, ω(q) = κq⁴/η_surf, to 4.82%; and an independent axisymmetric continuum solver in SciPy, sharing no mesh code, which reproduces the crossover of Seifert, Berndl and Lipowsky at v* ≈ 0.652 (its own result moving by at most 3.1 × 10⁻⁸ between 6 and 14 modes), and against which three-dimensional vesicles agree to 2.81% (prolate) and 4.63% (oblate). Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, with a scope that ends 'development scope awaiting independent review and gate', and the design note's section 6 says that it starts there awaiting an independent review by a non-builder and the engine's full gate; D526 records an audit of three rounds by an independent non-builder that approved it with no blocker open, and a full gate of the engine's source that passed. Both are shown as recorded, and no verdict is made of them here.",
+   "detail": "cells.model.triangulated_membrane_mechanics@1: overdamped 3-D Helfrich triangulated membrane.",
+   "facts": [
+    [
+     "Files",
+     "1"
+    ],
+    [
+     "Lines of Python",
+     "749"
+    ],
+    [
+     "Model identifiers",
+     "1"
+    ]
+   ],
+   "members": [
+    {
+     "label": "cells.model.triangulated_membrane_mechanics@1",
+     "detail": "triangulated_membrane.py"
+    }
+   ],
+   "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "1. Scope and Purpose"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "3. Overdamped Dynamics, Conserved Ledgers, and Domain Guards"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "5. Verification Plan and Non-Goal / License Boundaries"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "6. Standing Record"
+    },
+    {
+     "path": "docs/library/standing.json"
+    }
+   ],
+   "files": [
+    "src/cells/models/triangulated_membrane.py"
+   ],
+   "weight": 749
   },
   {
    "id": "models.assembly",
@@ -32663,7 +32812,7 @@
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at fc66f4a2"
+     "lean/claims.json, its index, at 7914b660"
     ],
     [
      "Claims",
@@ -32909,11 +33058,11 @@
    "facts": [
     [
      "Files",
-     "659"
+     "660"
     ],
     [
      "Lines of Python",
-     "226,184"
+     "227,052"
     ],
     [
      "Tier 1 test files",
@@ -32921,7 +33070,7 @@
     ],
     [
      "Tier 2 test files",
-     "209"
+     "210"
     ],
     [
      "Tier 3 test files",
@@ -32983,7 +33132,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 226184
+   "weight": 227052
   },
   {
    "id": "val.results_gate",
@@ -33313,14 +33462,14 @@
    "facts": [
     [
      "Files",
-     "1,073"
+     "1,074"
     ],
     [
      "Lines of Python",
-     "181,786"
+     "182,558"
     ]
    ],
-   "weight": 181786
+   "weight": 182558
   },
   {
    "id": "state.compartment",
@@ -86745,7 +86894,7 @@
    "from": "exec.registry",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 11
+   "weight": 12
   },
   {
    "from": "exec.registry",
@@ -86768,6 +86917,12 @@
   {
    "from": "exec.registry",
    "to": "models.early",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.registry",
+   "to": "models.membrane",
    "kind": "uses",
    "weight": 1
   },
@@ -86949,7 +87104,7 @@
    "from": "exec.schedule",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 11
+   "weight": 12
   },
   {
    "from": "exec.schedule",
@@ -86971,6 +87126,12 @@
   },
   {
    "from": "exec.schedule",
+   "to": "models.membrane",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.schedule",
    "to": "models.pump_tissue",
    "kind": "uses",
    "weight": 1
@@ -86985,7 +87146,7 @@
    "from": "exec.spatial_replay",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 3
+   "weight": 4
   },
   {
    "from": "exec.specs",
@@ -87092,6 +87253,12 @@
   {
    "from": "exec.specs",
    "to": "models.composite",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.specs",
+   "to": "models.membrane",
    "kind": "uses",
    "weight": 1
   },
@@ -88256,6 +88423,30 @@
   {
    "from": "models.early",
    "to": "laws.reactions",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "models.membrane",
+   "to": "exec.specs",
+   "kind": "uses",
+   "weight": 2
+  },
+  {
+   "from": "models.membrane",
+   "to": "exec.state",
+   "kind": "uses",
+   "weight": 2
+  },
+  {
+   "from": "models.membrane",
+   "to": "laws.mechanics",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "models.membrane",
+   "to": "laws.membrane_surface",
    "kind": "uses",
    "weight": 1
   },

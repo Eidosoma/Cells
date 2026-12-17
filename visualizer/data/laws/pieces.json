@@ -2,20 +2,20 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main fc66f4a2",
+  "read": "Read from the engine's declarations at main 7914b660",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
-   "short": "fc66f4a2",
+   "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
+   "short": "7914b660",
    "dirty": false,
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
   "pages": {
-   "read": "The engine's pages, read by git at the manifest's revision, main fc66f4a2",
-   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+   "read": "The engine's pages, read by git at the manifest's revision, main 7914b660",
+   "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
    "pieces": 25,
    "models": 0
   }
@@ -19859,6 +19859,21 @@
    }
   },
   {
+   "id": "cells.model.triangulated_membrane_mechanics@1",
+   "short": null,
+   "boxes": [],
+   "declared": {
+    "declared_id": "cells.model.triangulated_membrane_mechanics@1",
+    "doc": null,
+    "id": "cells.model.triangulated_membrane_mechanics@1",
+    "module": "cells.definitions.triangulated_membrane_spec",
+    "module_path": "src/cells/definitions/triangulated_membrane_spec.py",
+    "next_code": null,
+    "rows": [],
+    "type": "family"
+   }
+  },
+  {
    "id": "cells.model.reaction_transport@1",
    "short": null,
    "boxes": [],
@@ -20061,7 +20076,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+  "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -20737,7 +20752,7 @@
    "inner": 1,
    "composite": 1,
    "composition": 3,
-   "family": 9
+   "family": 10
   },
   "designed": 13,
   "not_extracted": 27
@@ -20779,6 +20794,11 @@
     "scope": "Core modular inner bioelectric model qualified on CPU across its registered law/kind protocols (D172 modular core with BETSE parity and results gate) and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true; each declared law or kind keeps its own scoped standing, and unqualified GPU paths remain refused.",
     "status": "qualified",
     "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+   },
+   "cells.model.triangulated_membrane_mechanics@1": {
+    "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers); leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, and transport/bioelectric coupling; development scope awaiting independent review and gate.",
+    "status": "development",
+    "status_source": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md#6-standing-record"
    }
   },
   "origin": "git checkout",
@@ -21058,7 +21078,7 @@
     "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes"
    }
   },
-  "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+  "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
   "status_vocabulary": {
    "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
    "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

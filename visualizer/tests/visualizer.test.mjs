@@ -24,7 +24,7 @@ test("the generated scene is structurally valid", () => {
   assert.deepEqual(validate(scene), []);
 });
 
-test("the extractor placed every engine file and raised no warning", () => {
+test("the extractor placed every engine file and raised no warning", async () => {
   assert.equal(scene.meta.counts.engine_files_placed, scene.meta.counts.engine_files);
   assert.deepEqual(scene.meta.warnings, []);
   // A feature that states a built status while every engine part named as implementing it is left out of the scene, or
@@ -69,8 +69,9 @@ test("the extractor placed every engine file and raised no warning", () => {
   // label, and a part's tie to the engine's piece (`engine_id`) names an ID its declarations list (17 December 2026). No
   // entry is let through. Planted: the legend's three old words put back ("Qualified or judged" with the id `qualified`,
   // "Established" with the id `established`, and the id `landed`), a label "Paused for now", the two-word key written with a
-  // space ("Judged negative") and with an underscore (the id `judged_negative`), a tie to an ID the declarations lack, and
-  // an operator tied to another operator's ID: ten warnings.
+  // space ("Judged negative") and with an underscore (the id `judged_negative`), a tie to an ID the declarations lack, an
+  // operator tied to another operator's ID, and the model's part tied to a major of the model the declarations lack (17
+  // December 2026, the refresh at 7914b6608): eleven warnings.
   const guard = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; d = json.load(sys.stdin); v = json.load(open(x.STANDING_FILE))['status_vocabulary']; m = json.load(open(x.DECLARATIONS_FILE)); names = lambda items: {n for i in items for n in (i['id'], i['declared_id'])}; print(json.dumps(x.legend_engine_words(d['statuses'], v) + x.ties_not_declared(d, names(m['pieces']), names(m['models']))))";
   const refused = (shape) => {
     const run = spawnSync("python3", ["-c", guard, path.join(ROOT, "tools")], { input: JSON.stringify(shape), encoding: "utf8" });
@@ -92,6 +93,7 @@ test("the extractor placed every engine file and raised no warning", () => {
       "cells.operator.liquid_routing@1": { ...items["cells.operator.liquid_routing@1"], engine_id: "cells.operator.liquid_routing@2" },
       "cells.operator.cell_growth@1": { ...items["cells.operator.cell_growth@1"], engine_id: "cells.operator.moving_slot_division@1" },
     } },
+    components: overlay.components.map((item) => (item.id === "models.membrane" ? { ...item, engine_id: "cells.model.triangulated_membrane_mechanics@2" } : item)),
   };
   assert.deepEqual(refused(faulty), [
     "legend entry qualified: its id 'qualified' is the engine's word qualified, in the map's sense",
@@ -102,12 +104,46 @@ test("the extractor placed every engine file and raised no warning", () => {
     "legend entry held: its label 'Paused for now' is the engine's word paused, in the map's sense",
     "legend entry negative: its label 'Judged negative' is the engine's word judged_negative, in the map's sense",
     "legend entry judged_negative: its id 'judged_negative' is the engine's word judged_negative, in the map's sense",
+    "component models.membrane: tied to 'cells.model.triangulated_membrane_mechanics@2', which the engine's declarations do not list as a piece or a model",
     "operator cells.operator.liquid_routing@1: tied to 'cells.operator.liquid_routing@2', which the engine's declarations do not list as a piece or a model",
     "operator cells.operator.cell_growth@1: tied to 'cells.operator.moving_slot_division@1', which is another operator's ID",
   ]);
-  // The ties are written by hand on the parts that are exactly one piece the engine's record states, and on no other.
+  // The ties are written by hand on the parts that are exactly one piece or model the engine's record states, and on no
+  // other: four operators, and since the refresh at 7914b6608 (D526) one model, the triangulated membrane model, the first
+  // part tied to a model (the standing file holds models apart, under `models`).
   const tied = [...overlay.components, ...Object.entries(items).map(([id, item]) => ({ id: `op.${id}`, ...item })), ...overlay.capabilities].filter((item) => item.engine_id).map((item) => [item.id, item.engine_id]);
-  assert.deepEqual(tied, ["liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]));
+  assert.deepEqual(tied, [
+    ["models.membrane", "cells.model.triangulated_membrane_mechanics@1"],
+    ...["liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]),
+  ]);
+  // What a tied part's panel shows beside the map's reading (src/lenses/map_standing.js): the resolver's line, said of a
+  // piece or of a model as the declarations list the ID, with the record's link and a door to its card in the Laws library.
+  // The model's standing is read from the standing file's `models` and nowhere else. Planted: its entry moved under
+  // `pieces` (not stated, still said of a model, with no link); the model taken out of the list, and a page with no Laws
+  // library (each said as not shown here, of a piece, with no door).
+  const { standingBeside } = await import("../src/lenses/map_standing.js");
+  const laws = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "pieces.json"), "utf8"));
+  const part = scene.entities.find((entity) => entity.id === "models.membrane");
+  const model = "cells.model.triangulated_membrane_mechanics@1";
+  const beside = (list) => standingBeside(part, list ? { ...scene, laws: list } : scene);
+  const shown = beside(laws);
+  assert.equal(shown.section.items[0].label, "The model this part is");
+  assert.match(shown.section.note, /^The engine's own standing record for the one model this part is/);
+  assert.equal(shown.section.items[0].lines[0], `${model} · development · Scope, in the engine's words: ${laws.standing.models[model].scope} · Its record: TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md, standing record`);
+  assert.deepEqual(shown.section.items[0].links.map((link) => link.text), ["TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md, standing record"]);
+  assert.deepEqual(shown.doors, [{ label: `Explore ${model} in the Laws atlas`, lens: "laws", value: `laws:${model}` }]);
+  const operator = standingBeside(scene.entities.find((entity) => entity.id === "op.cells.operator.cell_growth@1"), { ...scene, laws });
+  assert.equal(operator.section.items[0].label, "The piece this part is", "an operator stays a piece");
+  const { [model]: entry, ...others } = laws.standing.models;
+  const misfiled = beside({ ...laws, standing: { ...laws.standing, models: others, pieces: { ...laws.standing.pieces, [model]: entry } } });
+  assert.equal(misfiled.section.items[0].label, "The model this part is");
+  assert.equal(misfiled.section.items[0].lines[0], `${model} · not stated: the engine's declarations give no level for it`);
+  assert.deepEqual(misfiled.section.items[0].links, []);
+  for (const planted of [beside({ ...laws, models: laws.models.filter((item) => item.id !== model) }), beside(null)]) {
+    assert.equal(planted.section.items[0].label, "The piece this part is");
+    assert.equal(planted.section.items[0].lines[0], `${model} · how it stands is not said here: this page carries no Laws library that lists it`);
+    assert.deepEqual(planted.doors, []);
+  }
 });
 
 test("a source links to the engine at the revision the map was read at, and to the viewer's own files on its branch", () => {

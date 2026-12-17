@@ -806,6 +806,16 @@
    "type": "family"
   },
   {
+   "declared_id": "cells.model.triangulated_membrane_mechanics@1",
+   "doc": null,
+   "id": "cells.model.triangulated_membrane_mechanics@1",
+   "module": "cells.definitions.triangulated_membrane_spec",
+   "module_path": "src/cells/definitions/triangulated_membrane_spec.py",
+   "next_code": null,
+   "rows": [],
+   "type": "family"
+  },
+  {
    "declared_id": "cells.model.reaction_transport@1",
    "doc": null,
    "id": "cells.model.reaction_transport@1",
@@ -18467,5 +18477,5 @@
    "writes": null
   }
  ],
- "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5"
+ "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a"
 }

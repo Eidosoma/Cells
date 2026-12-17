@@ -293,6 +293,21 @@ and none was added: the reactions (D523). The Lean project's claims were not mad
 not moved since their stamp, the commit of D520. Its rename map is the same as the second 16 December
 one's.
 
+A second refresh on 17 December uses clean main revision `7914b6608e9942d517eaaadc04f0c89da6368e1a`,
+after D525 and D526. Its export lists 75 laws, six kinds, 39 operators and 15 active models: one model
+is new, `cells.model.triangulated_membrane_mechanics@1` (D526), a model family with no rows, declared
+in `src/cells/definitions/triangulated_membrane_spec.py` and run by
+`src/cells/models/triangulated_membrane.py`. No piece was added or removed, no declaration changed and
+no line moved. The standing file states the same 22 pieces and 3 models, where it stated 2: the new
+model is `development`, its record the design note's section 6, with a scope that says what it holds
+and what it leaves out. Among the models that makes 2 qualified and 1 development; 14 of the 25 stated
+pieces and models have several records. Five engine files are new and four changed: the model's part,
+its laws of the membrane's surface and its morphometrics each stand in a new part of their own, the
+membrane's recorder of replay packages in the spatial replay recorder's part, and its definitions among
+the definitions; the definitions, the schedule, the static model table and the registry of models
+changed to wire it in. The Lean project's claims were not made again: `lean/` has not moved since
+their stamp, the commit of D520. Its rename map is the same as the first 17 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
