@@ -2694,3 +2694,76 @@ the engine to rule on.
 - **The page is 6,839,499 bytes of a bound of 6,860,000.**
 - **On a phone the open List stands partly under the Laws library's switcher**, which covers its search field. It
   did so at the thirteenth head too; it is on the lane's list.
+
+### The fifteenth head: the map's legend holds no word of the engine's vocabulary, and four parts show the engine's standing beside the map's reading, for the gate, 17 December 2026
+
+One push on the fourteenth head. The lead is asked for a gate and a merge, and for no decision: the words are those
+put to the lead on 17 December, in the form the lead backed and the owner chose (no id and no label of the legend is
+a word of `status_vocabulary`). Twenty-eight files change beyond the fourteenth head and this note, all under
+`visualizer/`, and no file the gate watches.
+
+**What it holds.**
+
+- **The legend's words.** The map and Scope give each part a status in the map's own legend; three of its ids were
+  words of the engine's vocabulary in another sense.
+
+  | Was | Is | Its meaning, as the legend says it |
+  | --- | --- | --- |
+  | `established`, "Established" | `routine`, "In routine use" | Built earlier and in routine use: older model families and shared infrastructure. Scope and evidence are in each guide. (Unchanged.) |
+  | `landed`, "Implemented and guarded" | `guarded`, "Implemented and guarded" | On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. No registered protocol has passed it yet. |
+  | `qualified`, "Qualified or judged" | `registered`, "Registered pass or judgement" | Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification. |
+
+  "Failed qualification" says the same split from its side (a part used in a registered experiment whose verdict was
+  negative is under "Registered pass or judgement", not there), as the lead asked. "Designed", "Planned" and
+  "External reference" are as they were. No part changed its status: 56 parts are `registered`, 68 `guarded`, 49
+  `routine` (38 of them drawn), as they were `qualified`, `landed` and `established`.
+- **The legend says whose reading it is.** It opens, on the Engine map and on Scope: "Statuses: the map's reading of
+  the project's documents. The engine's own record is in the Laws library."
+- **The guard has no exception.** The strict extraction refuses a legend id or label that holds a word of
+  `standing.status_vocabulary`'s keys, in any case, as a whole word, an id's underscore or hyphen read as a space (so
+  "Judged negative" and `judged_negative` are both caught). The row in `tests/visualizer.test.mjs` holds that today's
+  legend gives nothing, and ten planted faults give ten refusals. The Laws library's browser check reads the map's
+  statuses from the page and no longer from a list of its own, with a planted row.
+- **The engine's standing beside a part that is exactly one stated piece.** Four parts are, all operators: liquid
+  routing, the continuum field exchange, cell growth and the division into slots made ahead. Each is tied by an
+  explicit `engine_id` written by hand, which the strict extraction holds to an ID the manifest has; the test holds
+  those four and no others. The part's panel shows, after its own words and apart from the map's reading, the
+  engine's word, its scope whole, its record as a link and how many records the file gives, through the resolver
+  the Laws cards and the Machines panels read, with one door to the piece's card. No verdict is made of the two.
+  Read again at the fourteenth head's record of 22 pieces: no other part is exactly one stated piece (the seven
+  laws D524 added stand in parts that hold nine and fourteen pieces), no model part is (each holds two or three
+  model IDs), and no feature of Scope is (each names several parts).
+- **Sentences beside the chips that used the engine's words in the map's sense, reworded.** Liquid routing's
+  "Registered pass or judgement" had no scope beside it; it now has one from the record (one registered comparison,
+  liquid-routing-v1, on CPU; FR-75's and FR-91's later widenings outside it), and its sentence on D486 says what
+  D486 records and that it records no registered comparison of the composition. Three scope lines said "only
+  landed" of a part the map calls implemented and guarded (the space between cells, water, division) and say that
+  now; cell growth's sentence reads "Implemented and guarded; no registered protocol has passed or judged it".
+  Scope's mitochondria feature said its laws were "independently reviewed"; it now says what the standing record
+  says of each (the four older laws reviewed within the mitochondria work; FR-82's and FR-86's each by a reviewer
+  who did not build them), with the record among its sources.
+- **The legend's opening line stands a little closer**, so that Scope's left column fits a window 1440 by 900 as it
+  did, with the first label now on two lines.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `eb0b61546` (this head but for this note) | All 129 scenarios, 3,650 of 3,650 rows, 34.4 minutes. |
+| `npm run test:release` at `eb0b61546`, the engine named at a clean checkout of `fc66f4a23` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `eb0b61546` | 240 of 240 on its first run. No file was set apart; the wait reached its two-minute bound once (stills of a landing left), as earlier heads' notes say. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The guard holds the legend's ids and labels, not the parts' sentences.** The parts' own words still say
+  "landed" 167 times and "qualified" 73 times, in 101 and 51 of the overlay's entries, most of them of a decision
+  that says so; they were not read one by one in this head. Two parts that are not tied still say that D486 calls the rotor
+  composition qualified.
+- **The legend has no word for `paused`.** The respiration laws' part and Scope's mitochondria feature read
+  "Implemented and guarded" and say in their sentences that the work is paused (D268).
+- **An address written before this head with `isolate=qualified`, `landed` or `established` lights no part.** The
+  page reads `isolate=` and never writes it; the README says the three ids were renamed on this day.
+- **On a phone Scope's legend scrolls by 47 pixels to reach its last note**, where it fitted before the opening
+  line.
+- **The page is 6,842,287 bytes of a bound of 6,860,000.**
