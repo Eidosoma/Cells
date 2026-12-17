@@ -2469,10 +2469,16 @@ cycle or of its class. Each now names the law by its ID, with the line of the en
 machine or its class, read at main `088e53f8e`; the rows that read those lines skip, said, where a checkout has no
 history. Nothing is inferred from a law's name: of the two NADH laws on main, complex I's card names the
 mitochondria work's pumping law and not FR-82's enzyme of another type, by each law's own page. A law from a model of
-mitochondria says that it claims nothing of any organism's own. The grades are the record's: "development, not
-judged" only where a record says it; elsewhere "independently reviewed, and the record names no registered
-comparison". FR-13's own machine stays "no machine model of its own yet". The vacuolar ATPase and the chloroplast's
-synthase are left as they were.
+mitochondria says that it claims nothing of any organism's own. FR-13's own machine stays "no machine model of its
+own yet". The vacuolar ATPase and the chloroplast's synthase are left as they were.
+
+**Corrected on 17 December 2026: this head is not to land without the thirteenth.** This note said here that "the
+grades are the record's". They were not the standing record's. At this head (`82dadfcbe`) each of the six lines on
+laws carries a status the lane wrote by hand ("Landed, development, not judged"; "Landed, independently reviewed";
+"Landed; one passed for a generic rotor"), and the motor's line names the registered comparison that passed with
+nothing of the two that failed before it. The engine's standing record states a level for two of those nine laws
+and for no other. The thirteenth head takes every hand-written status away and reads each law's standing from the
+record (its note says how). The lead is asked to gate the tip, and not this head by itself.
 
 **Two limits that moved, each at the owner's word of 16 December 2026.** The bench's ceiling is 40 draws, as before,
 and 120,000 triangles where it was 40,000: visitors are expected to have a graphics card. The heaviest bench, the
@@ -2500,11 +2506,12 @@ file gave as its limit; what is held now is the visitor's cost: nothing of a par
 - **Two papers were not read.** The service that holds their full texts answered with an error that day, and they
   were not asked for again. Both were wanted for a planarian mitochondrion's size, which stays a card.
 
-### The thirteenth head: the viewer's half of the one standing record, the proofs piece by piece, and the refresh at `7b27e564f`, for the gate, 16 December 2026
+### The thirteenth head: the viewer's half of the one standing record, the proofs piece by piece, and the refresh at `7b27e564f`, for the gate, 16 and 17 December 2026
 
 Pushed with the twelfth head, on which it stands, with main's `9c8d70d2a` (D520) merged. The lead is asked for a gate
-and a merge of both, and for no decision. Forty-five files change beyond the twelfth head, and this note, all the view's
-own. Nothing outside `visualizer/`, and no file the gate watches.
+and a merge of the tip as one head, and for no decision: the twelfth head is not to land without this one (its note
+says why). Fifty files change beyond the twelfth head, this note among them, all the view's own. Nothing outside
+`visualizer/`, and no file the gate watches.
 
 **What it is.** The three lanes agreed on 16 December 2026 that the code, the proofs and the view should go hand in
 hand, each fact written once by the lane that owns it and joined by the piece's ID alone; the owner approved the
@@ -2519,6 +2526,7 @@ view's half, and the one refresh the lead asked the lane to hold until then.
 | **The Lean project's proofs, piece by piece.** A part of its own on each card, apart from the status and never a level: each claim that names the piece in `formal.about`, with its proof, its numerical check and its biology kept apart, the revisions it was tested at, and its page. A claim proved whose check failed is shown as both (the division into slots made ahead). A piece with none reads "No direct Lean claim listed". A list of all 183 claims, searchable, with those that name no piece of the manifest. A failed comparison of several pieces is laid on none. | `tools/extract_lean_claims.py`, `data/laws/claims.json`, `src/lenses/laws_claims.js` |
 | **The engine's pages.** A piece whose page exists at the manifest's revision, by the path rule of the format's page, links it and gives the page's own "In one sentence"; 25 pieces have one, no model has. | `tools/extract_laws.py`, `laws_card.js` |
 | **A scope line beside the status of every Scope feature that says "qualified or judged"** (fourteen; the eleventh head owed three), and a guard: the strict extraction refuses such a feature without one. Cell sheets' line carries E07-v1's negative result. | `data/architecture/overlay.json`, `tools/extract_architecture.py` |
+| **The Machines panels' lines on laws read the same resolver** (17 December). The six lines lose their hand-written statuses. Each of their nine laws has a line of its own in the resolver's words, unaltered: for the two the record states, the engine's word with its scope and its record, and how many records the file gives (three for the rotor's step law, two of them failed registrations, each apart on its card); for the seven it does not, "not stated". Each law is a door to its card. A line's own words say dated facts, each with its decision (when a law came to main; a review as D488 and D493 record it), and no word of the record's vocabulary that the record does not state for one of its laws. The flagellar motor's own file names the two rotary laws and gives neither a level: its sentence also stands alone in the Cell view, with no scope beside it. The catalogue's tool refuses both faults, with planted rows. | `src/lenses/machines_card.js`, `data/catalogue/overlay.json`, `data/machines/`, `tools/build_catalogue.py` |
 
 **Read against the engine's standing record, entry by entry.** No part of the map states a level higher than the
 record for any piece or model it states. Where the view said more, it was by a bare "qualified" on three Scope
@@ -2534,6 +2542,30 @@ characters as the source's words; a doubled full stop). All are mended, and the 
 real shape. And the first staging of this export was refused: the claims' file is published beside the page, and
 the staging's list of what a release may hold did not name it. It does now, with rows.
 
+**What the lane's own last read found on 17 December, and mended before this push.**
+
+- **The Machines panels stated levels the record does not** (the twelfth head's lines on laws, above). Mended as the
+  table says. One citation in a commit's message is superseded: `f863d4a17` says the mitochondria laws came to main
+  by D235 and D236, which decide that they be written; `4ed9ace1b` cites FR-13's row and its commit (`64565faa`).
+- **The scene lacked the planarian's rhabdites.** The Machines round added them to the species' file (their
+  measure, their place on the shelf and their source) and did not make the scene again, and the refresh's scene was
+  made from a tree without them. The bench showed the rhabdite's card from its own data; the scene's copy of the
+  species did not hold it. No row held the committed scene's species to a fresh make of their files. One does now
+  (`tests/species_switch.test.mjs`, in the build that test already runs), and fails with the stale scene planted.
+  The scene is made again, strictly, from a clean checkout of `7b27e564f`. (The message of `00c6e93d7` lays the
+  fault on the lane's merge; this account is the right one.)
+- **A law's door was wider than the panel.** The longest law ID gave the wide panel a sideways scroll. A door's
+  words now break where they must, and the Machines check holds it.
+- **A change to the Laws library's list alone did not select the Machines main check**, whose panels now read each
+  law's standing from it. It does now. The refresh's steps say that the bench is made after that list.
+- **A row of the Machines check was written twice, and three commits were made again for it.** The row's first form
+  read the panel's width by a property whose name begins with a word the privacy scan lists, and the scan counts a
+  line added in any commit, taken out later or not. So the three commits after the scene's were made again on a
+  fresh branch without that line; the earlier three are kept aside by the lane and are not in this history. The row
+  now asks the panel to scroll sideways and holds that it does not: with the wrap rule taken away it fails (the
+  panel moves 45 pixels). The whole browser check and the first two runs of the suite were on the tree before that
+  row was written again; what the row's tool runs ran again at this head (the table).
+
 **How the lane held it.**
 
 | Check | Result |
@@ -2542,6 +2574,11 @@ the staging's list of what a release may hold did not name it. It does now, with
 | `npm run test:release` at `0e0fb4ec6`, the engine named at a clean checkout of `7b27e564f` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
 | After the staging's mend (`8ed8501d2`): the Node files the selection names, and the site's own check on a staged copy of that tree | 123 tests, none failed. 240 of 240; the claims' file is in the release and answers at its address. The wait reached its two-minute bound once (stills of a landing left), as earlier heads' notes say. |
 | After the claims' file was made again and main's `9c8d70d2a` merged: what the selection names | 27 Node files, 499 tests, none failed; 13 scenarios (the Laws library's, the landing's and the fetch budgets among them), 440 of 440 rows. The merge of main changes nothing under `visualizer/`, and no engine file differs between `7b27e564f` and `9c8d70d2a`. |
+| **17 December, after the last read's mends.** The whole browser check with `--release` on the graphics card, on the tree of `8b3a2ab18` but for one row of the Machines check's tool (below) | All 129 scenarios, 3,649 of 3,649 rows, 33.7 minutes. |
+| `npm run test:release` on that tree, the engine named at a clean checkout of `7b27e564f` | 1,211 tests: 1,209 passed, 1 failed, 1 skipped. The failure was the lane's own: a row of the Cell view's test still pinned the end of the motor's old sentence. The row now holds the new sentence, and that it gives no law a level (`b9ff7d000`). |
+| `npm run test:release` on the tree of `b9ff7d000` but for that one row of the Machines check's tool, the engine named as above | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree as at `b9ff7d000` (a check tool's row is no part of a release) | 240 of 240. No file was set apart, and the wait did not reach its bound. |
+| At `b9ff7d000` (this head but for this note): every scenario the Machines check's tool runs, and the Node files the selection names for its change with the three test files the mends touched | 19 scenarios, 355 of 355 rows; eight Node files, 126 tests, none failed. |
 | The privacy scan against main | 0 for all four counts. |
 
 **What is not level, said plainly.**
@@ -2550,10 +2587,19 @@ the staging's list of what a release may hold did not name it. It does now, with
   written by hand, now each with a scope line and read against the record once. The next step puts them on the same
   resolver, each feature tied to the pieces it stands on by a cited row; a drawn thing never gains a level by sharing
   a name with a piece.
+- **Seven of the nine laws the Machines panels name have no entry in the standing record**, and read "not stated"
+  there: `cells.cycle.proton_coupled_atp_synthesis_cycle@1`,
+  `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`, `cells.cycle.proton_coupled_multi_atp_synthase@1`,
+  `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`,
+  `cells.cycle.cytochrome_c_oxygen_proton_cycle@1` and `cells.cycle.quinol_oxygen_proton_cycle@1`. Each line's own
+  sentence says when its law came to main and, for the three of D488 and D493, the review those decisions record;
+  it gives no level. Where the record comes to state one, the panel shows it with no change on the view's side.
+- **The scope is shown whole on a Machines panel**, as on a card: the record gives no shorter form, and cutting the
+  step law's would drop that it validates no real motor.
 - **The manifest's `doc` is empty for all 120 pieces**, though 25 pages exist; the view finds a page by the format's
   own path rule. If the manifest stated it, the view would read it there.
 - **The Lean registry says the engine revision it was read at (`5597ed22f`), which is older than the declarations
   shown (`7b27e564f`).** The list of claims says both, and says of neither that a result still holds.
-- **The page is 6,822,604 bytes of a bound of 6,860,000, and the published version holds 496 of at most 511 files**
+- **The page is 6,826,711 bytes of a bound of 6,860,000, and the published version holds 496 of at most 511 files**
   (the claims' file is the new one). The next refresh may pass the page's bound; it is then re-set, with the reason.
 - **The star atlas shows no sign of standing on its stars**; the List is the index.
