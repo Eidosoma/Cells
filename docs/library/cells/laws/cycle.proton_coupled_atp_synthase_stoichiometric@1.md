@@ -147,7 +147,9 @@ checking [ledger](../../GLOSSARY.md#ledger) closure and step-halving convergence
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Aggregate configurable Frame-B proton-coupled ATP synthase cycle law (FR-82, integer n_H in 1..8 H+/ATP, q = -n_H, synthetic saturable detailed-balance prefactor, stage_term and material_term) landed on CPU with 3-round independent non-builder review (60-digit Decimal audit, ledger closure, 0-diff D148 jaxprs) and full stack gate (D488); leaves out uncoupled proton slip, organism-specific kinetic constants, and rotor inertia; no pre-registered comparison protocol yet, and does NOT model an explicit multi-subunit F0F1 rotary or assembly machine.
+- **Source:** [`docs/DECISIONS.md` (D488)](../../../DECISIONS.md#d488-fr-79-f8570d48e-fr-82-eaaa5be6e-and-fr-68-e730ade68-landed-via-3-head-lane-a-full-src-stack-gate)
 
 <!-- /generated -->
 

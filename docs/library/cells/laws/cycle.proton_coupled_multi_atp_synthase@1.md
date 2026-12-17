@@ -161,7 +161,9 @@ checks, and checkpoint restart.
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Aggregate configurable Frame-B multi-ATP proton-coupled synthase cycle law (FR-86, integer n_H in 1..24, n_ATP in 1..6, affinity_share in 1..8, explicit Water@P, exact 1 M <-> 1 mM standard-state invariance, stage_term and material_term) landed on CPU with independent non-builder review (code-blind 60-digit Decimal/FD audit across 6 gears, compiled @3 device checks, 0-diff D148 jaxprs) and full stack gate (D493); leaves out uncoupled proton slip, enzyme-specific kinetic constants, and rotor inertia; no pre-registered comparison protocol yet, and does NOT model an explicit multi-subunit F0F1 rotary or assembly machine.
+- **Source:** [`docs/DECISIONS.md` (D493)](../../../DECISIONS.md#d493-fr-86-multi-atp-synthase-ed8c46b46-fr-68-exact-rational-joint-feasibility-certification-2fb72899c-fr-84-phase-1-hardening-d8d1a717b-and-lean-proofs-ffcb791ae-de9bfe8a6-landed)
 
 <!-- /generated -->
 
