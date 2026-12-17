@@ -1189,7 +1189,9 @@ run outputs ──adapters (next)── run view ──────────�
 Each group of the scene belongs to one lens, so the scene says where a part is shown.
 
 **What comes from the code** and so cannot drift: the files in each part and their sizes,
-which part uses which (imports), the plan's shared-state table (taken out of the plan by the
+which part uses which (imports; a statement that takes only modules out of a package counts as
+an import of those modules and not of the package's own file, since 17 December 2026), the plan's
+shared-state table (taken out of the plan by the
 engine's docs reset of 30 November 2026 and restored there as a standing table on 4 December;
 the plan's gates are not read, since that reset, D454, replaced the working order they belonged
 to); and, from the

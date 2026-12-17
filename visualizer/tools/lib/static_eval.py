@@ -146,8 +146,13 @@ class Module:
         parts = parts[: len(parts) - (level - 1)]
         return ".".join(parts + ([module] if module else []))
 
-    def imported_modules(self):
-        """Dotted names of every module this file imports (absolute)."""
+    def imported_modules(self, is_module=None):
+        """Dotted names of every module this file imports (absolute).
+
+        "from cells.models import surface_pump" names a module, not a constant, so each name a statement takes is
+        offered as a module too. Where `is_module` is given (whether a dotted name is a module of the tree) and every
+        name of one statement is a module, the package they are taken from is not counted for that statement: it
+        takes modules out of the package and nothing the package itself defines."""
         found = set()
         for node in ast.walk(self.tree):
             if isinstance(node, ast.Import):
@@ -155,9 +160,10 @@ class Module:
             elif isinstance(node, ast.ImportFrom):
                 base = self._absolute(node.module or "", node.level)
                 if base:
-                    found.add(base)
-                    # "from cells.models import surface_pump" names a module, not a constant.
-                    found.update(f"{base}.{alias.name}" for alias in node.names)
+                    named = [f"{base}.{alias.name}" for alias in node.names]
+                    if not (is_module and named and all(is_module(name) for name in named)):
+                        found.add(base)
+                    found.update(named)
         return found
 
     def line_count(self):

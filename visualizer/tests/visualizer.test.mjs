@@ -27,6 +27,27 @@ test("the generated scene is structurally valid", () => {
 test("the extractor placed every engine file and raised no warning", async () => {
   assert.equal(scene.meta.counts.engine_files_placed, scene.meta.counts.engine_files);
   assert.deepEqual(scene.meta.warnings, []);
+  // One part uses another where a file of the one imports a file of the other. A statement that takes only modules out
+  // of a package is an import of those modules and not of the package's own file, which may be another part's (17
+  // December 2026: the triangulated membrane model was drawn as using Vertex mechanics, the part that holds the file
+  // of the package its own laws are in, and a hundred relations of the map were of that kind). A name that is not a
+  // module, or a star, still counts the package. Planted: the rule not told which names are modules counts the
+  // package every time, as it did.
+  const imports = "import ast, json, pathlib, sys; sys.path.insert(0, sys.argv[1]); from lib import static_eval as s; d = json.load(sys.stdin); m = s.Module.__new__(s.Module); m.tree = ast.parse(d['source']); m.dotted = 'cells.models.x'; m.path = pathlib.Path('x.py'); print(json.dumps([sorted(m.imported_modules(set(d['modules']).__contains__)), sorted(m.imported_modules())]))";
+  const read = spawnSync("python3", ["-c", imports, path.join(ROOT, "tools")], {
+    input: JSON.stringify({
+      source: "from cells.laws.mechanics import membrane_surface as ms\nfrom cells.laws.pumps import RATE, nak\nfrom cells.registry import *\nimport cells.execution.state\nfrom . import sibling\n",
+      modules: ["cells.laws.mechanics", "cells.laws.mechanics.membrane_surface", "cells.laws.pumps", "cells.laws.pumps.nak", "cells.registry", "cells.execution.state", "cells.models", "cells.models.sibling"],
+    }),
+    encoding: "utf8",
+  });
+  assert.equal(read.status, 0, read.stderr);
+  const [told, untold] = JSON.parse(read.stdout);
+  assert.deepEqual(told, ["cells.execution.state", "cells.laws.mechanics.membrane_surface", "cells.laws.pumps", "cells.laws.pumps.RATE", "cells.laws.pumps.nak", "cells.models.sibling", "cells.registry", "cells.registry.*"]);
+  assert.deepEqual(untold.filter((name) => !told.includes(name)), ["cells.laws.mechanics", "cells.models"], "planted: the packages the old rule counted");
+  const usedBy = (id) => scene.relations.filter((relation) => relation.kind === "uses" && relation.from === id).map((relation) => relation.to);
+  assert.ok(usedBy("models.membrane").includes("laws.membrane_surface"), "the membrane model uses the laws of the membrane's surface");
+  assert.ok(!usedBy("models.membrane").includes("laws.mechanics"), "the membrane model is not drawn as using the vertex mechanics");
   // A feature that states a built status while every engine part named as implementing it is left out of the scene, or
   // none is named, is a warning, so a strict build refuses it (16 December 2026). Planted on the scene's own list of
   // what is left out: the fuel feature as it stood until then, and a feature of a registered pass that names no part.

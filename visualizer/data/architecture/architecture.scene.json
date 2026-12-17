@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T22:31:29Z",
+  "generated_at": "2026-12-17T23:39:13Z",
   "revision": "7914b6608",
   "revision_date": "2026-12-17",
   "dirty": false,
@@ -28,7 +28,7 @@
    "engine_files_read": 360,
    "engine_files_legacy": 0,
    "parts": 281,
-   "relations": 1391,
+   "relations": 1291,
    "by_kind": {
     "operator": 30,
     "component": 167,
@@ -86292,12 +86292,6 @@
   },
   {
    "from": "compute.ensemble",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "compute.ensemble",
    "to": "models.assembly",
    "kind": "uses",
    "weight": 9
@@ -86342,7 +86336,7 @@
    "from": "exec.batch",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "exec.batch",
@@ -86408,7 +86402,7 @@
    "from": "exec.batch_windows",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.batch_windows",
@@ -86466,12 +86460,6 @@
   },
   {
    "from": "exec.cli",
-   "to": "exec.state",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.cli",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 1
@@ -86514,12 +86502,6 @@
   },
   {
    "from": "exec.declarations",
-   "to": "exec.io",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.declarations",
    "to": "exec.model_table",
    "kind": "uses",
    "weight": 1
@@ -86540,7 +86522,7 @@
    "from": "exec.declarations",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.declarations",
@@ -86552,7 +86534,7 @@
    "from": "exec.declarations",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.declarations",
@@ -86570,7 +86552,7 @@
    "from": "exec.energy_check",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.energy_check",
@@ -86587,12 +86569,6 @@
   {
    "from": "exec.energy_check",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.energy_check",
-   "to": "laws.mechanics",
    "kind": "uses",
    "weight": 1
   },
@@ -86647,12 +86623,6 @@
   {
    "from": "exec.gpu_native",
    "to": "exec.specs",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.gpu_native",
-   "to": "exec.state",
    "kind": "uses",
    "weight": 1
   },
@@ -86726,7 +86696,7 @@
    "from": "exec.io",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 7
+   "weight": 5
   },
   {
    "from": "exec.io",
@@ -86762,13 +86732,13 @@
    "from": "exec.live_session",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.live_session",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.live_session",
@@ -86792,31 +86762,13 @@
    "from": "exec.live_session",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.live_session",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 5
-  },
-  {
-   "from": "exec.live_session",
-   "to": "laws.kinds",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.live_session",
-   "to": "laws.mechanics",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.live_session",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
+   "weight": 4
   },
   {
    "from": "exec.live_session",
@@ -86852,7 +86804,7 @@
    "from": "exec.live_session",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.live_session",
@@ -86879,12 +86831,6 @@
    "weight": 1
   },
   {
-   "from": "exec.live_session",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "exec.preparation",
    "to": "exec.specs",
    "kind": "uses",
@@ -86900,13 +86846,13 @@
    "from": "exec.registry",
    "to": "models.assembly_lineages",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.registry",
    "to": "models.assembly_lineages_v2",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.registry",
@@ -86966,13 +86912,13 @@
    "from": "exec.run_view",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.run_view",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.run_view",
@@ -86994,12 +86940,6 @@
   },
   {
    "from": "exec.run_view",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.run_view",
    "to": "models.composite",
    "kind": "uses",
    "weight": 1
@@ -87014,7 +86954,7 @@
    "from": "exec.run_view",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.runner",
@@ -87044,7 +86984,7 @@
    "from": "exec.runner",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.runner",
@@ -87062,7 +87002,7 @@
    "from": "exec.runner",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 10
+   "weight": 7
   },
   {
    "from": "exec.runner",
@@ -87096,15 +87036,9 @@
   },
   {
    "from": "exec.schedule",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.schedule",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 12
+   "weight": 11
   },
   {
    "from": "exec.schedule",
@@ -87115,12 +87049,6 @@
   {
    "from": "exec.schedule",
    "to": "laws.kinds",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.schedule",
-   "to": "laws.template",
    "kind": "uses",
    "weight": 1
   },
@@ -87143,12 +87071,6 @@
    "weight": 1
   },
   {
-   "from": "exec.spatial_replay",
-   "to": "exec.io",
-   "kind": "uses",
-   "weight": 4
-  },
-  {
    "from": "exec.specs",
    "to": "exec.energy_check",
    "kind": "uses",
@@ -87164,7 +87086,7 @@
    "from": "exec.specs",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 6
+   "weight": 4
   },
   {
    "from": "exec.specs",
@@ -87182,13 +87104,13 @@
    "from": "exec.specs",
    "to": "laws.channels",
    "kind": "uses",
-   "weight": 5
+   "weight": 3
   },
   {
    "from": "exec.specs",
    "to": "laws.cotransport",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.specs",
@@ -87206,7 +87128,7 @@
    "from": "exec.specs",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 9
+   "weight": 6
   },
   {
    "from": "exec.specs",
@@ -87218,13 +87140,13 @@
    "from": "exec.specs",
    "to": "laws.levels_of_detail",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.specs",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.specs",
@@ -87236,7 +87158,7 @@
    "from": "exec.specs",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 4
+   "weight": 1
   },
   {
    "from": "exec.specs",
@@ -87308,7 +87230,7 @@
    "from": "exec.specs",
    "to": "num.other",
    "kind": "uses",
-   "weight": 4
+   "weight": 1
   },
   {
    "from": "exec.specs",
@@ -87464,7 +87386,7 @@
    "from": "exec.vector_windows",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.vector_windows",
@@ -87476,7 +87398,7 @@
    "from": "exp.two_task",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 2
   },
   {
    "from": "exp.two_task",
@@ -87491,12 +87413,6 @@
    "weight": 1
   },
   {
-   "from": "exp.two_task",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "fr.compartment_ph",
    "to": "laws.electrodiffusion",
    "kind": "uses",
@@ -87505,12 +87421,6 @@
   {
    "from": "laws.calcium",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.calcium",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -87558,12 +87468,6 @@
   },
   {
    "from": "laws.declarations",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 2
@@ -87576,18 +87480,6 @@
   },
   {
    "from": "laws.declarations",
-   "to": "laws.channels",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
-   "to": "laws.cotransport",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
    "to": "laws.electrodiffusion",
    "kind": "uses",
    "weight": 5
@@ -87596,7 +87488,7 @@
    "from": "laws.declarations",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.declarations",
@@ -87606,21 +87498,9 @@
   },
   {
    "from": "laws.declarations",
-   "to": "laws.pumps",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.declarations",
@@ -87647,12 +87527,6 @@
    "weight": 1
   },
   {
-   "from": "laws.electrodiffusion",
-   "to": "laws.route_factors",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "laws.gard_catalysis",
    "to": "exec.modules",
    "kind": "uses",
@@ -87668,7 +87542,7 @@
    "from": "laws.gard_catalysis",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.gard_catalysis",
@@ -87679,12 +87553,6 @@
   {
    "from": "laws.inventory_coupling",
    "to": "exec.modules",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.inventory_coupling",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -87734,7 +87602,7 @@
    "from": "laws.kinds",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.kinds",
@@ -87764,7 +87632,7 @@
    "from": "laws.levels_of_detail",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.origin_laws",
@@ -87782,13 +87650,13 @@
    "from": "laws.origin_laws",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 8
+   "weight": 4
   },
   {
    "from": "laws.origin_laws",
    "to": "models.assembly_lineages",
    "kind": "uses",
-   "weight": 8
+   "weight": 4
   },
   {
    "from": "laws.origin_laws",
@@ -87804,12 +87672,6 @@
   },
   {
    "from": "laws.passive_permeation",
-   "to": "laws.cotransport",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.passive_permeation",
    "to": "laws.electrodiffusion",
    "kind": "uses",
    "weight": 6
@@ -87817,12 +87679,6 @@
   {
    "from": "laws.passive_permeation",
    "to": "laws.kinds",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.passive_permeation",
-   "to": "laws.route_factors",
    "kind": "uses",
    "weight": 1
   },
@@ -87836,7 +87692,7 @@
    "from": "laws.passive_permeation",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.passive_permeation",
@@ -87906,19 +87762,7 @@
   },
   {
    "from": "laws.route_factors",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "laws.route_factors",
    "to": "laws.transporters",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.species_identity",
-   "to": "exec.registry",
    "kind": "uses",
    "weight": 1
   },
@@ -87926,7 +87770,7 @@
    "from": "laws.species_identity",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "laws.species_identity",
@@ -87944,13 +87788,13 @@
    "from": "laws.species_identity",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.species_identity",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 3
+   "weight": 1
   },
   {
    "from": "laws.species_identity",
@@ -87974,7 +87818,7 @@
    "from": "laws.species_identity",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "laws.template",
@@ -88002,15 +87846,9 @@
   },
   {
    "from": "laws.transporters",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.transporters",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.transporters",
@@ -88026,31 +87864,13 @@
   },
   {
    "from": "laws.transporters",
-   "to": "laws.mechanics",
+   "to": "laws.pumps",
    "kind": "uses",
    "weight": 1
   },
   {
    "from": "laws.transporters",
-   "to": "laws.pumps",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "laws.transporters",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "laws.transporters",
    "to": "laws.species_identity",
-   "kind": "uses",
-   "weight": 3
-  },
-  {
-   "from": "laws.transporters",
-   "to": "laws.template",
    "kind": "uses",
    "weight": 3
   },
@@ -88082,7 +87902,7 @@
    "from": "models.assembly",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 7
+   "weight": 6
   },
   {
    "from": "models.assembly",
@@ -88103,12 +87923,6 @@
    "weight": 1
   },
   {
-   "from": "models.assembly",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "models.assembly_lineages",
    "to": "exec.devices",
    "kind": "uses",
@@ -88118,7 +87932,7 @@
    "from": "models.assembly_lineages",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages",
@@ -88146,12 +87960,6 @@
   },
   {
    "from": "models.assembly_lineages",
-   "to": "exec.state",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.assembly_lineages",
    "to": "laws.gard_catalysis",
    "kind": "uses",
    "weight": 1
@@ -88160,7 +87968,7 @@
    "from": "models.assembly_lineages",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 6
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages",
@@ -88184,7 +87992,7 @@
    "from": "models.assembly_lineages_v2",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages_v2",
@@ -88212,12 +88020,6 @@
   },
   {
    "from": "models.assembly_lineages_v2",
-   "to": "exec.state",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.assembly_lineages_v2",
    "to": "laws.origin_laws",
    "kind": "uses",
    "weight": 5
@@ -88232,13 +88034,13 @@
    "from": "models.assembly_lineages_v2",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 46
+   "weight": 19
   },
   {
    "from": "models.assembly_lineages_v2",
    "to": "models.assembly_lineages",
    "kind": "uses",
-   "weight": 24
+   "weight": 13
   },
   {
    "from": "models.assembly_lineages_v2",
@@ -88250,7 +88052,7 @@
    "from": "models.assembly_lineages_v2",
    "to": "num.other",
    "kind": "uses",
-   "weight": 4
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages_v2",
@@ -88266,12 +88068,6 @@
   },
   {
    "from": "models.composite",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "models.composite",
    "to": "exec.schedule",
    "kind": "uses",
    "weight": 1
@@ -88280,7 +88076,7 @@
    "from": "models.composite",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "models.composite",
@@ -88303,12 +88099,6 @@
   {
    "from": "models.composite",
    "to": "laws.species_identity",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "models.composite",
-   "to": "laws.template",
    "kind": "uses",
    "weight": 2
   },
@@ -88340,7 +88130,7 @@
    "from": "models.composite",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.composite",
@@ -88440,12 +88230,6 @@
   },
   {
    "from": "models.membrane",
-   "to": "laws.mechanics",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.membrane",
    "to": "laws.membrane_surface",
    "kind": "uses",
    "weight": 1
@@ -88464,12 +88248,6 @@
   },
   {
    "from": "models.pump_tissue",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 4
-  },
-  {
-   "from": "models.pump_tissue",
    "to": "exec.schedule",
    "kind": "uses",
    "weight": 2
@@ -88478,7 +88256,7 @@
    "from": "models.pump_tissue",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 9
+   "weight": 8
   },
   {
    "from": "models.pump_tissue",
@@ -88496,13 +88274,7 @@
    "from": "models.pump_tissue",
    "to": "laws.channels",
    "kind": "uses",
-   "weight": 4
-  },
-  {
-   "from": "models.pump_tissue",
-   "to": "laws.cotransport",
-   "kind": "uses",
-   "weight": 1
+   "weight": 3
   },
   {
    "from": "models.pump_tissue",
@@ -88514,19 +88286,19 @@
    "from": "models.pump_tissue",
    "to": "laws.electrodiffusion",
    "kind": "uses",
-   "weight": 7
+   "weight": 6
   },
   {
    "from": "models.pump_tissue",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 8
+   "weight": 5
   },
   {
    "from": "models.pump_tissue",
    "to": "laws.kinds",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.pump_tissue",
@@ -88538,13 +88310,7 @@
    "from": "models.pump_tissue",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 11
-  },
-  {
-   "from": "models.pump_tissue",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
+   "weight": 8
   },
   {
    "from": "models.pump_tissue",
@@ -88556,7 +88322,7 @@
    "from": "models.pump_tissue",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.pump_tissue",
@@ -88592,7 +88358,7 @@
    "from": "models.pump_tissue",
    "to": "num.other",
    "kind": "uses",
-   "weight": 5
+   "weight": 1
   },
   {
    "from": "models.pump_tissue",
@@ -88614,15 +88380,9 @@
   },
   {
    "from": "models.replacement",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.replacement",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "models.replacement",
@@ -88649,18 +88409,6 @@
    "weight": 1
   },
   {
-   "from": "models.replacement",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.resolved",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
    "from": "models.resolved",
    "to": "exec.schedule",
    "kind": "uses",
@@ -88682,7 +88430,7 @@
    "from": "models.resolved",
    "to": "laws.channels",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.resolved",
@@ -88694,13 +88442,13 @@
    "from": "models.resolved",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.resolved",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.resolved",
@@ -88713,12 +88461,6 @@
    "to": "num.field",
    "kind": "uses",
    "weight": 4
-  },
-  {
-   "from": "models.resolved",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 2
   },
   {
    "from": "models.resolved",
@@ -88742,19 +88484,13 @@
    "from": "models.vertex",
    "to": "laws.mechanics",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "models.water",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.water",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 10
+   "weight": 8
   },
   {
    "from": "models.water",
@@ -88767,12 +88503,6 @@
    "to": "models.pump_tissue",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "models.water",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "models.water",
@@ -88793,12 +88523,6 @@
    "weight": 1
   },
   {
-   "from": "models.water",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
    "from": "num.blas_pin",
    "to": "exec.specs",
    "kind": "uses",
@@ -88807,12 +88531,6 @@
   {
    "from": "num.buffered_volume_gauge",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "num.buffered_volume_gauge",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -88831,12 +88549,6 @@
   {
    "from": "num.continuum_grid",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "num.continuum_grid",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -88856,7 +88568,7 @@
    "from": "num.continuum_grid",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.field",
@@ -88874,7 +88586,7 @@
    "from": "num.field",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.field",
@@ -88898,12 +88610,6 @@
    "from": "num.imex",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "num.mech_analysis",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -88916,7 +88622,7 @@
    "from": "num.mech_analysis",
    "to": "laws.mechanics",
    "kind": "uses",
-   "weight": 4
+   "weight": 2
   },
   {
    "from": "num.mech_analysis",
@@ -88970,7 +88676,7 @@
    "from": "num.projective",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 3
+   "weight": 1
   },
   {
    "from": "num.projective",
@@ -89000,7 +88706,7 @@
    "from": "num.projective",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.projective",
@@ -89009,16 +88715,10 @@
    "weight": 1
   },
   {
-   "from": "num.projective",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "num.stationary",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.stationary",
@@ -89049,12 +88749,6 @@
    "to": "num.field",
    "kind": "uses",
    "weight": 1
-  },
-  {
-   "from": "num.stationary",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 2
   },
   {
    "from": "num.transport",
@@ -89088,21 +88782,9 @@
   },
   {
    "from": "op.cells.operator.cell_growth@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.cell_growth@1",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.cell_growth@1",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.cell_growth@1",
@@ -89154,12 +88836,6 @@
   },
   {
    "from": "op.cells.operator.cell_growth@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.cell_growth@1",
    "to": "op.cells.operator.continuum_field_exchange@1",
    "kind": "uses",
    "weight": 1
@@ -89180,19 +88856,13 @@
    "from": "op.cells.operator.cell_growth@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.cell_owned_compartments@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
@@ -89204,7 +88874,7 @@
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
@@ -89215,12 +88885,6 @@
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "num.field",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.cell_owned_compartments@1",
-   "to": "num.other",
    "kind": "uses",
    "weight": 1
   },
@@ -89238,15 +88902,9 @@
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.continuum_field_exchange@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
@@ -89258,12 +88916,6 @@
    "from": "op.cells.operator.continuum_field_exchange@1",
    "to": "laws.kinds",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.continuum_field_exchange@1",
-   "to": "laws.reactions",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89271,12 +88923,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.continuum_field_exchange@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
@@ -89300,7 +88946,7 @@
    "from": "op.cells.operator.continuum_field_exchange@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
@@ -89336,7 +88982,7 @@
    "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
@@ -89353,12 +88999,6 @@
   {
    "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
    "to": "op.contract",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.electrode_current_injection@1",
-   "to": "exec.registry",
    "kind": "uses",
    "weight": 1
   },
@@ -89406,25 +89046,13 @@
   },
   {
    "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 6
+   "weight": 5
   },
   {
    "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
-   "to": "laws.kinds",
    "kind": "uses",
    "weight": 1
   },
@@ -89460,12 +89088,6 @@
   },
   {
    "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "to": "num.water",
    "kind": "uses",
    "weight": 1
@@ -89478,27 +89100,15 @@
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.integer_unit_population@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.integer_unit_population@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
@@ -89510,7 +89120,7 @@
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
@@ -89522,19 +89132,13 @@
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.isopotential_partition@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
@@ -89556,12 +89160,6 @@
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.isopotential_partition@1",
    "to": "models.composite",
    "kind": "uses",
    "weight": 1
@@ -89580,12 +89178,6 @@
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.isopotential_partition@1",
    "to": "op.cells.operator.membrane_entity_state@1",
    "kind": "uses",
    "weight": 1
@@ -89594,19 +89186,13 @@
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.k_anion_symport_mass_action@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
@@ -89618,7 +89204,7 @@
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
    "to": "laws.cotransport",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
@@ -89652,15 +89238,9 @@
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.liquid_routing@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
@@ -89676,12 +89256,6 @@
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.liquid_routing@1",
    "to": "models.pump_tissue",
    "kind": "uses",
    "weight": 1
@@ -89690,7 +89264,7 @@
    "from": "op.cells.operator.liquid_routing@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
@@ -89720,29 +89294,17 @@
    "from": "op.cells.operator.liquid_routing@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.local_species_reactions@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.local_species_reactions@1",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -89780,12 +89342,6 @@
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.membrane_entity_state@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89814,12 +89370,6 @@
   },
   {
    "from": "op.cells.operator.moving_slot_division@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.moving_slot_division@1",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 2
@@ -89834,12 +89384,6 @@
    "from": "op.cells.operator.moving_slot_division@1",
    "to": "laws.kinds",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.moving_slot_division@1",
-   "to": "laws.mechanics",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89847,12 +89391,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.moving_slot_division@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.moving_slot_division@1",
@@ -89882,7 +89420,7 @@
    "from": "op.cells.operator.moving_slot_division@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.moving_slot_division@1",
@@ -89906,19 +89444,13 @@
    "from": "op.cells.operator.moving_slot_division@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.neutral_arrival_labels@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
@@ -89940,12 +89472,6 @@
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.neutral_arrival_labels@1",
    "to": "num.field",
    "kind": "uses",
    "weight": 1
@@ -89954,7 +89480,7 @@
    "from": "op.cells.operator.neutral_arrival_labels@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
@@ -89970,27 +89496,15 @@
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.population_unit_turnover@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.population_unit_turnover@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
@@ -90032,19 +89546,13 @@
    "from": "op.cells.operator.population_unit_turnover@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.restricted_cleft_lumen@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@1",
@@ -90098,19 +89606,13 @@
    "from": "op.cells.operator.restricted_cleft_lumen@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.restricted_cleft_lumen@2",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@2",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@2",
@@ -90164,12 +89666,6 @@
    "from": "op.cells.operator.restricted_cleft_lumen@2",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_bath_composition@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -90181,12 +89677,6 @@
   {
    "from": "op.cells.operator.scheduled_bath_composition@1",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_bath_composition@1",
-   "to": "laws.kinds",
    "kind": "uses",
    "weight": 1
   },
@@ -90218,7 +89708,7 @@
    "from": "op.cells.operator.scheduled_bath_composition@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_bath_composition@1",
@@ -90236,19 +89726,13 @@
    "from": "op.cells.operator.scheduled_bath_composition@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_cell_replacement@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 6
+   "weight": 5
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
@@ -90260,7 +89744,7 @@
    "from": "op.cells.operator.scheduled_cell_replacement@1",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
@@ -90300,15 +89784,9 @@
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@2",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_cell_replacement@2",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 6
+   "weight": 5
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@2",
@@ -90341,22 +89819,10 @@
    "weight": 1
   },
   {
-   "from": "op.cells.operator.scheduled_cell_replacement@2",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_insertion@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
@@ -90390,12 +89856,6 @@
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_insertion@1",
    "to": "op.cells.operator.membrane_entity_state@1",
    "kind": "uses",
    "weight": 1
@@ -90404,19 +89864,13 @@
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_insertion@2",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
@@ -90458,19 +89912,13 @@
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_trafficking@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
@@ -90524,19 +89972,13 @@
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_species_exchange@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_species_exchange@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_species_exchange@1",
@@ -90560,19 +90002,13 @@
    "from": "op.cells.operator.scheduled_species_exchange@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_species_turnover@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 9
+   "weight": 7
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
@@ -90585,12 +90021,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.scheduled_species_turnover@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
@@ -90626,19 +90056,13 @@
    "from": "op.cells.operator.scheduled_species_turnover@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 4
-  },
-  {
-   "from": "op.cells.operator.site_occupancy@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "op.cells.operator.site_occupancy@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.site_occupancy@1",
@@ -90692,13 +90116,13 @@
    "from": "op.cells.operator.site_occupancy@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
@@ -90708,21 +90132,9 @@
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.species_regulated_availability@1",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.species_regulated_availability@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
@@ -90746,19 +90158,13 @@
    "from": "op.cells.operator.species_regulated_availability@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.templated_polymerisation@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
@@ -90777,12 +90183,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.templated_polymerisation@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
@@ -90824,7 +90224,7 @@
    "from": "op.cells.operator.templated_polymerisation@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.contract",
@@ -90848,7 +90248,7 @@
    "from": "op.contract",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 3
+   "weight": 1
   },
   {
    "from": "op.contract",
