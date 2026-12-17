@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-17 UTC (post-D522).
+Last updated: 2026-12-17 UTC (post-D523).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D522; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D523; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-17 (D522)
+## Active tracks as of 2026-12-17 (D523)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 17 December 2026
+
+- **Tier-3 surgical fixes (`1e87ab7c7` → `d709dca12` — `species_reactions` `jax.debug_infs` / XLA DAZ bit-pattern guard & `test_continuity_acceptance` anchor) landed (D523):**
+  - `3` files (`src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions.py`, `tests/integration/test_continuity_acceptance.py`, `+0` IDs): fixes both proactive Tier-3 failures (`jax.debug_infs(True)` eager `sign * xp.inf` + latent XLA:CPU DAZ/FTZ subnormal fusion via `_float64_mag_bits`; stale `execution/schedule.py` anchor moved in D517). Independent non-builder review ([REVIEW.md](/mnt/workspaces/Cells/tier3-fixes-20261217-review/REVIEW.md)): **`APPROVE`** (`1,332/1,332` D148 0-ULP, both Tier-3 tests PASS).
+  - **[Solo D148 Lane B full `src/` gate](/mnt/workspaces/Cells/gate-tier3-fixes-20261217/out/gate.log) PASS (`done = 0`, `30.5 min`, exact tree `40a8cdaea803`):** `ruff 0`, IDs `12,334 → 12,334`, pre-lock `8/8` (`113 s`), `crossrev` `8/11` identical + `3/11` exact 14 `.checked_step.txt` (`144 s`), Tiers 1+2 `526/526` `0 changed` (`1,347 s`), warm G1 `113/113` equal (`226 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` heads 12+13 (`c10e40638` → `022ca9386` — Viewer O1 standing resolver, per-piece Lean claims, `7b27e564f` refresh & Machines bench) landed (D522) — completing all 3 lanes of O1:**
   - `74` files beyond D521 strictly under `visualizer/` (`0` `src/`, `0` watched files): adds single standing resolver (`laws_standing.js`, `data/engine/standing.json`), per-piece Lean proofs & searchable 183-claim index (`laws_claims.js`, `data/laws/claims.json`), Engine map/Laws library/cards refreshed at `7b27e564f`, and Machines bench updates (`129/129` browser `3,649/3,649`, `1,210/1,211` `npm run test:release`, `240/240` site check).

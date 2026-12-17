@@ -3390,6 +3390,20 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-c10e40638-20261217/out/{stack.json,stack.log,gate/gate.log}`, D358):**
   - **PASS (`done = 0`, `6.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `022ca9386e55` [tree `5ebcba0b2af8`] landed bit-for-bit on `main` `4e900df25`):** `preflight` 0, IDs `12,334 → 12,334` (`+0`), pre-lock `7/7` (`100 s`, `cold 0`), `strace`-selected Tiers 1+2 **`52/52` `0 changed`** (`45` ran + `7` reused, `222 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D523: Tier-3 surgical fixes (`1e87ab7c7` → `d709dca12` — `species_reactions` `jax.debug_infs` / XLA DAZ bit-pattern guard & `test_continuity_acceptance` anchor) landed
+
+2026-12-17.
+
+- **Tier-3 surgical fixes (`tier3-fixes-20261217` `1e87ab7c721e` → `d709dca12180`, `3` files, `0` new test files, `+0` IDs):**
+  - Resolves both actionable failures caught by the proactive cold Tier-3 baseline run (`/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/diff.json`):
+    1. `src/cells/operators/species_reactions.py`: replaces eager `sign * xp.inf` / `xp.nan` inside `_safe_scale_product` (which tripped `jax.debug_infs(True)` in Tier-3 `test_species_reactions_runs.py::test_every_unused_branch_and_padded_entry_stays_finite_in_jax`) with guarded `xp.where` selections, and introduces `_float64_mag_bits` (`jax.lax.bitcast_convert_type` + `stop_gradient` + `& 0x7FFFFFFFFFFFFFFF` in JAX; contiguous `uint64` bitmask in NumPy) to close a latent XLA:CPU MXCSR DAZ+FTZ fusion hazard on subnormal magnitudes while preserving zero-ULP D148 parity (`1,332/1,332` arrays) and `<= 1.15e-14` Finding-10 precision.
+    2. `tests/unit/test_species_reactions.py`: adds eager `jax.debug_nans(True)` / `jax.debug_infs(True)` assertions inside the existing regression test (`+0` IDs).
+    3. `tests/integration/test_continuity_acceptance.py`: updates `EDITS["binding"]` anchor on `execution/schedule.py` from `replacement.control_values(spec, times)` to `_replacement_control_values(spec, times)` (moved in D517).
+  - Independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/tier3-fixes-20261217-review/REVIEW.md)): **`APPROVE`** (`0` blockers, `1,332/1,332` D148 0-ULP, `202/202` unit tests, both Tier-3 tests PASS, `ruff 0`, privacy `0/0/0/0`).
+- **Solo D148 Lane B full `src/` gate (`/mnt/workspaces/Cells/gate-tier3-fixes-20261217/{crossrev-expected.txt,out/gate.log}`):**
+  - **PASS (`done = 0`, `30.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `d709dca12180` [tree `40a8cdaea803`] landed bit-for-bit on `main` `6611baf16`):** `preflight` 0, `ruff` 0 (`3` `.py` files), IDs `12,334 → 12,334` (`+0`, `0` missing), pre-lock `8/8` (`113 s`, `cold 0`), `crossrev` **`8/11` identical + `3/11` exact match to all `14` declared `.checked_step.txt` files** (`144 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`518` ran + `8` reused, `1,347 s`, `cold 0`; D454 A3 shadow-audit `clean_pass`, `eligible: true`, `saved_cpu_seconds: 4306.1`), warm G1 **`113/113` equal** (`problems 0`, `226 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
