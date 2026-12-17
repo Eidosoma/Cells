@@ -7,7 +7,10 @@
 //            a planted card bringing both back; a real press on a shape and on a shape's name
 //            chooses it and its panel says what Cells models of it as the record does; the search
 //            finds a machine by a gene; the panel's door opens the Protein atlas on its proteins; the
-//            flagellar motor chosen shows its parts and, by the card's Detail, its subunits; a
+//            flagellar motor chosen shows its parts and, by the card's Detail, its subunits; the ATP
+//            synthase's and the motor's lines on laws give each law's standing as the one resolver
+//            words it (17 December 2026), and a real press on a law's door opens its card in the Laws
+//            library; a
 //            frame at 1400 by 900 leaves room at 60 frames a second, within the draw ceiling.
 //            THEME=dark: the same in the dark theme.
 //   phone    on a 390 px phone the bar keeps to one row, the card folds to one line, and a machine
@@ -30,11 +33,13 @@
 // called), WIDTH and HEIGHT. One browser at a time: it takes the lock in tools/lib/browser_lock.mjs.
 
 import { spawn } from "node:child_process";
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
-import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
+import { DEFAULT_LAWS, DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
+import { Library } from "../src/lenses/laws_data.js";
+import { signWords, standingOf } from "../src/lenses/laws_standing.js";
 import { within } from "./lib/measures.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
@@ -223,6 +228,11 @@ try {
     // Since 16 December 2026: the engine's laws of its cycle, by their IDs as the catalogue the page carries gives them, and FR-13's
     // line that no model of the machine itself is built; nothing says the machine is modelled.
     check("its panel names the engine's three laws of its cycle in aggregate and says that no model of the machine itself is built", records.laws.length === 3 && records.laws.every((law) => law && s.panel.includes(law)) && /no model of the machine itself is built yet/.test(s.panel) && !/(?<!not )\bmodell?ed\b/i.test(s.panel), JSON.stringify([records.laws, s.panel.slice(0, 400)]));
+    // How each law stands: the one resolver's words (src/lenses/laws_standing.js) from the standing file the page carries, read
+    // here from the same list, never written here; and a door to each law's card.
+    const laws = new Library(JSON.parse(await readFile(DEFAULT_LAWS, "utf8")));
+    const standingLine = (law) => { const standing = standingOf(law, laws); return standing && `${law} · ${standing.stated ? signWords(standing) : standing.words}`; };
+    check("its panel gives each law's standing as the one resolver words it, and a door to each law's card in the Laws library", records.laws.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.includes(`Explore ${law} in the Laws atlas`)), JSON.stringify([records.laws.map(standingLine), s.doors]));
     // The search.
     const field = await placeOf(`root.querySelector("#cells-find")`);
     if (field) await click(field.x, field.y, 300);
@@ -269,6 +279,16 @@ try {
     s = await state();
     check("the card's Detail shows its subunits (level 3)", s.level === 3, JSON.stringify([subunits, s.level]));
     await shot(`${NAME}-motor`);
+    // Its two laws of its class: each law's standing as the one resolver words it (the step law's level with its scope, its
+    // record and how many records the file gives), and a real press on the step law's door opens its card, records and all.
+    const rotor = ["cells.cycle.ion_rotary_step@1", "cells.cycle.ion_rotary_serial@1"];
+    check("the motor's panel gives each of its laws' standing as the one resolver words it, with a door to each law's card", rotor.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.includes(`Explore ${law} in the Laws atlas`)) && /gives three records for it/.test(s.panel), JSON.stringify([rotor.map(standingLine), s.doors]));
+    const lawDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => button.textContent === "Explore cells.cycle.ion_rotary_step@1 in the Laws atlas")`);
+    if (lawDoor) await click(lawDoor.x, lawDoor.y, 1500);
+    for (let tries = 0; tries < 60 && (await state()).lens !== "laws"; tries++) await sleep(250);
+    s = await state();
+    check("a real press on that door opens the step law's card in the Laws library, with its records apart", Boolean(lawDoor) && s.lens === "laws" && String(s.selected || "").endsWith("ion_rotary_step@1") && /How it stands, in the engine's words/.test(s.panel) && /Its records, as the standing file gives them/.test(s.panel), JSON.stringify([lawDoor, s.lens, s.selected, s.panel.slice(0, 200)]));
+    await press('.switch [data-lens="machines"]', 1500);
     // The ATP synthase, the machine the engine plans first: its measured parts, then each chain, by the card's Detail.
     await evaluate(`${V}.select("machine:atp-synthase", { fly: true })`);
     await sleep(2200);

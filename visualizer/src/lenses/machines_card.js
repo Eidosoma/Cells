@@ -7,6 +7,8 @@
 import { Catalogue, IONS, PREFIX, ORGANELLE, FAMILY, byFamily, kindOf, organelleKind, citeShort } from "./machines_data.js";
 import { membraneOf, partsByChains, partOfChain as partOfChainIn, SHELF } from "./machines_layout.js";
 import { inSpecies } from "./proteins.js";
+import { Library, pageId as lawPageId } from "./laws_data.js";
+import { signWords, standingOf } from "./laws_standing.js";
 
 /** A swatch for each kind of mark the view draws (machines_styles.js), and one for each group. */
 export const SWATCH = { sized: "mach-sized", card: "mach-card", chosen: "mach-chosen", none: "mach-none", organelle: "mach-organelle" };
@@ -182,6 +184,60 @@ export function describePart(catalogue, species, owner, partId, { scene = catalo
 }
 
 /**
+ * The Laws library the page carries (the scene's `laws`, with the engine's standing file), read once for each list: where the
+ * page carries none, or the library refuses it, null, and a law's standing is then not said.
+ */
+const LAW_LIBRARIES = new WeakMap();
+export function lawLibrary(scene) {
+  const raw = scene?.laws;
+  if (!raw?.pieces) return null;
+  if (!LAW_LIBRARIES.has(raw)) {
+    let library = null;
+    try {
+      library = new Library(raw);
+    } catch {
+      library = null;
+    }
+    LAW_LIBRARIES.set(raw, library);
+  }
+  return LAW_LIBRARIES.get(raw);
+}
+
+/**
+ * How one law of a line on laws stands, by the one resolver (laws_standing.js, `standingOf`), in its words unaltered: a stated
+ * level with its scope and its record as the Laws library's List gives them (`signWords`), or, where it states none, the
+ * resolver's words for that; `records` is how many records the standing file gives for it, each of which stands apart, with
+ * its own word, scope and record, on the law's card in the Laws library, one press away. Null where the page carries no Laws
+ * library or its declarations do not list the law.
+ */
+export function lawStanding(law, scene) {
+  const library = lawLibrary(scene);
+  const standing = library ? standingOf(law, library) : null;
+  if (!standing) return null;
+  return { stated: standing.stated, words: standing.stated ? signWords(standing) : standing.words, records: standing.records.length };
+}
+
+const COUNTS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const counted = (n) => COUNTS[n] || String(n);
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A law's line in a line on laws: its ID, and how it stands in the resolver's words, with how many records it has. */
+export function lawStandingLine(law, said) {
+  if (!said) return `${law} · how it stands is not said here: this page carries no Laws library that lists it`;
+  const records = said.records ? ` · The engine's standing file gives ${counted(said.records)} record${said.records === 1 ? "" : "s"} for it, each apart on its card in the Laws library` : "";
+  return `${law} · ${said.words}${records}`;
+}
+
+/** What a line on laws says of its laws' standing, beside its label: how many laws, and for how many the engine states a level. */
+function lawsDetail(standings) {
+  const n = standings.length, stated = standings.filter(({ said }) => said?.stated).length;
+  const laws = `${capital(counted(n))} law${n === 1 ? "" : "s"}`;
+  if (!stated) return `${laws}; the engine states ${n === 1 ? "no level for it" : "a level for none of them"}`;
+  const which = stated === n ? (n === 1 ? "it" : n === 2 ? "both" : "each") : `${counted(stated)} of them`;
+  return `${laws}; the engine states a level for ${which}, given below with its scope and its record`;
+}
+
+/**
  * The lines of the record on what Cells models of a machine: each names its record and says only what it says. A kind whose
  * cycle, or whose class, the engine holds in laws has a line on those laws (the overlay's records of them, each a law's ID in
  * its file at a revision), and FR-13's line then says that no model of the machine itself is built, never that the engine has
@@ -202,7 +258,15 @@ export function recordLines(catalogue, item, scene) {
       const sources = records.flatMap((record) => (record.names.path === record.path
         ? [{ path: record.path, where: `${named(record)}; ${record.where}`, revision: record.revision }]
         : [{ path: record.path, where: record.where, revision: record.revision }, { path: record.names.path, where: named(record), revision: record.revision }]));
-      lines.push({ label: line.label, detail: line.status, lines: [line.says], source: sources[0], sources, laws: records.map((record) => record.law) });
+      // How each law stands is the engine's standing record's, by the one resolver, law by law: never a level written here. The
+      // line's own words say what the laws are and where the engine names the machine; its laws' cards stand whole one press away.
+      const standings = records.map((record) => ({ law: record.law, said: lawStanding(record.law, scene) }));
+      lines.push({
+        label: line.label,
+        detail: lawsDetail(standings),
+        lines: [line.says, ...standings.map(({ law, said }) => lawStandingLine(law, said))],
+        source: sources[0], sources, laws: records.map((record) => record.law), standings,
+      });
       continue;
     }
     const own = typeof line === "object" ? line : null;
@@ -240,6 +304,12 @@ export function recordLines(catalogue, item, scene) {
     });
   }
   return lines;
+}
+
+/** Each law a machine's lines on laws name: a door to its card in the Laws library, where its standing, records and proofs stand whole. */
+export function lawDoors(records, scene) {
+  const library = lawLibrary(scene);
+  return records.flatMap((line) => line.laws || []).filter((law, index, all) => all.indexOf(law) === index && library?.piece(law)?.where === "declared").map((law) => ({ label: `Explore ${law} in the Laws atlas`, lens: "laws", value: lawPageId(law) }));
 }
 
 /** The doors from a machine into the other views: the Protein atlas on its proteins, the Cell view where it sits, its closer view. */
@@ -491,7 +561,7 @@ function describeVault(catalogue, species, item, scene, level) {
   ].filter((section) => section?.items?.length);
   const keys = [...(item.size?.sources || []), ...(gathered.vault.sources || []), vault.preprint.source].filter((key, index, all) => key && all.indexOf(key) === index);
   sections.push({ title: "Sources and licences", items: keys.map((key) => catalogue.source(key)).filter(Boolean).map(sourceItem) });
-  const doors = [...doorsOf(item, scene, species), ...rows.filter(([id]) => (gathered.proteins.find((value) => value[0] === id))).slice(0, 4).map(([id, row]) => ({ label: `Show ${geneOf(id, row)} in the Protein atlas`, lens: "proteins", show: "own", find: id }))];
+  const doors = [...doorsOf(item, scene, species), ...lawDoors(records, scene), ...rows.filter(([id]) => (gathered.proteins.find((value) => value[0] === id))).slice(0, 4).map(([id, row]) => ({ label: `Show ${geneOf(id, row)} in the Protein atlas`, lens: "proteins", show: "own", find: id }))];
   return {
     id: item.id, label: item.label, kind: "machine", eyebrow: `${group?.label || "Machines"} · ${where}`, swatch: item.sized ? SWATCH.sized : SWATCH.card,
     chips: [{ label: "Illustration", title: "Drawn as a simple shape from a published size, or as a card where no size is in hand: not a structure, and not a run" }, { label: item.sized ? "Drawn to scale" : "No size in hand" }, { label: "Function not known", title: "UniProt's lines are hedged and the preprint says the function remains unknown" }],
@@ -557,7 +627,7 @@ function describeOrganelle(catalogue, species, item, scene, { drawn = null } = {
       { title: "What Cells models of it", note: "Only what the map says of the part of the Cell view it is drawn at.", items: records.map(({ label, detail, lines }) => ({ label, detail, lines })) },
       { title: "Sources and licences", items: sources.map((key) => catalogue.source(key)).filter(Boolean).map(sourceItem) },
     ].filter((section) => section.items.length),
-    doors: doorsOf(item, scene, species),
+    doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
     sources: [...records.flatMap((line) => line.sources || []), item.size?.held ? { path: `visualizer/${item.size.file}`, where: "the measurement this size rests on, cited and held there" } : null, entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.where || "cell.parts" } : null, { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" }].filter(Boolean),
     keywords: [kind.plain, group?.label].filter(Boolean).join(" "),
   };
@@ -683,7 +753,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
     facts,
     sections,
     ...(entry.structures ? { disclosures: [{ title: "How the coordinates were measured", lines: [size] }] } : {}),
-    doors: doorsOf(item, scene, species),
+    doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
     sources: [
       ...records.flatMap((line) => line.sources || [line.source]).filter(Boolean),
       entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.families ? `families, ${entry.named.families.join(", ")}` : `cell.capabilities, ${entry.named.capability}` } : null,

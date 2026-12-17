@@ -75,9 +75,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives its
   `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today one
   kind has one: the ATP synthase, "Planned, first", on D209, which says that D193's law has since
-  landed and that the machine M1 is to build is not built.
+  come to main (20 November 2026; D235, D236) and that the machine M1 is to build is not built.
 - **A line on laws** (since 16 December 2026) is a kind's where the engine holds the machine's
-  cycle, or the cycle of its class, in laws: `{ "laws": [<record>, ...], "label", "status", "says" }`.
+  cycle, or the cycle of its class, in laws: `{ "laws": [<record>, ...], "label", "says" }`.
   Each of its records names one law (`law`, its ID) in its file (`path`, `where` "LAW_ID, line N")
   at a full `revision`, and the line of the engine's own record that names the machine or its
   class (`names`: `scope` "machine" or "class", `path`, `where` ending in its line, and the `words`
@@ -86,13 +86,29 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   class, the kind has no line on laws. A line whose records name a class is labelled "A law of its
   class" or "Laws of its class", says the class in the record's own scope words, and says that the
   law claims no organism's or machine's numbers where the record says so. `says` names each law by
-  its ID, its grade as the record gives it and no more ("development, not judged" only where a
-  record says so outright, as FR-13's row does of the mitochondria lane's laws, with the lane
-  paused, D268; "independently reviewed", with no registered comparison named, for FR-82's and
-  FR-86's, D488 and D493), that the laws hold the machine in aggregate, as a population's rate,
-  and are not a model of the machine itself, and, for a law from a model of mitochondria, that it
-  claims nothing of any organism's own (the line stands on every bench that has the kind, a
-  bacterium's too). Every record is pinned at main `088e53f8e`; the catalogue test reads each
+  its ID, that the laws hold the machine in aggregate, as a population's rate, and are not a model
+  of the machine itself, and, for a law from a model of mitochondria, that it claims nothing of
+  any organism's own (the line stands on every bench that has the kind, a bacterium's too). Where
+  it gives a decision's fact (came to main on a date, reviewed independently, no registered
+  comparison named, the step law's pass at its comparison's third registration after two that
+  failed: D439, D459, D463), it says that fact with its decision's number, never by a level word.
+- **How a law stands** (since 17 December 2026) is not written in the catalogue: a line on laws
+  has no `status`. The page says it law by law from the engine's standing file
+  (`cells.standing_manifest@1`, carried in the Laws library's list, `data/laws/pieces.json`, as
+  `standing`) by the one resolver the Laws library calls (`src/lenses/laws_standing.js`,
+  `standingOf`): for a law it states, the engine's word with its scope in the engine's words and
+  its record, as the Laws library's List gives them (`signWords`), and, where the file gives
+  records for it, how many, each standing apart on the law's card; for one it does not, the
+  resolver's words for that ("not stated: the engine's declarations give no level for it"). The
+  line's detail counts its laws and those the engine states a level for. The resolver answers for
+  the engine's IDs only, so a drawn machine never gains a level by a name. Each law is a door to
+  its card in the Laws library ("Explore <ID> in the Laws atlas"), where its standing, records and
+  proofs stand whole. The tool refuses a line on laws that gives a `status`, and one whose label or
+  `says` carries a word of the standing file's vocabulary (`status_vocabulary`) that the file
+  does not state for any of its laws (`record_line_problem`, given the standing file); the
+  catalogue test holds every line on laws, as the page shows it, to the resolver's words and to
+  the same vocabulary rule, with planted faults, and a standing file changed in a copy moves the
+  line with it. Every record is pinned at main `088e53f8e`; the catalogue test reads each
   cited line there, and skips that reading alone in a copy that holds no history. The tool refuses a line whose
   records name no law, are read at no full revision, give no naming line, are labelled against
   their scope, or that does not say each law's ID (`record_line_problem`); the page leaves out a

@@ -564,15 +564,32 @@ def structure_bench(species, path, group_ids, kinds, sources, inputs, cite):
     return entries, by_protein, summary, shelf
 
 
-def record_line_problem(kind_id, line, records):
+def standing_words(standing, laws):
+    """The levels of the engine's standing file (cells.standing_manifest@1, carried in data/laws/pieces.json as `standing`, the
+    copy the viewer's one resolver reads): (every word of its vocabulary, the words it states for any of these laws, as an
+    entry's status or a record's)."""
+    vocabulary = set((standing or {}).get("status_vocabulary") or {})
+    stated = set()
+    for law in laws:
+        entry = ((standing or {}).get("pieces") or {}).get(law) or {}
+        stated.update(value for value in [entry.get("status"), *[record.get("status") for record in entry.get("records") or []]] if value)
+    return vocabulary, stated
+
+
+def record_line_problem(kind_id, line, records, standing=None):
     """What is wrong with a line of a kind's `records`, or None: a record's key; a line of the kind's own on a record (its
     status and what it says); or, since 16 December 2026, a line on the engine's laws of the machine's cycle or of its class,
     each law a record of the overlay that names it (`law`) in its file at a full revision, with the line of the engine's own
     record that names the machine or its class (`names`: its `scope`, `path`, `where` with the line, and the `words` there);
-    a line any of whose laws names a class only says so in its label, and the line says each law by its ID."""
+    a line any of whose laws names a class only says so in its label, and the line says each law by its ID. Since 17 December
+    2026 a line on laws gives no status of its own: how each law stands is the engine's standing file's, which the page says
+    by its one resolver; and, given that file, its words carry no level of the file's vocabulary that the file does not state
+    for one of its laws (a decision's fact is said as that fact, with its decision's number)."""
     if isinstance(line, dict) and "laws" in line:
-        if "ref" in line or not (isinstance(line["laws"], list) and line["laws"] and line.get("label") and line.get("status") and line.get("says")):
-            return f"the kind {kind_id}: a line on laws names its laws and gives its label, its status and what it says"
+        if "status" in line:
+            return f"the kind {kind_id}: a line on laws gives no status of its own: how each law stands is the engine's standing file's, said by the page's one resolver"
+        if "ref" in line or not (isinstance(line["laws"], list) and line["laws"] and line.get("label") and line.get("says")):
+            return f"the kind {kind_id}: a line on laws names its laws and gives its label and what it says"
         for key in line["laws"]:
             record = records.get(key) if isinstance(key, str) else None
             if not record or not record.get("law") or not re.fullmatch(r"[0-9a-f]{40}", record.get("revision") or "") or not record.get("path"):
@@ -585,6 +602,13 @@ def record_line_problem(kind_id, line, records):
         of_class = any(records[key]["names"]["scope"] == "class" for key in line["laws"])
         if of_class != bool(re.match(r"^(A law|Laws) of its class\b", line["label"])):
             return f"the kind {kind_id}: its line on laws is labelled {line['label']!r}, and its records name {'a class' if of_class else 'the machine'}"
+        if standing is not None:
+            vocabulary, stated = standing_words(standing, [records[key]["law"] for key in line["laws"]])
+            for word in sorted(vocabulary - stated):
+                pattern = r"\b" + r"[_ ]".join(map(re.escape, word.split("_"))) + r"\b"
+                found = re.search(pattern, f"{line['label']} {line['says']}", re.I)
+                if found:
+                    return f"the kind {kind_id}: its line on laws says {found.group(0)!r}, a level of the engine's standing vocabulary that its standing file does not state for any of its laws"
         return None
     key = line.get("ref") if isinstance(line, dict) else line
     if key not in records:
@@ -602,6 +626,12 @@ def build():
     if overlay.get("format") != OVERLAY_FORMAT:
         raise Breach(f"{rel(overlay_path)} is not {OVERLAY_FORMAT}")
     groups = {group["id"]: group for group in overlay["groups"]}
+    # The engine's standing file as the page carries it (the Laws library's list, data/laws/pieces.json): the levels a line on
+    # laws may not give by a word of its own.
+    laws_path = ROOT / "data" / "laws" / "pieces.json"
+    standing = read(laws_path).get("standing") if laws_path.exists() else None
+    if not standing or not standing.get("status_vocabulary"):
+        raise Breach(f"{rel(laws_path)} carries no standing file with its vocabulary: a line on laws cannot be checked against it")
     # The gathered dossiers (schema/MACHINE_DOSSIERS.md): the kinds looked for, and for each species with a dossier file,
     # its machines, their proteins by tier, counts per cell from open papers, and each protein's machines.
     gather_path = ROOT / "data" / "catalogue" / "gather.json"
@@ -622,7 +652,7 @@ def build():
         if kind["group"] not in groups:
             raise Breach(f"the kind {kind['id']} names no group of the overlay: {kind['group']}")
         for line in kind.get("records") or []:
-            problem = record_line_problem(kind["id"], line, overlay["records"])
+            problem = record_line_problem(kind["id"], line, overlay["records"], standing)
             if problem:
                 raise Breach(problem)
         kinds[kind["id"]] = dict(kind)

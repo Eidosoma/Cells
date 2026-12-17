@@ -13,6 +13,8 @@ import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/lenses/machines_data.js";
 import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords } from "../src/lenses/machines_card.js";
+import { Library } from "../src/lenses/laws_data.js";
+import { NOT_STATED, signWords, standingOf } from "../src/lenses/laws_standing.js";
 import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
@@ -26,12 +28,16 @@ const core = read("data/catalogue/catalogue.json");
 const benchOf = (species) => read(`data/catalogue/benches/${species}.json`);
 const raw = { ...core, entries: Object.keys(core.benches).flatMap((species) => benchOf(species).entries), by_protein: Object.fromEntries(Object.keys(core.benches).map((species) => [species, benchOf(species).by_protein])), none_found: Object.fromEntries(Object.keys(core.benches).map((species) => [species, benchOf(species).none_found || []])), organelles: Object.keys(core.benches).flatMap((species) => benchOf(species).organelles || []) };
 const overlay = read("data/catalogue/overlay.json");
-const scene = { ...read("data/architecture/architecture.scene.json"), catalogue: raw };
+// The page carries the Laws library's list beside the catalogue (with the engine's standing file in it), as tools/lib/build_page.mjs makes it.
+const scene = { ...read("data/architecture/architecture.scene.json"), catalogue: raw, laws: read("data/laws/pieces.json") };
 const motor = read("data/machines/ecoli.flagellar-motor.json");
 const catalogue = new Catalogue(raw, scene);
 const SPECIES = [...new Set([...raw.entries.map((entry) => entry.species), ...(scene.proteins.atlases || []).map((atlas) => atlas.id)])];
 /** A word of a status the record has not given: none may stand on the page for a machine (D209). */
 const CLAIMED = /(?<!not |no )\b(modelled|modeled|qualified|judged|designed|simulated)\b/i;
+/** A panel's words (as JSON) with how its laws stand set apart: a law's level, with its scope and record, in the one resolver's
+ * words (src/lenses/laws_standing.js), is the engine's standing file's, as a record's words are the record's (17 December 2026). */
+const apart = (text, item) => (item?.kind ? recordLines(catalogue, item, scene) : []).flatMap((line) => line.standings || []).map(({ said }) => said && JSON.stringify(said.words).slice(1, -1)).filter(Boolean).reduce((out, said) => out.split(said).join(""), text);
 /** A catalogue in which the thale cress has no size in hand (no species has none since 17 November 2026): the all-cards case. */
 const bare = { ...raw, entries: raw.entries.map((entry) => (entry.species === "thalecress" ? { ...entry, size: undefined } : entry)), unit_sizes: { ...raw.unit_sizes, species: raw.unit_sizes.species.filter((value) => value !== "thalecress") } };
 const bareScene = { ...scene, catalogue: bare };
@@ -177,7 +183,9 @@ test("what Cells models of a machine is said only as a record says it: a status 
         // A law from a model of mitochondria says, on every bench (a bacterium's too), that it claims nothing of any organism's own;
         // a grade is the record's own: "not judged" only beside "development", as FR-13's row says it.
         if (/model of oxidative phosphorylation in mitochondria/.test(line.says)) assert.match(line.says, /in mitochondria and claims nothing of any organism's own/, kind.id);
-        assert.doesNotMatch(line.says.replace(/development, not judged/g, ""), /not judged/, kind.id);
+        // How a law stands is the engine's standing file's, said by the one resolver: a line on laws gives no status of its own (17 December 2026).
+        assert.ok(!("status" in line), `${kind.id}: a line on laws gives no status of its own`);
+        assert.doesNotMatch(line.says, /not judged/, kind.id);
         continue;
       }
       assert.equal(kind.id, "atp-synthase", `${kind.id} has a status line of its own`);
@@ -189,7 +197,8 @@ test("what Cells models of a machine is said only as a record says it: a status 
     for (const item of catalogue.of(species)) {
       const panel = describe(catalogue, species, item.id, { scene });
       // UniProt's own sentences are quoted as UniProt's (one says a domain "has been modeled": a structure's model, not Cells').
-      const words = JSON.stringify({ ...panel, sections: (panel.sections || []).filter((section) => section.key !== "laws" && !section.title?.startsWith("Copies, in UniProt's words")) });
+      // A law's standing in the resolver's words is set apart, as the record's words are; any other word of a status still fails.
+      const words = apart(JSON.stringify({ ...panel, sections: (panel.sections || []).filter((section) => section.key !== "laws" && !section.title?.startsWith("Copies, in UniProt's words")) }), item);
       assert.ok(!CLAIMED.test(words.replace(/E\. coli is proposed, not modelled/g, "")), `${species} ${item.id}: ${words.match(CLAIMED)?.[0]}`);
       const own = raw.kinds.find((kind) => kind.id === "atp-synthase").records.find((line) => typeof line === "object");
       if (item.kind) assert.equal(words.includes(own.status), item.id === "machine:atp-synthase", `${species} ${item.id}`);
@@ -204,7 +213,7 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
   assert.equal(fr13("thalecress", "v-atpase"), "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
   const laws = recordLines(catalogue, catalogue.item("human", "machine:atp-synthase"), scene).find((line) => line.laws);
-  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Landed: one not judged, two independently reviewed", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
+  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Three laws; the engine states a level for none of them", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
   assert.ok(describe(catalogue, "human", "machine:atp-synthase", { scene }).sources.some((source) => source.path.endsWith("proton_coupled_multi_atp_synthase.py")), "every law's file stands in the panel's list");
   // Planted: a line on laws that names a record of no law, or a law's record read at no revision, is not said, and FR-13's line
   // keeps its general words.
@@ -227,6 +236,59 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.equal(problems[0], null);
   assert.equal(problems[1], null);
   assert.deepEqual(problems.slice(2).map((value) => typeof value === "string" && value.startsWith("the kind complex-i")), [true, true, true, true, true, true, true, true, true, true]);
+  // How each law stands (17 December 2026): the engine's standing file's, as the page carries it, said by the one resolver
+  // (src/lenses/laws_standing.js), law by law. Every law a line names is a piece the declarations list; the line shows the
+  // resolver's words unaltered (a stated level with its scope and record, as the Laws library's List gives them, or its words
+  // for none), with how many records the file gives; and no line on laws carries a level word of the file's vocabulary that the
+  // file does not state for one of its laws.
+  const library = new Library(scene.laws);
+  const vocabulary = Object.keys(scene.laws.standing.status_vocabulary);
+  const unstated = (line, standings) => {
+    const allowed = new Set(standings.flatMap((standing) => (standing.stated ? [standing.word, ...standing.records.map((record) => record.word)] : [])));
+    const text = [line.label, line.detail, ...line.lines].join(" ");
+    return vocabulary.filter((word) => !allowed.has(word) && new RegExp(`\\b${word.split("_").join("[_ ]")}\\b`, "i").test(text));
+  };
+  const resolved = (standing) => (standing.stated ? signWords(standing) : standing.words);
+  const mismatched = (line, standings) => line.laws.filter((law, index) => !line.lines[index + 1].startsWith(`${law} · ${resolved(standings[index])}`) || /standing file gives \w+ records? for it/.test(line.lines[index + 1]) !== standings[index].records.length > 0);
+  const shown = (species, id, at = scene) => {
+    const other = at === scene ? catalogue : new Catalogue(raw, at);
+    return recordLines(other, other.item(species, `machine:${id}`), at).find((line) => line.laws);
+  };
+  const benches = { "atp-synthase": "human", "complex-i": "human", "complex-iii": "human", "complex-iv": "human", "cytochrome-bo3": "ecoli", "flagellar-motor": "ecoli" };
+  assert.deepEqual(Object.keys(benches).sort(), withLaws);
+  for (const [id, species] of Object.entries(benches)) {
+    const line = shown(species, id), standings = line.laws.map((law) => standingOf(law, library));
+    assert.ok(standings.every(Boolean) && line.laws.every((law) => library.piece(law)?.where === "declared"), `${id}: each of its laws is a piece the declarations list`);
+    assert.deepEqual(line.standings.map(({ said }) => said.words), standings.map(resolved), id);
+    assert.deepEqual(mismatched(line, standings), [], id);
+    assert.deepEqual(unstated(line, standings), [], id);
+  }
+  // Planted: a standing file that states a level for complex I's law (a copy of the page's, changed): its line says it in the
+  // resolver's words, with its scope and record, and counts it; the page's own file, untouched, still states none.
+  const stated = structuredClone(scene.laws);
+  stated.standing.pieces["cells.cycle.nadh_ubiquinone_proton_cycle@1"] = { status: "qualified", scope: "A planted scope.", status_source: "docs/DECISIONS.md#d999-planted" };
+  const moved = shown("human", "complex-i", { ...scene, laws: stated });
+  assert.deepEqual([moved.detail, moved.lines[1]], ["One law; the engine states a level for it, given below with its scope and its record", "cells.cycle.nadh_ubiquinone_proton_cycle@1 · qualified · Scope, in the engine's words: A planted scope. · Its record: DECISIONS.md, D999"]);
+  assert.deepEqual([shown("human", "complex-i").detail, shown("human", "complex-i").lines[1]], ["One law; the engine states no level for it", `cells.cycle.nadh_ubiquinone_proton_cycle@1 · ${NOT_STATED}`]);
+  // Planted: a level word the file does not state for complex I's law, in the line's words or in place of its standing, is
+  // caught; the same word on the motor's line, whose file states it for one of its laws, is not.
+  const complex = shown("human", "complex-i"), engine = complex.laws.map((law) => standingOf(law, library));
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "landed"), ...complex.lines.slice(1)] }, engine), ["landed"]);
+  const forged = { ...complex, lines: [complex.lines[0], `${complex.laws[0]} · development`] };
+  assert.deepEqual([unstated(forged, engine), mismatched(forged, engine)], [["development"], complex.laws]);
+  const rotor = shown("ecoli", "flagellar-motor"), rotorStandings = rotor.laws.map((law) => standingOf(law, library));
+  assert.deepEqual(unstated({ ...rotor, lines: [rotor.lines[0].replace("came to main", "landed"), ...rotor.lines.slice(1)] }, rotorStandings), unstated(rotor, rotorStandings));
+  // The tool refuses both faults where the overlay is written: a status of a line on laws, and a level word of the vocabulary
+  // that the standing file does not state for any of the line's laws ("landed" on the motor's line it states for one).
+  const motorLine = raw.kinds.find((kind) => kind.id === "flagellar-motor").records.find((line) => line.laws);
+  const refusals = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; standing = json.load(open(sys.argv[2]))["standing"]; records, lines = json.loads(sys.argv[3]); print(json.dumps([b.record_line_problem(kind, line, records, standing) for kind, line in lines]))`, path.join(ROOT, "tools"), path.join(ROOT, "data", "laws", "pieces.json"),
+    JSON.stringify([overlay.records, [["complex-i", real], ["complex-i", { ...real, status: "Landed" }], ["complex-i", { ...real, says: real.says.replace("came to main", "landed") }], ["complex-i", { ...real, says: `${real.says} It was judged negative.` }], ["flagellar-motor", motorLine], ["flagellar-motor", { ...motorLine, says: motorLine.says.replace("came to main", "landed") }], ["flagellar-motor", { ...motorLine, says: `${motorLine.says} Paused.` }]]])], { encoding: "utf8" }));
+  assert.equal(refusals[0], null);
+  assert.match(refusals[1], /gives no status of its own/);
+  assert.match(refusals[2], /says 'landed', a level of the engine's standing vocabulary/);
+  assert.match(refusals[3], /says 'judged negative'/);
+  assert.deepEqual([refusals[4], refusals[5]], [null, null]);
+  assert.match(refusals[6], /says 'Paused'/);
 });
 
 test("a species' machines: its own entries, and the law inventory's units its atlas found there", () => {
@@ -281,6 +343,10 @@ test("its doors: the Protein atlas where the species' own proteins hold the set,
   const ribosome = describe(catalogue, "ecoli", "machine:ribosome", { scene });
   assert.deepEqual(ribosome.doors.map((door) => door.label), ["Show its 59 proteins in the Protein atlas", "Show where it sits in the cell"]);
   assert.deepEqual(describe(catalogue, "ecoli", "machine:flagellar-motor", { scene }).doors.find((door) => door.look), { label: "Look closer in the cell", lens: "cell", look: "closer", machine: "flagellar-motor" });
+  // Each law its lines on laws name: a door to that law's card in the Laws library (17 December 2026); a page with no library, none.
+  assert.deepEqual(describe(catalogue, "ecoli", "machine:flagellar-motor", { scene }).doors.filter((door) => door.lens === "laws"), ["cells.cycle.ion_rotary_step@1", "cells.cycle.ion_rotary_serial@1"].map((law) => ({ label: `Explore ${law} in the Laws atlas`, lens: "laws", value: `laws:${law}` })));
+  const unlawed = { ...scene, laws: undefined };
+  assert.equal(describe(new Catalogue(raw, unlawed), "ecoli", "machine:flagellar-motor", { scene: unlawed }).doors.filter((door) => door.lens === "laws").length, 0);
   assert.equal(describe(catalogue, "mpneumoniae", "machine:ribosome", { scene }).doors.filter((door) => door.lens === "proteins").length, 0, "no set of its proteins is marked, so no door into the atlas");
   assert.ok(describe(catalogue, "mpneumoniae", "machine:attachment-organelle", { scene }).doors.some((door) => door.mark === "where" && door.value === "attachment organelle"));
   // A machine the species shown does not have says which do.
@@ -761,7 +827,7 @@ test("the dossiers on the benches: which machines, named by what, their proteins
   // Nothing on any panel of the two benches claims a model.
   for (const species of ["ecoli", "human"]) for (const item of catalogue.of(species)) if (!item.unit) {
     const panel = words(species, item.id);
-    assert.doesNotMatch(JSON.stringify({ ...panel, sections: panel.sections.filter((value) => !value.title.startsWith("Copies, in UniProt's words")) }), CLAIMED, `${species} ${item.id}`);
+    assert.doesNotMatch(apart(JSON.stringify({ ...panel, sections: panel.sections.filter((value) => !value.title.startsWith("Copies, in UniProt's words")) }), item), CLAIMED, `${species} ${item.id}`);
   }
 });
 
@@ -990,7 +1056,7 @@ test("the eight dossiers on the benches: candidates by family said as such, and 
   // Nothing on any panel of any bench claims a model.
   for (const species of SPECIES) for (const item of catalogue.of(species)) if (!item.unit) {
     const panel = words(species, item.id);
-    assert.doesNotMatch(JSON.stringify({ ...panel, sections: panel.sections.filter((value) => !value.title.startsWith("Copies, in UniProt's words")) }), CLAIMED, `${species} ${item.id}`);
+    assert.doesNotMatch(apart(JSON.stringify({ ...panel, sections: panel.sections.filter((value) => !value.title.startsWith("Copies, in UniProt's words")) }), item), CLAIMED, `${species} ${item.id}`);
   }
   // UniProt's sentences stand in quotation marks, as UniProt's.
   assert.ok(section(words("ecoli", "machine:ftsh"), "Copies, in UniProt's words").items[0].lines.every((line) => /^“.*”$/.test(line)));
