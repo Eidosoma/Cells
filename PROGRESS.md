@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-17 UTC (post-D525).
+Last updated: 2026-12-17 UTC (post-D526).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D525; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D526; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-17 (D525)
+## Active tracks as of 2026-12-17 (D526)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 17 December 2026
+
+- **Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed (D526):**
+  - `14` files (`8` new + `6` wiring/config `+59/-0`, `+5` Tier-1 IDs, `0` edits to existing qualified models, `0` external/copyleft imports): adds deterministic CPU FP64 3-D triangulated membrane mechanics ([TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md](docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md), `membrane_surface.py`, `triangulated_membrane_spec.py`, `triangulated_membrane.py`) with $C^2$ smooth-Meyer mixed dual area, cotangent mean curvature, exact Gauss–Bonnet, `jax.grad` forces, exact energy/dissipation/control-work/momentum closure, pure-host read-only morphometrics & $E_{\text{data}}/E_{\text{bend}}$ discrepancy/degeneracy observer (`membrane_morphometrics.py`), pure-host Spatial Replay v2 `@3` exporter with periodic seam unwrapping (`membrane_replay.py`), independent analytical + SciPy continuum axisymmetric benchmarks (`validation/membrane/helfrich_benchmarks.py`), O1 `development` standing entry in `docs/library/standing.json`, and 1 compact Tier-1 test (`test_triangulated_membrane_mechanics.py`, `5 passed`, cold single-core `27.63 s`). 3-round independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/triangulated-membrane-m1-review-20261217/REVIEW.md)): **`APPROVE`** (`0` blockers, `0` nits).
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/gate-triangulated-membrane-m1-20261217/out/gate/gate.log) PASS (`done = 0`, `24.9 min`, exact tree `f4ba1bde263d`):** `ruff 0`, IDs `12,334 → 12,339` (`+5`), pre-lock `8/8` (`117 s`), `crossrev` **`11/11` identical** (`143 s`), full Tiers 1+2 **`527/527` `0 changed`** (`1,071 s`), warm G1 **`113/113` equal** (`165 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` head 14 (`49fad978e` → `aa4217490` — O1 `fc66f4a23` refresh carrying D524 standing rows) landed (D525):**
   - `15` files strictly under `visualizer/` (`0` `src/`, `0` watched files, `+0` IDs): refreshes engine files byte for byte at `fc66f4a23` (`22` stated pieces & `2` models, picking up D524's 7 respiratory / ATP-synthase cycle laws on the Machines bench), brings Laws list/cards/tests level with the record, and fixes full heading link text rendering in `laws_standing.js` (`129/129` browser `3,649/3,649`, `1,210/1,211` `npm run test:release`, `240/240` site check).
