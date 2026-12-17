@@ -171,7 +171,7 @@ test("four bands in order, each card in one, of one of three kinds, with a stand
   for (const id of cards.bands[1].cards) {
     const card = byId.get(id);
     const said = card.record.map((entry) => `${entry.says} ${entry.item || ""}`).join(" ");
-    assert.ok(/qualif|judged|passes|passed|FAIL|fails/i.test(said) || ["qualified", "failed"].includes(card.standing.status), `${id}: neither a qualification nor a judged run in its record`);
+    assert.ok(/qualif|judged|passes|passed|FAIL|fails/i.test(said) || ["registered", "failed"].includes(card.standing.status), `${id}: neither a qualification nor a judged run in its record`);
   }
   const folder = mkdtempSync(path.join(os.tmpdir(), "cells-cards-control-"));
   try {
@@ -266,7 +266,7 @@ test("a card says judged or qualified only where a map part or a verdict says so
     const card = byId.get(id);
     assert.equal(card.standing.from, "map", id);
     assert.ok(judged.levels.some((level) => level.id === partOf(card.standing.part).status), id);
-    if (!["qualified", "failed"].includes(card.standing.status)) assert.ok(card.record.some((entry) => entry.verdict), `${id}: no judged run's verdict behind it`);
+    if (!["registered", "failed"].includes(card.standing.status)) assert.ok(card.record.some((entry) => entry.verdict), `${id}: no judged run's verdict behind it`);
   }
   // Passes and failures side by side in it, not set apart: a failed level and failed verdicts are among its cards.
   assert.ok(judged.cards.some((id) => byId.get(id).standing.status === "failed"));
@@ -278,7 +278,7 @@ test("a card says judged or qualified only where a map part or a verdict says so
   for (const card of cards.cards.filter((item) => item.answer)) {
     const outcome = catalogue.experiments[card.answer.experiment].outcome;
     assert.deepEqual([card.answer.judged, card.answer.answer, card.answer.label, card.answer.text], [outcome.judged, outcome.answer, outcome.label, outcome.text]);
-    if (card.answer.judged) assert.equal(card.standing.status, "qualified", card.id);
+    if (card.answer.judged) assert.equal(card.standing.status, "registered", card.id);
   }
   // A standing from the catalogue or an entry is its words, unchanged.
   for (const card of cards.cards) {

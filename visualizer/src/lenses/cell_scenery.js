@@ -193,7 +193,7 @@ function chloroplasts(env, sizes, id) {
   const kept = spots.filter((spot) => spot.kept);
   const lens = new THREE.SphereGeometry(half, 18, 12).scale(1, flat, 1);
   // Green, as a chloroplast is (the user, 16 November 2026): the one piece of scenery with a colour of
-  // its own. Where colour shows status it is neutral like the rest, since green there says "qualified".
+  // its own. Where colour shows status it is neutral like the rest, since green there says "registered pass or judgement".
   const body = env.glass({ opacity: 0.86, glass: 0.15, depthWrite: true, thin: 0.6, texture: "grain", natural: "bioChloroplast" });
   env.add(env.instanced(lens, body, kept.map((spot) => ({ position: spot.at, direction: spot.out }))), id);
   const text = few ? `${kept.length} of ${of.toLocaleString("en-US")} chloroplasts drawn, enlarged` : `${kept.length} of ${of.toLocaleString("en-US")} chloroplasts drawn: the rest were cut away`;

@@ -737,9 +737,9 @@ try {
   // The legend counts what the cell view gives it, growth and the rotors among them, as the status rows show it (the counts
   // themselves are held to the files by tests/species_levels.test.mjs).
   const rows = s.legend.filter(([label]) => label in s.statusLabels);
-  check("Human: the legend's status rows count the cell's parts as the view gives them, one implemented and guarded among them", rows.length === Object.keys(s.statusLabels).length && rows.every(([label, count]) => count === (s.counted[s.statusLabels[label]] || 0)) && s.counted.guarded >= 1 && s.counted.qualified >= 1, JSON.stringify([s.legend, s.counted]));
+  check("Human: the legend's status rows count the cell's parts as the view gives them, one implemented and guarded among them", rows.length === Object.keys(s.statusLabels).length && rows.every(([label, count]) => count === (s.counted[s.statusLabels[label]] || 0)) && s.counted.guarded >= 1 && s.counted.registered >= 1, JSON.stringify([s.legend, s.counted]));
   // Each new part's panel: its status with its date, the scope of a status held in one protocol's scope beside it, and its record.
-  for (const [id, title, status, scope, cites] of [["cap.rotors", "Ion-driven rotors", "Qualified or judged · 2 Dec 2026", "In scope: one registered protocol, for the step law: a generic rotor, on CPU", /docs\/DECISIONS\.md · D463: /], ["cap.growth", "Cell growth", "Implemented and guarded · 16 Dec 2026", null, /docs\/DECISIONS\.md · D513: /]]) {
+  for (const [id, title, status, scope, cites] of [["cap.rotors", "Ion-driven rotors", "Registered pass or judgement · 2 Dec 2026", "In scope: one registered protocol, for the step law: a generic rotor, on CPU", /docs\/DECISIONS\.md · D463: /], ["cap.growth", "Cell growth", "Implemented and guarded · 16 Dec 2026", null, /docs\/DECISIONS\.md · D513: /]]) {
     await evaluate(`${V}.select(${JSON.stringify(id)})`);
     await sleep(400);
     s = await state();

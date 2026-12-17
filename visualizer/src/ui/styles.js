@@ -125,7 +125,7 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
 
 /* How each status is drawn, repeated small. */
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; position: relative; vertical-align: -1px; }
-.swatch-qualified { background: var(--st-qualified); }
+.swatch-registered { background: var(--st-registered); }
 .swatch-guarded { background: var(--st-guarded); }
 .swatch-routine { background: var(--st-routine); }
 .swatch-external { background: var(--st-external); border-radius: 50%; }
@@ -303,7 +303,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 /* A fact from the record: a mark and its words. The mark's colour repeats what the sign says. */
 .mark { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; flex: none; background: var(--muted); }
 .mark svg { width: 15px; height: 15px; fill: none; stroke: var(--bg-raised); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.mark-yes { background: var(--st-qualified); }
+.mark-yes { background: var(--st-registered); }
 .mark-no { background: var(--st-failed); }
 .mark-mixed { background: var(--st-designed); }
 .fact { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; }

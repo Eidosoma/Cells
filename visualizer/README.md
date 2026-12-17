@@ -26,7 +26,10 @@ One data file, the scene, drawn through six lenses, each under a tab, in this or
 Selecting a part that belongs to another lens takes you there: a protein unit's connection
 opens the engine part that holds its law, and that part lists the units it holds laws for.
 A part's id of a view's own (`laws:…`) opens that view from any other, so
-`select=laws:kir2p1_mh2@1` works without `lens=`.
+`select=laws:kir2p1_mh2@1` works without `lens=`. `isolate=<status>` shows the parts of one
+status of the map alone (the page reads it and never writes it). Three status ids were renamed
+on 17 December 2026: `qualified` is now `registered`, `landed` is `guarded` and `established`
+is `routine`; an older address with one of the three lights no part.
 
 A view can also stand on a page of its own (`node tools/build_view_page.mjs <view>`):
 the Laws library and the origin-of-life view each have such a page beside their place
@@ -49,13 +52,16 @@ browser profile), so the line stands in their pictures where it finds room.
 
 Three things are encoded, and kept apart:
 
-- **Status**: qualified or judged, implemented and guarded, in routine use, designed, planned,
-  failed, external reference. The first two follow the plan's four levels (D156). These are the
-  map's own reading of the project's documents, and the legend says so. Of the engine's
-  standing vocabulary the legend keeps one word, "qualified", in "Qualified or judged", whose
-  meaning says what each of its two words covers; until 17 December 2026 "in routine use" was
-  "Established" (id `established`) and "implemented and guarded" had the id `landed`, and
-  `tools/extract_architecture.py` now refuses any other legend word of that vocabulary. Where a
+- **Status**: registered pass or judgement, implemented and guarded, in routine use, designed,
+  planned, failed qualification, external reference. The first two follow the plan's four
+  levels (D156). These are the map's own reading of the project's documents, and the legend
+  says so. No id and no label of the legend is a word of the engine's standing vocabulary, and
+  `tools/extract_architecture.py` refuses one that is. Until 17 December 2026 three were:
+  "Registered pass or judgement" was "Qualified or judged" (id `qualified`), "In routine use"
+  was "Established" (id `established`), and "Implemented and guarded" had the id `landed`. A
+  registered pass or judgement is a registered qualification the part passed, or a registered
+  experiment it was used in, whatever that experiment's verdict; a part that failed its own
+  registered qualification stands under "Failed qualification". Where a
   part is exactly one piece the engine's standing record states, the overlay ties it by hand
   (`engine_id`, held by the strict extraction to an ID the declarations list), and its panel
   shows the engine's standing beside the map's reading, in the resolver's words, with a door to

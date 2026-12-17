@@ -1188,7 +1188,7 @@ try {
         const median = (list) => [0, 1, 2].map((i) => list.map((c) => c[i]).sort((a, b) => a - b)[Math.floor(list.length / 2)]);
         const hex = (c) => "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
         const css = getComputedStyle(viewer);
-        return { drawn: Object.fromEntries(Object.entries(out).map(([side, list]) => [side, { n: list.length, colour: hex(median(list)) }])), bg: css.getPropertyValue("--bg").trim(), statuses: ["st-qualified", "st-guarded", "st-designed", "st-failed"].map((name) => css.getPropertyValue("--" + name).trim()) };
+        return { drawn: Object.fromEntries(Object.entries(out).map(([side, list]) => [side, { n: list.length, colour: hex(median(list)) }])), bg: css.getPropertyValue("--bg").trim(), statuses: ["st-registered", "st-guarded", "st-designed", "st-failed"].map((name) => css.getPropertyValue("--" + name).trim()) };
       })()`);
     for (const theme of ["light", "dark"]) {
       for (const species of ["human", "syn3a"]) {

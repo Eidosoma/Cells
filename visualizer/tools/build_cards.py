@@ -1062,7 +1062,7 @@ def build(source, readings, tracked: Tracked):
             judged_runs = [entry for entry in reading.get("record") or [] if entry.get("verdict")]
             if out["standing"].get("from") != "map" or status not in [level["id"] for level in band["levels"]]:
                 raise Breach(f"{where}: in the band {band['label']!r}, its map part's status is {status!r}")
-            if status not in ("qualified", "failed") and not judged_runs:
+            if status not in ("registered", "failed") and not judged_runs:
                 raise Breach(f"{where}: in the band {band['label']!r} at the level {status!r}, it reads no judged run's verdict file")
         if card.get("answer"):
             outcome = tracked.experiment(card["answer"]["experiment"], where).get("outcome") or {}

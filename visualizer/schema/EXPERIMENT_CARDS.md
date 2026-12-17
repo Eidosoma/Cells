@@ -155,10 +155,11 @@ The faces' top level (`cards.json`): `format`, `note`, `built_from` (`map.revisi
      under a registered protocol, experiment or qualification. Passes and failures stand side by side,
      and each card shows its own level from the Engine map." `status` is null (no single level), and
      `levels` (optional) lists the map's levels its cards show, each `{id, label, says}` in the map's
-     words: `qualified` ("Qualified or judged"), `failed` ("Failed qualification") and `landed`
-     ("Implemented and guarded", the composite on the L4, whose judged run's Q7 failed and stands). A
-     card stands here only where its map part's level is one of them, and, at a level that is neither
-     qualified nor failed, where it reads a judged run's verdict file. A failure is not set apart:
+     words: `registered` ("Registered pass or judgement"), `failed` ("Failed qualification") and `guarded`
+     ("Implemented and guarded", the composite on the L4, whose judged run's Q7 failed and stands; the
+     ids were `qualified` and `landed` until 17 December 2026). A card stands here only where its map
+     part's level is one of them, and, at a level that is neither registered nor failed, where it reads
+     a judged run's verdict file. A failure is not set apart:
      projective stepping (Failed qualification), MG1's and parity rung 1's failed judged runs, the L4's
      run C and the first origin-of-life harness run's kept failure stand among the passes. Its `control`:
      "qualifications and judged runs" (each card is a registered qualification, a judged run, or both;
@@ -247,8 +248,8 @@ The judged band, as built:
  "says": "Each card here was judged under a registered protocol, experiment or qualification. Passes and failures stand side by side, and each card shows its own level from the Engine map.",
  "status": null,
  "levels": [
-  { "id": "qualified", "label": "Qualified or judged", "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict." },
-  { "id": "failed", "label": "Failed qualification", "says": "Built, then failed its registered qualification. Kept as evidence and not relied on." },
+  { "id": "registered", "label": "Registered pass or judgement", "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). …" },
+  { "id": "failed", "label": "Failed qualification", "says": "Built, then failed its own registered qualification. Kept as evidence and not relied on. …" },
   { "id": "guarded", "label": "Implemented and guarded", "says": "On main with its tests and guards: …" }
  ],
  "cards": ["e07-v1", "fr1", "…", "water", "replacement", "l4-agreement", "fixed-points", "projective"]
@@ -279,8 +280,8 @@ A replay:
  "title": "E07-v1: renewal",
  "asks": "Can a voltage pattern written into a tissue survive while its cells are replaced?",
  "standing": {
-  "from": "map", "part": "exp.e07v1", "label": "E07-v1: renewal", "status": "qualified",
-  "level": { "label": "Qualified or judged", "says": "Qualified: passed a registered protocol, within its stated scope. Judged: …" },
+  "from": "map", "part": "exp.e07v1", "label": "E07-v1: renewal", "status": "registered",
+  "level": { "label": "Registered pass or judgement", "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, …" },
   "as_of": "2026-11-14",
   "says": "Can a voltage pattern written into a tissue survive while its cells are replaced? Judged: under donor-copy turnover it did not renew, and 8 of 15 predictions held. …",
   "sources": [{ "path": "PROGRESS.md", "where": "E07-v1 judged (13–14 November)", "revision": "b5d3faf064444db7dbc9321ec0f7e77c9ccc9ee2" }, "…"],
@@ -299,7 +300,7 @@ A standing with no replay (one of its verdicts):
  "id": "fr1", "band": "judged", "kind": "standing",
  "title": "FR-1: a closed compartment",
  "asks": "Can a cell hold a closed compartment of its own, with its own volume and amounts, that exchanges species with the cell?",
- "standing": { "from": "map", "part": "fr.internal_compartment", "status": "qualified", "as_of": "2026-11-18", "says": "A closed compartment inside a cell: … Numerically qualified, on CPU only, within its scope line: …", "…": "…" },
+ "standing": { "from": "map", "part": "fr.internal_compartment", "status": "registered", "as_of": "2026-11-18", "says": "A closed compartment inside a cell: … Numerically qualified, on CPU only, within its scope line: …", "…": "…" },
  "record": [{
   "says": "FR-1 judged: passed (18 November 2026).",
   "source": { "path": "PROGRESS.md", "where": "FR-1 judged: passed (18 November 2026)", "revision": "718405b287d0d5623d522d4e7ca0523a7d151722" },

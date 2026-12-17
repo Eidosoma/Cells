@@ -6,11 +6,11 @@ import * as THREE from "../three.js";
 import { statusToken } from "./theme.js";
 import { paintedTexture } from "./painted.js";
 
-export const STATUS_ORDER = ["qualified", "guarded", "routine", "failed", "designed", "planned", "external", null];
+export const STATUS_ORDER = ["registered", "guarded", "routine", "failed", "designed", "planned", "external", null];
 
 /** How each status is drawn: fill opacity, and the style of its outline. */
 export const STATUS_FORM = {
-  qualified: { fill: 1, outline: null },
+  registered: { fill: 1, outline: null },
   guarded: { fill: 1, outline: null },
   routine: { fill: 1, outline: null },
   failed: { fill: 1, outline: null, cross: true },

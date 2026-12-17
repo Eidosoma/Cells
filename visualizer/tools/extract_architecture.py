@@ -213,43 +213,38 @@ def built_without_engine(capabilities, statuses, is_left_out):
     return found
 
 
-def qualified_without_scope(capabilities):
-    """The capabilities that say "qualified" (the legend's "qualified or judged") with no scope line beside it
+def registered_without_scope(capabilities):
+    """The capabilities that say "registered" (the legend's "Registered pass or judgement") with no scope line beside it
     (`status_scope`): a level shown bare, which the engine's lead named on 16 December 2026 as the very case of a level
     that misleads. Each is a warning, so a strict build refuses it until its scope line is written from the record."""
     return [
-        f"{capability['id']}: it states 'qualified' with no scope line (status_scope) beside it"
+        f"{capability['id']}: it states 'registered' with no scope line (status_scope) beside it"
         for capability in capabilities
-        if not capability.get("left_out") and capability.get("status") == "qualified" and not str(capability.get("status_scope") or "").strip()
+        if not capability.get("left_out") and capability.get("status") == "registered" and not str(capability.get("status_scope") or "").strip()
     ]
 
 
 STANDING_FILE = HERE.parent / "data" / "engine" / "standing.json"
-# The words of the engine's standing vocabulary a legend entry keeps on purpose, by the entry's id, and no other word:
-# "Qualified or judged" keeps "qualified", its meaning saying what each of its two words covers, in the engine's words
-# where they speak of the same thing (17 December 2026, the legend's words, variant A). Empty, the legend would hold no
-# word of the engine's at all (variant B).
-KEPT_ENGINE_WORDS = {"qualified": frozenset({"qualified"})}
 
 
 def engine_word(text, vocabulary):
-    """The words of the engine's standing vocabulary that a legend's id or label holds as a word of its own (an id's
-    underscores and hyphens read as spaces, "judged_negative" as "judged negative" or "judged_negative"), in order."""
+    """The words of the engine's standing vocabulary (its keys) that a legend's id or label holds as a word of its own, in
+    any case: an id's underscores and hyphens are read as spaces, and a key of two words is found written with a space or an
+    underscore ("Judged negative" and "judged_negative" are both `judged_negative`). In alphabetical order."""
     words = re.sub(r"[_-]+", " ", str(text or ""))
     return [word for word in sorted(vocabulary) if re.search(r"\b" + r"[_ ]".join(map(re.escape, word.split("_"))) + r"\b", words, re.I)]
 
 
-def legend_engine_words(statuses, vocabulary, kept=KEPT_ENGINE_WORDS):
+def legend_engine_words(statuses, vocabulary):
     """The legend's entries whose id or label is a word of the engine's standing vocabulary (cells.standing_manifest's
     `status_vocabulary`): the map's own reading shown in the engine's word, in a sense that is not the engine's (17 December
     2026, when the legend's "Established" meant "built earlier and in routine use" on a page whose Laws cards say
-    "established" in the engine's sense). `kept` maps an entry's id to the words it keeps on purpose; any other word of the
-    vocabulary in it is found. Each is a warning, so a strict build refuses it."""
+    "established" in the engine's sense). No entry is let through: since 17 December 2026 no id and no label of the legend
+    is one of the engine's words. Each is a warning, so a strict build refuses it."""
     found = []
     for status in statuses:
-        own = kept.get(status.get("id"), frozenset())
         for field in ("id", "label"):
-            words = [word for word in engine_word(status.get(field), vocabulary) if word not in own]
+            words = engine_word(status.get(field), vocabulary)
             if words:
                 found.append(f"legend entry {status.get('id')}: its {field} {status.get(field)!r} is the engine's word {', '.join(words)}, in the map's sense")
     return found
@@ -1021,7 +1016,7 @@ class Build:
         self.gates()
         self.capabilities()
         self.warnings.extend(built_without_engine(self.overlay["capabilities"], self.overlay["statuses"], self.is_left_out))
-        self.warnings.extend(qualified_without_scope(self.overlay["capabilities"]))
+        self.warnings.extend(registered_without_scope(self.overlay["capabilities"]))
         self.warnings.extend(legend_engine_words(self.overlay["statuses"], self.vocabulary()))
         pieces = {name for piece in self.declarations["pieces"] for name in (piece["id"], piece["declared_id"])}
         models = {name for model in self.declarations["models"] for name in (model["id"], model["declared_id"])}
