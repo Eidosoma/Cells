@@ -2605,3 +2605,92 @@ the staging's list of what a release may hold did not name it. It does now, with
 - **The page is 6,826,711 bytes of a bound of 6,860,000, and the published version holds 496 of at most 511 files**
   (the claims' file is the new one). The next refresh may pass the page's bound; it is then re-set, with the reason.
 - **The star atlas shows no sign of standing on its stars**; the List is the index.
+
+### The fourteenth head: the refresh at `fc66f4a23`, with seven more laws in the standing record, for the gate, 17 December 2026
+
+One push on main's `fc66f4a23` (D524). The lead is asked for a gate and a merge, and for no decision; two things
+the engine's own record says two ways are set out at the end, for the engine to rule on when it likes. Fifteen
+files change beyond main, all under `visualizer/`, and no file the gate watches: the engine's three files as the
+viewer reads them, the Laws library's list, the map's overlay and its scene, the three files of the cards, one test
+of the Machines bench, the resolver with its test and its schema page, the refresh's paragraph and this note.
+
+**What it holds.**
+
+- **The engine's declarations and its standing record at main `fc66f4a23`**, byte for byte as the engine's command
+  writes them from a clean checkout. The manifest is as it was: 120 pieces (75 laws, 6 kinds, 39 operators) and 14
+  models; no piece was added or removed, and one declaration's line number moved (the reactions, D523). The standing
+  file states 22 pieces and 2 models where it stated 15 and 2: among the pieces 7 landed, 6 qualified, 4
+  established, 4 paused and 1 development, and both models qualified; 14 of the 24 have several records. 355 of 355
+  engine files are placed, with no warning. The Lean project's claims were not made again: `lean/` has not moved
+  since their stamp, the commit of D520.
+- **Every law the Machines panels name is now stated, and the panels show it with no change to the view's code.**
+  The ATP synthase's line reads "Three laws; the engine states a level for each": its older law paused, with its two
+  records, and FR-82's and FR-86's landed. Complexes I, III and IV each name one law, paused, with two records.
+  Cytochrome bo3's law of its class is landed. The motor's two laws are as they were. Each law's line is the
+  resolver's: the engine's word, its scope whole, its record, and how many records the file gives, each apart on the
+  law's card. The dated sentences beside the lines are kept, as the lead said; read against the seven scopes, none
+  contradicts one, and none holds a word of the vocabulary.
+- **It is the first `paused` the page shows from the real file.** On a paused law's card the Status row gives the
+  word, the engine's own summary stands under it with its scope and D268, and the two records follow apart in the
+  file's order, landed and then paused, each with its scope, the word's meaning from the file and its link. No
+  verdict is made of them.
+- **The test that held "not stated" on these laws now holds what the record states**, and still proves "not
+  stated": it takes a law's entry out of the standing and its level out of the declarations together, since the
+  resolver falls back to the declarations' level and says so. The planted levels moved with the record (a "landed"
+  written by hand on complex I's line is no longer a fault of vocabulary, since its record now states that word, so
+  the plant is "qualified"; the tool's own refusal of a `status` on a line on laws is unchanged).
+- **The map's words for what landed since `7b27e564f`**, each from its decision: the declarations' part and the
+  library's (D524: seven more laws stated, 22 pieces and 2 models; D522: the Machines panels read the same
+  resolver), the Lean part (D520: the registry states the engine revision it was read at, from a tree with no
+  changes, and its check compares laws and operators by their contents), the reactions operator (D523: the guard
+  makes no infinity in a branch it discards and tells a subnormal by its bits; 1,332 compared arrays equal to the
+  bit). The top `as_of` stays at 16 December: a refresh does not move it, as the refresh's steps say.
+- **Two statements of the map mended against the record.** The respiration laws' part said that all ten laws "fell
+  within the registered reference bands"; it now gives both records' words (below) and says that the comparisons of
+  a whole organelle, MT-1b and MT-2, have been paused with the mitochondria work since 21 November 2026 (D268),
+  where it said MT-1b was "still in development". Scope's mitochondria feature said its laws landed on 22 November;
+  heads 1 and 2 landed on 20 November, and only references on the 22nd.
+- **Four of the overlay's anchors, broken by the sync of the roadmap and the feature requests (D521), point at
+  their sentences again.** No word of the map changed for it.
+- **A record's link says its heading's words whole.** The standing file's source for the four older laws' landed
+  record is the core laws' roadmap at "2.2 The prerequisites, and their state on main". A link's words were the
+  file and the anchor's first five words, and an anchor writes "2.2" as "22": the link read "CORE_LAWS_ROADMAP.md,
+  22 the prerequisites and their". The words are now the heading's without a number at their head, whole up to
+  nine ("CORE_LAWS_ROADMAP.md, the prerequisites and their state on main"). A decision is said by its number, as
+  before, and the address is unchanged: the anchor whole, as the engine writes it.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `f77d53849` (this head but for this note) | All 129 scenarios, 3,649 of 3,649 rows, 45.5 minutes (the browser shared with another check of the lane's). |
+| `npm run test:release` at `f77d53849`, the engine named at a clean checkout of `fc66f4a23` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `f77d53849` | 240 of 240 on its first run. One fetch was set apart as the page's before it (a read-ahead of the package opened just before), as earlier heads' notes say. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What the engine's record says two ways, shown as it stands.** The view makes no verdict of either; they are for
+the engine to rule on.
+
+- **The four older laws' review.** Their `landed` record's scope says "with mitochondria-lane review", and the
+  vocabulary's meaning of `landed`, which the card shows beside it from the same file, says "with independent
+  non-builder review". A reader of the card sees both.
+- **Whether the component references were registered.** The record of progress at head 2's landing calls them
+  "registered code-blind references"; the standing record calls the same checks "non-registered MT-1
+  component-reference checks". The map's respiration part now gives both, each named, and that no pre-registered
+  comparison of the four laws has been judged.
+
+**What is not level, said plainly.**
+
+- **Parts of the map and features of Scope that say less than the record.** The respiration laws' part and Scope's
+  mitochondria feature keep the legend's "Implemented and guarded", where the record's summary for the four older
+  laws is `paused`: the legend has no such word, and both say in their sentences that the work is paused (D268).
+  Scope's machines and energy features and the map's part for the machines say of the synthases and the
+  respiratory complexes that they are landed and not judged, and do not say that the mitochondria work is paused;
+  the part for the mitochondria references does not say that MT-2 is paused. None says more than a record states.
+- **The legend of Scope and the map is still the view's own vocabulary** in this head. The next head changes it as
+  put to the lead on 17 December (the lead's answer: no objection, and the engine backs the form in which no word
+  of the legend is one of the vocabulary's), and shows the engine's standing beside the four parts that are each
+  exactly one stated piece.
+- **The page is 6,839,499 bytes of a bound of 6,860,000.**
+- **On a phone the open List stands partly under the Laws library's switcher**, which covers its search field. It
+  did so at the thirteenth head too; it is on the lane's list.
