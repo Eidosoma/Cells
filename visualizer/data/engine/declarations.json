@@ -4829,8 +4829,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "paused",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor",
    "test": null,
    "units": {},
    "version": 1,
@@ -7523,8 +7523,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "paused",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor",
    "test": null,
    "units": {},
    "version": 1,
@@ -9082,8 +9082,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d488-fr-79-f8570d48e-fr-82-eaaa5be6e-and-fr-68-e730ade68-landed-via-3-head-lane-a-full-src-stack-gate",
    "test": "tests/unit/test_cycle_kind.py::test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses",
    "units": {},
    "version": 1,
@@ -9338,8 +9338,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "paused",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor",
    "test": null,
    "units": {},
    "version": 1,
@@ -9651,8 +9651,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d493-fr-86-multi-atp-synthase-ed8c46b46-fr-68-exact-rational-joint-feasibility-certification-2fb72899c-fr-84-phase-1-hardening-d8d1a717b-and-lean-proofs-ffcb791ae-de9bfe8a6-landed",
    "test": "tests/unit/test_cycle_kind.py::test_multi_atp_synthase_thermodynamics_invariance_and_plants",
    "units": {},
    "version": 1,
@@ -9900,8 +9900,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d488-fr-79-f8570d48e-fr-82-eaaa5be6e-and-fr-68-e730ade68-landed-via-3-head-lane-a-full-src-stack-gate",
    "test": "tests/unit/test_cycle_kind.py::test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses",
    "units": {},
    "version": 1,
@@ -10558,8 +10558,8 @@
    "signs": {
     "moves": "inward-positive, per forward cycle"
    },
-   "status": null,
-   "status_source": null,
+   "status": "paused",
+   "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor",
    "test": null,
    "units": {},
    "version": 1,
@@ -14706,7 +14706,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 2438,
+   "line": 2460,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -18467,5 +18467,5 @@
    "writes": null
   }
  ],
- "revision": "7b27e564f916cf66fab2d41a3a36b0c21dcd21b8"
+ "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5"
 }

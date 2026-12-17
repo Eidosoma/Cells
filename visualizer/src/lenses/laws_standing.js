@@ -89,7 +89,8 @@ export function sourceLink(map, source, revision) {
 /**
  * A record's source as the standing file writes it, a path and its heading's anchor, split: the path is the file that must
  * exist at the revision; the anchor belongs to the link only. `short` is what a link says: the file, and the decision's
- * number or the heading's first words.
+ * number or the heading's words. A heading's words are its anchor's, without a section number at their head (an anchor
+ * has lost the number's dots: "2.2" stands in it as "22") and cut after nine.
  */
 export function sourceParts(source) {
   const raw = text(source);
@@ -99,7 +100,9 @@ export function sourceParts(source) {
   const anchor = cut < 0 ? null : raw.slice(cut + 1) || null;
   const file = path.split("/").pop();
   const decision = anchor ? /^d(\d+)(?:-|$)/i.exec(anchor) : null;
-  const heading = anchor ? anchor.split("-").filter(Boolean).slice(0, 5).join(" ") : null;
+  const all = anchor ? anchor.split("-").filter(Boolean) : [];
+  const named = all.length > 1 && /^\d+$/.test(all[0]) ? all.slice(1) : all;
+  const heading = anchor ? named.slice(0, 9).join(" ") + (named.length > 9 ? " …" : "") : null;
   return { path, anchor, short: anchor ? `${file}, ${decision ? `D${decision[1]}` : heading}` : file, source: raw };
 }
 

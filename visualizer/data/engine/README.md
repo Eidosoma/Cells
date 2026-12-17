@@ -280,6 +280,19 @@ the schedule and the scheduled bath (D517), the reactions (D518), and the declar
 Lean project's claims were not made again: `lean/` had not moved since their stamp. Its rename map
 is the same as the 15 December one's.
 
+The 17 December refresh uses clean main revision `fc66f4a233e190ab33b5074732ffe6c14d5c01d5`, after
+D520 to D524. Its export lists 75 laws, six kinds, 39 operators and 14 active models, as before, and
+no piece was added or removed; one declaration line moved (the shared-inventory reactions), and 22
+pieces now carry the `status` and `status_source` the record states, 15 before. The standing file
+states those 22 pieces and the same 2 models (D524): seven laws are new in it, the four cycle laws of
+the mitochondria work (complexes I, III and IV and ATP synthesis), each `paused` with two records shown
+apart, `landed` and `paused`, and FR-82's synthase and quinol:oxygen oxidase and FR-86's synthase, each
+`landed`. Among the pieces that makes 7 landed, 6 qualified, 4 established, 4 paused and 1
+development, with 2 qualified models, and 14 of the 24 with several records. One engine file changed
+and none was added: the reactions (D523). The Lean project's claims were not made again: `lean/` has
+not moved since their stamp, the commit of D520. Its rename map is the same as the second 16 December
+one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

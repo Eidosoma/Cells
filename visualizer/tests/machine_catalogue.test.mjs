@@ -213,7 +213,7 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
   assert.equal(fr13("thalecress", "v-atpase"), "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
   const laws = recordLines(catalogue, catalogue.item("human", "machine:atp-synthase"), scene).find((line) => line.laws);
-  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Three laws; the engine states a level for none of them", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
+  assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Three laws; the engine states a level for each, given below with its scope and its record", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
   assert.ok(describe(catalogue, "human", "machine:atp-synthase", { scene }).sources.some((source) => source.path.endsWith("proton_coupled_multi_atp_synthase.py")), "every law's file stands in the panel's list");
   // Planted: a line on laws that names a record of no law, or a law's record read at no revision, is not said, and FR-13's line
   // keeps its general words.
@@ -263,29 +263,49 @@ test("what Cells models of a machine is said only as a record says it: a status 
     assert.deepEqual(mismatched(line, standings), [], id);
     assert.deepEqual(unstated(line, standings), [], id);
   }
-  // Planted: a standing file that states a level for complex I's law (a copy of the page's, changed): its line says it in the
-  // resolver's words, with its scope and record, and counts it; the page's own file, untouched, still states none.
-  const stated = structuredClone(scene.laws);
-  stated.standing.pieces["cells.cycle.nadh_ubiquinone_proton_cycle@1"] = { status: "qualified", scope: "A planted scope.", status_source: "docs/DECISIONS.md#d999-planted" };
-  const moved = shown("human", "complex-i", { ...scene, laws: stated });
+  // The page's own file states complex I's law since 17 December 2026 (D524): its line says it in the resolver's words, with
+  // its scope and its record, and that the file gives two records for it, each apart on its card.
+  const complexI = shown("human", "complex-i");
+  assert.equal(complexI.detail, "One law; the engine states a level for it, given below with its scope and its record");
+  assert.match(complexI.lines[1], /^cells\.cycle\.nadh_ubiquinone_proton_cycle@1 · paused · Scope, in the engine's words: .+ · Its record: DECISIONS_D001_D400\.md, D268 · The engine's standing file gives two records for it, each apart on its card in the Laws library$/);
+  // Planted, in a copy of the page's list, with the standing file's entry and the declarations' level (which the resolver also
+  // reads) changed together: another level for complex I's law is said in the resolver's words, with its scope and record, and
+  // counted; a law the record does not state (complex I's, or each of the synthase's three) is said not stated, and counted as none.
+  const restated = (ids, entry) => {
+    const copy = structuredClone(scene.laws);
+    for (const id of ids) {
+      if (entry) copy.standing.pieces[id] = entry;
+      else delete copy.standing.pieces[id];
+      const piece = copy.pieces.find((item) => item.declared?.id === id);
+      Object.assign(piece.declared, { status: entry ? entry.status : null, status_source: entry ? entry.status_source : null });
+    }
+    return { ...scene, laws: copy };
+  };
+  const moved = shown("human", "complex-i", restated(["cells.cycle.nadh_ubiquinone_proton_cycle@1"], { status: "qualified", scope: "A planted scope.", status_source: "docs/DECISIONS.md#d999-planted" }));
   assert.deepEqual([moved.detail, moved.lines[1]], ["One law; the engine states a level for it, given below with its scope and its record", "cells.cycle.nadh_ubiquinone_proton_cycle@1 · qualified · Scope, in the engine's words: A planted scope. · Its record: DECISIONS.md, D999"]);
-  assert.deepEqual([shown("human", "complex-i").detail, shown("human", "complex-i").lines[1]], ["One law; the engine states no level for it", `cells.cycle.nadh_ubiquinone_proton_cycle@1 · ${NOT_STATED}`]);
-  // Planted: a level word the file does not state for complex I's law, in the line's words or in place of its standing, is
-  // caught; the same word on the motor's line, whose file states it for one of its laws, is not.
+  const unsaid = shown("human", "complex-i", restated(["cells.cycle.nadh_ubiquinone_proton_cycle@1"], null));
+  assert.deepEqual([unsaid.detail, unsaid.lines[1]], ["One law; the engine states no level for it", `cells.cycle.nadh_ubiquinone_proton_cycle@1 · ${NOT_STATED}`]);
+  const unsaidAll = shown("human", "atp-synthase", restated(laws.laws, null));
+  assert.deepEqual([unsaidAll.detail, unsaidAll.lines.slice(1)], ["Three laws; the engine states a level for none of them", laws.laws.map((law) => `${law} · ${NOT_STATED}`)]);
+  // Planted: a level word the file does not state for complex I's law ("qualified"; it states "paused", and "landed" in one of
+  // its records), in the line's words or in place of its standing, is caught; a word it does state is not, nor is "landed" on
+  // the motor's line, whose file states it for one of its laws.
   const complex = shown("human", "complex-i"), engine = complex.laws.map((law) => standingOf(law, library));
-  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "landed"), ...complex.lines.slice(1)] }, engine), ["landed"]);
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "qualified"), ...complex.lines.slice(1)] }, engine), ["qualified"]);
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "landed"), ...complex.lines.slice(1)] }, engine), []);
   const forged = { ...complex, lines: [complex.lines[0], `${complex.laws[0]} · development`] };
   assert.deepEqual([unstated(forged, engine), mismatched(forged, engine)], [["development"], complex.laws]);
   const rotor = shown("ecoli", "flagellar-motor"), rotorStandings = rotor.laws.map((law) => standingOf(law, library));
   assert.deepEqual(unstated({ ...rotor, lines: [rotor.lines[0].replace("came to main", "landed"), ...rotor.lines.slice(1)] }, rotorStandings), unstated(rotor, rotorStandings));
   // The tool refuses both faults where the overlay is written: a status of a line on laws, and a level word of the vocabulary
-  // that the standing file does not state for any of the line's laws ("landed" on the motor's line it states for one).
+  // that the standing file does not state for any of the line's laws ("qualified" on complex I's line; "landed" on the motor's
+  // line it states for one).
   const motorLine = raw.kinds.find((kind) => kind.id === "flagellar-motor").records.find((line) => line.laws);
   const refusals = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; standing = json.load(open(sys.argv[2]))["standing"]; records, lines = json.loads(sys.argv[3]); print(json.dumps([b.record_line_problem(kind, line, records, standing) for kind, line in lines]))`, path.join(ROOT, "tools"), path.join(ROOT, "data", "laws", "pieces.json"),
-    JSON.stringify([overlay.records, [["complex-i", real], ["complex-i", { ...real, status: "Landed" }], ["complex-i", { ...real, says: real.says.replace("came to main", "landed") }], ["complex-i", { ...real, says: `${real.says} It was judged negative.` }], ["flagellar-motor", motorLine], ["flagellar-motor", { ...motorLine, says: motorLine.says.replace("came to main", "landed") }], ["flagellar-motor", { ...motorLine, says: `${motorLine.says} Paused.` }]]])], { encoding: "utf8" }));
+    JSON.stringify([overlay.records, [["complex-i", real], ["complex-i", { ...real, status: "Landed" }], ["complex-i", { ...real, says: real.says.replace("came to main", "qualified") }], ["complex-i", { ...real, says: `${real.says} It was judged negative.` }], ["flagellar-motor", motorLine], ["flagellar-motor", { ...motorLine, says: motorLine.says.replace("came to main", "landed") }], ["flagellar-motor", { ...motorLine, says: `${motorLine.says} Paused.` }]]])], { encoding: "utf8" }));
   assert.equal(refusals[0], null);
   assert.match(refusals[1], /gives no status of its own/);
-  assert.match(refusals[2], /says 'landed', a level of the engine's standing vocabulary/);
+  assert.match(refusals[2], /says 'qualified', a level of the engine's standing vocabulary/);
   assert.match(refusals[3], /says 'judged negative'/);
   assert.deepEqual([refusals[4], refusals[5]], [null, null]);
   assert.match(refusals[6], /says 'Paused'/);
