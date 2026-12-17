@@ -1907,6 +1907,22 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
                 else:
                     assert gf == pytest.approx(eg, rel=1e-12)
 
+        # Eager JAX under jax.debug_nans + jax.debug_infs: finite inputs never create eager inf/nan.
+        with jax.debug_nans(True), jax.debug_infs(True):
+            for dbg_tup, dbg_exp in (
+                ((1.0, 2.0, 3.0), 6.0),
+                ((-0.0, 2.0), -0.0),
+                ((1e-200, 1.0, 3e-124, 1e200), 3e-124),
+                ((-1e-200, 1.0, 3e-124, 1e200), -3e-124),
+                ((1e-308, 1e200), 0.0),
+            ):
+                dbg_out = float(
+                    species_reactions._safe_scale_product(
+                        *(jnp.array([x], dtype=jnp.float64) for x in dbg_tup), xp=jnp
+                    )[0]
+                )
+                assert dbg_out == pytest.approx(dbg_exp, rel=1e-12, abs=0.0)
+
     # --- Extreme edge regressions (Blockers 1-4 + scale overflow) under strict warnings ---
     def _ctrl(vals):
         return SimpleNamespace(reaction_multiplier=np.asarray(vals, dtype=np.float64))

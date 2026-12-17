@@ -1389,21 +1389,44 @@ class Network(NamedTuple):
     RT: object  # pJ/fmol.
 
 
+_F64_MAG_MASK = 0x7FFFFFFFFFFFFFFF
+_F64_NORMAL_MIN_BITS = 0x0010000000000000
+_F64_INF_BITS = 0x7FF0000000000000
+
+
+def _float64_mag_bits(f, *, xp):
+    """IEEE-754 float64 magnitude bits (exponent + significand), immune to XLA CPU DAZ/FTZ."""
+    if xp is jnp:
+        bits = jax.lax.bitcast_convert_type(
+            jax.lax.stop_gradient(jnp.asarray(f, dtype=jnp.float64)), jnp.uint64
+        )
+        return bits & jnp.uint64(_F64_MAG_MASK)
+    arr = np.asarray(f, dtype=np.float64)
+    if arr.ndim > 0 and not arr.flags.c_contiguous:
+        arr = np.ascontiguousarray(arr)
+    return arr.view(np.uint64) & np.uint64(_F64_MAG_MASK)
+
+
 def _safe_scale_product(*factors, xp):
     """Exact left-to-right product on normal float64 scales; tracks both intermediate overflow and
     intermediate subnormal/underflow risk across forward prefixes and reverse-AD suffixes,
-    excluding subnormal inputs before log-space evaluation so compiled CPU JAX (DAZ/FTZ) and
-    NumPy agree identically with NaN-free autodiff while keeping exact 0.0/-0.0 handling and
-    0-ULP D148 bitwise parity on all ordinary normal-range worlds."""
+    classifying zero/subnormal/normal/nonfinite via exact IEEE-754 float64 magnitude bits (immune
+    to XLA CPU DAZ/FTZ) so compiled CPU JAX and NumPy agree identically with NaN-free autodiff and
+    no eager inf/nan primitives on finite inputs while keeping exact 0.0/-0.0 handling and 0-ULP
+    D148 bitwise parity on all ordinary normal-range worlds."""
     hi_limit = LOG_EXP_MAX - 1e-6
     lo_limit = LOG_NORMAL_MIN + 1e-6
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_inf = xp.uint64(_F64_INF_BITS)
     f0 = factors[0]
-    all_finite = xp.isfinite(f0)
-    any_nan = xp.isnan(f0)
-    z0 = f0 == 0.0
+    mag0 = _float64_mag_bits(f0, xp=xp)
+    all_finite = mag0 < u_inf
+    any_nan = mag0 > u_inf
+    z0 = mag0 == u0
     any_zero = z0
-    nz0 = all_finite & (xp.abs(f0) >= TINY_NORMAL)
-    subn0 = all_finite & ~nz0 & ~z0
+    nz0 = all_finite & (mag0 >= u_min)
+    subn0 = (mag0 != u0) & (mag0 < u_min)
     any_subn = subn0
     neg = f0 < 0.0
     abs0 = xp.abs(xp.where(nz0, f0, 1.0))
@@ -1412,12 +1435,13 @@ def _safe_scale_product(*factors, xp):
     acc = log0
     risk = subn0 | (nz0 & ((acc < lo_limit) | (acc > hi_limit)))
     for f in factors[1:]:
-        fin = xp.isfinite(f)
-        zf = f == 0.0
-        nz = fin & (xp.abs(f) >= TINY_NORMAL)
-        subn = fin & ~nz & ~zf
+        mag = _float64_mag_bits(f, xp=xp)
+        fin = mag < u_inf
+        zf = mag == u0
+        nz = fin & (mag >= u_min)
+        subn = (mag != u0) & (mag < u_min)
         all_finite = all_finite & fin
-        any_nan = any_nan | xp.isnan(f)
+        any_nan = any_nan | (mag > u_inf)
         any_zero = any_zero | zf
         any_subn = any_subn | subn
         neg = neg ^ (f < 0.0)
@@ -1440,14 +1464,12 @@ def _safe_scale_product(*factors, xp):
     log_active = all_finite & risk & ~any_eff_zero
     log_over = log_active & (acc > LOG_EXP_MAX)
     log_in = log_active & (acc >= LOG_NORMAL_MIN) & (acc <= LOG_EXP_MAX)
-    log_val = xp.where(
-        log_over,
-        sign * xp.inf,
-        xp.where(log_in, sign * xp.exp(xp.where(log_in, acc, 0.0)), 0.0),
-    )
-    finite_safe_val = xp.where(any_eff_zero, 0.0, log_val)
-    nonfinite_val = xp.where(any_nan | any_eff_zero, xp.nan, sign * xp.inf)
-    safe_val = xp.where(all_finite, finite_safe_val, nonfinite_val)
+    out_inf = log_over | (~all_finite & ~(any_nan | any_eff_zero))
+    out_nan = (~all_finite) & (any_nan | any_eff_zero)
+    safe_val = xp.where(log_in, sign * xp.exp(xp.where(log_in, acc, 0.0)), 0.0)
+    safe_val = xp.where(out_inf & ~neg, xp.inf, safe_val)
+    safe_val = xp.where(out_inf & neg, -xp.inf, safe_val)
+    safe_val = xp.where(out_nan, xp.nan, safe_val)
     return xp.where(use_safe, safe_val, prod)
 
 

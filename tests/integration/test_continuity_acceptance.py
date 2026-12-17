@@ -129,8 +129,8 @@ EDITS = {
     "binding": [
         (
             "execution/schedule.py",
-            "        return replacement.control_values(spec, times)\n",
-            "        table = replacement.control_values(spec, times)  # Acceptance-test edit:\n"
+            "        return _replacement_control_values(spec, times)\n",
+            "        table = _replacement_control_values(spec, times)  # Acceptance-test edit:\n"
             "        return table._replace(pump=np.nextafter(table.pump, 0.0))  # one ulp.\n",
         )
     ],
