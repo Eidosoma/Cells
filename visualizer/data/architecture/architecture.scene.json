@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T15:35:29Z",
+  "generated_at": "2026-12-17T16:16:20Z",
   "revision": "fc66f4a23",
   "revision_date": "2026-12-17",
   "dirty": false,
@@ -33857,14 +33857,14 @@
    "kind": "capability",
    "group": "biology",
    "status": "guarded",
-   "as_of": "2026-12-09",
+   "as_of": "2026-12-17",
    "representation": "simulated",
    "runs_in": [
     "composite"
    ],
    "part": "mitochondria",
    "scale": "cell",
-   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded, and independently reviewed; no registered comparison of a whole organelle has run, and the mitochondria work has been paused since 21 November 2026 (D268). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
+   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded. The engine's standing record says of the four older laws it states, those of complexes I, III and IV and of ATP synthesis, that they were reviewed within the mitochondria work, and of FR-82's and FR-86's that a reviewer who did not build them reviewed each (D524); no registered comparison of a whole organelle has run, and the mitochondria work has been paused since 21 November 2026 (D268). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
    "sources": [
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -33881,6 +33881,13 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D493: FR-86 multi-ATP synthase (`ed8c46b46`), FR-68 exact rational joint-feasibility certification (`2fb72899c`), FR-84 Phase 1 hardening (`d8d1a717b`), and Lean proofs (`ffcb791ae`, `de9bfe8a6`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/library/standing.json"
     },
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
