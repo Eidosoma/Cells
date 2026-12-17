@@ -16,7 +16,7 @@ import http from "node:http";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { MANIFEST_FILE, safePath } from "../src/spatial/contract.js";
-import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
+import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, claimsFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
 
 // Reports script errors and blocked loads back to this server, in previews only.
 const REPORTER = `<script>
@@ -83,7 +83,8 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
     const made = machines ? await machineFiles(data, { machinesDir: machines }) : { files: [], problems: [] };
     for (const problem of made.problems) log(`[server] machines: ${problem}`);
     // And a model system's run files (schema/MODEL_SYSTEMS.md), beside the page in the same way.
-    machined = new Map([...made.files, ...(await modelFiles(data)).files, ...(await benchFiles()).files].map((file) => [`/${file.path}`, file.source]));
+    // And the Laws library's Lean claims (lib/build_page.mjs, claimsFiles), beside the page as they are published.
+    machined = new Map([...made.files, ...(await modelFiles(data)).files, ...(await benchFiles()).files, ...(await claimsFiles()).files].map((file) => [`/${file.path}`, file.source]));
     // The machines' shapes, in the packs they are published in (lib/build_page.mjs, shapePacks), and not one file a machine.
     shapePacked = new Map((await shapePacks()).files.map((file) => [`/${file.path}`, file.text]));
     const found = proteins ? await proteinFiles(data, { proteinsDir: proteins, membersDir: members }) : { files: [], problems: [] };
@@ -140,7 +141,7 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
         return;
       }
       // A machine's file is served beside the page too, as it is published.
-      if (url.pathname.startsWith("/machines/") || url.pathname.startsWith("/models/") || url.pathname.startsWith("/shapes/") || url.pathname.startsWith("/catalogue/")) {
+      if (url.pathname.startsWith("/machines/") || url.pathname.startsWith("/models/") || url.pathname.startsWith("/shapes/") || url.pathname.startsWith("/catalogue/") || url.pathname.startsWith("/laws/")) {
         if (!machined.size) await list();
         const source = machined.get(url.pathname);
         const file = shapePacked.get(url.pathname) ?? (source ? await readFile(source).catch(() => null) : null);

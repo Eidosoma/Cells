@@ -302,7 +302,8 @@ test("a machine's shapes, one file a machine at shapes/<species>.<machine>.json,
   }
   assert.equal(members.length, new Set(members).size, "no shape in two packs");
   // The shapes' share of what one version of an artifact holds (511 files, the page among them; tools/stage_publish.py): a
-  // budget that the bench's growth meets here, not at the staging. 104 shapes took 46 packs on 13 December 2026.
+  // budget that the bench's growth meets here, not at the staging. 104 shapes took 46 packs on 13 December 2026, 105 took 47 on
+  // 16 December 2026 (the axonemal dynein's arm, an alga's structure, a pack of its own).
   assert.ok(packs.files.length <= 60, `${packs.files.length} packs of the shapes, over their budget of 60 files`);
   // The same packs whoever asks: the export, the local server and a page for the disk all call shapePacks.
   assert.deepEqual((await shapePacks()).files.map((pack) => pack.path), packs.files.map((pack) => pack.path));

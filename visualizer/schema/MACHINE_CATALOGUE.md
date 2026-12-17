@@ -5,7 +5,8 @@ catalogue were asked for on 17 November 2026: a catalogue of molecular machines 
 gathered as the proteins were, in a design of its own. Decided 17 November 2026 (D209, main
 `7538b0cd`): the tab is the first milestone (M0) of the engine's path for machines, a catalogue
 with drawing levels labelled illustration; no machine is in the engine, and the drawing levels are
-the viewer's, not simulation detail.
+the viewer's, not simulation detail (since then the engine has gained laws of some machines' cycles,
+or of their class, and their panels name them).
 
 The catalogue says, for each machine a species' record names: what it is and does, which group it
 stands in (what it does), what names it, how many a cell has and how big it is where a source says,
@@ -68,15 +69,85 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   file `data/machines/<species>.<id>.json` whose `id` is the kind's: the tool stops otherwise.
 - **A record line** names a record of `records` (a file of the engine with `path`, `where` with its
   line, and the full `revision` it is read at, or a file of the viewer). It says only what that
-  record states: FR-13's status, and that it names the machine among those with no model, or that
-  it does not name it ("not on the engine's plan"); the map's own status of a part of the Cell view
-  (the ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives
-  its `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today
-  one kind has one: the ATP synthase, "Planned, first", on D209. No line says modelled, designed,
-  qualified or judged.
+  record states: FR-13's status ("No machine model of its own yet (D209)", its row and section read
+  at main `088e53f8e`), and that it names the machine among those with no model, or that it does
+  not name it ("not on the engine's plan"); the map's own status of a part of the Cell view (the
+  ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives its
+  `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today one
+  kind has one: the ATP synthase, "Planned, first", on D209, which says that D193's law has since
+  come to main (20 November 2026, 64565faa, as FR-13's row records) and that the machine M1 is to
+  build is not built.
+- **A line on laws** (since 16 December 2026) is a kind's where the engine holds the machine's
+  cycle, or the cycle of its class, in laws: `{ "laws": [<record>, ...], "label", "says" }`.
+  Each of its records names one law (`law`, its ID) in its file (`path`, `where` "LAW_ID, line N")
+  at a full `revision`, and the line of the engine's own record that names the machine or its
+  class (`names`: `scope` "machine" or "class", `path`, `where` ending in its line, and the `words`
+  there: the law's docstring, its library page, or the decision that names it). A link is never
+  made from the look of a law's name: where no record of the engine names the machine or its
+  class, the kind has no line on laws. A line whose records name a class is labelled "A law of its
+  class" or "Laws of its class", says the class in the record's own scope words, and says that the
+  law claims no organism's or machine's numbers where the record says so. `says` names each law by
+  its ID, that the laws hold the machine in aggregate, as a population's rate, and are not a model
+  of the machine itself, and, for a law from a model of mitochondria, that it claims nothing of
+  any organism's own (the line stands on every bench that has the kind, a bacterium's too). Where
+  it gives a recorded fact (came to main on a date, reviewed independently, no registered
+  comparison named, the step law's pass at its comparison's third registration after two that
+  failed: D439, D459, D463), it says that fact with its decision's number, or the record that
+  holds it where no decision does (FR-13's row for the mitochondria laws' commit), never by a
+  level word.
+- **How a law stands** (since 17 December 2026) is not written in the catalogue: a line on laws
+  has no `status`. The page says it law by law from the engine's standing file
+  (`cells.standing_manifest@1`, carried in the Laws library's list, `data/laws/pieces.json`, as
+  `standing`) by the one resolver the Laws library calls (`src/lenses/laws_standing.js`,
+  `standingOf`): for a law it states, the engine's word with its scope in the engine's words and
+  its record, as the Laws library's List gives them (`signWords`), and, where the file gives
+  records for it, how many, each standing apart on the law's card; for one it does not, the
+  resolver's words for that ("not stated: the engine's declarations give no level for it"). The
+  line's detail counts its laws and those the engine states a level for. The resolver answers for
+  the engine's IDs only, so a drawn machine never gains a level by a name. Each law is a door to
+  its card in the Laws library ("Explore <ID> in the Laws atlas"), where its standing, records and
+  proofs stand whole. The tool refuses a line on laws that gives a `status`, and one whose label or
+  `says` carries a word of the standing file's vocabulary (`status_vocabulary`) that the file
+  does not state for any of its laws (`record_line_problem`, given the standing file). It refuses
+  any word of that vocabulary at all in what a machine's own file says Cells models of it
+  (`modelled.text`, `closer_view_problem`): that sentence stands under these lines as the panel's
+  "Its closer view", and alone in the Cell view, with no scope or record beside it, so it names
+  the laws and leaves how each stands to the law's card. The
+  catalogue test holds every line on laws, as the page shows it, to the resolver's words and to
+  the same vocabulary rule, with planted faults, and a standing file changed in a copy moves the
+  line with it. Every record is pinned at main `088e53f8e`; the catalogue test reads each
+  cited line there, and skips that reading alone in a copy that holds no history. The tool refuses a line whose
+  records name no law, are read at no full revision, give no naming line, are labelled against
+  their scope, or that does not say each law's ID (`record_line_problem`); the page leaves out a
+  line whose laws it does not hold, and lists each law's file and naming line among its sources. Where a kind has one, FR-13's line says that no model of the
+  machine itself is built (a kind it names) or that a model of the machine itself is not on the
+  engine's plan (one it does not), never that the engine has no model of it. Six kinds have one:
+  the ATP synthase (D193's `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, named M1's law in
+  D209, and FR-82's and FR-86's synthase laws, whose library pages name ATP synthases), the
+  flagellar motor (laws of its class: `cells.cycle.ion_rotary_step@1`, whose page names the
+  bacterial flagellar motor among the rotary motors in membranes, and
+  `cells.cycle.ion_rotary_serial@1`; neither claims a motor's numbers), complexes I, III and IV
+  (the mitochondria lane's laws, whose docstrings begin "Complex I/III/IV on the cycle kind"; not
+  FR-82's `cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`, a type-II enzyme that pumps no
+  protons, which is no complex I) and cytochrome bo3 (a law of its class: FR-82's general
+  quinol:oxygen terminal oxidase; the Gene Ontology's term that names bo3 is a ubiquinol
+  oxidase's). The V-ATPase and the
+  chloroplast's ATP synthase have none: whether a general law counts for them is not settled. No
+  line says that a machine is modelled, designed, qualified or judged.
 - **What names it** is a capability's note in the species' file, of which the entry keeps the one
   sentence that names it, with that capability's sources; or a file of the viewer
-  (`docs/CELL_STRUCTURES.md`: every cell has ribosomes).
+  (`docs/CELL_STRUCTURES.md`: every cell has ribosomes); or, since 16 December 2026, the species'
+  own Protein atlas (`named.families`: the InterPro families its
+  `data/proteins/<species>/shelves.json` files proteins under, each counted over its lines, each
+  holding at least one): "Its own Protein atlas files 10 under Alpha tubulin (IPR002452) and 10
+  under Beta tubulin (IPR002453), the families of α- and β-tubulin". By that rule the microtubule
+  (α- and β-tubulin) and the actin filament (the actin family, IPR004000, which holds the
+  actin-related proteins too) stand on the human's, the mouse's, the fruit fly's, the thale cress's
+  and the planarian's benches; by each bench's rule for its other machines, they are candidates by family on the planarian's
+  (read by family: its card counts them so) and named by its own records on the others (read from their own reviewed
+  entries); E. coli's, Syn3A's and M. pneumoniae's atlases file neither family,
+  and the structure benches (Physarum, Haloferax) carry no families in their atlases. The filaments
+  stand in a group of their own, the cell's skeleton.
 - **A count** is a fact of the species' file, whole, with its sources, and what it counts where
   that is not the machine itself ("one at the foot of each flagellum").
 - **A size** is read, never written here: a fact of the species' file that gives it (the attachment
@@ -98,7 +169,11 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   it). The overlay's own `sources` hold the entries, each CC0 1.0.
 - **Its parts and chains.** The tool's machine mode (`--machine`) gives the whole, the named parts
   the overlay asks for (`--part NAME=ENTITY,ENTITY`, by the entry's entity ids) in a frame from
-  one part's centre to another's, and each chain. A measure's spec in the overlay names its entry
+  one part's centre to another's, and each chain; with `--frame-along PART` (16 December 2026) that part's
+  longest axis is the frame's x and the frame's y runs from the one part to the other made square to it, so that the
+  machine lies along the tray on that part with the rest standing on it, and the card says which part lies along the
+  tray (`laid_along`; the axonemal dynein's arm on its strip of doublet). The shape tool reads the same option from the
+  measure's frame, so that a shape sits in it. A measure's spec in the overlay names its entry
   (and one beside it), its parts with their labels (and a hue of the page's palette for a part a
   visitor should tell apart), whether its chains are drawn, and its outline: its parts, or the
   whole where it has none. A measured machine's levels are Outline (its outline's bodies in its
@@ -143,8 +218,52 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   figure is unchanged. The first eight are the machines the human's bench had measured already: the proteasome, the ATP
   synthase, RNA polymerases I, II and III, complex I, the mitochondrial ribosome and the CMG helicase. With the twenty the
   human's bench took the same day (below), 28 of its 30 machines by family are drawn so; the nuclear pore and the axonemal
-  dynein stay cards. The pore's card says why: the relative's structures, integrative models of the whole human pore
-  (7R5K, 7R5J and 5A9Q), make it a ring with an opening through its middle, which no drawing of the bench gives.
+  dynein stayed cards. Since 16 December 2026 the pore is drawn too, as a ring with an opening (below).
+- **A repeat along an axis** (`size.shape: "repeat"`, 16 December 2026): a filament, drawn as a
+  stretch of its repeat. The tool's repeat mode (`tools/measure_particle.py --repeat UNIT NEXT
+  [--along NEXT_ALONG]`) fits, by least squares on the alpha carbons the unit's chains share with
+  the next unit's, the screw that carries one onto the other: its axis, its rise along it and its
+  twist about it; where `--along` names the next unit along the filament while the screw goes round
+  it (a microtubule's next protofilament), that step too. It gives the unit as the ellipsoid of the
+  same spread as its atoms, in a frame whose y runs along the axis and whose x runs out to the unit,
+  the filament's width (twice its farthest atom's distance from the axis) and opening (twice the
+  nearest's), each beside the middle 98% of its atoms, and the entry's own helical record beside
+  them. The overlay's measure names the unit (`unit`, the words the card uses) and the stretch drawn
+  (`stretch.count`: units, or steps along); the size carries the count, how many steps the screw
+  takes round the filament (`around`, where it closes in a whole number of turns: a microtubule's 13
+  protofilaments) and the stretch's length, the count of the step, never written apart. The page
+  lays the units by the screw (`repeatBodies`), the filament lying along the tray; a stretch whose
+  stated length is not its count of steps, or whose unit or screw is missing, is no shape. It is
+  drawn as a measured machine's chains are: its units among the bench's instanced outlines, at the
+  detail the bench's other machines set (the units never count towards it, so a stretch never
+  coarsens their outlines), and lit when chosen; no unit has a panel of its own, and it has no
+  levels and no Shape level. Its card says it is a stretch of so many repeats of a filament that
+  runs far longer. The microtubule: 7SJ7 (13 protofilaments of recombinant human tubulin), its unit
+  a dimer of one α- and one β-tubulin (chains H and A), the next round the tube I and C (0.97 nm up,
+  27.75° round), the next along B and K (8.16 nm, the step of the unit's centre); twelve repeats along each
+  protofilament, 156 dimers, 97.9 nm, with the seam where the thirteenth protofilament meets the first. The actin
+  filament: 8V2O (human smooth-muscle γ-actin), its unit a subunit (A), the next B (2.76 nm, 166.66°
+  round); 36 subunits, 99.2 nm. Both are drawn at the human structures' measure on every bench that
+  has them, said as another organism's, and an approximation for the species, on each other bench.
+- **A ring with an opening** (`size.shape: "ring"`, 16 December 2026): a machine deposited as one unit of a ring, whose
+  copies the entry's first assembly places round one axis (the nuclear pore's eight spokes). The tool's ring mode
+  (`tools/measure_particle.py --ring`) finds the axis the assembly's operators turn about (they must turn about one axis and
+  leave it in place) and gives, from the unit's polymer atoms, the ring's width across (twice the farthest atom's distance
+  from the axis), its opening (twice the nearest's) and its height along the axis, each beside the middle 98% of the atoms;
+  the copies are never built. The overlay's measure names the models it is read from (`models`) and the one it is drawn at
+  (`entry`): a ring is never drawn at a size worked out from several models. The size carries the drawn model's three
+  numbers, each model's, and the range they span with the model at each end (`range`), and the panel gives the range
+  first, as an indication from models, then each model, then what is drawn. The bench draws it as the closer view's own
+  ring (`machine_parts.js`, `ringGeometry`), its axis upright, at its size; a ring with no opening narrower than itself
+  is no shape (`shapeOf` gives none). It has no levels and no Shape level. The nuclear pore on the human's bench and, at
+  the relative's size, on the planarian's: 7R5K (the pore of isolated nuclear envelopes, constricted: 149.9 nm across,
+  41.1 open, 72.2 tall), 7R5J (the pore in cells, dilated: 159.7, 53.1, 76.5; the one drawn) and 5A9Q (an earlier model of
+  its scaffold alone: 121.5, 73.4, 71.4); its catalogue entry, 9AAV (the basket alone), stays the gathering's pick,
+  not measured.
+- **The catalogue's folder** (`data/catalogue/`): 19,278,824 bytes on 16 December 2026, with the axonemal dynein's arm (18,995,181
+  with the nuclear pore's ring, before it). Decided that day: it may grow
+  past the earlier bound of about 20 MB for one committed set; what counts is that the bench is fast for the visitor, who
+  fetches a bench's file when its bench opens and a shape pack when a machine in it is drawn, and nothing else of it.
 - **The second round of 13 December 2026.** Twenty machines that were cards on the human's bench are measured from its
   dossier's own picks with its dossier's calls, each as its whole and its chains (complexes II, III and IV, TRiC, the V-type
   ATPase, Sec61, the oligosaccharyltransferase, the signal recognition particle, the EMC, the TOM and TIM22 complexes,
@@ -193,9 +312,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     own search, then its own reveal). The catalogue carries `by_protein` per species, and a protein
     of the atlas offers the machines its dossier makes it a part of, or names it with.
   - *A machine that stays a card* says why in one line (`no_size`, a dated decision): the human's
-    nuclear pore, whose entry is an integrative model holding about a third of its proteins (and, since 13
-    December 2026, whose models of the whole pore make a ring with an opening, which no drawing of the bench
-    gives; the planarian's pore says the same).
+    nuclear pore did from 17 November to 16 December 2026 (its entry an integrative model holding about a third of its
+    proteins; since then a ring, above).
 - **The eight dossiers** (since 18 November 2026: E. coli, the human, the mouse, the fruit fly and the
   thale cress by their own reviewed entries; the planarian, Syn3A and M. pneumoniae by family).
   What the panel says of each, each said as what it is and with its source:
@@ -393,7 +511,7 @@ A structure bench can also declare a microscopy shelf in its source JSON under `
   inventory is drawn by its own page id (`unit.U39:chain-A`). The card's Detail stands in one row,
   and in two rows of two on a phone, where four whole words do not fit in one.
 - **The ceiling at every level.** Every measured machine and unit, chosen at every level it has, stays
-  within 40 draws and 40,000 triangles on its species' bench (held by the tests for each of them): a
+  within 40 draws and 120,000 triangles on its species' bench (held by the tests for each of them; raised from 40,000 on 16 December 2026, because the owner expects a visitor to have a graphics card and the page is a scientific tool; the frame-cost row of the browser check (a frame's update, labels and draw within 16.7 ms) is the guard that binds): a
   chosen machine's bodies are as smooth as before, and coarser where it has many (the mitochondrial
   ribosome's 89 chains), within about 12,000 triangles together, as the bench's outlines coarsen.
 - **A chain named while a shape of parts is shown** (the ribosomes' shapes are their two subunits):
@@ -403,8 +521,8 @@ A structure bench can also declare a microscopy shelf in its source JSON under `
   (`recolour`); choosing it does not rebuild the machine. The legend's line for the choice says so.
 - **Light on a phone.** The outlines of every measured machine on the bench are one instanced
   mesh, the trays two, the cards two; a chosen measured machine's bodies are one more, picked by
-  their instance, however many chains it has. The tests hold each bench to 40 draws and 40,000
-  triangles.
+  their instance, however many chains it has. The tests hold each bench to 40 draws and 120,000
+  triangles (40,000 until 16 December 2026).
 - **Its panel** gives what it is, what names it, how many and how big with their sources, its
   proteins, what Cells models of it (each record line), and its doors: the Protein atlas on its
   proteins where the species' own data can show the set, the place it sits in the Cell view (the

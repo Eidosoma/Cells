@@ -168,6 +168,8 @@ cells-panel { position: absolute; top: 64px; right: max(16px, env(safe-area-inse
 .quiet { color: var(--muted); font-weight: 400; font-size: 12px; }
 .link-button { display: inline-flex; align-items: baseline; gap: 6px; text-align: left; border-radius: 4px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .link-button:hover { text-decoration-color: currentColor; }
+/* A door's words stay inside the panel: an engine ID longer than the panel is wide breaks where it must, never widening it. */
+.panel-door .link-button { max-width: 100%; overflow-wrap: anywhere; }
 details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); padding: 3px 0; }
 .sources { display: grid; gap: 3px; font-size: 12.5px; }
 .items ul { gap: 11px; }

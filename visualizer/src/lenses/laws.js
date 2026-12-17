@@ -20,6 +20,7 @@ import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { disposeTree } from "../core/stage.js";
 import { Library, WHERE, pageId, engineId, namespaced, isId } from "./laws_data.js";
 import { describe as describePart, sections as listSections } from "./laws_card.js";
+import { claimsSeen, claimsState, isClaimsAddress } from "./laws_claims.js";
 import { layoutOf, WIDE } from "./laws_layout.js";
 import { PLANK, FOOT, PLINTH, plaquesOf, plaqueMesh, routeMaterial, mergeTubes, fitView } from "./laws_marks.js";
 
@@ -385,7 +386,7 @@ export class LawsLens {
   /** Whether an address names something this view answers: a piece, a model, a row with no piece, a legacy ID, or any other ID (said not declared). */
   has(id) {
     const name = engineId(id);
-    return Boolean(name && (this.library.piece(name) || this.library.frame(name) || this.library.rowOf(name) || this.library.legacyOf(name) || isId(name)));
+    return Boolean(name && (this.library.piece(name) || this.library.frame(name) || this.library.rowOf(name) || this.library.legacyOf(name) || isId(name) || isClaimsAddress(id)));
   }
 
   /** An address in the spelling the view draws: a piece's or a model's declared ID, whichever spelling named it (D185). */
@@ -399,15 +400,16 @@ export class LawsLens {
     // Whether the page draws an Engine view box: asked of its scene as the viewer routes (the part, in the Engine view).
     const model = this.model;
     const drawn = model?.entities?.length ? (box) => Boolean(model.get(box)) && model.lensOf(model.get(box)) === "engine" : null;
-    return describePart(this.library, id, { drawn, map: model?.meta || null });
+    return describePart(this.library, id, { drawn, map: model?.meta || null, claims: model?.raw ? claimsState(model.raw) : null });
   }
 
   entities() {
-    return listSections(this.library).flatMap((section) => section.entities);
+    return listSections(this.library, this.model?.raw ? claimsSeen(this.model.raw) : null).flatMap((section) => section.entities);
   }
 
+  /** The List: it asks for the Lean claims, as a card does, so that every claim is found by its words once they are read. */
   sections() {
-    return listSections(this.library);
+    return listSections(this.library, this.model?.raw ? claimsState(this.model.raw) : null);
   }
 
   get pickRoots() {

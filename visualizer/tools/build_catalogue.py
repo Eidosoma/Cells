@@ -112,6 +112,10 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
     inputs.add(rel(path))
     if record.get("tool") != "tools/measure_particle.py" or spec["entry"] not in record.get("measured", {}):
         raise Breach(f"{where}: {spec['file']} is not the tool's measure of {spec['entry']}")
+    if record.get("format") == RING_FORMAT:
+        return ring_from_record(spec, record, where, own_source)
+    if record.get("format") == REPEAT_FORMAT:
+        return repeat_from_record(spec, record, where, own_source)
     first = record["measured"][spec["entry"]]
     beside = record["measured"].get(spec.get("beside")) if spec.get("beside") else None
     labels = spec.get("parts") or {}
@@ -160,11 +164,87 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
         "outline": spec.get("outline", "parts" if parts else "whole"),
         "parts": parts, "chains": chains,
         "between_nm": frame.get("between_centres_nm", first.get("between_centres_nm")),
+        # A measure laid along one of its parts (the tool's --frame-along): that part lies along the tray, the rest stands on it.
+        **({"laid_along": frame["along"]} if frame.get("along") else {}),
         "kinds": len(entities) or None, "modelled": [min(shares), max(shares)] if shares else None,
         "beside": {"entry": beside["entry"], "across_nm": beside["whole"]["across_nm"]} if beside else None,
         **({"note": spec["note"]} if spec.get("note") else {}),
         **({"membrane": spec["membrane"]} if spec.get("membrane") else {}),
         "says": f"The viewer's own measure from the entry's coordinates, by {record['tool']}: {record['definition']}. The frame: {record.get('frame') or FRAME_WORDS}. The Protein Data Bank states no size.",
+        "sources": [own_source(key) for key in spec["sources"]],
+    }
+
+
+RING_FORMAT = "cells.visualizer.ring-measure@1"
+RING_KEYS = ("across_nm", "opening_nm", "height_nm")
+
+
+def ring_from_record(spec, record, where, own_source):
+    """A ring with an opening (schema/MACHINE_CATALOGUE.md, "A ring with an opening"), from the tool's ring measure of the entries
+    the overlay names (`models`): drawn at one of them (`entry`), never at a size worked out from several; the others' numbers
+    stand beside it, and the range they span, with the entry at each end."""
+    models = spec.get("models") or [spec["entry"]]
+    if spec["entry"] not in models or any(model not in record["measured"] for model in models):
+        raise Breach(f"{where}: {spec['file']} does not hold the ring measure of each of {models}")
+    rows = []
+    for model in models:
+        measured = record["measured"][model]
+        ring = measured.get("ring") or {}
+        if not all(isinstance(ring.get(key), (int, float)) and ring[key] > 0 for key in RING_KEYS) or not ring["opening_nm"] < ring["across_nm"]:
+            raise Breach(f"{where}: {model}'s ring measure gives no width, opening and height, or an opening as wide as the ring")
+        rows.append({"entry": model, "title": measured.get("title"), "method": measured.get("method"), "resolution_A": measured.get("resolution_A"), "copies": ring.get("copies"), **{key: ring[key] for key in RING_KEYS}})
+    drawn = next(row for row in rows if row["entry"] == spec["entry"])
+    def span(key):
+        low = min(rows, key=lambda row: row[key])
+        high = max(rows, key=lambda row: row[key])
+        return {"nm": [low[key], high[key]], "entries": [low["entry"], high["entry"]]}
+    return {
+        "shape": "ring", "entry": spec["entry"], "of": spec["of"], "from": spec["file"],
+        **{key: drawn[key] for key in RING_KEYS},
+        "models": rows,
+        "range": {key: span(key) for key in RING_KEYS},
+        **({"note": spec["note"]} if spec.get("note") else {}),
+        "says": f"The viewer's own measure from each entry's coordinates and its assembly's operators, by {record['tool']}: {record['definition']}. The Protein Data Bank states no size.",
+        "sources": [own_source(key) for key in spec["sources"]],
+    }
+
+
+REPEAT_FORMAT = "cells.visualizer.repeat-measure@1"
+
+
+def repeat_from_record(spec, record, where, own_source):
+    """A filament's stretch (schema/MACHINE_CATALOGUE.md, "A repeat along an axis"), from the tool's repeat measure of one
+    entry: its unit, the screw from the unit to the next, and, where the tool read a step along a protofilament, that step and
+    how many protofilaments the screw goes round (the whole turns it makes, `around`). The overlay's `stretch` says how many
+    repeats are drawn (`count`: units, or steps along); the stretch's length is that count of the step, never written apart."""
+    measured = record["measured"].get(spec["entry"]) or {}
+    unit, screw, along = measured.get("unit") or {}, measured.get("screw") or {}, measured.get("along")
+    count = (spec.get("stretch") or {}).get("count")
+    if not (unit.get("across_nm") and unit.get("axes") and unit.get("centre_nm") and isinstance(screw.get("rise_nm"), (int, float)) and screw["rise_nm"] > 0 and isinstance(screw.get("twist_deg"), (int, float))):
+        raise Breach(f"{where}: {spec['file']} gives no unit or screw for {spec['entry']}")
+    if not (isinstance(count, int) and count >= 2):
+        raise Breach(f"{where}: a repeat's stretch names how many repeats are drawn (stretch.count, at least 2)")
+    around = None
+    if along:
+        if not (isinstance(along.get("rise_nm"), (int, float)) and along["rise_nm"] > 0):
+            raise Breach(f"{where}: {spec['entry']}'s step along gives no rise")
+        # The screw round the filament closes on itself after a whole number of steps (a microtubule's 13 protofilaments).
+        around = round(360 / abs(screw["twist_deg"]))
+        if around < 2 or abs(around * abs(screw["twist_deg"]) - 360) > 5:
+            raise Breach(f"{where}: {spec['entry']}'s screw round the filament ({screw['twist_deg']}°) does not close in a whole number of steps")
+    step = along["rise_nm"] if along else screw["rise_nm"]
+    return {
+        "shape": "repeat", "entry": spec["entry"], "of": spec["of"], "from": spec["file"],
+        "title": measured.get("title"), "method": measured.get("method"), "resolution_A": measured.get("resolution_A"),
+        "unit": {key: unit[key] for key in ("chains", "entities", "atoms", "across_nm", "axes", "centre_nm") if key in unit},
+        "unit_label": spec["unit"],
+        "screw": {"rise_nm": screw["rise_nm"], "twist_deg": screw["twist_deg"], "fit_rms_nm": screw.get("fit_rms_nm"), "unit": unit.get("chains"), "next": (measured.get("next") or {}).get("chains")},
+        **({"along": {"rise_nm": along["rise_nm"], "twist_deg": along["twist_deg"], "chains": along.get("chains")}, "around": around} if along else {}),
+        "count": count, "length_nm": round(count * step, 2),
+        "width_nm": measured["width_nm"], "opening_nm": measured["opening_nm"], "middle_98_percent": measured.get("middle_98_percent"),
+        "helical_record": measured.get("helical_record"),
+        **({"note": spec["note"]} if spec.get("note") else {}),
+        "says": f"The viewer's own measure from the entry's coordinates, by {record['tool']}: {record['definition']}. The Protein Data Bank states no size.",
         "sources": [own_source(key) for key in spec["sources"]],
     }
 
@@ -484,12 +564,91 @@ def structure_bench(species, path, group_ids, kinds, sources, inputs, cite):
     return entries, by_protein, summary, shelf
 
 
+def standing_words(standing, laws):
+    """The levels of the engine's standing file (cells.standing_manifest@1, carried in data/laws/pieces.json as `standing`, the
+    copy the viewer's one resolver reads): (every word of its vocabulary, the words it states for any of these laws, as an
+    entry's status or a record's)."""
+    vocabulary = set((standing or {}).get("status_vocabulary") or {})
+    stated = set()
+    for law in laws:
+        entry = ((standing or {}).get("pieces") or {}).get(law) or {}
+        stated.update(value for value in [entry.get("status"), *[record.get("status") for record in entry.get("records") or []]] if value)
+    return vocabulary, stated
+
+
+def level_word(text, words):
+    """The first of these words of the engine's standing vocabulary that a text says ("judged_negative" also as two words), or None."""
+    for word in sorted(words):
+        found = re.search(r"\b" + r"[_ ]".join(map(re.escape, word.split("_"))) + r"\b", text or "", re.I)
+        if found:
+            return found.group(0)
+    return None
+
+
+def closer_view_problem(kind_id, text, standing):
+    """What is wrong with what a machine's own file says Cells models of it (`modelled.text`, schema/MACHINES.md), or None. The
+    sentence stands under a panel's lines on laws, and alone in the Cell view, with no scope or record beside it: so it carries
+    no level of the engine's standing vocabulary at all (17 December 2026). It names the laws; how each stands is on its card."""
+    found = level_word(text, set((standing or {}).get("status_vocabulary") or {}))
+    if found:
+        return f"the kind {kind_id}: what its machine file says Cells models of it says {found!r}, a level of the engine's standing vocabulary: that sentence names the laws, and how each stands is its card's to say, with its scope and its record"
+    return None
+
+
+def record_line_problem(kind_id, line, records, standing=None):
+    """What is wrong with a line of a kind's `records`, or None: a record's key; a line of the kind's own on a record (its
+    status and what it says); or, since 16 December 2026, a line on the engine's laws of the machine's cycle or of its class,
+    each law a record of the overlay that names it (`law`) in its file at a full revision, with the line of the engine's own
+    record that names the machine or its class (`names`: its `scope`, `path`, `where` with the line, and the `words` there);
+    a line any of whose laws names a class only says so in its label, and the line says each law by its ID. Since 17 December
+    2026 a line on laws gives no status of its own: how each law stands is the engine's standing file's, which the page says
+    by its one resolver; and, given that file, its words carry no level of the file's vocabulary that the file does not state
+    for one of its laws (a decision's fact is said as that fact, with its decision's number)."""
+    if isinstance(line, dict) and "laws" in line:
+        if "status" in line:
+            return f"the kind {kind_id}: a line on laws gives no status of its own: how each law stands is the engine's standing file's, said by the page's one resolver"
+        if "ref" in line or not (isinstance(line["laws"], list) and line["laws"] and line.get("label") and line.get("says")):
+            return f"the kind {kind_id}: a line on laws names its laws and gives its label and what it says"
+        for key in line["laws"]:
+            record = records.get(key) if isinstance(key, str) else None
+            if not record or not record.get("law") or not re.fullmatch(r"[0-9a-f]{40}", record.get("revision") or "") or not record.get("path"):
+                return f"the kind {kind_id}: {key} is not a record of the overlay that names a law in its file at a full revision"
+            if record["law"] not in line["says"]:
+                return f"the kind {kind_id}: its line on laws does not say {record['law']} by its ID"
+            names = record.get("names") or {}
+            if names.get("scope") not in ("machine", "class") or not names.get("path") or not names.get("words") or not re.search(r"\bline \d+$", names.get("where") or ""):
+                return f"the kind {kind_id}: {key} does not give the line of the engine's record that names the machine or its class"
+        of_class = any(records[key]["names"]["scope"] == "class" for key in line["laws"])
+        if of_class != bool(re.match(r"^(A law|Laws) of its class\b", line["label"])):
+            return f"the kind {kind_id}: its line on laws is labelled {line['label']!r}, and its records name {'a class' if of_class else 'the machine'}"
+        if standing is not None:
+            vocabulary, stated = standing_words(standing, [records[key]["law"] for key in line["laws"]])
+            found = level_word(f"{line['label']} {line['says']}", vocabulary - stated)
+            if found:
+                return f"the kind {kind_id}: its line on laws says {found!r}, a level of the engine's standing vocabulary that its standing file does not state for any of its laws"
+        return None
+    key = line.get("ref") if isinstance(line, dict) else line
+    if key not in records:
+        return f"the kind {kind_id} names no record of the overlay: {key}"
+    if records[key].get("law"):
+        return f"the kind {kind_id}: {key} is a law's record, which only a line on laws names"
+    if isinstance(line, dict) and not (line.get("status") and line.get("says")):
+        return f"the kind {kind_id}: a record line of its own gives both its status and what it says"
+    return None
+
+
 def build():
     overlay_path = ROOT / "data" / "catalogue" / "overlay.json"
     overlay = read(overlay_path)
     if overlay.get("format") != OVERLAY_FORMAT:
         raise Breach(f"{rel(overlay_path)} is not {OVERLAY_FORMAT}")
     groups = {group["id"]: group for group in overlay["groups"]}
+    # The engine's standing file as the page carries it (the Laws library's list, data/laws/pieces.json): the levels a line on
+    # laws may not give by a word of its own.
+    laws_path = ROOT / "data" / "laws" / "pieces.json"
+    standing = read(laws_path).get("standing") if laws_path.exists() else None
+    if not standing or not standing.get("status_vocabulary"):
+        raise Breach(f"{rel(laws_path)} carries no standing file with its vocabulary: a line on laws cannot be checked against it")
     # The gathered dossiers (schema/MACHINE_DOSSIERS.md): the kinds looked for, and for each species with a dossier file,
     # its machines, their proteins by tier, counts per cell from open papers, and each protein's machines.
     gather_path = ROOT / "data" / "catalogue" / "gather.json"
@@ -510,11 +669,9 @@ def build():
         if kind["group"] not in groups:
             raise Breach(f"the kind {kind['id']} names no group of the overlay: {kind['group']}")
         for line in kind.get("records") or []:
-            key = line["ref"] if isinstance(line, dict) else line
-            if key not in overlay["records"]:
-                raise Breach(f"the kind {kind['id']} names no record of the overlay: {key}")
-            if isinstance(line, dict) and not (line.get("status") and line.get("says")):
-                raise Breach(f"the kind {kind['id']}: a record line of its own gives both its status and what it says")
+            problem = record_line_problem(kind["id"], line, overlay["records"], standing)
+            if problem:
+                raise Breach(problem)
         kinds[kind["id"]] = dict(kind)
     # A kind a dossier names that the overlay does not: gather.json's label, group and plain line, and FR-13's line.
     for dossier in dossiers.values():
@@ -616,6 +773,28 @@ def build():
                 # The sentence that names it, not the whole note: the note may go on to other things.
                 sentence = next(part for part in re.split(r"(?<=[.!?])\s+(?=[A-Z])", words) if named["word"] in part)
                 entry["named"] = {"text": sentence, "word": named["word"], "capability": named["capability"], "file": rel(species_path), "sources": cite(species, (species_file.get("capability_sources") or {}).get(named["capability"], []), species_file, where)}
+            elif "families" in named:
+                # The species' own Protein atlas files its proteins under these InterPro families (data/proteins/<species>/
+                # shelves.json, `families`: a line for each shelf that holds members of one): the filament's subunits, each
+                # family with its members counted over its lines. Every family named must hold at least one protein.
+                shelves_path = ROOT / "data" / "proteins" / species / "shelves.json"
+                shelves = read(shelves_path)
+                columns = shelves.get("family_columns") or []
+                held = []
+                for family in named["families"]:
+                    lines = [dict(zip(columns, line)) for line in shelves.get("families") or [] if line[0] == family]
+                    count = sum(int(line.get("count") or 0) for line in lines)
+                    if not count:
+                        raise Breach(f"{where}: {rel(shelves_path)} files no protein under {family}")
+                    held.append((family, lines[0]["label"], count))
+                inputs.add(rel(shelves_path))
+                listed = " and ".join(f"{count} under {label} ({family})" for family, label, count in held)
+                # The same rule as the bench's other machines: on a bench read by family (gather.json's route, the planarian's), a
+                # protein filed under the family is a candidate by its family, as there; else the species' own records name it.
+                by_family = ((gather.get("species") or {}).get(species) or {}).get("route") == "family"
+                said_family = f"the {'families' if len(held) > 1 else 'family'} of {named['word']}"
+                entry["named"] = {"text": (f"Its own Protein atlas files {listed}, {said_family}: candidates by their family, as the bench's other machines are, not proteins its own records name." if by_family else f"Its own Protein atlas files {listed}, {said_family}."),
+                                  "by": FAMILY if by_family else "its Protein atlas", "word": named["word"], "families": [family for family, _, _ in held], "file": rel(shelves_path), "sources": cite(species, ["uniprot"], species_file, where) if (species_file.get("sources") or {}).get("uniprot") else []}
             elif "protein" in named:
                 # A protein of the species' own catalogue (data/proteins/<species>/proteins.tsv) whose entry names the machine.
                 table = ROOT / "data" / "proteins" / species / "proteins.tsv"
@@ -695,6 +874,9 @@ def build():
                 inputs.add(rel(path))
                 if machine["id"] != kind["id"]:
                     raise Breach(f"{rel(path)}: its id {machine['id']} is not the kind's {kind['id']}: a machine has one identity")
+                problem = closer_view_problem(kind["id"], machine["modelled"]["text"], standing)
+                if problem:
+                    raise Breach(f"{rel(path)}: {problem}")
                 entry["closer"] = {"file": f"machines/{path.name}", "levels": [{"id": level["id"], "label": level["label"], "says": level["says"]} for level in machine["levels"]], "modelled": machine["modelled"]["text"]}
                 kind.setdefault("plain", machine["plain"])
                 kind.setdefault("label", machine["label"])

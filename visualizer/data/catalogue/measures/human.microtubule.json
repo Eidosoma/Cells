@@ -1,0 +1,91 @@
+{
+ "format": "cells.visualizer.repeat-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, and its opening, twice the nearest, each beside the middle 98% of the unit's atoms",
+ "measured": {
+  "7SJ7": {
+   "entry": "7SJ7",
+   "title": "Undecorated 13pf wildtype microtubule from recombinant human tubulin",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.8",
+   "unit": {
+    "chains": [
+     "H",
+     "A"
+    ],
+    "entities": [
+     "2",
+     "1"
+    ],
+    "atoms": 6785,
+    "centre_nm": [
+     11.18,
+     0.0,
+     0.0
+    ],
+    "axes": [
+     [
+      -0.1017,
+      0.9896,
+      0.1021
+     ],
+     [
+      0.8406,
+      0.0306,
+      0.5408
+     ],
+     [
+      0.532,
+      0.1409,
+      -0.8349
+     ]
+    ],
+    "across_nm": [
+     10.6,
+     5.9,
+     5.1
+    ],
+    "farthest_nm": [
+     10.2,
+     6.9,
+     6.4
+    ],
+    "radius_of_gyration_nm": 2.94
+   },
+   "next": {
+    "chains": [
+     "I",
+     "C"
+    ]
+   },
+   "screw": {
+    "rise_nm": 0.973,
+    "twist_deg": -27.75,
+    "fit_rms_nm": 0.011,
+    "residues_fitted": 864
+   },
+   "along": {
+    "chains": [
+     "B",
+     "K"
+    ],
+    "rise_nm": 8.159,
+    "twist_deg": -0.09,
+    "off_axis_nm": 0.024,
+    "fit_rms_nm": 0.009
+   },
+   "radius_nm": 11.18,
+   "width_nm": 29.1,
+   "opening_nm": 16.4,
+   "middle_98_percent": {
+    "width_nm": 27.4,
+    "opening_nm": 17.6
+   },
+   "helical_record": {
+    "rise_nm": 8.15,
+    "twist_deg": 0.05,
+    "symmetry": "C1"
+   }
+  }
+ }
+}

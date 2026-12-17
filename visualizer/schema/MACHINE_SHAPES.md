@@ -40,10 +40,17 @@ numbers the viewer worked out itself.
   page for the disk carries the packs. On 13 December 2026, 104 shapes in 46 packs: the page's
   files 494 of 511. To see one machine at Shape a visitor fetches its pack: a median of 264 KB (90 KB
   as gzip serves it) and at most 373 KB (130 KB), where its own file was a median of 81 KB (29 KB) and
-  at most 246 KB (87 KB); every other machine of the pack then costs nothing. The shapes' packs are
-  held to 60 files (`tests/entries_page.test.mjs`).
+  at most 246 KB (87 KB); every other machine of the pack then costs nothing. On 16 December 2026
+  the axonemal dynein's arm (7KZM, an alga's) made 105 shapes in 47 packs, its own a pack alone
+  (213,028 bytes; 50,405 as brotli serves it, 66,364 as gzip): the page's files 495 of 511. The
+  shapes' packs are held to 60 files (`tests/entries_page.test.mjs`).
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
   no Shape level.
+- A repeat along an axis (`size.shape: "repeat"`, `schema/MACHINE_CATALOGUE.md`: the microtubule and the actin filament, 16
+  December 2026) has no shape file and no Shape level: its units are drawn as ellipsoids by its measured screw.
+- A ring with an opening (`size.shape: "ring"`, `schema/MACHINE_CATALOGUE.md`: the nuclear pore, 16 December 2026) has no
+  shape file and no Shape level: it is drawn from its measure's three numbers alone, and one spoke of its model holds some
+  617,000 atoms.
 
 ## What a file holds
 
@@ -171,8 +178,8 @@ reads those options from the measure's own record, so a shape cannot be made in 
     chains (the IP3 receptor's, 2,181 residues each, 2,764 triangles at most; the cytoplasmic
     dynein's heavy chains, 4,646 residues each, are made at a coarser width to keep within it:
     2,288 triangles at most).
-  - The bench may draw 40 draws and 40,000 triangles in all; a chosen machine at this level is
-    one draw.
+  - The bench may draw 40 draws and 120,000 triangles in all, the heaviest chosen machine included
+    (`CEILING` in `src/lenses/machines_layout.js`; raised from 40,000 on 16 December 2026, because the owner expects a visitor to have a graphics card and the page is a scientific tool; the frame-cost row of the browser check (a frame's update, labels and draw within 16.7 ms) is the guard that binds); a chosen machine at this level is one draw.
 - Chains' surfaces may overlap one another where chains pack closely: each is drawn whole.
 
 ## How meshes map to the catalogue's ids
@@ -353,6 +360,7 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.kv1-2.json` | `human/wwpdb-kv-channel/3LUT-assembly1.cif.gz` | `data/catalogue/measures/animals.kv1-2.json` | | 5,704 | 102,250 |
 | `animals.connexin-channel.json` | `human/wwpdb-gap-junction-cx43/7Z22.cif.gz` | `data/catalogue/measures/animals.connexin-channel.json` | | 5,352 | 94,064 |
 | `animals.innexin-channel.json` | `planarian/wwpdb-innexin-channel/5H1R.cif.gz` | `data/catalogue/measures/animals.innexin-channel.json` | | 11,680 | 209,460 |
+| `chlamydomonas.axonemal-dynein.json` | `planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz` | `data/catalogue/measures/chlamydomonas.axonemal-dynein.json` | `--width 1.5` | 11,860 | 212,931 |
 
 The same call made twice gives the same bytes. `tests/machine_shapes.test.mjs` makes every file
 again, two at a time, and compares them byte for byte, wherever the downloads are on the

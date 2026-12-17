@@ -40,11 +40,29 @@ process, in a checkout of the engine at one pushed revision of main, as a detach
 scripts/run_detached.sh viz-declarations-<revision> 3G --cpus 12-15,28-31 --oom-first \
   --runtime-max 900 --dir <a clean checkout of main at that revision> \
   --env PYTHONPATH=src --env JAX_ENABLE_X64=1 --env JAX_PLATFORMS=cpu \
-  -- <the engine's Python> -m cells declarations --out <a folder under /mnt/workspaces/Cells>/declarations.json
+  -- <the engine's Python> -m cells declarations --out <a folder under /mnt/workspaces/Cells>/declarations.json \
+     --standing-out <the same folder>/standing.json
 ```
 
-Then the file is copied here byte for byte. Nothing edits it by hand. A reader checks `kind`
-first and refuses another major.
+Then both files are copied here byte for byte. Nothing edits them by hand. A reader checks `kind`
+(or `format`) first and refuses another major. Since 16 December 2026 (D519) the second file,
+`standing.json` (`cells.standing_manifest@1`), is the engine's standing record as the command
+writes it at the same revision: for each piece and model the record states, its `status`, its
+`status_source`, its one-line `scope` and, where there are several, its `records`; the six words
+of `status_vocabulary` with the engine's own meanings. A piece it does not list is not stated.
+The manifest's `status` and `status_source` are copied from the same record.
+
+In the same step the Laws library's files are made again from the checkout (`schema/LAWS_LIBRARY.md`):
+`python3 tools/extract_laws.py` for its list (with the engine's companion file of standing,
+`standing.json`, where it is here) and `python3 -I tools/extract_lean_claims.py` for the Lean
+project's claims, from `lean/` as that checkout holds it. Between refreshes the claims stay of the
+revision they were made at, and the page says which.
+
+The Machines bench is made after the Laws library's list, never before it: `python3 -I
+tools/build_catalogue.py` reads the standing file from `data/laws/pieces.json` (the copy the page's
+one resolver reads) to refuse a level written by hand in a line on laws or in a machine's own
+file, and stops where that list carries none. So the bench is made again whenever the standing
+file moves, even where nothing else of the bench has.
 
 The V54 manifest was written on 22 November 2026 from a clean checkout of main
 `cbe54031d0f3a98c1e846fe48259eab6c60b4d59`. It contains 51 laws, 5 kinds and 31 operators
@@ -248,6 +266,19 @@ D512 and D513. Its export is the 15 December one's but for the revision it state
 `cells.operator.local_species_reactions@1`'s declaration moved, and no declaration changed. Three
 engine files changed and none was added: the reactions (D512), the division into slots made ahead
 and the live motor control (D513). Its rename map is the same as the 15 December one's.
+
+A second refresh on 16 December uses clean main revision `7b27e564f916cf66fab2d41a3a36b0c21dcd21b8`,
+after D514 to D519, and writes the standing record beside the manifest for the first time. Its
+export lists 75 laws, six kinds, 39 operators and 14 active models, as before, and no piece was
+added or removed; three declaration lines moved (the shared-inventory reactions, the division into
+slots made ahead and the scheduled bath), and 15 pieces now carry the `status` and `status_source`
+the record states. The standing file states those 15 pieces and 2 models (the pump tissue model @3
+and the composite): 6 qualified, 4 established, 4 landed and 1 development among the pieces, 2
+qualified models, and 10 of the 17 with several records, shown apart. Seven engine files changed and none
+was added: the division into slots made ahead, the live motor control, the continuum recorder,
+the schedule and the scheduled bath (D517), the reactions (D518), and the declarations (D519). The
+Lean project's claims were not made again: `lean/` had not moved since their stamp. Its rename map
+is the same as the 15 December one's.
 
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass

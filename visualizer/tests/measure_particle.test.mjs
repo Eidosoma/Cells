@@ -177,6 +177,21 @@ test("any machine: the whole but for what is left out, named parts, each chain, 
     const plain = JSON.parse(run("--machine", file, "--exclude", "3").stdout);
     assert.match(plain.frame, /its own axes, longest first/);
     assert.equal(plain.measured.MADE.frame, undefined);
+    // Laid along a part (--frame-along, 16 December 2026): that part's longest axis is the frame's x, the tray's, and y runs from
+    // the one part to the other made square to it, so that the rest stands on that part. Here the rotor (30 Å long along the
+    // file's x) lies along x, and y still runs from the low motor to the high one.
+    const laid = JSON.parse(run("--machine", file, "--exclude", "3", "--part", "rotor=2", "--part", "low=chains:A", "--part", "high=chains:B", "--frame-from", "low", "--frame-to", "high", "--frame-along", "rotor").stdout);
+    assert.match(laid.frame, /x along the part rotor's longest axis; y from the part low's centre to the part high's, made square to x/);
+    assert.deepEqual(laid.measured.MADE.frame, { from: "low", to: "high", along: "rotor", between_centres_nm: 10 });
+    assert.deepEqual(laid.measured.MADE.parts.rotor.axes[0], [1, 0, 0]);
+    assert.deepEqual([laid.measured.MADE.parts.low.centre_nm, laid.measured.MADE.parts.high.centre_nm], [[0, -5, 0], [0, 5, 0]]);
+    // Planted: a part laid along that is not given, and a part laid along with no frame to stand in.
+    let refused = run("--machine", file, "--part", "rotor=2", "--part", "low=chains:A", "--part", "high=chains:B", "--frame-from", "low", "--frame-to", "high", "--frame-along", "stalk");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /--frame-along names a part given with --part, with --frame-from and --frame-to: stalk is not/);
+    refused = run("--machine", file, "--part", "rotor=2", "--frame-along", "rotor");
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /--frame-along names a part given with --part, with --frame-from and --frame-to/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -218,6 +233,64 @@ test("the machine mode refuses, and writes nothing, where a part names no atom o
   }
 });
 
+/**
+ * A made-up ring: one unit (its atoms 30 to 60 Å from an axis through (100, 100) along z, from z = -20 to +20 Å) and the
+ * operators of its first assembly, each a quarter turn more about that axis, one a row as a large entry gives them. `turn`
+ * gives an operator's axis another tilt (a planted fault).
+ */
+function madeRing({ tilt = false, oneList = false } = {}) {
+  const atoms = [];
+  for (const [r, z] of [[30, -20], [60, 20], [45, 0], [40, 10]]) atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", "A", 1, atoms.length + 1, "?", 100 + r, 100, z, 1, 0, "A", 1].join(" "));
+  const operators = [0, 1, 2, 3].map((k) => {
+    const a = (k * Math.PI) / 2, c = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
+    // A rotation about z by k quarter turns, its axis kept at (100, 100): t = p - R p. Planted: the last one about x instead.
+    const R = tilt && k === 3 ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[c, -sn, 0], [sn, c, 0], [0, 0, 1]];
+    const t = [100 - (R[0][0] * 100 + R[0][1] * 100), 100 - (R[1][0] * 100 + R[1][1] * 100), -(R[2][0] * 100 + R[2][1] * 100)];
+    return `${k + 1} 'point symmetry operation' ${R[0][0]} ${R[0][1]} ${R[0][2]} ${t[0]} ${R[1][0]} ${R[1][1]} ${R[1][2]} ${t[1]} ${R[2][0]} ${R[2][1]} ${R[2][2]} ${t[2]}`;
+  });
+  return [
+    "data_MADE", "#", "_struct.title 'A made-up ring'", "_exptl.method 'ELECTRON MICROSCOPY'", "#",
+    "loop_", "_entity.id", "_entity.type", "_entity.pdbx_description", "1 polymer 'Spoke protein'", "#",
+    "loop_", "_pdbx_struct_assembly_gen.assembly_id", "_pdbx_struct_assembly_gen.oper_expression", "_pdbx_struct_assembly_gen.asym_id_list",
+    ...(oneList ? ["1 '(1-4)' A"] : ["1 1 A", "1 2 A", "1 3 A", "1 4 A"]), "#",
+    "loop_", ...["id", "type", "matrix[1][1]", "matrix[1][2]", "matrix[1][3]", "vector[1]", "matrix[2][1]", "matrix[2][2]", "matrix[2][3]", "vector[2]", "matrix[3][1]", "matrix[3][2]", "matrix[3][3]", "vector[3]"].map((name) => `_pdbx_struct_oper_list.${name}`), ...operators, "#",
+    "loop_", ...COLUMNS.map((name) => `_atom_site.${name}`), ...atoms, "#", "",
+  ].join("\n");
+}
+
+test("the ring mode: a ring of copies of the deposited unit, its axis the one its assembly's operators turn about; across, opening and height; refused where the operators turn about no one axis", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    for (const oneList of [false, true]) {
+      const file = path.join(folder, "made.cif");
+      writeFileSync(file, madeRing({ oneList }));
+      const done = run("--ring", file);
+      assert.equal(done.status, 0, done.stderr);
+      const record = JSON.parse(done.stdout);
+      assert.equal(record.format, "cells.visualizer.ring-measure@1");
+      const ring = record.measured.MADE.ring;
+      // Across: twice the farthest atom's distance from the axis (60 Å); the opening twice the nearest's (30 Å); the height 40 Å.
+      assert.deepEqual([ring.copies, ring.atoms_in_unit, ring.across_nm, ring.opening_nm, ring.height_nm, ring.axis_point_nm.slice(0, 2)], [4, 4, 12, 6, 4, [10, 10]], `operators ${oneList ? "in one list" : "one a row"}`);
+      assert.deepEqual(ring.axis.map(Math.abs), [0, 0, 1]);
+    }
+    // Planted: one operator turning about another axis; and a biological assembly's file, which is no deposited unit.
+    const tilted = path.join(folder, "made.cif"), out = path.join(folder, "out.json");
+    writeFileSync(tilted, madeRing({ tilt: true }));
+    let done = run("--ring", tilted, "--out", out);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /its operators do not turn about one axis; no ring is measured/);
+    const assembly = path.join(folder, "made-assembly1.cif");
+    writeFileSync(assembly, madeRing());
+    done = run("--ring", assembly, "--out", out);
+    assert.match(done.stderr, /a ring is measured from the deposited unit and its operators, not from an assembly's file/);
+    done = run("--ring", "--machine", tilted, "--out", out);
+    assert.match(done.stderr, /--ring measures a ring alone/);
+    assert.equal(existsSync(out), false, "nothing is written");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("the two-subunit mode takes an entity the caller names for a subunit (by its id), whatever its description, and says how it placed each chain", () => {
   const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
   try {
@@ -252,6 +325,120 @@ test("the record the bacteria are drawn from is the tool's measure of the two en
     const done = run(path.join(ENTRIES, "7K00.cif.gz"), path.join(ENTRIES, "5MDZ.cif.gz"), "--out", out);
     assert.equal(done.status, 0, done.stderr);
     assert.equal(readFileSync(out, "utf8"), readFileSync(RECORD, "utf8"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The nuclear pore's ring (data/catalogue/measures/human.nuclear-pore.json, 16 December 2026): the tool's ring measure of the
+// three models saved with the planarian's downloads, the same bytes. About 40 s: three models of 617,133, 617,133 and 95,884
+// atoms are read (skipped where it passed before on the same inputs).
+// The datasets' folder: CELLS_DATASETS, else the one the E. coli entries above stand in.
+const PORES = path.join(process.env.CELLS_DATASETS || path.dirname(path.dirname(ENTRIES)), "planarian", "wwpdb-nuclear-pore-m");
+test("the nuclear pore's ring is the tool's ring measure of the three models saved with the downloads", { skip: !existsSync(path.join(PORES, "7R5K.cif.gz")) && "the models are not on this machine" }, async (t) => {
+  const { passedBefore } = await import("./lib/test_cache.mjs");
+  const models = ["7R5K", "7R5J", "5A9Q"].map((entry) => path.join(PORES, `${entry}.cif.gz`));
+  if (await passedBefore(t, { downloads: [PORES], files: models, env: ["CELLS_DATASETS"] })) return;
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    const out = path.join(folder, "pore.json");
+    const done = run("--ring", ...models, "--out", out);
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(readFileSync(out, "utf8"), readFileSync(path.join(ROOT, "data", "catalogue", "measures", "human.nuclear-pore.json"), "utf8"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+
+/**
+ * A made-up filament: a unit of twelve residues 20 to 40 Å from an axis through (100, 100) along z, and copies of it, each
+ * carried by a screw of `twist` degrees about the axis and `rise` Å along it; chains A, B, C are the unit, the next and the one
+ * after. `other` puts chain B in another entity (a planted fault).
+ */
+function madeFilament({ twist = -166.6, rise = 27.5, other = false, residues = 12, tilted = false } = {}) {
+  const unit = Array.from({ length: residues }, (_, k) => [20 + (k % 4) * 5, (k % 3) * 4 - 4, (k - residues / 2) * 1.5]);
+  const atoms = [];
+  for (const [index, chain] of ["A", "B", "C"].entries()) {
+    const a = (index * twist * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    let placed = unit.map(([x, y, z]) => [100 + c * x - sn * y, 100 + sn * x + c * y, z + index * rise]);
+    // `tilted`: the one after (C) is the unit turned 3° about a line along x through its own centre, then moved 55 Å along z, so
+    // that its centre moves 55 Å along the axis while the fit's shift (the file origin's move) does not.
+    if (tilted && chain === "C") {
+      const first = unit.map(([x, y, z]) => [100 + x, 100 + y, z]);
+      const middle = [0, 1, 2].map((i) => first.reduce((sum, p) => sum + p[i], 0) / first.length);
+      const t = (3 * Math.PI) / 180;
+      placed = first.map(([x, y, z]) => [x, middle[1] + Math.cos(t) * (y - middle[1]) - Math.sin(t) * (z - middle[2]), middle[2] + Math.sin(t) * (y - middle[1]) + Math.cos(t) * (z - middle[2]) + 55]);
+    }
+    placed.forEach(([x, y, z], k) => atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", chain, other && chain === "B" ? 2 : 1, k + 1, "?", x.toFixed(4), y.toFixed(4), z.toFixed(4), 1, 0, chain, 1].join(" ")));
+  }
+  return [
+    "data_MADE", "#", "_struct.title 'A made-up filament'", "_exptl.method 'ELECTRON MICROSCOPY'", "#",
+    "loop_", "_entity.id", "_entity.type", "_entity.pdbx_description", "1 polymer 'Filament protein'", "2 polymer 'Another protein'", "#",
+    "_em_helical_entity.id 1", "_em_helical_entity.angular_rotation_per_subunit -166.6", "_em_helical_entity.axial_rise_per_subunit 27.5", "_em_helical_entity.axial_symmetry C1", "#",
+    "loop_", ...COLUMNS.map((name) => `_atom_site.${name}`), ...atoms, "#", "",
+  ].join("\n");
+}
+
+test("the repeat mode: the screw from a filament's unit to the next, its rise and twist about its axis, the unit on the axis, the filament's width; refused where the unit and the next differ", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    const file = path.join(folder, "made.cif");
+    writeFileSync(file, madeFilament());
+    let done = run("--repeat", "A", "B", "--along", "C", file);
+    assert.equal(done.status, 0, done.stderr);
+    const record = JSON.parse(done.stdout);
+    assert.equal(record.format, "cells.visualizer.repeat-measure@1");
+    const made = record.measured.MADE;
+    // The screw as made (a right-handed twist about the axis the way it rises), the axis through (100, 100) along z.
+    assert.deepEqual([made.screw.rise_nm, made.screw.twist_deg, made.screw.fit_rms_nm], [2.75, -166.6, 0]);
+    assert.deepEqual([made.along.rise_nm, Math.abs(made.along.twist_deg)], [5.5, 26.8], "the one after: two screws on");
+    assert.deepEqual([made.helical_record.rise_nm, made.helical_record.twist_deg], [2.75, -166.6], "the entry's own record, beside it");
+    // The width: twice the farthest atom's distance from the axis; the opening, twice the nearest's.
+    const farthest = Math.max(...[0, 1, 2, 3].flatMap((i) => [0, 1, 2].map((j) => Math.hypot(20 + i * 5, j * 4 - 4))));
+    assert.ok(Math.abs(made.width_nm - Math.round(2 * farthest) / 10) <= 0.1, String(made.width_nm));
+    // The step along is the unit's centre's: a next unit along that is turned about another axis than the screw's, far from the
+    // file's origin, still steps 5.5 nm (the fit's shift alone read 8.299 nm for a microtubule whose centre moves 8.159).
+    writeFileSync(file, madeFilament({ tilted: true }));
+    const tilted = JSON.parse(run("--repeat", "A", "B", "--along", "C", file).stdout).measured.MADE.along;
+    assert.equal(tilted.rise_nm, 5.5, JSON.stringify(tilted));
+    // Planted: the next unit of another entity; a twist the other way gives that twist, not this one; too few residues.
+    writeFileSync(file, madeFilament({ other: true }));
+    done = run("--repeat", "A", "B", file);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /are not of one entity/);
+    writeFileSync(file, madeFilament({ twist: 166.6 }));
+    assert.equal(JSON.parse(run("--repeat", "A", "B", file).stdout).measured.MADE.screw.twist_deg, 166.6);
+    writeFileSync(file, madeFilament({ residues: 4 }));
+    done = run("--repeat", "A", "B", file);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /too few for their screw/);
+    // The mode alone, on one entry.
+    writeFileSync(file, madeFilament());
+    done = run("--repeat", "A", "B", "--machine", file);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /--repeat measures a filament's repeat alone/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The filaments (data/catalogue/measures/human.microtubule.json and human.actin-filament.json, 16 December 2026): the tool's
+// repeat measure of the two entries saved with the planarian's downloads, by the calls the overlay's choices name, the same
+// bytes. A few seconds (skipped where it passed before on the same inputs).
+const FILAMENTS = path.join(process.env.CELLS_DATASETS || path.dirname(path.dirname(ENTRIES)), "planarian", "wwpdb-filaments-m");
+test("the filaments' repeats are the tool's repeat measures of the two entries saved with the downloads", { skip: !existsSync(path.join(FILAMENTS, "7SJ7.cif.gz")) && "the entries are not on this machine" }, async (t) => {
+  const { passedBefore } = await import("./lib/test_cache.mjs");
+  const entries = ["7SJ7", "8V2O"].map((entry) => path.join(FILAMENTS, `${entry}.cif.gz`));
+  if (await passedBefore(t, { downloads: [FILAMENTS], files: entries, env: ["CELLS_DATASETS"] })) return;
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    for (const [name, args] of [["human.microtubule.json", ["--repeat", "H,A", "I,C", "--along", "B,K", entries[0]]], ["human.actin-filament.json", ["--repeat", "A", "B", entries[1]]]]) {
+      const out = path.join(folder, name);
+      const done = run(...args, "--out", out);
+      assert.equal(done.status, 0, done.stderr);
+      assert.equal(readFileSync(out, "utf8"), readFileSync(path.join(ROOT, "data", "catalogue", "measures", name), "utf8"), name);
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

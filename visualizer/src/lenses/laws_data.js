@@ -135,7 +135,7 @@ export class Library {
   frameOf(model) {
     const declared = model.declared;
     const kind = { inner: "inner model", composite: "composite", composition: "composition", family: FAMILY }[declared.type] || declared.type;
-    const frame = { id: model.id, kind, short: model.short || null, boxes: model.boxes || [], declared, rows: [], inner: null };
+    const frame = { id: model.id, kind, short: model.short || null, boxes: model.boxes || [], declared, rows: [], inner: null, page: model.page || null };
     const pieceOf = (row) => (row.piece && row.piece !== "model" ? this.piece(row.declared_id) || this.piece(row.id) : null);
     for (const row of declared.rows) {
       if (row.role === "inner model") {

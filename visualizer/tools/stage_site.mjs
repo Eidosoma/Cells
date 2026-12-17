@@ -127,6 +127,9 @@ const PUBLISHED = [
   // machine: those are the tree's, and no export since 13 December 2026 publishes them.
   SHAPE_PACK,
   /^catalogue\/[a-z0-9][a-z0-9_-]*\.json$/,
+  // The Laws library's Lean claims, which the export publishes beside the page (lib/build_page.mjs, claimsFiles): the
+  // one file, by its name; nothing else stands under laws/.
+  /^laws\/claims\.json$/,
   /^models\/[a-z0-9-]+\/[a-z0-9_.-]+\.json$/,
   /^cards\.json$/,
   /^cards\.details\.json$/,

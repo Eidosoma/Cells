@@ -68,6 +68,9 @@ const BESIDE = {
   "proteins/worm/shelves.json": '{"format":"cells.visualizer.species_proteins@1"}',
   "cards.json": CARDS,
   "cards.details.json": '{"format":"cells.visualizer.experiment_card_details@1","cards":[]}',
+  // The Laws library's Lean claims, beside the page since 16 December 2026 (a staging refused the file while this
+  // fixture had none).
+  "laws/claims.json": '{"format":"cells.visualizer.lean_claims@1","claims":[]}',
   "stills/sheet.jpg": Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3, 0xff, 0xd9]),
   // The machines' shapes in a pack, as the export publishes them (lib/build_page.mjs, shapePacks; 13 December 2026: a staging
   // refused them while this fixture had none).
@@ -300,6 +303,8 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     [{ page: PAGE(undefined, FONTS_LINK.replace("wght@400;500;600", "wght@400;700")) }, /asks for Inter at 700/],
     // A file the export does not publish.
     [{ beside: { ...BESIDE, "notes.txt": "not published" } }, /1 file\(s\) the export does not publish, for one notes\.txt/],
+    // Another file under laws/ than the claims' own.
+    [{ beside: { ...BESIDE, "laws/pieces.json": '{"format":"cells.visualizer.laws@1"}' } }, /1 file\(s\) the export does not publish, for one laws\/pieces\.json/],
     // A machine's shape one file a machine, which the export publishes only in its pack since 13 December 2026.
     [{ beside: { ...BESIDE, "shapes/animals.kv1-3.json": '{"format":"cells.visualizer.machine-shape@1"}' } }, /1 file\(s\) the export does not publish, for one shapes\/animals\.kv1-3\.json/],
     // A package of the spatial replay (docs/spatial_replay_v2/, decision 5): a private one and one with no licence are refused by

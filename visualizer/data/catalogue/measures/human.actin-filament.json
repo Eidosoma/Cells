@@ -1,0 +1,78 @@
+{
+ "format": "cells.visualizer.repeat-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "a filament's repeat: the screw that carries the unit's chains onto the next unit's (the rotation and shift that lay the unit's alpha carbons, or a nucleic acid's phosphorus atoms, best on the same residues of the next unit's chains, by least squares), as its axis, its rise along the axis and its twist about it; the unit as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives), in a frame whose y runs along the axis and whose x runs out from the axis to the unit's centre; and the filament's width, twice the farthest atom of the unit from the axis, and its opening, twice the nearest, each beside the middle 98% of the unit's atoms",
+ "measured": {
+  "8V2O": {
+   "entry": "8V2O",
+   "title": "Cryo-EM Structure of Wildtype Smooth Muscle Gamma Actin (ACTG2)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.45",
+   "unit": {
+    "chains": [
+     "A"
+    ],
+    "entities": [
+     "1"
+    ],
+    "atoms": 2893,
+    "centre_nm": [
+     1.58,
+     0.0,
+     0.0
+    ],
+    "axes": [
+     [
+      0.4779,
+      0.1776,
+      0.8603
+     ],
+     [
+      0.0074,
+      0.9785,
+      -0.2061
+     ],
+     [
+      -0.8784,
+      0.1049,
+      0.4663
+     ]
+    ],
+    "across_nm": [
+     6.7,
+     6.2,
+     3.2
+    ],
+    "farthest_nm": [
+     6.9,
+     7.4,
+     4.1
+    ],
+    "radius_of_gyration_nm": 2.17
+   },
+   "next": {
+    "chains": [
+     "B"
+    ]
+   },
+   "screw": {
+    "rise_nm": 2.756,
+    "twist_deg": -166.66,
+    "fit_rms_nm": 0.012,
+    "residues_fitted": 371
+   },
+   "radius_nm": 1.58,
+   "width_nm": 9.3,
+   "opening_nm": 0.5,
+   "middle_98_percent": {
+    "width_nm": 8.0,
+    "opening_nm": 0.9
+   },
+   "helical_record": {
+    "rise_nm": 2.75,
+    "twist_deg": -166.6,
+    "symmetry": "C1"
+   }
+  }
+ }
+}

@@ -13,11 +13,11 @@
   },
   {
    "id": "protein-unit",
-   "says": "Opening a planarian unit reads that species' detailed evidence. Its shelves and machine catalogue supply the links in the panel. On 14 December 2026 it measured 1,761,563 bytes in 3 files (the shelves 640,492, the catalogue 692,975, the evidence 428,096), 330,005 more than its measure before: the planarian's bench in the catalogue, 362,970 bytes until then, now holds its machines and units drawn at the size of a relative's structure, each with the organism and the entry the size is from. Its bound was set a tenth above that measure.",
+   "says": "Opening a planarian unit reads that species' detailed evidence. Its shelves and machine catalogue supply the links in the panel. On 16 December 2026 it measured 1,793,156 bytes in 3 files (the shelves 640,492, the catalogue 724,568, the evidence 428,096), 31,593 more than on 14 December 2026: the planarian's bench in the catalogue, 692,975 bytes then, gained the nuclear pore's ring, the axonemal dynein's arm, its two filaments and the rhabdite's card, each drawn at a relative's measure with the organism and the entry the size is from, the card with its paper. Its bound was set a tenth above that measure.",
    "query": "lens=proteins&species=planarian&show=units&select=unit.U01",
    "must": ["proteins/planarian/unit-evidence.json"],
    "allowed": ["proteins/planarian/unit-evidence.json", "proteins/planarian/shelves.json", "catalogue/planarian.json"],
-   "bytes": 1938000
+   "bytes": 1973000
   },
   {
    "id": "experiments",
@@ -75,6 +75,14 @@
    "must": ["runs/gap-junction-linear-network--figure3-g0.5.json"],
    "allowed": ["runs/gap-junction-linear-network--figure3-g0.5.json", "runs/gap-junction-linear-network--figure3-g0.5.*.json"],
    "bytes": 40000
+  },
+  {
+   "id": "laws-proofs",
+   "says": "A declared piece's card in the Laws library, by its address: the Lean project's claims (laws/claims.json, made by tools/extract_lean_claims.py from lean/claims.json), read once, the first time a card of the library asks for them, and nothing else. On 16 December 2026, with the index read at a9e8ef78 (183 claims), the file was 322,221 bytes (89,776 compressed with gzip), and the bound was set a tenth above it; the same day each comparison gained the pieces it ran (the laws and operators the index lists for it), so that a failure over several pieces can be said so, and the file measured 357,058 bytes (92,629 with gzip, 71,556 with brotli): the bound was set again a tenth above that measure.",
+   "query": "lens=laws&select=laws:cells.operator.moving_slot_division@1",
+   "must": ["laws/claims.json"],
+   "allowed": ["laws/claims.json"],
+   "bytes": 393000
   }
  ],
  "experiments": [

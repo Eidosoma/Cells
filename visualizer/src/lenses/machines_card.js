@@ -7,6 +7,8 @@
 import { Catalogue, IONS, PREFIX, ORGANELLE, FAMILY, byFamily, kindOf, organelleKind, citeShort } from "./machines_data.js";
 import { membraneOf, partsByChains, partOfChain as partOfChainIn, SHELF } from "./machines_layout.js";
 import { inSpecies } from "./proteins.js";
+import { Library, pageId as lawPageId } from "./laws_data.js";
+import { signWords, standingOf } from "./laws_standing.js";
 
 /** A swatch for each kind of mark the view draws (machines_styles.js), and one for each group. */
 export const SWATCH = { sized: "mach-sized", card: "mach-card", chosen: "mach-chosen", none: "mach-none", organelle: "mach-organelle" };
@@ -55,12 +57,44 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
       size.note ? `Of the entry: ${size.note}.` : "",
       size.modelled ? shareWords(size) : "",
       size.between_nm && size.parts?.length === 2 && !size.chains?.length ? `Its two subunits' centres are ${Number(size.between_nm).toFixed(1)} nm apart.` : "",
+      // Laid along one of its parts (the measure's frame): which part lies along the tray.
+      size.laid_along && size.parts?.find((part) => part.id === size.laid_along) ? `Laid with ${size.parts.find((part) => part.id === size.laid_along).label.replace(/^[A-Z]/, (c) => c.toLowerCase())} along the tray, the rest standing on it.` : "",
       size.membrane && membraneOf(size) ? `${size.membrane.says}: ${membraneOf(size).thick_nm.toFixed(1)} nm.` : "",
       size.outline === "whole"
         ? `Drawn as the whole's ellipsoid among the others; chosen, as each chain's. (${source})`
         : partsByChains(size)
           ? `Drawn as its chains' ellipsoids, each at its measured size, centre and axes, in the colour of the part that holds it: the chains, not the whole, are its outline, and each part's own ellipsoid is its size, in its panel. (${source})`
           : `Drawn as its parts' ellipsoids, each at its measured size, centre and axes: the parts, not the whole, are its outline. (${source})`,
+    ].filter(Boolean).join(" ");
+  }
+  if (size.shape === "repeat") {
+    // A filament's stretch: its repeat at its measured size, said as a stretch of so many repeats of a filament that runs
+    // far longer; of another organism, an approximation for this species.
+    const n = (value, places = 1) => Number(value).toFixed(places);
+    const elsewhere = organism && !sameOrganism(organism, size.of);
+    const repeat = size.along
+      ? `one ${size.unit_label} every ${n(size.along.rise_nm, 2)} nm along each of its ${size.around} protofilaments, each protofilament ${n(size.screw.rise_nm, 2)} nm up from its neighbour and turned ${n(Math.abs(size.screw.twist_deg), 2)}° round the axis`
+      : `one ${size.unit_label} every ${n(size.screw.rise_nm, 2)} nm along it, each turned ${n(Math.abs(size.screw.twist_deg), 2)}° round the axis from the last`;
+    const record = size.helical_record ? ` The entry's own record of its helix: ${n(size.helical_record.rise_nm, 2)} nm and ${n(Math.abs(size.helical_record.twist_deg), 2)}° from one subunit to the next${size.along ? ", along the protofilament" : ""}.` : "";
+    const drawn = size.along ? `${size.count} of its repeats along each protofilament, ${size.count * size.around} ${size.unit_label}s in all` : `${size.count} of its repeats, ${size.count} ${size.unit_label}s`;
+    return [
+      `A filament ${n(size.width_nm)} nm across (its farthest atoms; ${n(size.middle_98_percent?.width_nm)} nm by the middle 98 per cent)${size.opening_nm > 5 ? `, open through its middle ${n(size.opening_nm)} nm wide` : ""}: ${repeat}.`,
+      `The viewer's own measure from Protein Data Bank entry ${size.entry}, a structure of ${elsewhereWords(organism, size.of)}, with tools/measure_particle.py, the screw that carries one unit onto the next; the database states no size.${record}`,
+      (elsewhere && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || (elsewhere ? `An approximation for this species: the size is that of a structure of ${size.of}.` : ""),
+      size.note ? `Of the entry: ${size.note}.` : "",
+      `Drawn: a stretch of ${drawn}, ${n(size.length_nm)} nm long, of a filament that runs far longer; each unit the ellipsoid of the same spread as its atoms, lying along the tray. (${source})`,
+    ].filter(Boolean).join(" ");
+  }
+  if (size.shape === "ring") {
+    // A ring with an opening, from models: the range its models span, which model gives each end, and the one it is drawn at.
+    const n = (value) => Number(value).toFixed(1);
+    const span = (key) => { const { nm, entries } = size.range[key]; return nm[0] === nm[1] ? `${n(nm[0])} nm` : `${n(nm[0])} to ${n(nm[1])} nm (${entries[0]} to ${entries[1]})`; };
+    return [
+      `A ring with an opening through its middle: ${span("across_nm")} across and ${span("height_nm")} tall, with an opening of ${span("opening_nm")}, by the viewer's own measure of ${size.models.length} models, each a structure of ${elsewhereWords(organism, size.of)}: an indication, from models, and not one number.`,
+      (organism && !sameOrganism(organism, size.of) && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || "",
+      `The models: ${size.models.map((model) => `${model.entry}, “${model.title}”${model.resolution_A ? ` (${Number(model.resolution_A)} Å)` : ""}, ${n(model.across_nm)} across, ${n(model.opening_nm)} open, ${n(model.height_nm)} tall`).join("; ")}.`,
+      size.note ? `Of the models: ${size.note}.` : "",
+      `Drawn at ${size.entry}'s: ${n(size.across_nm)} nm across, ${n(size.height_nm)} tall, open ${n(size.opening_nm)} nm, its axis upright; a ring is never drawn at a size worked out from several models. (${source})`,
     ].filter(Boolean).join(" ");
   }
   if (size.shape === "ellipsoid") return `${size.across_nm.join(" by ")} nm, as its species' file states it (${size.part}${size.says ? `: ${size.says}` : ""}; ${source}). Drawn as an ellipsoid of those widths.`;
@@ -149,10 +183,92 @@ export function describePart(catalogue, species, owner, partId, { scene = catalo
   };
 }
 
-/** The lines of the record on what Cells models of a machine: each names its record and says only what it says. */
+/**
+ * The Laws library the page carries (the scene's `laws`, with the engine's standing file), read once for each list: where the
+ * page carries none, or the library refuses it, null, and a law's standing is then not said.
+ */
+const LAW_LIBRARIES = new WeakMap();
+export function lawLibrary(scene) {
+  const raw = scene?.laws;
+  if (!raw?.pieces) return null;
+  if (!LAW_LIBRARIES.has(raw)) {
+    let library = null;
+    try {
+      library = new Library(raw);
+    } catch {
+      library = null;
+    }
+    LAW_LIBRARIES.set(raw, library);
+  }
+  return LAW_LIBRARIES.get(raw);
+}
+
+/**
+ * How one law of a line on laws stands, by the one resolver (laws_standing.js, `standingOf`), in its words unaltered: a stated
+ * level with its scope and its record as the Laws library's List gives them (`signWords`), or, where it states none, the
+ * resolver's words for that; `records` is how many records the standing file gives for it, each of which stands apart, with
+ * its own word, scope and record, on the law's card in the Laws library, one press away. Null where the page carries no Laws
+ * library or its declarations do not list the law.
+ */
+export function lawStanding(law, scene) {
+  const library = lawLibrary(scene);
+  const standing = library ? standingOf(law, library) : null;
+  if (!standing) return null;
+  return { stated: standing.stated, words: standing.stated ? signWords(standing) : standing.words, records: standing.records.length };
+}
+
+const COUNTS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const counted = (n) => COUNTS[n] || String(n);
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A law's line in a line on laws: its ID, and how it stands in the resolver's words, with how many records it has. */
+export function lawStandingLine(law, said) {
+  if (!said) return `${law} · how it stands is not said here: this page carries no Laws library that lists it`;
+  const records = said.records ? ` · The engine's standing file gives ${counted(said.records)} record${said.records === 1 ? "" : "s"} for it, each apart on its card in the Laws library` : "";
+  return `${law} · ${said.words}${records}`;
+}
+
+/** What a line on laws says of its laws' standing, beside its label: how many laws, and for how many the engine states a level. */
+function lawsDetail(standings) {
+  const n = standings.length, stated = standings.filter(({ said }) => said?.stated).length;
+  const laws = `${capital(counted(n))} law${n === 1 ? "" : "s"}`;
+  if (!stated) return `${laws}; the engine states ${n === 1 ? "no level for it" : "a level for none of them"}`;
+  const which = stated === n ? (n === 1 ? "it" : n === 2 ? "both" : "each") : `${counted(stated)} of them`;
+  return `${laws}; the engine states a level for ${which}, given below with its scope and its record`;
+}
+
+/**
+ * The lines of the record on what Cells models of a machine: each names its record and says only what it says. A kind whose
+ * cycle, or whose class, the engine holds in laws has a line on those laws (the overlay's records of them, each a law's ID in
+ * its file at a revision), and FR-13's line then says that no model of the machine itself is built, never that the engine has
+ * nothing of it.
+ */
 export function recordLines(catalogue, item, scene) {
   const lines = [];
+  const lawLine = (line) => typeof line === "object" && Array.isArray(line.laws);
+  // A line on laws is said only where each of its laws is a record that names it, read at a revision.
+  const held = (line) => line.laws.length > 0 && line.laws.every((key) => catalogue.record(key)?.law && catalogue.record(key).revision && catalogue.record(key).names?.path);
+  const laws = (item.kind?.records || []).some((line) => lawLine(line) && held(line));
   for (const line of item.kind?.records || []) {
+    if (lawLine(line)) {
+      if (!held(line)) continue;
+      const records = line.laws.map((key) => catalogue.record(key));
+      // Each law in its file, and the line of the engine's own record that names the machine or its class.
+      const named = (record) => `${record.names.where}: “${record.names.words}”`;
+      const sources = records.flatMap((record) => (record.names.path === record.path
+        ? [{ path: record.path, where: `${named(record)}; ${record.where}`, revision: record.revision }]
+        : [{ path: record.path, where: record.where, revision: record.revision }, { path: record.names.path, where: named(record), revision: record.revision }]));
+      // How each law stands is the engine's standing record's, by the one resolver, law by law: never a level written here. The
+      // line's own words say what the laws are and where the engine names the machine; its laws' cards stand whole one press away.
+      const standings = records.map((record) => ({ law: record.law, said: lawStanding(record.law, scene) }));
+      lines.push({
+        label: line.label,
+        detail: lawsDetail(standings),
+        lines: [line.says, ...standings.map(({ law, said }) => lawStandingLine(law, said))],
+        source: sources[0], sources, laws: records.map((record) => record.law), standings,
+      });
+      continue;
+    }
     const own = typeof line === "object" ? line : null;
     const record = catalogue.record(own ? own.ref : line);
     if (!record) continue;
@@ -181,11 +297,19 @@ export function recordLines(catalogue, item, scene) {
     lines.push({
       label: record.label,
       detail: record.status,
-      lines: [named ? `It names the ${item.kind.absent_as} among the machines the engine has no model of.` : "It asks for molecular machines in general and does not name this one: it is not on the engine's plan."],
+      lines: [named
+        ? (laws ? `It names the ${item.kind.absent_as} among the machines it asks for, and no model of the machine itself is built yet.` : `It names the ${item.kind.absent_as} among the machines the engine has no model of.`)
+        : (laws ? "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan." : "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.")],
       source: { path: record.path, where: record.where, revision: record.revision },
     });
   }
   return lines;
+}
+
+/** Each law a machine's lines on laws name: a door to its card in the Laws library, where its standing, records and proofs stand whole. */
+export function lawDoors(records, scene) {
+  const library = lawLibrary(scene);
+  return records.flatMap((line) => line.laws || []).filter((law, index, all) => all.indexOf(law) === index && library?.piece(law)?.where === "declared").map((law) => ({ label: `Explore ${law} in the Laws atlas`, lens: "laws", value: lawPageId(law) }));
 }
 
 /** The doors from a machine into the other views: the Protein atlas on its proteins, the Cell view where it sits, its closer view. */
@@ -437,14 +561,14 @@ function describeVault(catalogue, species, item, scene, level) {
   ].filter((section) => section?.items?.length);
   const keys = [...(item.size?.sources || []), ...(gathered.vault.sources || []), vault.preprint.source].filter((key, index, all) => key && all.indexOf(key) === index);
   sections.push({ title: "Sources and licences", items: keys.map((key) => catalogue.source(key)).filter(Boolean).map(sourceItem) });
-  const doors = [...doorsOf(item, scene, species), ...rows.filter(([id]) => (gathered.proteins.find((value) => value[0] === id))).slice(0, 4).map(([id, row]) => ({ label: `Show ${geneOf(id, row)} in the Protein atlas`, lens: "proteins", show: "own", find: id }))];
+  const doors = [...doorsOf(item, scene, species), ...lawDoors(records, scene), ...rows.filter(([id]) => (gathered.proteins.find((value) => value[0] === id))).slice(0, 4).map(([id, row]) => ({ label: `Show ${geneOf(id, row)} in the Protein atlas`, lens: "proteins", show: "own", find: id }))];
   return {
     id: item.id, label: item.label, kind: "machine", eyebrow: `${group?.label || "Machines"} · ${where}`, swatch: item.sized ? SWATCH.sized : SWATCH.card,
     chips: [{ label: "Illustration", title: "Drawn as a simple shape from a published size, or as a card where no size is in hand: not a structure, and not a run" }, { label: item.sized ? "Drawn to scale" : "No size in hand" }, { label: "Function not known", title: "UniProt's lines are hedged and the preprint says the function remains unknown" }],
     plain: kind.plain,
     note: records.length ? `What Cells models of it: ${records.map((line) => `${line.label.split(",")[0]}: ${line.detail}`).join("; ")}.` : null,
     facts, sections, doors,
-    sources: [...records.map((line) => line.source).filter(Boolean), { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" }],
+    sources: [...records.flatMap((line) => line.sources || [line.source]).filter(Boolean), { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" }],
     keywords: [kind.plain, ...(gathered.proteins || []).map(([pid, gene]) => `${pid} ${gene || ""}`)].join(" "),
   };
 }
@@ -503,7 +627,7 @@ function describeOrganelle(catalogue, species, item, scene, { drawn = null } = {
       { title: "What Cells models of it", note: "Only what the map says of the part of the Cell view it is drawn at.", items: records.map(({ label, detail, lines }) => ({ label, detail, lines })) },
       { title: "Sources and licences", items: sources.map((key) => catalogue.source(key)).filter(Boolean).map(sourceItem) },
     ].filter((section) => section.items.length),
-    doors: doorsOf(item, scene, species),
+    doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
     sources: [...records.flatMap((line) => line.sources || []), item.size?.held ? { path: `visualizer/${item.size.file}`, where: "the measurement this size rests on, cited and held there" } : null, entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.where || "cell.parts" } : null, { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" }].filter(Boolean),
     keywords: [kind.plain, group?.label].filter(Boolean).join(" "),
   };
@@ -552,6 +676,8 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   const familyNamed = (said) => family && said?.by === FAMILY;
   if (entry.structures) facts.push(["Reference", `PDB ${entry.size.surface.entry} · biological assembly ${entry.size.surface.assembly}`]);
   else if (familyNamed(entry.named)) facts.push(["Looked for, by family", lookedFor(gathered, where, reference)]);
+  // A filament on a bench read by family (the planarian's): its atlas's families give it candidates, as the bench's other machines have.
+  else if (entry.named?.by === FAMILY && entry.named.families) facts.push(["Candidates by family", entry.named.text]);
   else if (entry.named?.by) facts.push(["Named by", entry.named.text]);
   else if (entry.named?.text) facts.push(["Named by", `${speciesLabel(scene, species)}'s file: “${entry.named.text}”`]);
   else if (entry.named?.record) facts.push(["Named by", `${catalogue.record(entry.named.record)?.path.replace(/^visualizer\//, "") || entry.named.record}: ${entry.named.word}`]);
@@ -570,7 +696,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   const surface = shapeFact(item, scene, species);
   if (surface && (!entry.structures || catalogue.shapeWords.has(entry.size.surface.file))) facts.push(surface);
   // The entry the gathering would measure it from, where its size is not measured from that one.
-  if (pick) facts.push(["The gathering's pick", `Protein Data Bank entry ${pick.entry}${pick.title ? `, “${pick.title}”` : ""}${pick.resolution_A ? ` (${pick.resolution_A} Å)` : ""}${pick.present !== undefined && pick.wanted ? `, which holds ${pick.present} of the ${pick.wanted} proteins its dossier seeks` : ""}${pick.holds_more ? `; it holds ${pick.holds_more.says}${pick.holds_more.left_out_entities ? `, and a measure would leave ${pick.holds_more.left_out_entities} of its entities out` : ""}` : ""}${item.size?.shape === "measured" ? `: not the entry this size is measured from` : entry.no_size ? "" : ": not measured here yet"}`]);
+  if (pick) facts.push(["The gathering's pick", `Protein Data Bank entry ${pick.entry}${pick.title ? `, “${pick.title}”` : ""}${pick.resolution_A ? ` (${pick.resolution_A} Å)` : ""}${pick.present !== undefined && pick.wanted ? `, which holds ${pick.present} of the ${pick.wanted} proteins its dossier seeks` : ""}${pick.holds_more ? `; it holds ${pick.holds_more.says}${pick.holds_more.left_out_entities ? `, and a measure would leave ${pick.holds_more.left_out_entities} of its entities out` : ""}` : ""}${item.size ? `: not the entry this size is measured from` : entry.no_size ? "" : ": not measured here yet"}`]);
   // Where the species has no entry of its own: what its dossier says, and another organism's entry, named as that organism's.
   if (gathered.no_structure && !item.size) facts.push(["A structure of its own", gathered.no_structure]);
   if (gathered.elsewhere) facts.push(["A structure elsewhere", `Protein Data Bank entry ${gathered.elsewhere.entry}${gathered.elsewhere.title ? `, “${gathered.elsewhere.title}”` : ""}${gathered.elsewhere.resolution_A ? ` (${gathered.elsewhere.resolution_A} Å)` : ""}, a structure of ${gathered.elsewhere.organism}; none of ${where}'s own is in hand`]);
@@ -627,10 +753,10 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
     facts,
     sections,
     ...(entry.structures ? { disclosures: [{ title: "How the coordinates were measured", lines: [size] }] } : {}),
-    doors: doorsOf(item, scene, species),
+    doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
     sources: [
-      ...records.map((line) => line.source).filter(Boolean),
-      entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: `cell.capabilities, ${entry.named.capability}` } : null,
+      ...records.flatMap((line) => line.sources || [line.source]).filter(Boolean),
+      entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.families ? `families, ${entry.named.families.join(", ")}` : `cell.capabilities, ${entry.named.capability}` } : null,
       ...files.map((file) => ({ path: `visualizer/${file}`, where: "a source of its proteins" })),
       { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" },
     ].filter(Boolean),

@@ -197,13 +197,21 @@ export function mountView({ make, styles = "" }) {
       });
     }
 
+    /** The panel of what is chosen, drawn again once a file its card waits on is read (`pending`: the Laws library's Lean claims), if it is still chosen. */
+    drawPanel(chosen) {
+      const entity = chosen ? this.lens.describe(chosen) : null;
+      this.panel.show({ model: this.model, entity });
+      entity?.pending?.then(() => this.chosen === chosen && this.drawPanel(chosen));
+    }
+
     /** In the viewer's order (viewer.js select, then renderPanel): the choice, the move, the panel, then the room it takes. */
     select(id) {
       const chosen = id && this.lens.has?.(id) ? id : null;
       this.lens.setSelection(chosen);
       if (chosen) this.lens.focus?.(chosen);
       else if (this.lens.homeView) this.stage.rig.flyTo(this.lens.homeView(), 900);
-      this.panel.show({ model: this.model, entity: chosen ? this.lens.describe(chosen) : null });
+      this.chosen = chosen;
+      this.drawPanel(chosen);
       const narrow = this.narrow();
       if (chosen) this.legendBox.open = false;
       this.renderChrome();

@@ -18,6 +18,12 @@ draws it from this file at its levels, and opens its closer view from its panel.
 project's record names a registered model of it, and the page says "Cells has no model of
 this motor" (or of the machine, in its own name) wherever the machine is drawn.
 
+**It gives no law a level.** `modelled.text` may name the engine's general laws of the machine's
+class, by their IDs. How each of them stands is the engine's standing record's, shown with its
+scope and its record on the law's card in the Laws library and on the Machines panel's lines on
+laws; the sentence itself carries no word of that record's vocabulary, and
+`tools/build_catalogue.py` refuses one that does (17 December 2026).
+
 ## File
 
 `data/machines/<species id>.<machine id>.json`, format `cells.visualizer.machine@1`.

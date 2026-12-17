@@ -492,6 +492,9 @@ def frame_of(data, every, args, chosen):
         y = M.unit([M.spread(small)["centre"][i] - M.spread(large)["centre"][i] for i in range(3)])
         return whole["centre"], M.framed(whole, y), "the measuring tool's two-subunit frame: origin at the centre of both subunits' atoms; y from the large subunit's centre to the small one's; x the whole particle's longest axis made square to y; z = x × y"
     whole = M.spread([item[0] for item in every])
+    if args.frame_from and args.frame_along:
+        start, end = M.spread(chosen[args.frame_from])["centre"], M.spread(chosen[args.frame_to])["centre"]
+        return whole["centre"], M.laid_frame(M.spread(chosen[args.frame_along])["axes"], M.unit([end[i] - start[i] for i in range(3)])), f"the measuring tool's frame: origin at the centre of the whole's atoms; x along the part {args.frame_along}'s longest axis; y from the part {args.frame_from}'s centre to the part {args.frame_to}'s, made square to x; z = x × y"
     if args.frame_from:
         start, end = M.spread(chosen[args.frame_from])["centre"], M.spread(chosen[args.frame_to])["centre"]
         return whole["centre"], M.framed(whole, M.unit([end[i] - start[i] for i in range(3)])), f"the measuring tool's frame: origin at the centre of the whole's atoms; y from the part {args.frame_from}'s centre to the part {args.frame_to}'s; x the whole's longest axis made square to y; z = x × y"
@@ -550,6 +553,8 @@ def shape(path, args):
         for name in (args.frame_from, args.frame_to):
             if (args.frame_from or args.frame_to) and (not name or name not in parts):
                 raise SystemExit(f"the frame's part {name or '(none)'} is not given with --part; nothing is made")
+        if args.frame_along and (not args.frame_from or args.frame_along not in parts):
+            raise SystemExit(f"--frame-along names a part given with --part, with --frame-from and --frame-to: {args.frame_along} is not; nothing is made")
     for name, (by, ids) in parts.items():
         for one in ids:
             owner[(by, one)] = name
@@ -654,6 +659,9 @@ def from_measure(args):
     said = re.search(r"y from the part (\S+)'s centre to the part (\S+)'s", frame)
     if said:
         args.frame_from, args.frame_to = said.groups()
+    laid = re.search(r"x along the part (\S+)'s longest axis", frame)
+    if laid:
+        args.frame_along = laid.group(1)
 
 
 def main():
@@ -664,6 +672,7 @@ def main():
     parser.add_argument("--part", action="append", default=[], help="NAME=ENTITY,ENTITY or NAME=chains:A,B (may be given again), as the measuring tool takes it")
     parser.add_argument("--frame-from", help="the part whose centre the frame's y runs from")
     parser.add_argument("--frame-to", help="the part whose centre the frame's y runs to")
+    parser.add_argument("--frame-along", help="with --frame-from and --frame-to: the part laid along the frame's x, as the measuring tool takes it")
     parser.add_argument("--measure", help="take the parts, the frame and what was left out from this measure's record (tools/measure_particle.py), so that the shape is in its frame")
     parser.add_argument("--ribosome", action="store_true", help="the measuring tool's two-subunit mode: the parts large and small by their entities' names, and its frame")
     parser.add_argument("--large", action="append", default=[], help="with --ribosome: entity ids to place in the large subunit whatever their description says")
@@ -675,7 +684,7 @@ def main():
     parser.add_argument("--most-bytes", type=int, default=250000, help="the budget: refuse a file above this many bytes (default 250,000)")
     args = parser.parse_args()
     if args.measure:
-        if args.part or args.exclude or args.frame_from or args.frame_to or args.ribosome or args.large or args.small:
+        if args.part or args.exclude or args.frame_from or args.frame_to or args.frame_along or args.ribosome or args.large or args.small:
             raise SystemExit("--measure gives the parts, the frame and what is left out: give none of them besides")
         from_measure(args)
     args.by = args.by or ("parts" if args.ribosome else "chains")

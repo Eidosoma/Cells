@@ -5,6 +5,44 @@
 
 import { Library, PREFIX, WHERE, FAMILY, pageId, engineId, namespaced, interfaceWords, isId } from "./laws_data.js";
 import { portLines, portTable } from "./law_port.js";
+import { LIST_ID, claimOf, claimsSeen, claimsState, describeClaim, describeList, listEntries, proofsPart } from "./laws_claims.js";
+import { signWords, standingFacts, standingOf, standingSections } from "./laws_standing.js";
+
+/**
+ * A piece's or a model's page in the engine's library, as tools/extract_laws.py found it by git at the manifest's revision
+ * (the format page's rule): the Page row in short words, the page linked at that revision, and its one sentence, said to be
+ * the engine's. Where there is none: no page yet (the engine writes its pages in batches), or why there is none.
+ */
+function pageOf(item, d, at, library, none) {
+  const page = item.page;
+  if (page?.path) {
+    const file = page.path.split("/").pop();
+    return {
+      fact: ["Page", `${file}, in the engine's library at main ${library.manifest.short}`],
+      source: { path: page.path, where: `its page in the engine's library${at.words}`, revision: library.manifest.revision },
+      note: page.sentence ? `In one sentence, from its page in the engine's library: ${page.sentence}` : null,
+    };
+  }
+  if (d.doc) return { fact: ["Page", d.doc], source: { path: d.doc, where: `its page${at.words}`, revision: at.revision }, note: null };
+  return { fact: ["Page", none], source: null, note: null };
+}
+
+/** The List's sign beside a piece whose standing the engine's files state: a mark of the library's own, never a status's colour. */
+export const STANDING_SWATCH = "laws-standing";
+/** What the sign means, said under a section that has one: the List shows no level word, only that one is stated, with its source and scope on the card. */
+export const STANDING_NOTE = "A square: the engine states a level for it; its card gives it with its scope and record.";
+
+/** A model on a piece's line of its models: its ID, and, where the engine's files state its standing, that its card gives it (never a bare level). */
+function modelWords(library, id) {
+  const standing = standingOf(id, library);
+  return standing?.stated ? `${id} (its standing is on its card)` : id;
+}
+
+/** A List row's sign and words of standing, by the one resolver: a sign where a level is stated, its words the card's whole sentence. */
+function standingRow(library, id) {
+  const standing = id ? standingOf(id, library) : null;
+  return standing?.stated ? { words: `${standing.word} ${standing.summary.scope || ""}`, sign: { swatch: STANDING_SWATCH, title: signWords(standing) } } : { words: null, sign: null };
+}
 
 /** A piece's swatch in the list and the panel: the mark it is drawn with on the wall (laws.js MARKS, laws_styles.js). */
 export function swatchOf(piece) {
@@ -284,12 +322,16 @@ function linkAt(library, map) {
  * ID, by its page id; null for anything else. `drawn(boxId)`: whether the page draws that Engine
  * view box; where the page has no Engine view (the view standing alone) it is not given, and no
  * box is linked. `map`: the page's scene meta, whose revision the words beside a link compare with.
+ * `claims`: the Lean project's claims as the page has read them (laws_claims.js, claimsState): with
+ * it a declared piece's card has its proofs, and the list of every claim and each claim answer.
  */
-export function describe(library, id, { drawn = null, map = null } = {}) {
+export function describe(library, id, { drawn = null, map = null, claims = null } = {}) {
+  if (claims && id === LIST_ID) return describeList(library, claims, map);
+  if (claims && claimOf(id)) return describeClaim(library, claims, claimOf(id), map);
   const name = engineId(id);
   if (!name) return null;
   const piece = library.piece(name);
-  if (piece) return piece.where === "design" ? describeDesigned(library, piece, map) : describePiece(library, piece, drawn, map);
+  if (piece) return piece.where === "design" ? describeDesigned(library, piece, map) : describePiece(library, piece, drawn, map, claims);
   const frame = library.frame(name);
   if (frame) return describeModel(library, frame, drawn, map);
   const row = library.rowOf(name);
@@ -314,7 +356,7 @@ function stated(library, piece, key) {
   return { value };
 }
 
-function describePiece(library, piece, drawn, map) {
+function describePiece(library, piece, drawn, map, claims = null) {
   const d = piece.declared;
   const family = library.familyById.get(piece.family);
   const at = linkAt(library, map);
@@ -326,7 +368,7 @@ function describePiece(library, piece, drawn, map) {
   facts.push(["Interface", d.interface]);
   facts.push(["Host", host]);
   facts.push(["Family", d.family]);
-  facts.push(["Models", list(d.models)]);
+  facts.push(["Models", Array.isArray(d.models) ? d.models.map((model) => modelWords(library, model)).join(", ") : list(d.models)]);
   facts.push(["Declared in", d.module_path ? `${d.module_path}, line ${d.line}` : `${d.module}, outside the cells package`]);
   if (d.module_path) sources.push({ path: d.module_path, line: d.line, where: `line ${d.line}${at.words}`, revision: at.revision });
   // The keys a piece of its kind may state, each as the manifest states it.
@@ -420,16 +462,24 @@ function describePiece(library, piece, drawn, map) {
     }
     facts.push([key === "cycle" ? FORM_TITLE : FIELD_WORDS[key] || key, words(key, value, d.units || {})]);
   }
-  // A status only where the manifest gives one, with the record it was copied from.
-  facts.push(["Status", d.status ? `${d.status} (from ${d.status_source})` : "not stated: the engine's declarations give no level for it"]);
-  if (d.status && d.status_source) sources.push({ path: d.status_source, where: "the record its status was copied from" });
-  facts.push(["Page", d.doc ? d.doc : "none given yet: the engine's pages are written in batches"]);
-  if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
+  // How it stands, from the one resolver (laws_standing.js): the engine's word with its source and its scope, or why its
+  // scope is not given; its word's meaning in the standing file's own words; each record apart, never one verdict of them.
+  const standing = standingOf(d.id, library);
+  facts.push(...standingFacts(standing));
+  const records = standingSections(standing, map);
+  const page = pageOf(piece, d, at, library, d.module_path ? "no page yet: the engine's pages are written in batches" : "none: a piece outside the cells package has no page");
+  facts.push(page.fact);
+  if (page.source) sources.push(page.source);
   const declared = (piece.declared_by || []).map((entry) => ({ id: pageId(entry.frame), label: entry.how === "direct" ? entry.frame : `${entry.frame} (through ${entry.via})`, swatch: "laws-rack" }));
   const opens = [{ title: "Declared by", items: declared, count: declared.length }];
   if (d.laws?.length) opens.push({ title: "Laws it hosts", items: d.laws.map((law) => ({ id: pageId(library.piece(law)?.id || law), label: library.piece(law)?.id || law, swatch: "laws-declared" })), count: d.laws.length });
   // The way back to the Engine view: the box that holds its file, or the operator's own part, where the page draws it.
   const boxes = [piece.box?.id, d.piece === "operator" ? `op.${piece.id}` : null].filter((box) => box && drawn && drawn(box));
+  // Its proofs in the Lean project: a part of their own, first after its facts and apart from its status (laws_claims.js).
+  const proofs = claims ? proofsPart(claims, piece, map, library.manifest) : null;
+  if (proofs) sections.unshift(proofs.section);
+  // How it stands goes first after its facts, beside the Status row it belongs to; then its proofs, apart.
+  if (records.length) sections.unshift(...records);
   return {
     id: pageId(piece.id),
     label: piece.id,
@@ -438,11 +488,13 @@ function describePiece(library, piece, drawn, map) {
     status: null,
     chips: [{ label: whereWords(piece) }, ...(d.provenance?.tag ? [{ label: capitalise(TAGS[d.provenance.tag] || d.provenance.tag).replace(/ \(.*\)$/, "") }] : [])],
     plain: `${/^[aeiou]/i.test(interfaceWords(d)) ? "An" : "A"} ${interfaceWords(d)}, hosted by ${host}${d.family !== d.host ? `, in the registries of ${d.family}` : ""}. The engine declares it in ${d.module_path || d.module}${d.line ? `, at line ${d.line}` : ""}. Being declared is not a level: its status is said apart, where the declarations give one.`,
+    ...(page.note ? { note: page.note } : {}),
     facts,
     sections,
     opens,
     related: boxes.length ? [{ title: "On the Engine view", ids: boxes }] : [],
     sources,
+    ...(proofs?.pending ? { pending: proofs.pending } : {}),
   };
 }
 
@@ -474,6 +526,8 @@ const MODEL_WORDS = {
 
 function describeModel(library, frame, drawn, map) {
   const d = frame.declared;
+  // A model's standing, from the standing file's `models` by the one resolver (the declarations give a model none).
+  const standing = standingOf(d.id, library);
   const at = linkAt(library, map);
   const slotWords = (row, index) => {
     const tag = row.tags?.[index];
@@ -492,9 +546,12 @@ function describeModel(library, frame, drawn, map) {
   facts.push(["Its definitions are read by", `${d.module_path} (${d.module})`]);
   if (d.next_code !== null && d.next_code !== undefined) facts.push(["Next free channel code", `${d.next_code}: a new channel law takes it`]);
   facts.push(["Rows", d.rows.length ? String(d.rows.length) : NONE_WORDS]);
-  facts.push(["Page", d.doc ? d.doc : d.type === "family" && !d.rows.length ? "none: a family with no rows gets no page" : "none given yet: the engine's pages are written in batches"]);
+  facts.push(...standingFacts(standing));
+  const page = pageOf(frame, d, at, library, d.type === "family" && !d.rows.length ? "none: a family with no rows gets no page" : "no page yet: the engine's pages are written in batches");
+  facts.push(page.fact);
   const sources = [{ path: d.module_path, line: d.line, where: `its parse${at.words}`, revision: at.revision }];
-  if (d.doc) sources.push({ path: d.doc, where: `its page${at.words}`, revision: at.revision });
+  if (page.source) sources.push(page.source);
+  const records = standingSections(standing, map);
   const boxes = (frame.boxes || []).filter((box) => drawn && drawn(box.id)).map((box) => box.id);
   return {
     id: pageId(frame.id),
@@ -504,7 +561,9 @@ function describeModel(library, frame, drawn, map) {
     status: null,
     chips: [{ label: "An active model of the engine's declarations" }],
     plain: (frame.kind === FAMILY && frame.rows.length ? MODEL_WORDS["family with rows"] : MODEL_WORDS[frame.kind]) || null,
+    ...(page.note ? { note: page.note } : {}),
     facts,
+    ...(records.length ? { sections: records } : {}),
     opens,
     related: boxes.length ? [{ title: "On the Engine view", ids: boxes }] : [],
     sources,
@@ -541,6 +600,8 @@ export function doorsFor(entity, scene) {
   const library = libraryOf(scene.laws);
   if (!library) return [];
   const out = [];
+  // The Engine map's part that gives the Lean project's totals: the way to its every claim, piece by piece.
+  if (entity.id === LEAN_PART) out.push({ label: "List every Lean claim in the Laws library", lens: "laws", select: LIST_ID });
   const mapped = mappedCellLaws(scene).get(entity.id);
   if (mapped?.size) out.push({ label: `Explore ${mapped.size} mapped ${mapped.size === 1 ? "piece" : "pieces"} in the Laws atlas`, lens: "laws", value: "cell/" + entity.id });
   const count = library.inBox(entity.id).length;
@@ -568,6 +629,9 @@ export function unitLaws(entity) {
   return (entity.sections || []).filter((section) => section.key === "laws").flatMap((section) => (section.items || []).map((item) => item.label)).filter(Boolean);
 }
 
+/** The Engine map's part whose facts are the Lean project's totals (tools/extract_architecture.py, lean_claims). */
+export const LEAN_PART = "val.lean_proofs";
+
 const cellMappings = new WeakMap();
 /** The map explicitly depicts a unit at a capability, and its inventory names a declared piece. */
 export function mappedCellLaws(scene) {
@@ -591,22 +655,39 @@ export function mappedCellLaws(scene) {
   return result;
 }
 
-/** The list that stands in where 3D cannot be drawn, and the keyboard's way in: every piece by family, the models, and what is not shown. */
-export function sections(library) {
+/**
+ * The list that stands in where 3D cannot be drawn, and the keyboard's way in: every piece by family, the models, what
+ * is not shown, and the Lean project's claims (the list of every claim, and each claim once the page has read them).
+ */
+export function sections(library, claims = null) {
   const out = library.families.map((family) => ({
     label: family.label,
-    entities: library.inFamily.get(family.id).map((piece) => ({
-      id: pageId(piece.id),
-      label: piece.id,
-      swatch: swatchOf(piece),
-      keywords: [piece.declared?.id, piece.declared?.interface, piece.kind, piece.declared?.module_path, family.label, whereWords(piece)].filter(Boolean).join(" "),
-    })),
+    ...(library.inFamily.get(family.id).some((piece) => standingRow(library, piece.declared?.id).sign) ? { note: STANDING_NOTE } : {}),
+    entities: library.inFamily.get(family.id).map((piece) => {
+      // How it stands, by the one resolver: a sign with its words where a level is stated, and those words to find it by.
+      const standing = standingRow(library, piece.declared?.id);
+      return {
+        id: pageId(piece.id),
+        label: piece.id,
+        swatch: swatchOf(piece),
+        keywords: [piece.declared?.id, piece.declared?.interface, piece.kind, piece.declared?.module_path, family.label, whereWords(piece), standing.words].filter(Boolean).join(" "),
+        ...(standing.sign ? { sign: standing.sign } : {}),
+      };
+    }),
   }));
-  out.push({ label: "Models", entities: library.racks.map((frame) => ({ id: pageId(frame.id), label: frame.id, swatch: "laws-rack", keywords: [frame.kind, frame.declared.id, frame.declared.module_path].join(" ") })) });
-  out.push({ label: "Model families with no rows", entities: library.cases.map((frame) => ({ id: pageId(frame.id), label: frame.id, swatch: "laws-case", keywords: `model family ${frame.declared.id} ${frame.declared.module_path}` })) });
+  // The models, each with its standing as the pieces have theirs (the standing file's `models`, by the same resolver).
+  const modelRow = (frame, swatch, words) => {
+    const standing = standingRow(library, frame.declared.id);
+    return { id: pageId(frame.id), label: frame.id, swatch, keywords: [words, standing.words].filter(Boolean).join(" "), ...(standing.sign ? { sign: standing.sign } : {}) };
+  };
+  const noted = (frames) => (frames.some((frame) => standingRow(library, frame.declared.id).sign) ? { note: STANDING_NOTE } : {});
+  out.push({ label: "Models", ...noted(library.racks), entities: library.racks.map((frame) => modelRow(frame, "laws-rack", [frame.kind, frame.declared.id, frame.declared.module_path].join(" "))) });
+  out.push({ label: "Model families with no rows", ...noted(library.cases), entities: library.cases.map((frame) => modelRow(frame, "laws-case", `model family ${frame.declared.id} ${frame.declared.module_path}`)) });
   out.push({ label: "Rows with no piece of their own", entities: [...library.rowOnly.values()].map((row) => ({ id: pageId(row.id), label: row.id, swatch: "laws-none", keywords: `${row.role} ${row.frame}` })) });
   // What the wall does not show, by ID as the manifest gives it, in the manifest's own words.
   out.push({ label: "Historical model bookmarks · v58", limit: 12, entities: [...library.legacy.values()].map((item) => ({ id: pageId(item.id), label: item.id, keywords: "legacy older model family not shown" })) });
+  // The claims, once read (a List that asked for them is drawn again when they are: `pending`, src/ui/viewer.js).
+  if (claims) out.push({ label: "The Lean project's claims", limit: 12, entities: listEntries(claims), ...(claims.status === "loading" && claims.ready ? { pending: claims.ready } : {}) });
   return out.filter((section) => section.entities.length);
 }
 
@@ -617,8 +698,8 @@ const libraryOf = (raw) => {
   if (!libraries.has(raw)) libraries.set(raw, new Library(raw));
   return libraries.get(raw);
 };
-export const textSections = (scene) => (libraryOf(scene?.laws) ? sections(libraryOf(scene.laws)) : []);
-export const textDescribe = (scene, id) => (libraryOf(scene?.laws) ? describe(libraryOf(scene.laws), id, { drawn: drawnIn(scene), map: scene.meta }) : null);
+export const textSections = (scene) => (libraryOf(scene?.laws) ? sections(libraryOf(scene.laws), claimsSeen(scene)) : []);
+export const textDescribe = (scene, id) => (libraryOf(scene?.laws) ? describe(libraryOf(scene.laws), id, { drawn: drawnIn(scene), map: scene.meta, claims: claimsState(scene) }) : null);
 
 /** Whether the page draws an Engine view box, read from the scene: null where the page has no Engine view. */
 export function drawnIn(scene, lensOf = null) {

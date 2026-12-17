@@ -621,6 +621,12 @@ test("the build puts every atlas in the scene and each species' side on every un
     assert.ok(FINDINGS.includes(unit.species.testworm.finding));
   }
   assert.ok(!MACHINE.test(JSON.stringify([scene.proteins, units])), "a machine path leaked into the scene");
+  // The scene as it is committed holds the species as this fresh build makes them from their own files (17 December 2026: a
+  // species' file had gained an organelle on its shelf, and the scene had not been made again). Held where the build read the
+  // engine revision the committed scene states; at another revision the refresh's steps own it, and the row says so.
+  const committed = JSON.parse(await readFile(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8"));
+  if (scene.meta.revision !== committed.meta.revision) t.diagnostic(`the committed scene's species are not held to this build: it read the engine at ${scene.meta.revision}, and the scene states ${committed.meta.revision}`);
+  else assert.deepEqual(scene.species, committed.species, "the committed scene's species are not what the species' files now make: make the scene again (data/engine/README.md)");
 });
 
 test("the build leaves the inventory's side of every unit as it was", async (t) => {
