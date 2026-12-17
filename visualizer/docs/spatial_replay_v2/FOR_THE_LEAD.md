@@ -2510,7 +2510,7 @@ file gave as its limit; what is held now is the visitor's cost: nothing of a par
 
 Pushed with the twelfth head, on which it stands, with main's `9c8d70d2a` (D520) merged. The lead is asked for a gate
 and a merge of the tip as one head, and for no decision: the twelfth head is not to land without this one (its note
-says why). Fifty files change beyond the twelfth head, this note among them, all the view's own. Nothing outside
+says why). Fifty-two files change beyond the twelfth head, this note among them, all the view's own. Nothing outside
 `visualizer/`, and no file the gate watches.
 
 **What it is.** The three lanes agreed on 16 December 2026 that the code, the proofs and the view should go hand in
@@ -2552,6 +2552,8 @@ the staging's list of what a release may hold did not name it. It does now, with
   made from a tree without them. The bench showed the rhabdite's card from its own data; the scene's copy of the
   species did not hold it. No row held the committed scene's species to a fresh make of their files. One does now
   (`tests/species_switch.test.mjs`, in the build that test already runs), and fails with the stale scene planted.
+  It holds only where that build reads the engine at the revision the scene states (the lane's runs, which name a
+  checkout of it); at any other revision, the gate's own checkout among them, it holds nothing and says so in a line.
   The scene is made again, strictly, from a clean checkout of `7b27e564f`. (The message of `00c6e93d7` lays the
   fault on the lane's merge; this account is the right one.)
 - **A law's door was wider than the panel.** The longest law ID gave the wide panel a sideways scroll. A door's
