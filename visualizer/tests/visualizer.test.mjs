@@ -66,18 +66,19 @@ test("the extractor placed every engine file and raised no warning", () => {
   assert.ok(guarded.length > 0, "no feature is implemented and guarded, so the row above holds nothing");
   assert.deepEqual(bare(guarded), []);
   // The legend shows no word of the engine's standing vocabulary in the map's sense, and a part's tie to the engine's piece
-  // (`engine_id`) names an ID its declarations list (17 December 2026). "Qualified or judged" keeps the engine's word on
-  // purpose, its meaning brought level with the engine's; with no entry kept, it is refused too. Planted: the legend's old
-  // "Established" (its id and its label) and id "landed", a new entry whose label holds a word of the vocabulary, a tie to
-  // an ID the declarations lack, and an operator tied to another operator's ID.
-  const guard = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; d = json.load(sys.stdin); v = json.load(open(x.STANDING_FILE))['status_vocabulary']; m = json.load(open(x.DECLARATIONS_FILE)); names = lambda items: {n for i in items for n in (i['id'], i['declared_id'])}; kept = x.KEPT_ENGINE_WORDS if d['kept'] is None else frozenset(d['kept']); print(json.dumps(x.legend_engine_words(d['overlay']['statuses'], v, kept) + x.ties_not_declared(d['overlay'], names(m['pieces']), names(m['models']))))";
+  // (`engine_id`) names an ID its declarations list (17 December 2026). "Qualified or judged" keeps the engine's word
+  // "qualified" on purpose, and that word only; with no word kept, it is refused too. Planted: another word of the
+  // vocabulary on the entry that keeps one, the legend's old "Established" (its id and its label) and id "landed", a new
+  // entry whose label holds a word of the vocabulary, a tie to an ID the declarations lack, and an operator tied to
+  // another operator's ID.
+  const guard = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; d = json.load(sys.stdin); v = json.load(open(x.STANDING_FILE))['status_vocabulary']; m = json.load(open(x.DECLARATIONS_FILE)); names = lambda items: {n for i in items for n in (i['id'], i['declared_id'])}; kept = x.KEPT_ENGINE_WORDS if d['kept'] is None else {k: frozenset(w) for k, w in d['kept'].items()}; print(json.dumps(x.legend_engine_words(d['overlay']['statuses'], v, kept) + x.ties_not_declared(d['overlay'], names(m['pieces']), names(m['models']))))";
   const refused = (shape, kept = null) => {
     const run = spawnSync("python3", ["-c", guard, path.join(ROOT, "tools")], { input: JSON.stringify({ overlay: shape, kept }), encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout);
   };
   assert.deepEqual(refused(overlay), []);
-  assert.deepEqual(refused(overlay, []), [
+  assert.deepEqual(refused(overlay, {}), [
     "legend entry qualified: its id 'qualified' is the engine's word qualified, in the map's sense",
     "legend entry qualified: its label 'Qualified or judged' is the engine's word qualified, in the map's sense",
   ]);
@@ -85,7 +86,7 @@ test("the extractor placed every engine file and raised no warning", () => {
   const faulty = {
     ...overlay,
     statuses: [
-      ...overlay.statuses.map((status) => (status.id === "routine" ? { ...status, id: "established", label: "Established" } : status.id === "guarded" ? { ...status, id: "landed" } : status)),
+      ...overlay.statuses.map((status) => (status.id === "qualified" ? { ...status, label: "Qualified or established" } : status.id === "routine" ? { ...status, id: "established", label: "Established" } : status.id === "guarded" ? { ...status, id: "landed" } : status)),
       { id: "held", label: "Paused for now", built: true, description: "planted" },
     ],
     operators: { ...overlay.operators, items: {
@@ -95,6 +96,7 @@ test("the extractor placed every engine file and raised no warning", () => {
     } },
   };
   assert.deepEqual(refused(faulty), [
+    "legend entry qualified: its label 'Qualified or established' is the engine's word established, in the map's sense",
     "legend entry landed: its id 'landed' is the engine's word landed, in the map's sense",
     "legend entry established: its id 'established' is the engine's word established, in the map's sense",
     "legend entry established: its label 'Established' is the engine's word established, in the map's sense",

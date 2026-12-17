@@ -225,10 +225,11 @@ def qualified_without_scope(capabilities):
 
 
 STANDING_FILE = HERE.parent / "data" / "engine" / "standing.json"
-# The legend's entries that keep a word of the engine's standing vocabulary on purpose: "Qualified or judged", whose
-# meaning says what each of its two words covers, in the engine's words where they speak of the same thing (17 December
-# 2026, the legend's words, variant A). Empty, the legend would hold no word of the engine's at all (variant B).
-KEPT_ENGINE_WORDS = frozenset({"qualified"})
+# The words of the engine's standing vocabulary a legend entry keeps on purpose, by the entry's id, and no other word:
+# "Qualified or judged" keeps "qualified", its meaning saying what each of its two words covers, in the engine's words
+# where they speak of the same thing (17 December 2026, the legend's words, variant A). Empty, the legend would hold no
+# word of the engine's at all (variant B).
+KEPT_ENGINE_WORDS = {"qualified": frozenset({"qualified"})}
 
 
 def engine_word(text, vocabulary):
@@ -242,14 +243,13 @@ def legend_engine_words(statuses, vocabulary, kept=KEPT_ENGINE_WORDS):
     """The legend's entries whose id or label is a word of the engine's standing vocabulary (cells.standing_manifest's
     `status_vocabulary`): the map's own reading shown in the engine's word, in a sense that is not the engine's (17 December
     2026, when the legend's "Established" meant "built earlier and in routine use" on a page whose Laws cards say
-    "established" in the engine's sense). An entry named in `kept` is let through. Each is a warning, so a strict build
-    refuses it."""
+    "established" in the engine's sense). `kept` maps an entry's id to the words it keeps on purpose; any other word of the
+    vocabulary in it is found. Each is a warning, so a strict build refuses it."""
     found = []
     for status in statuses:
-        if status.get("id") in kept:
-            continue
+        own = kept.get(status.get("id"), frozenset())
         for field in ("id", "label"):
-            words = engine_word(status.get(field), vocabulary)
+            words = [word for word in engine_word(status.get(field), vocabulary) if word not in own]
             if words:
                 found.append(f"legend entry {status.get('id')}: its {field} {status.get(field)!r} is the engine's word {', '.join(words)}, in the map's sense")
     return found
