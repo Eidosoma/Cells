@@ -323,6 +323,11 @@ test("what the panel says of a piece of scenery: that it is scenery, the file's 
   const scene = JSON.parse(readFileSync(path.join(ROOT, "data/architecture/architecture.scene.json"), "utf8"));
   const motorFile = JSON.parse(readFileSync(path.join(ROOT, "data/machines/ecoli.flagellar-motor.json"), "utf8"));
   assert.equal(scene.species.find((item) => item.id === "ecoli").machines[0].modelled, motorFile.modelled.text);
-  assert.match(motorFile.modelled.text, /^Cells has no model of this motor[^]*Neither claims a real motor's numbers\./);
+  // Since 17 December 2026 the sentence names the engine's two laws of the motor's class and gives neither a level: it stands
+  // in this panel alone, with no scope or record beside it, so it carries no word of the engine's standing vocabulary.
+  assert.match(motorFile.modelled.text, /^Cells has no model of this motor[^]*cells\.cycle\.ion_rotary_step@1 and cells\.cycle\.ion_rotary_serial@1\. Neither claims a real motor's numbers, and neither is a model of this motor\. How each law stands[^]*on its card in the Laws library\./);
+  const levels = Object.keys(JSON.parse(readFileSync(path.join(ROOT, "data/laws/pieces.json"), "utf8")).standing.status_vocabulary);
+  assert.deepEqual(levels.filter((word) => new RegExp(`\\b${word.split("_").join("[_ ]")}\\b`, "i").test(motorFile.modelled.text)), [], "the motor's sentence gives no law a level");
+  assert.deepEqual(levels.filter((word) => new RegExp(`\\b${word.split("_").join("[_ ]")}\\b`, "i").test(`${motorFile.modelled.text} It landed.`)), ["landed"], "planted: a level word in the sentence is found");
   assert.match(readFileSync(path.join(ROOT, "src/lenses/cell.js"), "utf8"), /entryAt\?\.\(scenery\.base\?\.id\)\?\.modelled \|\| "Nothing in the engine stands behind it: Cells has no model of it\."/);
 });
