@@ -37,15 +37,16 @@ test("the extractor placed every engine file and raised no warning", () => {
     return JSON.parse(run.stdout);
   };
   assert.deepEqual(warned(overlay.capabilities), []);
-  const planted = overlay.capabilities.map((item) => (item.id === "cap.energy" ? { ...item, status: "established", implemented_by: ["laws.energy"] } : item.id === "cap.membrane" ? { ...item, implemented_by: [] } : item));
+  const planted = overlay.capabilities.map((item) => (item.id === "cap.energy" ? { ...item, status: "routine", implemented_by: ["laws.energy"] } : item.id === "cap.membrane" ? { ...item, implemented_by: [] } : item));
   assert.deepEqual(warned(planted), [
     "cap.membrane: it states 'qualified', but no engine part that implements it is in the scene (none is named)",
-    "cap.energy: it states 'established', but no engine part that implements it is in the scene (laws.energy)",
+    "cap.energy: it states 'routine', but no engine part that implements it is in the scene (laws.energy)",
   ]);
   // A feature not built (planned) names no part and is not warned about.
   assert.deepEqual(warned(overlay.capabilities.filter((item) => item.id === "cap.nucleus")), []);
   // A feature that says "qualified" with no scope line beside it is a warning too (16 December 2026, the refresh at
-  // 7b27e564f): planted, ion channels with its line taken away, and a blank line on cell sheets; a landed feature needs none.
+  // 7b27e564f): planted, ion channels with its line taken away, and a blank line on cell sheets; a feature implemented and
+  // guarded needs none.
   const scoped = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; print(json.dumps(x.qualified_without_scope(json.load(sys.stdin))))";
   const bare = (capabilities) => {
     const run = spawnSync("python3", ["-c", scoped, path.join(ROOT, "tools")], { input: JSON.stringify(capabilities), encoding: "utf8" });
@@ -61,7 +62,49 @@ test("the extractor placed every engine file and raised no warning", () => {
     "cap.channels: it states 'qualified' with no scope line (status_scope) beside it",
     "cap.sheet: it states 'qualified' with no scope line (status_scope) beside it",
   ]);
-  assert.deepEqual(bare(overlay.capabilities.filter((item) => item.status === "landed")), []);
+  const guarded = overlay.capabilities.filter((item) => item.status === "guarded");
+  assert.ok(guarded.length > 0, "no feature is implemented and guarded, so the row above holds nothing");
+  assert.deepEqual(bare(guarded), []);
+  // The legend shows no word of the engine's standing vocabulary in the map's sense, and a part's tie to the engine's piece
+  // (`engine_id`) names an ID its declarations list (17 December 2026). "Qualified or judged" keeps the engine's word on
+  // purpose, its meaning brought level with the engine's; with no entry kept, it is refused too. Planted: the legend's old
+  // "Established" (its id and its label) and id "landed", a new entry whose label holds a word of the vocabulary, a tie to
+  // an ID the declarations lack, and an operator tied to another operator's ID.
+  const guard = "import json, sys; sys.path.insert(0, sys.argv[1]); import extract_architecture as x; d = json.load(sys.stdin); v = json.load(open(x.STANDING_FILE))['status_vocabulary']; m = json.load(open(x.DECLARATIONS_FILE)); names = lambda items: {n for i in items for n in (i['id'], i['declared_id'])}; kept = x.KEPT_ENGINE_WORDS if d['kept'] is None else frozenset(d['kept']); print(json.dumps(x.legend_engine_words(d['overlay']['statuses'], v, kept) + x.ties_not_declared(d['overlay'], names(m['pieces']), names(m['models']))))";
+  const refused = (shape, kept = null) => {
+    const run = spawnSync("python3", ["-c", guard, path.join(ROOT, "tools")], { input: JSON.stringify({ overlay: shape, kept }), encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  assert.deepEqual(refused(overlay), []);
+  assert.deepEqual(refused(overlay, []), [
+    "legend entry qualified: its id 'qualified' is the engine's word qualified, in the map's sense",
+    "legend entry qualified: its label 'Qualified or judged' is the engine's word qualified, in the map's sense",
+  ]);
+  const items = overlay.operators.items;
+  const faulty = {
+    ...overlay,
+    statuses: [
+      ...overlay.statuses.map((status) => (status.id === "routine" ? { ...status, id: "established", label: "Established" } : status.id === "guarded" ? { ...status, id: "landed" } : status)),
+      { id: "held", label: "Paused for now", built: true, description: "planted" },
+    ],
+    operators: { ...overlay.operators, items: {
+      ...items,
+      "cells.operator.liquid_routing@1": { ...items["cells.operator.liquid_routing@1"], engine_id: "cells.operator.liquid_routing@2" },
+      "cells.operator.cell_growth@1": { ...items["cells.operator.cell_growth@1"], engine_id: "cells.operator.moving_slot_division@1" },
+    } },
+  };
+  assert.deepEqual(refused(faulty), [
+    "legend entry landed: its id 'landed' is the engine's word landed, in the map's sense",
+    "legend entry established: its id 'established' is the engine's word established, in the map's sense",
+    "legend entry established: its label 'Established' is the engine's word established, in the map's sense",
+    "legend entry held: its label 'Paused for now' is the engine's word paused, in the map's sense",
+    "operator cells.operator.liquid_routing@1: tied to 'cells.operator.liquid_routing@2', which the engine's declarations do not list as a piece or a model",
+    "operator cells.operator.cell_growth@1: tied to 'cells.operator.moving_slot_division@1', which is another operator's ID",
+  ]);
+  // The ties are written by hand on the parts that are exactly one piece the engine's record states, and on no other.
+  const tied = [...overlay.components, ...Object.entries(items).map(([id, item]) => ({ id: `op.${id}`, ...item })), ...overlay.capabilities].filter((item) => item.engine_id).map((item) => [item.id, item.engine_id]);
+  assert.deepEqual(tied, ["liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]));
 });
 
 test("a source links to the engine at the revision the map was read at, and to the viewer's own files on its branch", () => {
@@ -104,11 +147,11 @@ test("a cited source that is the viewer's own is a file of this folder", () => {
   for (const file of own) assert.ok(existsSync(path.join(ROOT, file.slice("visualizer/".length))), `${file} is cited and is not in this folder`);
 });
 
-test("every status claim beyond established carries a source", () => {
+test("every status claim beyond routine use carries a source", () => {
   for (const entity of scene.entities) {
     if (!entity.status || entity.kind === "scale") continue;
     const catchAll = /^Other /.test(entity.label) || entity.plain?.includes("not grouped elsewhere");
-    if (!catchAll && entity.status !== "established") {
+    if (!catchAll && entity.status !== "routine") {
       assert.ok(entity.sources?.length, `${entity.id} (${entity.status}) has no source`);
     }
   }
@@ -129,7 +172,7 @@ function saysOfItself(entity) {
   const problems = [], plain = entity?.plain || "", first = plain.split(". ")[0];
   const cites = (test_, what) => (entity?.sources || []).some(test_) || problems.push(`cites no ${what}`);
   if (entity?.id === "cap.growth") {
-    if (entity.status !== "landed" || entity.representation !== "prescribed" || entity.as_of !== "2026-12-16") problems.push(`status ${entity.status}, ${entity.representation}, ${entity.as_of}`);
+    if (entity.status !== "guarded" || entity.representation !== "prescribed" || entity.as_of !== "2026-12-16") problems.push(`status ${entity.status}, ${entity.representation}, ${entity.as_of}`);
     if (entity.status_scope) problems.push("a scope for a status no protocol gave");
     for (const id of ["D503", "D509", "D513"]) cites(DECIDED(id), id);
     cites((source) => source.path === "docs/library/cells/operators/operator.cell_growth@1.md", "page of the growth operator");
@@ -159,8 +202,9 @@ test("cell growth and the ion-driven rotors state their status with its scope an
     assert.ok(byId(id).sources.every((source) => !source.path.includes("lead-answers")), `${id}: the record, never a relayed answer`);
   }
   // The scene carries what the overlay says: since 16 December 2026 every feature that says "qualified" has its scope
-  // line, and nothing else is given one (growth, landed, has none).
-  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id).sort(), scene.entities.filter((entity) => entity.kind === "capability" && entity.status === "qualified").map((entity) => entity.id).sort());
+  // line, and nothing else is given one (growth, implemented and guarded, has none) but liquid routing, an operator whose
+  // level the record gives within one comparison (17 December 2026, the engine's standing shown beside it).
+  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id).sort(), [...scene.entities.filter((entity) => entity.kind === "capability" && entity.status === "qualified").map((entity) => entity.id), "op.cells.operator.liquid_routing@1"].sort());
   assert.ok(scene.entities.some((entity) => entity.id === "cap.sheet" && /negative/.test(entity.status_scope)), "the sheets' line carries E07-v1's negative result");
   // Planted: each fault is caught.
   const planted = (id, change) => saysOfItself(change(structuredClone(byId(id))));

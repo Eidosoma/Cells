@@ -126,8 +126,8 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
 /* How each status is drawn, repeated small. */
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; position: relative; vertical-align: -1px; }
 .swatch-qualified { background: var(--st-qualified); }
-.swatch-landed { background: var(--st-landed); }
-.swatch-established { background: var(--st-established); }
+.swatch-guarded { background: var(--st-guarded); }
+.swatch-routine { background: var(--st-routine); }
 .swatch-external { background: var(--st-external); border-radius: 50%; }
 .swatch-unstated { background: var(--st-unstated); border-radius: 50%; }
 .swatch-designed { background: color-mix(in srgb, var(--st-designed) 32%, transparent); box-shadow: inset 0 0 0 1.5px var(--st-designed); }

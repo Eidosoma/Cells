@@ -247,9 +247,9 @@ The judged band, as built:
  "says": "Each card here was judged under a registered protocol, experiment or qualification. Passes and failures stand side by side, and each card shows its own level from the Engine map.",
  "status": null,
  "levels": [
-  { "id": "qualified", "label": "Qualified or judged", "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope." },
+  { "id": "qualified", "label": "Qualified or judged", "says": "Qualified: passed a registered protocol, within its stated scope. Judged: used in a registered experiment, within its stated scope, whatever the experiment's verdict." },
   { "id": "failed", "label": "Failed qualification", "says": "Built, then failed its registered qualification. Kept as evidence and not relied on." },
-  { "id": "landed", "label": "Implemented and guarded", "says": "On main with its tests and guards: …" }
+  { "id": "guarded", "label": "Implemented and guarded", "says": "On main with its tests and guards: …" }
  ],
  "cards": ["e07-v1", "fr1", "…", "water", "replacement", "l4-agreement", "fixed-points", "projective"]
 }
@@ -280,7 +280,7 @@ A replay:
  "asks": "Can a voltage pattern written into a tissue survive while its cells are replaced?",
  "standing": {
   "from": "map", "part": "exp.e07v1", "label": "E07-v1: renewal", "status": "qualified",
-  "level": { "label": "Qualified or judged", "says": "Numerically qualified (a registered protocol passed) or judged …" },
+  "level": { "label": "Qualified or judged", "says": "Qualified: passed a registered protocol, within its stated scope. Judged: …" },
   "as_of": "2026-11-14",
   "says": "Can a voltage pattern written into a tissue survive while its cells are replaced? Judged: under donor-copy turnover it did not renew, and 8 of 15 predictions held. …",
   "sources": [{ "path": "PROGRESS.md", "where": "E07-v1 judged (13–14 November)", "revision": "b5d3faf064444db7dbc9321ec0f7e77c9ccc9ee2" }, "…"],
@@ -325,7 +325,7 @@ Rows:
  "id": "origin-laws", "band": "development", "kind": "rows",
  "title": "Origin-of-life laws (OL1)",
  "asks": "Do the origin-of-life engine's first laws hold against references written without the engine's code?",
- "standing": { "from": "map", "part": "laws.origin_laws", "status": "landed", "level": { "label": "Implemented and guarded", "…": "…" }, "says": "Landed for development, not judged (18 November 2026). …", "tests": ["tests/unit/test_assembly_lineages_v2_registration.py", "tests/unit/test_assembly_lineages_v2_kernel.py"], "…": "…" },
+ "standing": { "from": "map", "part": "laws.origin_laws", "status": "guarded", "level": { "label": "Implemented and guarded", "…": "…" }, "says": "Landed for development, not judged (18 November 2026). …", "tests": ["tests/unit/test_assembly_lineages_v2_registration.py", "tests/unit/test_assembly_lineages_v2_kernel.py"], "…": "…" },
  "record": [
   { "says": "OL1 landed: the origin-of-life laws, cells.assembly_lineages@2 (18 November 2026).", "item": "Verified against code-blind references. …", "verdict": { "passed": true, "count": { "passed": 6, "of": 6, "unit": "rows", "…": "…" }, "snapshot": { "revision": "3e39bcc55206832d8dbd75aae7079883bf6a21a1", "…": "…" }, "…": "…" }, "…": "…" },
   { "says": "…", "item": "The first harness run failed one row on a record rule. … Both verdicts are kept.", "verdict": { "passed": false, "count": { "passed": 5, "of": 6, "unit": "rows", "…": "…" }, "…": "…" } }

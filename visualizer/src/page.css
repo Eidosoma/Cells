@@ -3,7 +3,7 @@
 :root {
   --bg: #eef2f6; --bg-glow: #fbfcfd; --bg-raised: #ffffff; --fg: #12283a; --muted: #566878; --line: #d6dee6; --accent: #1f6fd0;
   --plate: #e3eaf1; --plate-edge: #bccad7; --edge: #566878; --ghost: #77889a;
-  --st-qualified: #1baf7a; --st-landed: #2a78d6; --st-established: #71869c; --st-designed: #eda100;
+  --st-qualified: #1baf7a; --st-guarded: #2a78d6; --st-routine: #71869c; --st-designed: #eda100;
   --st-planned: #9aa8b6; --st-failed: #d03b3b; --st-external: #a1978c; --st-unstated: #aebbc8;
   --kind-requires: #12283a; --kind-writes: #12283a; --kind-runs: #12283a; --kind-conflicts: #d03b3b; --kind-extends: #77889a;
   /* What each kind of part is drawn in when colour shows biology, not status. */
@@ -31,7 +31,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0b151e; --bg-glow: #15293a; --bg-raised: #162432; --fg: #e6edf3; --muted: #95a6b7; --line: #283b4d; --accent: #5b9dee;
     --plate: #172836; --plate-edge: #314a60; --edge: #95a6b7; --ghost: #8496a8;
-    --st-qualified: #199e70; --st-landed: #3987e5; --st-established: #6f849a; --st-designed: #c98500;
+    --st-qualified: #199e70; --st-guarded: #3987e5; --st-routine: #6f849a; --st-designed: #c98500;
     --st-planned: #6c7e90; --st-failed: #d03b3b; --st-external: #8f867d; --st-unstated: #52667a;
     --kind-requires: #e6edf3; --kind-writes: #e6edf3; --kind-runs: #e6edf3; --kind-conflicts: #e66767; --kind-extends: #8496a8;
     --bio-membrane: #2aa596; --bio-cyto: #5f93c8; --bio-nucleus: #8a66d8; --bio-er: #a88ce0; --bio-ribosome: #9e9cf0;
@@ -49,7 +49,7 @@
 :root[data-theme="dark"] {
   --bg: #0b151e; --bg-glow: #15293a; --bg-raised: #162432; --fg: #e6edf3; --muted: #95a6b7; --line: #283b4d; --accent: #5b9dee;
   --plate: #172836; --plate-edge: #314a60; --edge: #95a6b7; --ghost: #8496a8;
-  --st-qualified: #199e70; --st-landed: #3987e5; --st-established: #6f849a; --st-designed: #c98500;
+  --st-qualified: #199e70; --st-guarded: #3987e5; --st-routine: #6f849a; --st-designed: #c98500;
   --st-planned: #6c7e90; --st-failed: #d03b3b; --st-external: #8f867d; --st-unstated: #52667a;
   --kind-requires: #e6edf3; --kind-writes: #e6edf3; --kind-runs: #e6edf3; --kind-conflicts: #e66767; --kind-extends: #8496a8;
   --bio-membrane: #2aa596; --bio-cyto: #5f93c8; --bio-nucleus: #8a66d8; --bio-er: #a88ce0; --bio-ribosome: #9e9cf0;

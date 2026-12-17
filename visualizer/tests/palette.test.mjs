@@ -32,7 +32,7 @@ function surfaces(t, theme) {
   };
 }
 
-const STATUSES = ["st-qualified", "st-landed", "st-designed", "st-failed"];
+const STATUSES = ["st-qualified", "st-guarded", "st-designed", "st-failed"];
 
 for (const theme of ["light", "dark"]) {
   const t = tokens(theme);

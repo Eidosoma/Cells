@@ -57,7 +57,7 @@ const TABLE = {
   ],
 };
 
-const part = (id, match, more = {}) => ({ id, label: id, layer: "x", status: "established", match, plain: "", sources: [], ...more });
+const part = (id, match, more = {}) => ({ id, label: id, layer: "x", status: "routine", match, plain: "", sources: [], ...more });
 const OVERLAY = {
   operators: { items: { "water@1": { label: "Water", sources: [{ path: "src/cells/processes/lone.py" }] } } },
   capabilities: [{ id: "cap.x", sources: [{ path: "docs/NOTE.md" }] }],
