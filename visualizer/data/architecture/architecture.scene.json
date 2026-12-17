@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T02:07:39Z",
-  "revision": "7b27e564f",
-  "revision_date": "2026-12-16",
+  "generated_at": "2026-12-17T14:34:39Z",
+  "revision": "fc66f4a23",
+  "revision_date": "2026-12-17",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/7b27e564f916cf66fab2d41a3a36b0c21dcd21b8/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/fc66f4a233e190ab33b5074732ffe6c14d5c01d5/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "7b27e564f916cf66fab2d41a3a36b0c21dcd21b8",
+   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
    "pieces": {
     "kind": 6,
     "law": 75,
@@ -566,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "7b27e564f"
+   "checked_at": "fc66f4a23"
   },
   "counts": {
    "units": 48,
@@ -22436,7 +22436,7 @@
    "group": "operators",
    "status": "qualified",
    "as_of": "2026-11-15",
-   "plain": "Reactions between species in the tissue's one inventory, with exact energy bookings. Numerically qualified on 15 November 2026 within the scope of its protocol, MG0c: the judged run passed all 55 criteria, the guards and every kept control. The scope is driven mass-action reactions at outside nodes with the composite's species transport, on CPU. Since 17 November 2026 it declares its run view, its layer, routes, readout axes, units, kinds and signs, so a reactions world writes a view; these are declarations only, and no computation changed. The gap-junction work needs it (D207). On 19 November 2026 it was widened in place under D148 to admit charged species where every reaction conserves charge, a charged row keeping the tissue model's own routes only as a declared counter-ion that the tissue model's own bound covers (FR-15's S1); crossrev's sets stayed identical, and nothing was judged again. On 6 December 2026 FR-74 widened it on CPU (D473): a neutral species may start at exactly zero at a finite outside node beside driven mass-action reactions, which then take up nothing of a missing substrate and make an absent product from zero with their energy accounts closed. FR-59's refusals of charged rows that start empty are unchanged. Crossrev's eleven sets stayed identical and all 113 saved worlds equal, and an independent review approved it. On 9 December 2026 (D494) its check of operators that change a volume came to pass over a port of the continuum field exchange that holds neither a route of its reactions nor a proton buffer, so that it may run beside that exchange in its volume-partitioned mode; at every other outside node it refuses them as before, and crossrev's eleven sets stayed identical. On 10 December 2026 (D496) it came also to pass over a port of the exchange's buffered variant that holds no route of its reactions, whether a buffer holds that port or not. On 10 December 2026 FR-89 landed (D497): a second passive law, reversible saturable kinetics with detailed balance (cells.species_reaction.reversible_saturable_detailed_balance@1, a law that a reaction of this operator names, and not a piece of the engine's list of declarations), run by a variant of the operator chosen when a world declares it, so that choosing it changes no world that does not declare it. A reaction under it saturates in each substrate and product it names, by one of two published denominators; it may be catalysed by a species it reads and does not consume, and activated or inhibited by others through factors that never bring its rate to zero; it may have up to twelve molecules on a side and share its affinity over up to eight steps; and its forward and backward rates keep the ratio its free energy sets, so that it stops exactly at equilibrium. Its steps are bounded so that, near its equilibrium, a reaction does not overshoot it, each half-step's change of free energy is checked before its heat is shared among the routes, and the heat of each route is kept as it falls, checked and never clamped. Beside it run the rapid binding closure with one ligand that binds one proton, the older rapid proton buffer except beside cycles that move protons through a material term, the bioenergetic cycles of FR-82 and FR-86, coupled rotors and the live motor control, the scheduled bath, labels, and the continuum field exchange in all its modes, with no reaction's route at a port. It refuses an open reaction under the law and a binding closure with several ligands or more than one proton beside reactions or rotors, and, as before, driven reactions, open sources and sinks and templates beside a buffer or rotors, and the GPU and RK4 beside them. As before, no reaction runs beside FR-59's exact booking of charged heat on the tissue model's membranes, and none but driven mass action beside an outside row that starts empty, so the new law is refused there too. The same landing came to hold every world's closed reactions to the moieties its model declares, which had passed unchecked; every world that was valid runs bit for bit as before. An independent review approved it at its first round. On 11 December 2026 the engine's list of declarations came to list with the operator the variant's heat by route and its readout of dissipation, and the engine's library gained a page for it, after an independent review at its second round (D498). On 12 December 2026 (D499) the variant was mended for two extreme cases in double precision that the Lean project's numerical checks had found (D498): its net rate is now taken from its two one-way rates, so that no infinity and no not-a-number arise, with the slope at equilibrium kept exact, and a tiny step times a huge rate is kept from a compiler's folding that flushed it to zero; the operator's worlds without that law are untouched, and an independent review approved the fix at its second round. On 13 December 2026 (D503) its check of the operators that change a volume came to admit cell growth beside it, and the same day (D504) its passive routes that are switched off, or have no passive rate, came to skip an exponential they do not use, which had overflowed and spoiled a sum at large differences of standard potential; every active route and every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round. On 14 December 2026 FR-90 landed (D505): it runs beside the division of a cell into two of equal volume (the isopotential partition), in either order, through one or two generations, with driven and passive mass action, the retired parent's accounts frozen and the daughters' slots idle until they are born, every total and energy account closed across a restart at the split; an independent review approved it. On 15 December 2026 (D509) it gained variants for dormant slots, of both its laws, so that it runs beside the division into slots made ahead. The same day (D512) an outside review's last findings were mended: at a node with passive and driven reactions, a passive route's heat no longer takes a negative share of a step, under the first law as under the second; a passive route switched off is told apart from one whose rate underflows, which is now reckoned in logarithms and refused only where even they fail; and a step's extent has its exact derivative at equilibrium again. Every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round. On 16 December 2026 an outside review's tenth finding was mended (D518): at extreme and subnormal scales the reactions' rates and their derivatives agree between the host's arithmetic and the compiled CPU program, and a subnormal value no longer poisons a derivative; every registered world kept its fields, and an independent review approved it at its second round.",
+   "plain": "Reactions between species in the tissue's one inventory, with exact energy bookings. Numerically qualified on 15 November 2026 within the scope of its protocol, MG0c: the judged run passed all 55 criteria, the guards and every kept control. The scope is driven mass-action reactions at outside nodes with the composite's species transport, on CPU. Since 17 November 2026 it declares its run view, its layer, routes, readout axes, units, kinds and signs, so a reactions world writes a view; these are declarations only, and no computation changed. The gap-junction work needs it (D207). On 19 November 2026 it was widened in place under D148 to admit charged species where every reaction conserves charge, a charged row keeping the tissue model's own routes only as a declared counter-ion that the tissue model's own bound covers (FR-15's S1); crossrev's sets stayed identical, and nothing was judged again. On 6 December 2026 FR-74 widened it on CPU (D473): a neutral species may start at exactly zero at a finite outside node beside driven mass-action reactions, which then take up nothing of a missing substrate and make an absent product from zero with their energy accounts closed. FR-59's refusals of charged rows that start empty are unchanged. Crossrev's eleven sets stayed identical and all 113 saved worlds equal, and an independent review approved it. On 9 December 2026 (D494) its check of operators that change a volume came to pass over a port of the continuum field exchange that holds neither a route of its reactions nor a proton buffer, so that it may run beside that exchange in its volume-partitioned mode; at every other outside node it refuses them as before, and crossrev's eleven sets stayed identical. On 10 December 2026 (D496) it came also to pass over a port of the exchange's buffered variant that holds no route of its reactions, whether a buffer holds that port or not. On 10 December 2026 FR-89 landed (D497): a second passive law, reversible saturable kinetics with detailed balance (cells.species_reaction.reversible_saturable_detailed_balance@1, a law that a reaction of this operator names, and not a piece of the engine's list of declarations), run by a variant of the operator chosen when a world declares it, so that choosing it changes no world that does not declare it. A reaction under it saturates in each substrate and product it names, by one of two published denominators; it may be catalysed by a species it reads and does not consume, and activated or inhibited by others through factors that never bring its rate to zero; it may have up to twelve molecules on a side and share its affinity over up to eight steps; and its forward and backward rates keep the ratio its free energy sets, so that it stops exactly at equilibrium. Its steps are bounded so that, near its equilibrium, a reaction does not overshoot it, each half-step's change of free energy is checked before its heat is shared among the routes, and the heat of each route is kept as it falls, checked and never clamped. Beside it run the rapid binding closure with one ligand that binds one proton, the older rapid proton buffer except beside cycles that move protons through a material term, the bioenergetic cycles of FR-82 and FR-86, coupled rotors and the live motor control, the scheduled bath, labels, and the continuum field exchange in all its modes, with no reaction's route at a port. It refuses an open reaction under the law and a binding closure with several ligands or more than one proton beside reactions or rotors, and, as before, driven reactions, open sources and sinks and templates beside a buffer or rotors, and the GPU and RK4 beside them. As before, no reaction runs beside FR-59's exact booking of charged heat on the tissue model's membranes, and none but driven mass action beside an outside row that starts empty, so the new law is refused there too. The same landing came to hold every world's closed reactions to the moieties its model declares, which had passed unchecked; every world that was valid runs bit for bit as before. An independent review approved it at its first round. On 11 December 2026 the engine's list of declarations came to list with the operator the variant's heat by route and its readout of dissipation, and the engine's library gained a page for it, after an independent review at its second round (D498). On 12 December 2026 (D499) the variant was mended for two extreme cases in double precision that the Lean project's numerical checks had found (D498): its net rate is now taken from its two one-way rates, so that no infinity and no not-a-number arise, with the slope at equilibrium kept exact, and a tiny step times a huge rate is kept from a compiler's folding that flushed it to zero; the operator's worlds without that law are untouched, and an independent review approved the fix at its second round. On 13 December 2026 (D503) its check of the operators that change a volume came to admit cell growth beside it, and the same day (D504) its passive routes that are switched off, or have no passive rate, came to skip an exponential they do not use, which had overflowed and spoiled a sum at large differences of standard potential; every active route and every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round. On 14 December 2026 FR-90 landed (D505): it runs beside the division of a cell into two of equal volume (the isopotential partition), in either order, through one or two generations, with driven and passive mass action, the retired parent's accounts frozen and the daughters' slots idle until they are born, every total and energy account closed across a restart at the split; an independent review approved it. On 15 December 2026 (D509) it gained variants for dormant slots, of both its laws, so that it runs beside the division into slots made ahead. The same day (D512) an outside review's last findings were mended: at a node with passive and driven reactions, a passive route's heat no longer takes a negative share of a step, under the first law as under the second; a passive route switched off is told apart from one whose rate underflows, which is now reckoned in logarithms and refused only where even they fail; and a step's extent has its exact derivative at equilibrium again. Every qualified world kept its fields bit for bit, fourteen of the saved compiled steps changing by design, and an independent review approved it at its second round. On 16 December 2026 an outside review's tenth finding was mended (D518): at extreme and subnormal scales the reactions' rates and their derivatives agree between the host's arithmetic and the compiled CPU program, and a subnormal value no longer poisons a derivative; every registered world kept its fields, and an independent review approved it at its second round. On 17 December 2026 that guard was mended again (D523): where it made an infinity or a not-a-number in a branch whose value it then discards, which a check that stops at any infinity caught in one of the engine's slowest tests, it now chooses without making one, and it tells a subnormal magnitude by the bits of the number, so that a compiler's flushing of subnormals to zero cannot hide one. All 1,332 arrays its comparison of compiled steps holds stayed the same to the bit, and an independent review approved it.",
    "detail": "Operator cells.operator.local_species_reactions@1: reactions on the shared species inventory (D152, version 1).",
    "facts": [
     [
@@ -22483,6 +22483,10 @@
    "sources": [
     {
      "path": "src/cells/operators/species_reactions.py"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D523: Tier-3 surgical fixes (`1e87ab7c7` → `d709dca12` — `species_reactions` `jax.debug_infs` / XLA DAZ bit-pattern guard & `test_continuity_acceptance` anchor) landed"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -24570,8 +24574,8 @@
    "kind": "component",
    "group": "execution",
    "status": "landed",
-   "as_of": "2026-12-16",
-   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which states a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it; the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
+   "as_of": "2026-12-17",
+   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
    "detail": "The declarations manifest: every registered law, kind and operator, and every active model, from the build's registries and the static model table.",
    "facts": [
     [
@@ -24584,7 +24588,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 7b27e564"
+     "cells.declarations@3, written at fc66f4a2"
     ],
     [
      "Laws, kinds and operators",
@@ -24596,6 +24600,14 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D522: `visualizer` heads 12+13 (`c10e40638` → `022ca9386` — Viewer O1 standing resolver, per-piece Lean claims, `7b27e564f` refresh & Machines bench) landed — completing all 3 lanes of O1"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D519: `visualizer` heads 8+9 (`ca6065c8c` → `381c0cbcd` — Finding 9, completing 10/10 review findings) and Engine O1 standing declarations (`bdb381abf` → `00120e7ec`) landed"
@@ -24659,7 +24671,7 @@
    "group": "execution",
    "status": "landed",
    "as_of": "2026-11-17",
-   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25.",
+   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend.",
    "detail": "The library of human-readable pages: one per registered law, kind and operator, and per model with declared structure (docs/LAW_DOCUMENTATION_DESIGN.md; D203).",
    "facts": [
     [
@@ -24672,6 +24684,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D519: `visualizer` heads 8+9 (`ca6065c8c` → `381c0cbcd` — Finding 9, completing 10/10 review findings) and Engine O1 standing declarations (`bdb381abf` → `00120e7ec`) landed"
@@ -27197,8 +27213,8 @@
    "kind": "component",
    "group": "laws",
    "status": "landed",
-   "as_of": "2026-11-22",
-   "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the registered reference bands. The integrated organelle test, MT-1b, is still in development.",
+   "as_of": "2026-12-17",
+   "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the bands of their code-blind references, which the record of progress at head 2's landing, on 20 November 2026, calls registered; the engine's standing record calls these checks non-registered for the four laws it states, those of complexes I, III and IV and of ATP synthesis, and says that no pre-registered comparison of them has been judged (D524). The comparisons of a whole organelle, MT-1b and MT-2, have been paused with the mitochondria work since 21 November 2026 (D268).",
    "facts": [
     [
      "Files",
@@ -27252,6 +27268,17 @@
     }
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/library/standing.json"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D268: Lanes paused again for FR work; four FR choices decided with the advisor"
+    },
     {
      "path": "docs/MITOCHONDRIA_LAWS_APPENDIX.md"
     },
@@ -30619,7 +30646,7 @@
     },
     {
      "path": "docs/ROADMAP.md",
-     "where": "Mitosis (chromosomes, spindle, kinetochores) is in scope down the road"
+     "where": "which is in scope down the road under the"
     },
     {
      "path": "docs/CURRENT_PLAN.md",
@@ -32618,7 +32645,7 @@
    "kind": "component",
    "group": "references",
    "as_of": "2026-12-16",
-   "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts. On 16 December 2026 (D516) its claims reached 183, with every law and operator the engine declares among those its proofs cover.",
+   "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts. On 16 December 2026 (D516) its claims reached 183, with every law and operator the engine declares among those its proofs cover. The same day (D520) its registry of the engine's laws and operators came to state the engine's revision it was read at, from a tree with no changes, and its check of that registry against the engine came to compare the laws and operators by their contents, so that a commit of the Lean project's own leaves the check passing.",
    "facts": [
     [
      "Files",
@@ -32626,11 +32653,11 @@
     ],
     [
      "Lines of Python",
-     "27,217"
+     "27,298"
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 7b27e564"
+     "lean/claims.json, its index, at fc66f4a2"
     ],
     [
      "Claims",
@@ -32654,6 +32681,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D520: Lean O1 registry revision provenance & content-based inventory comparison (`6d9511acf` → `4cf9106d2`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D516: Lean D508–D513 verification and mitochondrial charge proofs (`a9e8ef783` → `aaf0f2a97`, `183` verified claims) landed"
@@ -32694,7 +32725,7 @@
      "where": "Corrected 19 November 2026 from the Lean proofs project's finding"
     }
    ],
-   "weight": 27217
+   "weight": 27298
   },
   {
    "id": "val.fr_references",
@@ -32876,7 +32907,7 @@
     ],
     [
      "Lines of Python",
-     "226,168"
+     "226,184"
     ],
     [
      "Tier 1 test files",
@@ -32946,7 +32977,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 226168
+   "weight": 226184
   },
   {
    "id": "val.results_gate",
@@ -33827,11 +33858,11 @@
    ],
    "part": "mitochondria",
    "scale": "cell",
-   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 22 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded, and independently reviewed; no registered comparison of a whole organelle has run, and the mitochondria work has been paused since 21 November 2026 (D268). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
+   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded, and independently reviewed; no registered comparison of a whole organelle has run, and the mitochondria work has been paused since 21 November 2026 (D268). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
    "sources": [
     {
      "path": "docs/FEATURE_REQUESTS.md",
-     "where": "the mitochondria lane's inner-membrane laws on the cycle kind include a synthase"
+     "where": "alongside the earlier paused-mitochondria synthase"
     },
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -34260,7 +34291,7 @@
     },
     {
      "path": "docs/ROADMAP.md",
-     "where": "Mitosis (chromosomes, spindle, kinetochores) is in scope down the road"
+     "where": "which is in scope down the road under the"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -34416,7 +34447,7 @@
     },
     {
      "path": "docs/ROADMAP.md",
-     "where": "Mitosis (chromosomes, spindle, kinetochores) is in scope down the road"
+     "where": "which is in scope down the road under the"
     }
    ]
   },
