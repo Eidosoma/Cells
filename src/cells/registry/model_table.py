@@ -243,6 +243,9 @@ MODELS = MappingProxyType(
         "cells.model.apical_vertex_mechanics@1": Model(
             type="family", module="cells.definitions.apical_vertex_spec"
         ),  # noqa: E501
+        "cells.model.triangulated_membrane_mechanics@1": Model(
+            type="family", module="cells.definitions.triangulated_membrane_spec"
+        ),
         "cells.model.reaction_transport@1": Model(type="family", module="cells.definitions.specs"),
         "cells.model.resolved_pump_tissue@1": Model(
             type="family", module="cells.definitions.surface_pump_spec"

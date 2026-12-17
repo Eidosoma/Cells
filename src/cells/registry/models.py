@@ -16,6 +16,12 @@ def get_model(spec):
         from cells.models import apical_vertex
 
         return apical_vertex
+    from cells.definitions.triangulated_membrane_spec import TriangulatedMembraneModel
+
+    if isinstance(spec, TriangulatedMembraneModel):
+        from cells.models import triangulated_membrane
+
+        return triangulated_membrane
     from cells.definitions.cell_replacement_spec import CellReplacementModel
     from cells.definitions.surface_pump_spec import SurfacePumpModel
     from cells.definitions.surface_pump_v2_spec import SurfacePumpModel as SurfacePumpModelV2

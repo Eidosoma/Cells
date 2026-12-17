@@ -134,6 +134,11 @@
    "scope": "Core modular inner bioelectric model qualified on CPU across its registered law/kind protocols (D172 modular core with BETSE parity and results gate) and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true; each declared law or kind keeps its own scoped standing, and unqualified GPU paths remain refused.",
    "status": "qualified",
    "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+  },
+  "cells.model.triangulated_membrane_mechanics@1": {
+   "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers); leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, and transport/bioelectric coupling; development scope awaiting independent review and gate.",
+   "status": "development",
+   "status_source": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md#6-standing-record"
   }
  },
  "pieces": {

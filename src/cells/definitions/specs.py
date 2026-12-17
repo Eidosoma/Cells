@@ -267,6 +267,13 @@ class SimulationSpec:
 
         if isinstance(m, ApicalVertexModel):
             return apical_vertex_to_dict(self)
+        from cells.definitions.triangulated_membrane_spec import TriangulatedMembraneModel
+        from cells.definitions.triangulated_membrane_spec import (
+            to_dict as triangulated_membrane_to_dict,
+        )
+
+        if isinstance(m, TriangulatedMembraneModel):
+            return triangulated_membrane_to_dict(self)
         from cells.definitions.surface_pump_water_v2_spec import SurfacePumpRegulatedWaterModel
         from cells.definitions.surface_pump_water_v2_spec import to_dict as pump_water_v2_to_dict
 
@@ -451,6 +458,15 @@ def parse_spec(data: dict) -> SimulationSpec:
         from cells.definitions.apical_vertex_spec import parse as parse_apical_vertex
 
         return _mark_parsed_spec(parse_apical_vertex(data))
+    if (
+        isinstance(data["model"], dict)
+        and data["model"].get("id") == "cells.model.triangulated_membrane_mechanics@1"
+    ):
+        from cells.definitions.triangulated_membrane_spec import (
+            parse as parse_triangulated_membrane,
+        )
+
+        return _mark_parsed_spec(parse_triangulated_membrane(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_tissue@1"
