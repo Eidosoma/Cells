@@ -3403,6 +3403,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Solo D148 Lane B full `src/` gate (`/mnt/workspaces/Cells/gate-tier3-fixes-20261217/{crossrev-expected.txt,out/gate.log}`):**
   - **PASS (`done = 0`, `30.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `d709dca12180` [tree `40a8cdaea803`] landed bit-for-bit on `main` `6611baf16`):** `preflight` 0, `ruff` 0 (`3` `.py` files), IDs `12,334 → 12,334` (`+0`, `0` missing), pre-lock `8/8` (`113 s`, `cold 0`), `crossrev` **`8/11` identical + `3/11` exact match to all `14` declared `.checked_step.txt` files** (`144 s`, `cold 0`), Tiers 1+2 **`526/526` `0 changed`** (`518` ran + `8` reused, `1,347 s`, `cold 0`; D454 A3 shadow-audit `clean_pass`, `eligible: true`, `saved_cpu_seconds: 4306.1`), warm G1 **`113/113` equal** (`problems 0`, `226 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed
+
+2026-12-17.
+
+- **Standing backfill (`standing-cycle-laws-backfill` `56bfb98c1208` → `60d5a7c7f4e1`, `5` files strictly under `docs/library/`, `0` `src/` files, `+0` IDs):**
+  - Adds record-verified standing entries in `docs/library/standing.json` (`15 → 22` stated pieces, `105 → 98` `legacy_unstated_pieces`, `2` models) for the 7 respiratory / ATP-synthase cycle laws displayed on the visualizer's Machines bench and regenerates the affected `docs/library/` pages (`docs/library/README.md` and 3 existing cycle-law pages; `scripts/library_pages.py --check` `0 findings`, `24/24` pytest passed):
+    - Older mitochondria-lane laws (D235/D236 Frame B, landed 20 Nov 2026 in `mito-laws-head1-landed-2026-11-20`, lane paused in D268): `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`, and `cells.cycle.cytochrome_c_oxygen_proton_cycle@1` (`paused` top-level citing D268, with both `landed` and `paused` scoped records).
+    - FR-82 (D488) and FR-86 (D493) configurable stoichiometric cycle laws (`landed` on CPU with independent non-builder review and full stack gate, no pre-registered comparison yet): `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`, `cells.cycle.quinol_oxygen_proton_cycle@1`, and `cells.cycle.proton_coupled_multi_atp_synthase@1`.
+- **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-standing-backfill-20261217/out/{stack.json,stack.log,gate/gate.log}`, D358):**
+  - **PASS (`done = 0`, `18.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `60d5a7c7f4e1` [tree `1103fc551044`] landed bit-for-bit on `main` `9206b344b`):** `preflight` 0, IDs `12,334 → 12,334` (`+0`), pre-lock `7/7` (`198 s`, `cold 0`), `strace`-selected Tiers 1+2 **`264/264` `0 changed`** (`257` ran + `7` reused, `855 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 

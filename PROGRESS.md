@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-17 UTC (post-D523).
+Last updated: 2026-12-17 UTC (post-D524).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D523; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D524; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-17 (D523)
+## Active tracks as of 2026-12-17 (D524)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 17 December 2026
+
+- **Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed (D524):**
+  - `5` files strictly under `docs/library/` (`0` `src/`, `+0` IDs): adds the 7 respiratory / ATP-synthase cycle laws named by Viz's Machines bench to `docs/library/standing.json` (`15 → 22` stated pieces, `105 → 98` `legacy_unstated_pieces`, `2` models; `4` mitochondria-lane `paused` [D268] + `3` FR-82/FR-86 `landed` [D488/D493]) and regenerates affected library pages (`library_pages.py --check` `0 findings`).
+  - **[Fast `strace`-scoped non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-standing-backfill-20261217/out/gate/gate.log) PASS (`done = 0`, `18.5 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `1103fc551044`):** IDs `12,334 → 12,334`, pre-lock `7/7` (`198 s`), `strace`-selected Tiers 1+2 `264/264` `0 changed` (`257` ran + `7` reused, `855 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Tier-3 surgical fixes (`1e87ab7c7` → `d709dca12` — `species_reactions` `jax.debug_infs` / XLA DAZ bit-pattern guard & `test_continuity_acceptance` anchor) landed (D523):**
   - `3` files (`src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions.py`, `tests/integration/test_continuity_acceptance.py`, `+0` IDs): fixes both proactive Tier-3 failures (`jax.debug_infs(True)` eager `sign * xp.inf` + latent XLA:CPU DAZ/FTZ subnormal fusion via `_float64_mag_bits`; stale `execution/schedule.py` anchor moved in D517). Independent non-builder review ([REVIEW.md](/mnt/workspaces/Cells/tier3-fixes-20261217-review/REVIEW.md)): **`APPROVE`** (`1,332/1,332` D148 0-ULP, both Tier-3 tests PASS).
