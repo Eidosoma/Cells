@@ -2554,6 +2554,6 @@ the staging's list of what a release may hold did not name it. It does now, with
   own path rule. If the manifest stated it, the view would read it there.
 - **The Lean registry says the engine revision it was read at (`5597ed22f`), which is older than the declarations
   shown (`7b27e564f`).** The list of claims says both, and says of neither that a result still holds.
-- **The page is 6.80 MB of a bound of 6.86 MB.** The next refresh may pass it; the bound is then re-set, with the
-  reason.
+- **The page is 6,822,604 bytes of a bound of 6,860,000, and the published version holds 496 of at most 511 files**
+  (the claims' file is the new one). The next refresh may pass the page's bound; it is then re-set, with the reason.
 - **The star atlas shows no sign of standing on its stars**; the List is the index.
