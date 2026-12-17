@@ -3414,6 +3414,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-standing-backfill-20261217/out/{stack.json,stack.log,gate/gate.log}`, D358):**
   - **PASS (`done = 0`, `18.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `60d5a7c7f4e1` [tree `1103fc551044`] landed bit-for-bit on `main` `9206b344b`):** `preflight` 0, IDs `12,334 → 12,334` (`+0`), pre-lock `7/7` (`198 s`, `cold 0`), `strace`-selected Tiers 1+2 **`264/264` `0 changed`** (`257` ran + `7` reused, `855 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D525: `visualizer` head 14 (`49fad978e` → `aa4217490` — O1 `fc66f4a23` refresh carrying D524 standing rows) landed
+
+2026-12-17.
+
+- **`visualizer` head 14 (`origin/visualizer` `49fad978e04e54be655200445d555e0cbe66bf57` → `aa42174902e148d749067ede39d3b37ad31271d6`, `15` files strictly under `visualizer/`, `0` `src/` files, `0` watched files, `+0` IDs):**
+  - Refreshes the viewer's committed engine files byte for byte at `fc66f4a23` (`120` pieces, `14` models; `22` stated pieces & `2` models in `visualizer/data/engine/standing.json`, picking up D524's 7 respiratory / ATP-synthase cycle laws on the Machines bench with no viewer-code change to the standing pipeline), brings the Laws list, Engine map/cards, and `not stated` regression tests level with the record (retaining planted `"not stated"` coverage), adds D520/D523/D524 notes, and fixes full heading link text rendering in `visualizer/src/lenses/laws_standing.js`.
+  - Viz-lane checks recorded in `visualizer/docs/spatial_replay_v2/FOR_THE_LEAD.md`: whole browser check `129/129` scenarios (`3,649/3,649` rows), `npm run test:release` `1,211` tests (`1,210` passed, `0` failed, `1` skipped), staged site check `240/240`, privacy scan `0/0/0/0`.
+  - Notes two genuine record-wording discrepancies observed on the 4 older D235/D236 mitochondria-lane cycle laws (`mito-components-registration-2026-11-20` vs D524 `"non-registered MT-1..."` / `"mitochondria-lane review"` wording); queued for an engine-side `docs/library/standing.json` wording cleanup on a future refresh.
+- **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-49fad978e-20261217/out/{stack.json,stack.log,gate/gate.log}`, D358):**
+  - **PASS (`done = 0`, `16.25 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `aa42174902e1` [tree `4eca770101af`] landed bit-for-bit on `main` `fc66f4a23`):** `preflight` 0, IDs `12,334 → 12,334` (`+0`), pre-lock `7/7` (`166 s`, `cold 0`), `strace`-selected Tiers 1+2 **`264/264` `0 changed`** (`257` ran + `7` reused, `746 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
