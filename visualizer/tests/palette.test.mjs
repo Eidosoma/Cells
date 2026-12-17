@@ -32,7 +32,7 @@ function surfaces(t, theme) {
   };
 }
 
-const STATUSES = ["st-qualified", "st-landed", "st-designed", "st-failed"];
+const STATUSES = ["st-registered", "st-guarded", "st-designed", "st-failed"];
 
 for (const theme of ["light", "dark"]) {
   const t = tokens(theme);
@@ -59,7 +59,7 @@ for (const theme of ["light", "dark"]) {
     for (const [name, colour] of Object.entries(all)) {
       for (const status of STATUSES) {
         assert.ok(distance(colour, t[status]) >= T.status, `${name} ${colour} from ${status} ${t[status]}: ${distance(colour, t[status]).toFixed(1)}`);
-        if (status === "st-qualified" || status === "st-failed") {
+        if (status === "st-registered" || status === "st-failed") {
           const gap = Math.abs(((hue(colour).angle - hue(t[status]).angle + 540) % 360) - 180);
           assert.ok(gap >= 22 || hue(colour).chroma < 25, `${name}: ${gap.toFixed(1)} degrees of hue from ${status}`);
         }

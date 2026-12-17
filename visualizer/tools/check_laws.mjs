@@ -575,7 +575,12 @@ try {
     // ---------------------------------------------------------- a box the Engine view does not draw
     check("the page opens on a piece whose box is not drawn", await open("lens=laws&select=laws:cells.cycle.nak_atp_mass_action_positive@1"));
     const s = await state();
-    check("its panel quotes no level of any box", !/established|qualified|landed|planned/i.test(s.panel), s.panel.slice(0, 200));
+    // The map's levels as the page carries them (the scene's statuses, each id and label, as whole words in any case), so that
+    // a level renamed in the map's legend is still caught (17 December 2026: the hard-coded words had become old ones).
+    const levels = await evaluate(`${V}.model.raw.statuses.flatMap((status) => [status.id, status.label])`);
+    const quoted = (text) => levels.filter((word) => new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[_ ]/g, "[_ ]")}\\b`, "i").test(text));
+    check("its panel quotes no level of any box", levels.length >= 14 && quoted(s.panel).length === 0, JSON.stringify(quoted(s.panel)) + " " + s.panel.slice(0, 200));
+    check("planted: a level of a box written into the panel is caught", quoted(`${s.panel} In routine use.`).includes("In routine use"), JSON.stringify(quoted(`${s.panel} In routine use.`)));
     check("and offers no link to the box the page does not draw", !/On the Engine view/.test(s.panel));
     const links = await evaluate(`(() => { const v = ${V}, lens = v.current, bad = []; for (const id of [...lens.library.pieces.map((p) => "laws:" + p.id), ...lens.library.frames.map((f) => "laws:" + f.id)]) for (const group of lens.describe(id).related || []) for (const box of group.ids) { const part = v.model.get(box); if (!part || v.model.lensOf(part) !== "engine") bad.push(id + " -> " + box); } return bad; })()`);
     check("no panel of the library links a box the page does not draw", links.length === 0, links.slice(0, 3).join(", "));

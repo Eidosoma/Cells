@@ -28,6 +28,7 @@ import { LAWS_CSS } from "../lenses/laws_styles.js";
 import { MachinesLens } from "../lenses/machines.js";
 import { doorsFor as machinesDoors, textSections as machinesSections, textDescribe as machinesDescribe, present as machinesPresent, owns as machinesOwn } from "../lenses/machines_card.js";
 import { MACHINES_CSS } from "../lenses/machines_styles.js";
+import { standingBeside } from "../lenses/map_standing.js";
 import { Catalogue } from "../replay/catalogue.js";
 import { chartOf, tableOf, armWords, unitSign } from "../replay/sweep.js";
 import { renderAtlasNav } from "./atlas_nav.js";
@@ -637,6 +638,14 @@ class CellsViewer extends HTMLElement {
       ...(linkedEntry.view.machine_bench ? [{label:"Open the organism's Machines catalogue",lens:"machines",entry:linkedEntry.id}] : []),
     ]};
     const shown = this.state.lens === "proteins" ? (this.current?.asShown ? this.current.asShown(entity) : inSpecies(entity, this.model.raw.proteins, this.state.species)) : this.state.lens === "cell" && this.current?.inSpecies ? this.current.inSpecies(entity) : entity;
+    // The engine's own standing beside a part that is exactly one of its pieces (the overlay's `engine_id`), apart from the
+    // map's reading, first among its lists; its door to the piece's card only where no other door already opens that card.
+    const beside = standingBeside(shown, this.model.raw);
+    if (beside) {
+      const doors = [...(shown.doors || []), ...offered];
+      const more = beside.doors.filter((door) => !doors.some((other) => other.lens === door.lens && other.value === door.value));
+      return { ...shown, doors: [...doors, ...more], sections: [beside.section, ...(shown.sections || [])] };
+    }
     return shown && offered.length ? { ...shown, doors: [...(shown.doors || []), ...offered] } : shown;
   }
 
@@ -2448,6 +2457,9 @@ class CellsViewer extends HTMLElement {
           : "Colour shows the kind of part, and every part is drawn whole. The dot beside each name is its status; Colour: Status shows what is not built as grey sketches. Clear glass shapes and grey outlines are scenery.";
       note = { swatch: "illustration", text };
     }
+    // Whose reading these statuses are, and where the engine's own record of standing is (the overlay's `status_reading`):
+    // the legend's opening words, wherever it lists the map's statuses.
+    if (this.model.raw.status_reading) base.lead = this.model.raw.status_reading;
     // On a phone with a panel open the legend has little room above the panel: the Flux switch stands first there.
     this.legend.render({ ...base, title: "Status", items, filter, note, layers: chrome.flux || null, layersFirst: this.clientWidth < 760 && Boolean(this.state.selected) });
   }

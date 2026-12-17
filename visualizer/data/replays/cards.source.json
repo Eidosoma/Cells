@@ -15,7 +15,7 @@
       "id": "judged",
       "label": "Judged under a registered protocol",
       "says": "Each card here was judged under a registered protocol, experiment or qualification. Passes and failures stand side by side, and each card shows its own level from the Engine map.",
-      "levels": ["qualified", "failed", "landed"],
+      "levels": ["registered", "failed", "guarded"],
       "control": "qualifications and judged runs"
     },
     {

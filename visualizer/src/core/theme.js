@@ -4,7 +4,7 @@
 const TOKENS = [
   "bg", "bg-raised", "fg", "muted", "line", "accent",
   "plate", "plate-edge", "edge", "ghost",
-  "st-qualified", "st-landed", "st-established", "st-designed", "st-planned",
+  "st-registered", "st-guarded", "st-routine", "st-designed", "st-planned",
   "st-failed", "st-external", "st-unstated",
   "kind-requires", "kind-writes", "kind-conflicts", "kind-runs", "kind-extends",
   "bio-membrane", "bio-cyto", "bio-nucleus", "bio-er", "bio-ribosome", "bio-mito", "bio-protein", "bio-pump",

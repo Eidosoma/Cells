@@ -511,8 +511,8 @@ test("the legend's counts are those of the data, for each species as the page op
   for (const file of scene.species) {
     const stage = openingStage(file), species = stage ? speciesAt(file, stage) : file;
     assert.deepEqual(sorted(byLens(species)), sorted(fromFiles(species)), `${file.id}${stage ? ` at ${stage}` : ""}`);
-    // Each species shows the two parts of 16 December 2026, where its file gives them a place: growth implemented and guarded, the rotors qualified.
-    assert.ok(byLens(species).landed >= 1 && byLens(species).qualified >= 1, file.id);
+    // Each species shows the two parts of 16 December 2026, where its file gives them a place: growth implemented and guarded, the rotors a registered pass.
+    assert.ok(byLens(species).guarded >= 1 && byLens(species).registered >= 1, file.id);
   }
   // Planted: a lens that forgets the bacteria's machines kept out of their picture counts one too many, and is caught.
   const ecoli = scene.species.find((item) => item.id === "ecoli");

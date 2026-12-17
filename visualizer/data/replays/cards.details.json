@@ -400,10 +400,10 @@
     "from": "map",
     "part": "exp.e07v1",
     "label": "E07-v1: renewal",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-14",
     "says": "Can a voltage pattern written into a tissue survive while its cells are replaced? Judged: under donor-copy turnover it did not renew, and 8 of 15 predictions held. Its re-run on the rebuilt tissue model is held by the user: its worlds are covered by the rework's results comparison instead (D181), which the rework passed before it landed on 16 November 2026.",
@@ -496,10 +496,10 @@
     "from": "map",
     "part": "fr.internal_compartment",
     "label": "Internal compartment (FR-1)",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-18",
     "says": "A closed compartment inside a cell: a finite node the cell owns, bounded by one patch of its membrane, with its own volume and its own rows of the shared inventory. The user's high priority (14 November 2026). Its design is accepted (D169, 14 November 2026). Its first milestone, the declaration of a compartment, landed on 15 November 2026 as an operator. Since the rework landed on 16 November 2026, the operator admits the kinds of piece the engine knows on the compartment's bounding membrane, such as the proton pump and the proton leak, only under the implicit–explicit step whose checks hold their rates, and refuses any other kind. Since the evening of the same day it also admits FR-5's damage and pH condition, and a compartment whose admitted routes charge it can resume from its own checkpoint, in those worlds only (refusal 4 version 1.2, refusal 5 version 1.1). Its protocol, fr1-closed-compartment-v1, was registered and judged on 18 November 2026: it passed all 44 judged criteria against independent references written without the engine's code, and it is the exchange operator's first judged acceptance. Numerically qualified, on CPU only, within its scope line: the neutral first version as built at 05a8d193, with the exchange, turnover and reactions operators, no ion route and a zero anchor on the compartment, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. The later doors, a compartment's creation, division, fission and fusion, and retirement, come with seam B of the core pass and the mitochondria work (D216). On 18 and 19 November 2026, after its judged runs, refusal 4 version 1.3 landed, which checks each move of a declared kind at the compartment's node against the step terms its law declares, and refusal 5 version 1.2, which admits a charge anchor where an admitted operator's routes charge the compartment, for FR-2; and membrane state now composes beside a compartment, but only together with FR-2's retrieval and recycling. Nothing was judged again, and the scope lines are unchanged.",
@@ -682,10 +682,10 @@
     "from": "map",
     "part": "fr.site_occupancy",
     "label": "Site occupancy (FR-3)",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-18",
     "says": "Binding sites as state on a membrane domain or contact, with bound and free molecules in one material ledger. Its design is accepted (D169, 14 November 2026). Its first milestone landed on 15 November 2026 as an operator, and a first set of independent references landed the same day. Its protocol, fr3-site-occupancy-v1, was judged on 18 November 2026 and passed all 51 judged criteria, against the feature-request lane's own independent references, which also register its worlds (D216). Numerically qualified, on CPU only, within its scope line: version 1's first acceptance without faces, as built at 1b838d75: one neutral ligand that does not cross membranes, patch populations facing out and in, internalisation that conserves sites and a static α. Contact populations in a run, composition with the secreted-species or reactions operators, faces, RK4 and site occupancy beside a bath schedule are not shown. On 18 November 2026, after the judged run, the operator's share of a run's estimate of its stored trace was corrected, as an external review found (its finding 1); the scope line stays as built at 1b838d75, and nothing was judged again.",
@@ -839,10 +839,10 @@
     "from": "map",
     "part": "fr.compartment_ph",
     "label": "Compartment pH (FR-4)",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-17",
     "says": "Protons as a species, a pump that acidifies a compartment against its gradient, and buffering (feature request FR-4), one of the two priority users of the modular rework (D176). Protons are one species whose free part is set by a fast buffer rule at every stage, the proton pump is a transporter on the compartment's membrane, counterions are explicit, and its first case runs on fuel held constant. Its pump, its buffer and a proton leak landed on main with the rework on 16 November 2026, as pieces of the tissue model, together with the drivers that build its first world and the tools for its qualification. In a development run of that world, which is not a verdict, the compartment's pH stays within 1.4e-12 of the independent reference at a step of 1 ms, the energy accounts converge at second order as the step shrinks, and the planted errors are caught. Its independent references, written by a separate agent that read no engine code, show the compartment acidifying from pH 7.2 to about 5.1 against its gradient while the cytoplasm stays within 0.02 pH; without the counterion route it stalls. A kernel for treating the compartment's membrane implicitly in the step is on main too, with its tests; no model uses it yet, and chloride and pores wait for it. Its protocol, fr4-acidification-v1, was registered on 17 November 2026, after its rehearsal passed 21 of 21 criteria, and judged once the same day: it passed all 21 judged criteria against the independent references. Numerically qualified, on CPU only, within its scope line: the compartment operator as built at the registration commit, 32a1d439, with refusal 4 version 1.2 and refusal 5 version 1.1.",
@@ -1048,10 +1048,10 @@
     "from": "map",
     "part": "fr.internal_transfer",
     "label": "Transfer across an internal membrane (FR-5)",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-17",
     "says": "A compartment's membrane that can leak and reseal, with transfer across it at a rate that reads the compartment's own state, such as its pH (feature request FR-5), the other priority user of the modular rework (D176). It is built and on main since the evening of 16 November 2026, for development. Two kinds of piece, the damage of the compartment's membrane and a pH condition, act on the compartment's passive routes as factors, through a routing door the core built for any kind, and a compartment that holds charge can now resume from its own checkpoint, so FR-5's world starts from FR-4's steady state. In development runs, which are not verdicts, its declared world and its development world gave the same results bit for bit over 400 s on both of its arms, 800,000 steps each, including the burst of release after damage. Its independent references show the transfer slowing about 14-fold while the compartment is not acid enough, the leak releasing most of the compartment's cargo after damage, and the compartment acid enough again after about 330 s and 370 s. Its study of the time step passed its development reading late on 16 November 2026: every criterion holds on both arms, so the declared step of 0.5 ms stands. Its protocol, fr5-transfer-v1, was registered on 17 November 2026, after its rehearsal passed 51 of 51 criteria, and judged once the same day: it passed all 51 judged criteria against the independent references. Numerically qualified, on CPU only, within its scope line: the compartment operator as built at the registration commit, 32a1d439, with refusal 4 version 1.2 and refusal 5 version 1.1.",
@@ -1262,10 +1262,10 @@
     "from": "map",
     "part": "laws.inventory_coupling",
     "label": "Coupling out of the inventory",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-18",
     "says": "The rule by which a species amount in the inventory sets how available a junction or a channel population is, so chemistry can change electrical behaviour. It is in the engine since 14 November 2026: the Hill factors, the operator that applies them to junctions and to channels, and a slower two-state regulatory state. The operator was numerically qualified on 15 November 2026, on CPU and within its stated scope. It also answers feature request FR-6, species-driven control factors. FR-6's first item, the channel target, is qualified for channel populations without gates by that judged run, and on 18 November 2026 a second judged protocol, A5″, passed all 18 of its judged criteria: two cells' potassium leak populations driven through the slower regulatory state from different starting states, under the same dose. Numerically qualified within its scope line: the operator with its regulatory state and the secreted-species turnover as built at 555d8771, two pump-free 2 pL cells over 2 s, synthetic values, CPU only; gated channels, the routing door, leak and pump targets and any biological comparison are not covered. FR-7's design note, proposed on 18 November 2026 with options and the user's questions, frames the user's choice of the closed loop's unit; the coupling operator's rate route that it needs became a step of its own in the core pass, to go ahead only if the user's answer on the hold of D145 admitted a loop from species to control to production (D216, amended). The user answered that evening (D217, D218): the first loop is a membrane channel population, the junction channel next; its first acceptance is numerical, on synthetic lifetimes labelled so; the closed loop is not called qualified until a closed feedback case passes beside a control in which the feedback is cut; and physical production feedback is admitted through the one routing door, each loop verified whole. Its core prerequisites, B1's lifecycle driven by roles and the kinds' declarations, landed on 19 November 2026, and the loop's pieces followed on 19 and 20 November 2026: the coupling operator's version 2, with the rate route and a population's abundance as a source, and a unit producer. FR-7's first closed loop was judged on 20 November 2026 and passed (a part of its own, Abundance to function (FR-7)); that verdict is FR-7's, in its own scope, and adds nothing to this part's scope line.",
@@ -1550,10 +1550,10 @@
     "from": "map",
     "part": "fr.abundance_to_function",
     "label": "Abundance to function (FR-7)",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-20",
     "says": "Judged in one scope only: FR-7's first closed loop, its comparison F4 against the code-blind reference R-loop, passed on 20 November 2026; F3's six-world comparison against its own references is queued, and every piece of the loop is development, not judged, on its own part. The request: the amount of a protein in the composite sets how a membrane population conducts, and a declared species can drive the rate at which it is made, so that a transient template changes a measurable response that may or may not outlive it (feature request FR-7). The user's answers of 18 November 2026 set the first loop's unit, admitted the loop through the one routing door, and ruled that a closed loop is not called qualified until a closed feedback case passes beside a control in which the feedback is cut (D217, D218). Its pieces landed on 19 and 20 November 2026: the unit producer, whose removal of units inside itself is a scoped exception to D177 that the user accepted (D232); the coupling operator's version 2, with a factor on another operator's rate and a population's abundance as a source; the producer's assembly rate as a target (F3); declared initial units per maturation pool; and the comparison code, the mappers and comparisons of the chain and of the loop, which has no test of its own. For the closed loop, under the user's delegation, the Na/K pump with Na-leak units at a declared synthetic time scale was chosen (D231), and its world scales the template's half-saturation and dose five-fold (D233). Its world, as its mapper declares it: one cell of the composite over the tissue model @3, with the Na/K pump on held fuel, membrane state's K-leak and Na-leak populations, species turnover, the coupling operator's version 2 and the unit producer. The judged run, from a frozen snapshot of main with the registered interface, ran both arms, closed and clamped: every compared row is within its band, the cut's applied factor is within its registered bound, the clearance row equals the registered 260 s, all 30 persistence rows pass, and the pump's rate read from the engine's own readouts matches its cumulative ledger. Its values are synthetic and labelled so.",
@@ -1788,10 +1788,10 @@
     "from": "map",
     "part": "op.cells.operator.scheduled_bath_composition@1",
     "label": "Scheduled bath",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-17",
     "says": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate; the membrane's rate it bounds only for the face-free steps that follow. On 7 December 2026 FR-77 widened the measured region (D479), for a neutral species that no face beside the bath conducts: three further measured points admit a step up by a ratio of at most 400 to at most 0.02 mM, a step up by at most 100 to at most 5 mM, and a step down by at most 100,000 from at most 5 mM, where each cell's membrane beside the bath passes the species at no more than 1 per second in all, its patches summed, under the same two solvers and steps. Beside a face, for ions and at faster membranes, the earlier refusals stand. D479's word for the wider range is qualified; its evidence is its measurements and an independent review, approved at its second round. On 8 December 2026 FR-81 admitted it beside declared rotors inside the composite model (D486), where it had been refused by name: a bath switch is applied at the start of the step that begins at it, so that no step's trapezoid heat mixes the bath before and after a switch, and the reservoir's work is reconciled across every switch. D486 calls the composition qualified; its evidence is tests against independent references and an independent review, approved at its first round. The same day FR-80 refused it on a held bath that carries a buffer (D485), while on another, unbuffered held bath of the same world it stayed admitted; FR-81 left its measured region and its step rule as they were. Later that day FR-83 lifted FR-80's refusal (D489): it may now change a held bath that carries the rapid proton buffer or the general binding closure. The buffer's equilibrium is solved on the host for every scheduled value when the schedule's controls are built; at a switch the dose's free energy includes the change of the binding's own free energy, every rate and readout after it reads the new free concentrations, and the reservoir's work is reconciled at free concentrations, not totals. A step of a species the buffer does not hold follows the earlier rules and measured points. A step that changes what the buffer holds is admitted only on CPU, under the implicit–explicit step (ARS) at no more than 1 ms, on a bath with no face to a finite node and no inward rectifier on a membrane facing it, where each cell's passive membrane rate is at most 1 per second in all, and within three measured points of its own: free protons changed at most tenfold, up to 0.01 mM (a step of at most one pH unit, at pH 5 or above); another species the buffer holds changed at most tenfold, up to 50 mM; and an accompanying monovalent counter-ion changed at most 1.5-fold, up to 200 mM. A larger step must be made as a stair of steps inside them. A kind other than the rapid proton buffer reading the bath, any backend but the CPU, and the combinations refused before stay refused, and a world with no scheduled buffered held bath keeps its compiled program. An independent review approved it at its second round. On 16 December 2026 (D517) its check of the steps of a buffered bath came to run in bounded batches, so that two thousand distinct states no longer hold megabytes at once, with the same decisions to the bit; an independent review approved it at its second round.",
@@ -2005,10 +2005,10 @@
     "from": "map",
     "part": "exp.mg0",
     "label": "MG0: gradient and wall",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-09",
     "says": "Two morphogenesis checks: a morphogen gradient and a bistable voltage domain wall. Both passed. MG0b's registered protocol was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
@@ -2201,10 +2201,10 @@
     "from": "map",
     "part": "exp.mg0c",
     "label": "MG0c: Turing patterns",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-15",
     "says": "Pattern formation by reaction and diffusion: the qualification of the shared-inventory reactions. Its driver and development runs have landed. Its protocol has 55 judged criteria. The protocol was registered and judged on 15 November 2026: the one judged run passed all 55 criteria, with the guards and every kept control, and was identical to its rehearsal. It was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
@@ -2342,10 +2342,10 @@
     "from": "map",
     "part": "exp.mg1",
     "label": "MG1: vertex mechanics",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-12",
     "says": "Does a mechanical cell sheet relax to known equilibria? Passed on its second protocol, 57 of 57.",
@@ -2511,10 +2511,10 @@
     "from": "map",
     "part": "exp.d150",
     "label": "D150: secreted-species qualification",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-14",
     "says": "The registered protocol for secreted-species transport: checked against an exact finite-volume solution and a continuum closed form, with controls that must fail. Every item passed, in its stated scope. It was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
@@ -2625,10 +2625,10 @@
     "from": "map",
     "part": "exp.division",
     "label": "Cell division S2–S5a",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-14",
     "says": "Prescribed division of an egg-scale cell, from one cell to two to four, judged against independently written references. Stages through S5a passed. The registered protocols of S3, current injection and S5a were each run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed. The division work's first subject is Xenopus early cleavage, with a frog parameter set (D141, the cell-division plan); what passed is the engine against its references. The record's first prediction for the egg itself, J1, its membrane potential at the onset of second cleavage, was registered before any model computed it and made with the independent reference model, not the engine: it misses the measured value, a fail within its declared ranges (12 November 2026). No engine run of J1 exists, its cause is not isolated, and no model computes the next prediction until a revised model is frozen.",
@@ -2908,10 +2908,10 @@
     "from": "map",
     "part": "exp.parity",
     "label": "BETSE parity ladder",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-11",
     "says": "Cells' own physics compared with saved output from the BETSE simulator, one mechanism family at a time. Every family tested so far passes, on CPU and GPU. Before the rework landed on 16 November 2026, the ten parity cases that run on the tissue model @3 passed again on the L4, and their runs again on the CPU were bit for bit the same as their registered judged results.",
@@ -3408,10 +3408,10 @@
     "from": "map",
     "part": "models.water",
     "label": "Water and volume",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-11",
     "says": "The pump tissue with osmotic water, changing cell volume and volume regulation. Now a thin composition of operators.",
@@ -3723,10 +3723,10 @@
     "from": "map",
     "part": "models.replacement",
     "label": "Cell replacement",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-11",
     "says": "The pump tissue with scheduled replacement of cells. Now a thin composition of operators. Its registered protocol was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
@@ -4014,10 +4014,10 @@
     "from": "map",
     "part": "exp.l4_agreement",
     "label": "Composite on the L4",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
-     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
+     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. No registered protocol has passed it yet."
     },
     "as_of": "2026-11-16",
     "says": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing. On 7 December 2026 a different protocol, registered before its runs, qualified two of the composite's execution paths on this card under the deterministic flag, rows checked on the device and vector windows (D482; see NVIDIA L4 GPU); this entry's judged run and its Q7 verdict stand, and its level is unchanged.",
@@ -4388,10 +4388,10 @@
     "from": "map",
     "part": "num.stationary",
     "label": "Fixed points",
-    "status": "qualified",
+    "status": "registered",
     "level": {
-     "label": "Qualified or judged",
-     "says": "Numerically qualified (a registered protocol passed) or judged (used in a registered experiment), in its declared scope."
+     "label": "Registered pass or judgement",
+     "says": "Passed its own registered qualification, within its stated scope; or used in a registered experiment and judged there, whatever that experiment's verdict (E07-v1 for one). A part that failed its own registered qualification is under Failed qualification."
     },
     "as_of": "2026-11-09",
     "says": "Finds a tissue's resting states and follows them as parameters change. Passed all 16 criteria of its protocol. That protocol was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
@@ -4499,7 +4499,7 @@
     "status": "failed",
     "level": {
      "label": "Failed qualification",
-     "says": "Built, then failed its registered qualification. Kept as evidence and not relied on."
+     "says": "Built, then failed its own registered qualification. Kept as evidence and not relied on. A part used in a registered experiment whose verdict was negative is under Registered pass or judgement, not here."
     },
     "as_of": "2026-11-10",
     "says": "A long-time mode that takes bursts of fine steps and then jumps ahead. It failed its qualification on the absolute error caps.",
@@ -4697,10 +4697,10 @@
     "from": "map",
     "part": "fr.loop_planarian",
     "label": "Planarian loop (FR-11)",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
-     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
+     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. No registered protocol has passed it yet."
     },
     "as_of": "2026-11-16",
     "says": "The first living-cell loop, on main since the evening of 16 November 2026 with the run-view writer: a builder for the planarian's loop and one driver for every package. The world is a seven-cell planarian patch whose centre cell receives a small current that alternates in sign each half period, so that it nets to zero, far below the voltage that would switch the cell. The writer's loop block measures how well one period closes. One development run of the loop was made, not judged: over its period it closes within 2.76e-5, against a tolerance of 1e-4. It is an illustration, never a result. Implemented and guarded.",
@@ -4781,10 +4781,10 @@
     "from": "map",
     "part": "laws.origin_laws",
     "label": "Origin-of-life laws (OL1)",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
-     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
+     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. No registered protocol has passed it yet."
     },
     "as_of": "2026-11-18",
     "says": "Landed for development, not judged (18 November 2026). The four laws of the origin-of-life engine's first milestone (OL1), physical chemistry in an assembly: mass action for a step's encounter, in exact molecule counts (cells.stochastic_mass_action@1); catalysis as a factor on the state a step and its reverse share, so that a catalyst speeds or slows both alike and never moves an equilibrium (cells.transition_state_factor@1); and two terms of one free energy of the counts, ideal mixing, exact in the counts, and the membrane's regular mixing (cells.ideal_mixing@1, cells.regular_mixing@1). Each step comes as a forward and reverse pair, the reverse rate from the exact change of that free energy, so every pair keeps local detailed balance. Each law is declared on the family's own interfaces of seam F's template, with the works it cites, and the engine's declarations list all four. They follow the lead's rulings written into the design note. Against OL5's references, registered before any engine output, they passed 6 of 6 rows on 18 November 2026. Nothing is judged under a registered protocol, and nothing is compared with experiment. Implemented and guarded: on main with their tests, among them the laws' registration and the kernel's detailed balance, in tiers 1 and 2 of the engine's test tiers.",
@@ -5090,10 +5090,10 @@
     "from": "map",
     "part": "op.cells.operator.scheduled_membrane_trafficking@1",
     "label": "Membrane retrieval and recycling",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
-     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
+     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. No registered protocol has passed it yet."
     },
     "as_of": "2026-11-19",
     "says": "Development, not judged. Membrane moves between a cell's plasma membrane and a receiving pool inside the cell, a compartment the cell owns, and back, with the charges following the membrane: version 1 of feature request FR-2, on main since 19 November 2026 (D217). The retrieved membrane keeps its charge, no fluid moves, the pool is one well-mixed compartment per cell, channel units taken in are silent and held in the operator's record until they return, and no fuel is drawn for the machinery, so the version claims no total energy of trafficking. The charge, heat and work of every move are booked, and the energy ledger closes. Its registered comparison against independent references written without its code ran twice on 19 November 2026: the first run passed 770 of its 782 rows; after a blind correction of the references' floor for one class of checks, the second passed all 782, which is weaker evidence after the failed first run. The comparison is on main and checks every row in every gate. The third external review's fix of the same day refuses two routes of one cell. Implemented and guarded: tests on main check its laws, its runs on batches and sheets, and every row of the comparison.",
@@ -5189,10 +5189,10 @@
     "from": "map",
     "part": "val.long_duration",
     "label": "Long-duration measurements (FR-8)",
-    "status": "landed",
+    "status": "guarded",
     "level": {
      "label": "Implemented and guarded",
-     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. Not yet qualified by a registered protocol."
+     "says": "On main with its tests and guards: the plan's 'implemented' and 'guarded' levels. No registered protocol has passed it yet."
     },
     "as_of": "2026-11-20",
     "says": "Development, not judged. The measurements and the harness that come before a long-duration mode is chosen (feature request FR-8), all on today's fine engine. Stage 0 landed on main on 19 November 2026: five measurements, each with its criteria registered before its run, and the harness, a world of an hour whose cue at its midpoint switches a cell for good, run at three steps. Stage 0 makes no qualification claim, since its references are the engine's own runs. A ladder of rungs was then decided, with the user's agreement (D224): rung 0 first, to explain why the fine engine's order of accuracy drops through a switch, before any later rung is registered, and every later accuracy study judged against it. Rung 0 ran the same day, on the tissue model alone. Its registered verdict is \"instrument not validated\": its control for the slow phase had no power, so no cause is identified. Under an amendment registered blind before the main windows were read, the weaker evidence, the instruments pass and the cause is the transient before the step's order settles: the observed orders climb toward 2 as the step halves. The energy check X2 landed on 19 November 2026 (a part of its own). Rung 1's registered control, today's integrator with X2 on, then ran first, as the user chose (D232): its largest passing steps under the parity caps were 20 ms on the harness's calm stretch, held by charge stability, 1 ms through the cue, by the location rule, and 5 ms on a second world, by the junction-gate bound, and X2 refused nothing. By D232's rules a method was chosen on 20 November 2026 (D235): N2, the design note's linearly implicit step, as rung 1 as registered, then C, a fine-window executor, required and not optional. Rung 0's official verdict stays inconclusive (D232), and the fourth external review's fix makes its reader check each arm's identity, step and grid. Implemented and guarded: on main, with tests of the harness's judge and of the measurements M1, M2, M4 and M5, M1's on a registered world. M3, a measurement of cost, has no test of its own, and neither has rung 0's driver, which the engine's guard for restarts lists as a development tool.",
