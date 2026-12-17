@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T22:04:24Z",
+  "generated_at": "2026-12-17T22:31:29Z",
   "revision": "7914b6608",
   "revision_date": "2026-12-17",
   "dirty": false,
@@ -27415,7 +27415,7 @@
    "group": "laws",
    "status": "guarded",
    "as_of": "2026-12-17",
-   "plain": "The geometry and the energy of a triangulated membrane, which the triangulated membrane model runs (D526). On padded arrays of fixed shape, so that one compiled kernel serves any mesh up to its declared capacities, it gives each vertex its mixed dual area after Meyer and others (2003), smoothed across right angles so that the force has no jump there; its mean curvature from the cotangent Laplacian; and its Gaussian curvature as an exact angle deficit, whose sum over the surface is 2πχ (the discrete Gauss–Bonnet theorem). The energy is Helfrich bending, with a bending modulus κ, a Gaussian modulus κ̄ and a spontaneous curvature C₀ at each vertex; a global stretch of the area; and, on a closed surface only, a term of volume and pressure. Implemented and guarded: no registered protocol has passed or judged it.",
+   "plain": "The geometry and the energy of a triangulated membrane, which the triangulated membrane model runs (D526). On padded arrays of fixed shape, so that one compiled kernel serves any mesh up to its declared capacities, it gives each vertex its mixed dual area after Meyer and others (2003), smoothed across right angles so that the force has no jump there; its mean curvature from the cotangent Laplacian; and its Gaussian curvature as an exact angle deficit, whose sum over the surface is 2πχ (the discrete Gauss–Bonnet theorem). The energy is Helfrich bending, with a bending modulus κ, a Gaussian modulus and a spontaneous curvature at each vertex; a global stretch of the area; and, on a closed surface only, a term of volume and pressure. Implemented and guarded: no registered protocol has passed or judged it.",
    "detail": "3-D triangulated membrane mechanics: discrete Helfrich bending, area, volume and step bound.",
    "facts": [
     [

@@ -62,10 +62,11 @@ Three things are encoded, and kept apart:
   registered pass or judgement is a registered qualification the part passed, or a registered
   experiment it was used in, whatever that experiment's verdict; a part that failed its own
   registered qualification stands under "Failed qualification". Where a
-  part is exactly one piece the engine's standing record states, the overlay ties it by hand
-  (`engine_id`, held by the strict extraction to an ID the declarations list), and its panel
-  shows the engine's standing beside the map's reading, in the resolver's words, with a door to
-  the piece's card; no verdict is made of the two. Where the record gives a part its status
+  part is exactly one piece or one model the engine's standing record states, the overlay ties
+  it by hand (`engine_id`, held by the strict extraction to an ID the declarations list), and its
+  panel shows the engine's standing beside the map's reading, in the resolver's words, with a
+  door to the piece's or the model's card; no verdict is made of the two. Since 17 December
+  2026 five parts are tied: four operators and one model, the triangulated membrane model. Where the record gives a part its status
   only within one protocol's scope, the overlay says so in a few words (`status_scope`) and the
   panel shows them beside the status, never only in its text. Where
   colour shows the kind of part, every part is drawn whole, whatever its status (the user,
