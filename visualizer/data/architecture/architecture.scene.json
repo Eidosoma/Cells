@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-16T21:36:54Z",
+  "generated_at": "2026-12-17T02:07:39Z",
   "revision": "7b27e564f",
   "revision_date": "2026-12-16",
   "dirty": false,
@@ -5651,6 +5651,13 @@
       "sources": [
        "dutta2025"
       ]
+     },
+     {
+      "label": "Rhabdite",
+      "value": "in another planarian, Polycelis tenuis, its rhabdites in the outer ventral epidermal layer, by transmission electron microscopy: “pointed, elongated granules (8.5±4.5 µm long, n =100)”; the paper gives no width, and no length for the other planarian it examined, Schmidtea polychroa",
+      "sources": [
+       "hayes2017"
+      ]
      }
     ],
     "parts": {
@@ -5661,6 +5668,9 @@
       "er",
       "golgi",
       "mitochondria"
+     ],
+     "shelf": [
+      "rhabdites"
      ]
     },
     "capabilities": {}
@@ -5682,6 +5692,13 @@
      "licence": "CC BY, as the article's permissions state",
      "class": "permissive",
      "accessed": "2026-11-20"
+    },
+    "hayes2017": {
+     "text": "Hayes MJ (2017) Sulphated glycosaminoglycans support an assortment of planarian rhabdite structures. Biology Open 6(5):571. Results, \"Rhabdites unfold into topologically closed spheroids\". Read as Europe PMC full text PMC5450325.",
+     "doi": "10.1242/bio.024554",
+     "licence": "CC BY 3.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-16"
     }
    },
    "cell_types": [
@@ -5764,6 +5781,9 @@
        "er",
        "golgi",
        "mitochondria"
+      ],
+      "shelf": [
+       "rhabdites"
       ]
      },
      "capabilities": {},
@@ -5773,6 +5793,13 @@
        "value": "in planarian cells dissociated from the animal, by imaging flow cytometry with a nuclear stain (Draq5), “the nuclear diameters for all cells were generally constant at ~3–4 µm”; the paper discusses whether some stained spots are nuclear foci rather than whole nuclei",
        "sources": [
         "dutta2025"
+       ]
+      },
+      {
+       "label": "Rhabdite",
+       "value": "in another planarian, Polycelis tenuis, its rhabdites in the outer ventral epidermal layer, by transmission electron microscopy: “pointed, elongated granules (8.5±4.5 µm long, n =100)”; the paper gives no width, and no length for the other planarian it examined, Schmidtea polychroa",
+       "sources": [
+        "hayes2017"
        ]
       }
      ],
@@ -8928,7 +8955,7 @@
       "base": "flagellar-motor"
      },
      "file": "machines/ecoli.flagellar-motor.json",
-     "modelled": "Cells has no model of this motor, and E. coli is proposed, not modelled. The engine has general laws of a rotor that ions turn as they cross a membrane: cells.cycle.ion_rotary_step@1, which passed its registered comparison for a generic rotor on CPU, and cells.cycle.ion_rotary_serial@1, which landed on 7 December 2026. Neither claims a real motor's numbers. What is drawn is an illustration, built from sizes and counts that papers give."
+     "modelled": "Cells has no model of this motor, and E. coli is proposed, not modelled. The engine has two general laws of a rotor that ions turn as they cross a membrane: cells.cycle.ion_rotary_step@1 and cells.cycle.ion_rotary_serial@1. Neither claims a real motor's numbers, and neither is a model of this motor. How each law stands, with its scope and its records, is on its card in the Laws library. What is drawn is an illustration, built from sizes and counts that papers give."
     }
    ]
   },
