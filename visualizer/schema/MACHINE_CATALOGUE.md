@@ -108,7 +108,11 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   its card in the Laws library ("Explore <ID> in the Laws atlas"), where its standing, records and
   proofs stand whole. The tool refuses a line on laws that gives a `status`, and one whose label or
   `says` carries a word of the standing file's vocabulary (`status_vocabulary`) that the file
-  does not state for any of its laws (`record_line_problem`, given the standing file); the
+  does not state for any of its laws (`record_line_problem`, given the standing file). It refuses
+  any word of that vocabulary at all in what a machine's own file says Cells models of it
+  (`modelled.text`, `closer_view_problem`): that sentence stands under these lines as the panel's
+  "Its closer view", and alone in the Cell view, with no scope or record beside it, so it names
+  the laws and leaves how each stands to the law's card. The
   catalogue test holds every line on laws, as the page shows it, to the resolver's words and to
   the same vocabulary rule, with planted faults, and a standing file changed in a copy moves the
   line with it. Every record is pinned at main `088e53f8e`; the catalogue test reads each

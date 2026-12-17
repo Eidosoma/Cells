@@ -58,6 +58,12 @@ In the same step the Laws library's files are made again from the checkout (`sch
 project's claims, from `lean/` as that checkout holds it. Between refreshes the claims stay of the
 revision they were made at, and the page says which.
 
+The Machines bench is made after the Laws library's list, never before it: `python3 -I
+tools/build_catalogue.py` reads the standing file from `data/laws/pieces.json` (the copy the page's
+one resolver reads) to refuse a level written by hand in a line on laws or in a machine's own
+file, and stops where that list carries none. So the bench is made again whenever the standing
+file moves, even where nothing else of the bench has.
+
 The V54 manifest was written on 22 November 2026 from a clean checkout of main
 `cbe54031d0f3a98c1e846fe48259eab6c60b4d59`. It contains 51 laws, 5 kinds and 31 operators
 across 11 active models, plus 127 legacy model IDs. The original export is in

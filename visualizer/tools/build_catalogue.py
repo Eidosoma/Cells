@@ -576,6 +576,25 @@ def standing_words(standing, laws):
     return vocabulary, stated
 
 
+def level_word(text, words):
+    """The first of these words of the engine's standing vocabulary that a text says ("judged_negative" also as two words), or None."""
+    for word in sorted(words):
+        found = re.search(r"\b" + r"[_ ]".join(map(re.escape, word.split("_"))) + r"\b", text or "", re.I)
+        if found:
+            return found.group(0)
+    return None
+
+
+def closer_view_problem(kind_id, text, standing):
+    """What is wrong with what a machine's own file says Cells models of it (`modelled.text`, schema/MACHINES.md), or None. The
+    sentence stands under a panel's lines on laws, and alone in the Cell view, with no scope or record beside it: so it carries
+    no level of the engine's standing vocabulary at all (17 December 2026). It names the laws; how each stands is on its card."""
+    found = level_word(text, set((standing or {}).get("status_vocabulary") or {}))
+    if found:
+        return f"the kind {kind_id}: what its machine file says Cells models of it says {found!r}, a level of the engine's standing vocabulary: that sentence names the laws, and how each stands is its card's to say, with its scope and its record"
+    return None
+
+
 def record_line_problem(kind_id, line, records, standing=None):
     """What is wrong with a line of a kind's `records`, or None: a record's key; a line of the kind's own on a record (its
     status and what it says); or, since 16 December 2026, a line on the engine's laws of the machine's cycle or of its class,
@@ -604,11 +623,9 @@ def record_line_problem(kind_id, line, records, standing=None):
             return f"the kind {kind_id}: its line on laws is labelled {line['label']!r}, and its records name {'a class' if of_class else 'the machine'}"
         if standing is not None:
             vocabulary, stated = standing_words(standing, [records[key]["law"] for key in line["laws"]])
-            for word in sorted(vocabulary - stated):
-                pattern = r"\b" + r"[_ ]".join(map(re.escape, word.split("_"))) + r"\b"
-                found = re.search(pattern, f"{line['label']} {line['says']}", re.I)
-                if found:
-                    return f"the kind {kind_id}: its line on laws says {found.group(0)!r}, a level of the engine's standing vocabulary that its standing file does not state for any of its laws"
+            found = level_word(f"{line['label']} {line['says']}", vocabulary - stated)
+            if found:
+                return f"the kind {kind_id}: its line on laws says {found!r}, a level of the engine's standing vocabulary that its standing file does not state for any of its laws"
         return None
     key = line.get("ref") if isinstance(line, dict) else line
     if key not in records:
@@ -857,6 +874,9 @@ def build():
                 inputs.add(rel(path))
                 if machine["id"] != kind["id"]:
                     raise Breach(f"{rel(path)}: its id {machine['id']} is not the kind's {kind['id']}: a machine has one identity")
+                problem = closer_view_problem(kind["id"], machine["modelled"]["text"], standing)
+                if problem:
+                    raise Breach(f"{rel(path)}: {problem}")
                 entry["closer"] = {"file": f"machines/{path.name}", "levels": [{"id": level["id"], "label": level["label"], "says": level["says"]} for level in machine["levels"]], "modelled": machine["modelled"]["text"]}
                 kind.setdefault("plain", machine["plain"])
                 kind.setdefault("label", machine["label"])

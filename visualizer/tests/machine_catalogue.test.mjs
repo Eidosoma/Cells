@@ -289,6 +289,15 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.match(refusals[3], /says 'judged negative'/);
   assert.deepEqual([refusals[4], refusals[5]], [null, null]);
   assert.match(refusals[6], /says 'Paused'/);
+  // The same tool refuses any level word of the vocabulary in what a machine's own file says Cells models of it (the motor's
+  // closer view, which also stands alone in the Cell view, with no scope or record beside it): the file's own sentence
+  // passes; "landed", which the standing file does state for one of the motor's laws, does not, and nor does "qualified".
+  const closer = read("data/machines/ecoli.flagellar-motor.json").modelled.text;
+  const closerRefusals = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; standing = json.load(open(sys.argv[2]))["standing"]; print(json.dumps([b.closer_view_problem("flagellar-motor", text, standing) for text in json.loads(sys.argv[3])]))`, path.join(ROOT, "tools"), path.join(ROOT, "data", "laws", "pieces.json"),
+    JSON.stringify([closer, closer.replace("and cells.cycle.ion_rotary_serial@1.", "and cells.cycle.ion_rotary_serial@1, which landed on 7 December 2026."), `${closer} One of them is qualified.`])], { encoding: "utf8" }));
+  assert.equal(closerRefusals[0], null);
+  assert.match(closerRefusals[1], /says 'landed', a level of the engine's standing vocabulary/);
+  assert.match(closerRefusals[2], /says 'qualified'/);
 });
 
 test("a species' machines: its own entries, and the law inventory's units its atlas found there", () => {
