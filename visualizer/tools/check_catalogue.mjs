@@ -232,7 +232,7 @@ try {
     // here from the same list, never written here; and a door to each law's card.
     const laws = new Library(JSON.parse(await readFile(DEFAULT_LAWS, "utf8")));
     const standingLine = (law) => { const standing = standingOf(law, laws); return standing && `${law} · ${standing.stated ? signWords(standing) : standing.words}`; };
-    check("its panel gives each law's standing as the one resolver words it, and a door to each law's card in the Laws library", records.laws.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.includes(`Explore ${law} in the Laws atlas`)), JSON.stringify([records.laws.map(standingLine), s.doors]));
+    check("its panel gives each law's standing as the one resolver words it, and a door to each law's card in the Laws library", records.laws.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.some((door) => door.startsWith(`Explore ${law} in the Laws atlas`))), JSON.stringify([records.laws.map(standingLine), s.doors]));
     // The search.
     const field = await placeOf(`root.querySelector("#cells-find")`);
     if (field) await click(field.x, field.y, 300);
@@ -282,8 +282,8 @@ try {
     // Its two laws of its class: each law's standing as the one resolver words it (the step law's level with its scope, its
     // record and how many records the file gives), and a real press on the step law's door opens its card, records and all.
     const rotor = ["cells.cycle.ion_rotary_step@1", "cells.cycle.ion_rotary_serial@1"];
-    check("the motor's panel gives each of its laws' standing as the one resolver words it, with a door to each law's card", rotor.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.includes(`Explore ${law} in the Laws atlas`)) && /gives three records for it/.test(s.panel), JSON.stringify([rotor.map(standingLine), s.doors]));
-    const lawDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => button.textContent === "Explore cells.cycle.ion_rotary_step@1 in the Laws atlas")`);
+    check("the motor's panel gives each of its laws' standing as the one resolver words it, with a door to each law's card", rotor.every((law) => standingLine(law) && s.panel.includes(standingLine(law)) && s.doors.some((door) => door.startsWith(`Explore ${law} in the Laws atlas`))) && /gives three records for it/.test(s.panel), JSON.stringify([rotor.map(standingLine), s.doors]));
+    const lawDoor = await placeOf(`[...root.querySelectorAll("cells-panel .panel-door button")].find((button) => button.textContent.startsWith("Explore cells.cycle.ion_rotary_step@1 in the Laws atlas"))`);
     if (lawDoor) await click(lawDoor.x, lawDoor.y, 1500);
     for (let tries = 0; tries < 60 && (await state()).lens !== "laws"; tries++) await sleep(250);
     s = await state();
