@@ -3381,6 +3381,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Cold Tier-3 proactive baseline run (`/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/verdict.json`, `9c8d70d2a`, Lane A, `7,709 s`, `98/98` files cold):**
   - Caught two actionable Tier-3 items ahead of Sunday's weekly run: (1) `tests/unit/test_species_reactions_runs.py::test_every_unused_branch_and_padded_entry_stays_finite_in_jax` triggered `jax.debug_infs(True)` on eager `sign * xp.inf` in `src/cells/operators/species_reactions.py:1445` (`_safe_scale_product`, D518); (2) `tests/integration/test_continuity_acceptance.py` stale line-anchor literal moved by D517's `src/cells/execution/schedule.py` update (plus expected lifted refusal `test_a_buffered_held_bath_is_refused`). Both queued for surgical repair before freezing refreshed `tests/tier3_record.json`.
 
+## D522: `visualizer` heads 12+13 (`c10e40638` → `022ca9386` — Viewer O1 standing resolver, per-piece Lean claims, `7b27e564f` refresh & Machines bench) landed — completing all 3 lanes of O1
+
+2026-12-17.
+
+- **`visualizer` heads 12+13 gated as one head (`origin/visualizer` `c10e40638fcd` → `022ca9386e55`, `74` files beyond D521 / `127` files vs `9c8d70d2a`, strictly under `visualizer/`, `0` `src/` files, `0` watched files, `+0` IDs):**
+  - Completes the viewer's O1 leg (`laws_standing.js`, `laws_claims.js`, `extract_lean_claims.py`, `data/engine/standing.json`, `data/laws/claims.json`): single standing resolver reading `cells.standing_manifest@1` (never displaying a status without scope & source; Machines panels reading law standing through the resolver rather than hand-written levels), per-piece direct `formal.about` counts deduplicated by claim ID, searchable global index of all `183` Lean claims, Engine map / Laws library / cards refreshed at `7b27e564f` (D519), and Machines bench updates (`nuclear pore`, `axonemal dynein`, filaments). Lane checks at tip: `129/129` browser scenarios (`3,649/3,649` rows), `1,211` `npm run test:release` (`1,210` passed, `0` failed, `1` skipped), `240/240` staged site check, privacy `0/0/0/0`.
+- **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-c10e40638-20261217/out/{stack.json,stack.log,gate/gate.log}`, D358):**
+  - **PASS (`done = 0`, `6.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `022ca9386e55` [tree `5ebcba0b2af8`] landed bit-for-bit on `main` `4e900df25`):** `preflight` 0, IDs `12,334 → 12,334` (`+0`), pre-lock `7/7` (`100 s`, `cold 0`), `strace`-selected Tiers 1+2 **`52/52` `0 changed`** (`45` ran + `7` reused, `222 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 

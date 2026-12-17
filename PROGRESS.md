@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-17 UTC (post-D521).
+Last updated: 2026-12-17 UTC (post-D522).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D521; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D522; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-17 (D521)
+## Active tracks as of 2026-12-17 (D522)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 17 December 2026
+
+- **`visualizer` heads 12+13 (`c10e40638` → `022ca9386` — Viewer O1 standing resolver, per-piece Lean claims, `7b27e564f` refresh & Machines bench) landed (D522) — completing all 3 lanes of O1:**
+  - `74` files beyond D521 strictly under `visualizer/` (`0` `src/`, `0` watched files): adds single standing resolver (`laws_standing.js`, `data/engine/standing.json`), per-piece Lean proofs & searchable 183-claim index (`laws_claims.js`, `data/laws/claims.json`), Engine map/Laws library/cards refreshed at `7b27e564f`, and Machines bench updates (`129/129` browser `3,649/3,649`, `1,210/1,211` `npm run test:release`, `240/240` site check).
+  - **[Fast `strace`-scoped non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-viz-c10e40638-20261217/out/gate/gate.log) PASS (`done = 0`, `6.0 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `5ebcba0b2af8`):** IDs `12,334 → 12,334`, pre-lock `7/7` (`100 s`), selected Tiers 1+2 `52/52` `0 changed` (`45` ran + `7` reused, `222 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` heads 10+11 (`310041b19` → `7a7ee4e34`), D520 docs sync (`a653cb576` → `579374b17`), and passing `nightly/20261217` (clearing `selection-stopped`) landed (D521):**
   - **`visualizer` heads 10+11 (`310041b19254` → `7a7ee4e3456c`, `68` files strictly under `visualizer/`, `0` watched files):** camera preset framing around cards, Scope-tab statuses brought level with the record (moving curated-review `"As of"` date to 16 December 2026), and cell growth + ion-driven rotor Scope features (`129/129` browser `3,627/3,627`, `1,196` `npm run test:release`, `240/240` site check).
