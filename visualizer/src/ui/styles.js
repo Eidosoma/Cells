@@ -927,7 +927,7 @@ cells-trace { display: grid; gap: 4px; }
   .atlas-say[hidden] { display: none; }
 }
 /* The legend's opening words, where a view gives them (on a phone, the protein atlas's caveat). */
-.legend-lead { margin: 0 0 4px; padding: 4px 8px 8px; font-size: 12.5px; line-height: 1.4; color: var(--muted); border-bottom: 1px solid var(--line); }
+.legend-lead { margin: 0 0 2px; padding: 2px 8px 6px; font-size: 12.5px; line-height: 1.3; color: var(--muted); border-bottom: 1px solid var(--line); }
 
 /* ---------------------------------------------------------------- the origin-of-life view, a phone's third pass (17 November 2026)
    A view whose picture reaches the page's top edge (the origin view's water and free molecules: lineage.js drawsUnderBar) gives
