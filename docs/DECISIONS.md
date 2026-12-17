@@ -3366,6 +3366,22 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & landing check (`/mnt/workspaces/Cells/lean-o1-registry-20261216/qualification`):**
   - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 6d9511acf7b31c1e36c026241598706f61e41e8d /mnt/workspaces/Cells/lean-o1-registry-20261216/qualification HEAD` returned **`GO`** against `7b27e564f` (D519): Lane B gate `done = 0`, gated head exact tip, empty patch, clean trial merge, `5/5` files strictly under `lean/`, all cited commits valid, privacy scan `0/0/0/0`.
 
+## D521: `visualizer` heads 10+11 (`310041b19` → `7a7ee4e34`), D520 docs sync (`a653cb576` → `579374b17`), and passing `nightly/20261217` (clearing `selection-stopped`) landed
+
+2026-12-17.
+
+- **Head 1 — `visualizer` heads 10+11 (`origin/visualizer` `310041b19254` → `7a7ee4e3456c`, `68` files strictly under `visualizer/`, `0` `src/` files, `0` watched files, `+0` IDs):**
+  - Camera preset framing drawn into the room left by cards (`src/core/focal.js`, `PRESENTATION.md` unchanged), Scope-tab statuses and statements brought level with the record on the lead's nine answers (moving the curated-review `"As of"` date to 16 December 2026), and two new Scope features in the record's own scope words (`src/lenses/parts/growth.js` prescribed cell growth; `src/lenses/parts/rotor.js` generic CPU ion-driven rotor D463). Lane checks at `6b22f3c5b`: `129/129` browser scenarios (`3,627/3,627` rows), `1,196` `npm run test:release` (`0` failed), `240/240` site check, privacy `0/0/0/0`.
+- **Head 2 — D520 docs sync (`docs-sync-d520` `a653cb576df8` → `579374b17a3a`, `2` files strictly under `docs/`, `0` `src/` files, `+0` IDs):**
+  - Brings `docs/ROADMAP.md` (item 7 FR-65/FR-73 growth & moving-slot division kept distinct from endogenous cell-cycle/mitosis, D507–D520 platform baseline & milestones) and `docs/FEATURE_REQUESTS.md` (FR-11, FR-12, FR-13, FR-65, FR-73, FR-79, FR-83, FR-84, FR-87–FR-91) up to date through D520 (`111/111` headings unchanged, `188/188` links, `73/73` SHAs, `13/13` tags, `42/42` paths, `27/27` `docs/library/standing.json` anchors, `1/1` spelling guard, `1/1` standing contract, `0 findings` `library_pages.py --check`, privacy `0/0/0/0`).
+- **2-head non-`src/` Lane B stack gate (`/mnt/workspaces/Cells/stack-viz1011-docs-20261216/out2/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `24.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commits `7a7ee4e3456c` [tree `5f3f6e87a61b`] and `579374b17a3a` [tree `20cb8374cfb1`] landed bit-for-bit on `main` `9c8d70d2a`):** `preflight` 0, IDs `12,334 → 12,334` (`+0`, `0` missing), pre-lock `7/7` (`68 s`, `cold 0`), full Tiers 1+2 **`526/526` `0 changed`** (`519` ran + `7` reused, `1,303 s`, `cold 0`), privacy scan `0/0/0/0`. (Preserved prior attempts: `gate-viz-310041b19/out` hit transient `< 4 GiB` disk reserve on `/mnt/workspaces` in `test_betse_tissue_contact.py`; `stack-viz1011-docs/out` hit a transient `301 s` timeout on `test_assembly_lineages_v2_pore_episode.py` during concurrent `du` I/O.)
+- **Cold nightly `20261217` PASSED & `selection-stopped` cleared (`/mnt/workspaces/Cells/nightly/20261217/{verdict.json,nightly.log}`):**
+  - Ran cold on Lane A (`02:30–03:22 UTC`, `9c8d70d2a`, D515 `CAP=600` traced): **`526/526` `0 changed` (`3,134 s`, `cold 0`), `map_verdict: "passed"` (`524` traced, `16,363` paths), `done = 0`**, publishing fresh `/mnt/workspaces/Cells/gate-cache/scope-map.json`. Cleared stale `20261216` `selection-stopped` marker to `/mnt/workspaces/Cells/nightly/20261216/selection-stopped.cleared-20261217.txt`, re-enabling fast `strace`-verified `SELECT=auto` non-`src/` gates.
+- **Cold Tier-3 proactive baseline run (`/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/verdict.json`, `9c8d70d2a`, Lane A, `7,709 s`, `98/98` files cold):**
+  - Caught two actionable Tier-3 items ahead of Sunday's weekly run: (1) `tests/unit/test_species_reactions_runs.py::test_every_unused_branch_and_padded_entry_stays_finite_in_jax` triggered `jax.debug_infs(True)` on eager `sign * xp.inf` in `src/cells/operators/species_reactions.py:1445` (`_safe_scale_product`, D518); (2) `tests/integration/test_continuity_acceptance.py` stale line-anchor literal moved by D517's `src/cells/execution/schedule.py` update (plus expected lifted refusal `test_a_buffered_held_bath_is_refused`). Both queued for surgical repair before freezing refreshed `tests/tier3_record.json`.
+
+
 
 
 

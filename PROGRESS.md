@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-16 UTC (post-D520).
+Last updated: 2026-12-17 UTC (post-D521).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D520; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D521; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-16 (D520)
+## Active tracks as of 2026-12-17 (D521)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,15 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `6d9511acf` (`4cf9106d2`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`183`** verified claims (`177` numerical checked / `6` failed; **`75/75` standalone laws & `39/39` operators — 100% coverage**; `66/183` wet-lab paired across `97` comparisons), plus O1 clean registry provenance (`revision`, `dirty`) and content-based inventory comparison.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 17 December 2026
+
+- **`visualizer` heads 10+11 (`310041b19` → `7a7ee4e34`), D520 docs sync (`a653cb576` → `579374b17`), and passing `nightly/20261217` (clearing `selection-stopped`) landed (D521):**
+  - **`visualizer` heads 10+11 (`310041b19254` → `7a7ee4e3456c`, `68` files strictly under `visualizer/`, `0` watched files):** camera preset framing around cards, Scope-tab statuses brought level with the record (moving curated-review `"As of"` date to 16 December 2026), and cell growth + ion-driven rotor Scope features (`129/129` browser `3,627/3,627`, `1,196` `npm run test:release`, `240/240` site check).
+  - **D520 docs sync (`a653cb576df8` → `579374b17a3a`, `2` files strictly under `docs/`, `+0` IDs):** synced `docs/ROADMAP.md` (item 7 & baseline) and `docs/FEATURE_REQUESTS.md` through D520 (`188/188` links, `111/111` unchanged headings, `27/27` `standing.json` anchors, `0 findings` `library_pages.py --check`).
+  - **[2-head non-`src/` Lane B stack gate](/mnt/workspaces/Cells/stack-viz1011-docs-20261216/out2/gate/gate.log) PASS (`done = 0`, `24.0 min`, `CHECKS=tiers`, exact trees `5f3f6e87a61b`/`20cb8374cfb1`):** IDs `12,334 → 12,334`, pre-lock `7/7` (`68 s`), full Tiers 1+2 `526/526` `0 changed` (`1,303 s`), cold `0`, privacy `0/0/0/0`.
+  - **Cold nightly `20261217` (`9c8d70d2a`):** **[PASSED](/mnt/workspaces/Cells/nightly/20261217/verdict.json)** (`526/526` `0 changed`, `3,134 s`, `map_verdict: "passed"`, `524` traced, D515 `CAP=600` verified); cleared stale `20261216` `selection-stopped` marker to `/mnt/workspaces/Cells/nightly/20261216/selection-stopped.cleared-20261217.txt`.
+  - **Cold Tier-3 baseline (`tier3-refresh-20261216`, `98/98` files):** caught eager `sign * xp.inf` under `jax.debug_infs(True)` in `species_reactions.py:1445` (`test_species_reactions_runs.py`) and stale line anchor in `test_continuity_acceptance.py` (D517 `schedule.py`) — queued for immediate repair before freezing refreshed `tests/tier3_record.json`.
 
 ## 16 December 2026
 
