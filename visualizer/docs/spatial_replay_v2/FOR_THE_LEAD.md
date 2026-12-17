@@ -2499,3 +2499,61 @@ file gave as its limit; what is held now is the visitor's cost: nothing of a par
   unit is now pressed where it is the nearest thing in sight.
 - **Two papers were not read.** The service that holds their full texts answered with an error that day, and they
   were not asked for again. Both were wanted for a planarian mitochondrion's size, which stays a card.
+
+### The thirteenth head: the viewer's half of the one standing record, the proofs piece by piece, and the refresh at `7b27e564f`, for the gate, 16 December 2026
+
+Pushed with the twelfth head, on which it stands, with main's `9c8d70d2a` (D520) merged. The lead is asked for a gate
+and a merge of both, and for no decision. Forty-five files change beyond the twelfth head, and this note, all the view's
+own. Nothing outside `visualizer/`, and no file the gate watches.
+
+**What it is.** The three lanes agreed on 16 December 2026 that the code, the proofs and the view should go hand in
+hand, each fact written once by the lane that owns it and joined by the piece's ID alone; the owner approved the
+first step. The engine's half landed with D519 (`docs/library/standing.json`; the manifest's `status` and
+`status_source` filled; the companion `cells.standing_manifest@1`), the Lean lane's with D520. This head is the
+view's half, and the one refresh the lead asked the lane to hold until then.
+
+| What | Where |
+| --- | --- |
+| **The refresh at main `7b27e564f`.** Both files written in one step from a clean checkout and copied byte for byte: the manifest (120 pieces and 14 models, as before; 15 pieces now state a level) and the standing record (15 pieces and 2 models stated; ten of the 17 with several records). The scene made strictly: 355 of 355 engine files placed, no warning. The map's words for D516 to D519, each from its decision. The Lean totals read 183 claims, 177 numerical checks passed and 6 failed. The top date does not move for a refresh. | `data/engine/`, `data/architecture/`, `data/laws/pieces.json`, `data/replays/` |
+| **One resolver for how a piece stands.** Every place that shows a piece's or a model's standing asks it; no sentence of standing is written by hand there. The card gives the engine's word by itself, then "How it stands, in the engine's words": the scope as the engine's sentence, unaltered; the word's meaning from the file's own vocabulary; the record as a short link at the file's revision. Several records are shown apart, in the file's order, a failed registration in the same form as a pass, and no verdict is made of them. A level is never shown without its scope and its source; a piece the record does not state reads "not stated". The library's List shows a sign, never a bare level. | `src/lenses/laws_standing.js` (`standingOf`), `laws_card.js`, `tools/extract_laws.py` |
+| **The Lean project's proofs, piece by piece.** A part of its own on each card, apart from the status and never a level: each claim that names the piece in `formal.about`, with its proof, its numerical check and its biology kept apart, the revisions it was tested at, and its page. A claim proved whose check failed is shown as both (the division into slots made ahead). A piece with none reads "No direct Lean claim listed". A list of all 183 claims, searchable, with those that name no piece of the manifest. A failed comparison of several pieces is laid on none. | `tools/extract_lean_claims.py`, `data/laws/claims.json`, `src/lenses/laws_claims.js` |
+| **The engine's pages.** A piece whose page exists at the manifest's revision, by the path rule of the format's page, links it and gives the page's own "In one sentence"; 25 pieces have one, no model has. | `tools/extract_laws.py`, `laws_card.js` |
+| **A scope line beside the status of every Scope feature that says "qualified or judged"** (fourteen; the eleventh head owed three), and a guard: the strict extraction refuses such a feature without one. Cell sheets' line carries E07-v1's negative result. | `data/architecture/overlay.json`, `tools/extract_architecture.py` |
+
+**Read against the engine's standing record, entry by entry.** No part of the map states a level higher than the
+record for any piece or model it states. Where the view said more, it was by a bare "qualified" on three Scope
+features (ion channels, read as covering the Kir2.1 law, which the record holds at development; cell sheets; injury
+and repair): mended by the scope lines, no level changed. In four parts of the map the view says less, and is left.
+
+**What the real file showed, and what was mended before this push.** The resolver was built on fixtures in the
+file's final form, and its builder said that the real file would turn nothing red. It did: four rows of the Laws
+library's test (a row that expected "not stated" on every piece; the models' line; a row that took a source's anchor
+for part of a file's name; a row that tripped on the word "Lean" inside the engine's own scope), and three faults of
+the card (the level said twice, since the engine's scope sentences begin with it; a heading's anchor of 150
+characters as the source's words; a doubled full stop). All are mended, and the fixtures now hold a scope of the
+real shape. And the first staging of this export was refused: the claims' file is published beside the page, and
+the staging's list of what a release may hold did not name it. It does now, with rows.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `0e0fb4ec6` (this head but for the staging's mend, the claims' file made again, the two notes and the merge of main) | All 129 scenarios, 3,641 of 3,641 rows, 33.2 minutes. It holds the twelfth head's work whole too. |
+| `npm run test:release` at `0e0fb4ec6`, the engine named at a clean checkout of `7b27e564f` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| After the staging's mend (`8ed8501d2`): the Node files the selection names, and the site's own check on a staged copy of that tree | 123 tests, none failed. 240 of 240; the claims' file is in the release and answers at its address. The wait reached its two-minute bound once (stills of a landing left), as earlier heads' notes say. |
+| After the claims' file was made again and main's `9c8d70d2a` merged: what the selection names | 27 Node files, 499 tests, none failed; 13 scenarios (the Laws library's, the landing's and the fetch budgets among them), 440 of 440 rows. The merge of main changes nothing under `visualizer/`, and no engine file differs between `7b27e564f` and `9c8d70d2a`. |
+| The privacy scan against main | 0 for all four counts. |
+
+**What is not level, said plainly.**
+
+- **The legend of Scope and the map is still the view's own vocabulary**, and their statements of standing are still
+  written by hand, now each with a scope line and read against the record once. The next step puts them on the same
+  resolver, each feature tied to the pieces it stands on by a cited row; a drawn thing never gains a level by sharing
+  a name with a piece.
+- **The manifest's `doc` is empty for all 120 pieces**, though 25 pages exist; the view finds a page by the format's
+  own path rule. If the manifest stated it, the view would read it there.
+- **The Lean registry says the engine revision it was read at (`5597ed22f`), which is older than the declarations
+  shown (`7b27e564f`).** The list of claims says both, and says of neither that a result still holds.
+- **The page is 6.80 MB of a bound of 6.86 MB.** The next refresh may pass it; the bound is then re-set, with the
+  reason.
+- **The star atlas shows no sign of standing on its stars**; the List is the index.
