@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-18T15:16:51Z",
+  "generated_at": "2026-12-18T15:25:00Z",
   "revision": "98439e4b9",
   "revision_date": "2026-12-18",
   "dirty": false,
@@ -24708,7 +24708,7 @@
     },
     {
      "path": "docs/DECISIONS.md",
-     "where": "D522:`visualizer` heads 12+13 (`c10e40638` → `022ca9386` — Viewer O1 standing resolver, per-piece Lean claims, `7b27e564f` refresh & Machines bench) landed — completing all 3 lanes of O1"
+     "where": "D522: `visualizer` heads 12+13 (`c10e40638` → `022ca9386` — Viewer O1 standing resolver, per-piece Lean claims, `7b27e564f` refresh & Machines bench) landed — completing all 3 lanes of O1"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -24792,7 +24792,7 @@
     },
     {
      "path": "docs/DECISIONS.md",
-     "where": "D528:Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
     },
     {
      "path": "docs/DECISIONS.md",
