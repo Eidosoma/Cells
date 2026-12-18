@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T23:39:13Z",
-  "revision": "7914b6608",
-  "revision_date": "2026-12-17",
+  "generated_at": "2026-12-18T12:03:57Z",
+  "revision": "39a77a84e",
+  "revision_date": "2026-12-18",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/7914b6608e9942d517eaaadc04f0c89da6368e1a/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/39a77a84ee3d97096ff04d5bc53cb547af38d11e/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
+   "revision": "39a77a84ee3d97096ff04d5bc53cb547af38d11e",
    "pieces": {
     "kind": 6,
     "law": 75,
@@ -567,7 +567,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "7914b6608"
+   "checked_at": "39a77a84e"
   },
   "counts": {
    "units": 48,
@@ -24580,8 +24580,8 @@
    "kind": "component",
    "group": "execution",
    "status": "guarded",
-   "as_of": "2026-12-17",
-   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, as development, with its scope: 22 pieces and 3 models. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
+   "as_of": "2026-12-18",
+   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, as development, with its scope: 22 pieces and 3 models. On 18 December 2026 (D528) it reworded the first record of the four older cycle laws of the mitochondria work, those of complexes I, III and IV and of ATP synthesis: established at the level of components against registered references, where it said landed with non-registered checks; each law's word stayed paused. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
    "detail": "The declarations manifest: every registered law, kind and operator, and every active model, from the build's registries and the static model table.",
    "facts": [
     [
@@ -24594,7 +24594,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 7914b660"
+     "cells.declarations@3, written at 39a77a84"
     ],
     [
      "Laws, kinds and operators",
@@ -24606,6 +24606,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
@@ -24681,7 +24685,7 @@
    "group": "execution",
    "status": "guarded",
    "as_of": "2026-11-17",
-   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, and the page tool's check found nothing to mend.",
+   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, and the page tool's check found nothing to mend. On 18 December 2026 (D528) it reworded four older laws that have no page, and the page tool's check found nothing to mend.",
    "detail": "The library of human-readable pages: one per registered law, kind and operator, and per model with declared structure (docs/LAW_DOCUMENTATION_DESIGN.md; D203).",
    "facts": [
     [
@@ -24694,6 +24698,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
@@ -27274,8 +27282,8 @@
    "kind": "component",
    "group": "laws",
    "status": "guarded",
-   "as_of": "2026-12-17",
-   "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the bands of their code-blind references, which the record of progress at head 2's landing, on 20 November 2026, calls registered; the engine's standing record calls these checks non-registered for the four laws it states, those of complexes I, III and IV and of ATP synthesis, and says that no pre-registered comparison of them has been judged (D524). The comparisons of a whole organelle, MT-1b and MT-2, have been paused with the mitochondria work since 21 November 2026 (D268).",
+   "as_of": "2026-12-18",
+   "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the bands of their registered code-blind references, as the record of progress at head 2's landing, on 20 November 2026, says. The engine's standing record states four of them, those of complexes I, III and IV and of ATP synthesis, and gives each two records, shown apart on its card (D528). The first is established, the engine's word, at the level of components: the law passed that comparison against the registered component references (the tag mito-components-registration-2026-11-20; every row in band, the worst row of each law between 0.020 and 0.191 of its band, both plants caught on every row). The second, and the summary of each, is paused: the comparisons of a whole organelle, MT-1b and MT-2, were not completed before the mitochondria work was paused on 21 November 2026, and none has been judged (D268).",
    "facts": [
     [
      "Files",
@@ -27329,6 +27337,10 @@
     }
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
@@ -30495,7 +30507,7 @@
    "group": "models",
    "status": "planned",
    "as_of": "2026-11-17",
-   "plain": "Molecular machines, such as ATP synthase and the proteasome, modelled both individually and in aggregate, at a level of detail set by what is looked at (FR-13, D204, 17 November 2026), within D140's scope: the assembly of folded subunits, not folding. The user chose the order the same day (D209): first, a catalogue in this viewer, drawn as illustration, with no machine in the engine; next, ATP synthase as the engine's first machine, built as general pieces. Its build plan is written, not its code: the core-seams pass first, then the ATP synthesis law of the mitochondria work, then the machine in two steps around a minimal form of the level-of-detail fields, about 17 to 26.5 agent-days, with the proteasome core named as the second user before any code. On 17 November 2026 the user moved the static contract for levels of detail ahead of the machine's first step (D214, amending D209). Some questions stay open, among them the ribosome and a declared extension link (FR-14). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, landed and not judged, and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU (D463) and which claims no real motor's numbers. Planned.",
+   "plain": "Molecular machines, such as ATP synthase and the proteasome, modelled both individually and in aggregate, at a level of detail set by what is looked at (FR-13, D204, 17 November 2026), within D140's scope: the assembly of folded subunits, not folding. The user chose the order the same day (D209): first, a catalogue in this viewer, drawn as illustration, with no machine in the engine; next, ATP synthase as the engine's first machine, built as general pieces. Its build plan is written, not its code: the core-seams pass first, then the ATP synthesis law of the mitochondria work, then the machine in two steps around a minimal form of the level-of-detail fields, about 17 to 26.5 agent-days, with the proteasome core named as the second user before any code. On 17 November 2026 the user moved the static contract for levels of detail ahead of the machine's first step (D214, amending D209). Some questions stay open, among them the ribosome and a declared extension link (FR-14). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, whose four older laws, of the mitochondria work, the engine's standing record gives as established at the level of components against registered references and as paused for a whole organelle (D528), and FR-82's synthase and quinol:oxygen oxidase and FR-86's synthase as landed (D524); and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU (D463) and which claims no real motor's numbers. Planned.",
    "sources": [
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -30524,6 +30536,17 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D463: `rotary-load-v3` (FR-61, FR-62) passed registered judgement & independent code-blind check (`rotary-load-v3-registered-2026-12-02` at `20ac6c5a0`)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/library/standing.json"
     }
    ],
    "weight": 0
@@ -32812,7 +32835,7 @@
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 7914b660"
+     "lean/claims.json, its index, at 39a77a84"
     ],
     [
      "Claims",
@@ -34006,14 +34029,14 @@
    "kind": "capability",
    "group": "biology",
    "status": "guarded",
-   "as_of": "2026-12-17",
+   "as_of": "2026-12-18",
    "representation": "simulated",
    "runs_in": [
     "composite"
    ],
    "part": "mitochondria",
    "scale": "cell",
-   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded. The engine's standing record says of the four older laws it states, those of complexes I, III and IV and of ATP synthesis, that they were reviewed within the mitochondria work, and of FR-82's and FR-86's that a reviewer who did not build them reviewed each (D524); no registered comparison of a whole organelle has run, and the mitochondria work has been paused since 21 November 2026 (D268). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
+   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded. The engine's standing record gives the four older laws it states, those of complexes I, III and IV and of ATP synthesis, two records each: established, the engine's word, at the level of components, for passing a comparison against the registered code-blind references of the mitochondria work, with a review within that work; and paused, the summary of each, since no comparison of a whole organelle was completed before the work was paused on 21 November 2026, and none has been judged (D528, D268). It says of FR-82's and FR-86's laws that a reviewer who did not build them reviewed each (D524). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
    "sources": [
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -34030,6 +34053,10 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D493: FR-86 multi-ATP synthase (`ed8c46b46`), FR-68 exact rational joint-feasibility certification (`2fb72899c`), FR-84 Phase 1 hardening (`d8d1a717b`), and Lean proofs (`ffcb791ae`, `de9bfe8a6`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -34245,7 +34272,7 @@
    "representation": "illustration",
    "part": "machine",
    "scale": "cell",
-   "plain": "Larger machines such as ATP synthase and the proteasome, mostly to be modelled in aggregate and drawn as illustrations. FR-13 names machines modelled both individually and in aggregate, at a level of detail set by what is looked at (D204), and its order was set on 17 November 2026 (D209): first a catalogue in this viewer, drawn as illustration; next ATP synthase as the engine's first machine, after the core-seams pass, the ATP synthesis law of the mitochondria work and the static contract for levels of detail (D214). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, landed and not judged (see Mitochondria), and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU on 2 December 2026 (D463), with a second law and coupled loads since 7 December 2026 (D481) and live control since 9 December 2026 (D495). The rotor's laws claim no real motor's numbers.",
+   "plain": "Larger machines such as ATP synthase and the proteasome, mostly to be modelled in aggregate and drawn as illustrations. FR-13 names machines modelled both individually and in aggregate, at a level of detail set by what is looked at (D204), and its order was set on 17 November 2026 (D209): first a catalogue in this viewer, drawn as illustration; next ATP synthase as the engine's first machine, after the core-seams pass, the ATP synthesis law of the mitochondria work and the static contract for levels of detail (D214). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, whose four older laws, of the mitochondria work, the engine's standing record gives as established at the level of components against registered references and as paused for a whole organelle (D528), and FR-82's synthase and quinol:oxygen oxidase and FR-86's synthase as landed (D524; see Mitochondria); and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU on 2 December 2026 (D463), with a second law and coupled loads since 7 December 2026 (D481) and live control since 9 December 2026 (D495). The rotor's laws claim no real motor's numbers.",
    "sources": [
     {
      "path": "README.md",
@@ -34278,6 +34305,17 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D495: FR-87 compile-once live / event-time public motor control and stateful segment continuation landed (`405f0a28e`, tag `fr87-live-motor-control-landed-2026-12-09`)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/library/standing.json"
     }
    ]
   },

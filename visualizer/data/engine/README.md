@@ -308,6 +308,23 @@ the definitions; the definitions, the schedule, the static model table and the r
 changed to wire it in. The Lean project's claims were not made again: `lean/` has not moved since
 their stamp, the commit of D520. Its rename map is the same as the first 17 December one's.
 
+The 18 December refresh uses clean main revision `39a77a84ee3d97096ff04d5bc53cb547af38d11e`, after
+D527, the merge of this lane's fifteenth head, and D528. Its export is the second 17 December one's but
+for the revision it states: 75 laws, six kinds, 39 operators and 15 active models, no declaration
+changed and no line moved, and no engine file under `src/` changed. D528 changed one file of the
+engine's, its standing record. It states the same 22 pieces and 3 models, each at the same word as
+before (among the pieces 7 landed, 6 qualified, 4 established, 4 paused and 1 development; among the
+models 2 qualified and 1 development), and rewords the four older cycle laws of the mitochondria work
+(complexes I, III and IV and ATP synthesis): the first of each one's two records is `established` where
+it was `landed`, its source the progress archive's "Runs"
+(`docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md`) where it was the core laws' roadmap, and its scope
+says that the law passed a comparison at the level of components against the registered code-blind
+references of the mitochondria work; the second, `paused` (D268), says that no whole-organelle
+comparison protocol has been judged; and the scope of each law says both. Among the records that makes
+10 landed where there were 14 and 5 established where there was 1; 14 of the 25 stated pieces and
+models still have several records. The Lean project's claims were not made again: `lean/` has not moved
+since their stamp, the commit of D520. Its rename map is the same as the second 17 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
