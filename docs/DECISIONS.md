@@ -3450,6 +3450,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-b0de281a0-20261218/out/{stack.json,stack.log,gate/gate.log}`, D358):**
   - **PASS (`done = 0`, `5.65 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `c1cfb5e7f339` [tree `05430b43bf92`] landed bit-for-bit on `main` `7914b6608`):** `preflight` 0, IDs `12,339 → 12,339` (`+0`), pre-lock `7/7` (`110 s`, `cold 0`), `strace`-selected Tiers 1+2 **`52/52` `0 changed`** (`45` ran + `7` reused, `229 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed
+
+2026-12-18.
+
+- **Standing wording fix (`standing-mito-wording-fix` `3c0ae74b48b0` → `0bc4829ba870`, `1` file: `docs/library/standing.json`, `0` `src/` files, `+0` IDs):**
+  - Resolves both record-wording discrepancies flagged by the visualizer lane at head 14 on the 4 older D235/D236 mitochondria-lane cycle laws (`cells.cycle.cytochrome_c_oxygen_proton_cycle@1`, `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`): updates their first scoped record from `"landed"` (which conflicted with `status_vocabulary["landed"]`'s independent non-builder review definition and misstated the component check as non-registered) to `"established"` citing `docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs` and the registered code-blind MT-1 component references (`mito-components-registration-2026-11-20`: every row in band, worst rows `0.020`/`0.110`/`0.191`/`0.035`, both plants caught on every row; landed in `mito-laws-head1-landed-2026-11-20`), while keeping top-level `"paused"` citing D268 for the uncompleted coupled whole-organelle MT-1b/MT-2 comparison (`scripts/library_pages.py --check` `0 findings`, `24/24` pytest passed).
+- **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-standing-mito-fix-20261218/out/{stack.json,stack.log,gate/gate.log}`, D358):**
+  - **PASS (`done = 0`, `5.75 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `0bc4829ba870` [tree `c7469af365f4`] landed bit-for-bit on `main` `bf8df76f0`):** `preflight` 0, IDs `12,339 → 12,339` (`+0`), pre-lock `7/7` (`114 s`, `cold 0`), `strace`-selected Tiers 1+2 **`52/52` `0 changed`** (`45` ran + `7` reused, `230 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 

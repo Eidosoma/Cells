@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-18 UTC (post-D527).
+Last updated: 2026-12-18 UTC (post-D528).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D527; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D528; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-18 (D527)
+## Active tracks as of 2026-12-18 (D528)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 18 December 2026
+
+- **Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed (D528):**
+  - `1` file (`docs/library/standing.json`, `0` `src/`, `+0` IDs): reconciles `cytochrome_c_oxygen_proton_cycle@1`, `nadh_ubiquinone_proton_cycle@1`, `proton_coupled_atp_synthesis_cycle@1`, and `ubiquinol_cytochrome_c_proton_cycle@1` cleanly against `mito-components-registration-2026-11-20` (`established` component-level record citing `PROGRESS_2026-11-08_TO_2026-11-25.md#runs` + top-level `paused` citing D268; `library_pages.py --check` `0 findings`, `24/24` pytest passed).
+  - **[Fast `strace`-scoped non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-standing-mito-fix-20261218/out/gate/gate.log) PASS (`done = 0`, `5.75 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `c7469af365f4`):** IDs `12,339 → 12,339`, pre-lock `7/7` (`114 s`), `strace`-selected Tiers 1+2 `52/52` `0 changed` (`45` ran + `7` reused, `230 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` head 15 (`b0de281a0` → `c1cfb5e7f` — Variant B legend vocabulary, strict `status_vocabulary` guard & 4 single-piece operator standing panels) landed (D527), and cold `nightly/20261218` PASSED:**
   - `29` files strictly under `visualizer/` (`0` `src/`, `0` watched files, `+0` IDs): adopts Variant B legend vocabulary (`registered` / `"Registered pass or judgement"`, `guarded`, `routine` / `"In routine use"`), enforces exception-free case-insensitive guard against `status_vocabulary` in `extract_architecture.py`, and displays engine standing beside the map's reading on the 4 single-piece operator panels via `map_standing.js` (`129/129` browser `3,650/3,650`, `1,210/1,211` `npm run test:release`, `240/240` site check).
