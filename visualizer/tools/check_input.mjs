@@ -578,6 +578,11 @@ try {
   const cellFrom = Date.now();
   await open(cellView);
   await settled();
+  // The names beside the cell stand by their points: a card that one long name would reach bars that name's rows and
+  // not the column (with larger words, on 18 December 2026, the Scale card closed the column beside it for every
+  // name, and they stood in a bunch above it, up to 288 px from their points; as laid since, none is over 101 px away).
+  const column = await evaluate(`(() => { const rows = ${VIEWER}.labels.labels.filter((label) => !label.hidden && label.element.classList.contains("is-callout")).map((label) => { const box = label.element.getBoundingClientRect(); return { text: label.element.textContent.trim(), off: Math.round(Math.abs(box.top + box.height / 2 - label.y)) }; }).sort((a, b) => b.off - a.off); return { count: rows.length, worst: rows[0] ?? null }; })()`);
+  check("cell: the names in the column stand by their points, none over 180 px above or below", !column.worst || column.worst.off <= 180, column.worst ? `${column.count} names, ${column.worst.text} at ${column.worst.off} px` : "no column");
   const nucleus = await screen(probe("nucleus"));
   await click(nucleus.x, nucleus.y); // through the gene network's open cage around it
   // A cell without a nucleus has a free chromosome under the cut face of its cytoplasm: a click over it

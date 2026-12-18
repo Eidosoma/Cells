@@ -8,7 +8,10 @@ import * as THREE from "../three.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const COLUMN_GAP = 30; // from the subject's edge to the label column
+const COLUMN_SLIDE = 14; // how far the column may come toward the subject, where that alone clears a card (a leader's elbow stays outside the subject)
 const ROW_GAP = 5;
+const CARD_GAP = 8; // a name in the column stays this far above and below a card
+const TURN = 16; // a name beside a card changes the end it goes to only when the other end is this much nearer
 
 export class LabelLayer {
   constructor(container, stage) {
@@ -152,42 +155,97 @@ export class LabelLayer {
   /**
    * Places one column of callout labels. Returns the labels it could not take
    * (no room on that side), which are then placed in place.
+   *
+   * A name keeps clear of a card at its own row and by its own width: a card that only the longest name would
+   * reach bars that name's rows beside it and no other's, a card no name reaches takes no room, and a name too
+   * long for its side (the window's edge, or a card down the whole side) is placed in place while the shorter
+   * names keep their column. (Until 18 December 2026 every card the longest name's span met closed the column
+   * beside it for all, which then stood in the tallest stretch left, and a longest name cut by the window closed
+   * the side: with larger words one name two pixels into a card sent a third of the names into the picture.)
+   * Where coming up to COLUMN_SLIDE toward the subject clears a card for the longest name, the column does that
+   * first, and no name moves from its row for that card.
    */
   column(labels, side, frame, placed) {
     if (!labels.length) return [];
     const { width, height } = this.stage;
-    const edge = side === "left" ? frame.x - frame.radius - COLUMN_GAP : frame.x + frame.radius + COLUMN_GAP;
+    const cards = this.blocked ? this.blocked() : [];
+    const top = this.keepClear.top + 8, bottom = height - 70;
+    const out = side === "left" ? -1 : 1; // the way from the subject to the column
+    const reach = (edge, wide) => (side === "left" ? [edge - wide, edge] : [edge, edge + wide]);
+    const beside = (card, [from, to]) => card.right > from && card.left < to && card.bottom + CARD_GAP > top && card.top - CARD_GAP < bottom;
     const widest = Math.max(...labels.map((label) => label.width));
-    const span = side === "left" ? [edge - widest, edge] : [edge, edge + widest];
-    if (span[0] < 6 || span[1] > width - 6) return labels;
-    // The column may use the tallest stretch that no panel covers.
-    const covered = (this.blocked ? this.blocked() : [])
-      .filter((rect) => rect.right > span[0] && rect.left < span[1])
-      .map((rect) => [rect.top - 8, rect.bottom + 8])
-      .sort((a, b) => a[0] - b[0]);
-    let top = this.keepClear.top + 8, bottom = top, cursor = top;
-    for (const [from, to] of [...covered, [height - 70, height]]) {
-      if (from - cursor > bottom - top) [top, bottom] = [cursor, from];
-      cursor = Math.max(cursor, to);
+    let edge = frame.x + out * (frame.radius + COLUMN_GAP);
+    // How far toward the subject the longest name would have to come to clear each card it reaches: the column comes
+    // as far as the cards within COLUMN_SLIDE ask, and a card further in stays for the rows to keep clear of.
+    const [from, to] = reach(edge, widest);
+    const needs = cards.filter((card) => beside(card, [from, to])).map((card) => Math.ceil(side === "left" ? card.right - from : to - card.left)).filter((need) => need <= COLUMN_SLIDE);
+    if (needs.length) edge -= out * Math.max(...needs);
+    // Where a name's top may not be: beside each card its own words would meet, and anywhere if the window's edge
+    // would cut it. Stretches that touch are one, so that an end of one is never inside another.
+    const barredFor = (label) => {
+      const own = reach(edge, label.width);
+      if (own[0] < 6 || own[1] > width - 6) return [[-Infinity, Infinity]];
+      const stretches = cards.filter((card) => beside(card, own)).map((card) => [card.top - CARD_GAP - label.height, card.bottom + CARD_GAP]).sort((a, b) => a[0] - b[0]);
+      const joined = [];
+      for (const stretch of stretches) {
+        const last = joined[joined.length - 1];
+        if (last && stretch[0] <= last[1]) last[1] = Math.max(last[1], stretch[1]);
+        else joined.push([...stretch]);
+      }
+      return joined;
+    };
+    const spill = [], rows = [];
+    for (const label of labels) {
+      const barred = barredFor(label);
+      // No row of the column is free for this name (a card down the whole side, or the window's edge): it is placed
+      // in place, and takes no room from the names that fit.
+      if (barred.some(([from, to]) => from < top && to > bottom - label.height)) spill.push(label);
+      else rows.push({ label, barred });
     }
-    if (bottom - top < 60) return labels;
-    labels.sort((a, b) => a.y - b.y);
-    const tops = labels.map((label) => label.y - label.height / 2);
-    for (let index = 0; index < tops.length; index++) {
-      tops[index] = Math.max(tops[index], index ? tops[index - 1] + labels[index - 1].height + ROW_GAP : top);
-    }
-    for (let index = tops.length - 1; index >= 0; index--) {
-      const limit = index === tops.length - 1 ? bottom - labels[index].height : tops[index + 1] - labels[index].height - ROW_GAP;
-      tops[index] = Math.min(tops[index], limit);
-    }
-    const spill = [];
-    labels.forEach((label, index) => {
-      if (tops[index] < top - 0.5) {
+    rows.sort((a, b) => a.label.y - b.label.y);
+    // Downward: each name at its point's height or below the name before it, and out of a card's stretch by the
+    // nearer end. Upward: each name above the name after it and above the column's foot, and out of a card's
+    // stretch by its upper end; so a name that went up past the name before it lifts those before it, and the
+    // names after it keep their rows beside the card. Where that would lift a name out of the column's top, the
+    // rows are laid again with a name going up only where the name before it leaves the room.
+    const lay = (lifting) => {
+      const tops = [];
+      let floor = top;
+      rows.forEach(({ label, barred }, index) => {
+        let at = Math.max(label.y - label.height / 2, floor);
+        for (const [from, to] of barred) {
+          if (at <= from || at >= to) continue;
+          const lean = label.columnEnd === "up" ? TURN : label.columnEnd === "down" ? -TURN : 0;
+          const up = (lifting ? from >= top : from >= floor) && at - from <= to - at + lean;
+          rows[index].end = up ? "up" : "down";
+          at = up ? from : to;
+        }
+        tops.push(at);
+        floor = at + label.height + ROW_GAP;
+      });
+      let ceiling = bottom;
+      for (let index = rows.length - 1; index >= 0; index--) {
+        const { label, barred } = rows[index];
+        let at = Math.min(tops[index], ceiling - label.height);
+        for (let n = barred.length - 1; n >= 0; n--) if (at > barred[n][0] && at < barred[n][1]) at = barred[n][0];
+        tops[index] = at;
+        ceiling = at - ROW_GAP;
+      }
+      return tops;
+    };
+    let tops = lay(true);
+    if (tops.some((at) => at < top - 0.5)) tops = lay(false);
+    rows.forEach((row, index) => {
+      row.top = tops[index];
+      if (row.end) row.label.columnEnd = row.end;
+    });
+    for (const { label, top: at } of rows) {
+      if (at < top - 0.5) {
         spill.push(label); // the column is full
-        return;
+        continue;
       }
       const x = Math.round(side === "left" ? edge - label.width : edge);
-      const y = Math.round(tops[index]);
+      const y = Math.round(at);
       label.element.style.transform = `translate(${x}px, ${y}px)`;
       label.element.classList.add("is-callout");
       this.show(label, true);
@@ -199,7 +257,7 @@ export class LabelLayer {
       label.dot.setAttribute("cx", label.x.toFixed(1));
       label.dot.setAttribute("cy", label.y.toFixed(1));
       this.lead(label, true);
-    });
+    }
     return spill;
   }
 
