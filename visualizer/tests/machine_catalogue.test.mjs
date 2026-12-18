@@ -301,6 +301,8 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "qualified"), ...complex.lines.slice(1)] }, engine), ["qualified"]);
   assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "landed"), ...complex.lines.slice(1)] }, engine), ["landed"]);
   assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "established"), ...complex.lines.slice(1)] }, engine), []);
+  // A word after the resolver's words is still read: only the resolver's own words are set apart.
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0], `${complex.lines[1]} It is qualified.`] }, engine), ["qualified"]);
   const forged = { ...complex, lines: [complex.lines[0], `${complex.laws[0]} · development`] };
   assert.deepEqual([unstated(forged, engine), mismatched(forged, engine)], [["development"], complex.laws]);
   const rotor = shown("ecoli", "flagellar-motor"), rotorStandings = rotor.laws.map((law) => standingOf(law, library));
