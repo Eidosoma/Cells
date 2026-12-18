@@ -66,6 +66,11 @@ const VIEW_WORDS = Object.freeze(["run", "part", "example", "package", "body", "
 /** The camera's words of a play package's address (src/lenses/spatial_link.js, cameraOf). */
 const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance", "target", "up"]);
 
+// The views whose scene's names are drawn larger (styles.js, `.labels.is-large`): the Engine map, Scope, the Laws library and
+// the Machines bench, by the key setLens shows them under. A view that takes one's place (a model system's, an example's part,
+// a play package) and every other view keep the sizes they had.
+const LARGE_LABELS = new Set(["engine", "cell", "laws", "machines"]);
+
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
 const firstPath = (scene) => Boolean(scene.replays?.runs?.length && !scene.replays.hidden);
@@ -319,6 +324,10 @@ class CellsViewer extends HTMLElement {
           const narrow = this.clientWidth < 760;
           if (this.narrowSeen !== undefined && this.narrowSeen !== narrow) this.renderPanel();
           this.narrowSeen = narrow;
+          // The scene's names may take their size from the window's width (styles.js, `.labels.is-large`): measured again,
+          // and placed again at the next frame, so that none is placed by the width it had.
+          this.labels.measure();
+          this.stage.invalidate();
         } else this.fitCard();
       });
       // On a phone the panel is a sheet along the bottom: what stands on its top edge follows its height.
@@ -488,6 +497,14 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ lenses
 
+  /** The scene's names drawn larger in the views of LARGE_LABELS, at their own sizes elsewhere; the labels already made are measured again where that changes. */
+  sizeLabels(key) {
+    const large = LARGE_LABELS.has(key);
+    if (this.labelBox.classList.contains("is-large") === large) return;
+    this.labelBox.classList.toggle("is-large", large);
+    this.labels?.measure();
+  }
+
   setLens(id, fromUser = false, selection = null) {
     const spec = this.views?.find((lens) => lens.id === id);
     if (!spec || !this.model) return;
@@ -511,6 +528,8 @@ class CellsViewer extends HTMLElement {
       // A play package of the spatial replay (src/lenses/spatial.js: showPackage) takes the tab's place in the same way.
       const pack = !entry && !part && id === "experiments" && this.state.package ? this.state.package : null;
       const key = entry ? `model:${entry.id}` : part ? `part:${part}` : pack ? `package:${pack.id}` : id;
+      // Before the view makes its labels, which are measured as they are made.
+      this.sizeLabels(key);
       if (!this.lenses.has(key)) {
         const made = entry ? makeEntryLens(this.stage, this.model, this.labels, entry, { root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), signal: this.connection.signal }) : null;
         made?.ready?.then((view) => {

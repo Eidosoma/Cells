@@ -26,7 +26,8 @@ export class LabelLayer {
 
   /**
    * spec: { id, text, anchor: Vector3, priority, kind, lift, swatch, callout }.
-   * priority: higher wins a collision. kind becomes a CSS class. lift: pixels above the anchor.
+   * priority: higher wins a collision. kind becomes a CSS class. lift: pixels above the anchor, or a function of the label
+   * that gives them (a note that stands under another by their measured height, which follows the window: styles.js).
    * swatch: a status id, drawn as a dot before the text. callout: may be placed in a column.
    */
   add(spec) {
@@ -224,7 +225,7 @@ export class LabelLayer {
       const forced = label.boost >= 1000;
       const middle = Math.round(label.x - label.width / 2);
       const left = width > EDGE * 2 + label.width ? Math.max(EDGE, Math.min(middle, width - EDGE - label.width)) : middle;
-      let top = Math.round(label.y - label.height - label.lift);
+      let top = Math.round(label.y - label.height - (typeof label.lift === "function" ? label.lift(label) : label.lift));
       const tick = forced ? Math.min(Math.max(label.x - left, 6), label.width - 6) : label.x - left;
       if (top < this.keepClear.top || (!forced && (tick < 6 || tick > label.width - 6))) {
         this.show(label, false);
