@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-18 UTC (post-D528).
+Last updated: 2026-12-18 UTC (post-D529).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D528; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D529; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-18 (D528)
+## Active tracks as of 2026-12-18 (D529)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 18 December 2026
+
+- **FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed (D529):**
+  - `13` files (`5` new + `8` wiring/governance, `+5` Tier-1 IDs, `0` edits to `pump_composite.py`/`surface_pump_v3.py`, `0` external/copyleft imports): adds `cells.operator.volume_surface_exchange@1` ([FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md](docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md), `volume_surface_exchange.py`) with conservative bulk↔unequal-area binding ($J = k_{\text{on}} c - k_{\text{off}} \sigma$), symmetric shared-edge/cotangent lateral diffusion, SSPRK(3,3) discrete 2nd-law free-energy/dissipation closure ($h L_{\max} \le 0.5$, 0-ULP host/device `L_max` parity), Knuth `TwoSum` species/moiety ledgers, D526 3-D mesh bridge & pure-host zero-JAX Spatial Replay v2 `@3` exporter (`volume_surface_replay.py`), independent SciPy `expm`/`DOP853` benchmarks (`validation/membrane/fr69_volume_surface_benchmarks.py`: `(6.0, 1.5, 4.5)` to `7.99e-14`, `0.25/s` to `2.56e-9`, $O(\Delta t^3)$ orders `[3.10, 3.05]`, 42-vertex 3-D prolate `5.37e-8`), O1 `development` standing entry in `docs/library/standing.json`, and 1 compact Tier-1 test (`test_volume_surface_exchange.py`, `5 passed`, cold single-core `22.33 s`). 2-round independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/fr69-volume-surface-review-20261218/REVIEW.md)): **`APPROVE`**.
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/gate-fr69-20261218/out/gate/gate.log) PASS (`done = 0`, `51.6 min` under host load, exact tree `8dac84561f8f`):** `ruff 0`, IDs `12,339 → 12,344` (`+5`), pre-lock `9/9` (`191 s`), `crossrev` **`11/11` identical** (`691 s`), full Tiers 1+2 **`528/528` `0 changed`** (`1,849 s`), warm G1 **`113/113` equal** (`364 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed (D528):**
   - `1` file (`docs/library/standing.json`, `0` `src/`, `+0` IDs): reconciles `cytochrome_c_oxygen_proton_cycle@1`, `nadh_ubiquinone_proton_cycle@1`, `proton_coupled_atp_synthesis_cycle@1`, and `ubiquinol_cytochrome_c_proton_cycle@1` cleanly against `mito-components-registration-2026-11-20` (`established` component-level record citing `PROGRESS_2026-11-08_TO_2026-11-25.md#runs` + top-level `paused` citing D268; `library_pages.py --check` `0 findings`, `24/24` pytest passed).

@@ -3121,6 +3121,8 @@ Logged by the user on 26 November 2026. A cell with a fixed surface area per vol
 
 FR-28 and FR-46 cover site populations on compartment boundaries. FR-54 covers transport between finite liquid volumes. FR-66 supplies the separate regional fluorescence request.
 
+**Status (landed 18 December 2026, `c664e640c`, D529).** Designed in [FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md](FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md) and landed as `cells.operator.volume_surface_exchange@1` (`src/cells/operators/volume_surface_exchange.py`, pure-host mesh bridge & `@3` replay exporter `src/cells/records/volume_surface_replay.py`, independent SciPy `expm`/`DOP853` benchmarks `validation/membrane/fr69_volume_surface_benchmarks.py`, and compact Tier-1 suite `tests/unit/test_volume_surface_exchange.py`, `5 passed`, cold single-core `22.33 s`). Passes all FR-69 acceptance criteria (`(6.0, 1.5, 4.5)` to `7.99e-14 fmol`, `0.25/s` 1-patch relaxation to `2.56e-9 /s`, face-to-rim unequal-area pulse closure & bitwise `0.0` uniform-density drift, coupled unequal bulks + moiety + $O(\Delta t^3)$ step refinement `[3.104, 3.052]`, and 42-vertex 3-D prolate triangulated mesh transfer `5.37e-8 fmol`), 2-round independent non-builder review (`APPROVE`), and full Lane B `src/` stack gate (`done = 0`, `11/11` `crossrev`, `528/528` Tiers 1+2 `0 changed`, `113/113` G1 equal, `0` edits to core composite solvers).
+
 ## FR-70 — A charge on every edge of the sodium-anion diagram carrier, and the carrier's material term
 
 Logged by the user on 30 November 2026 (D449), from the Xenopus lane's engine audit
