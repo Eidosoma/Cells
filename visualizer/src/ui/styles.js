@@ -15,17 +15,27 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 
 /* ---------------------------------------------------------------- labels */
+/* The size of the scene's words, set here once. --label is a part's name. Every kind of label takes its size, padding,
+   tick and swatch as a number of --label-px, one pixel of the sizes the labels had with a name of 11.5 px, so that each
+   grows with the name in proportion and still looks made, not stretched. Where the label layer is .is-large (the Engine
+   map, Scope, the Laws library and the Machines bench: ui/viewer.js, LARGE_LABELS) a name is the page's body size, 14 px,
+   in a window up to 1440 px wide, grows with the window to 17 px at 2560 and no further, and is 13 px on a phone; there no
+   label is under 12 px (--label-least). Every other view keeps the sizes it had. The label layer measures its labels again
+   when the window's width changes (ui/viewer.js). */
+.labels { --label: 11.5px; --label-px: calc(var(--label) / 11.5); --label-least: 0px; }
+.labels.is-large { --label: clamp(14px, calc(14px + (100vw - 1440px) * 3 / 1120), 17px); --label-least: 12px; }
+@media (max-width: 759px) { .labels.is-large { --label: 13px; } }
 .label { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: auto; touch-action: none; user-select: none; will-change: transform; transition: opacity .16s ease; }
 .labels .label.is-off { opacity: 0; pointer-events: none; }
-.label-part { font-size: 11.5px; font-weight: 500; line-height: 1.2; padding: 2px 6px; border-radius: 5px; color: var(--fg); background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.label-part { font-size: var(--label); font-weight: 500; line-height: 1.2; padding: calc(2 * var(--label-px)) calc(6 * var(--label-px)); border-radius: 5px; color: var(--fg); background: color-mix(in srgb, var(--bg) 80%, transparent); }
 /* The tick under a name points at its part: in the middle, or where the name was moved along to stay inside the window (core/labels.js). */
-.label-part::after { content: ""; position: absolute; left: var(--tick, 50%); top: 100%; width: 1px; height: 8px; background: var(--muted); opacity: .7; }
+.label-part::after { content: ""; position: absolute; left: var(--tick, 50%); top: 100%; width: 1px; height: calc(8 * var(--label-px)); background: var(--muted); opacity: .7; }
 .label-part.is-callout::after { display: none; }
 .label-part.is-below::after { top: auto; bottom: 100%; }
-.label-unit { font-size: 10.5px; padding: 1px 5px; }
-.label-unit::after { height: 6px; }
-.label-part .swatch { width: 8px; height: 8px; margin-right: 6px; vertical-align: 0; }
-.label-part .swatch-failed::before, .label-part .swatch-failed::after { width: 7px; }
+.label-unit { font-size: max(var(--label-least), calc(10.5 * var(--label-px))); padding: var(--label-px) calc(5 * var(--label-px)); }
+.label-unit::after { height: calc(6 * var(--label-px)); }
+.label-part .swatch { width: calc(8 * var(--label-px)); height: calc(8 * var(--label-px)); margin-right: calc(6 * var(--label-px)); vertical-align: 0; }
+.label-part .swatch-failed::before, .label-part .swatch-failed::after { width: calc(7 * var(--label-px)); }
 .leaders { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .leaders path { fill: none; stroke: var(--muted); stroke-width: 1; opacity: .7; }
 .leaders circle { fill: var(--bg-raised); stroke: var(--fg); stroke-width: 1.2; }
@@ -36,10 +46,10 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .label-part:hover { background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
 .label-part.is-dim { opacity: .38; }
 .label-part.is-focus { background: var(--fg); color: var(--bg); font-weight: 600; opacity: 1; }
-.label-layer { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
-.label-district { font-size: 11px; color: var(--fg); padding: 1px 7px; border-radius: 5px; background: color-mix(in srgb, var(--bg) 58%, transparent); }
-.label-scale { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--fg); padding: 3px 9px; border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
-.label-note { font-size: 11px; color: var(--muted); font-style: italic; pointer-events: none; }
+.label-layer { font-family: var(--font-display); font-size: calc(12 * var(--label-px)); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
+.label-district { font-size: calc(11 * var(--label-px)); color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 58%, transparent); }
+.label-scale { font-family: var(--font-display); font-size: calc(13 * var(--label-px)); font-weight: 600; color: var(--fg); padding: calc(3 * var(--label-px)) calc(9 * var(--label-px)); border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
+.label-note { font-size: calc(11 * var(--label-px)); color: var(--muted); font-style: italic; pointer-events: none; }
 
 /* ---------------------------------------------------------------- top bar */
 .bar { position: absolute; inset: 0 0 auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
@@ -116,7 +126,7 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
 .legend-item.is-on { background: color-mix(in srgb, var(--fg) 12%, transparent); }
 .legend-item.is-empty { opacity: .45; }
 .legend-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.legend-title { font-family: var(--font-display); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 8px 3px; border-top: 1px solid var(--line); margin-top: 4px; }
+.legend-title { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 8px 3px; border-top: 1px solid var(--line); margin-top: 4px; }
 .legend-group { grid-template-columns: 14px 1fr auto; }
 .legend-unit { float: right; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .legend-radio { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); justify-self: center; }
@@ -147,7 +157,7 @@ cells-panel { position: absolute; top: 64px; right: max(16px, env(safe-area-inse
 /* A long word (an identifier, a file's path) wraps inside the panel: unwrapped, it widened the head past the close
    button and the body past the panel's edge, where the rest was cut. */
 .panel-head > div { min-width: 0; }
-.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .panel-head h2 { font-family: var(--font-display); font-size: 21px; line-height: 1.2; font-weight: 600; text-wrap: balance; margin-top: 2px; overflow-wrap: anywhere; }
 .icon-button { width: 30px; height: 30px; flex: none; border-radius: 50%; font-size: 20px; line-height: 1; color: var(--muted); }
 .icon-button:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg); }
@@ -176,7 +186,7 @@ details summary { cursor: pointer; font-size: 12.5px; color: var(--muted); paddi
 .item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; }
 .item-label { font-weight: 600; overflow-wrap: anywhere; }
 .item-label.code { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
-.tag { font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); white-space: nowrap; }
+.tag { font-size: 12px; line-height: 1.5; padding: 0 7px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); white-space: nowrap; }
 .item-detail, .item-line, .item-note { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .item-note { padding-left: 8px; border-left: 2px solid var(--line); }
 .item-links { font-size: 12.5px; margin-top: 3px; }
@@ -188,7 +198,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .index-head { padding: 12px 12px 8px; }
 .index-search { width: 100%; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
 .index-list { overflow-y: auto; padding: 0 8px 12px; min-height: 0; }
-.index-list h3 { font-family: var(--font-display); font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 10px 6px 4px; }
+.index-list h3 { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 10px 6px 4px; }
 .index-row { display: grid; grid-template-columns: 14px 1fr; gap: 9px; align-items: center; width: 100%; padding: 5px 6px; border-radius: 6px; text-align: left; }
 .index-row:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .index-row.is-on { background: color-mix(in srgb, var(--fg) 13%, transparent); font-weight: 600; }
@@ -205,7 +215,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .rail button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .rail button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
 .rail button[aria-pressed="true"]::before { background: currentColor; }
-.rail .rail-title { font-family: var(--font-display); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 2px; }
+.rail .rail-title { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 2px; }
 .has-panel .rail { display: none; }
 /* A view whose rail marks what is chosen (the Machines view's scale) folds it, while a panel is open on a wide window, behind the page's own button, beside the panel. */
 @media (min-width: 761px) { .frame.rail-beside-panel.has-panel .rail-toggle { display: flex; position: absolute; top: 68px; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; } .frame.rail-beside-panel.has-panel .rail-toggle .chevron { transform: rotate(45deg); margin-top: -4px; } .frame.rail-beside-panel.has-panel .rail-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; } .frame.rail-beside-panel.has-panel.rail-open .rail { display: grid; top: 118px; transform: none; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); z-index: 2; } }
@@ -214,7 +224,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 
 .view { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 64px; padding: 8px 10px 9px; display: grid; gap: 6px; width: 236px; }
 .seg-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; }
-.seg-label { font-family: var(--font-display); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.seg-label { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .seg button { padding: 4px 6px; border-radius: 6px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--bg-raised); color: var(--fg); box-shadow: 0 0 0 1px var(--line); }
@@ -228,7 +238,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .experiment-paper-byline { color: var(--muted); font-size: 12px; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat b { display: block; font-family: var(--font-display); font-size: 21px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stat span { display: block; font-size: 11px; line-height: 1.25; color: var(--muted); }
+.stat span { display: block; font-size: 12px; line-height: 1.25; color: var(--muted); }
 .card-text { font-size: 11.5px; line-height: 1.4; color: var(--muted); }
 .view details { font-size: 11.5px; line-height: 1.4; }
 .view details ul { display: grid; gap: 5px; margin-top: 5px; color: var(--muted); max-height: 190px; overflow-y: auto; }
@@ -390,11 +400,11 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .key-bead { width: 9px; height: 9px; margin: 3px 0 0 6px; border-radius: 50%; background: var(--fg); }
 .key-time { width: 11px; height: 11px; margin: 2px 0 0 5px; border: 1.5px solid var(--fg); border-radius: 50%; }
 .key-time::after { content: ""; position: absolute; left: 4px; top: 1px; width: 1.5px; height: 5px; background: var(--fg); }
-.label-closeup { font-size: 11.5px; font-weight: 500; line-height: 1.25; color: var(--fg); pointer-events: none; text-align: center; white-space: pre-line; font-variant-numeric: tabular-nums; }
+.label-closeup { font-size: var(--label); font-weight: 500; line-height: 1.25; color: var(--fg); pointer-events: none; text-align: center; white-space: pre-line; font-variant-numeric: tabular-nums; }
 .label-closeup-ion::first-line { font-weight: 700; }
-.label-closeup-number { font-size: 10.5px; color: var(--muted); }
-.label-closeup-side { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.label-closeup-caption { font-size: 11px; font-weight: 400; color: var(--muted); white-space: pre-line; }
+.label-closeup-number { font-size: max(var(--label-least), calc(10.5 * var(--label-px))); color: var(--muted); }
+.label-closeup-side { font-size: max(var(--label-least), calc(10.5 * var(--label-px))); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.label-closeup-caption { font-size: calc(11 * var(--label-px)); font-weight: 400; color: var(--muted); white-space: pre-line; }
 .label-closeup-caption::first-line { font-weight: 600; color: var(--fg); }
 .layer-example { margin: 2px 8px 5px; padding: 3px 7px; border: 1px solid var(--fg); border-radius: 5px; font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--fg); }
 .key-tile, .key-tile-held { height: 11px; border: 1.5px solid var(--muted); border-radius: 2px; }
@@ -485,7 +495,7 @@ cells-timeline.is-choosing { z-index: 4; }
 .tl-speed-step[aria-pressed="true"] span { color: var(--fg); }
 .has-timeline.has-panel .scalebar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .label-read { font-variant-numeric: tabular-nums; pointer-events: none; }
-.label-region { font-style: normal; font-weight: 600; color: var(--fg); padding: 1px 7px; border-radius: 5px; background: color-mix(in srgb, var(--bg) 66%, transparent); }
+.label-region { font-style: normal; font-weight: 600; color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 66%, transparent); }
 
 /* ---------------------------------------------------------------- replay: a record over the run, in the panel */
 cells-trace { display: grid; gap: 4px; }
@@ -519,7 +529,7 @@ cells-trace { display: grid; gap: 4px; }
 /* ---------------------------------------------------------------- protein atlas: one species' side */
 /* The species switch: in the bar on a wide window, at the head of a card on a narrow one. */
 .species { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.species-label { font-family: var(--font-display); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.species-label { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 /* The switch is a dropdown: a pill that names the species in view, and a list of the page's own under it. */
 .species-pick { display: inline-flex; align-items: center; gap: 9px; padding: 6px 12px 6px 14px; border-radius: 999px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .species-pick:hover, .species-pick[aria-expanded="true"] { background: color-mix(in srgb, var(--fg) 8%, var(--bg-raised)); }
@@ -632,7 +642,7 @@ cells-trace { display: grid; gap: 4px; }
 /* ---------------------------------------------------------------- a species' own proteins on shelves */
 .seg.seg-wide button { padding: 5px 4px; font-size: 12px; line-height: 1.2; white-space: normal; text-wrap: balance; }
 .seg.seg-one-row { grid-template-columns: repeat(var(--seg-count, 2), minmax(0, 1fr)); }
-.seg.seg-one-row button { padding: 5px 2px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg.seg-one-row button { padding: 5px 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* On a phone the card is too narrow for four whole words in a row: two rows of two, none cut. */
 @media (max-width: 560px) { .seg.seg-one-row { grid-template-columns: repeat(min(var(--seg-count, 2), 2), minmax(0, 1fr)); } }
 .card-notice { font-size: 12px; line-height: 1.4; padding: 6px 9px; border-radius: 7px; border-left: 2px solid var(--ghost); background: color-mix(in srgb, var(--fg) 6%, transparent); overflow-wrap: anywhere; }
@@ -641,7 +651,7 @@ cells-trace { display: grid; gap: 4px; }
 .card-open .pill-button { flex: none; }
 .card-marks { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
 .card-marks .run-select { padding: 4px 6px; font-size: 12px; min-width: 0; }
-.tag-terms { font-size: 10.5px; }
+.tag-terms { font-size: 12px; }
 .index-more { padding: 4px 6px 2px 29px; font-size: 12px; color: var(--muted); }
 /* Where a marker sits against the membrane: on it, through it, under it, or apart. */
 .swatch-own-outside, .swatch-own-in, .swatch-own-inside { border-radius: 0; background: linear-gradient(var(--bio-membrane), var(--bio-membrane)) no-repeat; }
@@ -656,7 +666,7 @@ cells-trace { display: grid; gap: 4px; }
 .swatch-own-plain { background: var(--atlas-generic); border-radius: 50%; transform: scale(.75); }
 .swatch-own-family { background: var(--atlas-generic); border-radius: 50% / 38%; }
 /* A district's name on a shelf: many stand side by side, so they are written small and plain. */
-.label-shelf { font-family: var(--font-body, inherit); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; padding: 0 5px; }
+.label-shelf { font-family: var(--font-body, inherit); font-size: calc(11 * var(--label-px)); font-weight: 600; letter-spacing: 0; text-transform: none; padding: 0 calc(5 * var(--label-px)); }
 /* The name that follows the pointer or the selection over the shelves. */
 .label-hot { z-index: 2; background: var(--fg); color: var(--bg); font-weight: 600; pointer-events: none; }
 .label-hot::after { background: var(--fg); opacity: 1; }
@@ -666,7 +676,7 @@ cells-trace { display: grid; gap: 4px; }
   .card-notice { font-size: 11.5px; padding: 4px 7px; }
   .card-open { font-size: 12px; }
   .card-marks { display: none; }
-  .seg.seg-wide button { padding: 4px 3px; font-size: 11.5px; }
+  .seg.seg-wide button { padding: 4px 3px; font-size: 12px; }
   .stamp { display: none; }
   .bar { gap: 8px 10px; padding-block: 8px; }
   /* A thing to press is at least 44 px in its smaller dimension on a phone. The names on the picture are

@@ -1613,11 +1613,16 @@ Ideas kept for after the basics (the user, 14 November 2026):
   were measured (16 November 2026): the Cell view at rest and with its legend, rail, card
   or a panel open; a replay with its speed list and a cell's panel; the atlas's card. Not
   measured: links inside a panel's text, the List, the Engine view, and the atlas's shelves
-  with a family open. The names on the picture are smaller (about 18 px); the List gives
-  every part as a row to press.
+  with a family open. The names on the picture are smaller (about 20 px high in the Engine
+  map, Scope, the Laws library and the Machines bench, about 18 px elsewhere); the List
+  gives every part as a row to press.
 - A name on the picture is not drawn where a card lies over it or where the window's edge
   would cut it, so a small window shows fewer names than a large one, and the List has
-  them all. The chosen part's name is always drawn, and may stand over a card in a wide
+  them all. In the Engine map, Scope, the Laws library and the Machines bench a part's name
+  is 14 px in a window up to 1440 px wide, grows with the window to 17 px at 2560 and is
+  13 px on a phone, every other name there in proportion and none under 12 px (set once,
+  in `src/ui/styles.js`); since 18 December 2026 those names are larger, and a window shows
+  fewer of them than before (the Engine map whole at 1440 by 900: 26 parts' names of 39). The chosen part's name is always drawn, and may stand over a card in a wide
   window; in a replay on a phone with a cell chosen it can stand under the timeline.
 - On a phone the closed choosers of the experiment and the run show only the start of a
   long name (a press opens the list with every name whole); an opened run card over a

@@ -1199,9 +1199,10 @@ export class CellLens {
       if (item.roomy && narrow) return;
       zoneOf(zoneName).labels.push(labels.add({ text: narrow && item.short ? item.short : item.text, anchor: item.anchor, priority: item.priority ?? 280, kind: "note", lift: item.lift ?? 0 }));
     };
-    // What the cell and the sheet stand for sits just under each stop's name. These two
-    // notes give way to the names of parts, so they never hide one.
-    const under = (stopId, line = 0) => ({ anchor: this.currentStops.find((stop) => stop.id === stopId).anchor, lift: -19 - line * 20, priority: 30 });
+    // What the cell and the sheet stand for sits just under each stop's name: 3 px under it, and each line 4 px under the
+    // one before, by the notes' own measured height (their size follows the window: styles.js). These two notes give way
+    // to the names of parts, so they never hide one.
+    const under = (stopId, line = 0) => ({ anchor: this.currentStops.find((stop) => stop.id === stopId).anchor, lift: (label) => -(3 + label.height + line * (label.height + 4)), priority: 30 });
     this.cells[this.sizeMode].notes.forEach((item, line) => note("cell", { ...item, ...under("cell", line) }));
     (this.sheet?.notes || []).forEach((item, line) => note("tissue", { ...item, ...under("tissue", line) }));
     for (const [name, outline] of Object.entries(this.outlines)) {
@@ -1215,7 +1216,7 @@ export class CellLens {
       // A species without ion channels: the close-up says so in the species' own words, and shows a pump.
       const why = (this.absent.get(this.capabilityByPart.get("channels")?.id) || "").split(/[.:]/)[0].trim();
       const said = why && why.length <= 80 ? why : "Ion channels have no place in this species";
-      zoneOf("molecules").labels.push(labels.add({ text: `${said}: the close-up shows a pump`, anchor: beside, priority: 289, kind: "note", lift: -20 }));
+      zoneOf("molecules").labels.push(labels.add({ text: `${said}: the close-up shows a pump`, anchor: beside, priority: 289, kind: "note", lift: (label) => -(label.height + 4) }));
     }
     this.machine?.label(labels); // the names of a machine's parts, in its closer view
     // Past the cell of a species with no further levels: its own sentence, where they would be.

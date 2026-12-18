@@ -25,7 +25,7 @@ export const LAWS_CSS = `
 .view:has(.laws-navigation) { max-height:calc(100% - 116px); overflow:auto; scrollbar-width:thin; }
 .view:has(.laws-navigation) .stats:empty { display:none; }
 .laws-control { display:grid; gap:3px; min-width:0; }
-.laws-control > span { font-size:11.5px; color:var(--muted); font-weight:600; }
+.laws-control > span { font-size:12px; color:var(--muted); font-weight:600; }
 .laws-navigation .run-select { width:100%; max-width:100%; min-width:0; }
 .laws-control input[type=range] { width:100%; accent-color:var(--accent); }
 .laws-filters summary { color:var(--muted); font-size:12px; cursor:pointer; }
@@ -39,11 +39,11 @@ export const LAWS_CSS = `
 .laws-primary { color:var(--bg-raised); background:var(--fg); border-color:var(--fg); text-align:center; }
 .laws-results { display:grid; gap:4px; }.laws-results button { overflow-wrap:anywhere; }
 .laws-sets { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; border-block:1px solid var(--line); padding:7px 0; text-align:center; }
-.laws-sets strong,.laws-sets span { display:block; }.laws-sets span { font-size:11px; color:var(--muted); }
+.laws-sets strong,.laws-sets span { display:block; }.laws-sets span { font-size:12px; color:var(--muted); }
 .label-atlas-subject,.label-atlas-orbit { font-weight:650; }
-.label-atlas-subject,.label-atlas-orbit,.label-atlas-model,.label-atlas-node,.label-atlas-piece,.label-atlas-family,.label-atlas-count { color:var(--fg); background:color-mix(in srgb,var(--bg-raised) 86%,transparent); font-size:12px; line-height:1.25; padding:2px 5px; border-radius:4px; }
+.label-atlas-subject,.label-atlas-orbit,.label-atlas-model,.label-atlas-node,.label-atlas-piece,.label-atlas-family,.label-atlas-count { color:var(--fg); background:color-mix(in srgb,var(--bg-raised) 86%,transparent); font-size:calc(12 * var(--label-px)); line-height:1.25; padding:calc(2 * var(--label-px)) calc(5 * var(--label-px)); border-radius:4px; }
 .label-atlas-subject,.label-atlas-orbit { box-shadow:inset 0 -2px var(--line); }
-.label-atlas-deck { color:var(--muted); text-transform:uppercase; font-size:10px; letter-spacing:.06em; }
+.label-atlas-deck { color:var(--muted); text-transform:uppercase; font-size:max(var(--label-least),calc(10 * var(--label-px))); letter-spacing:.06em; }
 .label-atlas-count { border-radius:50%; font-variant-numeric:tabular-nums; }
 .swatch-laws-atlas-island,.swatch-laws-atlas-first,.swatch-laws-atlas-route,.swatch-laws-atlas-requires,.swatch-laws-atlas-requiredBy { background:light-dark(#087b70,#72d7c7); }
 .swatch-laws-atlas-island { clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%); }
@@ -67,14 +67,14 @@ export const LAWS_CSS = `
 .laws-space .card { background:color-mix(in srgb,var(--bg-raised) 95%,transparent); }
 .label-star-family,.label-star-quiet,.label-star-piece,.label-star-subject,.label-star-target,.label-star-sector,.label-star-verb {
   color:#d9eaf2; background:#0c1c2ce8; border:1px solid #3b5767; border-radius:4px;
-  padding:2px 6px; font:500 12px/1.2 var(--font-body); text-shadow:0 1px 2px #07121e;
+  padding:calc(2 * var(--label-px)) calc(6 * var(--label-px)); font:500 calc(12 * var(--label-px))/1.2 var(--font-body); text-shadow:0 1px 2px #07121e;
 }
 .label-star-family { border-color:#47707f; }
 .label-star-quiet { color:#a1b4c0; border-color:#324754; }
-.label-star-sector { background:transparent; border:0; color:#adcdde; font:600 10px/1.2 var(--font-display); letter-spacing:.14em; text-transform:uppercase; pointer-events:none; }
-.label-star-subject { color:#ebfffc; border-color:#82e6d9; padding:4px 7px; font-weight:650; }
+.label-star-sector { background:transparent; border:0; color:#adcdde; font:600 max(var(--label-least),calc(10 * var(--label-px)))/1.2 var(--font-display); letter-spacing:.14em; text-transform:uppercase; pointer-events:none; }
+.label-star-subject { color:#ebfffc; border-color:#82e6d9; padding:calc(4 * var(--label-px)) calc(7 * var(--label-px)); font-weight:650; }
 .label-star-target { color:#edf7fb; border-color:#58788c; }
-.label-star-verb { color:#c6f3ef; background:#102730ee; border:0; font-size:11px; pointer-events:none; }
+.label-star-verb { color:#c6f3ef; background:#102730ee; border:0; font-size:calc(11 * var(--label-px)); pointer-events:none; }
 .star-overlay {
   position:absolute; z-index:3; left:max(10px,var(--star-left)); right:max(10px,var(--star-right));
   bottom:calc(max(28px,env(safe-area-inset-bottom,0px)) + var(--star-bottom)); display:grid; justify-items:center; pointer-events:none;
@@ -89,7 +89,7 @@ export const LAWS_CSS = `
 .star-family-index summary,.star-route-list summary { cursor:pointer; color:var(--muted); font-size:12px; padding:3px 0; }
 .star-family-index[open] .laws-action,.star-route-list[open] .laws-action { display:block; width:100%; text-align:left; margin-top:5px; }
 .star-family-guide .laws-action { white-space:normal; }
-.star-destination small { display:block; color:var(--muted); padding:2px 0 5px; }
+.star-destination small { display:block; color:var(--muted); font-size:12px; padding:2px 0 5px; }
 .star-scope { padding-inline:4px; color:#bad0db; font-size:12px; }
 .star-flight-console { flex-wrap:wrap; }
 .star-breadcrumbs { flex:1 1 auto; overflow-x:auto; padding:3px; min-width:0; max-width:100%; scrollbar-width:thin; }
@@ -97,7 +97,7 @@ export const LAWS_CSS = `
 .star-stop,.star-matrix td,.star-matrix th { font-size:12px; }
 .star-stop { color:#efd1a1; padding:5px 2px; }
 .star-stop[aria-current] { color:#f2ffff; font-weight:650; }
-.star-hop { color:#b7a07c; font-size:11px; }
+.star-hop { color:#b7a07c; font-size:12px; }
 .star-flight-console .laws-control { display:flex; gap:6px; align-items:center; }
 .star-flight-console .run-select { width:auto; padding:4px 6px; }
 .star-destinations,.star-model-pair { display:grid; gap:5px; }
