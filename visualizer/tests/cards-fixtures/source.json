@@ -7,7 +7,7 @@
   },
   "bands": [
     { "id": "examples", "label": "Examples to start with", "says": "A fixture band." },
-    { "id": "judged", "from_status": "qualified" },
+    { "id": "judged", "from_status": "registered" },
     { "id": "development", "label": "Development runs", "says": "A fixture band." },
     { "id": "invented", "label": "Invented numbers", "says": "A fixture band." }
   ],

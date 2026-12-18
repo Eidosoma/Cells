@@ -75,7 +75,7 @@ export const AREAS = [
     // catalogue-main: the Machines panels' lines on laws read each law's standing from this library's list.
     scenarios: ["^laws-", "^origin-address$", "^landing-", "^look-loss$", "^catalogue-tabs$", "^catalogue-main$"],
   },
-  { area: "the Engine view", files: ["src/lenses/stack.js", "data/engine/**"], scenarios: ["^input-(engine|atlas)$", "^laws-(main|gone)$", "^landing-"] },
+  { area: "the Engine view", files: ["src/lenses/stack.js", "src/lenses/map_standing.js", "data/engine/**"], scenarios: ["^input-(engine|atlas)$", "^laws-(main|gone)$", "^landing-"] },
   {
     area: "the Experiments tab's landing",
     files: ["src/ui/landing.js", "src/replay/landing.js", "src/replay/catalogue.js", "data/replays/**", "data/site/packages.json"],

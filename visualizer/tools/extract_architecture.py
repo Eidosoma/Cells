@@ -24,6 +24,10 @@ its `controls`) and VIEW_CHANGES (slot scope); and each model module's MODEL_ID,
 declared model on its part
 (the manifest names the module that declares a model's structure, not the one that runs it).
 
+What comes from the engine's standing file beside it (data/engine/standing.json, cells.standing_manifest@1): its
+vocabulary only, to check that the legend shows no word of the engine's in a sense that is not the engine's. A part's
+tie to a piece (the overlay's `engine_id`) is checked against the declarations; the page reads the standing itself.
+
 What comes from the overlay (data/architecture/overlay.json), each with a source:
   * the layers and the grouping of files into parts;
   * statuses, plain-language lines and planned parts;
@@ -209,15 +213,61 @@ def built_without_engine(capabilities, statuses, is_left_out):
     return found
 
 
-def qualified_without_scope(capabilities):
-    """The capabilities that say "qualified" (the legend's "qualified or judged") with no scope line beside it
+def registered_without_scope(capabilities):
+    """The capabilities that say "registered" (the legend's "Registered pass or judgement") with no scope line beside it
     (`status_scope`): a level shown bare, which the engine's lead named on 16 December 2026 as the very case of a level
     that misleads. Each is a warning, so a strict build refuses it until its scope line is written from the record."""
     return [
-        f"{capability['id']}: it states 'qualified' with no scope line (status_scope) beside it"
+        f"{capability['id']}: it states 'registered' with no scope line (status_scope) beside it"
         for capability in capabilities
-        if not capability.get("left_out") and capability.get("status") == "qualified" and not str(capability.get("status_scope") or "").strip()
+        if not capability.get("left_out") and capability.get("status") == "registered" and not str(capability.get("status_scope") or "").strip()
     ]
+
+
+STANDING_FILE = HERE.parent / "data" / "engine" / "standing.json"
+
+
+def engine_word(text, vocabulary):
+    """The words of the engine's standing vocabulary (its keys) that a legend's id or label holds as a word of its own, in
+    any case: an id's underscores and hyphens are read as spaces, and a key of two words is found written with a space or an
+    underscore ("Judged negative" and "judged_negative" are both `judged_negative`). In alphabetical order."""
+    words = re.sub(r"[_-]+", " ", str(text or ""))
+    return [word for word in sorted(vocabulary) if re.search(r"\b" + r"[_ ]".join(map(re.escape, word.split("_"))) + r"\b", words, re.I)]
+
+
+def legend_engine_words(statuses, vocabulary):
+    """The legend's entries whose id or label is a word of the engine's standing vocabulary (cells.standing_manifest's
+    `status_vocabulary`): the map's own reading shown in the engine's word, in a sense that is not the engine's (17 December
+    2026, when the legend's "Established" meant "built earlier and in routine use" on a page whose Laws cards say
+    "established" in the engine's sense). No entry is let through: since 17 December 2026 no id and no label of the legend
+    is one of the engine's words. Each is a warning, so a strict build refuses it."""
+    found = []
+    for status in statuses:
+        for field in ("id", "label"):
+            words = engine_word(status.get(field), vocabulary)
+            if words:
+                found.append(f"legend entry {status.get('id')}: its {field} {status.get(field)!r} is the engine's word {', '.join(words)}, in the map's sense")
+    return found
+
+
+def ties_not_declared(overlay, pieces, models):
+    """The parts tied to a piece or model of the engine (`engine_id`, written by hand on a part that is exactly one) whose ID
+    the declarations list as neither, and an operator's entry tied to another ID than its own. A part's standing is shown
+    beside it only through that tie, never by a shared name. Each is a warning, so a strict build refuses it."""
+    declared = set(pieces) | set(models)
+    parts = [("component", item["id"], item) for item in overlay.get("components", [])]
+    parts += [("operator", law, item) for law, item in (overlay.get("operators") or {}).get("items", {}).items()]
+    parts += [("capability", item["id"], item) for item in overlay.get("capabilities", [])]
+    found = []
+    for kind, identifier, item in parts:
+        tie = item.get("engine_id")
+        if tie is None:
+            continue
+        if tie not in declared:
+            found.append(f"{kind} {identifier}: tied to {tie!r}, which the engine's declarations do not list as a piece or a model")
+        elif kind == "operator" and tie != identifier:
+            found.append(f"operator {identifier}: tied to {tie!r}, which is another operator's ID")
+    return found
 
 
 def model_module(path):
@@ -259,6 +309,7 @@ class Build:
     def __init__(self, repo, overlay, proteins=None, declarations=None):
         self.repo = repo
         self.declarations_path = Path(declarations) if declarations else DECLARATIONS_FILE
+        self.standing_path = self.declarations_path.parent / STANDING_FILE.name
         self._declarations = None
         self.viewer_ids = json.loads((HERE.parent / "data/engine/viewer-ids.json").read_text())
         self.aliases = self.viewer_ids["aliases"]
@@ -320,6 +371,20 @@ class Build:
         if self.viewer_ids["revision"] != self._declarations["revision"]:
             raise SystemExit("The identifier moves and declarations are from different revisions.")
         return self._declarations
+
+    def vocabulary(self):
+        """The engine's standing vocabulary, its words with their meanings, from its standing file beside the declarations
+        (data/engine/standing.json, cells.standing_manifest@1, written at the same revision); a file that is absent, of
+        another format or of another revision is warned about, and no word is then checked."""
+        try:
+            standing = json.loads(self.standing_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            self.warnings.append(f"{self.standing_path.name}: the engine's standing file cannot be read ({error}), so the legend's words are not checked against its vocabulary")
+            return {}
+        if standing.get("format") != "cells.standing_manifest@1" or standing.get("revision") != self.declarations["revision"]:
+            self.warnings.append(f"{self.standing_path.name}: not the engine's standing file at the declarations' revision ({standing.get('format')} at {standing.get('revision')}), so the legend's words are not checked against its vocabulary")
+            return {}
+        return standing.get("status_vocabulary") or {}
 
     def is_legacy(self, path):
         return bool(self.legacy_rule) and path.startswith(self.legacy_rule["folder"])
@@ -500,7 +565,10 @@ class Build:
                     "kind": "operator",
                     "group": config["layer"],
                     "status": curated.get("status"),
+                    "status_scope": curated.get("status_scope"),
                     "as_of": curated.get("as_of"),
+                    # The engine's piece this part is exactly, where the overlay ties it (the panel shows its standing beside).
+                    "engine_id": curated.get("engine_id"),
                     "plain": curated.get("plain", ""),
                     "detail": (record["class_doc"] if shared[record["path"]] > 1 and record["class_doc"] else first_paragraph(self.repo / record["path"])),
                     "facts": facts,
@@ -710,6 +778,7 @@ class Build:
                 "group": component["layer"],
                 "status": component.get("status"),
                 "as_of": as_of,
+                "engine_id": component.get("engine_id"),
                 "plain": component.get("plain", ""),
                 "detail": detail,
                 "facts": facts,
@@ -908,6 +977,7 @@ class Build:
                     # pass in one protocol's scope): the panel shows it beside the status.
                     "status_scope": capability.get("status_scope"),
                     "as_of": capability.get("as_of"),
+                    "engine_id": capability.get("engine_id"),
                     "representation": capability.get("representation"),
                     "runs_in": capability.get("runs_in", []),
                     "part": capability["part"],
@@ -946,7 +1016,11 @@ class Build:
         self.gates()
         self.capabilities()
         self.warnings.extend(built_without_engine(self.overlay["capabilities"], self.overlay["statuses"], self.is_left_out))
-        self.warnings.extend(qualified_without_scope(self.overlay["capabilities"]))
+        self.warnings.extend(registered_without_scope(self.overlay["capabilities"]))
+        self.warnings.extend(legend_engine_words(self.overlay["statuses"], self.vocabulary()))
+        pieces = {name for piece in self.declarations["pieces"] for name in (piece["id"], piece["declared_id"])}
+        models = {name for model in self.declarations["models"] for name in (model["id"], model["declared_id"])}
+        self.warnings.extend(ties_not_declared(self.overlay, pieces, models))
         self.operator_relations()
         self.uses()
         if self.protein_data:
@@ -1161,6 +1235,8 @@ def main():
             "warnings": build.warnings,
         },
         "statuses": overlay["statuses"],
+        # Whose reading the statuses are, and where the engine's own record is: the legend's opening words.
+        "status_reading": overlay.get("status_reading"),
         "representations": overlay["representations"],
         "model_groups": model_groups,
         "relation_kinds": overlay["relation_kinds"] + (RELATION_KINDS if build.proteins else []),

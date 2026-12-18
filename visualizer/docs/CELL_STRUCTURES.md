@@ -108,7 +108,7 @@ drawn at the part `rotor`). Their entries in `data/architecture/overlay.json` ci
 | Part | Status | Rests on |
 | --- | --- | --- |
 | Cell growth | Implemented and guarded, 16 December 2026; prescribed | `cells.operator.cell_growth@1` (D503, D505) and the division into slots made ahead, set off by a cell's size, also in a live session (D509, D513). No registered protocol has judged it. What is prescribed is the rate of growth and the size that sets off a split; the engine computes the rest step by step. A split is one event and not mitosis, of which nothing is built (the roadmap's item 7) |
-| Ion-driven rotors | Qualified or judged, 2 December 2026, in one registered protocol's scope only: the step law, `cells.cycle.ion_rotary_step@1`, for a generic rotor on CPU (D463), after two registrations that failed; modelled in aggregate | The rest is implemented and guarded: the serial law and shared loads (D481), scheduled and live controls (D490, D495, D497). The laws claim no machine's numbers. Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine (FR-13) |
+| Ion-driven rotors | Registered pass or judgement, 2 December 2026, in one registered protocol's scope only: the step law, `cells.cycle.ion_rotary_step@1`, for a generic rotor on CPU (D463), after two registrations that failed; modelled in aggregate | The rest is implemented and guarded: the serial law and shared loads (D481), scheduled and live controls (D490, D495, D497). The laws claim no machine's numbers. Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine (FR-13) |
 
 Where each is drawn, and why:
 

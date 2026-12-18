@@ -125,9 +125,9 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
 
 /* How each status is drawn, repeated small. */
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; position: relative; vertical-align: -1px; }
-.swatch-qualified { background: var(--st-qualified); }
-.swatch-landed { background: var(--st-landed); }
-.swatch-established { background: var(--st-established); }
+.swatch-registered { background: var(--st-registered); }
+.swatch-guarded { background: var(--st-guarded); }
+.swatch-routine { background: var(--st-routine); }
 .swatch-external { background: var(--st-external); border-radius: 50%; }
 .swatch-unstated { background: var(--st-unstated); border-radius: 50%; }
 .swatch-designed { background: color-mix(in srgb, var(--st-designed) 32%, transparent); box-shadow: inset 0 0 0 1.5px var(--st-designed); }
@@ -303,7 +303,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 /* A fact from the record: a mark and its words. The mark's colour repeats what the sign says. */
 .mark { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; flex: none; background: var(--muted); }
 .mark svg { width: 15px; height: 15px; fill: none; stroke: var(--bg-raised); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.mark-yes { background: var(--st-qualified); }
+.mark-yes { background: var(--st-registered); }
 .mark-no { background: var(--st-failed); }
 .mark-mixed { background: var(--st-designed); }
 .fact { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; }
@@ -927,7 +927,7 @@ cells-trace { display: grid; gap: 4px; }
   .atlas-say[hidden] { display: none; }
 }
 /* The legend's opening words, where a view gives them (on a phone, the protein atlas's caveat). */
-.legend-lead { margin: 0 0 4px; padding: 4px 8px 8px; font-size: 12.5px; line-height: 1.4; color: var(--muted); border-bottom: 1px solid var(--line); }
+.legend-lead { margin: 0 0 2px; padding: 2px 8px 6px; font-size: 12.5px; line-height: 1.3; color: var(--muted); border-bottom: 1px solid var(--line); }
 
 /* ---------------------------------------------------------------- the origin-of-life view, a phone's third pass (17 November 2026)
    A view whose picture reaches the page's top edge (the origin view's water and free molecules: lineage.js drawsUnderBar) gives
