@@ -2,20 +2,20 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 7914b660",
+  "read": "Read from the engine's declarations at main 39a77a84",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
-   "short": "7914b660",
+   "revision": "39a77a84ee3d97096ff04d5bc53cb547af38d11e",
+   "short": "39a77a84",
    "dirty": false,
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
   "pages": {
-   "read": "The engine's pages, read by git at the manifest's revision, main 7914b660",
-   "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
+   "read": "The engine's pages, read by git at the manifest's revision, main 39a77a84",
+   "revision": "39a77a84ee3d97096ff04d5bc53cb547af38d11e",
    "pieces": 25,
    "models": 0
   }
@@ -20076,7 +20076,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
+  "revision": "39a77a84ee3d97096ff04d5bc53cb547af38d11e",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -20848,17 +20848,17 @@
    "cells.cycle.cytochrome_c_oxygen_proton_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band, worst row 0.191 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B cytochrome c:oxygen proton-pumping cycle law (Beard 2005/2006 Eq. 9 per O2, q = +8, affinity share 4; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex IV or assembly machine model.",
+    "scope": "Aggregate Frame-B cytochrome c:oxygen proton-pumping cycle law (Beard 2005/2006 Eq. 9 per O2, q = +8, affinity share 4; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band, worst row 0.191, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex IV or assembly machine model.",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -20892,17 +20892,17 @@
    "cells.cycle.nadh_ubiquinone_proton_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band, worst row 0.020 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B NADH:ubiquinone proton-pumping cycle law (Beard 2005/2006 Eqs. 2-5, q = +4; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex I or assembly machine model.",
+    "scope": "Aggregate Frame-B NADH:ubiquinone proton-pumping cycle law (Beard 2005/2006 Eqs. 2-5, q = +4; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band, worst row 0.020, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex I or assembly machine model.",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -20914,17 +20914,17 @@
    "cells.cycle.proton_coupled_atp_synthesis_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band, worst row 0.035 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B proton-coupled ATP synthesis cycle law (Beard 2005/2006 Eqs. 10-11, fixed n_A = 3 H+/ATP, q = -3; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit rotary or assembly ATP synthase machine model (FR-13/D209 M1 unbuilt).",
+    "scope": "Aggregate Frame-B proton-coupled ATP synthesis cycle law (Beard 2005/2006 Eqs. 10-11, fixed n_A = 3 H+/ATP, q = -3; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band, worst row 0.035, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit rotary or assembly ATP synthase machine model (FR-13/D209 M1 unbuilt).",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -20941,17 +20941,17 @@
    "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band across Eq. 7 and Eq. 24, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band across Eq. 7 and Eq. 24, worst row 0.110 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B ubiquinol:cytochrome c proton-pumping cycle law (Beard 2005/2006 Eqs. 6, 7 and restored Eq. 24 with Pi modulation, q = +2, affinity share 2; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex III or assembly machine model.",
+    "scope": "Aggregate Frame-B ubiquinol:cytochrome c proton-pumping cycle law (Beard 2005/2006 Eqs. 6, 7 and restored Eq. 24 with Pi modulation, q = +2, affinity share 2; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band across Eq. 7 and Eq. 24, worst row 0.110, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex III or assembly machine model.",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -21078,7 +21078,7 @@
     "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes"
    }
   },
-  "revision": "7914b6608e9942d517eaaadc04f0c89da6368e1a",
+  "revision": "39a77a84ee3d97096ff04d5bc53cb547af38d11e",
   "status_vocabulary": {
    "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
    "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

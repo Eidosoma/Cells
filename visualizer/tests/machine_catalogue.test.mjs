@@ -243,9 +243,16 @@ test("what Cells models of a machine is said only as a record says it: a status 
   // file does not state for one of its laws.
   const library = new Library(scene.laws);
   const vocabulary = Object.keys(scene.laws.standing.status_vocabulary);
+  // What a line says by hand is read with each law's standing in the resolver's words set apart, as the panel's are above: those
+  // words are the engine's, its scope whole, and since D528 (18 December 2026) the four older laws' scopes say they "landed on
+  // main" on 20 November 2026 while no record of theirs is landed. A word after or in place of the resolver's is still read.
   const unstated = (line, standings) => {
     const allowed = new Set(standings.flatMap((standing) => (standing.stated ? [standing.word, ...standing.records.map((record) => record.word)] : [])));
-    const text = [line.label, line.detail, ...line.lines].join(" ");
+    const own = line.lines.map((text, index) => {
+      const said = index > 0 && standings[index - 1] ? `${line.laws[index - 1]} · ${resolved(standings[index - 1])}` : null;
+      return said && text.startsWith(said) ? text.slice(said.length) : text;
+    });
+    const text = [line.label, line.detail, ...own].join(" ");
     return vocabulary.filter((word) => !allowed.has(word) && new RegExp(`\\b${word.split("_").join("[_ ]")}\\b`, "i").test(text));
   };
   const resolved = (standing) => (standing.stated ? signWords(standing) : standing.words);
@@ -287,28 +294,33 @@ test("what Cells models of a machine is said only as a record says it: a status 
   assert.deepEqual([unsaid.detail, unsaid.lines[1]], ["One law; the engine states no level for it", `cells.cycle.nadh_ubiquinone_proton_cycle@1 · ${NOT_STATED}`]);
   const unsaidAll = shown("human", "atp-synthase", restated(laws.laws, null));
   assert.deepEqual([unsaidAll.detail, unsaidAll.lines.slice(1)], ["Three laws; the engine states a level for none of them", laws.laws.map((law) => `${law} · ${NOT_STATED}`)]);
-  // Planted: a level word the file does not state for complex I's law ("qualified"; it states "paused", and "landed" in one of
-  // its records), in the line's words or in place of its standing, is caught; a word it does state is not, nor is "landed" on
-  // the motor's line, whose file states it for one of its laws.
+  // Planted: a level word the file does not state for complex I's law ("qualified", and "landed" since D528 made its first
+  // record established; it states "paused", and "established" in one of its records), in the line's words or in place of its
+  // standing, is caught; a word it does state is not, nor is "landed" on the motor's line, whose file states it for one of its laws.
   const complex = shown("human", "complex-i"), engine = complex.laws.map((law) => standingOf(law, library));
   assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "qualified"), ...complex.lines.slice(1)] }, engine), ["qualified"]);
-  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "landed"), ...complex.lines.slice(1)] }, engine), []);
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "landed"), ...complex.lines.slice(1)] }, engine), ["landed"]);
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0].replace("came to main", "established"), ...complex.lines.slice(1)] }, engine), []);
+  // A word after the resolver's words is still read: only the resolver's own words are set apart.
+  assert.deepEqual(unstated({ ...complex, lines: [complex.lines[0], `${complex.lines[1]} It is qualified.`] }, engine), ["qualified"]);
   const forged = { ...complex, lines: [complex.lines[0], `${complex.laws[0]} · development`] };
   assert.deepEqual([unstated(forged, engine), mismatched(forged, engine)], [["development"], complex.laws]);
   const rotor = shown("ecoli", "flagellar-motor"), rotorStandings = rotor.laws.map((law) => standingOf(law, library));
   assert.deepEqual(unstated({ ...rotor, lines: [rotor.lines[0].replace("came to main", "landed"), ...rotor.lines.slice(1)] }, rotorStandings), unstated(rotor, rotorStandings));
   // The tool refuses both faults where the overlay is written: a status of a line on laws, and a level word of the vocabulary
-  // that the standing file does not state for any of the line's laws ("qualified" on complex I's line; "landed" on the motor's
-  // line it states for one).
+  // that the standing file does not state for any of the line's laws ("qualified" on complex I's line, and "landed" there since
+  // D528; "landed" on the motor's line it states for one, and "established" on complex I's).
   const motorLine = raw.kinds.find((kind) => kind.id === "flagellar-motor").records.find((line) => line.laws);
   const refusals = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; standing = json.load(open(sys.argv[2]))["standing"]; records, lines = json.loads(sys.argv[3]); print(json.dumps([b.record_line_problem(kind, line, records, standing) for kind, line in lines]))`, path.join(ROOT, "tools"), path.join(ROOT, "data", "laws", "pieces.json"),
-    JSON.stringify([overlay.records, [["complex-i", real], ["complex-i", { ...real, status: "Landed" }], ["complex-i", { ...real, says: real.says.replace("came to main", "qualified") }], ["complex-i", { ...real, says: `${real.says} It was judged negative.` }], ["flagellar-motor", motorLine], ["flagellar-motor", { ...motorLine, says: motorLine.says.replace("came to main", "landed") }], ["flagellar-motor", { ...motorLine, says: `${motorLine.says} Paused.` }]]])], { encoding: "utf8" }));
+    JSON.stringify([overlay.records, [["complex-i", real], ["complex-i", { ...real, status: "Landed" }], ["complex-i", { ...real, says: real.says.replace("came to main", "qualified") }], ["complex-i", { ...real, says: `${real.says} It was judged negative.` }], ["flagellar-motor", motorLine], ["flagellar-motor", { ...motorLine, says: motorLine.says.replace("came to main", "landed") }], ["flagellar-motor", { ...motorLine, says: `${motorLine.says} Paused.` }], ["complex-i", { ...real, says: real.says.replace("came to main", "landed") }], ["complex-i", { ...real, says: real.says.replace("came to main", "established") }]]])], { encoding: "utf8" }));
   assert.equal(refusals[0], null);
   assert.match(refusals[1], /gives no status of its own/);
   assert.match(refusals[2], /says 'qualified', a level of the engine's standing vocabulary/);
   assert.match(refusals[3], /says 'judged negative'/);
   assert.deepEqual([refusals[4], refusals[5]], [null, null]);
   assert.match(refusals[6], /says 'Paused'/);
+  assert.match(refusals[7], /says 'landed', a level of the engine's standing vocabulary/);
+  assert.equal(refusals[8], null);
   // The same tool refuses any level word of the vocabulary in what a machine's own file says Cells models of it (the motor's
   // closer view, which also stands alone in the Cell view, with no scope or record beside it): the file's own sentence
   // passes; "landed", which the standing file does state for one of the motor's laws, does not, and nor does "qualified".
