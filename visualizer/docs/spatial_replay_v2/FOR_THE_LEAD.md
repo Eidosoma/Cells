@@ -2767,3 +2767,92 @@ a word of `status_vocabulary`). Twenty-eight files change beyond the fourteenth 
 - **On a phone Scope's legend scrolls by 47 pixels to reach its last note**, where it fitted before the opening
   line.
 - **The page is 6,842,287 bytes of a bound of 6,860,000.**
+
+### The sixteenth head: the refresh at `7914b6608`, with the triangulated membrane model on the map beside the engine's standing, for the gate, 18 December 2026
+
+One push on the fifteenth head. The lead is asked for a gate and a merge, and for no decision; four things the
+engine's own record says two ways are set out at the end, for the engine to rule on when it likes. Fifteen files
+change beyond the fifteenth head and this note, all under `visualizer/`, and no file the gate watches.
+
+**What it holds.**
+
+- **The engine's declarations and its standing record at main `7914b6608` (D526)**, byte for byte as the engine's
+  command writes them from a clean checkout. The pieces are as they were: 120 (75 laws, 6 kinds, 39 operators),
+  none added or removed, no declaration changed, no line moved. The active models are 15 where they were 14: the
+  new one is `cells.model.triangulated_membrane_mechanics@1`, a family with no rows. The standing file states the
+  same 22 pieces and 3 models where it stated 2: among the models 2 qualified and 1 development. 360 of 360 engine
+  files are placed (355 and the five D526 added), with no warning. The Lean project's claims were not made again:
+  `lean/` has not moved since their stamp.
+- **Three new parts of the map, each "Implemented and guarded", and two files placed in parts that were there.**
+  The model (`src/cells/models/triangulated_membrane.py`) is "Triangulated membrane model" among the models; its
+  geometry and energy (`src/cells/laws/mechanics/membrane_surface.py`) are "Membrane surface mechanics" among the
+  laws; its read-only observer (`src/cells/analysis/membrane_morphometrics.py`) is "Membrane morphometrics" among
+  the numerics. The recorder (`src/cells/records/membrane_replay.py`) joins the spatial replay recorder's part, and
+  the definitions (`triangulated_membrane_spec.py`) stand among the definitions. The surface's file and the
+  observer were not put where their kind already stands, "Vertex mechanics" and "Mechanical analysis": both read
+  "Registered pass or judgement" for MG1, and a file of D526 there would say more than the record. The surface's
+  file declares no law in the manifest, and the observer is no piece (the manifest holds no
+  `membrane_morphometrics`): the map places files there, and says so.
+- **Their words are D526's and the design note's, and no other's**: what the model is and on which meshes, what it
+  keeps ledgers of, what it refuses, what it leaves out as the standing's scope lists it, and the benchmarks
+  against independent references with the numbers D526 records and no other. Nothing is said of what the model is
+  for. The status is the map's reading by the legend's meanings: on main with its tests and its fail-closed
+  checks, and no registered protocol has passed or judged it. It is no higher than the engine's own word.
+- **The fifth tie, and the first to a model.** The model's part is exactly one stated model, so it carries its
+  `engine_id`, and its panel shows, apart from the map's reading, the engine's word `development`, its scope
+  whole, its record as a link (the design note's section 6) and a door to the model's card in the Laws library,
+  where the Status row says the same. The panel says "the model this part is" where the resolver finds a model
+  and "the piece" where it finds a piece; the resolver itself is unchanged. The test holds these five ties and no
+  others, eleven planted refusals where it held ten, and the model's panel with three planted faults (its
+  standing filed among the pieces; the model gone from the library's list; a page with no library).
+- **The map's words level with D526** where they said less: the declarations' part (22 pieces and 3 models
+  stated; 15 active models), the library's part, the list of families that stand apart, and the recorder's part:
+  a recorder of the membrane model in Python with no JAX, which writes packages of revision 2.0 by capabilities
+  the contract already has, the contract unchanged. It does not say that the viewer shows such a package, and
+  nothing of the replay view changed.
+- **A part uses another only where it imports the other's file.** The new model was drawn as using "Vertex
+  mechanics", in green, because its laws' file is in the package whose own file that part holds: the rule that
+  reads imports counted the package for every statement that takes a name out of it. It now leaves the package
+  out where every name of the statement is a module (a name that is not a module, or a star, still counts it).
+  The map was drawn so of a hundred relations: it has 1,291 where it had 1,391, 127 are lighter, and none is
+  added. A row of the map's test holds the rule, with the old rule planted, and that the membrane model uses the
+  laws of the membrane's surface and not the vertex mechanics. This is its own commit (`c08ff4655`).
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `c08ff4655` (this head but for this note) | All 129 scenarios, 3,650 of 3,650 rows, 31.8 minutes. |
+| `npm run test:release` at `c08ff4655`, the engine named at a clean checkout of `7914b6608` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| The same two at `98481f9c8` (the refresh before the rule of imports) | All 129 scenarios, 3,650 of 3,650 rows, 35.8 minutes; 1,211 tests: 1,210 passed, none failed, 1 skipped. |
+| The site's own check on a staged copy of the view's tree at `c08ff4655` | 240 of 240 on its first run. No file was set apart; the wait reached its two-minute bound once (stills of a landing left), as earlier heads' notes say. |
+| The staged copy opened in a browser through the address it is served at | Eleven pages, the membrane model's part and its door into the Laws library among them: no error, no failed load, and every word the lane looks for in its place (the new legend's, the model's standing, no "Vertex mechanics" among what the model uses). |
+| The privacy scan against main | 0 for all four counts. |
+
+**What the engine's record says two ways, shown as it stands.** The view makes no verdict of any; they are for the
+engine to rule on.
+
+- **Whether the model has been reviewed and gated.** The standing's scope ends "development scope awaiting
+  independent review and gate", and the design note's section 6 says the same; D526 records an audit of three
+  rounds by an independent non-builder that approved it with no blocker open, and a full gate of the engine's
+  source that passed. The model's part gives both, each from its source.
+- **Which formats the recorder writes.** The design note's section 4 names sheet geometry and quantities on
+  surfaces; D526 names those and quantities of entities. The recorder's sentence says which source names which.
+- **How the ledgers close.** D526 calls the closure exact; the design note's section 3.1 gives a bound. The part
+  gives both.
+- **"Qualified" in the design note.** Its section 1 calls `cells.model.assembly_lineages@2` and
+  `cells.model.apical_vertex_mechanics@1` existing qualified models; the standing file states neither. The word
+  was not carried into the view.
+
+**What is not level, said plainly.**
+
+- **The legend has no word for `development`**, as it has none for `paused`: the model's part reads "Implemented
+  and guarded" and shows the engine's word beside it.
+- **The benchmarks' file** (`validation/membrane/helfrich_benchmarks.py`) stands in the part of the other
+  validation folders, "In routine use", with fifty others; it has no part of its own.
+- **Scope has no feature for this model**, and the model's card in the Laws library has no link back to its part
+  (the apical vertex model's has none either).
+- **The rule of imports changes the look of the map a little**: a part's list of what it uses is shorter where a
+  package's file was counted, and which labels stand at a distance follows the number of a part's relations.
+- **The page is 6,844,461 bytes of a bound of 6,860,000.**
+- **On a phone the open List stands partly under the Laws library's switcher**, as at earlier heads.
