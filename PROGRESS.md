@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-17 UTC (post-D526).
+Last updated: 2026-12-18 UTC (post-D527).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D526; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D527; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-17 (D526)
+## Active tracks as of 2026-12-18 (D527)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,13 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `6d9511acf` (`4cf9106d2`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`183`** verified claims (`177` numerical checked / `6` failed; **`75/75` standalone laws & `39/39` operators — 100% coverage**; `66/183` wet-lab paired across `97` comparisons), plus O1 clean registry provenance (`revision`, `dirty`) and content-based inventory comparison.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 18 December 2026
+
+- **`visualizer` head 15 (`b0de281a0` → `c1cfb5e7f` — Variant B legend vocabulary, strict `status_vocabulary` guard & 4 single-piece operator standing panels) landed (D527), and cold `nightly/20261218` PASSED:**
+  - `29` files strictly under `visualizer/` (`0` `src/`, `0` watched files, `+0` IDs): adopts Variant B legend vocabulary (`registered` / `"Registered pass or judgement"`, `guarded`, `routine` / `"In routine use"`), enforces exception-free case-insensitive guard against `status_vocabulary` in `extract_architecture.py`, and displays engine standing beside the map's reading on the 4 single-piece operator panels via `map_standing.js` (`129/129` browser `3,650/3,650`, `1,210/1,211` `npm run test:release`, `240/240` site check).
+  - **Cold `nightly/20261218` (`7914b6608`, post-D526):** **[PASSED](/mnt/workspaces/Cells/nightly/20261218/verdict.json)** (`527/527` `0 changed`, `map_verdict: "passed"`, `525` traced).
+  - **[Fast `strace`-scoped non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-viz-b0de281a0-20261218/out/gate/gate.log) PASS (`done = 0`, `5.65 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `05430b43bf92`):** IDs `12,339 → 12,339`, pre-lock `7/7` (`110 s`), `strace`-selected Tiers 1+2 `52/52` `0 changed` (`45` ran + `7` reused, `229 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 17 December 2026
 

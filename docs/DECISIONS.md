@@ -3439,6 +3439,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/gate-triangulated-membrane-m1-20261217/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `24.9 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `2f11675ccce1` [tree `f4ba1bde263d`] landed bit-for-bit on `main` `b08d568a3`):** `preflight` 0, `ruff` 0 (`11` `.py` files), IDs `12,334 → 12,339` (`+5`, `0` missing), pre-lock `8/8` (`117 s`, `cold 0`), `crossrev` **`11/11` identical** (`143 s`, `cold 0`), full Tiers 1+2 **`527/527` `0 changed`** (`519` ran + `8` reused, `1,071 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `165 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D527: `visualizer` head 15 (`b0de281a0` → `c1cfb5e7f` — Variant B legend vocabulary, strict `status_vocabulary` guard & 4 single-piece operator standing panels) landed
+
+2026-12-18.
+
+- **`visualizer` head 15 (`origin/visualizer` `b0de281a05c5fb50baca7c6367d47bd4cdc258de` → `c1cfb5e7f3395e564ececcfc8537fd47f0b820bd`, `29` files strictly under `visualizer/`, `0` `src/` files, `0` watched files, `+0` IDs):**
+  - Implements Variant B for the Engine map's legend (`registered` / `"Registered pass or judgement"`, `guarded` / `"Implemented and guarded"`, `routine` / `"In routine use"`), adds an exception-free case-insensitive guard in `visualizer/tools/extract_architecture.py` refusing any legend ID or label that collides with `status_vocabulary`, opens the legend stating that map statuses are the map's reading while the engine's own record lives in the Laws library, and wires the four single-piece operator parts (`liquid_routing@1`, `continuum_field_exchange@1`, `cell_growth@1`, `moving_slot_division@1`) to display the engine's standing beside the map's reading via `visualizer/src/lenses/map_standing.js`.
+  - Viz-lane checks recorded in `visualizer/docs/spatial_replay_v2/FOR_THE_LEAD.md`: whole browser check `129/129` scenarios (`3,650/3,650` rows), `npm run test:release` `1,211` tests (`1,210` passed, `0` failed, `1` skipped), staged site check `240/240`, privacy scan `0/0/0/0`.
+- **Cold nightly `20261218` (`7914b6608`, post-D526) PASSED (`/mnt/workspaces/Cells/nightly/20261218/verdict.json`):** `527/527` `0 changed`, `tiers_exit: 0`, `map_exit: 0`, `map_verdict: "passed"`, `525` traced (refreshing `scope-map.json` with D526).
+- **Fast `strace`-scoped non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-viz-b0de281a0-20261218/out/{stack.json,stack.log,gate/gate.log}`, D358):**
+  - **PASS (`done = 0`, `5.65 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `c1cfb5e7f339` [tree `05430b43bf92`] landed bit-for-bit on `main` `7914b6608`):** `preflight` 0, IDs `12,339 → 12,339` (`+0`), pre-lock `7/7` (`110 s`, `cold 0`), `strace`-selected Tiers 1+2 **`52/52` `0 changed`** (`45` ran + `7` reused, `229 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
