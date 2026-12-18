@@ -246,6 +246,9 @@ REFUSED = {
     "its volume or membrane increments",
     "cells.operator.moving_slot_division@1": "awakens dormant cell slots and splits contents "
     "conservatively; neither tool reads its division transfers or active-slot transitions",
+    "cells.operator.volume_surface_exchange@1": "exchanges neutral solute between finite bulk "
+    "volumes and connected surface patches with lateral diffusion; neither tool reads its surface "
+    "inventories or transfers",
 }
 
 

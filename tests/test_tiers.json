@@ -453,7 +453,8 @@
   "/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/measured/measured.json",
   "/mnt/workspaces/Cells/gate-static-lod-20261202/measured.json",
   "/mnt/workspaces/Cells/stack-fr78-gpu-20261207/gpu_measured/measured.json",
-  "/mnt/workspaces/Cells/gate-triangulated-membrane-m1-20261217/measure/measured.json"
+  "/mnt/workspaces/Cells/gate-triangulated-membrane-m1-20261217/measure/measured.json",
+  "/mnt/workspaces/Cells/gate-fr69-20261218/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3872,6 +3873,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/triangulated-membrane-m1",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-17T18:50:23+00:00"
+  },
+  {
+   "git_revision": "439bdae9d1ebd7e5d9c44fa190b6496a6e4af97f",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/fr69-volume-surface-exchange",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-18T12:40:16+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -8070,6 +8078,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_volume_surface_exchange.py",
+    "seconds": 22.33,
+    "exit_code": 0,
+    "counts": {
+     "passed": 5
     }
    },
    {

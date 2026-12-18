@@ -52,6 +52,7 @@ from cells.operators import membrane_trafficking as trafficking_operator
 from cells.operators import moving_slot_division as division_operator
 from cells.operators import partition as partition_operator
 from cells.operators import species_labels as labels_operator
+from cells.operators import volume_surface_exchange as volume_surface_operator
 from cells.operators.contract import (
     EXCHANGED,
     label_event,
@@ -107,6 +108,7 @@ ROUTER = routing_operator.LAW_ID  # FR-54 and FR-57's liquid routing.
 CONTINUUM = continuum_operator.LAW_ID  # FR-84: moving-cell <-> 3D continuum field exchange.
 CELL_GROWTH = growth_operator.LAW_ID  # FR-65 Phase A1: continuous cell volume & membrane growth.
 MOVING_SLOT_DIVISION = division_operator.LAW_ID  # FR-65/FR-73 Phase B1: Option-2 moving-slot division.
+VOLUME_SURFACE = volume_surface_operator.LAW_ID  # FR-69: volume <-> connected-surface exchange.
 
 OPS = "src/cells/operators/"
 TESTS = "tests/unit/"
@@ -1174,6 +1176,43 @@ def _tags():
                 "and pads closed anchors until awakening",
                 (),
             )
+    # cells.operator.volume_surface_exchange@1 (FR-69; docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md):
+    # fixed bulk volumes and activity masks in version 1 (CONFLICTS_VIEW).
+    vse_volumes = (
+        "Volume-surface exchange reads declared bulk volumes as fixed in version 1 "
+        "(dynamic volume coupling deferred)"
+    )
+    for name in ("volume", "extracellular_volume"):
+        tags[("reads", VOLUME_SURFACE, WATER, name)] = (REAL, vse_volumes, ())
+    tags[("reads", VOLUME_SURFACE, CELL_GROWTH, "volume")] = (REAL, vse_volumes, ())
+    for lumen in (LUMEN_1, LUMEN_2):
+        tags[("reads", VOLUME_SURFACE, lumen, "extracellular_volume")] = (
+            REAL,
+            vse_volumes + "; a lumen changes its node's volume",
+            (),
+        )
+    tags[("reads", VOLUME_SURFACE, INSERTION_1, "outside_active")] = (
+        REAL,
+        "Volume-surface exchange reads declared outside activity masks; insertion@1 opens onset nodes",
+        (),
+    )
+    tags[("reads-closed", VOLUME_SURFACE, INSERTION_2, "outside_active")] = (
+        REAL,
+        "Volume-surface exchange reads declared outside activity masks; insertion@2 closes onset nodes",
+        (),
+    )
+    tags[("reads-closed", VOLUME_SURFACE, PARTITION, "active")] = (
+        REAL,
+        "Volume-surface exchange reads declared cell activity masks; partition retires dividing cells",
+        (),
+    )
+    for name in ("active", "outside_active"):
+        tags[("reads-closed", VOLUME_SURFACE, MOVING_SLOT_DIVISION, name)] = (
+            REAL,
+            f"Volume-surface exchange reads {name} as declared; moving_slot_division@1 closes "
+            "dormant slots until awakening",
+            (),
+        )
     return tags
 
 
@@ -2387,6 +2426,21 @@ RULES = (
         "grounded capacitor components and exchange-boundary division ordering before "
         "continuum_field_exchange@1, and refuses non-homologous slots or buffered mismatch carriers",
         solver=(SolverRefusal((MOVING_SLOT_DIVISION,), under(RK4)),),
+    ),
+    dict(
+        rule=f"{VOLUME_SURFACE} refuses non-CPU backends (including GPU), non-float64 precision, "
+        "X2, projective mode, fine windows, charged or @3-permeant species, reservoir bulk nodes, "
+        "step sizes violating dt * L_max <= 1, and unqualified partners (cell replacement, liquid "
+        "routing, continuum field exchange, neutral arrival labels)",
+        laws=(VOLUME_SURFACE,),
+        level="data",
+        check=OPS + "volume_surface_exchange.py::check_definition",
+        test=TESTS + "test_volume_surface_exchange.py::test_refusals_and_planted_faults",
+        tag=REAL,
+        why="FR-69 (docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md §1, §4–§5): conservative "
+        "bulk-volume to connected-surface binding/unbinding and lateral diffusion runs on CPU FP64 "
+        "(IMEX solvers and RK4 via RK4='split') over fixed neutral geometries and fails closed on "
+        "unqualified execution modes, stability violations, and incompatible partner operators",
     ),
 )
 

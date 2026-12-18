@@ -230,6 +230,10 @@ REFUSED = {
         "awakens dormant cell and outside slots and splits contents conservatively; refused "
         "beside liquid routing in FR-65/FR-73 Phase B1"
     ),
+    "cells.operator.volume_surface_exchange@1": (
+        "exchanges neutral species between finite bulk volumes and connected membrane patches; "
+        "refused beside liquid routing in version 1"
+    ),
 }
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"

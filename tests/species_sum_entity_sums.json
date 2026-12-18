@@ -2390,6 +2390,86 @@
    "operators/templated_polymerisation.py",
    "route_heats",
    "entity_sum(xp.where(p.poly_chain_last, j_stage, 0.0), axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_material_residuals_and_magnitudes",
+   "compensated_axis_pair(-row.vse_bulk_to_surface_cell_fmol[rows], axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_material_residuals_and_magnitudes",
+   "compensated_axis_pair(-row.vse_bulk_to_surface_outside_fmol[rows], axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_material_residuals_and_magnitudes",
+   "compensated_axis_pair(row.vse_surface_increment_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_material_residuals_and_magnitudes",
+   "entity_sum(xp.abs(row.vse_bulk_to_surface_cell_fmol[rows]), axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_material_residuals_and_magnitudes",
+   "entity_sum(xp.abs(row.vse_bulk_to_surface_outside_fmol[rows]), axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_material_residuals_and_magnitudes",
+   "entity_sum(xp.abs(row.vse_surface_increment_fmol) + xp.abs(p.vse_initial_amount_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_surface_energy_from_initial",
+   "compensated_axis_sum(dg_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "_surface_energy_from_initial",
+   "entity_sum(mag_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "compute_half_step",
+   "compensated_axis_sum(dg_bulk_su, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "compute_half_step",
+   "compensated_axis_sum(dg_surf_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "compute_half_step",
+   "entity_sum(mag_bulk_su, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "compute_half_step",
+   "entity_sum(mag_surf_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.vse_surface_increment_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "observe",
+   "compensated_axis_sum(cell_amt, axis=1, xp=np)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "observe",
+   "compensated_axis_sum(n_surf, axis=1, xp=np)"
+  ],
+  [
+   "operators/volume_surface_exchange.py",
+   "observe",
+   "compensated_axis_sum(out_amt, axis=1, xp=np)"
   ]
  ]
 }
