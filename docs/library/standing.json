@@ -415,6 +415,11 @@
    "scope": "Numerically qualified on CPU inside cells.model.assembly_lineages@2 for single-daughter continuation='first' under OL6 Protocol G (1,280 seeds across scopes 1 and 2); opt-in shared-pool continuation='both' landed with 2-round independent review in D473 (CPU only, no checkpoints or run_lanes).",
    "status": "qualified",
    "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes"
+  },
+  "cells.operator.volume_surface_exchange@1": {
+   "scope": "Conservative neutral bulk-volume to connected-surface binding/unbinding and area-weighted lateral surface diffusion on fixed patch graphs and Delaunay 3-D triangulated cell meshes (CPU float64 only, SSPRK(3,3) Strang half-steps, TwoSum material/moiety and ideal Henry-surface free-energy/dissipation closure); leaves out GPU execution, charged species electrostatics, dynamic volume/area coupling, and non-Delaunay negative-conductance meshes; development scope awaiting independent review and gate.",
+   "status": "development",
+   "status_source": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md#standing-record"
   }
  },
  "status_vocabulary": {
