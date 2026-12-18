@@ -2856,3 +2856,243 @@ engine to rule on.
   package's file was counted, and which labels stand at a distance follows the number of a part's relations.
 - **The page is 6,844,461 bytes of a bound of 6,860,000.**
 - **On a phone the open List stands partly under the Laws library's switcher**, as at earlier heads.
+
+### The seventeenth head: the scene's words at a size to read, and the refresh at `39a77a84e` with four older laws as D528 states them, for the gate, 18 December 2026
+
+One push on the sixteenth head, which goes up with it. The lead is asked for a gate and a merge, and for one
+answer when it suits: how the map should read a part whose laws D528 now calls established at the level of
+components (set out below). Three things the record says two ways follow it. Nineteen files change beyond the
+sixteenth head and this note, all under `visualizer/`, and no file the gate watches. The head is `ff4d0ace5`; this
+note is in the commit at the top of the stack, with the eighteenth's.
+
+**What it holds.**
+
+- **The names in the scene are larger.** In Scope, the Machines bench, the Engine map and the Laws library the
+  scene's labels were 11.5 px at every window, too small to read at a desk. They are now the size of the page's
+  own text: 14 px in a window 1440 wide, growing with the window to 17 px at 2560, and 13 px on a phone; a label
+  that was smaller than a part's name grows in proportion, and none is under 12 px. One size on the label layer
+  holds it (`src/ui/styles.js`), set by the four views (`src/ui/viewer.js`), and the labels are measured again
+  when the window changes. The other views' labels are as they were. Scope's notes above the cell are stacked by
+  their measured height, so that a longer note does not stand on the next.
+- **The smallest words of the page's controls are 12 px**: the small capitals over a card, the names of the
+  switches, the species' label, the rail's title, the captions under the counts, the legend's title, the tags and
+  the Laws library's small captions. Left under 12 px, and said here plainly: the legend's rows (11 px) and the
+  sentences under a view and on a card (11.5 px). The Laws card's table and its paragraphs in the engine's words
+  are 12.5 px, as before. The subject of the commit that made the change (`5df6a2e8f`) says that no text under
+  12 px stands beside the labels; that is more than is so, and this line is its correction.
+- **What the larger names cost.** The Engine map whole, at 1440 by 900, shows 26 of its 39 part names at once (the
+  rule that keeps names apart hides the rest until there is room): the lane kept the roomier spacing (a tighter
+  one shows 31 and reads cramped). With a part chosen at that size the layer's name "Experiments" is not shown:
+  it would meet the legend's card, and the layers' names were not made larger.
+- **The fault the larger names brought to Scope, and its mend (`ff4d0ace5`).** With the larger names and the
+  refresh alone (`942ce66ee`) the lane's whole check failed one row of 3,650: in the thale cress cell drawn to
+  scale, "the to-scale nucleus can be clicked" chose calcium and the ER, and did so three times of three when the
+  scenario was run alone. The rule that stands Scope's names in a column beside the cell judged every card against
+  the longest name's span, and then used only the tallest stretch left free. At 1280 by 800 the longest name on
+  the right ("Gene regulation in tissue", 197 px at the new size) reached the Scale card by 2 px: the column stood
+  in a bunch above the card, its names up to 288 px from their points, and the names it could not hold went into
+  the picture, one of them over the nucleus. As mended (`src/core/labels.js`), a name keeps clear of a card at its
+  own row and by its own width; a name too long for its side is placed in the picture while the shorter names keep
+  the column; the column may come up to 14 px toward the cell where that alone clears a card; and a name that must
+  leave a card's height goes to the nearer end. The cards on the left are kept clear of as far as the edge of the
+  column they scroll in, whose scrollbar is drawn over names, and the look's switch from one height with either
+  look (`src/ui/viewer.js`). One row was added to the cell part of `tools/check_input.mjs`, and no test file: the
+  column's names stand within 180 px of their points (at most 100 px in the four scenarios that read it).
+- **What Scope still loses at a laptop's window.** Names shown at once in Scope, summed over nine species and both
+  size modes (18 views), at the sixteenth head and at the top of the stack: 338 and 338 at 1920 by 1080; 338 and
+  328 at 1536 by 864; 308 and 291 at 1440 by 900; 298 and 291 at 1366 by 768; 291 and 273 at 1280 by 800; 235 and
+  227 at 1024 by 768. A name not shown gives way where a side has no room for it at the new size; its part is
+  drawn and chosen as before, and the List names it. At 1040 by 640, the window of the look's own check, the two
+  looks show the same 12 names where the sixteenth head shows 15 with either: judged row by row, the plain look
+  would have shown 14 and the rich look 12, since the look's switch stands higher on the rich look's notes, and the
+  lane kept the two level (the row "the labels' columns hold as many names with either look" was not loosened) by
+  keeping the names clear of the switch from one height. As measured on the staged copy, the two looks show the
+  same names in the same places in the human schematic cell at each of eight windows from 1024 by 768 to 2560 by
+  1440, and in the human cell to scale and the thale cress and E. coli cells in both modes at each of five from
+  1024 by 768 to 1536 by 864.
+- **The engine's declarations and its standing record at main `39a77a84e` (D528)**, byte for byte as the engine's
+  command writes them from a clean checkout. The pieces are as they were: 120 (75 laws, 6 kinds, 39 operators),
+  15 active models, 360 of 360 engine files placed with no warning. The standing states the same 22 pieces and 3
+  models, each with the same word as before (pieces: 7 landed, 6 qualified, 4 established, 4 paused, 1
+  development; models: 2 qualified, 1 development). Among its records, landed went from 14 to 10 and established
+  from 1 to 5: the first record of `cells.cycle.cytochrome_c_oxygen_proton_cycle@1`,
+  `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1` and
+  `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`. The Lean project's claims were not made again: `lean/` has
+  not moved since their stamp.
+- **The view's words level with D528**, each with its source, in five places of the map's own file
+  (`data/architecture/overlay.json`): the part "Respiration and ATP synthesis"; Scope's feature "Mitochondria";
+  the part "Molecular machines (FR-13)" and Scope's feature of the same; the declarations' part; the library's
+  part. Where they said that the standing calls the component check non-registered and the laws landed and not
+  judged, they now say what the record says: two records for each of the four laws, shown apart on its card. The
+  first is established, the engine's word, at the level of components, against the registered component
+  references (the tag `mito-components-registration-2026-11-20`); the second, and the word of each law, is
+  paused, since no comparison of a whole organelle was completed before the work was paused, and none has been
+  judged (D268). The Machines panels give FR-82's and FR-86's laws as landed with their record's limit (D524).
+  A law's card shows the record's link as "PROGRESS_2026-11-08_TO_2026-11-25.md, runs", and it opens the
+  history file at its heading "Runs" at the revision read.
+- **Four test rows, one of them looser, and why.** The row that keeps an anchor out of a link's words could not
+  hold a heading of one word: "runs" is the anchor and the word. It now refuses a "#" in the path or the words,
+  and an anchor of several words written as the address writes it; two planted faults hold it. For an anchor of
+  one word it no longer tells the address from the words, since they are the same. The row of the links' words
+  holds the new source. The Machines bench's row that looks for a level the record does not state now reads the
+  hand-written words without the engine's scope, which says "landed on main" of laws whose record is
+  established; planted words before and after the scope are still caught, and the tool's refusal of "landed" in
+  a machine's words is a row of its own.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `942ce66ee` (the larger names and the refresh, before the mend) | 128 of 129 scenarios, 3,649 of 3,650 rows, 43.6 minutes. The one row is the fault set out above (`cell-thalecress`); alone, the scenario failed three times of three. |
+| `npm run test:release` at `942ce66ee`, the engine named at a clean checkout of `39a77a84e` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| The mend, on the tree before its commit | 32 scenarios that open Scope or stand names beside cards: 31 passed, 1,112 of 1,113 rows; the one row was the look's ("the labels' columns hold as many names with either look", 7 and 9), which led to the look's one height. After that, 12 scenarios of Scope and the look: 264 of 264, `cell-thalecress` among them. |
+| The whole check at `ff4d0ace5` itself | Not run. It was run once, at the top of the stack (`bab17177e`, the eighteenth head's table), which holds this head whole. If the lead takes this head without the eighteenth, the lane runs it here first. |
+| The page at `ff4d0ace5` | 6,855,009 bytes, within its bound of 6,860,000 (the fetch check, 31 of 31 rows). |
+| The staged copy | One, of the top of the stack: the eighteenth head's table. |
+| The privacy scan against main | 0 for all four counts. |
+
+**A question on the map's reading.** "Respiration and ATP synthesis" and Scope's "Mitochondria" read "Implemented
+and guarded", and the legend gives that as "No registered protocol has passed it yet". D528's record now says
+that four of the part's ten laws passed a comparison at the level of components against registered references,
+and that each of the four is paused as a whole. The lane has left the status where it was: "Registered pass or
+judgement" would say of the part what the record says of four laws' components, and the legend has no word for
+paused. If the engine counts the component comparison as a registered protocol that passed, the lane will move
+both to "Registered pass or judgement" at its next head, with the level of components in the words; if it does
+not, the words stand as they are.
+
+**What the engine's record says two ways, shown as it stands.** The view makes no verdict of any.
+
+- **Established, and "landed on main".** The first record of each of the four laws is `established`, and its
+  scope, like the law's own scope, says the law "landed on main on CPU on 20 Nov 2026". No record of the four is
+  `landed`. The view shows the word and the scope as they are.
+- **What the record's link holds.** The first record's source is the history file's heading "Runs". At
+  `39a77a84e` that section holds the line "every row in band" and the registration's tag. It does not hold the
+  worst row of each law, "both plants caught" or the tag of the first head's landing: those are in the standing
+  file and in D528 only.
+- **Who reviewed.** The standing's vocabulary gives `established` as passing an independent acceptance by one who
+  did not build it, or a blind benchmark against outside references, within the stated scope. The scope says
+  "mitochondria-lane review" and does not say who reviewed. The view carries the scope's words and adds none.
+
+**What is not level, said plainly.**
+
+- **The legend has no word for `paused`, `development` or `established`**, as at earlier heads: a part shows the
+  engine's word beside the map's reading.
+- **A link's words for a heading of one word** read like part of the file's name ("…md, runs"). The rule that
+  writes them is unchanged.
+- **The layers' names on the Engine map** are at their old size; so are the labels of the views not named above.
+- **A name placed in the picture can stand over the place a press would meet another part, and one such place is
+  new at the top.** Measured at the places the checks press, over the same 18 views: none at 1280, 1366, 1440 and
+  1920 wide. At 1536 by 864, in four schematic cells, "Calcium and the ER" stands over the cut-away's gel, where a
+  press chooses calcium and the ER with or without the name (at the sixteenth head the same four at 1024 by 768,
+  and at the top one there, the frog's). At 1024 by 768 in M. pneumoniae, in both size modes and at both heads,
+  "Injury and repair" stands over the rotor's place. And at the top, in M. pneumoniae to scale at that window,
+  "Ion-driven rotors" stands over the middle of the free chromosome, where it did not at the sixteenth head: a
+  press there would choose the rotors and not the cytoplasm or the chromosome. It is of the kind of the thale
+  cress fault, in a window and a cell no scenario reads, and it is left as it is: the names placed in the picture
+  keep clear of one another and of the cards, and of no part's place.
+- **On a phone the open List stands partly under the Laws library's switcher**, as at earlier heads.
+
+### The eighteenth head: the refresh at `98439e4b9`, with the volume–surface exchange on the map beside the engine's standing, for the gate, 18 December 2026
+
+One push on the seventeenth head, which goes up with it and with the sixteenth. The lead is asked for a gate and a
+merge, and for no decision; two things the engine's own record says two ways are set out at the end. Thirteen
+files change beyond the seventeenth head and the two notes, all under `visualizer/`, and no file the gate
+watches. The stack's top before the notes is `bab17177e`, the merge of the refresh onto the seventeenth head; the
+commit over it adds this note and the seventeenth's, and nothing else.
+
+**What it holds.**
+
+- **The engine's declarations and its standing record at main `98439e4b9` (D529)**, byte for byte as the engine's
+  command writes them from a clean checkout. The pieces are 121 where they were 120 (75 laws, 6 kinds, 40
+  operators where there were 39): the new one is `cells.operator.volume_surface_exchange@1`. The active models
+  are 15 as before, and the composite model has 32 rows where it had 31. The standing file states 23 pieces where
+  it stated 22, and the same 3 models: among the pieces 7 landed, 6 qualified, 4 established, 4 paused and 2
+  development. 362 of 362 engine files are placed (360 and the two D529 added), with no warning. The Lean
+  project's claims were not made again: `lean/` has not moved since their stamp.
+- **One new part of the map, "Volume–surface exchange", among the operators, "Implemented and guarded".** Every
+  operator of the composite has a part of its own, and so has this one. Its status is the map's reading by the
+  legend's meanings, by the rule the membrane model's part followed at the sixteenth head: on main with its tests
+  and its fail-closed checks, and no registered protocol has passed or judged it. It is no higher than the
+  engine's own word.
+- **The sixth tie.** The part is exactly one stated piece, so it carries its `engine_id`, and its panel shows,
+  apart from the map's reading, the engine's word `development`, its scope whole, its record as a link (the
+  design note's "Standing Record") and a door to the operator's card in the Laws library, where the Status row
+  says the same. The row of the map's test that holds the ties holds these six and no others.
+- **Its words are D529's, the design note's and the standing record's, and no other's**: what it exchanges and
+  between what, on which surfaces, what is fixed in this first version, how it steps and on what, what it keeps
+  ledgers of, what it refuses, that a world without it is unchanged, and the five benchmarks against independent
+  references with the numbers D529 records and no other. Nothing is said of what the operator is for.
+- **The bridge and exporter (`src/cells/records/volume_surface_replay.py`) joins the spatial replay recorder's
+  part**, with the other files of `records/`, and that part says of it only what D529 says. Nothing was made with
+  it: no package, no page, no card in the Experiments view, and nothing of the replay view changed.
+- **The map's words level with D529** where they said less: the declarations' part (23 pieces and 3 models
+  stated), the library's part (a new operator with no page, and the page tool's check found nothing to mend) and
+  the composite model's part (it gained the operator with no edit to its own modules). The four lines D529 added
+  to liquid routing are one refusal that names the new operator, and the composition matrix gained its row and
+  column: the parts that cite either were read, and no sentence of theirs had become wrong.
+- **The page's bound was set again, on purpose.** The page is 6,869,835 bytes at the top where it is 6,855,009 at
+  the seventeenth head: 14,826 more, all of it the scene drawn into the page. The bound in
+  `tools/references/fetches.json` is 7,550,000 where it was 6,860,000, about a tenth above the measure, with the
+  measure and the reason written beside it. Nothing was thinned to stay under the old one. The words beside the
+  bound give the measure as 6,866,700 and the head before it as `942ce66ee` (6,851,874), and the subject of the
+  commit that set it (`019074f7a`) says 6,866,698, before the third commit's two spaces: those are the refresh's
+  own branch, before the mend of Scope's names (3,135 bytes) stood under it. The difference is 14,826 either way.
+- **Three commits, to be taken together.** The first (`6354d8ee0`) is the refresh; the second (`019074f7a`) the
+  bound; the third (`3850c3a85`) mends two sources the first had broken, a space lost after "D522:" and after
+  "D528:" in the headings that the declarations' and the library's parts cite.
+
+**How the lane held it.**
+
+| Check | Result |
+| --- | --- |
+| The whole browser check with `--release` on the graphics card, at `bab17177e` (this head but for the two notes) | 128 of 129 scenarios, 3,653 of 3,654 rows, 37.6 minutes; every renderer line on the graphics card. The one row: `input-cell`, "switch: Colour to Status recolours the cell", set out under the table. |
+| That scenario alone at `bab17177e` | Four times after the whole run: 19 of 19 each time. |
+| `npm run test:release` at `bab17177e`, the engine named at a clean checkout of `98439e4b9` | 1,211 tests: 1,210 passed, none failed, 1 skipped (it reads a folder given by hand). |
+| The site's own check on a staged copy of the view's tree at `bab17177e` | 240 of 240 on its first run. The copy was staged before the notes' commit, which changes no file of the view. |
+| The staged copy opened in a browser through the address it is served at | Twelve pages, the new operator's part and its door into the Laws library among them, and the four older laws as D528 states them: no error, no failed load, and every word the lane looks for in its place. The same probe on the copy staged before the two refreshes named the three pages it should and no other: the ATP synthase's panel, the paused law's card and the new part. |
+| The privacy scan against main | 0 for all four counts. |
+
+**The one row that did not pass, and why the lane offers the head with it.** In the whole run the cell check's
+press on "Status" did not change the colours. Four scenarios read that row in each whole run, and of the 88
+readings in the 22 whole runs the lane still holds this is the first to fail; the scenario also passed twice on
+the mended tree before the whole run and four times after it. The lane measured the press and did not run the
+whole check again. The view's card is built anew each time the view's chrome is, and a press whose down and up
+fall either side of such a rebuild is lost: planted on the sixteenth head's staged copy and on this one's, the
+press is lost on both. Over 30 rounds of the check's own steps the card was rebuilt 63 times on the sixteenth
+head's copy and 62 on this one's, all at the presses themselves or at the page's opening but one, on the
+sixteenth head's copy, which the look asked for as it changed its detail. In a run apart, over 160 presses, 80 on
+each copy, none was lost, the button stood where it was measured, every event met it, and the colours changed in
+the same time on both (a median of 135 and 147 ms on the one, 126 and 140 ms on the other); at one of the 80 on
+this head's copy the button had been built anew since the press before it, a stray rebuild as on the other copy,
+and the press held. So a stray rebuild was seen once on each copy, and a lost press on neither. Nothing that the
+larger names, the mend or the refreshes changed asks for a rebuild. The lane reads it as a race that stood before
+this stack and was met once on a loaded machine; it has left the row and the view as they are, and 128 of 129 is
+this head's count. The whole run at `942ce66ee` was also 128 of 129, by another row, the one the mend answers.
+
+**What the engine's record says two ways, shown as it stands.** The view makes no verdict of either.
+
+- **Whether the operator has been reviewed and gated.** The standing's scope ends "development scope awaiting
+  independent review and gate", and the design note's "Standing Record" says that it starts at development,
+  awaiting a review by one who did not build it and the engine's full gate; D529 records an audit of two rounds
+  by an independent non-builder that approved it with no blocker open, and a full gate of the engine's source
+  that passed. The part gives both, each from its source.
+- **The tier of its test.** D529 calls `tests/unit/test_volume_surface_exchange.py` a compact Tier-1 test;
+  `tests/test_tiers.json` at `98439e4b9` lists the file in tier 2 (22.33 s, over the 20 s of the fast tier). The
+  view says nothing of the tier.
+
+**What is not level, said plainly.**
+
+- **The legend has no word for `development`**, as at earlier heads: the part reads "Implemented and guarded" and
+  shows the engine's word beside it.
+- **The spatial replay recorder's part lost its one line of detail.** The tool that makes the scene drops a
+  part's detail above six files, and the part now has seven. The rule was left as it is.
+- **The benchmarks' file** (`validation/membrane/fr69_volume_surface_benchmarks.py`) stands in the part of the
+  other validation folders, "In routine use", as the membrane model's does.
+- **What the part uses includes the spatial replay recorder**: the operator's file imports the bridge. That is
+  the code's, by the rule of imports, and not a word of D529.
+- **At 1440 by 900 the whole map does not show the new part's name** until it is chosen or the map is drawn near,
+  like most operators' names; and with one part more, a few of the names that stand at a distance changed places.
+- **A press is lost when the view's card is rebuilt between its down and its up** (above), at this head as at the
+  sixteenth. The mend, a card that keeps its buttons through a rebuild, is not in this stack.
+- **For information: no test on main reads a package of this exporter with the viewer's reader.** The engine's
+  own test writes one and checks it with the Python validator. The lane made none, as nothing asked for one.
