@@ -325,6 +325,23 @@ comparison protocol has been judged; and the scope of each law says both. Among 
 models still have several records. The Lean project's claims were not made again: `lean/` has not moved
 since their stamp, the commit of D520. Its rename map is the same as the second 17 December one's.
 
+A second refresh on 18 December uses clean main revision `98439e4b9d119e2511019c5118b78816620b78bd`,
+after D529. Its export lists 75 laws, six kinds, 40 operators and 15 active models: one operator is new,
+`cells.operator.volume_surface_exchange@1` (FR-69), declared in
+`src/cells/operators/volume_surface_exchange.py` with a split part, which the composite model now lists
+among its rows (32, 31 before). No other declaration changed; one line moved
+(`cells.operator.liquid_routing@1`, whose refusals now name the new operator). The standing file states
+23 pieces and the same 3 models, 22 pieces before: the new operator is `development`, its record the
+design note's standing record (`docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md`), with a scope that says
+what it holds and what it leaves out. Among the pieces that makes 7 landed, 6 qualified, 4 established,
+4 paused and 2 development; among the models 2 qualified and 1 development; 14 of the 26 stated pieces
+and models have several records. Two engine files are new and one changed: the operator's file stands
+in its own part, as every operator of the composite does; its host-only bridge from a triangulated mesh
+and exporter of replay packages (`src/cells/records/volume_surface_replay.py`) in the spatial replay
+recorder's part; and liquid routing changed. The Lean project's claims were not made again: `lean/` has
+not moved since their stamp, the commit of D520. Its rename map is the same as the first 18 December
+one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

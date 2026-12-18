@@ -131,11 +131,12 @@ test("the extractor placed every engine file and raised no warning", async () =>
   ]);
   // The ties are written by hand on the parts that are exactly one piece or model the engine's record states, and on no
   // other: four operators, and since the refresh at 7914b6608 (D526) one model, the triangulated membrane model, the first
-  // part tied to a model (the standing file holds models apart, under `models`).
+  // part tied to a model (the standing file holds models apart, under `models`); since the refresh at 98439e4b9 (D529) a
+  // fifth operator, the volume-surface exchange, which the record states as development.
   const tied = [...overlay.components, ...Object.entries(items).map(([id, item]) => ({ id: `op.${id}`, ...item })), ...overlay.capabilities].filter((item) => item.engine_id).map((item) => [item.id, item.engine_id]);
   assert.deepEqual(tied, [
     ["models.membrane", "cells.model.triangulated_membrane_mechanics@1"],
-    ...["liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]),
+    ...["liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division", "volume_surface_exchange"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]),
   ]);
   // What a tied part's panel shows beside the map's reading (src/lenses/map_standing.js): the resolver's line, said of a
   // piece or of a model as the declarations list the ID, with the record's link and a door to its card in the Laws library.
