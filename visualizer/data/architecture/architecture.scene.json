@@ -5,40 +5,40 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-17T16:16:20Z",
-  "revision": "fc66f4a23",
-  "revision_date": "2026-12-17",
+  "generated_at": "2026-12-18T15:25:00Z",
+  "revision": "98439e4b9",
+  "revision_date": "2026-12-18",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/fc66f4a233e190ab33b5074732ffe6c14d5c01d5/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/98439e4b9d119e2511019c5118b78816620b78bd/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+   "revision": "98439e4b9d119e2511019c5118b78816620b78bd",
    "pieces": {
     "kind": 6,
     "law": 75,
-    "operator": 39
+    "operator": 40
    },
-   "models": 14
+   "models": 15
   },
   "counts": {
-   "engine_files": 355,
-   "engine_files_placed": 355,
-   "engine_files_read": 355,
+   "engine_files": 362,
+   "engine_files_placed": 362,
+   "engine_files_read": 362,
    "engine_files_legacy": 0,
-   "parts": 278,
-   "relations": 1384,
+   "parts": 282,
+   "relations": 1311,
    "by_kind": {
-    "operator": 30,
-    "component": 164,
+    "operator": 31,
+    "component": 167,
     "state": 6,
     "capability": 25,
     "scale": 5,
     "unit": 48
    },
    "by_status": {
-    "guarded": 68,
+    "guarded": 72,
     "registered": 56,
     "unstated": 69,
     "routine": 38,
@@ -542,12 +542,12 @@
    ],
    "in_legacy": {},
    "gained": {
-    "added": 222,
+    "added": 227,
     "removed": 648,
     "where": [
      [
       "operators",
-      46
+      48
      ],
      [
       "records",
@@ -567,7 +567,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "fc66f4a23"
+   "checked_at": "98439e4b9"
   },
   "counts": {
    "units": 48,
@@ -24134,6 +24134,90 @@
    ]
   },
   {
+   "id": "op.cells.operator.volume_surface_exchange@1",
+   "label": "Volume–surface exchange",
+   "kind": "operator",
+   "group": "operators",
+   "status": "guarded",
+   "as_of": "2026-12-18",
+   "engine_id": "cells.operator.volume_surface_exchange@1",
+   "plain": "Exchanges neutral species between finite bulk volumes and a connected surface of membrane patches, and carries them along that surface (FR-69, landed on 18 December 2026, D529). A species binds from a bulk volume, a cell or a finite outside node, onto the patch beside it at a rate set by its concentration in the bulk, and unbinds back at a rate set by its density on the patch; between patches that share an edge it diffuses by their difference in density, across joins of unequal area too. On a Delaunay triangulated surface the conductances between patches are cotangent weights, so that the lateral diffusion is the discrete Laplace–Beltrami operator, and D529 records a bridge from the topology of the membrane surface mechanics (D526). The bulk volumes, the patches' areas and their conductances are fixed: a change of volume or of area is left out of this first version. It runs as split half-steps of a three-stage strong-stability-preserving Runge–Kutta scheme, SSPRK(3,3), on the CPU in 64-bit floats only, within an explicit bound on the step that is checked before a run and at every half-step; within it, the design note shows, no amount goes negative and the free energy never rises. Its heat is the fall in free energy, booked with nothing clamped in silence; the composite's ledgers of amounts and of energy close with it, and its own ledgers of material and of moieties close by compensated sums (TwoSum). It refuses the GPU, any precision but 64-bit floats, the step-doubled energy check, the projective mode, fine windows, charged or permeant species, reservoirs as bulk nodes, a binding that runs one way only, negative or non-finite areas, volumes, rates or amounts, a negative cotangent weight, an edge that loops or repeats, a step beyond its bound, and the operators it is not composed with: cell replacement, liquid routing, the continuum field exchange, the neutral arrival labels and every operator that changes a volume or an activity mask it reads. A world without it keeps its compiled program, its layout and its output bit for bit, and D529 records no edit to the composite's own modules. D529 records its benchmarks against independent references, SciPy's matrix exponential and its DOP853 integrator: a case of two patches, to (6.0, 1.5, 4.5) within 7.99e-14 fmol; one patch relaxing at 0.25/s, to within 2.56e-9 /s; a pulse across a join of unequal area, to 5.89e-8 fmol, with a drift of exactly zero at uniform density; unequal bulks coupled with a moiety, converging in the step at orders 3.104 and 3.052, for a third order expected; and a three-dimensional prolate mesh of 42 vertices, to 5.37e-8 fmol, its free energy and heat closing to 2.66e-14 pJ. Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, with a scope that ends 'development scope awaiting independent review and gate', and the design note's standing record says that it starts there, for its first version's scope, awaiting an independent review by a non-builder (D430) and the engine's full gate; D529 records an audit of two rounds by an independent non-builder (D430) that approved it with no blocker open, and a full gate of the engine's source that passed. Both are shown as recorded, and no verdict is made of them here.",
+   "detail": "Operator cells.operator.volume_surface_exchange@1: volume <-> surface exchange (FR-69).",
+   "facts": [
+    [
+     "Law",
+     "cells.operator.volume_surface_exchange@1"
+    ],
+    [
+     "Class",
+     "VolumeSurfaceExchange"
+    ],
+    [
+     "Parts of the step",
+     "split half-steps"
+    ],
+    [
+     "Step method",
+     "ssprk33_conservative_volume_surface_half_steps@1"
+    ],
+    [
+     "Under an RK4 inner step",
+     "split"
+    ],
+    [
+     "Heat booked in",
+     "vse_dissipated_energy_pJ"
+    ],
+    [
+     "Own ledgers",
+     "volume_surface_material, volume_surface_moiety"
+    ],
+    [
+     "State it owns",
+     "7 fields"
+    ],
+    [
+     "Reads as declared",
+     "volume, extracellular_volume, active, outside_active"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "src/cells/operators/volume_surface_exchange.py"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
+    {
+     "path": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md",
+     "where": "1. Scope and Physical Units"
+    },
+    {
+     "path": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md",
+     "where": "2. Governing Equations"
+    },
+    {
+     "path": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md",
+     "where": "4. Numerical Integration, Stability Bound, and Conserved Ledgers"
+    },
+    {
+     "path": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md",
+     "where": "5. Exports, Pure-Host 3-D Mesh Bridge, and Composition Boundaries"
+    },
+    {
+     "path": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md",
+     "where": "Standing Record"
+    },
+    {
+     "path": "docs/library/standing.json"
+    }
+   ],
+   "files": [
+    "src/cells/operators/volume_surface_exchange.py"
+   ]
+  },
+  {
    "id": "compute.cpu",
    "label": "CPU, float64",
    "kind": "component",
@@ -24370,11 +24454,11 @@
    "facts": [
     [
      "Files",
-     "19"
+     "20"
     ],
     [
      "Lines of Python",
-     "6,884"
+     "7,553"
     ],
     [
      "Model identifiers",
@@ -24405,7 +24489,7 @@
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
-   "weight": 6884
+   "weight": 7553
   },
   {
    "id": "exec.registry",
@@ -24422,7 +24506,7 @@
     ],
     [
      "Lines of Python",
-     "679"
+     "685"
     ]
    ],
    "sources": [
@@ -24444,7 +24528,7 @@
     "src/cells/registry/models.py",
     "src/cells/registry/renamed_ids.py"
    ],
-   "weight": 679
+   "weight": 685
   },
   {
    "id": "exec.registry_decl",
@@ -24580,8 +24664,8 @@
    "kind": "component",
    "group": "execution",
    "status": "guarded",
-   "as_of": "2026-12-17",
-   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
+   "as_of": "2026-12-18",
+   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, as development, with its scope: 22 pieces and 3 models. On 18 December 2026 (D528) it reworded the first record of the four older cycle laws of the mitochondria work, those of complexes I, III and IV and of ATP synthesis: established at the level of components against registered references, where it said landed with non-registered checks; each law's word stayed paused. On 18 December 2026 (D529) it came to state a new operator, the volume–surface exchange, as development, with its scope: 23 pieces and 3 models. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
    "detail": "The declarations manifest: every registered law, kind and operator, and every active model, from the build's registries and the static model table.",
    "facts": [
     [
@@ -24594,18 +24678,30 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at fc66f4a2"
+     "cells.declarations@3, written at 98439e4b"
     ],
     [
      "Laws, kinds and operators",
-     "75, 6 and 39"
+     "75, 6 and 40"
     ],
     [
      "Active models",
-     "14"
+     "15"
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
@@ -24677,7 +24773,7 @@
    "group": "execution",
    "status": "guarded",
    "as_of": "2026-11-17",
-   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend.",
+   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, and the page tool's check found nothing to mend. On 18 December 2026 (D528) it reworded four older laws that have no page, and the page tool's check found nothing to mend. On 18 December 2026 (D529) it came to state the volume–surface exchange, a new operator with no page, and the page tool's check found nothing to mend.",
    "detail": "The library of human-readable pages: one per registered law, kind and operator, and per model with declared structure (docs/LAW_DOCUMENTATION_DESIGN.md; D203).",
    "facts": [
     [
@@ -24690,6 +24786,18 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
@@ -24735,7 +24843,7 @@
     ],
     [
      "Lines of Python",
-     "263"
+     "266"
     ]
    ],
    "sources": [
@@ -24768,7 +24876,7 @@
    "files": [
     "src/cells/registry/model_table.py"
    ],
-   "weight": 263
+   "weight": 266
   },
   {
    "id": "exec.layout",
@@ -24995,7 +25103,7 @@
     ],
     [
      "Lines of Python",
-     "592"
+     "613"
     ]
    ],
    "sources": [
@@ -25023,7 +25131,7 @@
    "files": [
     "src/cells/execution/schedule.py"
    ],
-   "weight": 592
+   "weight": 613
   },
   {
    "id": "exec.phase_markers",
@@ -25387,20 +25495,31 @@
    "kind": "component",
    "group": "execution",
    "status": "guarded",
-   "as_of": "2026-12-16",
-   "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round.",
-   "detail": "Spatial replay source packages (``cells.experiment_package@3``, level ``source``) of runs.",
+   "as_of": "2026-12-18",
+   "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round. On 17 December 2026 (D526) a recorder of the triangulated membrane model joined it, written in Python with no JAX: it writes checked packages of revision 2.0 (schema version 3.0.0) using capabilities the contract already has: sheet geometry and quantities on surfaces, which the design note and D526 both name, and quantities of entities, which D526 names too; the contract did not change. D526 records its packages checked both by the contract's validator in Python and by the contract's reader in Node. On 18 December 2026 (D529) a host-only bridge for the volume–surface exchange joined it, in Python with no JAX: it makes the operator's graph of patches and edges from an oriented triangulated surface, with smoothed dual areas and conductances that are never negative, and exports packages of Spatial Replay v2 at formats @3 that state the exchange's own provenance; neither the membrane's recorder nor the contract changed. D529 records its packages, static and moving, checked by the contract's validator in Python, by the viewer's packager and by the contract's reader in Node.",
    "facts": [
     [
      "Files",
-     "5"
+     "7"
     ],
     [
      "Lines of Python",
-     "18,537"
+     "19,685"
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "4. Pure-Host Read-Only Morphometrics Observer and Spatial Replay Exporter"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D517: 16 December external follow-up review Wave 1 (`a3e7f1623`, `7568d918b`, `479560c5a` — Findings 1–8) landed"
@@ -25475,12 +25594,14 @@
    ],
    "files": [
     "src/cells/records/continuum_replay.py",
+    "src/cells/records/membrane_replay.py",
     "src/cells/records/spatial_replay.py",
     "src/cells/records/spatial_replay_contract.py",
     "src/cells/records/spatial_replay_npy.py",
-    "src/cells/records/spatial_replay_validate.py"
+    "src/cells/records/spatial_replay_validate.py",
+    "src/cells/records/volume_surface_replay.py"
    ],
-   "weight": 18537
+   "weight": 19685
   },
   {
    "id": "exec.relations",
@@ -26859,6 +26980,44 @@
    "weight": 882
   },
   {
+   "id": "num.membrane_morphometrics",
+   "label": "Membrane morphometrics",
+   "kind": "component",
+   "group": "numerics",
+   "status": "guarded",
+   "as_of": "2026-12-17",
+   "plain": "A read-only observer of a triangulated membrane's shape, for the triangulated membrane model (D526; membrane_morphometrics@1 in the design note): it runs on the host in NumPy and SciPy, with no JAX, and never feeds a force back into a run. It gives each vertex's mean and Gaussian curvature, angle deficit and area, by the same smoothed mixed areas as the model; the total area, the enclosed and reduced volume, the Euler characteristic and the Gauss–Bonnet residual; the lowest eigenvalues of the generalised Laplace–Beltrami problem, Lφ = λMφ, normalised for scale; a localisation, vertex by vertex, of discrepancy from E_data and E_bend, with a coherence penalty over each vertex's ring of neighbours, and the residual of the physical balance of forces; and a scanner of the identifiability of (κ, ξ), which reports the fraction of its corridor and the condition number of its Jacobian. D526 records, for a synthetic inclusion of a local spontaneous curvature, a localisation with an AUROC of 0.935, and a rank-1 degeneracy ratio of 1.57e-11. Implemented and guarded: no registered protocol has passed or judged it.",
+   "detail": "membrane_morphometrics@1: pure-host, read-only 3-D membrane morphometrics and discrepancy.",
+   "facts": [
+    [
+     "Files",
+     "1"
+    ],
+    [
+     "Lines of Python",
+     "659"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "4. Pure-Host Read-Only Morphometrics Observer and Spatial Replay Exporter"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "5. Verification Plan and Non-Goal / License Boundaries"
+    }
+   ],
+   "files": [
+    "src/cells/analysis/membrane_morphometrics.py"
+   ],
+   "weight": 659
+  },
+  {
    "id": "laws.electrodiffusion",
    "label": "Membrane transport",
    "kind": "component",
@@ -27219,8 +27378,8 @@
    "kind": "component",
    "group": "laws",
    "status": "guarded",
-   "as_of": "2026-12-17",
-   "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the bands of their code-blind references, which the record of progress at head 2's landing, on 20 November 2026, calls registered; the engine's standing record calls these checks non-registered for the four laws it states, those of complexes I, III and IV and of ATP synthesis, and says that no pre-registered comparison of them has been judged (D524). The comparisons of a whole organelle, MT-1b and MT-2, have been paused with the mitochondria work since 21 November 2026 (D268).",
+   "as_of": "2026-12-18",
+   "plain": "The pump tissue model can represent an isolated mitochondrion. Its inner-membrane cycle laws describe electron transport, ATP synthesis and metabolite exchange. All ten laws in the component comparison fell within the bands of their registered code-blind references, as the record of progress at head 2's landing, on 20 November 2026, says. The engine's standing record states four of them, those of complexes I, III and IV and of ATP synthesis, and gives each two records, shown apart on its card (D528). The first is established, the engine's word, at the level of components: the law passed that comparison against the registered component references (the tag mito-components-registration-2026-11-20; every row in band, the worst row of each law between 0.020 and 0.191 of its band, both plants caught on every row). The second, and the summary of each, is paused: the comparisons of a whole organelle, MT-1b and MT-2, were not completed before the mitochondria work was paused on 21 November 2026, and none has been judged (D268).",
    "facts": [
     [
      "Files",
@@ -27274,6 +27433,10 @@
     }
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
@@ -27352,6 +27515,40 @@
     "src/cells/laws/mechanics/vertex_mechanics.py"
    ],
    "weight": 277
+  },
+  {
+   "id": "laws.membrane_surface",
+   "label": "Membrane surface mechanics",
+   "kind": "component",
+   "group": "laws",
+   "status": "guarded",
+   "as_of": "2026-12-17",
+   "plain": "The geometry and the energy of a triangulated membrane, which the triangulated membrane model runs (D526). On padded arrays of fixed shape, so that one compiled kernel serves any mesh up to its declared capacities, it gives each vertex its mixed dual area after Meyer and others (2003), smoothed across right angles so that the force has no jump there; its mean curvature from the cotangent Laplacian; and its Gaussian curvature as an exact angle deficit, whose sum over the surface is 2πχ (the discrete Gauss–Bonnet theorem). The energy is Helfrich bending, with a bending modulus κ, a Gaussian modulus and a spontaneous curvature at each vertex; a global stretch of the area; and, on a closed surface only, a term of volume and pressure. Implemented and guarded: no registered protocol has passed or judged it.",
+   "detail": "3-D triangulated membrane mechanics: discrete Helfrich bending, area, volume and step bound.",
+   "facts": [
+    [
+     "Files",
+     "1"
+    ],
+    [
+     "Lines of Python",
+     "565"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "2. Discrete Differential Geometry and Energy Functional"
+    }
+   ],
+   "files": [
+    "src/cells/laws/mechanics/membrane_surface.py"
+   ],
+   "weight": 565
   },
   {
    "id": "laws.topology",
@@ -29346,7 +29543,7 @@
    "group": "models",
    "status": "registered",
    "as_of": "2026-11-15",
-   "plain": "The newer design: the pump tissue's own step plus declared operators, so new combinations are definitions and not new model modules. Numerically qualified on CPU through its frozen-model guards and judged in E07-v1. On the L4 GPU it agrees within the registered tolerance (W1, W2, and Q1 to Q6 of G2-Q1 pass); the one criterion that asks for bitwise equality failed on the judged run, from the GPU's own nondeterminism. Judged alone under a deterministic GPU setting on 16 November 2026, it passed, in that setting only. Since the rework landed on 16 November 2026, its inner model is the modular one, and it merges several operators' changes to one field place by place (door S). Before the landing, in the deterministic setting, the rework's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1. On 17 November 2026 the gap-junction work found that its energy check refuses some worlds of uncharged species crossing junctions at moderate step sizes, well inside the stability bound; this is reported to the core, which reviews the check's tolerance or its advice on step size, and the check is not loosened for one experiment (FR-18). On 19 November 2026 it gained the channel targets that close FR-8's settling gap, and one lifecycle for its kinds' state at division and retirement (B1's last slice); nothing was judged again. The same day FR-18's criterion X2 was adopted as an opt-in energy check that registered and judged runs must select, each registration declaring its own cap, row by row, with no default (D224), and it landed on main (a part of its own). On 19 and 20 November 2026 it gained two operators, FR-7's unit producer and the coupling operator's version 2, and the fourth external review's fix that splits its device checks' ledger magnitudes at the operators' count; nothing was judged again. On 7 December 2026 a registered protocol qualified two of its execution paths on the L4 (D482): rows checked on the device in a run of one world, and vector windows, which had refused it on a GPU since D336; both under the dense field solver or FR-17's sparse one, only when XLA's deterministic flag is unambiguously set, and with no operator that retires cells. On 9 December 2026 it gained an operator, FR-84's continuum field exchange, in the event map and with a split part, which it admits beside declared rotors under a check of the exchange's own (D491). The same day (D494) it came to run the second phase's variant of the exchange, chosen when the world is defined, for a world that declares the volume-partitioned mode, and the check beside declared rotors came to admit several cells on neutral fields; every other world keeps its operators and compiled program. Later the same day FR-87's live motor control came to run it with its rotors, compiled once, setting their controls as the run goes; its observations may take the controls in force from the caller, and nothing it traces changed (D495; see live motor control). On 10 December 2026 (D496) it came to run the exchange's buffered variant, chosen when the world is defined, for a world that declares an electrolyte for the field; every other world keeps its operators and compiled program. The same day (D497) it came to run, each chosen when the world is defined, the reactions operator's variant for a world that declares FR-89's reversible saturable law, and the exchange's variants for a world that asks for readouts of the grid's faces or finite reservoirs at its walls; neither choice changes a world that does not make it. The same day FR-88's live motor control came to move the exchange's ports in it and to read out propulsion, and the exchange's worlds took a change to their compiled program that keeps a moved port's replay bit for bit (see live motor control and the continuum field exchange). On 13 December 2026 it gained an operator, cell growth (D503), admitted beside declared rotors with the membrane's state it needs, and on 14 December 2026 FR-90 admitted the shared-inventory reactions beside the partition in it (D505). On 15 December 2026 it gained an operator, the division into slots made ahead (D509), and the rate it reads out for an occupant departing at a change of schedule came to be taken over the step that truly precedes it (D510).",
+   "plain": "The newer design: the pump tissue's own step plus declared operators, so new combinations are definitions and not new model modules. Numerically qualified on CPU through its frozen-model guards and judged in E07-v1. On the L4 GPU it agrees within the registered tolerance (W1, W2, and Q1 to Q6 of G2-Q1 pass); the one criterion that asks for bitwise equality failed on the judged run, from the GPU's own nondeterminism. Judged alone under a deterministic GPU setting on 16 November 2026, it passed, in that setting only. Since the rework landed on 16 November 2026, its inner model is the modular one, and it merges several operators' changes to one field place by place (door S). Before the landing, in the deterministic setting, the rework's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1. On 17 November 2026 the gap-junction work found that its energy check refuses some worlds of uncharged species crossing junctions at moderate step sizes, well inside the stability bound; this is reported to the core, which reviews the check's tolerance or its advice on step size, and the check is not loosened for one experiment (FR-18). On 19 November 2026 it gained the channel targets that close FR-8's settling gap, and one lifecycle for its kinds' state at division and retirement (B1's last slice); nothing was judged again. The same day FR-18's criterion X2 was adopted as an opt-in energy check that registered and judged runs must select, each registration declaring its own cap, row by row, with no default (D224), and it landed on main (a part of its own). On 19 and 20 November 2026 it gained two operators, FR-7's unit producer and the coupling operator's version 2, and the fourth external review's fix that splits its device checks' ledger magnitudes at the operators' count; nothing was judged again. On 7 December 2026 a registered protocol qualified two of its execution paths on the L4 (D482): rows checked on the device in a run of one world, and vector windows, which had refused it on a GPU since D336; both under the dense field solver or FR-17's sparse one, only when XLA's deterministic flag is unambiguously set, and with no operator that retires cells. On 9 December 2026 it gained an operator, FR-84's continuum field exchange, in the event map and with a split part, which it admits beside declared rotors under a check of the exchange's own (D491). The same day (D494) it came to run the second phase's variant of the exchange, chosen when the world is defined, for a world that declares the volume-partitioned mode, and the check beside declared rotors came to admit several cells on neutral fields; every other world keeps its operators and compiled program. Later the same day FR-87's live motor control came to run it with its rotors, compiled once, setting their controls as the run goes; its observations may take the controls in force from the caller, and nothing it traces changed (D495; see live motor control). On 10 December 2026 (D496) it came to run the exchange's buffered variant, chosen when the world is defined, for a world that declares an electrolyte for the field; every other world keeps its operators and compiled program. The same day (D497) it came to run, each chosen when the world is defined, the reactions operator's variant for a world that declares FR-89's reversible saturable law, and the exchange's variants for a world that asks for readouts of the grid's faces or finite reservoirs at its walls; neither choice changes a world that does not make it. The same day FR-88's live motor control came to move the exchange's ports in it and to read out propulsion, and the exchange's worlds took a change to their compiled program that keeps a moved port's replay bit for bit (see live motor control and the continuum field exchange). On 13 December 2026 it gained an operator, cell growth (D503), admitted beside declared rotors with the membrane's state it needs, and on 14 December 2026 FR-90 admitted the shared-inventory reactions beside the partition in it (D505). On 15 December 2026 it gained an operator, the division into slots made ahead (D509), and the rate it reads out for an occupant departing at a change of schedule came to be taken over the step that truly precedes it (D510). On 18 December 2026 it gained an operator, the volume–surface exchange (D529), with no edit to its own modules; a world without that operator keeps its compiled program, its layout and its output bit for bit.",
    "detail": "cells.model.resolved_pump_composite@1: cells.model.resolved_pump_tissue@3's own step plus declared operators.",
    "facts": [
     [
@@ -29373,6 +29570,14 @@
     }
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
+    {
+     "path": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md",
+     "where": "5. Exports, Pure-Host 3-D Mesh Bridge, and Composition Boundaries"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D509: FR-65/FR-73 Phase B1 `cells.operator.moving_slot_division@1` (`91414880c`) and Continuum/Replay/Lean-order review fixes (`434ed804d`) landed"
@@ -29809,6 +30014,66 @@
     "src/cells/models/apical_vertex.py"
    ],
    "weight": 564
+  },
+  {
+   "id": "models.membrane",
+   "label": "Triangulated membrane model",
+   "kind": "component",
+   "group": "models",
+   "status": "guarded",
+   "as_of": "2026-12-17",
+   "engine_id": "cells.model.triangulated_membrane_mechanics@1",
+   "plain": "A three-dimensional mechanical model of a membrane, which its design note calls the three-dimensional sibling of the two-dimensional apical vertex model; it came to main on 17 December 2026 (D526). A triangulated surface of fixed topology, either closed and orientable (a sphere of genus 0 or a torus of genus 1) or a periodic rectangular planar sheet, relaxes overdamped, each vertex moving against its own friction under the force of an energy: Helfrich bending, a global stretch of the area and, on a closed surface only, a term of volume and pressure (Membrane surface mechanics). The forces are that energy's gradient, by automatic differentiation. It runs on the CPU in 64-bit floats only, in reduced units, by Euler or RK4 steps within an explicit bound on the step; a request for the GPU is refused. Each accepted row closes its ledger of energy, dissipation and the work of scheduled controls within the bound the design note states (D526 calls the closure exact), and keeps its momentum, to rounding, and the discrete Gauss–Bonnet sum, 2πχ; a state that fails a check of its mesh or its step (an edge below its floor, a triangle too thin or too obtuse, a vertex normal of zero length, a closed volume that is not positive, a step beyond its bound, a rise in energy beyond rounding) is refused, never repaired. It leaves out the GPU, edge flips and every change of topology (fission, fusion, pores), stochastic undulations, physical units, and any coupling to transport or to the bioelectric model. D526 records its benchmarks against independent references: a sphere's closed-form Helfrich energy, converging as the square of the mesh spacing, to 0.61%; the Laplace–Hooke radius to 0.016%; the Clifford torus's Willmore energy to 1.09%; the small-amplitude relaxation of a periodic sheet, ω(q) = κq^4/η_surf, to 4.82%; and an independent axisymmetric continuum solver in SciPy, sharing no mesh code, which reproduces the crossover of Seifert, Berndl and Lipowsky at v* ≈ 0.652 (its own result moving by at most 3.1e-8 between 6 and 14 modes), and against which three-dimensional vesicles agree to 2.81% (prolate) and 4.63% (oblate). Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, with a scope that ends 'development scope awaiting independent review and gate', and the design note's section 6 says that it starts there awaiting an independent review by a non-builder and the engine's full gate; D526 records an audit of three rounds by an independent non-builder that approved it with no blocker open, and a full gate of the engine's source that passed. Both are shown as recorded, and no verdict is made of them here.",
+   "detail": "cells.model.triangulated_membrane_mechanics@1: overdamped 3-D Helfrich triangulated membrane.",
+   "facts": [
+    [
+     "Files",
+     "1"
+    ],
+    [
+     "Lines of Python",
+     "749"
+    ],
+    [
+     "Model identifiers",
+     "1"
+    ]
+   ],
+   "members": [
+    {
+     "label": "cells.model.triangulated_membrane_mechanics@1",
+     "detail": "triangulated_membrane.py"
+    }
+   ],
+   "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "1. Scope and Purpose"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "3. Overdamped Dynamics, Conserved Ledgers, and Domain Guards"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "5. Verification Plan and Non-Goal / License Boundaries"
+    },
+    {
+     "path": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md",
+     "where": "6. Standing Record"
+    },
+    {
+     "path": "docs/library/standing.json"
+    }
+   ],
+   "files": [
+    "src/cells/models/triangulated_membrane.py"
+   ],
+   "weight": 749
   },
   {
    "id": "models.assembly",
@@ -30346,7 +30611,7 @@
    "group": "models",
    "status": "planned",
    "as_of": "2026-11-17",
-   "plain": "Molecular machines, such as ATP synthase and the proteasome, modelled both individually and in aggregate, at a level of detail set by what is looked at (FR-13, D204, 17 November 2026), within D140's scope: the assembly of folded subunits, not folding. The user chose the order the same day (D209): first, a catalogue in this viewer, drawn as illustration, with no machine in the engine; next, ATP synthase as the engine's first machine, built as general pieces. Its build plan is written, not its code: the core-seams pass first, then the ATP synthesis law of the mitochondria work, then the machine in two steps around a minimal form of the level-of-detail fields, about 17 to 26.5 agent-days, with the proteasome core named as the second user before any code. On 17 November 2026 the user moved the static contract for levels of detail ahead of the machine's first step (D214, amending D209). Some questions stay open, among them the ribosome and a declared extension link (FR-14). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, landed and not judged, and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU (D463) and which claims no real motor's numbers. Planned.",
+   "plain": "Molecular machines, such as ATP synthase and the proteasome, modelled both individually and in aggregate, at a level of detail set by what is looked at (FR-13, D204, 17 November 2026), within D140's scope: the assembly of folded subunits, not folding. The user chose the order the same day (D209): first, a catalogue in this viewer, drawn as illustration, with no machine in the engine; next, ATP synthase as the engine's first machine, built as general pieces. Its build plan is written, not its code: the core-seams pass first, then the ATP synthesis law of the mitochondria work, then the machine in two steps around a minimal form of the level-of-detail fields, about 17 to 26.5 agent-days, with the proteasome core named as the second user before any code. On 17 November 2026 the user moved the static contract for levels of detail ahead of the machine's first step (D214, amending D209). Some questions stay open, among them the ribosome and a declared extension link (FR-14). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, whose four older laws, of the mitochondria work, the engine's standing record gives as established at the level of components against registered references and as paused for a whole organelle (D528), and FR-82's synthase and quinol:oxygen oxidase and FR-86's synthase as landed, with no pre-registered comparison protocol yet (D524); and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU (D463) and which claims no real motor's numbers. Planned.",
    "sources": [
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -30375,6 +30640,17 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D463: `rotary-load-v3` (FR-61, FR-62) passed registered judgement & independent code-blind check (`rotary-load-v3-registered-2026-12-02` at `20ac6c5a0`)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/library/standing.json"
     }
    ],
    "weight": 0
@@ -32089,7 +32365,7 @@
     ],
     [
      "Lines of Python",
-     "52,324"
+     "52,378"
     ]
    ],
    "sources": [
@@ -32110,7 +32386,7 @@
      "where": "The FR worlds."
     }
    ],
-   "weight": 52324
+   "weight": 52378
   },
   {
    "id": "val.division",
@@ -32663,7 +32939,7 @@
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at fc66f4a2"
+     "lean/claims.json, its index, at 98439e4b"
     ],
     [
      "Claims",
@@ -32909,11 +33185,11 @@
    "facts": [
     [
      "Files",
-     "659"
+     "661"
     ],
     [
      "Lines of Python",
-     "226,184"
+     "228,167"
     ],
     [
      "Tier 1 test files",
@@ -32921,7 +33197,7 @@
     ],
     [
      "Tier 2 test files",
-     "209"
+     "211"
     ],
     [
      "Tier 3 test files",
@@ -32983,7 +33259,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 226184
+   "weight": 228167
   },
   {
    "id": "val.results_gate",
@@ -33313,14 +33589,14 @@
    "facts": [
     [
      "Files",
-     "1,073"
+     "1,075"
     ],
     [
      "Lines of Python",
-     "181,786"
+     "183,685"
     ]
    ],
-   "weight": 181786
+   "weight": 183685
   },
   {
    "id": "state.compartment",
@@ -33857,14 +34133,14 @@
    "kind": "capability",
    "group": "biology",
    "status": "guarded",
-   "as_of": "2026-12-17",
+   "as_of": "2026-12-18",
    "representation": "simulated",
    "runs_in": [
     "composite"
    ],
    "part": "mitochondria",
    "scale": "cell",
-   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded. The engine's standing record says of the four older laws it states, those of complexes I, III and IV and of ATP synthesis, that they were reviewed within the mitochondria work, and of FR-82's and FR-86's that a reviewer who did not build them reviewed each (D524); no registered comparison of a whole organelle has run, and the mitochondria work has been paused since 21 November 2026 (D268). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
+   "plain": "In the modular tissue model a mitochondrion is represented as an isolated organelle: laws of its inner membrane's cycles, respiration's complexes, ATP synthesis and its carriers and exchangers, on the engine's cycle kind, landed for development on 20 November 2026, and FR-82 and FR-86 made such cycle laws configurable on 8 and 9 December 2026 (D488, D493). Implemented and guarded. The engine's standing record gives the four older laws it states, those of complexes I, III and IV and of ATP synthesis, two records each: established, the engine's word, at the level of components, for passing a comparison against the registered code-blind references of the mitochondria work, with a review within that work; and paused, the summary of each, since no comparison of a whole organelle was completed before the work was paused on 21 November 2026, and none has been judged (D528, D268). It says of FR-82's and FR-86's laws that a reviewer who did not build them reviewed each (D524). The older families' model of mitochondrial ion exchange and voltage was removed with the older code on 26 November 2026 (D390). The Engine map's entry gives the laws and their evidence.",
    "sources": [
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -33881,6 +34157,10 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D493: FR-86 multi-ATP synthase (`ed8c46b46`), FR-68 exact rational joint-feasibility certification (`2fb72899c`), FR-84 Phase 1 hardening (`d8d1a717b`), and Lean proofs (`ffcb791ae`, `de9bfe8a6`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -34096,7 +34376,7 @@
    "representation": "illustration",
    "part": "machine",
    "scale": "cell",
-   "plain": "Larger machines such as ATP synthase and the proteasome, mostly to be modelled in aggregate and drawn as illustrations. FR-13 names machines modelled both individually and in aggregate, at a level of detail set by what is looked at (D204), and its order was set on 17 November 2026 (D209): first a catalogue in this viewer, drawn as illustration; next ATP synthase as the engine's first machine, after the core-seams pass, the ATP synthesis law of the mitochondria work and the static contract for levels of detail (D214). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, landed and not judged (see Mitochondria), and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU on 2 December 2026 (D463), with a second law and coupled loads since 7 December 2026 (D481) and live control since 9 December 2026 (D495). The rotor's laws claim no real motor's numbers.",
+   "plain": "Larger machines such as ATP synthase and the proteasome, mostly to be modelled in aggregate and drawn as illustrations. FR-13 names machines modelled both individually and in aggregate, at a level of detail set by what is looked at (D204), and its order was set on 17 November 2026 (D209): first a catalogue in this viewer, drawn as illustration; next ATP synthase as the engine's first machine, after the core-seams pass, the ATP synthesis law of the mitochondria work and the static contract for levels of detail (D214). FR-13's own machine is planned and not built, and the mitochondria work it waits for is paused (D268). Some machines' cycles are modelled in aggregate as laws: ATP synthases and the respiratory complexes on the engine's cycle kind, whose four older laws, of the mitochondria work, the engine's standing record gives as established at the level of components against registered references and as paused for a whole organelle (D528), and FR-82's synthase and quinol:oxygen oxidase and FR-86's synthase as landed, with no pre-registered comparison protocol yet (D524; see Mitochondria); and a generic rotor that ions turn, whose first law passed a registered comparison for a generic rotor on CPU on 2 December 2026 (D463), with a second law and coupled loads since 7 December 2026 (D481) and live control since 9 December 2026 (D495). The rotor's laws claim no real motor's numbers.",
    "sources": [
     {
      "path": "README.md",
@@ -34129,6 +34409,17 @@
     {
      "path": "docs/DECISIONS.md",
      "where": "D495: FR-87 compile-once live / event-time public motor control and stateful segment continuation landed (`405f0a28e`, tag `fr87-live-motor-control-landed-2026-12-09`)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D528: Standing record wording reconciliation for 4 older D235/D236 mitochondria cycle laws (`3c0ae74b4` → `0bc4829ba`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D524: Standing backfill for 7 respiratory & ATP-synthase cycle laws (`56bfb98c1` → `60d5a7c7f`) landed"
+    },
+    {
+     "path": "docs/library/standing.json"
     }
    ]
   },
@@ -82675,6 +82966,13 @@
    "label": "volume"
   },
   {
+   "from": "op.cells.operator.cell_growth@1",
+   "to": "op.cells.operator.volume_surface_exchange@1",
+   "kind": "conflicts",
+   "weight": 1,
+   "label": "volume"
+  },
+  {
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "kind": "conflicts",
@@ -82871,6 +83169,13 @@
    "label": "volume"
   },
   {
+   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
+   "to": "op.cells.operator.volume_surface_exchange@1",
+   "kind": "conflicts",
+   "weight": 2,
+   "label": "volume, extracellular_volume"
+  },
+  {
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "op.cells.operator.restricted_cleft_lumen@1",
    "kind": "conflicts",
@@ -82950,6 +83255,13 @@
   {
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "op.cells.operator.templated_polymerisation@1",
+   "kind": "conflicts",
+   "weight": 1,
+   "label": "active"
+  },
+  {
+   "from": "op.cells.operator.isopotential_partition@1",
+   "to": "op.cells.operator.volume_surface_exchange@1",
    "kind": "conflicts",
    "weight": 1,
    "label": "active"
@@ -83088,6 +83400,13 @@
    "label": "active, outside_active"
   },
   {
+   "from": "op.cells.operator.moving_slot_division@1",
+   "to": "op.cells.operator.volume_surface_exchange@1",
+   "kind": "conflicts",
+   "weight": 2,
+   "label": "active, outside_active"
+  },
+  {
    "from": "op.cells.operator.population_unit_turnover@1",
    "to": "op.cells.operator.restricted_cleft_lumen@1",
    "kind": "conflicts",
@@ -83151,6 +83470,13 @@
    "label": "extracellular_volume"
   },
   {
+   "from": "op.cells.operator.restricted_cleft_lumen@1",
+   "to": "op.cells.operator.volume_surface_exchange@1",
+   "kind": "conflicts",
+   "weight": 1,
+   "label": "extracellular_volume"
+  },
+  {
    "from": "op.cells.operator.restricted_cleft_lumen@2",
    "to": "op.cells.operator.scheduled_cell_replacement@1",
    "kind": "conflicts",
@@ -83174,6 +83500,13 @@
   {
    "from": "op.cells.operator.restricted_cleft_lumen@2",
    "to": "op.cells.operator.site_occupancy@1",
+   "kind": "conflicts",
+   "weight": 1,
+   "label": "extracellular_volume"
+  },
+  {
+   "from": "op.cells.operator.restricted_cleft_lumen@2",
+   "to": "op.cells.operator.volume_surface_exchange@1",
    "kind": "conflicts",
    "weight": 1,
    "label": "extracellular_volume"
@@ -83270,6 +83603,13 @@
    "label": "outside_active, membrane_active"
   },
   {
+   "from": "op.cells.operator.scheduled_membrane_insertion@1",
+   "to": "op.cells.operator.volume_surface_exchange@1",
+   "kind": "conflicts",
+   "weight": 1,
+   "label": "outside_active"
+  },
+  {
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
    "to": "op.cells.operator.scheduled_membrane_trafficking@1",
    "kind": "conflicts",
@@ -83317,6 +83657,13 @@
    "kind": "conflicts",
    "weight": 2,
    "label": "outside_active, membrane_active"
+  },
+  {
+   "from": "op.cells.operator.scheduled_membrane_insertion@2",
+   "to": "op.cells.operator.volume_surface_exchange@1",
+   "kind": "conflicts",
+   "weight": 1,
+   "label": "outside_active"
   },
   {
    "from": "exec.layout",
@@ -85141,6 +85488,12 @@
    "weight": 1
   },
   {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "models.composite",
+   "kind": "operator_of",
+   "weight": 1
+  },
+  {
    "from": "op.cells.operator.cell_growth@1",
    "to": "state.compartment",
    "kind": "provides",
@@ -86143,12 +86496,6 @@
   },
   {
    "from": "compute.ensemble",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "compute.ensemble",
    "to": "models.assembly",
    "kind": "uses",
    "weight": 9
@@ -86193,7 +86540,7 @@
    "from": "exec.batch",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "exec.batch",
@@ -86259,7 +86606,7 @@
    "from": "exec.batch_windows",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.batch_windows",
@@ -86317,12 +86664,6 @@
   },
   {
    "from": "exec.cli",
-   "to": "exec.state",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.cli",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 1
@@ -86365,12 +86706,6 @@
   },
   {
    "from": "exec.declarations",
-   "to": "exec.io",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.declarations",
    "to": "exec.model_table",
    "kind": "uses",
    "weight": 1
@@ -86391,7 +86726,7 @@
    "from": "exec.declarations",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.declarations",
@@ -86403,7 +86738,7 @@
    "from": "exec.declarations",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.declarations",
@@ -86421,7 +86756,7 @@
    "from": "exec.energy_check",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.energy_check",
@@ -86438,12 +86773,6 @@
   {
    "from": "exec.energy_check",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.energy_check",
-   "to": "laws.mechanics",
    "kind": "uses",
    "weight": 1
   },
@@ -86498,12 +86827,6 @@
   {
    "from": "exec.gpu_native",
    "to": "exec.specs",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.gpu_native",
-   "to": "exec.state",
    "kind": "uses",
    "weight": 1
   },
@@ -86577,7 +86900,7 @@
    "from": "exec.io",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 7
+   "weight": 5
   },
   {
    "from": "exec.io",
@@ -86613,13 +86936,13 @@
    "from": "exec.live_session",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.live_session",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.live_session",
@@ -86643,31 +86966,13 @@
    "from": "exec.live_session",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.live_session",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 5
-  },
-  {
-   "from": "exec.live_session",
-   "to": "laws.kinds",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.live_session",
-   "to": "laws.mechanics",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.live_session",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
+   "weight": 4
   },
   {
    "from": "exec.live_session",
@@ -86703,7 +87008,7 @@
    "from": "exec.live_session",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.live_session",
@@ -86730,12 +87035,6 @@
    "weight": 1
   },
   {
-   "from": "exec.live_session",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "exec.preparation",
    "to": "exec.specs",
    "kind": "uses",
@@ -86745,19 +87044,19 @@
    "from": "exec.registry",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 11
+   "weight": 12
   },
   {
    "from": "exec.registry",
    "to": "models.assembly_lineages",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.registry",
    "to": "models.assembly_lineages_v2",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.registry",
@@ -86768,6 +87067,12 @@
   {
    "from": "exec.registry",
    "to": "models.early",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.registry",
+   "to": "models.membrane",
    "kind": "uses",
    "weight": 1
   },
@@ -86811,13 +87116,13 @@
    "from": "exec.run_view",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.run_view",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.run_view",
@@ -86839,12 +87144,6 @@
   },
   {
    "from": "exec.run_view",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.run_view",
    "to": "models.composite",
    "kind": "uses",
    "weight": 1
@@ -86859,7 +87158,7 @@
    "from": "exec.run_view",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.runner",
@@ -86889,7 +87188,7 @@
    "from": "exec.runner",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.runner",
@@ -86907,7 +87206,7 @@
    "from": "exec.runner",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 10
+   "weight": 7
   },
   {
    "from": "exec.runner",
@@ -86941,12 +87240,6 @@
   },
   {
    "from": "exec.schedule",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "exec.schedule",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 11
@@ -86965,7 +87258,7 @@
   },
   {
    "from": "exec.schedule",
-   "to": "laws.template",
+   "to": "models.membrane",
    "kind": "uses",
    "weight": 1
   },
@@ -86980,12 +87273,6 @@
    "to": "models.vertex",
    "kind": "uses",
    "weight": 1
-  },
-  {
-   "from": "exec.spatial_replay",
-   "to": "exec.io",
-   "kind": "uses",
-   "weight": 3
   },
   {
    "from": "exec.specs",
@@ -87003,7 +87290,7 @@
    "from": "exec.specs",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 6
+   "weight": 4
   },
   {
    "from": "exec.specs",
@@ -87021,13 +87308,13 @@
    "from": "exec.specs",
    "to": "laws.channels",
    "kind": "uses",
-   "weight": 5
+   "weight": 3
   },
   {
    "from": "exec.specs",
    "to": "laws.cotransport",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "exec.specs",
@@ -87045,7 +87332,7 @@
    "from": "exec.specs",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 9
+   "weight": 6
   },
   {
    "from": "exec.specs",
@@ -87057,13 +87344,13 @@
    "from": "exec.specs",
    "to": "laws.levels_of_detail",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "exec.specs",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.specs",
@@ -87075,7 +87362,7 @@
    "from": "exec.specs",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 4
+   "weight": 1
   },
   {
    "from": "exec.specs",
@@ -87092,6 +87379,12 @@
   {
    "from": "exec.specs",
    "to": "models.composite",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "exec.specs",
+   "to": "models.membrane",
    "kind": "uses",
    "weight": 1
   },
@@ -87141,7 +87434,7 @@
    "from": "exec.specs",
    "to": "num.other",
    "kind": "uses",
-   "weight": 4
+   "weight": 1
   },
   {
    "from": "exec.specs",
@@ -87297,7 +87590,7 @@
    "from": "exec.vector_windows",
    "to": "exec.state",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "exec.vector_windows",
@@ -87309,7 +87602,7 @@
    "from": "exp.two_task",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 2
   },
   {
    "from": "exp.two_task",
@@ -87324,12 +87617,6 @@
    "weight": 1
   },
   {
-   "from": "exp.two_task",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "fr.compartment_ph",
    "to": "laws.electrodiffusion",
    "kind": "uses",
@@ -87338,12 +87625,6 @@
   {
    "from": "laws.calcium",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.calcium",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -87391,12 +87672,6 @@
   },
   {
    "from": "laws.declarations",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 2
@@ -87409,18 +87684,6 @@
   },
   {
    "from": "laws.declarations",
-   "to": "laws.channels",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
-   "to": "laws.cotransport",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
    "to": "laws.electrodiffusion",
    "kind": "uses",
    "weight": 5
@@ -87429,7 +87692,7 @@
    "from": "laws.declarations",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.declarations",
@@ -87439,21 +87702,9 @@
   },
   {
    "from": "laws.declarations",
-   "to": "laws.pumps",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.declarations",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.declarations",
@@ -87480,12 +87731,6 @@
    "weight": 1
   },
   {
-   "from": "laws.electrodiffusion",
-   "to": "laws.route_factors",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "laws.gard_catalysis",
    "to": "exec.modules",
    "kind": "uses",
@@ -87501,7 +87746,7 @@
    "from": "laws.gard_catalysis",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.gard_catalysis",
@@ -87512,12 +87757,6 @@
   {
    "from": "laws.inventory_coupling",
    "to": "exec.modules",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.inventory_coupling",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -87567,7 +87806,7 @@
    "from": "laws.kinds",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.kinds",
@@ -87597,7 +87836,7 @@
    "from": "laws.levels_of_detail",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.origin_laws",
@@ -87615,13 +87854,13 @@
    "from": "laws.origin_laws",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 8
+   "weight": 4
   },
   {
    "from": "laws.origin_laws",
    "to": "models.assembly_lineages",
    "kind": "uses",
-   "weight": 8
+   "weight": 4
   },
   {
    "from": "laws.origin_laws",
@@ -87637,12 +87876,6 @@
   },
   {
    "from": "laws.passive_permeation",
-   "to": "laws.cotransport",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.passive_permeation",
    "to": "laws.electrodiffusion",
    "kind": "uses",
    "weight": 6
@@ -87650,12 +87883,6 @@
   {
    "from": "laws.passive_permeation",
    "to": "laws.kinds",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.passive_permeation",
-   "to": "laws.route_factors",
    "kind": "uses",
    "weight": 1
   },
@@ -87669,7 +87896,7 @@
    "from": "laws.passive_permeation",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.passive_permeation",
@@ -87739,19 +87966,7 @@
   },
   {
    "from": "laws.route_factors",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "laws.route_factors",
    "to": "laws.transporters",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.species_identity",
-   "to": "exec.registry",
    "kind": "uses",
    "weight": 1
   },
@@ -87759,7 +87974,7 @@
    "from": "laws.species_identity",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "laws.species_identity",
@@ -87777,13 +87992,13 @@
    "from": "laws.species_identity",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.species_identity",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 3
+   "weight": 1
   },
   {
    "from": "laws.species_identity",
@@ -87807,7 +88022,7 @@
    "from": "laws.species_identity",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "laws.template",
@@ -87835,15 +88050,9 @@
   },
   {
    "from": "laws.transporters",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "laws.transporters",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "laws.transporters",
@@ -87859,31 +88068,13 @@
   },
   {
    "from": "laws.transporters",
-   "to": "laws.mechanics",
+   "to": "laws.pumps",
    "kind": "uses",
    "weight": 1
   },
   {
    "from": "laws.transporters",
-   "to": "laws.pumps",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "laws.transporters",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "laws.transporters",
    "to": "laws.species_identity",
-   "kind": "uses",
-   "weight": 3
-  },
-  {
-   "from": "laws.transporters",
-   "to": "laws.template",
    "kind": "uses",
    "weight": 3
   },
@@ -87915,7 +88106,7 @@
    "from": "models.assembly",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 7
+   "weight": 6
   },
   {
    "from": "models.assembly",
@@ -87936,12 +88127,6 @@
    "weight": 1
   },
   {
-   "from": "models.assembly",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "models.assembly_lineages",
    "to": "exec.devices",
    "kind": "uses",
@@ -87951,7 +88136,7 @@
    "from": "models.assembly_lineages",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages",
@@ -87979,12 +88164,6 @@
   },
   {
    "from": "models.assembly_lineages",
-   "to": "exec.state",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.assembly_lineages",
    "to": "laws.gard_catalysis",
    "kind": "uses",
    "weight": 1
@@ -87993,7 +88172,7 @@
    "from": "models.assembly_lineages",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 6
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages",
@@ -88017,7 +88196,7 @@
    "from": "models.assembly_lineages_v2",
    "to": "exec.io",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages_v2",
@@ -88045,12 +88224,6 @@
   },
   {
    "from": "models.assembly_lineages_v2",
-   "to": "exec.state",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.assembly_lineages_v2",
    "to": "laws.origin_laws",
    "kind": "uses",
    "weight": 5
@@ -88065,13 +88238,13 @@
    "from": "models.assembly_lineages_v2",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 46
+   "weight": 19
   },
   {
    "from": "models.assembly_lineages_v2",
    "to": "models.assembly_lineages",
    "kind": "uses",
-   "weight": 24
+   "weight": 13
   },
   {
    "from": "models.assembly_lineages_v2",
@@ -88083,7 +88256,7 @@
    "from": "models.assembly_lineages_v2",
    "to": "num.other",
    "kind": "uses",
-   "weight": 4
+   "weight": 2
   },
   {
    "from": "models.assembly_lineages_v2",
@@ -88099,12 +88272,6 @@
   },
   {
    "from": "models.composite",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "models.composite",
    "to": "exec.schedule",
    "kind": "uses",
    "weight": 1
@@ -88113,7 +88280,7 @@
    "from": "models.composite",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "models.composite",
@@ -88136,12 +88303,6 @@
   {
    "from": "models.composite",
    "to": "laws.species_identity",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "models.composite",
-   "to": "laws.template",
    "kind": "uses",
    "weight": 2
   },
@@ -88173,7 +88334,7 @@
    "from": "models.composite",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.composite",
@@ -88260,6 +88421,24 @@
    "weight": 1
   },
   {
+   "from": "models.membrane",
+   "to": "exec.specs",
+   "kind": "uses",
+   "weight": 2
+  },
+  {
+   "from": "models.membrane",
+   "to": "exec.state",
+   "kind": "uses",
+   "weight": 2
+  },
+  {
+   "from": "models.membrane",
+   "to": "laws.membrane_surface",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
    "from": "models.pump_tissue",
    "to": "exec.energy_check",
    "kind": "uses",
@@ -88273,12 +88452,6 @@
   },
   {
    "from": "models.pump_tissue",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 4
-  },
-  {
-   "from": "models.pump_tissue",
    "to": "exec.schedule",
    "kind": "uses",
    "weight": 2
@@ -88287,7 +88460,7 @@
    "from": "models.pump_tissue",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 9
+   "weight": 8
   },
   {
    "from": "models.pump_tissue",
@@ -88305,13 +88478,7 @@
    "from": "models.pump_tissue",
    "to": "laws.channels",
    "kind": "uses",
-   "weight": 4
-  },
-  {
-   "from": "models.pump_tissue",
-   "to": "laws.cotransport",
-   "kind": "uses",
-   "weight": 1
+   "weight": 3
   },
   {
    "from": "models.pump_tissue",
@@ -88323,19 +88490,19 @@
    "from": "models.pump_tissue",
    "to": "laws.electrodiffusion",
    "kind": "uses",
-   "weight": 7
+   "weight": 6
   },
   {
    "from": "models.pump_tissue",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 8
+   "weight": 5
   },
   {
    "from": "models.pump_tissue",
    "to": "laws.kinds",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.pump_tissue",
@@ -88347,13 +88514,7 @@
    "from": "models.pump_tissue",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 11
-  },
-  {
-   "from": "models.pump_tissue",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
+   "weight": 8
   },
   {
    "from": "models.pump_tissue",
@@ -88365,7 +88526,7 @@
    "from": "models.pump_tissue",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.pump_tissue",
@@ -88401,7 +88562,7 @@
    "from": "models.pump_tissue",
    "to": "num.other",
    "kind": "uses",
-   "weight": 5
+   "weight": 1
   },
   {
    "from": "models.pump_tissue",
@@ -88423,15 +88584,9 @@
   },
   {
    "from": "models.replacement",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.replacement",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "models.replacement",
@@ -88458,18 +88613,6 @@
    "weight": 1
   },
   {
-   "from": "models.replacement",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "models.resolved",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
    "from": "models.resolved",
    "to": "exec.schedule",
    "kind": "uses",
@@ -88491,7 +88634,7 @@
    "from": "models.resolved",
    "to": "laws.channels",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.resolved",
@@ -88503,13 +88646,13 @@
    "from": "models.resolved",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.resolved",
    "to": "laws.pumps",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "models.resolved",
@@ -88522,12 +88665,6 @@
    "to": "num.field",
    "kind": "uses",
    "weight": 4
-  },
-  {
-   "from": "models.resolved",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 2
   },
   {
    "from": "models.resolved",
@@ -88551,19 +88688,13 @@
    "from": "models.vertex",
    "to": "laws.mechanics",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "models.water",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "models.water",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 10
+   "weight": 8
   },
   {
    "from": "models.water",
@@ -88576,12 +88707,6 @@
    "to": "models.pump_tissue",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "models.water",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "models.water",
@@ -88602,12 +88727,6 @@
    "weight": 1
   },
   {
-   "from": "models.water",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
    "from": "num.blas_pin",
    "to": "exec.specs",
    "kind": "uses",
@@ -88616,12 +88735,6 @@
   {
    "from": "num.buffered_volume_gauge",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "num.buffered_volume_gauge",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -88640,12 +88753,6 @@
   {
    "from": "num.continuum_grid",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "num.continuum_grid",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -88665,7 +88772,7 @@
    "from": "num.continuum_grid",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.field",
@@ -88683,7 +88790,7 @@
    "from": "num.field",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.field",
@@ -88707,12 +88814,6 @@
    "from": "num.imex",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "num.mech_analysis",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -88725,7 +88826,7 @@
    "from": "num.mech_analysis",
    "to": "laws.mechanics",
    "kind": "uses",
-   "weight": 4
+   "weight": 2
   },
   {
    "from": "num.mech_analysis",
@@ -88779,7 +88880,7 @@
    "from": "num.projective",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 3
+   "weight": 1
   },
   {
    "from": "num.projective",
@@ -88809,7 +88910,7 @@
    "from": "num.projective",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.projective",
@@ -88818,16 +88919,10 @@
    "weight": 1
   },
   {
-   "from": "num.projective",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "num.stationary",
    "to": "exec.registry",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "num.stationary",
@@ -88858,12 +88953,6 @@
    "to": "num.field",
    "kind": "uses",
    "weight": 1
-  },
-  {
-   "from": "num.stationary",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 2
   },
   {
    "from": "num.transport",
@@ -88897,21 +88986,9 @@
   },
   {
    "from": "op.cells.operator.cell_growth@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.cell_growth@1",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.cell_growth@1",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.cell_growth@1",
@@ -88963,12 +89040,6 @@
   },
   {
    "from": "op.cells.operator.cell_growth@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.cell_growth@1",
    "to": "op.cells.operator.continuum_field_exchange@1",
    "kind": "uses",
    "weight": 1
@@ -88989,19 +89060,13 @@
    "from": "op.cells.operator.cell_growth@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.cell_owned_compartments@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
@@ -89013,7 +89078,7 @@
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
@@ -89024,12 +89089,6 @@
   {
    "from": "op.cells.operator.cell_owned_compartments@1",
    "to": "num.field",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.cell_owned_compartments@1",
-   "to": "num.other",
    "kind": "uses",
    "weight": 1
   },
@@ -89047,15 +89106,9 @@
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.continuum_field_exchange@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
@@ -89067,12 +89120,6 @@
    "from": "op.cells.operator.continuum_field_exchange@1",
    "to": "laws.kinds",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.continuum_field_exchange@1",
-   "to": "laws.reactions",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89080,12 +89127,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.continuum_field_exchange@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
@@ -89109,7 +89150,7 @@
    "from": "op.cells.operator.continuum_field_exchange@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.continuum_field_exchange@1",
@@ -89145,7 +89186,7 @@
    "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
@@ -89162,12 +89203,6 @@
   {
    "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
    "to": "op.contract",
-   "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.electrode_current_injection@1",
-   "to": "exec.registry",
    "kind": "uses",
    "weight": 1
   },
@@ -89215,25 +89250,13 @@
   },
   {
    "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 6
+   "weight": 5
   },
   {
    "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
-   "to": "laws.kinds",
    "kind": "uses",
    "weight": 1
   },
@@ -89269,12 +89292,6 @@
   },
   {
    "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "to": "num.water",
    "kind": "uses",
    "weight": 1
@@ -89287,27 +89304,15 @@
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.integer_unit_population@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.integer_unit_population@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
@@ -89319,7 +89324,7 @@
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.integer_unit_population@1",
@@ -89331,19 +89336,13 @@
    "from": "op.cells.operator.integer_unit_population@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.isopotential_partition@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
@@ -89365,12 +89364,6 @@
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.isopotential_partition@1",
    "to": "models.composite",
    "kind": "uses",
    "weight": 1
@@ -89389,12 +89382,6 @@
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.isopotential_partition@1",
    "to": "op.cells.operator.membrane_entity_state@1",
    "kind": "uses",
    "weight": 1
@@ -89403,19 +89390,13 @@
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.k_anion_symport_mass_action@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
@@ -89427,7 +89408,7 @@
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
    "to": "laws.cotransport",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.k_anion_symport_mass_action@1",
@@ -89461,15 +89442,9 @@
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.liquid_routing@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
@@ -89485,12 +89460,6 @@
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.liquid_routing@1",
    "to": "models.pump_tissue",
    "kind": "uses",
    "weight": 1
@@ -89499,7 +89468,7 @@
    "from": "op.cells.operator.liquid_routing@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
@@ -89529,29 +89498,17 @@
    "from": "op.cells.operator.liquid_routing@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.local_species_reactions@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.local_species_reactions@1",
-   "to": "laws.reactions",
    "kind": "uses",
    "weight": 1
   },
@@ -89589,12 +89546,6 @@
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.membrane_entity_state@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89623,12 +89574,6 @@
   },
   {
    "from": "op.cells.operator.moving_slot_division@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.moving_slot_division@1",
    "to": "exec.specs",
    "kind": "uses",
    "weight": 2
@@ -89643,12 +89588,6 @@
    "from": "op.cells.operator.moving_slot_division@1",
    "to": "laws.kinds",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.moving_slot_division@1",
-   "to": "laws.mechanics",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89656,12 +89595,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.moving_slot_division@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.moving_slot_division@1",
@@ -89691,7 +89624,7 @@
    "from": "op.cells.operator.moving_slot_division@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.moving_slot_division@1",
@@ -89715,19 +89648,13 @@
    "from": "op.cells.operator.moving_slot_division@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.neutral_arrival_labels@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
@@ -89749,12 +89676,6 @@
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.neutral_arrival_labels@1",
    "to": "num.field",
    "kind": "uses",
    "weight": 1
@@ -89763,7 +89684,7 @@
    "from": "op.cells.operator.neutral_arrival_labels@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.neutral_arrival_labels@1",
@@ -89779,27 +89700,15 @@
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.population_unit_turnover@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.population_unit_turnover@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
@@ -89841,19 +89750,13 @@
    "from": "op.cells.operator.population_unit_turnover@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.restricted_cleft_lumen@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@1",
@@ -89907,19 +89810,13 @@
    "from": "op.cells.operator.restricted_cleft_lumen@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.restricted_cleft_lumen@2",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@2",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.restricted_cleft_lumen@2",
@@ -89973,12 +89870,6 @@
    "from": "op.cells.operator.restricted_cleft_lumen@2",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_bath_composition@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
@@ -89990,12 +89881,6 @@
   {
    "from": "op.cells.operator.scheduled_bath_composition@1",
    "to": "laws.electrodiffusion",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_bath_composition@1",
-   "to": "laws.kinds",
    "kind": "uses",
    "weight": 1
   },
@@ -90027,7 +89912,7 @@
    "from": "op.cells.operator.scheduled_bath_composition@1",
    "to": "num.other",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_bath_composition@1",
@@ -90045,19 +89930,13 @@
    "from": "op.cells.operator.scheduled_bath_composition@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_cell_replacement@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 6
+   "weight": 5
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
@@ -90069,7 +89948,7 @@
    "from": "op.cells.operator.scheduled_cell_replacement@1",
    "to": "laws.junctions",
    "kind": "uses",
-   "weight": 3
+   "weight": 2
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
@@ -90109,15 +89988,9 @@
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@2",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_cell_replacement@2",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 6
+   "weight": 5
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@2",
@@ -90150,22 +90023,10 @@
    "weight": 1
   },
   {
-   "from": "op.cells.operator.scheduled_cell_replacement@2",
-   "to": "op.contract",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_insertion@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 5
+   "weight": 4
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
@@ -90199,12 +90060,6 @@
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
-   "to": "num.other",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_insertion@1",
    "to": "op.cells.operator.membrane_entity_state@1",
    "kind": "uses",
    "weight": 1
@@ -90213,19 +90068,13 @@
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_insertion@2",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
@@ -90267,19 +90116,13 @@
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_membrane_trafficking@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
@@ -90333,19 +90176,13 @@
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_species_exchange@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_species_exchange@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_species_exchange@1",
@@ -90369,19 +90206,13 @@
    "from": "op.cells.operator.scheduled_species_exchange@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.scheduled_species_turnover@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 9
+   "weight": 7
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
@@ -90394,12 +90225,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.scheduled_species_turnover@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
@@ -90435,19 +90260,13 @@
    "from": "op.cells.operator.scheduled_species_turnover@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 4
-  },
-  {
-   "from": "op.cells.operator.site_occupancy@1",
-   "to": "exec.registry",
-   "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "op.cells.operator.site_occupancy@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.site_occupancy@1",
@@ -90501,13 +90320,13 @@
    "from": "op.cells.operator.site_occupancy@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
+   "weight": 1
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
@@ -90517,21 +90336,9 @@
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
-   "to": "laws.reactions",
-   "kind": "uses",
-   "weight": 1
-  },
-  {
-   "from": "op.cells.operator.species_regulated_availability@1",
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 2
-  },
-  {
-   "from": "op.cells.operator.species_regulated_availability@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.species_regulated_availability@1",
@@ -90555,19 +90362,13 @@
    "from": "op.cells.operator.species_regulated_availability@1",
    "to": "op.contract",
    "kind": "uses",
-   "weight": 2
-  },
-  {
-   "from": "op.cells.operator.templated_polymerisation@1",
-   "to": "exec.registry",
-   "kind": "uses",
    "weight": 1
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
    "to": "exec.specs",
    "kind": "uses",
-   "weight": 4
+   "weight": 3
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
@@ -90586,12 +90387,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.templated_polymerisation@1",
-   "to": "laws.template",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
@@ -90633,7 +90428,61 @@
    "from": "op.cells.operator.templated_polymerisation@1",
    "to": "op.contract",
    "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "exec.spatial_replay",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "exec.specs",
+   "kind": "uses",
    "weight": 2
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "laws.electrodiffusion",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "laws.membrane_surface",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "laws.species_identity",
+   "kind": "uses",
+   "weight": 3
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "models.composite",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "models.pump_tissue",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "op.cells.operator.scheduled_species_turnover@1",
+   "kind": "uses",
+   "weight": 2
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "op.contract",
+   "kind": "uses",
+   "weight": 1
   },
   {
    "from": "op.contract",
@@ -90657,7 +90506,7 @@
    "from": "op.contract",
    "to": "laws.template",
    "kind": "uses",
-   "weight": 3
+   "weight": 1
   },
   {
    "from": "op.contract",
@@ -91167,6 +91016,20 @@
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.volume_surface_exchange@1",
    "to": "state.extracellular_environment",
    "kind": "writes",
    "weight": 1,

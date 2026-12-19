@@ -293,6 +293,55 @@ and none was added: the reactions (D523). The Lean project's claims were not mad
 not moved since their stamp, the commit of D520. Its rename map is the same as the second 16 December
 one's.
 
+A second refresh on 17 December uses clean main revision `7914b6608e9942d517eaaadc04f0c89da6368e1a`,
+after D525 and D526. Its export lists 75 laws, six kinds, 39 operators and 15 active models: one model
+is new, `cells.model.triangulated_membrane_mechanics@1` (D526), a model family with no rows, declared
+in `src/cells/definitions/triangulated_membrane_spec.py` and run by
+`src/cells/models/triangulated_membrane.py`. No piece was added or removed, no declaration changed and
+no line moved. The standing file states the same 22 pieces and 3 models, where it stated 2: the new
+model is `development`, its record the design note's section 6, with a scope that says what it holds
+and what it leaves out. Among the models that makes 2 qualified and 1 development; 14 of the 25 stated
+pieces and models have several records. Five engine files are new and four changed: the model's part,
+its laws of the membrane's surface and its morphometrics each stand in a new part of their own, the
+membrane's recorder of replay packages in the spatial replay recorder's part, and its definitions among
+the definitions; the definitions, the schedule, the static model table and the registry of models
+changed to wire it in. The Lean project's claims were not made again: `lean/` has not moved since
+their stamp, the commit of D520. Its rename map is the same as the first 17 December one's.
+
+The 18 December refresh uses clean main revision `39a77a84ee3d97096ff04d5bc53cb547af38d11e`, after
+D527, the merge of this lane's fifteenth head, and D528. Its export is the second 17 December one's but
+for the revision it states: 75 laws, six kinds, 39 operators and 15 active models, no declaration
+changed and no line moved, and no engine file under `src/` changed. D528 changed one file of the
+engine's, its standing record. It states the same 22 pieces and 3 models, each at the same word as
+before (among the pieces 7 landed, 6 qualified, 4 established, 4 paused and 1 development; among the
+models 2 qualified and 1 development), and rewords the four older cycle laws of the mitochondria work
+(complexes I, III and IV and ATP synthesis): the first of each one's two records is `established` where
+it was `landed`, its source the progress archive's "Runs"
+(`docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md`) where it was the core laws' roadmap, and its scope
+says that the law passed a comparison at the level of components against the registered code-blind
+references of the mitochondria work; the second, `paused` (D268), says that no whole-organelle
+comparison protocol has been judged; and the scope of each law says both. Among the records that makes
+10 landed where there were 14 and 5 established where there was 1; 14 of the 25 stated pieces and
+models still have several records. The Lean project's claims were not made again: `lean/` has not moved
+since their stamp, the commit of D520. Its rename map is the same as the second 17 December one's.
+
+A second refresh on 18 December uses clean main revision `98439e4b9d119e2511019c5118b78816620b78bd`,
+after D529. Its export lists 75 laws, six kinds, 40 operators and 15 active models: one operator is new,
+`cells.operator.volume_surface_exchange@1` (FR-69), declared in
+`src/cells/operators/volume_surface_exchange.py` with a split part, which the composite model now lists
+among its rows (32, 31 before). No other declaration changed; one line moved
+(`cells.operator.liquid_routing@1`, whose refusals now name the new operator). The standing file states
+23 pieces and the same 3 models, 22 pieces before: the new operator is `development`, its record the
+design note's standing record (`docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md`), with a scope that says
+what it holds and what it leaves out. Among the pieces that makes 7 landed, 6 qualified, 4 established,
+4 paused and 2 development; among the models 2 qualified and 1 development; 14 of the 26 stated pieces
+and models have several records. Two engine files are new and one changed: the operator's file stands
+in its own part, as every operator of the composite does; its host-only bridge from a triangulated mesh
+and exporter of replay packages (`src/cells/records/volume_surface_replay.py`) in the spatial replay
+recorder's part; and liquid routing changed. The Lean project's claims were not made again: `lean/` has
+not moved since their stamp, the commit of D520. Its rename map is the same as the first 18 December
+one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

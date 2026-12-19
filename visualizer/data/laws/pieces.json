@@ -2,20 +2,20 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main fc66f4a2",
+  "read": "Read from the engine's declarations at main 98439e4b",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
-   "short": "fc66f4a2",
+   "revision": "98439e4b9d119e2511019c5118b78816620b78bd",
+   "short": "98439e4b",
    "dirty": false,
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
   "pages": {
-   "read": "The engine's pages, read by git at the manifest's revision, main fc66f4a2",
-   "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+   "read": "The engine's pages, read by git at the manifest's revision, main 98439e4b",
+   "revision": "98439e4b9d119e2511019c5118b78816620b78bd",
    "pieces": 25,
    "models": 0
   }
@@ -14533,7 +14533,7 @@
      "routing_volume",
      "routing_ions"
     ],
-    "line": 2307,
+    "line": 2311,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -18770,6 +18770,202 @@
    }
   },
   {
+   "id": "cells.operator.volume_surface_exchange@1",
+   "family": "split",
+   "where": "declared",
+   "box": null,
+   "declared": {
+    "changes": null,
+    "controls": [],
+    "declared_host": "cells.model.resolved_pump_composite@1",
+    "declared_id": "cells.operator.volume_surface_exchange@1",
+    "doc": null,
+    "energy": {
+     "heat": [
+      "vse_dissipated_energy_pJ"
+     ],
+     "work": []
+    },
+    "family": "cells.model.resolved_pump_composite@1",
+    "fields": {
+     "class_name": "VolumeSurfaceExchange",
+     "closes": [],
+     "declaration_only": false,
+     "experiment_keys": [],
+     "parts": [
+      "split"
+     ],
+     "record_kinds": {
+      "vse_binding_dissipation_rate_pJ_per_s": "rate",
+      "vse_binding_flux_fmol_per_um2_s": "rate",
+      "vse_binding_net_fmol": "cumulative",
+      "vse_bulk_to_surface_cell_fmol": "cumulative",
+      "vse_bulk_to_surface_outside_fmol": "cumulative",
+      "vse_dissipated_energy_pJ": "cumulative",
+      "vse_energy_magnitude_pJ": "cumulative",
+      "vse_lateral_dissipation_rate_pJ_per_s": "rate",
+      "vse_lateral_flux_fmol_per_s": "rate",
+      "vse_lateral_net_fmol": "cumulative",
+      "vse_moiety_total_fmol": "amount",
+      "vse_patch_area_um2": "level",
+      "vse_patch_bulk_volume_um3": "level",
+      "vse_surface_amount_fmol": "amount",
+      "vse_surface_density_fmol_per_um2": "level",
+      "vse_surface_increment_fmol": "amount"
+     },
+     "record_layers": {},
+     "retires": false,
+     "step_method": "ssprk33_conservative_volume_surface_half_steps@1"
+    },
+    "host": "cells.model.resolved_pump_composite@1",
+    "id": "cells.operator.volume_surface_exchange@1",
+    "interface": "cells.operator@1",
+    "kernels": null,
+    "laws": null,
+    "ledgers": [
+     "volume_surface_material",
+     "volume_surface_moiety"
+    ],
+    "line": 1357,
+    "models": [
+     "cells.model.resolved_pump_composite@1"
+    ],
+    "module": "cells.operators.volume_surface_exchange",
+    "module_path": "src/cells/operators/volume_surface_exchange.py",
+    "name": "volume_surface_exchange",
+    "namespace": "cells",
+    "owns": {
+     "vse_binding_net_fmol": [
+      "vse_species",
+      "vse_patch"
+     ],
+     "vse_bulk_to_surface_cell_fmol": [
+      "species",
+      "cell_slot"
+     ],
+     "vse_bulk_to_surface_outside_fmol": [
+      "species",
+      "extracellular_slot"
+     ],
+     "vse_dissipated_energy_pJ": [
+      "vse_species"
+     ],
+     "vse_energy_magnitude_pJ": [
+      "vse_species"
+     ],
+     "vse_lateral_net_fmol": [
+      "vse_species",
+      "vse_edge"
+     ],
+     "vse_surface_increment_fmol": [
+      "vse_species",
+      "vse_patch"
+     ]
+    },
+    "piece": "operator",
+    "provenance": null,
+    "provides": [
+     "vse_surface_amount_fmol",
+     "vse_surface_density_fmol_per_um2",
+     "vse_patch_area_um2",
+     "vse_patch_bulk_volume_um3",
+     "vse_binding_flux_fmol_per_um2_s",
+     "vse_lateral_flux_fmol_per_s",
+     "vse_binding_dissipation_rate_pJ_per_s",
+     "vse_lateral_dissipation_rate_pJ_per_s",
+     "vse_moiety_total_fmol"
+    ],
+    "reads": [
+     {
+      "mode": "fixed",
+      "name": "volume",
+      "scoped": false,
+      "stage": "split"
+     },
+     {
+      "mode": "fixed",
+      "name": "extracellular_volume",
+      "scoped": false,
+      "stage": "split"
+     },
+     {
+      "mode": "fixed",
+      "name": "active",
+      "scoped": false,
+      "stage": "split"
+     },
+     {
+      "mode": "fixed",
+      "name": "outside_active",
+      "scoped": false,
+      "stage": "split"
+     }
+    ],
+    "requires": {
+     "kinds": [],
+     "laws": []
+    },
+    "signs": {
+     "vse_binding_flux_fmol_per_um2_s": {
+      "from": "bulk",
+      "says": "positive for areal binding flux J = m (k_on c - k_off sigma) from the adjacent bulk volume onto the membrane patch",
+      "to": "surface"
+     },
+     "vse_binding_net_fmol": {
+      "from": "bulk",
+      "says": "positive for cumulative net solute transfer from the adjacent finite bulk volume onto the membrane patch",
+      "to": "surface"
+     },
+     "vse_lateral_flux_fmol_per_s": {
+      "from": "patch_a",
+      "says": "positive for lateral diffusive flux F = D_lat w (sigma_a - sigma_b) from patch_a to patch_b",
+      "to": "patch_b"
+     },
+     "vse_lateral_net_fmol": {
+      "from": "patch_a",
+      "says": "positive for cumulative net lateral solute transfer from patch_a to patch_b across the shared edge",
+      "to": "patch_b"
+     }
+    },
+    "status": "development",
+    "status_source": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md#standing-record",
+    "test": null,
+    "units": {
+     "active": "1",
+     "amount_increment": null,
+     "extracellular_amount_increment": null,
+     "extracellular_volume": "pL",
+     "outside_active": "1",
+     "volume": "pL",
+     "vse_binding_dissipation_rate_pJ_per_s": "pJ/s",
+     "vse_binding_flux_fmol_per_um2_s": "fmol/(um2*s)",
+     "vse_binding_net_fmol": "fmol",
+     "vse_bulk_to_surface_cell_fmol": "fmol",
+     "vse_bulk_to_surface_outside_fmol": "fmol",
+     "vse_dissipated_energy_pJ": "pJ",
+     "vse_energy_magnitude_pJ": "pJ",
+     "vse_lateral_dissipation_rate_pJ_per_s": "pJ/s",
+     "vse_lateral_flux_fmol_per_s": "fmol/s",
+     "vse_lateral_net_fmol": "fmol",
+     "vse_moiety_total_fmol": "fmol",
+     "vse_patch_area_um2": "um2",
+     "vse_patch_bulk_volume_um3": "um3",
+     "vse_surface_amount_fmol": "fmol",
+     "vse_surface_density_fmol_per_um2": "fmol/um2",
+     "vse_surface_increment_fmol": "fmol"
+    },
+    "version": 1,
+    "writes": {
+     "amount_increment": [
+      "vse_bulk_to_surface_cell_fmol"
+     ],
+     "extracellular_amount_increment": [
+      "vse_bulk_to_surface_outside_fmol"
+     ]
+    }
+   }
+  },
+  {
    "id": "junction_ungated@1",
    "family": "design-junction",
    "where": "design",
@@ -19466,6 +19662,13 @@
       "slot": null
      },
      {
+      "declared_id": "cells.operator.volume_surface_exchange@1",
+      "id": "cells.operator.volume_surface_exchange@1",
+      "piece": "operator",
+      "role": "operator",
+      "slot": null
+     },
+     {
       "declared_id": "cells.operator_representation.site_uptake_saturable_sink@1",
       "id": "cells.operator_representation.site_uptake_saturable_sink@1",
       "piece": "law",
@@ -19859,6 +20062,21 @@
    }
   },
   {
+   "id": "cells.model.triangulated_membrane_mechanics@1",
+   "short": null,
+   "boxes": [],
+   "declared": {
+    "declared_id": "cells.model.triangulated_membrane_mechanics@1",
+    "doc": null,
+    "id": "cells.model.triangulated_membrane_mechanics@1",
+    "module": "cells.definitions.triangulated_membrane_spec",
+    "module_path": "src/cells/definitions/triangulated_membrane_spec.py",
+    "next_code": null,
+    "rows": [],
+    "type": "family"
+   }
+  },
+  {
    "id": "cells.model.reaction_transport@1",
    "short": null,
    "boxes": [],
@@ -20061,7 +20279,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+  "revision": "98439e4b9d119e2511019c5118b78816620b78bd",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -20679,11 +20897,11 @@
   }
  },
  "counts": {
-  "pieces": 120,
+  "pieces": 121,
   "by_piece": {
    "kind": 6,
    "law": 75,
-   "operator": 39
+   "operator": 40
   },
   "by_interface": {
    "cells.assembly_geometry@1": 2,
@@ -20701,7 +20919,7 @@
    "cells.junction_law@1": 2,
    "cells.kind@1": 6,
    "cells.lineage_operator@1": 2,
-   "cells.operator@1": 30,
+   "cells.operator@1": 31,
    "cells.operator_representation@1": 1,
    "cells.population_structure@1": 1,
    "cells.rate_factor_law@1": 3,
@@ -20721,7 +20939,7 @@
    "regulation": 7,
    "law": 1,
    "kind": 6,
-   "split": 13,
+   "split": 14,
    "event-split": 9,
    "event": 4,
    "process": 1,
@@ -20737,7 +20955,7 @@
    "inner": 1,
    "composite": 1,
    "composition": 3,
-   "family": 9
+   "family": 10
   },
   "designed": 13,
   "not_extracted": 27
@@ -20779,6 +20997,11 @@
     "scope": "Core modular inner bioelectric model qualified on CPU across its registered law/kind protocols (D172 modular core with BETSE parity and results gate) and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true; each declared law or kind keeps its own scoped standing, and unqualified GPU paths remain refused.",
     "status": "qualified",
     "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+   },
+   "cells.model.triangulated_membrane_mechanics@1": {
+    "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers); leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, and transport/bioelectric coupling; development scope awaiting independent review and gate.",
+    "status": "development",
+    "status_source": "docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md#6-standing-record"
    }
   },
   "origin": "git checkout",
@@ -20828,17 +21051,17 @@
    "cells.cycle.cytochrome_c_oxygen_proton_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band, worst row 0.191 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B cytochrome c:oxygen proton-pumping cycle law (Beard 2005/2006 Eq. 9 per O2, q = +8, affinity share 4; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex IV or assembly machine model.",
+    "scope": "Aggregate Frame-B cytochrome c:oxygen proton-pumping cycle law (Beard 2005/2006 Eq. 9 per O2, q = +8, affinity share 4; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band, worst row 0.191, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex IV or assembly machine model.",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -20872,17 +21095,17 @@
    "cells.cycle.nadh_ubiquinone_proton_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band, worst row 0.020 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B NADH:ubiquinone proton-pumping cycle law (Beard 2005/2006 Eqs. 2-5, q = +4; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex I or assembly machine model.",
+    "scope": "Aggregate Frame-B NADH:ubiquinone proton-pumping cycle law (Beard 2005/2006 Eqs. 2-5, q = +4; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band, worst row 0.020, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex I or assembly machine model.",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -20894,17 +21117,17 @@
    "cells.cycle.proton_coupled_atp_synthesis_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band, worst row 0.035 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B proton-coupled ATP synthesis cycle law (Beard 2005/2006 Eqs. 10-11, fixed n_A = 3 H+/ATP, q = -3; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit rotary or assembly ATP synthase machine model (FR-13/D209 M1 unbuilt).",
+    "scope": "Aggregate Frame-B proton-coupled ATP synthesis cycle law (Beard 2005/2006 Eqs. 10-11, fixed n_A = 3 H+/ATP, q = -3; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band, worst row 0.035, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit rotary or assembly ATP synthase machine model (FR-13/D209 M1 unbuilt).",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -20921,17 +21144,17 @@
    "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1": {
     "records": [
      {
-      "scope": "Landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, host-P ledger closure tests, and non-registered MT-1 component-reference checks (every row in band across Eq. 7 and Eq. 24, both plants caught).",
-      "status": "landed",
-      "status_source": "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main"
+      "scope": "Passed component-level comparison against the registered code-blind MT-1 component references (tag mito-components-registration-2026-11-20: every row in band across Eq. 7 and Eq. 24, worst row 0.110 of band, both plants caught on every row) and landed on main on CPU on 20 Nov 2026 (tag mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) under D235/D236 Frame-B Beard 2005/2006 equations with mitochondria-lane review, full engine gate, and host-P ledger closure checks; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause.",
+      "status": "established",
+      "status_source": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs"
      },
      {
-      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no pre-registered comparison protocol has been judged.",
+      "scope": "Mitochondria validation lane (MT-1b/MT-2 whole-organelle comparison) paused by user decision in D268 and remains paused; no whole-organelle comparison protocol has been judged.",
       "status": "paused",
       "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
      }
     ],
-    "scope": "Aggregate Frame-B ubiquinol:cytochrome c proton-pumping cycle law (Beard 2005/2006 Eqs. 6, 7 and restored Eq. 24 with Pi modulation, q = +2, affinity share 2; D236) landed on main on CPU on 20 Nov 2026 (head 1; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, host-P ledger closure checks, and non-registered MT-1 component-reference checks before the mitochondria lane was paused by user decision in D268; no pre-registered comparison protocol has been judged, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex III or assembly machine model.",
+    "scope": "Aggregate Frame-B ubiquinol:cytochrome c proton-pumping cycle law (Beard 2005/2006 Eqs. 6, 7 and restored Eq. 24 with Pi modulation, q = +2, affinity share 2; D236) established at component level against the registered code-blind MT-1 component references (mito-components-registration-2026-11-20: every row in band across Eq. 7 and Eq. 24, worst row 0.110, both plants caught) and landed on main on CPU on 20 Nov 2026 (mito-laws-head1-landed-2026-11-20; material_term added 25 Nov 2026) with mitochondria-lane review, full engine gate, and host-P ledger closure checks before the mitochondria lane was paused by user decision in D268; coupled whole-organelle MT-1b/MT-2 comparison was not completed before pause, lacks stage_term (refused at compartment nodes), and does NOT represent an explicit multi-subunit Complex III or assembly machine model.",
     "status": "paused",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
    },
@@ -21056,9 +21279,14 @@
     "scope": "Numerically qualified on CPU inside cells.model.assembly_lineages@2 for single-daughter continuation='first' under OL6 Protocol G (1,280 seeds across scopes 1 and 2); opt-in shared-pool continuation='both' landed with 2-round independent review in D473 (CPU only, no checkpoints or run_lanes).",
     "status": "qualified",
     "status_source": "docs/history/DECISIONS_D001_D400.md#d322-ol6-protocol-g-passes-in-both-scopes"
+   },
+   "cells.operator.volume_surface_exchange@1": {
+    "scope": "Conservative neutral bulk-volume to connected-surface binding/unbinding and area-weighted lateral surface diffusion on fixed patch graphs and Delaunay 3-D triangulated cell meshes (CPU float64 only, SSPRK(3,3) Strang half-steps, TwoSum material/moiety and ideal Henry-surface free-energy/dissipation closure); leaves out GPU execution, charged species electrostatics, dynamic volume/area coupling, and non-Delaunay negative-conductance meshes; development scope awaiting independent review and gate.",
+    "status": "development",
+    "status_source": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md#standing-record"
    }
   },
-  "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5",
+  "revision": "98439e4b9d119e2511019c5118b78816620b78bd",
   "status_vocabulary": {
    "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
    "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

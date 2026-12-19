@@ -464,6 +464,13 @@
      "slot": null
     },
     {
+     "declared_id": "cells.operator.volume_surface_exchange@1",
+     "id": "cells.operator.volume_surface_exchange@1",
+     "piece": "operator",
+     "role": "operator",
+     "slot": null
+    },
+    {
      "declared_id": "cells.operator_representation.site_uptake_saturable_sink@1",
      "id": "cells.operator_representation.site_uptake_saturable_sink@1",
      "piece": "law",
@@ -801,6 +808,16 @@
    "id": "cells.model.apical_vertex_mechanics@1",
    "module": "cells.definitions.apical_vertex_spec",
    "module_path": "src/cells/definitions/apical_vertex_spec.py",
+   "next_code": null,
+   "rows": [],
+   "type": "family"
+  },
+  {
+   "declared_id": "cells.model.triangulated_membrane_mechanics@1",
+   "doc": null,
+   "id": "cells.model.triangulated_membrane_mechanics@1",
+   "module": "cells.definitions.triangulated_membrane_spec",
+   "module_path": "src/cells/definitions/triangulated_membrane_spec.py",
    "next_code": null,
    "rows": [],
    "type": "family"
@@ -14435,7 +14452,7 @@
     "routing_volume",
     "routing_ions"
    ],
-   "line": 2307,
+   "line": 2311,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -18465,7 +18482,197 @@
    "units": {},
    "version": 1,
    "writes": null
+  },
+  {
+   "changes": null,
+   "controls": [],
+   "declared_host": "cells.model.resolved_pump_composite@1",
+   "declared_id": "cells.operator.volume_surface_exchange@1",
+   "doc": null,
+   "energy": {
+    "heat": [
+     "vse_dissipated_energy_pJ"
+    ],
+    "work": []
+   },
+   "family": "cells.model.resolved_pump_composite@1",
+   "fields": {
+    "class_name": "VolumeSurfaceExchange",
+    "closes": [],
+    "declaration_only": false,
+    "experiment_keys": [],
+    "parts": [
+     "split"
+    ],
+    "record_kinds": {
+     "vse_binding_dissipation_rate_pJ_per_s": "rate",
+     "vse_binding_flux_fmol_per_um2_s": "rate",
+     "vse_binding_net_fmol": "cumulative",
+     "vse_bulk_to_surface_cell_fmol": "cumulative",
+     "vse_bulk_to_surface_outside_fmol": "cumulative",
+     "vse_dissipated_energy_pJ": "cumulative",
+     "vse_energy_magnitude_pJ": "cumulative",
+     "vse_lateral_dissipation_rate_pJ_per_s": "rate",
+     "vse_lateral_flux_fmol_per_s": "rate",
+     "vse_lateral_net_fmol": "cumulative",
+     "vse_moiety_total_fmol": "amount",
+     "vse_patch_area_um2": "level",
+     "vse_patch_bulk_volume_um3": "level",
+     "vse_surface_amount_fmol": "amount",
+     "vse_surface_density_fmol_per_um2": "level",
+     "vse_surface_increment_fmol": "amount"
+    },
+    "record_layers": {},
+    "retires": false,
+    "step_method": "ssprk33_conservative_volume_surface_half_steps@1"
+   },
+   "host": "cells.model.resolved_pump_composite@1",
+   "id": "cells.operator.volume_surface_exchange@1",
+   "interface": "cells.operator@1",
+   "kernels": null,
+   "laws": null,
+   "ledgers": [
+    "volume_surface_material",
+    "volume_surface_moiety"
+   ],
+   "line": 1357,
+   "models": [
+    "cells.model.resolved_pump_composite@1"
+   ],
+   "module": "cells.operators.volume_surface_exchange",
+   "module_path": "src/cells/operators/volume_surface_exchange.py",
+   "name": "volume_surface_exchange",
+   "namespace": "cells",
+   "owns": {
+    "vse_binding_net_fmol": [
+     "vse_species",
+     "vse_patch"
+    ],
+    "vse_bulk_to_surface_cell_fmol": [
+     "species",
+     "cell_slot"
+    ],
+    "vse_bulk_to_surface_outside_fmol": [
+     "species",
+     "extracellular_slot"
+    ],
+    "vse_dissipated_energy_pJ": [
+     "vse_species"
+    ],
+    "vse_energy_magnitude_pJ": [
+     "vse_species"
+    ],
+    "vse_lateral_net_fmol": [
+     "vse_species",
+     "vse_edge"
+    ],
+    "vse_surface_increment_fmol": [
+     "vse_species",
+     "vse_patch"
+    ]
+   },
+   "piece": "operator",
+   "provenance": null,
+   "provides": [
+    "vse_surface_amount_fmol",
+    "vse_surface_density_fmol_per_um2",
+    "vse_patch_area_um2",
+    "vse_patch_bulk_volume_um3",
+    "vse_binding_flux_fmol_per_um2_s",
+    "vse_lateral_flux_fmol_per_s",
+    "vse_binding_dissipation_rate_pJ_per_s",
+    "vse_lateral_dissipation_rate_pJ_per_s",
+    "vse_moiety_total_fmol"
+   ],
+   "reads": [
+    {
+     "mode": "fixed",
+     "name": "volume",
+     "scoped": false,
+     "stage": "split"
+    },
+    {
+     "mode": "fixed",
+     "name": "extracellular_volume",
+     "scoped": false,
+     "stage": "split"
+    },
+    {
+     "mode": "fixed",
+     "name": "active",
+     "scoped": false,
+     "stage": "split"
+    },
+    {
+     "mode": "fixed",
+     "name": "outside_active",
+     "scoped": false,
+     "stage": "split"
+    }
+   ],
+   "requires": {
+    "kinds": [],
+    "laws": []
+   },
+   "signs": {
+    "vse_binding_flux_fmol_per_um2_s": {
+     "from": "bulk",
+     "says": "positive for areal binding flux J = m (k_on c - k_off sigma) from the adjacent bulk volume onto the membrane patch",
+     "to": "surface"
+    },
+    "vse_binding_net_fmol": {
+     "from": "bulk",
+     "says": "positive for cumulative net solute transfer from the adjacent finite bulk volume onto the membrane patch",
+     "to": "surface"
+    },
+    "vse_lateral_flux_fmol_per_s": {
+     "from": "patch_a",
+     "says": "positive for lateral diffusive flux F = D_lat w (sigma_a - sigma_b) from patch_a to patch_b",
+     "to": "patch_b"
+    },
+    "vse_lateral_net_fmol": {
+     "from": "patch_a",
+     "says": "positive for cumulative net lateral solute transfer from patch_a to patch_b across the shared edge",
+     "to": "patch_b"
+    }
+   },
+   "status": "development",
+   "status_source": "docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md#standing-record",
+   "test": null,
+   "units": {
+    "active": "1",
+    "amount_increment": null,
+    "extracellular_amount_increment": null,
+    "extracellular_volume": "pL",
+    "outside_active": "1",
+    "volume": "pL",
+    "vse_binding_dissipation_rate_pJ_per_s": "pJ/s",
+    "vse_binding_flux_fmol_per_um2_s": "fmol/(um2*s)",
+    "vse_binding_net_fmol": "fmol",
+    "vse_bulk_to_surface_cell_fmol": "fmol",
+    "vse_bulk_to_surface_outside_fmol": "fmol",
+    "vse_dissipated_energy_pJ": "pJ",
+    "vse_energy_magnitude_pJ": "pJ",
+    "vse_lateral_dissipation_rate_pJ_per_s": "pJ/s",
+    "vse_lateral_flux_fmol_per_s": "fmol/s",
+    "vse_lateral_net_fmol": "fmol",
+    "vse_moiety_total_fmol": "fmol",
+    "vse_patch_area_um2": "um2",
+    "vse_patch_bulk_volume_um3": "um3",
+    "vse_surface_amount_fmol": "fmol",
+    "vse_surface_density_fmol_per_um2": "fmol/um2",
+    "vse_surface_increment_fmol": "fmol"
+   },
+   "version": 1,
+   "writes": {
+    "amount_increment": [
+     "vse_bulk_to_surface_cell_fmol"
+    ],
+    "extracellular_amount_increment": [
+     "vse_bulk_to_surface_outside_fmol"
+    ]
+   }
   }
  ],
- "revision": "fc66f4a233e190ab33b5074732ffe6c14d5c01d5"
+ "revision": "98439e4b9d119e2511019c5118b78816620b78bd"
 }

@@ -1450,14 +1450,19 @@ test("the library's own sources link at the manifest's revision, said beside the
   if (!repo || spawnSync("git", ["-C", repo, "cat-file", "-e", `${manifest.revision}^{commit}`]).status !== 0) return t.skip("the main checkout, or the manifest's revision, is not here to ask");
   for (const file of linked) assert.equal(spawnSync("git", ["-C", repo, "cat-file", "-e", `${manifest.revision}:${file}`]).status, 0, `${file} is not at ${manifest.revision}`);
   // Each record a standing links, its path split from its anchor: the path is there at the revision it is linked at, and the
-  // anchor is in the link's address only, never in its words.
+  // anchor is in the link's address only, never in its words: no "#" in them, and no anchor as the address writes it. A
+  // heading of one word is its own anchor and its own words (the progress archive's "Runs", since D528, is "runs" in both).
   const { sourceLink } = await import("../src/lenses/laws_standing.js");
+  const addressInWords = ({ path: file, anchor, short }) => file.includes("#") || short.includes("#") || Boolean(anchor && anchor !== anchor.split("-").filter(Boolean).join(" ") && short.includes(anchor));
+  // Planted: an anchor of several words as the address writes it, and a one-word anchor with its "#", each in a link's words.
+  assert.ok(addressInWords({ path: "docs/CORE_LAWS_ROADMAP.md", anchor: "22-the-prerequisites-and-their-state-on-main", short: "CORE_LAWS_ROADMAP.md, 22-the-prerequisites-and-their-state-on-main" }));
+  assert.ok(addressInWords({ path: "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md", anchor: "runs", short: "PROGRESS_2026-11-08_TO_2026-11-25.md, #runs" }));
   for (const id of [...library.pieces.filter((piece) => piece.declared).map((piece) => piece.declared.id), ...library.frames.map((frame) => frame.id)]) {
     const standing = standingOf(id, library);
     if (!standing?.stated) continue;
     const revision = standing.summary.fromFile ? standing.file.revision : manifest.revision;
     for (const record of [standing.summary, ...standing.records].filter((one) => one.source)) {
-      assert.ok(!record.source.path.includes("#") && !record.source.short.includes(record.source.anchor || "\u0000"), `${id}: ${record.source.source}`);
+      assert.ok(!addressInWords(record.source), `${id}: ${record.source.source}`);
       assert.equal(sourceLink(scene.meta, record.source.source, revision), scene.meta.source_base_url.replace(at, `/blob/${revision}/`) + record.source.source, id);
       if (spawnSync("git", ["-C", repo, "cat-file", "-e", `${revision}^{commit}`]).status === 0) assert.equal(spawnSync("git", ["-C", repo, "cat-file", "-e", `${revision}:${record.source.path}`]).status, 0, `${record.source.path} is not at ${revision}`);
     }
@@ -1881,10 +1886,11 @@ test("how a piece or a model stands comes from one resolver, in the engine's wor
   }
   assert.equal(sourceLink(map, SOURCE, rev), `https://github.com/Eidosoma/Cells/blob/${rev}/${SOURCE}`, "a path and its heading's anchor, at the full hash");
   // A link's words: a decision by its number; a heading by its words, whole up to nine, and without the section number an
-  // anchor has lost the dots of ("2.2" is "22" in it, and read as a count it would mislead).
+  // anchor has lost the dots of ("1.2" is "12" in it, and read as a count it would mislead); a file in a folder by its own name
+  // (the four older mitochondria laws' first record cites a history file's "Runs" since D528, where it cited the roadmap's 2.2).
   assert.deepEqual(
-    ["docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed", "docs/CORE_LAWS_ROADMAP.md#22-the-prerequisites-and-their-state-on-main", "docs/CORE_LAWS_ROADMAP.md#12-status-at-a-glance", "docs/PLAN.md#2026", "docs/PLAN.md#a-b-c-d-e-f-g-h-i-j-k", "docs/PLAN.md"].map((source) => sourceParts(source).short),
-    ["DECISIONS.md, D463", "CORE_LAWS_ROADMAP.md, the prerequisites and their state on main", "CORE_LAWS_ROADMAP.md, status at a glance", "PLAN.md, 2026", "PLAN.md, a b c d e f g h i …", "PLAN.md"],
+    ["docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md#runs", "docs/CORE_LAWS_ROADMAP.md#12-status-at-a-glance", "docs/PLAN.md#2026", "docs/PLAN.md#a-b-c-d-e-f-g-h-i-j-k", "docs/PLAN.md"].map((source) => sourceParts(source).short),
+    ["DECISIONS.md, D463", "PROGRESS_2026-11-08_TO_2026-11-25.md, runs", "CORE_LAWS_ROADMAP.md, status at a glance", "PLAN.md, 2026", "PLAN.md, a b c d e f g h i …", "PLAN.md"],
   );
   // A model's standing, from the standing file's models, by the same resolver: its card, a piece's line of its models, and the List.
   const model = "cells.model.resolved_pump_composite@1";

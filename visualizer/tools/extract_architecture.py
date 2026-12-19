@@ -803,14 +803,18 @@ class Build:
                     self.entities["val.tiers"]["facts"].append([f"Tier {name} test files", f"{count:,}"])
 
     def uses(self):
-        """An edge between two parts for every import of one part's module by another's."""
+        """An edge between two parts for every import of one part's module by another's.
+
+        A statement that takes only modules out of a package ("from cells.laws.mechanics import membrane_surface")
+        imports those modules, and is not counted as an import of the package's own file, which may be another part's:
+        a model of membranes does not use the vertex mechanics for sharing a package with them."""
         for path, owner in sorted(self.owner.items()):
             if not (path.startswith("src/cells/") and path.endswith(".py")):
                 continue
             module = self.package.module(self.package.dotted_of(self.repo / path))
             if module is None:
                 continue
-            for dotted in module.imported_modules():
+            for dotted in module.imported_modules(lambda name: self.package.path_of(name) is not None):
                 target = self.package.path_of(dotted)
                 if target is None:
                     continue
