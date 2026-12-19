@@ -3472,24 +3472,15 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/gate-fr69-20261218/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `51.6 min` under host load, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `c664e640cf77` [tree `8dac84561f8f`] landed bit-for-bit on `main` `39a77a84e`):** `preflight` 0, `ruff` 0 (`8` `.py` files), IDs `12,339 → 12,344` (`+5`, `0` missing), pre-lock `9/9` (`191 s`, `cold 0`), `crossrev` **`11/11` identical** (`691 s`, `cold 0`), full Tiers 1+2 **`528/528` `0 changed`** (`519` ran + `9` reused, `1,849 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `364 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D530: 10-way Tier-3 sharding of `test_rotary_load_restart.py`, refreshed 0-timeout 107-file `tests/tier3_record.json` & D526/D529 Tier-2 wording fixes (`13b83f7c2` → `11b1c055b`) landed
 
+2026-12-19.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+- **Tier-3 sharding, refreshed record & doc wording (`rotary-restart-tier3-split` `13b83f7c2e85` → `11b1c055b93b`, `15` non-`src/` files, `0` `src/` files, `+0` net IDs):**
+  - **10-way verbatim Tier-3 sharding (`tests/unit/test_rotary_load_restart.py` + `part2`..`part10`):** splits the `17` cold-compilation Tier-3 tests verbatim across `10` files (`5, 2, 1, 1, 2, 1, 2, 1, 1, 1` tests; `+12` additions / `12` declared removals in `removed-ok.txt`, `+0` net test IDs) so every shard runs strictly cold well below the `1,800 s` weekly Tier-3 cap (`445.22 s` [`part10`] to `1,419.78 s` [`part6`]), with a lazy `__getattr__` in `test_rotary_load_restart.py` preserving all `5` moved helper imports (including `lean/checks/moving_slot_division.py`) with `0` edits to `lean/`.
+  - **Official cold tier registry & refreshed 0-timeout Tier-3 baseline:** folds cold single-core `--cap 90` measurements (`/mnt/workspaces/Cells/gate-tier3-refresh-20261219/measure/measured.json`) into `tests/test_tiers.json` (`317` Tier 1 / `211` Tier 2 / `107` Tier 3; `528` Tiers 1+2) and freezes `tests/tier3_record.json` (`2026-12-19T16:20:51+00:00`, `cap_seconds: 1800.0`) across all **`107/107`** Tier-3 files (`1,354` tests: `1,346 passed` + `8` expected CPU-only skips, **`0` failures, `0` timeouts, `0` unaligned**) from cold post-D523/D529 runs (`tier3-refresh-20261216`, `tier3-refresh-20261217`, `tier3-rotary-10shards-20261218`, and single-file `tier3-rotary-part6-20261218`) ahead of Sunday `2026-12-20 04:00 UTC` weekly Tier-3.
+  - **D526/D529 Tier-2 wording fixes:** aligns `docs/DECISIONS.md`, `PROGRESS.md`, and `docs/FEATURE_REQUESTS.md` with `tests/test_tiers.json` (`fast_seconds = 20.0`, placing `test_triangulated_membrane_mechanics.py` [`27.63 s`] and `test_volume_surface_exchange.py` [`22.33 s`] in Tier 2).
+- **Cold nightly `20261219` (`98439e4b9`, post-D529):** `/mnt/workspaces/Cells/nightly/20261219/verdict.json` passed `525/528` (`0` assertion failures, including both D526 and D529 new suites), with `3` heavy Tier-2 files hitting the `strace` `CAP=600` timeout (`test_bath_schedule_runs.py`, `test_cycle_kind.py`, `test_liquid_routing_labelled_resume.py`), leaving `/mnt/workspaces/Cells/gate-cache/selection-stopped` active so non-`src/` gates fall back safely to full Tiers 1+2 until the next clean nightly.
+- **Governed Lane B non-`src/` stack gate (`/mnt/workspaces/Cells/gate-tier3-refresh-20261219/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `20.1 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto` → full Tiers 1+2 under `selection-stopped`, exact gated trial commit `11b1c055b93b` [tree `4ba0726ccfe9`] landed bit-for-bit on `main` `98439e4b9`):** `preflight` 0, `ruff` 0 (`10` `.py` files), IDs `12,344 → 12,344` (`+12` additions / `12` declared removals, `0` missing), pre-lock `7/7` (`111 s`, `cold 0`), full Tiers 1+2 **`528/528` `0 changed`** (`521` ran + `7` reused, `1,095 s`, `cold 0`), privacy scan `0/0/0/0`.
 

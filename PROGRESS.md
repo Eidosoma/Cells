@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-18 UTC (post-D529).
+Last updated: 2026-12-19 UTC (post-D530).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D529; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D530; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-18 (D529)
+## Active tracks as of 2026-12-19 (D530)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,13 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `6d9511acf` (`4cf9106d2`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`183`** verified claims (`177` numerical checked / `6` failed; **`75/75` standalone laws & `39/39` operators — 100% coverage**; `66/183` wet-lab paired across `97` comparisons), plus O1 clean registry provenance (`revision`, `dirty`) and content-based inventory comparison.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 19 December 2026
+
+- **10-way Tier-3 sharding of `test_rotary_load_restart.py`, refreshed 0-timeout 107-file `tests/tier3_record.json` & D526/D529 Tier-2 wording fixes (`13b83f7c2` → `11b1c055b`) landed (D530):**
+  - `15` non-`src/` files (`0` `src/`, `+0` net IDs): shards all `17` cold-compilation Tier-3 tests verbatim across `test_rotary_load_restart.py` + `part2`..`part10` (strictly cold `445.22 s`–`1,419.78 s`, all well below the `1,800 s` cap; lazy `__getattr__` preserves Lean helper imports with `0` edits to `lean/`), folds official cold `--cap 90` rows into `tests/test_tiers.json` (`317` Tier 1 / `211` Tier 2 / `107` Tier 3), freezes a **0-timeout 107-file `tests/tier3_record.json`** (`1,354` tests: `1,346 passed` + `8` CPU-only skips, `0` failures, `0` timeouts, `0` unaligned) ahead of Sunday `2026-12-20 04:00 UTC` weekly Tier-3, and aligns D526/D529 Tier-2 wording in `docs/DECISIONS.md`, `PROGRESS.md`, and `docs/FEATURE_REQUESTS.md`.
+  - **Cold `nightly/20261219` (`98439e4b9`):** `525/528` passed (`0` assertion failures, incl. D526/D529); `3` heavy Tier-2 files hit `strace` `CAP=600`, activating `selection-stopped` (safe fallback to full Tiers 1+2 until next clean nightly).
+  - **[Governed Lane B non-`src/` stack gate](/mnt/workspaces/Cells/gate-tier3-refresh-20261219/out/gate/gate.log) PASS (`done = 0`, `20.1 min`, `CHECKS=tiers`, exact tree `4ba0726ccfe9`):** `ruff 0`, IDs `12,344 → 12,344` (`+12` / `12` declared removals), pre-lock `7/7` (`111 s`), full Tiers 1+2 **`528/528` `0 changed`** (`1,095 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 18 December 2026
 
