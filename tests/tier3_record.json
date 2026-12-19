@@ -1,133 +1,18 @@
 {
  "kind": "cells.tier3_record@1",
- "decision": "D187: each landing's final tier-3 table is frozen per test ID with its normalized error; the next tier-3 run is compared against it (scripts/test_tiers.py diff)",
- "landing": {
-  "main": "805c48a46cc21c54fb421391eae65278840b6325",
-  "tag": "legacy-cleanup-landed-2026-11-26",
-  "gated_head": "2e3a0bfcb2bf56150059634092c6db58dee8f088",
-  "corrected_head": "046d3b9cc50038841491983b1e84037f5c22924c",
-  "tree": "the landed tree's src, tests, scripts, validation, configs, data and examples are identical to 046d3b9c's; 2e3a0bfc differs from it in three lines of three files (tests/unit/test_kind_seams.py, validation/tissue/surface_catalog_fixtures.py, validation/tissue/surface_kinetic_reference.py)"
- },
- "table": "/mnt/workspaces/Cells/final-gate-20261126/tier3-diff-with-046d3b9c.json, read with tier3-declared-with-046d3b9c.json: against the record of 16 November, 5,541 test IDs removed as the landing's declared removals (lists/removed-ok.txt), 116 added, 16 new passes (each already a pass on main 11d6b953: main-newpass-11d6b953), 4 new files, no blocking entry",
- "reading": "per file the final gate's tier-3 run of 2e3a0bfc (tier3-2e3a0bfc: cap 1800 s, CPUs 12-15 with their siblings idle), replaced for tests/unit/test_kind_seams.py and tests/unit/test_surface_catalog.py by their run at 046d3b9c (tier3-fixes-046d3b9c); later folders win. tests/unit/test_surface_kinetic.py, which reads the reference that 046d3b9c corrects in a branch it does not reach, keeps 2e3a0bfc's reading: it ran with the same outcome per test at f764f361 (fixes-readers-t3-f764f361), whose code is 046d3b9c's",
- "superseded": {
-  "record": "the record frozen 2026-11-16T18:14:35+00:00 at the tag d172-landed-2026-11-16, with its retired and added lists (in Git's history)",
-  "why": "the legacy cleanup's landing (D383, D389): 145 of its files were deleted and 163 tests left files that stay; the law-ID move (d6d46d2d) had re-spelled its test IDs in place"
- },
- "added": [
-  {
-   "decision": "D390",
-   "files": [
-    "tests/unit/test_baseline_transfer_diagnostic.py",
-    "tests/unit/test_channel_compensation_design.py",
-    "tests/unit/test_channel_compensation_diagnostic.py",
-    "tests/unit/test_cue_separation_diagnostic.py",
-    "tests/unit/test_local_channel_design.py",
-    "tests/unit/test_source_order_diagnostic.py",
-    "tests/unit/test_source_order_long_diagnostic.py",
-    "tests/unit/test_source_order_observation_design.py",
-    "tests/unit/test_source_order_selected_diagnostic.py",
-    "tests/unit/test_source_order_spanning_diagnostic.py",
-    "tests/unit/test_template_diagnostic.py",
-    "tests/unit/test_two_task_diagnostic.py",
-    "tests/unit/test_unstimulated_diagnostic.py"
-   ],
-   "note": "the parked decodability and re-hosting assays' tests (everything under tests/ that imports validation.assays but test_betse_charge_precision.py), moved from tiers 1 and 2 to tier 3 by the user's ruling of 26 November 2026, beside tests/unit/test_rehost_probe.py, already a tier-3 row. Run as tier 3 at c52d0998 (cap 1800 s, CPUs 8-11 with their siblings idle under lane B's lock): 94.79 s in all; every test passes but test_unstimulated_diagnostic.py's one chronic failure, which tier 1's record held as failing and which is frozen here as it fails",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/"
-  },
-  {
-   "decision": "D390",
-   "files": [
-    "tests/unit/test_fr7_references_loop_regeneration.py",
-    "tests/unit/test_fr7_references_regeneration.py",
-    "tests/unit/test_xenopus_xc0_references_regenerate.py"
-   ],
-   "note": "the three code-blind reference regenerations, moved from tier 2 to tier 3 by the lead's answer of 26 November 2026 (the test review's 'after landing: nightly' row; their fast integrity checks, test_fr7_references.py and test_xenopus_xc0_references.py, stay in tier 1). Run as tier 3 at c52d0998 (cap 1800 s, CPUs 9-11 with their siblings idle under lane B's lock): every test passes",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run/"
-  },
-  {
-   "decision": "D424",
-   "files": [
-    "tests/unit/test_neutral_labels_sites.py"
-   ],
-   "note": "FR-44 step 3's compiled twin of the site operator beside the label owner and its four partners. It hit the 90 s cap at the D148 round's timed measurement (90.14 s, cold, one file per core on CPUs 4-5 under the timed cores' lock, siblings idle), so it runs weekly in tier 3 and the host rows of test_neutral_arrival_labels.py gate it (the lead's ruling, as FR-64's Q5). Run as tier 3 at 03dea4de (cap 1800 s, CPU 7 in a memory scope): its test passes, in 88.88 s",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/fr44-admission-20261128/tier3-run/"
-  }
- ],
- "refrozen": [
-  {
-   "decision": "D390",
-   "files": [
-    "tests/unit/test_pump_composite_replacement.py",
-    "tests/unit/test_pump_composite_water.py"
-   ],
-   "note": "the frozen = composite guards slimmed at the definition (f4741843): the same test IDs and outcomes, their entries refrozen from their run at f4741843 (cap 1800 s, CPUs 8-9 with their siblings idle under lane B's lock), since their seconds fell",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after/"
-  },
-  {
-   "decision": "D398",
-   "files": [
-    "tests/unit/test_membrane_insertion_runs.py",
-    "tests/unit/test_partition_runs.py",
-    "tests/unit/test_shared_inventory_volume.py"
-   ],
-   "note": "FR-65's first build (turnover beside a changing volume, docs/TURNOVER_CHANGING_VOLUME_DESIGN.md): these files gain its compiled rows (the swelling cell's rungs, identity, replay and resume, labels, A1 and the two companions; the furrow world with turnover and D327's four-operator check; the cleft with insertion@2), and four existing tests are re-parametrized over them (their earlier IDs removed as declared); their entries refrozen from their run on the trial merge of fr65-build at e69b618f onto main at 4f4a4c34 (67e96e21; cap 1800 s, CPUs 8-10 with their siblings idle under lane B's lock): 380.02, 493.67 and 448.85 s",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run/"
-  },
-  {
-   "decision": "D398",
-   "files": [
-    "tests/unit/test_unstimulated_diagnostic.py"
-   ],
-   "note": "the lead's small fixes (small-fixes-20261126, c574cc41) compare its diagnostic at rtol 1e-9 and atol 1e-12, and its chronic failure, frozen as failing by D390, now passes (7 of 7); its entry refrozen from its run on the same trial merge (67e96e21; cap 1800 s, CPU 6)",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-diagnostic/"
-  },
-  {
-   "decision": "D407",
-   "files": [
-    "tests/unit/test_shared_inventory_volume.py",
-    "tests/unit/test_species_regulated_availability_execution.py",
-    "tests/unit/test_species_regulated_availability_guards.py",
-    "tests/unit/test_species_regulated_availability_regression.py"
-   ],
-   "note": "FR-65's coupling step (the coupling's reads of the current cell volume, version 1.1; docs/TURNOVER_CHANGING_VOLUME_DESIGN.md \u00a711 and \u00a712): test_shared_inventory_volume.py gains the coupling's compiled rows (test_fr65_coupling_the_water_door_holds_its_identities_at_every_row, test_fr65_coupling_the_water_door_follows_its_reference_at_second_order, test_fr65_coupling_version_1_beside_water and test_fr65_coupling_arm_b_labels_beside_water_leave_the_physics_bitwise), and its A1 row is re-parametrized: test_fr65_a1_without_the_coupling_runs_in_a_swelling_cell is now test_fr65_a1_runs_in_a_swelling_cell[without the coupling], beside the added [with it] (the earlier ID removed as declared). The coupling's three other tier-3 files keep their test IDs and outcomes. The four entries are refrozen from the D148 round's tier-3 run of 7cce9790 (main 7149f90a merged; cap 1800 s, lane B's eight CPUs under its lock): 801.71, 179.50, 265.23 and 65.33 s. Those seconds carry the lane's load: 13 files ran at once on both threads of its four cores, and the run's other files took 1.23 to 1.60 times their recorded seconds (test_cell_replacement_vector.py 0.76). test_shared_inventory_volume.py's 801.71 s against 380.02 s is that load with five more tests (9 to 14); it took about 612 s in two halves on CPUs 6 and 7",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run/"
-  },
-  {
-   "decision": "D410",
-   "files": [
-    "tests/unit/test_site_competition_batch_runs.py",
-    "tests/unit/test_site_competition_partners_runs.py"
-   ],
-   "note": "FR-45's engine (shared site sets in cells.operator.site_occupancy@1; docs/SITE_OCCUPANCY_DESIGN.md \u00a714): two new compiled files the lead placed in tier 3 under D224's cost rule, since they qualify the combinations D327 admits beside site sets: test_site_competition_batch_runs.py (1 test: run_batch and run_vector_windowed against the scalar run on a set world) and test_site_competition_partners_runs.py (2 tests: the omnibus row, with turnover, exchange, D152's reactions and a face writing a set's ligands, and the passivity row, with the bath schedule and replacement@1 off the slot). Their entries are frozen from the D148 round's tier-3 run of c968a22f (main c7ba9fd8; cap 1800 s, CPUs 8 and 9 with their siblings idle under lane B's lock, the two files alone): 64.76 and 70.12 s",
-   "evidence": "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run/"
-  }
- ],
- "frozen_utc": "2026-11-28T00:51:27+00:00",
+ "frozen_utc": "2026-12-19T16:20:51+00:00",
  "cap_seconds": 1800.0,
  "runs": [
-  "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc",
-  "/mnt/workspaces/Cells/final-gate-20261126/tier3-fixes-046d3b9c",
-  "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run",
-  "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run",
-  "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after",
-  "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run",
-  "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-diagnostic",
-  "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run",
-  "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run",
-  "/mnt/workspaces/Cells/tier3-records/fr44-admission-20261128/tier3-run"
+  "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3",
+  "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3",
+  "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3",
+  "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3"
  ],
  "collected": [
-  "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/collected.json",
-  "/mnt/workspaces/Cells/final-gate-20261126/tier3-fixes-046d3b9c/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-diagnostic/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run/collected.json",
-  "/mnt/workspaces/Cells/tier3-records/fr44-admission-20261128/tier3-run/collected.json"
+  "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/collected.json",
+  "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3/collected.json",
+  "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/collected.json",
+  "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3/collected.json"
  ],
  "time": "file wall seconds only: the -q logs carry no per-test times",
  "outcomes": [
@@ -143,14 +28,14 @@
   "unknown"
  ],
  "files": {
-  "tests/integration/test_cli.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__integration__test_cli.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 26.11, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/integration/test_cli.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__integration__test_cli.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 41.31, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_cli_fresh_resume_branch", "passed"],
    ["test_cli_invalid_input_does_not_create_output", "passed"],
    ["test_cli_help_and_version", "passed"],
    ["test_cli_reaction_transport_composition", "passed"],
    ["test_cli_failed_step_leaves_no_output", "passed"]
   ]},
-  "tests/integration/test_continuity_acceptance.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__integration__test_continuity_acceptance.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 575.37, "collected": 14, "reached": 14, "aligned": true, "tests": [
+  "tests/integration/test_continuity_acceptance.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3/logs/tests__integration__test_continuity_acceptance.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 988.72, "collected": 14, "reached": 14, "aligned": true, "tests": [
    ["test_a_read_only_source_is_copied_writable_and_edited", "passed"],
    ["test_host_only_edits_are_admitted_and_resume_bitwise", "passed"],
    ["test_the_record_is_refused_under_any_other_tree", "passed"],
@@ -166,7 +51,7 @@
    ["test_a_gpu_checkpoint_is_admitted_with_the_patch_noted", "passed"],
    ["test_a_gpu_program_edit_is_refused_on_both_lowerings", "passed"]
   ]},
-  "tests/unit/test_baseline_transfer_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_baseline_transfer_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 2.93, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_baseline_transfer_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_baseline_transfer_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 3.83, "collected": 7, "reached": 7, "aligned": true, "tests": [
    ["test_shared_background_translation_restores_transfer_without_refitting_responses", "passed"],
    ["test_background_reference_cannot_hide_cue_dependent_drift", "passed"],
    ["test_inconsistent_duplicate_controls_are_rejected[calibration]", "passed"],
@@ -175,7 +60,7 @@
    ["test_translation_checks_reject_changed_scores_and_decisions", "passed"],
    ["test_zero_drift_has_no_spurious_relative_fraction", "passed"]
   ]},
-  "tests/unit/test_batch.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_batch.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 38}, "seconds": 57.65, "collected": 38, "reached": 38, "aligned": true, "tests": [
+  "tests/unit/test_batch.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_batch.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 38}, "seconds": 117.65, "collected": 38, "reached": 38, "aligned": true, "tests": [
    ["test_every_route_matches_scalar_with_independent_clocks[reaction_transport_single-rk4]", "passed"],
    ["test_every_route_matches_scalar_with_independent_clocks[reaction_transport_chain-rk4]", "passed"],
    ["test_every_route_matches_scalar_with_independent_clocks[reaction_transport_chain-checked_rk4]", "passed"],
@@ -215,7 +100,7 @@
    ["test_observation_requests_and_timing_repetitions_do_not_advance_biology", "passed"],
    ["test_snapshot_checksums_world_mapping_and_output_refusal", "passed"]
   ]},
-  "tests/unit/test_batch_windows.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_batch_windows.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 52}, "seconds": 127.85, "collected": 52, "reached": 52, "aligned": true, "tests": [
+  "tests/unit/test_batch_windows.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_batch_windows.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 52}, "seconds": 190.27, "collected": 52, "reached": 52, "aligned": true, "tests": [
    ["test_exact_scalar_batch_window_parity[reaction_transport_single-rk4-1]", "passed"],
    ["test_exact_scalar_batch_window_parity[reaction_transport_single-rk4-7]", "passed"],
    ["test_exact_scalar_batch_window_parity[reaction_transport_single-rk4-1000]", "passed"],
@@ -269,7 +154,7 @@
    ["test_invalid_policy_checkpoint_map_and_sink", "passed"],
    ["test_working_estimate_horizon_independent_and_includes_observation_and_padding", "passed"]
   ]},
-  "tests/unit/test_betse_spatial_active.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_betse_spatial_active.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 38, "skipped": 1}, "seconds": 224.91, "collected": 39, "reached": 39, "aligned": true, "tests": [
+  "tests/unit/test_betse_spatial_active.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_betse_spatial_active.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 38, "skipped": 1}, "seconds": 335.37, "collected": 39, "reached": 39, "aligned": true, "tests": [
    ["test_protocol_retains_physical_tolerances_and_scope", "passed"],
    ["test_complete_active_native_trajectory[off-0]", "passed"],
    ["test_complete_active_native_trajectory[off-1]", "passed"],
@@ -310,7 +195,7 @@
    ["test_native_wrong_channel_sampling_and_damaged_gates_rejected", "passed"],
    ["test_active_cpu_gpu", "skipped"]
   ]},
-  "tests/unit/test_betse_spatial_refinement.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_betse_spatial_refinement.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 25, "skipped": 1}, "seconds": 309.59, "collected": 26, "reached": 26, "aligned": true, "tests": [
+  "tests/unit/test_betse_spatial_refinement.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_betse_spatial_refinement.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 25, "skipped": 1}, "seconds": 443.6, "collected": 26, "reached": 26, "aligned": true, "tests": [
    ["test_extended_protocol_retains_physical_tolerances", "passed"],
    ["test_extended_native_trajectory[uniform-0]", "passed"],
    ["test_extended_native_trajectory[uniform-1]", "passed"],
@@ -338,10 +223,10 @@
    ["test_refinement_rejects_false_claims[shape]", "passed"],
    ["test_extended_cpu_gpu", "skipped"]
   ]},
-  "tests/unit/test_bridge_closure_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_bridge_closure_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 182.88, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_bridge_closure_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_bridge_closure_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 168.76, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_an_open_bridge_couples_with_the_circuit_ratio", "passed"]
   ]},
-  "tests/unit/test_cell_replacement.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_cell_replacement.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 57}, "seconds": 580.45, "collected": 57, "reached": 57, "aligned": true, "tests": [
+  "tests/unit/test_cell_replacement.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_cell_replacement.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 57}, "seconds": 554.62, "collected": 57, "reached": 57, "aligned": true, "tests": [
    ["test_formation_advance_is_the_closed_form", "passed"],
    ["test_definition_round_trip_and_light_schedule_records", "passed"],
    ["test_invalid_definitions_are_refused[<lambda>-strictly inside0]", "passed"],
@@ -400,7 +285,7 @@
    ["test_invalid_donor_copies_are_refused[events3-full template]", "passed"],
    ["test_invalid_donor_copies_are_refused[events4-full template]", "passed"]
   ]},
-  "tests/unit/test_cell_replacement_v2_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_cell_replacement_v2_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 378.25, "collected": 9, "reached": 9, "aligned": true, "tests": [
+  "tests/unit/test_cell_replacement_v2_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_cell_replacement_v2_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 390.88, "collected": 9, "reached": 9, "aligned": true, "tests": [
    ["test_idle_replacement_equals_water_alone[cell-cells.solver.imex_ars222_face_electromigration@1]", "passed"],
    ["test_idle_replacement_equals_water_alone[cell-cells.solver.imex_euler_face_electromigration@1]", "passed"],
    ["test_idle_replacement_equals_water_alone[sheet-cells.solver.imex_ars222_face_electromigration@1]", "passed"],
@@ -411,10 +296,10 @@
    ["test_restart_across_an_event_is_bitwise", "passed"],
    ["test_the_vmapped_batch_reproduces_each_world", "passed"]
   ]},
-  "tests/unit/test_cell_replacement_vector.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_cell_replacement_vector.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 83.36, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_cell_replacement_vector.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_cell_replacement_vector.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 88.36, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_vectorized_worlds_reproduce_their_own_runs", "passed"]
   ]},
-  "tests/unit/test_channel_compensation_design.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_channel_compensation_design.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 21}, "seconds": 21.8, "collected": 21, "reached": 21, "aligned": true, "tests": [
+  "tests/unit/test_channel_compensation_design.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_channel_compensation_design.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 21}, "seconds": 29.42, "collected": 21, "reached": 21, "aligned": true, "tests": [
    ["test_calibration_only_and_equal_arm_work", "passed"],
    ["test_only_remote_channels_change_at_fixed_impairment[cpu-0-sham-1.0]", "passed"],
    ["test_only_remote_channels_change_at_fixed_impairment[cpu-0-channel_lower-0.9]", "passed"],
@@ -437,7 +322,7 @@
    ["test_rejects_heldout_cases_and_unregistered_interventions", "passed"],
    ["test_rejects_unbound_source_and_candidate_changes", "passed"]
   ]},
-  "tests/unit/test_channel_compensation_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_channel_compensation_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 8}, "seconds": 2.83, "collected": 8, "reached": 8, "aligned": true, "tests": [
+  "tests/unit/test_channel_compensation_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_channel_compensation_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 8}, "seconds": 3.63, "collected": 8, "reached": 8, "aligned": true, "tests": [
    ["test_factorial_separates_cancellation_and_interaction", "passed"],
    ["test_spatial_temporal_contributions_and_zero_signal", "passed"],
    ["test_calibration_only_named_loading", "passed"],
@@ -447,17 +332,17 @@
    ["test_bad_features_rejected[value1]", "passed"],
    ["test_bad_features_rejected[value2]", "passed"]
   ]},
-  "tests/unit/test_cleft_division_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_cleft_division_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 232.44, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_cleft_division_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_cleft_division_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 210.12, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_the_furrow_world_runs_through_onset_division_and_closure", "passed"],
    ["test_one_to_two_to_four_with_a_bridge", "passed"],
    ["test_an_exponential_closure_on_a_terminal_division", "passed"],
    ["test_the_furrow_world_through_one_to_two_to_four_with_second_onsets", "passed"],
    ["test_a_batch_of_furrow_worlds_mixes_by_value", "passed"]
   ]},
-  "tests/unit/test_cleft_tissue_crosscheck.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_cleft_tissue_crosscheck.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 87.97, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_cleft_tissue_crosscheck.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_cleft_tissue_crosscheck.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 98.85, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_r_tissue_reproduces_the_prediction_of_record_on_s3s_egg", "passed"]
   ]},
-  "tests/unit/test_cue_separation_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_cue_separation_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 3.78, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_cue_separation_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_cue_separation_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 3.98, "collected": 7, "reached": 7, "aligned": true, "tests": [
    ["test_voltage_windows_count_shared_endpoint_once", "passed"],
    ["test_corrupted_shared_state_clock_or_observation_is_rejected[state__cell_concentration-0]", "passed"],
    ["test_corrupted_shared_state_clock_or_observation_is_rejected[state__elapsed_s-0]", "passed"],
@@ -466,14 +351,14 @@
    ["test_separate_feature_drift_from_common_calibration_shift[False]", "passed"],
    ["test_attribution_rejects_changed_saved_scores", "passed"]
   ]},
-  "tests/unit/test_current_injection_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_current_injection_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 144.53, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_current_injection_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_current_injection_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 135.68, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_both_polarities_are_booked_and_the_ledgers_close", "passed"],
    ["test_idle_injection_equals_the_composition_without_it", "passed"],
    ["test_a_cell_that_cannot_supply_a_removed_carrier_refuses", "passed"],
    ["test_injection_composes_with_insertion", "passed"],
    ["test_pulses_across_the_onset_and_their_vmapped_batch", "passed"]
   ]},
-  "tests/unit/test_default_world_adapter.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_default_world_adapter.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 19}, "seconds": 169.28, "collected": 19, "reached": 19, "aligned": true, "tests": [
+  "tests/unit/test_default_world_adapter.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_default_world_adapter.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 19}, "seconds": 173.99, "collected": 19, "reached": 19, "aligned": true, "tests": [
    ["test_world_maps_betse_arrays_with_units", "passed"],
    ["test_unmapped_betse_features_are_refused[change0]", "passed"],
    ["test_unmapped_betse_features_are_refused[change1]", "passed"],
@@ -494,20 +379,20 @@
    ["test_emulator_runs_the_calcium_pump_and_each_model_difference", "passed"],
    ["test_betse_step_term_pairs_fine_samples_one_fine_step_later", "passed"]
   ]},
-  "tests/unit/test_division_diagnostic_record_rings.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_division_diagnostic_record_rings.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 77.88, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_division_diagnostic_record_rings.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_division_diagnostic_record_rings.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 96.17, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_ring_model_with_one_ring_reproduces_the_record", "passed"]
   ]},
-  "tests/unit/test_division_idle_sheet_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_division_idle_sheet_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 51.19, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_division_idle_sheet_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_division_idle_sheet_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 49.04, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_the_sheet_sits_at_the_cap", "passed"],
    ["test_idle_division_operators_leave_the_sheet_bitwise_unchanged", "passed"]
   ]},
-  "tests/unit/test_division_limits_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_division_limits_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 262.09, "collected": 4, "reached": 4, "aligned": true, "tests": [
+  "tests/unit/test_division_limits_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_division_limits_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 216.18, "collected": 4, "reached": 4, "aligned": true, "tests": [
    ["test_a_closed_bridge_couples_as_the_trans_cleft_t_network", "passed"],
    ["test_a_sealed_cleft_joins_the_daughters_through_two_furrows_in_series", "passed"],
    ["test_a_symmetric_division_keeps_its_daughters_equal", "passed"],
    ["test_the_limits_world_keeps_its_reversal_potentials", "passed"]
   ]},
-  "tests/unit/test_event_world_adapter.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_event_world_adapter.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 20}, "seconds": 218.28, "collected": 20, "reached": 20, "aligned": true, "tests": [
+  "tests/unit/test_event_world_adapter.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_event_world_adapter.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 20}, "seconds": 205.03, "collected": 20, "reached": 20, "aligned": true, "tests": [
    ["test_events_keyword_is_off_by_default_and_changes_nothing_without_events", "passed"],
    ["test_events_keyword_takes_betse_base_permeability_in_sim", "passed"],
    ["test_pulse_is_betses_and_aligned_sharp_edges_are_exact_steps", "passed"],
@@ -529,7 +414,14 @@
    ["test_field_propagation_events_runner_is_the_event_emulator", "passed"],
    ["test_judged_runs_name_their_protocols_and_are_judgeable", "passed"]
   ]},
-  "tests/unit/test_field_floor.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_field_floor.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 266.99, "collected": 10, "reached": 10, "aligned": true, "tests": [
+  "tests/unit/test_exact_charged_heat_x2.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_exact_charged_heat_x2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 72.71, "collected": 2, "reached": 2, "aligned": true, "tests": [
+   ["test_x2_holds_the_compiled_trapezoid_steps_and_refuses_them_without_the_hold", "passed"],
+   ["test_the_compiled_state_is_the_defaults_under_the_booking", "passed"]
+  ]},
+  "tests/unit/test_exchangeable_labels_cycles_twin.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_exchangeable_labels_cycles_twin.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 109.01, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_complete_cycle_groups_leave_every_physical_record_of_the_unlabelled_run", "passed"]
+  ]},
+  "tests/unit/test_field_floor.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_field_floor.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 225.77, "collected": 10, "reached": 10, "aligned": true, "tests": [
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[validation.tissue.surface_pump_fixtures-closed]", "passed"],
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[validation.tissue.surface_pump_fixtures-release]", "passed"],
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[validation.tissue.surface_pump_fixtures-clamped]", "passed"],
@@ -541,14 +433,14 @@
    ["test_version_3_refuses_a_root_above_the_floor[1]", "passed"],
    ["test_pump_family_declares_version_2_or_3_only", "passed"]
   ]},
-  "tests/unit/test_field_floor_pump_v3.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_field_floor_pump_v3.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 361.04, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_field_floor_pump_v3.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_field_floor_pump_v3.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 311.22, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[open]", "passed"],
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[closed]", "passed"],
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[clamped]", "passed"],
    ["test_version_3_is_bitwise_version_2_where_version_2_converges[release]", "passed"],
    ["test_version_3_checkpoint_round_trips_and_resumes_bitwise", "passed"]
   ]},
-  "tests/unit/test_field_propagation.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_field_propagation.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 203.17, "collected": 10, "reached": 10, "aligned": true, "tests": [
+  "tests/unit/test_field_propagation.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_field_propagation.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 225.18, "collected": 10, "reached": 10, "aligned": true, "tests": [
    ["test_trivial_membrane_inputs_are_bitwise_neutral", "passed"],
    ["test_membrane_inputs_change_only_what_membranes_see", "passed"],
    ["test_field_inputs_follow_the_boltzmann_and_patch_formulas", "passed"],
@@ -560,31 +452,31 @@
    ["test_sim_gates_start_at_the_patch_voltage_only_with_the_shift[vpatch]", "passed"],
    ["test_sim_gates_start_at_the_patch_voltage_only_with_the_shift[both]", "passed"]
   ]},
-  "tests/unit/test_fr38_replace_restart.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_fr38_replace_restart.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 146.64, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_fr38_replace_restart.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_fr38_replace_restart.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 148.09, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_a_replaced_producer_restarts_bit_for_bit_with_its_generations_apart", "passed"],
    ["test_the_retention_check_never_passes_without_an_error_estimate[100.0-1.7077379790555396-None-insufficient resolution]", "passed"],
    ["test_the_retention_check_never_passes_without_an_error_estimate[100.0-1.7077379790555396-nan-insufficient resolution]", "passed"],
    ["test_the_retention_check_never_passes_without_an_error_estimate[100.0-1.7077379790555394-2.84e-12-disagree]", "passed"],
    ["test_the_retention_check_never_passes_without_an_error_estimate[1.7077379790555396-1.7077379790555394-2.84e-12-agree]", "passed"]
   ]},
-  "tests/unit/test_fr7_references_loop_regeneration.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run/logs/tests__unit__test_fr7_references_loop_regeneration.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 75.38, "collected": 3, "reached": 3, "aligned": true, "tests": [
+  "tests/unit/test_fr7_references_loop_regeneration.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_fr7_references_loop_regeneration.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 59.48, "collected": 3, "reached": 3, "aligned": true, "tests": [
    ["test_the_loop_inputs_regenerate", "passed"],
    ["test_the_loop_design_regenerates", "passed"],
    ["test_the_floor_table_regenerates", "passed"]
   ]},
-  "tests/unit/test_fr7_references_regeneration.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run/logs/tests__unit__test_fr7_references_regeneration.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 150.64, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_fr7_references_regeneration.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_fr7_references_regeneration.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 132.41, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_the_inputs_regenerate", "passed"],
    ["test_the_whole_design_regenerates", "passed"]
   ]},
-  "tests/unit/test_inner_dispatch_steps_release.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_inner_dispatch_steps_release.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 88.04, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_inner_dispatch_steps_release.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_inner_dispatch_steps_release.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 82.93, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_declared_dispatch_steps_like_todays_catalogue[release]", "passed"],
    ["test_declared_dispatch_steps_like_todays_catalogue[rk4_single_patch]", "passed"]
   ]},
-  "tests/unit/test_inner_laws_readouts.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_inner_laws_readouts.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 71.86, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_inner_laws_readouts.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_inner_laws_readouts.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 69.73, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_dispatch_readouts_are_todays_with_the_host_padding_fill", "passed"],
    ["test_pump_and_junction_dispatch_readouts_are_todays", "passed"]
   ]},
-  "tests/unit/test_integer_unit_population_statistics.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_integer_unit_population_statistics.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 8}, "seconds": 198.09, "collected": 8, "reached": 8, "aligned": true, "tests": [
+  "tests/unit/test_integer_unit_population_statistics.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_integer_unit_population_statistics.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 12}, "seconds": 281.44, "collected": 12, "reached": 12, "aligned": true, "tests": [
    ["test_feedback_off_matches_the_two_state_solution", "passed"],
    ["test_an_assembly_rate_ten_percent_high_fails", "passed"],
    ["test_the_trace_is_the_exact_kernels", "passed"],
@@ -592,22 +484,26 @@
    ["test_the_plant_at_055_leaves_the_half_band_and_keeps_its_own", "passed"],
    ["test_a_dividing_site_with_its_transfer_keeps_every_inventory", "passed"],
    ["test_turnover_writes_the_pool_the_clock_reads", "passed"],
-   ["test_the_integer_state_switches_the_flux_the_node_sees", "passed"]
+   ["test_the_integer_state_switches_the_flux_the_node_sees", "passed"],
+   ["test_every_co_writer_books_its_own_moves[five writers]", "passed"],
+   ["test_a_restart_between_events_beside_co_writers_is_bitwise[five writers]", "passed"],
+   ["test_every_co_writer_books_its_own_moves[the gene unit's]", "passed"],
+   ["test_a_restart_between_events_beside_co_writers_is_bitwise[the gene unit's]", "passed"]
   ]},
-  "tests/unit/test_integrated_ensemble.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_integrated_ensemble.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 44.27, "collected": 4, "reached": 4, "aligned": true, "tests": [
+  "tests/unit/test_integrated_ensemble.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_integrated_ensemble.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 46.26, "collected": 4, "reached": 4, "aligned": true, "tests": [
    ["test_counts_ids_kind_and_balancing", "passed"],
    ["test_reject_owned_counts_and_over_budget", "passed"],
    ["test_ionic_aggregation_does_not_invent_assembly_statistics", "passed"],
    ["test_ionic_checkpoint_window_replay_and_scalar_parity", "passed"]
   ]},
-  "tests/unit/test_kind_seams.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-fixes-046d3b9c", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-fixes-046d3b9c/logs/tests__unit__test_kind_seams.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 81.61, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_kind_seams.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_kind_seams.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 83.94, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_the_planted_kind_runs_every_seam", "passed"],
    ["test_a_charged_species_is_refused_by_the_kind_check", "passed"],
    ["test_a_planted_kind_snapshot_round_trips_in_a_fresh_process", "passed"],
    ["test_a_charged_planted_kind_closes_charge_field_and_ledgers", "passed"],
    ["test_a_planted_kind_runs_on_the_vector_window_path", "passed"]
   ]},
-  "tests/unit/test_ledger_rounding.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_ledger_rounding.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 57}, "seconds": 425.45, "collected": 57, "reached": 57, "aligned": true, "tests": [
+  "tests/unit/test_ledger_rounding.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_ledger_rounding.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 57}, "seconds": 413.09, "collected": 57, "reached": 57, "aligned": true, "tests": [
    ["test_electrode_ledger_telescopes_on_relaxing_held_bath_cells[1]", "passed"],
    ["test_electrode_ledger_telescopes_on_relaxing_held_bath_cells[2]", "passed"],
    ["test_electrode_ledger_telescopes_on_relaxing_held_bath_cells[3]", "passed"],
@@ -666,7 +562,7 @@
    ["test_reaction_transport_guard_admits_the_mg0a_drift_rate", "passed"],
    ["test_pinned_junction_gate_sets_no_gate_step_bound", "passed"]
   ]},
-  "tests/unit/test_local_channel_design.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_local_channel_design.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 33}, "seconds": 34.78, "collected": 33, "reached": 33, "aligned": true, "tests": [
+  "tests/unit/test_local_channel_design.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_local_channel_design.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 33}, "seconds": 48.32, "collected": 33, "reached": 33, "aligned": true, "tests": [
    ["test_grid_budgets_and_flank_topology", "passed"],
    ["test_only_selected_flank_changes[cpu-0-sham-owners0-1.0]", "passed"],
    ["test_only_selected_flank_changes[cpu-0-source1_flank_lower-owners1-0.9]", "passed"],
@@ -701,7 +597,7 @@
    ["test_rejects_unregistered_cases_and_changed_support", "passed"],
    ["test_completed_source_and_diagnosis_bindings", "passed"]
   ]},
-  "tests/unit/test_membrane_insertion_runs.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run/logs/tests__unit__test_membrane_insertion_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 13}, "seconds": 448.85, "collected": 13, "reached": 13, "aligned": true, "tests": [
+  "tests/unit/test_membrane_insertion_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_membrane_insertion_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 13}, "seconds": 399.11, "collected": 13, "reached": 13, "aligned": true, "tests": [
    ["test_idle_membrane_state_equals_the_composition_without_it[<lambda>0]", "passed"],
    ["test_idle_membrane_state_equals_the_composition_without_it[<lambda>1]", "passed"],
    ["test_idle_membrane_state_equals_the_composition_without_it[at_the_cap]", "passed"],
@@ -716,13 +612,13 @@
    ["test_the_vmapped_batch_reproduces_each_world", "passed"],
    ["test_a_catalogue_reference_changes_neither_jaxprs_nor_trajectories", "passed"]
   ]},
-  "tests/unit/test_membrane_trafficking_restart.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_membrane_trafficking_restart.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 126.7, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_membrane_trafficking_restart.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_membrane_trafficking_restart.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 115.28, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_restart_across_the_schedule_change_is_bitwise", "passed"]
   ]},
-  "tests/unit/test_neutral_labels_sites.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr44-admission-20261128/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr44-admission-20261128/tier3-run/logs/tests__unit__test_neutral_labels_sites.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 88.88, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_neutral_labels_sites.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_neutral_labels_sites.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 91.46, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_sites_beside_labels_and_four_partners_keep_the_physics_and_follow_each_label", "passed"]
   ]},
-  "tests/unit/test_partition_runs.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-run/logs/tests__unit__test_partition_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 16}, "seconds": 493.67, "collected": 16, "reached": 16, "aligned": true, "tests": [
+  "tests/unit/test_partition_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_partition_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 18}, "seconds": 487.39, "collected": 18, "reached": 18, "aligned": true, "tests": [
    ["test_a_division_closes_every_check[division_run]", "passed"],
    ["test_a_division_closes_every_check[turnover_run]", "passed"],
    ["test_one_to_two_to_four_closes_every_check", "passed"],
@@ -738,16 +634,18 @@
    ["test_the_record_is_state_wherever_state_goes", "passed"],
    ["test_the_step_end_domain_runs_on_the_device_with_a_closer", "passed"],
    ["test_a_neighbour_contact_runs_through_the_division", "passed"],
-   ["test_a_bridge_closes_through_the_run_and_restarts_bitwise", "passed"]
+   ["test_a_bridge_closes_through_the_run_and_restarts_bitwise", "passed"],
+   ["test_reactions_one_generation_split_reference_ledgers_and_restart", "passed"],
+   ["test_reactions_two_generation_split_passive_analytical_and_ledgers", "passed"]
   ]},
-  "tests/unit/test_plasma_calcium.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_plasma_calcium.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 6.28, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_plasma_calcium.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_plasma_calcium.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 7.5, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_the_pump_is_the_pinned_sources_positive_law_and_an_independent_scalar_form", "passed"],
    ["test_the_pump_stalls_where_the_fuels_drive_meets_two_charges_and_the_gradient", "passed"],
    ["test_the_exchange_meets_the_direct_products_at_its_reversal_and_on_both_sides", "passed"],
    ["test_a_stage_moves_each_laws_counts_where_they_belong_and_its_energy_balances", "passed"],
    ["test_the_closed_run_converges_to_the_independent_ode_at_second_order", "passed"]
   ]},
-  "tests/unit/test_proton_buffer_kind.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_proton_buffer_kind.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 12}, "seconds": 148.43, "collected": 12, "reached": 12, "aligned": true, "tests": [
+  "tests/unit/test_proton_buffer_kind.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_proton_buffer_kind.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 1645.03, "collected": 14, "reached": 14, "aligned": true, "tests": [
    ["test_the_read_gives_free_protons_and_leaves_charge_and_field", "passed"],
    ["test_two_buffers_take_the_kernels_bisection_and_agree_with_one", "passed"],
    ["test_with_only_the_closure_nothing_moves", "passed"],
@@ -757,11 +655,20 @@
    ["test_the_proton_leak_runs_with_every_ledger", "passed"],
    ["test_the_proton_leaks_admission", "passed"],
    ["test_an_inner_route_for_the_proton_at_a_buffered_node_is_refused", "passed"],
-   ["test_a_buffered_held_bath_is_refused", "passed"],
    ["test_the_envelope_refuses_a_k_on_outside_it", "passed"],
-   ["test_a_root_that_misses_the_residual_check_refuses", "passed"]
+   ["test_a_root_that_misses_the_residual_check_refuses", "passed"],
+   ["test_scheduled_buffered_held_bath_ph_steps_match_ode_and_unbuffered_reference", "passed"],
+   ["test_scheduled_buffered_held_bath_under_general_rapid_binding", "passed"],
+   ["test_fr89_full_bioenergetic_composition_worlds_a_b_c", "passed"]
   ]},
-  "tests/unit/test_pump_composite_identity.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_pump_composite_identity.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 395.72, "collected": 9, "reached": 9, "aligned": true, "tests": [
+  "tests/unit/test_proton_buffer_kind_part2.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_proton_buffer_kind_part2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 1286.91, "collected": 5, "reached": 5, "aligned": true, "tests": [
+   ["test_buffered_held_bath_matches_unbuffered_reference_and_plants_total_pricing", "passed"],
+   ["test_buffered_held_bath_with_buffered_cell_rotors_trapezoid_reactions_device_dt_and_restart", "passed"],
+   ["test_buffered_held_bath_under_general_rapid_binding_monoprotic_and_multi_ligand", "passed"],
+   ["test_buffered_held_bath_fail_closed_boundaries", "passed"],
+   ["test_continuum_field_exchange_phase2b_buffered_equivalence_deep_depletion_general_and_hybrid", "passed"]
+  ]},
+  "tests/unit/test_pump_composite_identity.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_pump_composite_identity.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 387.13, "collected": 9, "reached": 9, "aligned": true, "tests": [
    ["test_empty_composition_is_resolved_pump_tissue_3_compiled[cell_H-cells.solver.imex_euler_face_electromigration@1]", "passed"],
    ["test_empty_composition_is_resolved_pump_tissue_3_compiled[cell_H-cells.solver.imex_ars222_face_electromigration@1]", "passed"],
    ["test_empty_composition_is_resolved_pump_tissue_3_compiled[cell_D-cells.solver.imex_euler_face_electromigration@1]", "passed"],
@@ -772,7 +679,7 @@
    ["test_empty_composition_on_wider_worlds", "passed"],
    ["test_empty_composition_vmap_batch_and_restart", "passed"]
   ]},
-  "tests/unit/test_pump_composite_replacement.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after/logs/tests__unit__test_pump_composite_replacement.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 13}, "seconds": 519.87, "collected": 13, "reached": 13, "aligned": true, "tests": [
+  "tests/unit/test_pump_composite_replacement.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_pump_composite_replacement.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 13}, "seconds": 495.46, "collected": 13, "reached": 13, "aligned": true, "tests": [
    ["test_re_expressed_replacement_is_the_frozen_model[events_ars]", "passed"],
    ["test_re_expressed_replacement_is_the_frozen_model[events_euler]", "passed"],
    ["test_re_expressed_replacement_is_the_frozen_model[trapezoid]", "passed"],
@@ -787,7 +694,7 @@
    ["test_refusals_are_the_frozen_verdicts", "passed"],
    ["test_vmap_batch_is_the_frozen_batch", "passed"]
   ]},
-  "tests/unit/test_pump_composite_water.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/fc/timing2/after/logs/tests__unit__test_pump_composite_water.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 238.14, "collected": 14, "reached": 14, "aligned": true, "tests": [
+  "tests/unit/test_pump_composite_water.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_pump_composite_water.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 22}, "seconds": 232.26, "collected": 22, "reached": 22, "aligned": true, "tests": [
    ["test_re_expressed_water_models_are_the_frozen_models[water_on]", "passed"],
    ["test_re_expressed_water_models_are_the_frozen_models[osmometer]", "passed"],
    ["test_re_expressed_water_models_are_the_frozen_models[euler_kicked]", "passed"],
@@ -801,13 +708,21 @@
    ["test_a_bad_water_control_refuses_the_step_as_frozen", "passed"],
    ["test_device_and_host_checks_give_the_frozen_bits_and_messages", "passed"],
    ["test_idle_operators_equal_the_composition_without_them", "passed"],
-   ["test_restart_and_vmap_identity", "passed"]
+   ["test_restart_and_vmap_identity", "passed"],
+   ["test_dynamic_membrane_area_conductance_scaling_and_energy_closure", "passed"],
+   ["test_buffered_osmotic_water_equilibrium_quadrature_energy_and_refinement[v1_two_buffers]", "passed"],
+   ["test_buffered_osmotic_water_equilibrium_quadrature_energy_and_refinement[general_two_ligands]", "passed"],
+   ["test_planted_failure_1_double_counted_htot_osmolarity_and_missing_bridge", "passed"],
+   ["test_d148_static_absence_on_unbuffered_fixed_area_water_worlds[water_on]", "passed"],
+   ["test_d148_static_absence_on_unbuffered_fixed_area_water_worlds[osmometer]", "passed"],
+   ["test_d148_static_absence_on_unbuffered_fixed_area_water_worlds[rk4_coupled]", "passed"],
+   ["test_d148_static_absence_on_unbuffered_fixed_area_water_worlds[route_on]", "passed"]
   ]},
-  "tests/unit/test_rehost_probe.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_rehost_probe.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 61.41, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_rehost_probe.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_rehost_probe.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 59.94, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_definition_counts_and_schedules", "passed"],
    ["test_short_run_is_finite_and_the_cue_changes_voltage", "passed"]
   ]},
-  "tests/unit/test_restricted_lumen_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_restricted_lumen_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 296.43, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_restricted_lumen_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_restricted_lumen_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 304.86, "collected": 7, "reached": 7, "aligned": true, "tests": [
    ["test_growth_fills_the_lumen_and_closes_every_check", "passed"],
    ["test_rk4_keeps_the_exact_half_steps_and_closes_its_energy", "passed"],
    ["test_the_composition_without_growth_equals_s2s[False]", "passed"],
@@ -816,7 +731,49 @@
    ["test_the_vmapped_batch_reproduces_each_world", "passed"],
    ["test_the_studys_windowed_observations_reproduce_the_run", "passed"]
   ]},
-  "tests/unit/test_scalar_tail_reuse.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_scalar_tail_reuse.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 11, "skipped": 1}, "seconds": 83.31, "collected": 12, "reached": 12, "aligned": true, "tests": [
+  "tests/unit/test_rotary_load_free_rotors.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_rotary_load_free_rotors.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 239.64, "collected": 3, "reached": 3, "aligned": true, "tests": [
+   ["test_free_rotors_run_their_closed_form_compiled_check_on_the_device_and_restart_bitwise", "passed"],
+   ["test_buffered_multi_rotor_proton_leak_and_passive_reactions_close_ledgers", "passed"],
+   ["test_coupled_serial_rotors_buffered_membrane_trapezoid_and_restart", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 1359.51, "collected": 5, "reached": 5, "aligned": true, "tests": [
+   ["test_the_restart_across_two_processes_continues_bit_for_bit_with_its_x2_record", "passed"],
+   ["test_scheduled_bath_switch_beside_rotor_passes_step_doubled_x2", "passed"],
+   ["test_scheduled_coupled_direction_and_resistance_compiled_convergence_and_restart", "passed"],
+   ["test_live_motor_session_fr85_parity_split_checkpoint_and_planted_faults", "passed"],
+   ["test_live_motor_session_fifty_five_switches_compile_once", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part10.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part10.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 445.22, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_live_motor_session_moving_slot_division_reference5_compiled", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part2.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 1387.43, "collected": 2, "reached": 2, "aligned": true, "tests": [
+   ["test_scheduled_uncoupled_drag_direction_n2_and_fr81_exchange_composition", "passed"],
+   ["test_live_motor_session_composite_interleaving_and_fixed_dt_guard", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part3.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part3.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 1048.83, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_restart_and_live_motor", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part4.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part4.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 1369.48, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_continuum_field_exchange_phase2b_overlapping_multiroute_device_restart_perm_and_view", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part5.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part5.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 768.76, "collected": 2, "reached": 2, "aligned": true, "tests": [
+   ["test_fr88_live_port_multicell_closed_loop_compile_once_and_restart", "passed"],
+   ["test_fr88_live_port_prescribed_prefix_regression_and_planted_faults", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part6.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part6.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 1419.78, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_demo_a_increment_grid_1pL_diffusing_water_closes_energy_and_replays_bit_for_bit", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part7.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part7.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 598.82, "collected": 2, "reached": 2, "aligned": true, "tests": [
+   ["test_cell_growth_moving_field_live_session_reference3_and_restart", "passed"],
+   ["test_cell_growth_general_rapid_binding_sphere_vs_decimal", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part8.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part8.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 838.63, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_cell_growth_buffered_fr89_rotor_x2_convergence", "passed"]
+  ]},
+  "tests/unit/test_rotary_load_restart_part9.py": {"run": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3", "log": "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/logs/tests__unit__test_rotary_load_restart_part9.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 777.28, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_moving_slot_division_compiled_growth_buffer_fr89_rotor_symmetric_and_asymmetric", "passed"]
+  ]},
+  "tests/unit/test_scalar_tail_reuse.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_scalar_tail_reuse.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 11, "skipped": 1}, "seconds": 81.7, "collected": 12, "reached": 12, "aligned": true, "tests": [
    ["test_short_tail_reuses_one_executable_with_exact_complete_history[reaction_transport_single-rk4]", "passed"],
    ["test_short_tail_reuses_one_executable_with_exact_complete_history[reaction_transport_chain-rk4]", "passed"],
    ["test_short_tail_reuses_one_executable_with_exact_complete_history[reaction_transport_chain-checked_rk4]", "passed"],
@@ -830,7 +787,7 @@
    ["test_complete_physical_state_and_native_step_tail[guarded_physical]", "passed"],
    ["test_complete_physical_state_and_native_step_tail[native_discrete]", "skipped"]
   ]},
-  "tests/unit/test_secreted_species_guards.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_secreted_species_guards.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 168.57, "collected": 6, "reached": 6, "aligned": true, "tests": [
+  "tests/unit/test_secreted_species_guards.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_secreted_species_guards.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 173.07, "collected": 6, "reached": 6, "aligned": true, "tests": [
    ["test_a_misbooked_work_fails_the_species_only_world_and_passes_unseen_in_the_mixed_world[exchange]", "passed"],
    ["test_a_misbooked_work_fails_the_species_only_world_and_passes_unseen_in_the_mixed_world[turnover]", "passed"],
    ["test_a_stiff_front_from_the_trace_stays_positive_through_the_step_map", "passed"],
@@ -838,26 +795,30 @@
    ["test_the_rk4_radial_world_books_face_heat_and_clearance_to_the_absolute_bound", "passed"],
    ["test_the_imex_radial_world_closes_every_host_check_and_is_second_order_in_dt", "passed"]
   ]},
-  "tests/unit/test_secreted_species_ions.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_secreted_species_ions.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 226.91, "collected": 3, "reached": 3, "aligned": true, "tests": [
+  "tests/unit/test_secreted_species_ions.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_secreted_species_ions.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 212.59, "collected": 3, "reached": 3, "aligned": true, "tests": [
    ["test_scalar_runs_and_restarts_leave_every_ion_field_bitwise", "passed"],
    ["test_a_vector_batch_leaves_every_ion_row_bitwise", "passed"],
    ["test_a_replacement_event_swaps_the_pool_and_leaves_every_ion_field_bitwise", "passed"]
   ]},
-  "tests/unit/test_secreted_species_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_secreted_species_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 302.91, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_secreted_species_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_secreted_species_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 11}, "seconds": 719.69, "collected": 11, "reached": 11, "aligned": true, "tests": [
    ["test_a_species_only_world_closes_every_host_check", "passed"],
    ["test_the_face_free_world_closes_every_host_check_under_rk4", "passed"],
    ["test_idle_operators_equal_the_composition_without_them", "passed"],
    ["test_restart_across_a_schedule_change_and_an_event_is_bitwise[0.1]", "passed"],
    ["test_restart_across_a_schedule_change_and_an_event_is_bitwise[0.0]", "passed"],
    ["test_a_vector_batch_mixes_per_world_rates_and_law_parameters", "passed"],
-   ["test_a_flux_beyond_the_pool_refuses_the_compiled_step_and_keeps_the_start_state", "passed"]
+   ["test_a_flux_beyond_the_pool_refuses_the_compiled_step_and_keeps_the_start_state", "passed"],
+   ["test_continuum_field_exchange_single_port_conservation_depletion_secretion_shared_and_audit", "passed"],
+   ["test_continuum_field_exchange_distinct_ports_preserve_opposing_dissipation_heat", "passed"],
+   ["test_continuum_field_exchange_phase2a_two_cell_overlapping_moving_permutation_and_restart", "passed"],
+   ["test_continuum_field_exchange_phase2d_increment_finite_reservoir_equivalence", "passed"]
   ]},
-  "tests/unit/test_shared_inventory_pair_volume.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_shared_inventory_pair_volume.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 143.79, "collected": 3, "reached": 3, "aligned": true, "tests": [
+  "tests/unit/test_shared_inventory_pair_volume.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_shared_inventory_pair_volume.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 279.32, "collected": 3, "reached": 3, "aligned": true, "tests": [
    ["test_c28_both_writers_meet_the_reference_at_second_order_while_the_cell_swells", "passed"],
    ["test_c28_a_writer_on_the_declared_volume_misses_in_amounts[gene_unit]", "passed"],
    ["test_c28_a_writer_on_the_declared_volume_misses_in_amounts[network]", "passed"]
   ]},
-  "tests/unit/test_shared_inventory_volume.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run/logs/tests__unit__test_shared_inventory_volume.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 801.71, "collected": 14, "reached": 14, "aligned": true, "tests": [
+  "tests/unit/test_shared_inventory_volume.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_shared_inventory_volume.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 1125.92, "collected": 14, "reached": 14, "aligned": true, "tests": [
    ["test_c25_a_tracer_keeps_its_amount_and_dilutes_with_the_volume", "passed"],
    ["test_c27_the_energy_identity_closes_at_second_order_and_the_v0_plant_is_refused", "passed"],
    ["test_fr65_s_keeps_its_closed_form_and_the_volume_follows_its_reference_at_second_order", "passed"],
@@ -873,14 +834,14 @@
    ["test_fr65_coupling_version_1_beside_water", "passed"],
    ["test_fr65_coupling_arm_b_labels_beside_water_leave_the_physics_bitwise", "passed"]
   ]},
-  "tests/unit/test_site_competition_batch_runs.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run/logs/tests__unit__test_site_competition_batch_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 64.76, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_site_competition_batch_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_site_competition_batch_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 94.97, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_a_two_world_batch_and_vector_windows_are_the_scalar_runs_bits", "passed"]
   ]},
-  "tests/unit/test_site_competition_partners_runs.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr45-engine-20261127/tier3-run/logs/tests__unit__test_site_competition_partners_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 70.12, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_site_competition_partners_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_site_competition_partners_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 115.9, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_turnover_exchange_reactions_and_a_face_write_a_sets_ligands_with_every_book_closed", "passed"],
    ["test_the_bath_schedule_and_a_replacement_off_the_slot_leave_the_set_bit_for_bit", "passed"]
   ]},
-  "tests/unit/test_source_order_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_source_order_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 11}, "seconds": 3.02, "collected": 11, "reached": 11, "aligned": true, "tests": [
+  "tests/unit/test_source_order_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_source_order_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 11}, "seconds": 3.78, "collected": 11, "reached": 11, "aligned": true, "tests": [
    ["test_both_label_collision_is_distinct_from_single_task_separation", "passed"],
    ["test_known_strength_probe_exposes_strength_ambiguity_without_fixing_other_label", "passed"],
    ["test_orthogonal_tasks_remain_resolved_without_oracle_information", "passed"],
@@ -893,7 +854,7 @@
    ["test_changed_saved_scores_and_identities_are_rejected[timing]", "passed"],
    ["test_summary_preserves_failures_and_timestep_borderlines_for_both_tasks", "passed"]
   ]},
-  "tests/unit/test_source_order_long_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_source_order_long_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 2.87, "collected": 6, "reached": 6, "aligned": true, "tests": [
+  "tests/unit/test_source_order_long_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_source_order_long_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 3.88, "collected": 6, "reached": 6, "aligned": true, "tests": [
    ["test_independent_time_point_separates_known_strength_order_ambiguity", "passed"],
    ["test_time_and_cell_identity_survive_without_scaling_or_metadata_leakage", "passed"],
    ["test_changed_observation_support_is_rejected[source_cells]", "passed"],
@@ -901,7 +862,7 @@
    ["test_changed_observation_support_is_rejected[width]", "passed"],
    ["test_changed_observation_support_is_rejected[nonfinite]", "passed"]
   ]},
-  "tests/unit/test_source_order_observation_design.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_source_order_observation_design.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 32}, "seconds": 6.84, "collected": 32, "reached": 32, "aligned": true, "tests": [
+  "tests/unit/test_source_order_observation_design.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_source_order_observation_design.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 32}, "seconds": 8.3, "collected": 32, "reached": 32, "aligned": true, "tests": [
    ["test_closed_segment_ground_truth_and_orientation[points0-0]", "passed"],
    ["test_closed_segment_ground_truth_and_orientation[points1-1]", "passed"],
    ["test_closed_segment_ground_truth_and_orientation[points2-1]", "passed"],
@@ -935,7 +896,7 @@
    ["test_ties_prefer_incumbent_then_lexicographic_schedule_with_fixed_tolerance", "passed"],
    ["test_backend_disagreement_is_recorded_without_claiming_reproducible_improvement", "passed"]
   ]},
-  "tests/unit/test_source_order_selected_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_source_order_selected_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 3.28, "collected": 9, "reached": 9, "aligned": true, "tests": [
+  "tests/unit/test_source_order_selected_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_source_order_selected_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 4.23, "collected": 9, "reached": 9, "aligned": true, "tests": [
    ["test_paired_gain_regression_and_borderline_join_uses_identity_without_mutation", "passed"],
    ["test_incomplete_or_mismatched_pairings_are_rejected[duplicate_row]", "passed"],
    ["test_incomplete_or_mismatched_pairings_are_rejected[duplicate_case]", "passed"],
@@ -946,18 +907,18 @@
    ["test_incomplete_or_mismatched_pairings_are_rejected[prediction_id]", "passed"],
    ["test_incomplete_or_mismatched_pairings_are_rejected[target]", "passed"]
   ]},
-  "tests/unit/test_source_order_spanning_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_source_order_spanning_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 3.58, "collected": 3, "reached": 3, "aligned": true, "tests": [
+  "tests/unit/test_source_order_spanning_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_source_order_spanning_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 5.09, "collected": 3, "reached": 3, "aligned": true, "tests": [
    ["test_unresolved_cases_preserve_failures_and_diagnostic_oracles[False]", "passed"],
    ["test_unresolved_cases_preserve_failures_and_diagnostic_oracles[True]", "passed"],
    ["test_resolved_cases_are_not_mislabeled_as_failures", "passed"]
   ]},
-  "tests/unit/test_species_cap_large.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_cap_large.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 279.87, "collected": 4, "reached": 4, "aligned": true, "tests": [
+  "tests/unit/test_species_cap_large.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_cap_large.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 97.03, "collected": 4, "reached": 4, "aligned": true, "tests": [
    ["test_a_1024_species_chain_meets_its_closed_form_and_books_its_free_energy_drop", "passed"],
    ["test_a_256_species_chain_meets_its_closed_form_under_the_default_trace_budget", "passed"],
    ["test_a_1025th_species_is_refused_at_the_parse", "passed"],
    ["test_its_windowed_run_and_a_two_world_batch_are_admitted_under_2_gib", "passed"]
   ]},
-  "tests/unit/test_species_reactions_accuracy.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_reactions_accuracy.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 73.34, "collected": 10, "reached": 10, "aligned": true, "tests": [
+  "tests/unit/test_species_reactions_accuracy.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_reactions_accuracy.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 217.42, "collected": 10, "reached": 10, "aligned": true, "tests": [
    ["test_the_share_onsets_accuracy_beside_probe_2d[1e-12]", "passed"],
    ["test_the_share_onsets_accuracy_beside_probe_2d[1e-09]", "passed"],
    ["test_the_share_onsets_accuracy_beside_probe_2d[1e-06]", "passed"],
@@ -969,16 +930,19 @@
    ["test_the_reversal_onsets_size_beside_probe_2g[1e-09]", "passed"],
    ["test_the_reversal_onsets_size_beside_probe_2g[1e-06]", "passed"]
   ]},
-  "tests/unit/test_species_reactions_composition.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_reactions_composition.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 365.32, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_species_reactions_composition.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_reactions_composition.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 10}, "seconds": 1052.21, "collected": 10, "reached": 10, "aligned": true, "tests": [
    ["test_guard_2_linear_networks_on_the_chain_run_the_engine_orders_map[passive]", "passed"],
    ["test_guard_2_linear_networks_on_the_chain_run_the_engine_orders_map[open]", "passed"],
    ["test_idle_claim_3_ion_rows_are_bitwise_with_the_network_active", "passed"],
    ["test_a_development_composition_with_exchange_turnover_and_replacement", "passed"],
    ["test_supply_is_counted_once_across_writers_and_the_node_sees_what_transport_brings", "passed"],
    ["test_restart_and_a_vector_batch_preserve_the_composed_worlds_results", "passed"],
-   ["test_a_rejected_step_restores_the_complete_state_of_the_composed_world", "passed"]
+   ["test_a_rejected_step_restores_the_complete_state_of_the_composed_world", "passed"],
+   ["test_continuum_field_exchange_hybrid_buffered_bath_rotor_reactions_device_and_restart", "passed"],
+   ["test_continuum_field_exchange_phase2a_32_cell_hybrid_overlapping_device_and_restart", "passed"],
+   ["test_fr89_stage_rates_halfstep_and_xla_reassociation_float64_overflow", "passed"]
   ]},
-  "tests/unit/test_species_reactions_guards.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_reactions_guards.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 210.84, "collected": 14, "reached": 14, "aligned": true, "tests": [
+  "tests/unit/test_species_reactions_guards.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_reactions_guards.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 226.19, "collected": 14, "reached": 14, "aligned": true, "tests": [
    ["test_driven_only_nodes_book_work_alone_and_close_at_rounding", "passed"],
    ["test_a_passive_relaxation_books_its_free_energy_drop_as_heat", "passed"],
    ["test_the_share_books_a_passive_switch_on_from_the_trace[1e-12]", "passed"],
@@ -994,7 +958,7 @@
    ["test_c2_the_shared_bound_is_blind_to_these_bookings_in_the_mixed_chain[nM]", "passed"],
    ["test_the_stiff_front_stays_positive_through_the_compiled_step", "passed"]
   ]},
-  "tests/unit/test_species_reactions_reference_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_reactions_reference_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 148.93, "collected": 9, "reached": 9, "aligned": true, "tests": [
+  "tests/unit/test_species_reactions_reference_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_reactions_reference_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 152.5, "collected": 9, "reached": 9, "aligned": true, "tests": [
    ["test_the_share_onset_runs_as_the_reference[1e-12]", "passed"],
    ["test_the_share_onset_runs_as_the_reference[1e-09]", "passed"],
    ["test_the_share_onset_runs_as_the_reference[1e-06]", "passed"],
@@ -1005,7 +969,7 @@
    ["test_a_passive_relaxation_ends_at_the_references_equilibrium", "passed"],
    ["test_several_sites_with_their_own_multipliers_run_as_the_reference", "passed"]
   ]},
-  "tests/unit/test_species_reactions_runs.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_reactions_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 340.53, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_species_reactions_runs.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3/logs/tests__unit__test_species_reactions_runs.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 658.65, "collected": 7, "reached": 7, "aligned": true, "tests": [
    ["test_zero_multipliers_equal_the_composition_without_the_operator", "passed"],
    ["test_every_unused_branch_and_padded_entry_stays_finite_in_jax", "passed"],
    ["test_the_compiled_step_refuses_beyond_dt_L_of_one_and_keeps_its_start_state", "passed"],
@@ -1014,15 +978,15 @@
    ["test_the_device_row_checks_refuse_misbookings_at_the_species_scale", "passed"],
    ["test_a_charge_neutral_source_keeps_each_node_neutral_to_the_floor", "passed"]
   ]},
-  "tests/unit/test_species_reactions_same_material.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_species_reactions_same_material.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 54.39, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_species_reactions_same_material.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_reactions_same_material.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 56.02, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_exchange_and_reactions_see_the_same_material_under_the_declared_splitting", "passed"]
   ]},
-  "tests/unit/test_species_regulated_availability_execution.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run/logs/tests__unit__test_species_regulated_availability_execution.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 179.5, "collected": 3, "reached": 3, "aligned": true, "tests": [
+  "tests/unit/test_species_regulated_availability_execution.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_regulated_availability_execution.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 119.73, "collected": 3, "reached": 3, "aligned": true, "tests": [
    ["test_a_vector_batch_reproduces_each_worlds_own_run", "passed"],
    ["test_windowed_and_unwindowed_runs_agree_bit_for_bit", "passed"],
    ["test_a_snapshot_resumed_in_a_fresh_process_is_bitwise", "passed"]
   ]},
-  "tests/unit/test_species_regulated_availability_guards.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run/logs/tests__unit__test_species_regulated_availability_guards.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 11}, "seconds": 265.23, "collected": 11, "reached": 11, "aligned": true, "tests": [
+  "tests/unit/test_species_regulated_availability_guards.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_regulated_availability_guards.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 11}, "seconds": 199.14, "collected": 11, "reached": 11, "aligned": true, "tests": [
    ["test_every_coupling_switched_off_is_the_world_without_the_operator[1.0-1.0]", "passed"],
    ["test_every_coupling_switched_off_is_the_world_without_the_operator[0.5-0.5]", "passed"],
    ["test_every_coupling_switched_off_is_the_world_without_the_operator[0.0-0.0]", "passed"],
@@ -1035,11 +999,11 @@
    ["test_nine_species_the_factored_path_is_the_world_without_the_operator[zero]", "passed"],
    ["test_nine_species_the_factored_path_is_the_world_without_the_operator[two couplings]", "passed"]
   ]},
-  "tests/unit/test_species_regulated_availability_regression.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/fr65-coupling-20261127/tier3-run/logs/tests__unit__test_species_regulated_availability_regression.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 65.33, "collected": 2, "reached": 2, "aligned": true, "tests": [
+  "tests/unit/test_species_regulated_availability_regression.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_species_regulated_availability_regression.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 49.38, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_the_1ms_errors_stay_within_their_pins[a4]", "passed"],
    ["test_the_1ms_errors_stay_within_their_pins[a5]", "passed"]
   ]},
-  "tests/unit/test_surface_catalog.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-fixes-046d3b9c", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-fixes-046d3b9c/logs/tests__unit__test_surface_catalog.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 32}, "seconds": 90.19, "collected": 32, "reached": 32, "aligned": true, "tests": [
+  "tests/unit/test_surface_catalog.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_catalog.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 32}, "seconds": 99.3, "collected": 32, "reached": 32, "aligned": true, "tests": [
    ["test_identity_roundtrip_routes_and_ensemble_registration[cpu]", "passed"],
    ["test_identity_roundtrip_routes_and_ensemble_registration[gpu]", "passed"],
    ["test_declarations_reject_incompatible_catalogs[identity]", "passed"],
@@ -1073,7 +1037,7 @@
    ["test_compiled_mixed_stage_and_strict_domain", "passed"],
    ["test_compiled_early_trajectory_and_complete_snapshot", "passed"]
   ]},
-  "tests/unit/test_surface_field.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_field.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 33, "skipped": 1}, "seconds": 143.97, "collected": 34, "reached": 34, "aligned": true, "tests": [
+  "tests/unit/test_surface_field.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_field.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 34, "skipped": 1}, "seconds": 140.96, "collected": 35, "reached": 35, "aligned": true, "tests": [
    ["test_independent_field_and_open_system_accounting[open]", "passed"],
    ["test_independent_field_and_open_system_accounting[closed]", "passed"],
    ["test_independent_field_and_open_system_accounting[anchored]", "passed"],
@@ -1107,9 +1071,10 @@
    ["test_exhausted_newton_solve_fails", "passed"],
    ["test_wrong_field_and_missing_source_ledgers_rejected", "passed"],
    ["test_batched_world_partition_replay", "passed"],
-   ["test_cpu_gpu_saved_fields", "skipped"]
+   ["test_cpu_gpu_saved_fields", "skipped"],
+   ["test_is_decoupled_single_cell_multi_gauge_static_classification", "passed"]
   ]},
-  "tests/unit/test_surface_kinetic.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_kinetic.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 72, "skipped": 1}, "seconds": 866.44, "collected": 73, "reached": 73, "aligned": true, "tests": [
+  "tests/unit/test_surface_kinetic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_kinetic.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 72, "skipped": 1}, "seconds": 802.16, "collected": 73, "reached": 73, "aligned": true, "tests": [
    ["test_registered_roundtrip_and_ensemble[cpu]", "passed"],
    ["test_registered_roundtrip_and_ensemble[gpu]", "passed"],
    ["test_independent_stage_rates_and_accounting[False-open]", "passed"],
@@ -1184,7 +1149,7 @@
    ["test_ensemble_endpoint_reports_real_patch_voltages_and_complete_state", "passed"],
    ["test_cpu_gpu_complete_saved_states_and_observations", "skipped"]
   ]},
-  "tests/unit/test_surface_pump.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 43, "skipped": 1}, "seconds": 720.01, "collected": 44, "reached": 44, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 43, "skipped": 1}, "seconds": 744.28, "collected": 44, "reached": 44, "aligned": true, "tests": [
    ["test_factored_field_matches_dense_solver[open]", "passed"],
    ["test_factored_field_matches_dense_solver[closed]", "passed"],
    ["test_factored_field_matches_dense_solver[anchored]", "passed"],
@@ -1230,7 +1195,7 @@
    ["test_cpu_and_gpu_trajectories_agree", "skipped"],
    ["test_example_config_parses_and_round_trips", "passed"]
   ]},
-  "tests/unit/test_surface_pump_device_checks.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_device_checks.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 15}, "seconds": 110.8, "collected": 15, "reached": 15, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_device_checks.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_device_checks.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 15}, "seconds": 111.1, "collected": 15, "reached": 15, "aligned": true, "tests": [
    ["test_device_diagnostics_match_host_check_values_on_accepted_rows[pump@1-release]", "passed"],
    ["test_device_diagnostics_match_host_check_values_on_accepted_rows[pump@2-clamped]", "passed"],
    ["test_injected_fault_fails_host_and_device_at_the_same_row[material-pump@1-release]", "passed"],
@@ -1247,7 +1212,7 @@
    ["test_injected_fault_fails_host_and_device_at_the_same_row[domain-pump@2-clamped]", "passed"],
    ["test_host_and_device_failure_messages_share_one_definition", "passed"]
   ]},
-  "tests/unit/test_surface_pump_v2.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_v2.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 33, "skipped": 1}, "seconds": 935.71, "collected": 34, "reached": 34, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_v2.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v2.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 33, "skipped": 1}, "seconds": 814.36, "collected": 34, "reached": 34, "aligned": true, "tests": [
    ["test_without_calcium_pump_reproduces_resolved_pump_tissue_1[open-rk4]", "passed"],
    ["test_without_calcium_pump_reproduces_resolved_pump_tissue_1[open-cells.solver.imex_euler_face_electromigration@1]", "passed"],
    ["test_without_calcium_pump_reproduces_resolved_pump_tissue_1[open-cells.solver.imex_ars222_face_electromigration@1]", "passed"],
@@ -1283,7 +1248,7 @@
    ["test_restart_is_bitwise_and_invalid_controls_refuse_the_step", "passed"],
    ["test_cpu_and_gpu_trajectories_agree", "skipped"]
   ]},
-  "tests/unit/test_surface_pump_v3_device_checks.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_v3_device_checks.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 45}, "seconds": 343.1, "collected": 45, "reached": 45, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_v3_device_checks.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v3_device_checks.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 45}, "seconds": 315.34, "collected": 45, "reached": 45, "aligned": true, "tests": [
    ["test_device_checks_share_the_host_definitions", "passed"],
    ["test_device_diagnostics_match_host_check_values_on_accepted_rows[release]", "passed"],
    ["test_device_diagnostics_match_host_check_values_on_accepted_rows[clamped]", "passed"],
@@ -1330,7 +1295,7 @@
    ["test_seeded_fault_gets_the_same_verdict_on_host_and_device_row_for_row[channel_dissipation-0]", "passed"],
    ["test_seeded_fault_gets_the_same_verdict_on_host_and_device_row_for_row[channel_dissipation-3600000]", "passed"]
   ]},
-  "tests/unit/test_surface_pump_v3_gates_equivalence.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_v3_gates_equivalence.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 382.97, "collected": 9, "reached": 9, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_v3_gates_equivalence.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v3_gates_equivalence.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 905.61, "collected": 9, "reached": 9, "aligned": true, "tests": [
    ["test_exponential_gate_update_is_bounded_exact_and_second_order", "passed"],
    ["test_without_channels_reproduces_resolved_pump_tissue_2[rk4]", "passed"],
    ["test_without_channels_reproduces_resolved_pump_tissue_2[cells.solver.imex_euler_face_electromigration@1]", "passed"],
@@ -1341,7 +1306,7 @@
    ["test_explicit_and_implicit_parts_sum_to_the_law[closed]", "passed"],
    ["test_explicit_and_implicit_parts_sum_to_the_law[release]", "passed"]
   ]},
-  "tests/unit/test_surface_pump_v3_imex.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_v3_imex.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 21}, "seconds": 882.88, "collected": 21, "reached": 21, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_v3_imex.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v3_imex.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 21}, "seconds": 1491.68, "collected": 21, "reached": 21, "aligned": true, "tests": [
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_euler_face_electromigration@1-closed]", "passed"],
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_euler_face_electromigration@1-clamped]", "passed"],
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_euler_face_electromigration@1-release]", "passed"],
@@ -1364,14 +1329,14 @@
    ["test_label_errors_read_the_species_rows[True-K-True-True]", "passed"],
    ["test_label_errors_read_the_species_rows[True-Cl-False-False]", "passed"]
   ]},
-  "tests/unit/test_surface_pump_v3_junction_heat.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_v3_junction_heat.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 191.08, "collected": 5, "reached": 5, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_v3_junction_heat.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v3_junction_heat.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 183.84, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_default_definitions_keep_their_fingerprints_and_the_option_is_recorded", "passed"],
    ["test_the_option_changes_booked_junction_heat_only_and_never_lowers_it[pair_raw]", "passed"],
    ["test_the_option_changes_booked_junction_heat_only_and_never_lowers_it[fixture_raw]", "passed"],
    ["test_the_cue_step_is_refused_by_default_and_accepted_with_the_option", "passed"],
    ["test_a_seeded_wrong_signed_junction_booking_trips_host_and_device_alike", "passed"]
   ]},
-  "tests/unit/test_surface_pump_water.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_water.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 28}, "seconds": 244.34, "collected": 28, "reached": 28, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_water.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_water.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 28}, "seconds": 466.97, "collected": 28, "reached": 28, "aligned": true, "tests": [
    ["test_definition_round_trip_and_dispatch", "passed"],
    ["test_junction_heat_option_passes_through_to_resolved_pump_tissue_3", "passed"],
    ["test_definition_errors[no_water]", "passed"],
@@ -1401,7 +1366,7 @@
    ["test_split_ars_step_is_second_order", "passed"],
    ["test_coupled_rk4_path_agrees_with_the_split_step", "passed"]
   ]},
-  "tests/unit/test_surface_pump_water_device_checks.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_water_device_checks.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 84.53, "collected": 6, "reached": 6, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_water_device_checks.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_water_device_checks.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 87.28, "collected": 6, "reached": 6, "aligned": true, "tests": [
    ["test_device_checks_pass_and_match_the_host", "passed"],
    ["test_water_faults_fail_the_same_checks_on_host_and_device[water_transfer]", "passed"],
    ["test_water_faults_fail_the_same_checks_on_host_and_device[bath_work]", "passed"],
@@ -1409,7 +1374,7 @@
    ["test_vmap_batch_reproduces_single_worlds", "passed"],
    ["test_ionic_worlds_admit_the_model_with_vmap", "passed"]
   ]},
-  "tests/unit/test_surface_pump_water_equivalence.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_water_equivalence.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 15}, "seconds": 360.96, "collected": 15, "reached": 15, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_water_equivalence.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_water_equivalence.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 15}, "seconds": 376.03, "collected": 15, "reached": 15, "aligned": true, "tests": [
    ["test_closed_water_reproduces_resolved_pump_tissue_3_compiled[cell_H-cells.solver.imex_euler_face_electromigration@1]", "passed"],
    ["test_closed_water_reproduces_resolved_pump_tissue_3_compiled[cell_H-cells.solver.imex_ars222_face_electromigration@1]", "passed"],
    ["test_closed_water_reproduces_resolved_pump_tissue_3_compiled[cell_D-cells.solver.imex_euler_face_electromigration@1]", "passed"],
@@ -1426,7 +1391,7 @@
    ["test_row_checks_give_resolved_pump_tissue_3_verdicts[gate]", "passed"],
    ["test_check_diagnostics_are_resolved_pump_tissue_3s", "passed"]
   ]},
-  "tests/unit/test_surface_pump_water_v2.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_pump_water_v2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 17}, "seconds": 155.88, "collected": 17, "reached": 17, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_water_v2.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_water_v2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 17}, "seconds": 197.44, "collected": 17, "reached": 17, "aligned": true, "tests": [
    ["test_definition_round_trip_and_dispatch", "passed"],
    ["test_definition_errors[law]", "passed"],
    ["test_definition_errors[role_valence]", "passed"],
@@ -1445,7 +1410,7 @@
    ["test_device_checks_agree_and_a_falling_symport_heat_fails", "passed"],
    ["test_stationary_state_with_routes_is_a_fixed_point_of_the_split_step", "passed"]
   ]},
-  "tests/unit/test_surface_tissue.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_surface_tissue.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 47, "skipped": 1}, "seconds": 480.18, "collected": 48, "reached": 48, "aligned": true, "tests": [
+  "tests/unit/test_surface_tissue.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_tissue.py.log", "status": "pass-skips", "exit_code": 0, "timed_out": false, "counts": {"passed": 47, "skipped": 1}, "seconds": 529.09, "collected": 48, "reached": 48, "aligned": true, "tests": [
    ["test_registered_roundtrip_and_ensemble[cpu]", "passed"],
    ["test_registered_roundtrip_and_ensemble[gpu]", "passed"],
    ["test_independent_stage_rates_and_accounting[False-open]", "passed"],
@@ -1495,7 +1460,7 @@
    ["test_ensemble_endpoint_reports_real_patch_voltages_and_complete_state", "passed"],
    ["test_cpu_gpu_complete_saved_states_and_observations", "skipped"]
   ]},
-  "tests/unit/test_template_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_template_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 3.08, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_template_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_template_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 3.99, "collected": 7, "reached": 7, "aligned": true, "tests": [
    ["test_projection_known_parallel_perpendicular_and_null", "passed"],
    ["test_projection_and_interval_reject_invalid_support", "passed"],
    ["test_exact_linear_curves_can_still_have_strength_timing_ambiguity", "passed"],
@@ -1504,7 +1469,7 @@
    ["test_no_cue_and_unused_labels_cannot_create_timing_evidence", "passed"],
    ["test_changed_saved_score_cannot_be_silently_diagnosed", "passed"]
   ]},
-  "tests/unit/test_two_task_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/job1/tier3-run/logs/tests__unit__test_two_task_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 2.97, "collected": 6, "reached": 6, "aligned": true, "tests": [
+  "tests/unit/test_two_task_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_two_task_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 3.78, "collected": 6, "reached": 6, "aligned": true, "tests": [
    ["test_omitted_one_hot_support_has_analytically_wrong_centroid", "passed"],
    ["test_balancing_restores_known_input_but_changes_generalization", "passed"],
    ["test_input_marginalization_uses_axes_not_labels", "passed"],
@@ -1512,7 +1477,7 @@
    ["test_paired_effects_separate_known_factors_and_keep_all_pairs", "passed"],
    ["test_replay_rejects_changed_decisions_and_scores", "passed"]
   ]},
-  "tests/unit/test_unstimulated_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-diagnostic", "log": "/mnt/workspaces/Cells/tier3-records/fr65-20261126/tier3-diagnostic/logs/tests__unit__test_unstimulated_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 3.76, "collected": 7, "reached": 7, "aligned": true, "tests": [
+  "tests/unit/test_unstimulated_diagnostic.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_unstimulated_diagnostic.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 7}, "seconds": 4.03, "collected": 7, "reached": 7, "aligned": true, "tests": [
    ["test_voltage_history_matches_field_and_area_weighting", "passed"],
    ["test_pair_separation_and_time_trends", "passed"],
    ["test_pair_nulls_and_invalid_histories", "passed"],
@@ -1521,7 +1486,7 @@
    ["test_true_curve_probe_exposes_calibration_curvature_without_retuning", "passed"],
    ["test_changed_saved_score_is_rejected", "passed"]
   ]},
-  "tests/unit/test_vector_windows.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_vector_windows.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 8}, "seconds": 289.38, "collected": 8, "reached": 8, "aligned": true, "tests": [
+  "tests/unit/test_vector_windows.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_vector_windows.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 303.4, "collected": 9, "reached": 9, "aligned": true, "tests": [
    ["test_batch_reproduces_independent_worlds_within_rounding[@1]", "passed"],
    ["test_batch_reproduces_independent_worlds_within_rounding[@2]", "passed"],
    ["test_held_controls_equal_per_step_controls", "passed"],
@@ -1529,12 +1494,13 @@
    ["test_injected_failure_stops_both_paths_at_the_same_step[refuse]", "passed"],
    ["test_restart_from_a_window_checkpoint_is_bitwise", "passed"],
    ["test_ionic_option_is_explicit_and_keeps_default_fingerprints", "passed"],
-   ["test_ionic_vmap_pause_and_resume_is_bitwise", "passed"]
+   ["test_ionic_vmap_pause_and_resume_is_bitwise", "passed"],
+   ["test_preflight_avoids_redundant_parse_and_preserves_refusals", "passed"]
   ]},
-  "tests/unit/test_vector_windows_bitwise.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_vector_windows_bitwise.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 163.28, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_vector_windows_bitwise.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_vector_windows_bitwise.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 364.99, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_batch_is_bitwise_when_compiler_rewrites_are_disabled_in_both", "passed"]
   ]},
-  "tests/unit/test_vector_windows_v3.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_vector_windows_v3.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 505.94, "collected": 6, "reached": 6, "aligned": true, "tests": [
+  "tests/unit/test_vector_windows_v3.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_vector_windows_v3.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 522.12, "collected": 6, "reached": 6, "aligned": true, "tests": [
    ["test_batch_reproduces_independent_worlds_within_rounding", "passed"],
    ["test_a_failing_world_refuses_its_window_on_both_paths[channel_ledger]", "passed"],
    ["test_a_failing_world_refuses_its_window_on_both_paths[gate]", "passed"],
@@ -1542,10 +1508,10 @@
    ["test_held_controls_are_the_per_slot_schedule_controls_read_once", "passed"],
    ["test_ionic_admits_resolved_pump_tissue_v3_with_an_explicit_vmap_option", "passed"]
   ]},
-  "tests/unit/test_vector_windows_v3_bitwise.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_vector_windows_v3_bitwise.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 671.61, "collected": 1, "reached": 1, "aligned": true, "tests": [
+  "tests/unit/test_vector_windows_v3_bitwise.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_vector_windows_v3_bitwise.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 904.86, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_batch_is_bitwise_when_compiler_rewrites_are_disabled_in_both", "passed"]
   ]},
-  "tests/unit/test_windows.py": {"run": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc", "log": "/mnt/workspaces/Cells/final-gate-20261126/tier3-2e3a0bfc/logs/tests__unit__test_windows.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 71}, "seconds": 44.98, "collected": 71, "reached": 71, "aligned": true, "tests": [
+  "tests/unit/test_windows.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_windows.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 75}, "seconds": 114.44, "collected": 75, "reached": 75, "aligned": true, "tests": [
    ["test_exact_full_parity_and_read_only[reaction_transport_single-rk4-1]", "passed"],
    ["test_exact_full_parity_and_read_only[reaction_transport_single-rk4-7]", "passed"],
    ["test_exact_full_parity_and_read_only[reaction_transport_single-rk4-1000]", "passed"],
@@ -1616,9 +1582,13 @@
    ["test_invalid_checkpoint_request_leaves_no_output[nan]", "passed"],
    ["test_invalid_checkpoint_request_leaves_no_output[0.071]", "passed"],
    ["test_invalid_checkpoint_request_leaves_no_output[2]", "passed"],
-   ["test_clock_validation_still_rejects_tampering_and_new_reducers_require_contract", "passed"]
+   ["test_clock_validation_still_rejects_tampering_and_new_reducers_require_contract", "passed"],
+   ["test_event_grid_slice_array_matches_scalar_across_extras_end_and_fine_windows", "passed"],
+   ["test_piecewise_control_table_parity_and_fail_closed_guards", "passed"],
+   ["test_window_control_table_respects_remaining_max_trace_bytes_budget", "passed"],
+   ["test_window_bath_schedule_avoids_full_history_allocation", "passed"]
   ]},
-  "tests/unit/test_xenopus_xc0_references_regenerate.py": {"run": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run", "log": "/mnt/workspaces/Cells/tier3-records/slimming-20261126/regen/tier3-run/logs/tests__unit__test_xenopus_xc0_references_regenerate.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 275.04, "collected": 6, "reached": 6, "aligned": true, "tests": [
+  "tests/unit/test_xenopus_xc0_references_regenerate.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_xenopus_xc0_references_regenerate.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 6}, "seconds": 308.36, "collected": 6, "reached": 6, "aligned": true, "tests": [
    ["test_reference_values_regenerate_byte_for_byte", "passed"],
    ["test_bands_and_plants_regenerate_byte_for_byte", "passed"],
    ["test_internal_checks_hold", "passed"],

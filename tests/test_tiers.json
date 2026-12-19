@@ -454,7 +454,8 @@
   "/mnt/workspaces/Cells/gate-static-lod-20261202/measured.json",
   "/mnt/workspaces/Cells/stack-fr78-gpu-20261207/gpu_measured/measured.json",
   "/mnt/workspaces/Cells/gate-triangulated-membrane-m1-20261217/measure/measured.json",
-  "/mnt/workspaces/Cells/gate-fr69-20261218/measure/measured.json"
+  "/mnt/workspaces/Cells/gate-fr69-20261218/measure/measured.json",
+  "/mnt/workspaces/Cells/gate-tier3-refresh-20261219/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3880,6 +3881,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/fr69-volume-surface-exchange",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-18T12:40:16+00:00"
+  },
+  {
+   "git_revision": "98439e4b9d119e2511019c5118b78816620b78bd",
+   "dirty": true,
+   "root": "/mnt/workspaces/Cells/worktrees/rotary-restart-tier3-split",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-19T16:15:09+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -8445,6 +8453,60 @@
     "counts": {
      "passed": 1
     }
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part10.py",
+    "seconds": 90.2,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part2.py",
+    "seconds": 90.24,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part3.py",
+    "seconds": 90.32,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part4.py",
+    "seconds": 90.13,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part5.py",
+    "seconds": 90.2,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part6.py",
+    "seconds": 90.09,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part7.py",
+    "seconds": 90.12,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part8.py",
+    "seconds": 90.2,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_rotary_load_restart_part9.py",
+    "seconds": 90.15,
+    "exit_code": null,
+    "counts": {}
    },
    {
     "file": "tests/unit/test_scalar_tail_reuse.py",
