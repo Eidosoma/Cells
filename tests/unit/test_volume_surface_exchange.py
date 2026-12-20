@@ -1,7 +1,7 @@
 """Unit tests for FR-69: cells.operator.volume_surface_exchange@1 and pure-host replay bridge.
 
-D224 cost note: ONE compact Tier-1 suite (~17 s strictly cold on CPU, well below Tier 1's 20 s
-cap; full end-to-end @3 IMEX compiled rollouts across all 4 scenarios live in
+D224 cost note: ONE compact Tier-2 suite (~22 s strictly cold on CPU; full end-to-end @3 IMEX
+compiled rollouts across all 4 scenarios live in
 validation/membrane/fr69_volume_surface_benchmarks.py). Uses XLA-compiled jax.jit(lax.scan) over
 vse.apply_half_step and composite ledger checks to cover:
 - FR-69 exact 2-patch acceptance (2 um^3 bulk, 12 fmol -> eq bulk 6.0, patches 1.5 & 4.5) and
@@ -864,7 +864,10 @@ def test_refusals_and_planted_faults():
         vse.bind_check_steps(spec_ulp, decl_ulp, None, m_ulp)(np.array([1.0]))
     assert not bool(vse.compute_half_step(st_ulp, 0.5, lay_ulp, xp=np).valid)
 
-    # N1: extreme tiny-n / huge-area ratio must never underflow to log(0) under jax.debug_infs.
+    # N1 + Lean float64 limits: extreme tiny-n / huge-area ratios AND extreme positive gains
+    # (dn / n0 > 1.8e308) must stay finite and accurate under jax.debug_infs, and observe()
+    # must evaluate extreme dissipation ratios via log-differences while reporting +inf for
+    # active routes filling an exactly empty receiver.
     with jax.debug_infs(True):
         sfe_jit = jax.jit(
             lambda n0, dn, a, m0, t: vse.surface_free_energy_change_pJ(n0, dn, a, m0, t, xp=jnp)
@@ -877,6 +880,200 @@ def test_refusals_and_planted_faults():
             jnp.asarray(310.0, dtype=jnp.float64),
         )
         assert np.isfinite(float(dg_ext)) and np.isfinite(float(mag_ext))
+
+        # Extreme positive gain (dn / n0 ~ 2e308): NumPy & compiled CPU JAX match G(n1) - G(n0).
+        n0_tiny, dn_big, area_one = 6e-308, 12.0, 1.0
+        dg_big_np, mag_big_np = vse.surface_free_energy_change_pJ(
+            np.asarray(n0_tiny), np.asarray(dn_big), np.asarray(area_one), 0.0, 310.0, xp=np
+        )
+        dg_big_jx, mag_big_jx = sfe_jit(
+            jnp.asarray(n0_tiny, dtype=jnp.float64),
+            jnp.asarray(dn_big, dtype=jnp.float64),
+            jnp.asarray(area_one, dtype=jnp.float64),
+            jnp.asarray(0.0, dtype=jnp.float64),
+            jnp.asarray(310.0, dtype=jnp.float64),
+        )
+        rt_310 = 1e-3 * vse.R_GAS * 310.0
+        n1_big = n0_tiny + dn_big
+        dg_big_ref = rt_310 * (
+            n1_big * (math.log(n1_big) - 1.0) - n0_tiny * (math.log(n0_tiny) - 1.0)
+        )
+        assert math.isclose(float(dg_big_np), dg_big_ref, rel_tol=1e-14)
+        assert math.isclose(float(dg_big_jx), dg_big_ref, rel_tol=1e-14)
+        assert np.isfinite(float(mag_big_np)) and np.isfinite(float(mag_big_jx))
+
+    # Extreme binding and lateral half-steps (dn / n0 > 1.8e308) + instantaneous dissipation power
+    # (extreme finite ratio vs exact-zero receiver +inf) across both NumPy and compiled CPU JAX.
+    op_lim = vse.VolumeSurfaceExchange()
+    step_lim_jit = jax.jit(lambda s, p: vse.apply_half_step(s, 0.25, p, xp=jnp))
+    for route, lateral_only in (("binding", False), ("lateral", True)):
+        rate = 0.0 if lateral_only else 0.5
+        for y_val in (6e-308, 0.0):
+            start_lim = (1.0, 480.0, 3.0 * y_val) if lateral_only else (960.0, y_val, 1.0)
+            raw_lim = bm.build_vse_definition(
+                cells=[("cell_0", 2.0)],
+                species_defs=[
+                    dict(
+                        id="S",
+                        catalogue=None,
+                        evidence=None,
+                        k_on_um_per_s=rate,
+                        k_off_per_s=rate,
+                        lateral_diffusivity_um2_per_s=0.5,
+                    )
+                ],
+                bulk_amounts_fmol={"S": {"cell_0": start_lim[0]}},
+                patches=[
+                    dict(
+                        id="a",
+                        area_um2=1.0,
+                        binding_scale=1.0,
+                        bulk_node=dict(kind="cell", id="cell_0"),
+                        initial_amounts_fmol=dict(S=start_lim[1]),
+                    ),
+                    dict(
+                        id="b",
+                        area_um2=3.0,
+                        binding_scale=0.5,
+                        bulk_node=dict(kind="cell", id="cell_0"),
+                        initial_amounts_fmol=dict(S=start_lim[2]),
+                    ),
+                ],
+                edges=[dict(id="edge", patch_a="a", patch_b="b", conductance=1.0)],
+                dt=1.0,
+                end_time=1.0,
+            )
+            spec_lim = parse_spec(raw_lim)
+            m_lim = composite_model.model_for(spec_lim.model)
+            st_lim, lay_lim = m_lim.initial_values(spec_lim)
+            obs_lim = op_lim.observe(st_lim, st_lim, None, lay_lim, None, m_lim, spec_lim)
+            diss_val = float(obs_lim[f"vse_{route}_dissipation_rate_pJ_per_s"][0, 0])
+            if y_val > 0.0:
+                ref_power = 240.0 * rt_310 * (math.log(480.0) - math.log(y_val))
+                assert math.isfinite(diss_val) and math.isclose(diss_val, ref_power, rel_tol=1e-12)
+            else:
+                assert math.isinf(diss_val) and diss_val > 0.0
+
+            st_np, ok_np = vse.apply_half_step(st_lim, 0.25, lay_lim, xp=np)
+            st_jx_raw, ok_jx = step_lim_jit(
+                jax.tree_util.tree_map(jnp.asarray, st_lim),
+                jax.tree_util.tree_map(jnp.asarray, lay_lim),
+            )
+            assert bool(ok_np) and bool(ok_jx)
+            h_np = float(st_np.vse_dissipated_energy_pJ[0])
+            h_jx = float(np.asarray(st_jx_raw.vse_dissipated_energy_pJ)[0])
+            assert math.isfinite(h_np) and h_np > 0.0 and math.isclose(h_np, h_jx, rel_tol=1e-14)
+            # Symmetric bulk extreme gain check (reverse binding into tiny bulk 6e-308).
+            if not lateral_only and y_val > 0.0:
+                raw_rev = copy.deepcopy(raw_lim)
+                raw_rev["model"]["cells"][0]["initial_amount_fmol"]["S"] = 6e-308
+                raw_rev["model"]["operators"][0]["patches"][0]["initial_amounts_fmol"]["S"] = 480.0
+                spec_rev = parse_spec(raw_rev)
+                m_rev = composite_model.model_for(spec_rev.model)
+                st_rev, lay_rev = m_rev.initial_values(spec_rev)
+                st_rnp, ok_rnp = vse.apply_half_step(st_rev, 0.25, lay_rev, xp=np)
+                st_rjx, ok_rjx = step_lim_jit(
+                    jax.tree_util.tree_map(jnp.asarray, st_rev),
+                    jax.tree_util.tree_map(jnp.asarray, lay_rev),
+                )
+                assert bool(ok_rnp) and bool(ok_rjx)
+                hr_np = float(st_rnp.vse_dissipated_energy_pJ[0])
+                hr_jx = float(np.asarray(st_rjx.vse_dissipated_energy_pJ)[0])
+                assert math.isfinite(hr_np) and hr_np > 0.0
+                assert math.isclose(hr_np, hr_jx, rel_tol=1e-14)
+
+    # Audit Blocker 1 + Nits: intermediate c_adj/sigma underflow & overflow must preserve
+    # 2nd-law nonnegativity (no sign flip) and match exact rates, and disabled routes with empty
+    # receivers must report exact +0.0 (not +inf) with zero RuntimeWarnings.
+    for v_um3, kon, koff, n_b, a_um2, n_s, ref_d in (
+        (1000.0, 1e6, 1.0, 1e-321, 1.0, 1e-320, 9.9e-319 * rt_310 * math.log(100.0)),
+        (1e17, 1e20, 1.0, 6e-308, 1.0, 6e-308, 5.994e-305 * rt_310 * math.log(1e3)),
+        (1.0, 1.0, 1e30, 6e-305, 1e20, 6e-308, 6e-278 * rt_310 * math.log(1e7)),
+        (1.0, 1.0, 1e-200, 1e200, 1e-100, 1e250, 1e100 * rt_310 * math.log(1e50)),
+    ):
+        raw_uf = bm.build_vse_definition(
+            cells=[("cell_0", v_um3)],
+            species_defs=[
+                dict(
+                    id="S",
+                    catalogue=None,
+                    evidence=None,
+                    k_on_um_per_s=kon,
+                    k_off_per_s=koff,
+                    lateral_diffusivity_um2_per_s=0.0,
+                )
+            ],
+            bulk_amounts_fmol={"S": {"cell_0": n_b}},
+            patches=[
+                dict(
+                    id="a",
+                    area_um2=a_um2,
+                    binding_scale=1.0,
+                    bulk_node=dict(kind="cell", id="cell_0"),
+                    initial_amounts_fmol=dict(S=n_s),
+                )
+            ],
+            edges=[],
+            dt=1.0,
+            end_time=1.0,
+        )
+        spec_uf = parse_spec(raw_uf)
+        m_uf = composite_model.model_for(spec_uf.model)
+        st_uf, lay_uf = m_uf.initial_values(spec_uf)
+        obs_uf = op_lim.observe(st_uf, st_uf, None, lay_uf, None, m_uf, spec_uf)
+        d_uf = float(obs_uf["vse_binding_dissipation_rate_pJ_per_s"][0, 0])
+        assert d_uf > 0.0 and math.isfinite(d_uf) and math.isclose(d_uf, ref_d, rel_tol=1e-2)
+
+    # Disabled routes (m_bind=0, bulk_node=None, kon=koff=0, d_lat=0, conductance=0) on empty
+    # receivers report exact +0.0 (never +inf).
+    raw_dis = bm.build_vse_definition(
+        cells=[("cell_0", 2.0)],
+        species_defs=[
+            dict(
+                id="S",
+                catalogue=None,
+                evidence=None,
+                k_on_um_per_s=0.5,
+                k_off_per_s=0.5,
+                lateral_diffusivity_um2_per_s=0.0,
+            ),
+            dict(
+                id="T",
+                catalogue=None,
+                evidence=None,
+                k_on_um_per_s=0.0,
+                k_off_per_s=0.0,
+                lateral_diffusivity_um2_per_s=0.5,
+            ),
+        ],
+        bulk_amounts_fmol={"S": {"cell_0": 10.0}, "T": {"cell_0": 10.0}},
+        patches=[
+            dict(
+                id="a",
+                area_um2=1.0,
+                binding_scale=0.0,
+                bulk_node=dict(kind="cell", id="cell_0"),
+                initial_amounts_fmol=dict(S=0.0, T=5.0),
+            ),
+            dict(
+                id="b",
+                area_um2=2.0,
+                binding_scale=0.0,
+                bulk_node=None,
+                initial_amounts_fmol=dict(S=5.0, T=0.0),
+            ),
+        ],
+        edges=[dict(id="e0", patch_a="a", patch_b="b", conductance=0.0)],
+        dt=1.0,
+        end_time=1.0,
+    )
+    spec_dis = parse_spec(raw_dis)
+    m_dis = composite_model.model_for(spec_dis.model)
+    st_dis, lay_dis = m_dis.initial_values(spec_dis)
+    obs_dis = op_lim.observe(st_dis, st_dis, None, lay_dis, None, m_dis, spec_dis)
+    for col in ("vse_binding_dissipation_rate_pJ_per_s", "vse_lateral_dissipation_rate_pJ_per_s"):
+        vals = np.asarray(obs_dis[col], dtype=float).ravel()
+        assert all(v == 0.0 and math.copysign(1.0, v) > 0.0 for v in vals)
 
 
 # ------------------------------------------------------------------ 4. D148 static-absence
