@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-20 UTC (post-D531).
+Last updated: 2026-12-20 UTC (post-D532).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D531; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D532; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-20 (D531)
+## Active tracks as of 2026-12-20 (D532)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 20 December 2026
+
+- **FR-69 float64 limits fixes in `cells.operator.volume_surface_exchange@1` (`fd039f7b5` → `f96678d8d`, resolving Lean D530 review findings) landed (D532):**
+  - `3` files (`volume_surface_exchange.py`, `FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md`, `test_volume_surface_exchange.py`; `0` edits to shared qualified code or `lean/`, `+0` net pytest IDs): replaces overflowing `a / b` ratios in `observe()` with `log1p` / log-difference dissipation, `_safe_exp_host` recovery for intermediate `c_adj`/`sigma` underflow & overflow (`D >= 0` everywhere), and `+inf` on active empty receivers (`run_view.validate` `problems = None`); guards `surface_free_energy_change_pJ` (for both surface & bulk in `compute_half_step`) with `log1p` on `|dn| <= 0.5 * n0` and endpoint `G(n1) - G(n0)` on larger gains; fixes `1 fmol/µm³ = 1,000 mM` unit prose. 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/fr69-float64-limits-review-20261220/REVIEW.md)): **`APPROVE`** (`0` blockers, `185/185` extreme float64 fuzz states); Lean `checks/membrane_surface.py` passed **`76/76`** (`limits` `12/12`, `exchange` `40/40`, `geometry` `24/24`).
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/gate-fr69-float64-limits-20261220/out/gate/gate.log) PASS (`done = 0`, `25.5 min`, exact tree `f3966efec2ef`):** `ruff 0`, IDs `12,344 → 12,344`, pre-lock `8/8` (`113 s`), `crossrev` **`11/11` identical** (`147 s`), full Tiers 1+2 **`528/528` `0 changed`** (`1,100 s`), warm G1 **`113/113` equal** (`169 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` heads 16–18 (`ac5d65e5b` → `b0cac9f37` — engine refreshes through D529, larger scene labels & Scope label column fix) landed (D531), cold `nightly/20261220` PASSED, and weekly Tier-3 `20261220` recorded:**
   - `25` files strictly under `visualizer/` (`0` `src/`, `0` watched files, `+0` IDs): refreshes engine data through `7914b6608` (D526 `triangulated_membrane_mechanics@1`), `39a77a84e` (D528 4-law mito wording fix; respiration map part kept `"Implemented and guarded"`), and `98439e4b9` (D529 `volume_surface_exchange@1`), adds larger scene labels & Scope label column fix (`cell-thalecress`), and raises page fetch bound to `7,550,000` (`1,210/1,211` `npm run test:release`, `240/240` staged site check, `128/129` browser with pre-existing view-card rebuild race documented in note 18).
