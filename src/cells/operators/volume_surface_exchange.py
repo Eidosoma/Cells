@@ -995,12 +995,13 @@ def surface_free_energy_change_pJ(n0, dn, area_um2, mu0_rt, temperature, *, xp):
     dg_pos = xp.where(small_rel, dg_small, dg_large)
     mag_pos = xp.where(small_rel, mag_small, mag_large)
 
-    # Zero-to-positive branch (initial empty patch filling).
-    dg_born = rt * safe_n1 * log_s1
+    # Zero-to-positive branch (initial empty patch filling); parenthesize as rt * (n1 * log_s1)
+    # to match dg_large bitwise and avoid subnormal rounding in (rt * n1).
+    dg_born = rt * g1_large
     mag_born = xp.abs(dg_born)
 
     # Positive-to-zero branch.
-    dg_empty = -rt * safe_n0 * log_s0
+    dg_empty = -rt * g0_large
     mag_empty = xp.abs(dg_empty)
 
     dg_mix = xp.where(both_pos, dg_pos, xp.where(born, dg_born, xp.where(emptied, dg_empty, 0.0)))
@@ -1010,6 +1011,16 @@ def surface_free_energy_change_pJ(n0, dn, area_um2, mu0_rt, temperature, *, xp):
 
     dg_std = (rt * mu0_rt) * dn
     return dg_mix + dg_std, mag_mix + xp.abs(dg_std)
+
+
+def _safe_exp_host(log_val):
+    """Overflow/underflow-safe host-only exp(log_val) without RuntimeWarnings."""
+    clamped = np.clip(log_val, -746.0, 709.7827128933839)
+    return np.where(
+        log_val > 709.7827128933839,
+        np.inf,
+        np.where(log_val < -746.0, 0.0, np.exp(clamped)),
+    )
 
 
 class HalfStepResult(NamedTuple):
@@ -1628,7 +1639,8 @@ class VolumeSurfaceExchange(Operator):
             p.vse_initial_amount_fmol + state.vse_surface_increment_fmol, dtype=float
         )
         areas = np.asarray(p.vse_patch_area_um2, dtype=float)
-        sigma = n_surf / areas[None, :]
+        with np.errstate(over="ignore"):
+            sigma = n_surf / areas[None, :]
         n_p = areas.shape[0]
         n_u = p.vse_bulk_kind.shape[0]
         n_e = p.vse_edge_a.shape[0]
@@ -1639,22 +1651,57 @@ class VolumeSurfaceExchange(Operator):
             patch_vol_um3 = np.where(
                 p.vse_patch_has_bulk, v_bulk_um3[p.vse_patch_bulk_slot], 0.0
             )
-            c_bulk = n_bulk / v_bulk_um3[None, :]
+            with np.errstate(over="ignore"):
+                c_bulk = n_bulk / v_bulk_um3[None, :]
             c_adj = c_bulk[:, p.vse_patch_bulk_slot]
             n_adj = n_bulk[:, p.vse_patch_bulk_slot]
             v_adj = v_bulk_um3[p.vse_patch_bulk_slot]
             m_bind = np.where(p.vse_patch_has_bulk, p.vse_patch_binding_scale, 0.0)
-            kon_c = p.vse_species_kon[:, None] * c_adj
-            koff_s = p.vse_species_koff[:, None] * sigma
-            j_bind = m_bind[None, :] * (kon_c - koff_s)
-            r_bind = areas[None, :] * j_bind
             route_on_b = (
                 (m_bind[None, :] > 0.0)
                 & (p.vse_species_kon[:, None] > 0.0)
                 & (p.vse_species_koff[:, None] > 0.0)
             )
-            both_pos_b = route_on_b & (n_adj > 0.0) & (n_surf > 0.0)
-            one_empty_b = route_on_b & ((n_adj > 0.0) ^ (n_surf > 0.0))
+            pos_a_b = route_on_b & (n_adj > 0.0)
+            pos_b_b = route_on_b & (n_surf > 0.0)
+            both_pos_b = pos_a_b & pos_b_b
+            one_empty_b = pos_a_b ^ pos_b_b
+            log_a_b = np.where(
+                pos_a_b,
+                np.log(np.where(pos_a_b, p.vse_species_kon[:, None], 1.0))
+                + np.log(np.where(pos_a_b, n_adj, 1.0))
+                - np.log(np.where(pos_a_b, v_adj[None, :], 1.0)),
+                0.0,
+            )
+            log_b_b = np.where(
+                pos_b_b,
+                np.log(np.where(pos_b_b, p.vse_species_koff[:, None], 1.0))
+                + np.log(np.where(pos_b_b, n_surf, 1.0))
+                - np.log(np.where(pos_b_b, areas[None, :], 1.0)),
+                0.0,
+            )
+            kon_c_bad = pos_a_b & ((c_adj == 0.0) | ~np.isfinite(c_adj))
+            koff_s_bad = pos_b_b & ((sigma == 0.0) | ~np.isfinite(sigma))
+            kon_c = np.where(
+                kon_c_bad,
+                _safe_exp_host(log_a_b),
+                np.where(pos_a_b & ~kon_c_bad, p.vse_species_kon[:, None], 0.0)
+                * np.where(pos_a_b & ~kon_c_bad, c_adj, 0.0),
+            )
+            koff_s = np.where(
+                koff_s_bad,
+                _safe_exp_host(log_b_b),
+                np.where(pos_b_b & ~koff_s_bad, p.vse_species_koff[:, None], 0.0)
+                * np.where(pos_b_b & ~koff_s_bad, sigma, 0.0),
+            )
+            both_inf_b = both_pos_b & np.isinf(kon_c) & np.isinf(koff_s)
+            diff_b = np.where(
+                both_inf_b,
+                np.where(log_a_b > log_b_b, np.inf, np.where(log_a_b < log_b_b, -np.inf, 0.0)),
+                np.where(both_inf_b, 0.0, kon_c) - np.where(both_inf_b, 0.0, koff_s),
+            )
+            j_bind = np.where(route_on_b, m_bind[None, :] * np.where(route_on_b, diff_b, 0.0), 0.0)
+            r_bind = np.where(route_on_b, areas[None, :] * np.where(route_on_b, j_bind, 0.0), 0.0)
             near_b = (
                 both_pos_b
                 & (kon_c > 0.0)
@@ -1664,20 +1711,17 @@ class VolumeSurfaceExchange(Operator):
                 & (np.minimum(kon_c, koff_s) >= 0.5 * np.maximum(kon_c, koff_s))
             )
             log_ratio_near_b = np.log1p(
-                np.where(near_b, kon_c - koff_s, 0.0) / np.where(near_b, koff_s, 1.0)
-            )
-            log_a_b = (
-                np.log(np.where(both_pos_b, p.vse_species_kon[:, None], 1.0))
-                + np.log(np.where(both_pos_b, n_adj, 1.0))
-                - np.log(np.where(both_pos_b, v_adj[None, :], 1.0))
-            )
-            log_b_b = (
-                np.log(np.where(both_pos_b, p.vse_species_koff[:, None], 1.0))
-                + np.log(np.where(both_pos_b, n_surf, 1.0))
-                - np.log(np.where(both_pos_b, areas[None, :], 1.0))
+                np.where(near_b, np.where(near_b, kon_c, 0.0) - np.where(near_b, koff_s, 0.0), 0.0)
+                / np.where(near_b, koff_s, 1.0)
             )
             log_ratio_b = np.where(near_b, log_ratio_near_b, log_a_b - log_b_b)
-            diss_pos_b = np.where(r_bind == 0.0, 0.0, r_bind * (rt * log_ratio_b))
+            fin_b = both_pos_b & np.isfinite(r_bind) & (r_bind != 0.0) & (log_ratio_b != 0.0)
+            inf_b = both_pos_b & np.isinf(r_bind) & (log_ratio_b != 0.0)
+            diss_pos_b = np.where(
+                fin_b,
+                np.where(fin_b, r_bind, 0.0) * (rt * np.where(fin_b, log_ratio_b, 0.0)),
+                np.where(inf_b, np.inf, 0.0),
+            )
             diss_bind = np.where(both_pos_b, diss_pos_b, np.where(one_empty_b, np.inf, 0.0))
         else:
             patch_vol_um3 = np.zeros((n_p,), dtype=np.float64)
@@ -1691,12 +1735,33 @@ class VolumeSurfaceExchange(Operator):
             nb = n_surf[:, p.vse_edge_b]
             aa = areas[p.vse_edge_a][None, :]
             ab = areas[p.vse_edge_b][None, :]
-            f_lat = p.vse_species_dlat[:, None] * p.vse_edge_conductance[None, :] * (sa - sb)
             route_on_l = (p.vse_species_dlat[:, None] > 0.0) & (
                 p.vse_edge_conductance[None, :] > 0.0
             )
             both_pos_l = route_on_l & (na > 0.0) & (nb > 0.0)
             one_empty_l = route_on_l & ((na > 0.0) ^ (nb > 0.0))
+            log_sa_l = np.where(
+                both_pos_l,
+                np.log(np.where(both_pos_l, na, 1.0)) - np.log(np.where(both_pos_l, aa, 1.0)),
+                0.0,
+            )
+            log_sb_l = np.where(
+                both_pos_l,
+                np.log(np.where(both_pos_l, nb, 1.0)) - np.log(np.where(both_pos_l, ab, 1.0)),
+                0.0,
+            )
+            both_inf_l = both_pos_l & np.isinf(sa) & np.isinf(sb)
+            diff_l = np.where(
+                both_inf_l,
+                np.where(log_sa_l > log_sb_l, np.inf, np.where(log_sa_l < log_sb_l, -np.inf, 0.0)),
+                np.where(both_inf_l, 0.0, sa) - np.where(both_inf_l, 0.0, sb),
+            )
+            f_lat = np.where(
+                route_on_l,
+                (p.vse_species_dlat[:, None] * p.vse_edge_conductance[None, :])
+                * np.where(route_on_l, diff_l, 0.0),
+                0.0,
+            )
             near_l = (
                 both_pos_l
                 & (sa > 0.0)
@@ -1706,13 +1771,17 @@ class VolumeSurfaceExchange(Operator):
                 & (np.minimum(sa, sb) >= 0.5 * np.maximum(sa, sb))
             )
             log_ratio_near_l = np.log1p(
-                np.where(near_l, sa - sb, 0.0) / np.where(near_l, sb, 1.0)
+                np.where(near_l, np.where(near_l, sa, 0.0) - np.where(near_l, sb, 0.0), 0.0)
+                / np.where(near_l, sb, 1.0)
             )
-            log_ratio_far_l = (np.log(np.where(both_pos_l, na, 1.0)) - np.log(aa)) - (
-                np.log(np.where(both_pos_l, nb, 1.0)) - np.log(ab)
+            log_ratio_l = np.where(near_l, log_ratio_near_l, log_sa_l - log_sb_l)
+            fin_l = both_pos_l & np.isfinite(f_lat) & (f_lat != 0.0) & (log_ratio_l != 0.0)
+            inf_l = both_pos_l & np.isinf(f_lat) & (log_ratio_l != 0.0)
+            diss_pos_l = np.where(
+                fin_l,
+                np.where(fin_l, f_lat, 0.0) * (rt * np.where(fin_l, log_ratio_l, 0.0)),
+                np.where(inf_l, np.inf, 0.0),
             )
-            log_ratio_l = np.where(near_l, log_ratio_near_l, log_ratio_far_l)
-            diss_pos_l = np.where(f_lat == 0.0, 0.0, f_lat * (rt * log_ratio_l))
             diss_lat = np.where(both_pos_l, diss_pos_l, np.where(one_empty_l, np.inf, 0.0))
         else:
             f_lat = np.zeros((n_surf.shape[0], 0), dtype=np.float64)

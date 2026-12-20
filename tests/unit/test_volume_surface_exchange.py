@@ -982,6 +982,99 @@ def test_refusals_and_planted_faults():
                 assert math.isfinite(hr_np) and hr_np > 0.0
                 assert math.isclose(hr_np, hr_jx, rel_tol=1e-14)
 
+    # Audit Blocker 1 + Nits: intermediate c_adj/sigma underflow & overflow must preserve
+    # 2nd-law nonnegativity (no sign flip) and match exact rates, and disabled routes with empty
+    # receivers must report exact +0.0 (not +inf) with zero RuntimeWarnings.
+    for v_um3, kon, koff, n_b, a_um2, n_s, ref_d in (
+        (1000.0, 1e6, 1.0, 1e-321, 1.0, 1e-320, 9.9e-319 * rt_310 * math.log(100.0)),
+        (1e17, 1e20, 1.0, 6e-308, 1.0, 6e-308, 5.994e-305 * rt_310 * math.log(1e3)),
+        (1.0, 1.0, 1e30, 6e-305, 1e20, 6e-308, 6e-278 * rt_310 * math.log(1e7)),
+        (1.0, 1.0, 1e-200, 1e200, 1e-100, 1e250, 1e100 * rt_310 * math.log(1e50)),
+    ):
+        raw_uf = bm.build_vse_definition(
+            cells=[("cell_0", v_um3)],
+            species_defs=[
+                dict(
+                    id="S",
+                    catalogue=None,
+                    evidence=None,
+                    k_on_um_per_s=kon,
+                    k_off_per_s=koff,
+                    lateral_diffusivity_um2_per_s=0.0,
+                )
+            ],
+            bulk_amounts_fmol={"S": {"cell_0": n_b}},
+            patches=[
+                dict(
+                    id="a",
+                    area_um2=a_um2,
+                    binding_scale=1.0,
+                    bulk_node=dict(kind="cell", id="cell_0"),
+                    initial_amounts_fmol=dict(S=n_s),
+                )
+            ],
+            edges=[],
+            dt=1.0,
+            end_time=1.0,
+        )
+        spec_uf = parse_spec(raw_uf)
+        m_uf = composite_model.model_for(spec_uf.model)
+        st_uf, lay_uf = m_uf.initial_values(spec_uf)
+        obs_uf = op_lim.observe(st_uf, st_uf, None, lay_uf, None, m_uf, spec_uf)
+        d_uf = float(obs_uf["vse_binding_dissipation_rate_pJ_per_s"][0, 0])
+        assert d_uf > 0.0 and math.isfinite(d_uf) and math.isclose(d_uf, ref_d, rel_tol=1e-2)
+
+    # Disabled routes (m_bind=0, bulk_node=None, kon=koff=0, d_lat=0, conductance=0) on empty
+    # receivers report exact +0.0 (never +inf).
+    raw_dis = bm.build_vse_definition(
+        cells=[("cell_0", 2.0)],
+        species_defs=[
+            dict(
+                id="S",
+                catalogue=None,
+                evidence=None,
+                k_on_um_per_s=0.5,
+                k_off_per_s=0.5,
+                lateral_diffusivity_um2_per_s=0.0,
+            ),
+            dict(
+                id="T",
+                catalogue=None,
+                evidence=None,
+                k_on_um_per_s=0.0,
+                k_off_per_s=0.0,
+                lateral_diffusivity_um2_per_s=0.5,
+            ),
+        ],
+        bulk_amounts_fmol={"S": {"cell_0": 10.0}, "T": {"cell_0": 10.0}},
+        patches=[
+            dict(
+                id="a",
+                area_um2=1.0,
+                binding_scale=0.0,
+                bulk_node=dict(kind="cell", id="cell_0"),
+                initial_amounts_fmol=dict(S=0.0, T=5.0),
+            ),
+            dict(
+                id="b",
+                area_um2=2.0,
+                binding_scale=0.0,
+                bulk_node=None,
+                initial_amounts_fmol=dict(S=5.0, T=0.0),
+            ),
+        ],
+        edges=[dict(id="e0", patch_a="a", patch_b="b", conductance=0.0)],
+        dt=1.0,
+        end_time=1.0,
+    )
+    spec_dis = parse_spec(raw_dis)
+    m_dis = composite_model.model_for(spec_dis.model)
+    st_dis, lay_dis = m_dis.initial_values(spec_dis)
+    obs_dis = op_lim.observe(st_dis, st_dis, None, lay_dis, None, m_dis, spec_dis)
+    for col in ("vse_binding_dissipation_rate_pJ_per_s", "vse_lateral_dissipation_rate_pJ_per_s"):
+        vals = np.asarray(obs_dis[col], dtype=float).ravel()
+        assert all(v == 0.0 and math.copysign(1.0, v) > 0.0 for v in vals)
+
 
 # ------------------------------------------------------------------ 4. D148 static-absence
 
