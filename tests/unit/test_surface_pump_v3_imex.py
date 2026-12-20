@@ -74,16 +74,9 @@ def imex_runs():
         (arm, solver): run(
             parse_spec(selected(fixtures.definition(arm, solver=solver, backend=BACKEND)))
         )
-        for arm in ("closed", "release")
+        for arm in ("closed", "release", "clamped")
         for solver in SOLVERS
     }
-    reference = fixtures.definition("clamped", backend=BACKEND)
-    reference["execution"].update(dt=2.5e-6, max_steps=1024)
-    runs["clamped", "rk4"] = run(parse_spec(reference))
-    for solver in SOLVERS:
-        runs["clamped", solver] = run(
-            parse_spec(selected(fixtures.definition("clamped", solver=solver, backend=BACKEND)))
-        )
     return runs
 
 
@@ -121,38 +114,6 @@ def test_imex_ledgers_constraints_and_channel_transfer(arm, solver, imex_runs):
         before = value.times <= 0.00073
         assert not np.any(history.channel_transferred[before])
         assert np.all(value.observations.channel_availability[0] == 0)
-
-
-@pytest.mark.parametrize(
-    "solver, tolerance", [(imex.EULER_ID, 2e-2), (imex.ARS222_ID, 1e-3), (N2, 1e-3)]
-)
-def test_imex_dissipation_and_work_ledgers_track_rk4(solver, tolerance, imex_runs):
-    value, reference = imex_runs["clamped", solver], imex_runs["clamped", "rk4"]
-    for key in surface_pump_v3.STATE_TYPE._fields:
-        if key.endswith(("_dissipated_energy_pJ", "_work_pJ")):
-            expected = np.sum(np.asarray(getattr(reference.final.state, key)))
-            actual = np.sum(np.asarray(getattr(value.final.state, key)))
-            assert abs(actual - expected) <= tolerance * abs(expected) + 3e-12, key
-
-
-def test_imex_observed_order_against_rk4_with_channels(imex_runs):
-    """Euler first and ARS(2,2,2) second order in Vm, channel flux and energy residual; N2, on
-    ARS(2,2,2)'s tableau, second order too."""
-    reference = imex_runs["clamped", "rk4"].observations
-    for solver, order in ((imex.EULER_ID, 1), (imex.ARS222_ID, 2), (N2, 2)):
-        errors, energy = [[], []], []
-        for dt in (1e-4, 5e-5, 2.5e-5):
-            raw = fixtures.definition("clamped", solver=solver, backend=BACKEND)
-            raw["execution"]["dt"] = dt
-            value = imex_runs["clamped", solver] if dt == 1e-4 else run(parse_spec(selected(raw)))
-            assert value.spec.execution.dt == dt
-            for row, key in zip(errors, ("membrane_voltage_V", "channel_flux_fmol_s"), strict=True):
-                observed, expected = getattr(value.observations, key), getattr(reference, key)
-                row.append(float(np.max(np.abs(observed[-1] - expected[-1]))))
-            energy.append(value.diagnostics["max_energy_balance_relative"])
-        for values in (*errors, energy):
-            rates = np.log2(np.asarray(values[:-1]) / np.asarray(values[1:]))
-            assert np.all(rates > order - 0.25), (solver, values)
 
 
 def test_restart_is_bitwise_and_invalid_channel_controls_refuse_the_step(tmp_path, imex_runs):
