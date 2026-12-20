@@ -12,7 +12,7 @@ cell meshes):
   - Bulk and surface inventories: fmol.
   - Bulk volumes in @3: V_pL (pL), converted via V_um3 = 1000 * V_pL (1 pL = 1000 um^3).
   - Patch areas A_p > 0 (um^2), areal densities sigma_p = n_p / A_p (fmol/um^2).
-  - Local bulk concentrations c_b = n_b / V_um3 (fmol/um^3 = 1e-3 mM).
+  - Local bulk concentrations c_b = n_b / V_um3 (1 fmol/um^3 = 1000 mM; c_b_mM = 1000 * c_b).
   - Binding rate constants k_on >= 0 (um/s), k_off >= 0 (1/s), either both > 0 (reversible
     passive binding with detailed-balance standard potential mu0_surf = RT ln(1000 k_off / k_on)
     relative to @3's 1 mM = 1 fmol/pL reference) or both == 0 (pure lateral transport). Optional
@@ -58,7 +58,6 @@ import numpy as np
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
 from cells.laws.electrochemistry import R as R_GAS
-from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.numerics.compensated_sum import (
     add_total_term,
@@ -742,7 +741,9 @@ def bind(spec, declaration: VolumeSurfaceDeclaration):
     )
     mu0_rt = np.asarray(
         [
-            math.log(UM3_PER_PL * s.k_off_per_s / s.k_on_um_per_s) if s.k_on_um_per_s > 0.0 else 0.0
+            (math.log(UM3_PER_PL) + (math.log(s.k_off_per_s) - math.log(s.k_on_um_per_s)))
+            if s.k_on_um_per_s > 0.0
+            else 0.0
             for s in declaration.species
         ],
         dtype=np.float64,
@@ -946,11 +947,14 @@ def _stage_fluxes(n_bulk, n_surf, v_bulk_um3, p, *, xp):
 
 
 def surface_free_energy_change_pJ(n0, dn, area_um2, mu0_rt, temperature, *, xp):
-    """Exact Henry-surface free-energy change dG_surf (pJ) and rounding magnitude M (pJ).
+    """Exact Henry-surface (or ideal-bulk when ``mu0_rt == 0``) free-energy change dG (pJ) and
+    rounding magnitude M (pJ).
 
     Matches G(n) = RT * n * (ln(n / A) - 1) + RT * mu0_RT * n for n > 0 and G(0) = 0 by
-    continuity, using the cancellation-free log1p form on strictly positive endpoints and exact
-    closed-domain branches for n0 == 0 or n0 + dn == 0 (double-where guarded for JAX).
+    continuity. Uses the cancellation-free ``log1p(dn / n0)`` form on small relative changes
+    (``|dn| <= 0.5 * n0``, double-where guarded so ``dn / n0`` never overflows float64 or trips
+    ``jax.debug_infs``), direct endpoint log differences ``G(n1) - G(n0)`` on large changes
+    (``|dn| > 0.5 * n0``), and exact closed-domain branches for ``n0 == 0`` or ``n0 + dn == 0``.
     """
     rt = 1e-3 * R_GAS * temperature
     n1 = n0 + dn
@@ -968,16 +972,31 @@ def surface_free_energy_change_pJ(n0, dn, area_um2, mu0_rt, temperature, *, xp):
     log_n0 = xp.log(safe_n0)
     log_n1 = xp.log(safe_n1)
 
-    # Positive-to-positive branch (cancellation-free).
     log_s0 = (log_n0 - log_area) - 1.0
-    log_step = xp.log1p(safe_dn / safe_n0)
-    t1_pos = safe_dn * log_s0
-    t2_pos = (safe_n0 + safe_dn) * log_step
-    dg_pos = rt * (t1_pos + t2_pos)
-    mag_pos = rt * (xp.abs(t1_pos) + xp.abs(t2_pos))
+    log_s1 = (log_n1 - log_area) - 1.0
+
+    # Small relative change (|dn| <= 0.5 * n0): cancellation-free log1p with |rel| <= 0.5.
+    small_rel = both_pos & (xp.abs(safe_dn) <= 0.5 * safe_n0)
+    rel_num = xp.where(small_rel, safe_dn, 0.0)
+    rel_den = xp.where(small_rel, safe_n0, 1.0)
+    log_step_small = xp.log1p(rel_num / rel_den)
+    t1_small = safe_dn * log_s0
+    t2_small = safe_n1 * log_step_small
+    dg_small = rt * (t1_small + t2_small)
+    mag_small = rt * (xp.abs(t1_small) + xp.abs(t2_small))
+
+    # Large relative change (|dn| > 0.5 * n0): direct endpoint log difference G(n1) - G(n0),
+    # avoiding both dn / n0 overflow and large-gain cancellation.
+    g1_large = safe_n1 * log_s1
+    g0_large = safe_n0 * log_s0
+    dg_large = rt * (g1_large - g0_large)
+    mag_large = rt * (xp.abs(g1_large) + xp.abs(g0_large))
+
+    dg_pos = xp.where(small_rel, dg_small, dg_large)
+    mag_pos = xp.where(small_rel, mag_small, mag_large)
 
     # Zero-to-positive branch (initial empty patch filling).
-    dg_born = rt * safe_n1 * ((log_n1 - log_area) - 1.0)
+    dg_born = rt * safe_n1 * log_s1
     mag_born = xp.abs(dg_born)
 
     # Positive-to-zero branch.
@@ -1094,11 +1113,8 @@ def compute_half_step(state, h, p, *, xp):
         safe_dn_bulk = xp.where(
             xp.isfinite(dn_bulk) & ((safe_n_bulk + dn_bulk) > 0.0), dn_bulk, 0.0
         )
-        dg_bulk_su = adapter.species_chemical_free_energy_pJ(
-            safe_n_bulk, safe_dn_bulk, safe_v_pL[None, :], p.temperature, xp=xp
-        )
-        mag_bulk_su = adapter.species_chemical_magnitude_pJ(
-            safe_n_bulk, safe_dn_bulk, safe_v_pL[None, :], p.temperature, xp=xp
+        dg_bulk_su, mag_bulk_su = surface_free_energy_change_pJ(
+            safe_n_bulk, safe_dn_bulk, safe_v_pL[None, :], 0.0, p.temperature, xp=xp
         )
         dg_bulk = compensated_axis_sum(dg_bulk_su, axis=1, xp=xp)
         mag_bulk = entity_sum(mag_bulk_su, axis=1, xp=xp)
@@ -1625,14 +1641,44 @@ class VolumeSurfaceExchange(Operator):
             )
             c_bulk = n_bulk / v_bulk_um3[None, :]
             c_adj = c_bulk[:, p.vse_patch_bulk_slot]
+            n_adj = n_bulk[:, p.vse_patch_bulk_slot]
+            v_adj = v_bulk_um3[p.vse_patch_bulk_slot]
             m_bind = np.where(p.vse_patch_has_bulk, p.vse_patch_binding_scale, 0.0)
             kon_c = p.vse_species_kon[:, None] * c_adj
             koff_s = p.vse_species_koff[:, None] * sigma
             j_bind = m_bind[None, :] * (kon_c - koff_s)
             r_bind = areas[None, :] * j_bind
-            both_pos_b = (m_bind[None, :] > 0.0) & (kon_c > 0.0) & (koff_s > 0.0)
-            ratio_b = np.where(both_pos_b, kon_c, 1.0) / np.where(both_pos_b, koff_s, 1.0)
-            diss_bind = np.where(both_pos_b, r_bind * rt * np.log(ratio_b), 0.0)
+            route_on_b = (
+                (m_bind[None, :] > 0.0)
+                & (p.vse_species_kon[:, None] > 0.0)
+                & (p.vse_species_koff[:, None] > 0.0)
+            )
+            both_pos_b = route_on_b & (n_adj > 0.0) & (n_surf > 0.0)
+            one_empty_b = route_on_b & ((n_adj > 0.0) ^ (n_surf > 0.0))
+            near_b = (
+                both_pos_b
+                & (kon_c > 0.0)
+                & (koff_s > 0.0)
+                & np.isfinite(kon_c)
+                & np.isfinite(koff_s)
+                & (np.minimum(kon_c, koff_s) >= 0.5 * np.maximum(kon_c, koff_s))
+            )
+            log_ratio_near_b = np.log1p(
+                np.where(near_b, kon_c - koff_s, 0.0) / np.where(near_b, koff_s, 1.0)
+            )
+            log_a_b = (
+                np.log(np.where(both_pos_b, p.vse_species_kon[:, None], 1.0))
+                + np.log(np.where(both_pos_b, n_adj, 1.0))
+                - np.log(np.where(both_pos_b, v_adj[None, :], 1.0))
+            )
+            log_b_b = (
+                np.log(np.where(both_pos_b, p.vse_species_koff[:, None], 1.0))
+                + np.log(np.where(both_pos_b, n_surf, 1.0))
+                - np.log(np.where(both_pos_b, areas[None, :], 1.0))
+            )
+            log_ratio_b = np.where(near_b, log_ratio_near_b, log_a_b - log_b_b)
+            diss_pos_b = np.where(r_bind == 0.0, 0.0, r_bind * (rt * log_ratio_b))
+            diss_bind = np.where(both_pos_b, diss_pos_b, np.where(one_empty_b, np.inf, 0.0))
         else:
             patch_vol_um3 = np.zeros((n_p,), dtype=np.float64)
             j_bind = np.zeros_like(n_surf)
@@ -1641,15 +1687,33 @@ class VolumeSurfaceExchange(Operator):
         if n_e > 0:
             sa = sigma[:, p.vse_edge_a]
             sb = sigma[:, p.vse_edge_b]
+            na = n_surf[:, p.vse_edge_a]
+            nb = n_surf[:, p.vse_edge_b]
+            aa = areas[p.vse_edge_a][None, :]
+            ab = areas[p.vse_edge_b][None, :]
             f_lat = p.vse_species_dlat[:, None] * p.vse_edge_conductance[None, :] * (sa - sb)
-            both_pos_l = (
-                (p.vse_species_dlat[:, None] > 0.0)
-                & (p.vse_edge_conductance[None, :] > 0.0)
+            route_on_l = (p.vse_species_dlat[:, None] > 0.0) & (
+                p.vse_edge_conductance[None, :] > 0.0
+            )
+            both_pos_l = route_on_l & (na > 0.0) & (nb > 0.0)
+            one_empty_l = route_on_l & ((na > 0.0) ^ (nb > 0.0))
+            near_l = (
+                both_pos_l
                 & (sa > 0.0)
                 & (sb > 0.0)
+                & np.isfinite(sa)
+                & np.isfinite(sb)
+                & (np.minimum(sa, sb) >= 0.5 * np.maximum(sa, sb))
             )
-            ratio_l = np.where(both_pos_l, sa, 1.0) / np.where(both_pos_l, sb, 1.0)
-            diss_lat = np.where(both_pos_l, f_lat * rt * np.log(ratio_l), 0.0)
+            log_ratio_near_l = np.log1p(
+                np.where(near_l, sa - sb, 0.0) / np.where(near_l, sb, 1.0)
+            )
+            log_ratio_far_l = (np.log(np.where(both_pos_l, na, 1.0)) - np.log(aa)) - (
+                np.log(np.where(both_pos_l, nb, 1.0)) - np.log(ab)
+            )
+            log_ratio_l = np.where(near_l, log_ratio_near_l, log_ratio_far_l)
+            diss_pos_l = np.where(f_lat == 0.0, 0.0, f_lat * (rt * log_ratio_l))
+            diss_lat = np.where(both_pos_l, diss_pos_l, np.where(one_empty_l, np.inf, 0.0))
         else:
             f_lat = np.zeros((n_surf.shape[0], 0), dtype=np.float64)
             diss_lat = np.zeros((n_surf.shape[0], 0), dtype=np.float64)
