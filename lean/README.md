@@ -6,7 +6,7 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of 39 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of 40 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
