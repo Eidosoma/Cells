@@ -1595,7 +1595,7 @@ function revisionProblems(entity, claim = null) {
   if (claim) {
     const ran = facts.get("Its numerical checks ran at") || "";
     for (const comparison of claim.comparisons) {
-      const words = `${comparison.engine_revision ? `engine ${comparison.engine_revision.slice(0, 8)}` : "a reference"}, ${comparison.record_revision ? `recorded at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded"}`;
+      const words = `${comparison.id}: ${comparison.engine_revision ? `engine ${comparison.engine_revision.slice(0, 8)}` : "a reference"}, ${comparison.record_revision ? `recorded at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded"}`;
       if (!ran.includes(words)) problems.push(`${comparison.id}: its own revisions are not said (${words})`);
     }
   }
@@ -1815,6 +1815,13 @@ test("the list holds every claim, those that name no piece of the manifest among
   const at = (label) => swapped.facts.find(([name]) => name === label);
   [at("The engine shown here")[1], at("The Lean inventory was made from")[1]] = [at("The Lean inventory was made from")[1], at("The engine shown here")[1]];
   assert.deepEqual(revisionProblems(swapped, reviewed), ["the engine shown here is not the manifest's revision", "the Lean inventory's revision is not lean/registry.json's, said apart from the engine shown and from a check"], "the two engine revisions mistaken for each other are caught");
+  // Planted: two comparisons that share both revisions said once, as if they were one run. It is caught.
+  const shared = claimsRaw.claims.find((claim) => claim.comparisons.length > 1 && new Set(claim.comparisons.map((comparison) => `${comparison.engine_revision} ${comparison.record_revision}`)).size === 1);
+  assert.ok(shared, "a claim whose comparisons share both revisions is here to show");
+  const merged = structuredClone(describeClaim(library, state, shared.id, null));
+  const ran = merged.facts.find(([name]) => name === "Its numerical checks ran at");
+  ran[1] = ran[1].split("; ")[0].replace(/^[^:]+: /, "");
+  assert.ok(revisionProblems(merged, shared).some((problem) => problem.startsWith(`${shared.comparisons[1].id}: `)), "comparisons merged into one are caught");
 });
 
 test("a claim's card links the full claim and the links its words hold at the commit lean/ was read at, never on a branch, and each linked file is there", async (t) => {

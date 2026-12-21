@@ -88,9 +88,12 @@ export function severalRan(claim) {
 /** Whether the index records a numerical result for a claim, in words. */
 export const hasResult = (claim) => typeof claim?.result === "string" && claim.result.length > 0;
 
-/** Each comparison's own revisions, one comparison at a time, in the index's order: the engine it was tested at and the revision that records its result. */
-const pairWords = (comparison) => `${isRevision(comparison.engine_revision) ? `engine ${comparison.engine_revision.slice(0, 8)}` : "a reference"}, ${isRevision(comparison.record_revision) ? `recorded at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded"}`;
-export const ranWords = (claim) => ((claim.comparisons || []).length ? [...new Set(claim.comparisons.map(pairWords))].join("; ") : "no comparison recorded");
+/**
+ * Each comparison's own revisions, one comparison at a time by its ID, in the index's order, never two merged into one: the
+ * engine it was tested at (or that it ran against a reference) and the revision that records its result.
+ */
+const pairWords = (comparison) => `${comparison.id}: ${isRevision(comparison.engine_revision) ? `engine ${comparison.engine_revision.slice(0, 8)}` : "a reference"}, ${isRevision(comparison.record_revision) ? `recorded at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded"}`;
+export const ranWords = (claim) => ((claim.comparisons || []).length ? claim.comparisons.map(pairWords).join("; ") : "no comparison recorded");
 export const severalWords = (ran) => `${ran.length === 1 ? "Its comparison" : `${ran.length} of its comparisons`} ran ${ran.length === 1 ? `${ran[0].pieces.length} pieces` : "several pieces each"}, and ${ran.length === 1 ? "does" : "do"} not say which of them failed`;
 
 /** Counts of a list of claims by one of their statuses, each claim once by its ID. */

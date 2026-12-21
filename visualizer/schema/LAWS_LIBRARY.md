@@ -513,12 +513,13 @@ words, as one the engine's declarations do not list as a piece.
      the Lean project took its inventory of laws and operators and its source lines from ("engine
      5597ed22, its tree with no changes"), said to be neither the engine shown here nor when a
      check ran; "not recorded" where the registry states none.
-  3. *Each numerical run*: each comparison's own `engine_revision` and `record_revision` ("tested
-     at engine 80b91d5e, recorded at 2dcceb16"), one comparison at a time, never merged into one.
+  3. *Each numerical run*: each comparison's own `engine_revision` and `record_revision`, by its
+     ID ("d513-ideal-flux-sensitivity: engine 80b91d5e, recorded at 2dcceb16"), one comparison at a
+     time, never two merged into one, even where they share both revisions.
 
-  Beside them, *the commit the viewer read `lean/` at* (`stamp.index`), the one the claims' links
-  are pinned to, is said to be when the words were read, and that reading the index again runs no
-  check.
+  Beside them, *the commit the viewer read `lean/` at* (`stamp.index`), the one every link the
+  viewer makes for a claim is pinned to (an address the record's own words hold is as they write
+  it), is said to be when the words were read, and that reading the index again runs no check.
 - **The list of every claim** (`select=laws:claims`) gives the revisions read and the totals, then
   every claim, those that name no piece of the manifest first and the rest by the index's topics,
   each with its three answers and what it is about: its pieces, or "No piece of the manifest", with
