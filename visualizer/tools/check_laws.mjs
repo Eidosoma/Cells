@@ -29,8 +29,14 @@
 //            row of that mark and is undeclared, found from the data) says its law and that mark's
 //            words, in one line with no door; and a law the table marks that the manifest now
 //            declares opens its door, with no mark's words.
+//            The claim of finding 10 of the review of 20 December (ideal-flux-sensitivity) opens its card by its address:
+//            the Lean project's recorded result whole in its own words, never that its comparisons do not say which piece
+//            failed; its links into the repository at the commit lean/ was read at; the engine shown here, the Lean
+//            inventory's revision and each comparison's own said apart; and a piece its comparisons ran that it does not
+//            name says nothing of it.
 //   phone    on a 360 px phone the six views' switch fits the bar (its row scrolls, the library's tab in sight); the library opens on its wall,
-//            a piece chosen opens the panel as a sheet, and no room is kept on the left.
+//            a piece chosen opens the panel as a sheet, and no room is kept on the left; the claim of finding 10's card, as
+//            in the address case, its recorded result inside the sheet.
 //   gone     on a check-only scene without the Engine view's box that holds the declared laws'
 //            files: no panel links it, and no level of a box is said.
 //   text     with no 3D (WebGL switched off), the page says so, and the List gives the library's
@@ -118,6 +124,13 @@ const CLAIMS = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "claims
 const claimsOf = (id) => CLAIMS.claims.filter((claim) => claim.about.includes(id));
 const MIXED = MANIFEST.pieces.find((piece) => ["failed", "checked"].every((status) => claimsOf(piece.id).some((claim) => claim.numerical === status)))?.id || null;
 const UNNAMED = MANIFEST.pieces.find((piece) => !claimsOf(piece.id).length)?.id || null;
+// The claim of finding 10 of the review of 20 December: its numerical check failed over comparisons that ran several pieces,
+// and its card said they did not say which piece failed, though the Lean project's recorded result says what gave which
+// value. Its card gives that result whole in the Lean project's words (src/lenses/laws_claims.js, RESULT_TITLE).
+const REVIEWED = CLAIMS.claims.find((claim) => claim.id === "ideal-flux-sensitivity") || null;
+const RESULT_TITLE = "Its numerical result, in the Lean project's words";
+// A piece the claim's comparisons ran that the claim does not name: the library declares it, and its card says nothing of the claim.
+const RAN_ONLY = REVIEWED ? [...new Set(REVIEWED.comparisons.flatMap((comparison) => comparison.pieces))].find((id) => DECLARED.has(id) && !REVIEWED.about.includes(id)) || null : null;
 // A piece whose page the tool found in the engine's library at the manifest's revision (data/laws/pieces.json, `page`).
 const PAGED = JSON.parse(await readFile(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")).pieces.find((piece) => piece.page?.sentence) || null;
 const panelSays = (pattern) => `${pattern}.test(document.querySelector("cells-viewer")?.shadowRoot?.querySelector("cells-panel")?.textContent || "")`;
@@ -229,6 +242,63 @@ try {
     evaluate(`(() => { const c = ${L}.plaqueMesh?.material?.map?.image; if (!c) return null; const d = c.getContext("2d").getImageData(0, 0, c.width, Math.min(c.height, 256)).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()`);
   const barAt = (id) =>
     evaluate(`(() => { const v = ${V}, p = v.current.barPoint(${JSON.stringify(id)}).clone(); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+  /** Scroll the panel to the head of one of its lists, by the words it begins with, and take a picture. */
+  const shotAt = async (title, name) => {
+    await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-panel h4")].find((head) => head.textContent.startsWith(${JSON.stringify(title)}))?.scrollIntoView({ block: "start" })`);
+    await sleep(300);
+    await shot(name);
+  };
+  /**
+   * The card of the claim of finding 10 of the review of 20 December, by its address, wide or on a phone: the Lean project's
+   * recorded result whole, in its own words, and never the sentence that its comparisons do not say which piece failed;
+   * every link the card makes into the repository at the commit the viewer read lean/ at; the engine revision shown, the Lean
+   * inventory's and each comparison's own said apart; and a piece its comparisons ran that the claim does not name says
+   * nothing of the claim.
+   */
+  const reviewedCard = async () => {
+    check(`the claim of finding 10, ideal-flux-sensitivity, is in the claims' file and its numerical check failed`, REVIEWED?.numerical === "failed", String(REVIEWED?.numerical));
+    if (!REVIEWED) return;
+    await open(`select=${encodeURIComponent(`laws:claim/${REVIEWED.id}`)}`);
+    await until(panelSays("/Numerical comparisons/"), 120);
+    const card = await evaluate(`(() => {
+      const panel = ${V}.shadowRoot.querySelector("cells-panel");
+      const head = [...panel.querySelectorAll("h4")].find((one) => one.textContent.startsWith(${JSON.stringify(RESULT_TITLE)}));
+      const block = head?.closest(".panel-list");
+      const inside = block ? [...block.querySelectorAll("li.item, li.item *")].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0) : [];
+      return {
+        selected: ${V}.state.selected,
+        text: panel.textContent,
+        words: block ? [...block.querySelectorAll("li.item .item-line")].map((line) => line.textContent) : [],
+        edges: inside.length ? [Math.min(...inside.map((r) => r.left)), Math.max(...inside.map((r) => r.right))] : null,
+        links: [...panel.querySelectorAll("a")].map((a) => ({ href: a.href, text: a.textContent })),
+        facts: [...panel.querySelectorAll("dl.facts dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent || ""]),
+        wider: document.documentElement.scrollWidth - innerWidth,
+      };
+    })()`);
+    await shot(`${NAME}-claim`);
+    await shotAt(RESULT_TITLE, `${NAME}-claim-result`);
+    await shotAt("Numerical comparisons", `${NAME}-claim-comparisons`);
+    check(`${REVIEWED.id}: its card gives the Lean project's recorded result whole, in its own words, under "${RESULT_TITLE}"`, card.selected === `laws:claim/${REVIEWED.id}` && typeof REVIEWED.result === "string" && card.words.join("\n\n") === REVIEWED.result, JSON.stringify(card.words).slice(0, 300));
+    check(`${REVIEWED.id}: its card never says that its comparisons do not say which piece failed`, !/not say which/.test(card.text), card.text.slice(card.text.indexOf("Numerical comparisons"), card.text.indexOf("Numerical comparisons") + 400));
+    // Every link the card makes into the repository is at the commit the viewer read lean/ at, by its full hash, the claim's own
+    // page among them; an address the record's words hold is theirs, as written.
+    const read = CLAIMS.stamp.index.revision;
+    const repository = card.links.filter((link) => /^https:\/\/github\.com\/Eidosoma\/Cells\//.test(link.href) && !(REVIEWED.result || "").includes(`(${link.href})`));
+    check(`${REVIEWED.id}: every link its card makes into the repository is at the commit lean/ was read at (${read.slice(0, 8)}), its page in the Lean project among them`, repository.length > 0 && repository.every((link) => link.href.startsWith(`https://github.com/Eidosoma/Cells/blob/${read}/`)) && repository.some((link) => link.href === `https://github.com/Eidosoma/Cells/blob/${read}/lean/claims/${REVIEWED.id}.md`), JSON.stringify(repository));
+    // The three revisions, each said apart and named for what it is: the engine shown here, the Lean inventory's, and each comparison's own.
+    const fact = (label) => card.facts.find(([name]) => name === label)?.[1] || "";
+    const registry = CLAIMS.stamp.registry?.revision;
+    const each = REVIEWED.comparisons.every((comparison) => !comparison.engine_revision || new RegExp(`${literally(comparison.id)}[\\s\\S]*?tested at engine ${comparison.engine_revision.slice(0, 8)}, recorded at ${(comparison.record_revision || "").slice(0, 8)}`).test(card.text));
+    check(`${REVIEWED.id}: the engine shown here (main ${MANIFEST.revision.slice(0, 8)}), the Lean inventory's revision (${registry?.slice(0, 8)}), each comparison's own and the commit lean/ was read at, each said apart`, fact("The engine shown here").startsWith(`main ${MANIFEST.revision.slice(0, 8)}`) && Boolean(registry) && fact("The Lean inventory was made from").startsWith(`engine ${registry.slice(0, 8)}`) && fact("The viewer read lean/ at").startsWith(read.slice(0, 8)) && each, JSON.stringify(card.facts));
+    check(`${REVIEWED.id}: on a ${WIDTH} px screen its recorded result stands inside the panel, and the page does not scroll sideways`, Boolean(card.edges) && card.edges[0] >= -0.5 && card.edges[1] <= WIDTH + 0.5 && card.wider <= 0, JSON.stringify([card.edges, card.wider]));
+    // A piece the comparisons ran that the claim does not name: its card says nothing of this claim.
+    if (RAN_ONLY) {
+      await open(`select=laws:${RAN_ONLY}`);
+      await until(panelSays("/Proofs in the Lean project[\\s\\S]*(Lean proof:|No direct Lean claim listed)/"), 120);
+      const other = (await state()).panel;
+      check(`${RAN_ONLY}, which ${REVIEWED.id}'s comparisons ran and which it does not name: its card says nothing of that claim`, /Proofs in the Lean project/.test(other) && !other.includes(REVIEWED.title) && !other.includes(REVIEWED.id), other.slice(other.indexOf("Proofs in"), other.indexOf("Proofs in") + 300));
+    }
+  };
 
   if (STARS) {
     const root = V + ".shadowRoot";
@@ -668,6 +738,7 @@ try {
     const list = (await state()).panel;
     check("select=laws:claims opens the list of every claim, those that name no piece of the manifest first", (await state()).selected === "laws:claims" && /Every claim of the Lean project's index/.test(list) && /Naming no piece of the manifest/.test(list) && new RegExp(`Claims${CLAIMS.claims.length} claims`).test(list), list.slice(0, 400));
     await shot(`${NAME}-claims`);
+    await reviewedCard();
     // The engine's page, where there is one: its file linked at the manifest's revision, and its one sentence, said to be the engine's.
     if (PAGED) {
       await open(`select=laws:${PAGED.id}`);
@@ -789,6 +860,8 @@ try {
     s = await state();
     check("a piece chosen opens the panel as a sheet, and the picture keeps room above it", s.selected === "laws:cells.cycle.nak_atp_mass_action_positive@1" && s.insets.bottom > 0 && !s.insets.left, JSON.stringify(s.insets));
     await shot(`${NAME}-piece`);
+    // The claim of finding 10 on a phone: its recorded result whole, inside the sheet.
+    await reviewedCard();
   }
   const errors = pageLog.filter((line) => /error|exception|rejection|blocked/i.test(line));
   check("the page logged no error", errors.length === 0, errors.slice(0, 3).join(" / "));
