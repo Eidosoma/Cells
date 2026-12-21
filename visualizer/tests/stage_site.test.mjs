@@ -40,6 +40,7 @@ import zlib from "node:zlib";
 import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
 import { COVER_WAIT, DESCRIPTION, FILES_FORMAT, SCENE_NAME, SCRIPT_NAME, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, STORE_ADDRESS, TITLE, UNLISTED_POINTER, filesBlock, folderListing, inlineScripts, jpegSize, keyRefusal, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, storeAddress, storeReport, structuredData, verifyRelease } from "../tools/stage_site.mjs";
 import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
+import { filesBlock as pageFilesBlock } from "../src/core/files.js";
 import { checkUnlisted, newUnlisted, rootRefusal } from "../tools/unlisted_experiment.mjs";
 import { LIST_FORMAT, makeSitePackages, readPackageList } from "../tools/lib/site_packages.mjs";
 import { listedPackages } from "../src/ui/landing.js";
@@ -644,6 +645,15 @@ test("the store: an address that stands with other bytes is refused and never wr
 test("the store's words: a key of the files block in its one form, and a folder object's listing, as sha256sum lists its files", () => {
   for (const key of ["runs/a.json", "packages/demo-patch/", "proteins/worm/names.json", "cards.json"]) assert.equal(keyRefusal(key), null, key);
   for (const [key, words] of [["./runs/a.json", /begins with \.\//], ["/runs/a.json", /begins with \//], ["runs/../a.json", /segment \. or \.\./], ["runs/./a.json", /segment \. or \.\./], ["runs//a.json", /empty segment/], ["packages/demo//", /empty segment/], ["runs/a.json?x=1", /query or a fragment/], ["runs/a.json#x", /query or a fragment/], ["", /no path/], ["runs\\a.json", /backslash/], ["runs/a b.json", /segment "a b\.json", with a character other than/], ["runs/a%20b.json", /segment "a%20b\.json"/], ["runs/a:b.json", /segment "a:b\.json"/], ["runs/é.json", /segment "é\.json"/]]) assert.match(keyRefusal(key) ?? "", words, key);
+  // The staging writes a key exactly when the page reads it (src/core/files.js, its own reader of the block): a key the
+  // staging wrote and the page refused would turn the whole block off. Each printable ASCII character, a few others, and
+  // each form of a path, inside a segment, as a segment, and alone.
+  const probes = ["runs/a.json", "packages/demo-patch/", ".", "..", "./a", "/a", "a/", "a//", "a/./b", "a/../b", "a//b", "", "..a", "a..", ".a/", "a.b./"];
+  for (const character of [...Array.from({ length: 0x7f - 0x20 }, (_, n) => String.fromCharCode(0x20 + n)), "\t", "\n", "\u00a0", "é", "\u2215", "\ufeff"]) probes.push(`runs/a${character}b.json`, `${character}`, `${character}/`, `x/${character}`);
+  for (const key of probes) {
+    const read = pageFilesBlock(JSON.stringify({ format: FILES_FORMAT, store: STORE_ADDRESS, files: { [key]: "0".repeat(32) } }));
+    assert.equal(keyRefusal(key) === null, read.problem === null && read.files?.get(key) === "0".repeat(32), `the key ${JSON.stringify(key)}: the staging ${keyRefusal(key) === null ? "writes" : "refuses"} it, the page ${read.problem === null ? "reads" : `refuses it (${read.problem})`}`);
+  }
   const one = "1".repeat(64), two = "2".repeat(64), three = "3".repeat(64);
   // In the order of the paths' UTF-8 bytes: "B" before "a", and "a.b" before "a/b" ("." is 0x2e, "/" 0x2f).
   assert.equal(folderListing([{ path: "a/b", sha256: one }, { path: "a.b", sha256: two }, { path: "B", sha256: three }]), `${three}  B\n${two}  a.b\n${one}  a/b\n`);
