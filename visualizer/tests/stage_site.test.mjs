@@ -1,4 +1,4 @@
-// The site's release of the viewer (tools/stage_site.mjs; docs/HOSTING_AND_API.md, sections 9 and 10), on a made-up
+// The site's release of the viewer (tools/stage_site.mjs; docs/HOSTING_AND_API.md, sections 9, 10 and 12), on a made-up
 // staged folder of a few small files and a page that names the two outside addresses the real page names: the page
 // inside a release is the staged page but for the declared insertions and rewrites, each counted; every other file is
 // the same bytes; release.json lists exactly what stands; a release is written once; the pointer step copies root.html
@@ -18,7 +18,12 @@
 // on each case that reaches them), and some 6 more for the package a maker makes and the release that does not list it
 // (11 s for the packages' test at a load of 50). And the caches a staging keeps: packages kept by every file they were
 // made from (a maker and a source package made, kept, and made again after each of three changes: about 5 s), and
-// compressed copies kept by their file's bytes (three more stagings of the small release: under a second).
+// compressed copies kept by their file's bytes (three more stagings of the small release: under a second). And the site's
+// store (section 12): each file the page fetches, the packages, three.js, the fonts and the page's script and scene, each at
+// the address its content gives, named by the files block or by the page; one tree staged twice shares every object and the
+// second writes none; a changed file has a new address and the object before stands; an address taken by other bytes is
+// refused and never written over; store is no release's id; the retention leaves the store; and a release held to its
+// list finds a store object of it changed, gone or more than listed (planted). About 3 seconds more, no browser.
 //
 //   node --test tests/stage_site.test.mjs
 
@@ -638,7 +643,7 @@ test("the store: an address that stands with other bytes is refused and never wr
 
 test("the store's words: a key of the files block in its one form, and a folder object's listing, as sha256sum lists its files", () => {
   for (const key of ["runs/a.json", "packages/demo-patch/", "proteins/worm/names.json", "cards.json"]) assert.equal(keyRefusal(key), null, key);
-  for (const [key, words] of [["./runs/a.json", /begins with \.\//], ["/runs/a.json", /begins with \//], ["runs/../a.json", /segment \. or \.\./], ["runs/./a.json", /segment \. or \.\./], ["runs//a.json", /empty segment/], ["packages/demo//", /empty segment/], ["runs/a.json?x=1", /query or a fragment/], ["runs/a.json#x", /query or a fragment/], ["", /no path/], ["runs\\a.json", /backslash/]]) assert.match(keyRefusal(key) ?? "", words, key);
+  for (const [key, words] of [["./runs/a.json", /begins with \.\//], ["/runs/a.json", /begins with \//], ["runs/../a.json", /segment \. or \.\./], ["runs/./a.json", /segment \. or \.\./], ["runs//a.json", /empty segment/], ["packages/demo//", /empty segment/], ["runs/a.json?x=1", /query or a fragment/], ["runs/a.json#x", /query or a fragment/], ["", /no path/], ["runs\\a.json", /backslash/], ["runs/a b.json", /segment "a b\.json", with a character other than/], ["runs/a%20b.json", /segment "a%20b\.json"/], ["runs/a:b.json", /segment "a:b\.json"/], ["runs/é.json", /segment "é\.json"/]]) assert.match(keyRefusal(key) ?? "", words, key);
   const one = "1".repeat(64), two = "2".repeat(64), three = "3".repeat(64);
   // In the order of the paths' UTF-8 bytes: "B" before "a", and "a.b" before "a/b" ("." is 0x2e, "/" 0x2f).
   assert.equal(folderListing([{ path: "a/b", sha256: one }, { path: "a.b", sha256: two }, { path: "B", sha256: three }]), `${three}  B\n${two}  a.b\n${one}  a/b\n`);

@@ -783,7 +783,7 @@ export const storeAddress = (hash, name, folder = false) => `${STORE_ADDRESS}${h
 /**
  * Where a key of the files block is not in its one form, what is wrong; null where it is: a path relative to the page's
  * base, as the page asks for it (a folder's with its last "/"), with no leading "./" or "/", no "..", no empty segment,
- * no query and no fragment.
+ * no query and no fragment, and each segment of the characters the page reads a key's segment of (KEY_SEGMENT).
  */
 export function keyRefusal(key) {
   if (typeof key !== "string" || !key || key === "/") return "is no path";
@@ -794,8 +794,13 @@ export function keyRefusal(key) {
   if (parts.some((part) => !part)) return "holds an empty segment";
   if (parts.some((part) => part === "." || part === "..")) return "holds a segment . or ..";
   if (parts.some((part) => part.includes("\\"))) return "holds a backslash";
+  // Each segment of characters an address holds as themselves, as the page reads a key (src/core/files.js), which takes a
+  // block with any other key for no block at all: no "%", no ":", no space, nothing outside ASCII.
+  const odd = parts.find((part) => !KEY_SEGMENT.test(part));
+  if (odd !== undefined) return `holds the segment ${JSON.stringify(odd)}, with a character other than a letter, a digit or - . _ ~ ! $ & ' ( ) * + , ; = @`;
   return null;
 }
+const KEY_SEGMENT = /^[A-Za-z0-9._~!$&'()*+,;=@-]+$/;
 
 /** What a file says it is: for JSON, the format it names (or null); a .json that is no JSON is refused. */
 function formatOf(name, bytes) {
@@ -1138,7 +1143,7 @@ export async function stageRelease({ staged, site, id, compress = false, compres
   for (const object of objects) {
     if (object.role) continue;
     const wrong = keyRefusal(object.key);
-    if (wrong) fail(`the store's key ${JSON.stringify(object.key)} ${wrong}: a key is a path relative to the page's base in one form (no leading ./ or /, no .., no empty segment, no query and no fragment)`);
+    if (wrong) fail(`the store's key ${JSON.stringify(object.key)} ${wrong}: a key is a path relative to the page's base in one form (no leading ./ or /, no .., no empty segment, no query and no fragment, each segment of letters, digits and - . _ ~ ! $ & ' ( ) * + , ; = @ alone)`);
   }
   // The files block: each file the page fetches beside it, and each package, by its key with its object's hash. The
   // unlisted experiment's page names no package (it plays the one at its own address).
