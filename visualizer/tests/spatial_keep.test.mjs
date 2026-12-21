@@ -11,9 +11,9 @@
 // it says how much is kept, read as it opens, and forgets it at a press while the open package goes on playing; on every
 // other page it has no such part and asks Cache Storage nothing.
 //
-// Each row is planted the faults it must find, here in the file: a bound that ignores the estimate; the most lately used
-// package let go first, and the one in use let go; a package not stamped when used again, and a count for each package; a
-// sum through the page's count (which opens and lets go), and a forgetting that goes on keeping; the page's resolver as it
+// Each row is planted the faults it must find, here in the file: a keep begun as it is made, and a bound that ignores the
+// estimate; the most lately used package let go first, the one in use let go, and a cache with no record kept; a package
+// not stamped when used again, a count for each package, and a package let go not begun again at its next use; a sum through the page's count (which opens and lets go), and a forgetting that goes on keeping; the page's resolver as it
 // was before the keep (`stagedOnly` handing on `kind` and `read` alone); a keep given on every page; `keepsHere` without
 // its public check, and without its block check. A fault inside the keep is planted by putting a method of its exported
 // Ledger or Kept in place for the row, and back after.
@@ -145,8 +145,14 @@ async function boundFindings() {
   return found;
 }
 
-test("the keep: nothing touched before its first use; the bound, from the browser's estimate (planted: a bound that ignores the estimate)", async () => {
+test("the keep: nothing touched before its first use; the bound, from the browser's estimate (planted: a keep begun as it is made; a bound that ignores the estimate)", async () => {
   assert.deepEqual(await boundFindings(), []);
+  const eager = await planted(Ledger.prototype, "package", (original) => function (name) {
+    const kept = original.call(this, name);
+    kept.ready();
+    return kept;
+  }, boundFindings);
+  assert.ok(eager.some((words) => words.startsWith("a keep made opens nothing")), `the planted beginning is found: ${eager}`);
   const ignoring = await planted(Ledger.prototype, "measure", () => async function () {
     this.limit = KEEP_MOST;
   }, boundFindings);
@@ -198,8 +204,10 @@ async function orderFindings() {
   return found;
 }
 
-test("the keep across visits: the least lately opened package let go first and whole, then the next, never the one open; a cache with no record let go (planted: the most lately used let go first; the one in use let go)", async () => {
+test("the keep across visits: the least lately opened package let go first and whole, then the next, never the one open; a cache with no record let go (planted: the most lately used let go first; the one in use let go; a cache with no record kept)", async () => {
   assert.deepEqual(await orderFindings(), []);
+  const recordless = await planted(Ledger.prototype, "unread", () => async function () {}, orderFindings);
+  assert.deepEqual(recordless, ["a cache with no record let go"], "the planted keeping of a cache with no record is found");
   const newest = await planted(Ledger.prototype, "leastLately", () => function (name) {
     let newest = null;
     for (const [other, its] of this.entries) if (other !== name && (!newest || its.opened > newest[1].opened)) newest = [other, its];
@@ -253,8 +261,14 @@ async function oneLifeFindings() {
   return found;
 }
 
-test("the keep in one page's life: packages used in turn share one count, each stamped as it is used again, so the bound holds and the least lately used goes first; one let go and used again begins again (planted: not stamped when used again; a count for each package)", async () => {
+test("the keep in one page's life: packages used in turn share one count, each stamped as it is used again, so the bound holds and the least lately used goes first; one let go and used again begins again (planted: not stamped when used again; a count for each package; a package let go not begun again)", async () => {
   assert.deepEqual(await oneLifeFindings(), []);
+  const unbegun = await planted(Kept.prototype, "reset", (original) => function () {
+    if (this.made) return;
+    this.made = true;
+    original.call(this);
+  }, oneLifeFindings);
+  assert.ok(unbegun.some((words) => words.startsWith("B begun again keeps its new file")), `the planted package not begun again is found: ${unbegun}`);
   const unstamped = await planted(Kept.prototype, "use", () => function () {
     return undefined;
   }, oneLifeFindings);

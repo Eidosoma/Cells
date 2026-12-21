@@ -5,8 +5,9 @@
 // with its problem, nothing thrown). Then the loaders the page forms addresses with (loadBeside, loadRun, loadPart),
 // which ask for a file at its block's address and name it by its path, and ask exactly as before where a page has no
 // block. Last, the page's links to itself: formed from its own location, so that a page with a base address (a site's
-// root page, whose base is its release's folder) does not send them into that folder; no address under src/ (but
-// src/spatial/) is a bare "?…" or "#…". About a tenth of a second, most of it importing the vesicle view and reading src/.
+// root page, whose base is its release's folder) does not send them into that folder; no script under src/ (but
+// src/spatial/) forms an address as a bare "?…" or "#…". About a third of a second, most of it importing the vesicle view
+// and reading the scripts under src/.
 //
 //   node --test tests/files_block.test.mjs
 import test from "node:test";
@@ -189,11 +190,11 @@ function linkFindings(form) {
   return found;
 }
 
-test("the page's links to itself are formed from its location: the vesicle view's link to the catalysis entry stays on the page where a base address points into the release's folder, and no address under src/ is a bare ?… or #… (planted: the bare ?… it was)", () => {
+test("the page's links to itself are formed from its location: the vesicle view's link to the catalysis entry stays on the page where a base address points into the release's folder, and no script under src/ forms an address as a bare ?… or #… (planted: the bare ?… it was)", () => {
   assert.deepEqual(linkFindings(entryAddress), []);
   // Planted: the link as it was, a bare "?…", which a page with a base address sends into the release's folder.
   assert.deepEqual(linkFindings((query) => "?" + new URLSearchParams(query)), ["a page with a base address: https://cells.test/r/v9/?entry=gard.assembly&scale=assembly"]);
   assert.ok(SOURCES.length > 100, `the scripts read: ${SOURCES.length}`);
-  assert.deepEqual(bareAddresses(SOURCES), [], "no bare address under src/");
+  assert.deepEqual(bareAddresses(SOURCES), [], "no script under src/ forms a bare address");
   assert.deepEqual(bareAddresses([["src/lenses/vesicle.js", `h("a", { href: "?" + new URLSearchParams({ entry: id, scale: "assembly" }) }, words)`]]), ["src/lenses/vesicle.js:1"], "the planted bare address is found");
 });

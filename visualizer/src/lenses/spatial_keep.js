@@ -183,12 +183,15 @@ export class Ledger {
     for (const name of await this.names()) {
       const record = await recordOf(await (await this.caches.open(name)).match(RECORD));
       if (record) this.entries.set(name, record);
-      else {
-        await this.caches.delete(name);
-        this.released.push(name);
-      }
+      else await this.unread(name);
     }
     await this.measure();
+  }
+
+  /** A cache of the keep's name whose record cannot be read: let go, whole (its bytes are not known, so not counted). */
+  async unread(name) {
+    await this.caches.delete(name);
+    this.released.push(name);
   }
 
   /** The bound for this page's life, from the browser's estimate (limitOf). */
