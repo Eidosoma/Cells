@@ -1,7 +1,7 @@
 """Compare paired cell and exterior charges, split work and integer rotor quotas.
 
 The paired and rotor sections score the event kernel with CPU JAX x64 and NumPy.
-The optional windows section also follows the two witnesses through the compiled runner.
+The windows and live sections follow the cutoff cases through compiled and host execution.
 Precision checks the exact stored-input convention separately from rounded multiplication.
 """
 
@@ -311,6 +311,45 @@ def precision():
     return rows
 
 
+def live():
+    """Replay the six D513 host decisions and check accepted allocations after a real step."""
+    from cells.definitions.specs import ConfigError
+    from cells.execution.live_session import LiveMotorSession
+
+    rows = []
+    for n, r in (
+        (2, 0.25),
+        (2, BELOW),
+        (2, 0.5),
+        (4, BELOW),
+        (4, 0.5),
+        (4, math.nextafter(1.0, 0.0)),
+    ):
+        raw = _msd_tier3_compiled_world(events=[], jit=False)
+        raw["model"][transporter.MODEL_KEY]["rotors"][0]["count"] = n
+        with LiveMotorSession(parse_spec(raw)) as session:
+            session.advance_to(0.004, observe="end")
+            before = session.checkpoint
+            assert session.active_cell_ids == ("cell_0",) and not session.division_history
+            try:
+                session.divide_cell("cell_0", rotor_fraction=r)
+            except ConfigError as exc:
+                if "moving_slot_division.apply_division_event refused" not in str(exc):
+                    raise
+                assert not session.division_history and session.checkpoint is before
+                actual = None
+            else:
+                session.advance_to(0.006, observe="end")
+                assert len(session.division_history) == 1
+                assert session.active_cell_ids == ("cell_0", "cell_1")
+                cp = session.checkpoint
+                actual = np.asarray(
+                    cp.layout.rotor_count + cp.state.division_rotor_count_increment
+                ).tolist()
+            rows.append(decision(n, r, False, actual))
+    return rows
+
+
 def windows():
     rows = []
     for n in (2, 4):
@@ -335,12 +374,11 @@ def windows():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", choices=["paired", "rotors", "windows", "precision"])
+    sections = dict(paired=paired, rotors=rotors, windows=windows, precision=precision, live=live)
+    parser.add_argument("section", choices=sections)
     selected = parser.parse_args().section
     assert jax.config.x64_enabled and jax.default_backend() == "cpu"
-    rows = {"paired": paired, "rotors": rotors, "windows": windows, "precision": precision}[
-        selected
-    ]()
+    rows = sections[selected]()
     result = dict(rows=rows, passed=all(r["passed"] for r in rows))
     if selected == "precision":
         result["arithmetic"] = compare_products()
