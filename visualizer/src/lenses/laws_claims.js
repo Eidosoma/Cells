@@ -9,6 +9,13 @@
 // A claim is about the pieces its index entry names in formal.about, matched to a piece of the
 // engine's declarations by its full ID as written, and to nothing else. Counted over pieces, a claim
 // that names several counts once.
+//
+// What a numerical check found is the Lean project's recorded result (numerical.result), shown whole and
+// as written, as its words: a piece that took part in a comparison is never said to have failed, and the
+// viewer decides no fault of its own (finding 10 of the review of 20 December). Three revisions are said
+// apart wherever the claims are: the engine shown here (the manifest's), the Lean inventory's
+// (lean/registry.json's own), and each comparison's own tested and recorded revisions; beside them, the
+// commit the viewer read lean/ at, which every link of a claim is pinned to.
 
 import { loadBeside } from "./protein_shelves.js";
 
@@ -26,6 +33,10 @@ export const isClaimsAddress = (id) => id === LIST_ID || Boolean(claimOf(id));
 export const NO_DIRECT = "No direct Lean claim listed";
 export const LIST_TITLE = "Every claim of the Lean project's index";
 export const PROOFS_TITLE = "Proofs in the Lean project";
+/** The title of a claim's recorded result on its card: the Lean project's words, whole. */
+export const RESULT_TITLE = "Its numerical result, in the Lean project's words";
+/** The line a failed claim's entry says above its recorded result: the claim's check, never a piece's. */
+export const FAILED_LINE = "The claim's numerical check failed. Its recorded result, in the Lean project's words:";
 /** The swatch a claim and the list are listed with: a mark of the Laws library's own (laws_styles.js), never a status's. */
 export const CLAIM_SWATCH = "laws-claim";
 
@@ -67,10 +78,19 @@ export function testedLine(claim, manifest) {
   return `Tested at engine ${at.map(short).join(" and ")}${same ? ", the revision of the declarations shown" : `; the declarations shown are at main ${manifest?.short || short(manifest?.revision)}`}`;
 }
 
-/** A failed claim's comparisons that ran several pieces: none of them says which piece failed. */
+/**
+ * A failed claim's comparisons that ran several pieces, where the index records no result for it: then nothing says which piece
+ * gave which value, and the card says so. Where a result is recorded its words say it, and this is empty.
+ */
 export function severalRan(claim) {
-  return claim.numerical === "failed" ? (claim.comparisons || []).filter((comparison) => (comparison.pieces || []).length > 1) : [];
+  return claim.numerical === "failed" && !hasResult(claim) ? (claim.comparisons || []).filter((comparison) => (comparison.pieces || []).length > 1) : [];
 }
+/** Whether the index records a numerical result for a claim, in words. */
+export const hasResult = (claim) => typeof claim?.result === "string" && claim.result.length > 0;
+
+/** Each comparison's own revisions, one comparison at a time, in the index's order: the engine it was tested at and the revision that records its result. */
+const pairWords = (comparison) => `${isRevision(comparison.engine_revision) ? `engine ${comparison.engine_revision.slice(0, 8)}` : "a reference"}, ${isRevision(comparison.record_revision) ? `recorded at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded"}`;
+export const ranWords = (claim) => ((claim.comparisons || []).length ? [...new Set(claim.comparisons.map(pairWords))].join("; ") : "no comparison recorded");
 export const severalWords = (ran) => `${ran.length === 1 ? "Its comparison" : `${ran.length} of its comparisons`} ran ${ran.length === 1 ? `${ran[0].pieces.length} pieces` : "several pieces each"}, and ${ran.length === 1 ? "does" : "do"} not say which of them failed`;
 
 /** Counts of a list of claims by one of their statuses, each claim once by its ID. */
@@ -108,6 +128,9 @@ export function problemsOf(raw) {
   for (const claim of claims) {
     if (ids.has(claim.id)) problems.push(`${claim.id} is listed twice`);
     ids.add(claim.id);
+    // Its recorded result: the index's words, or null where it records none; a member never left out.
+    if (!Object.hasOwn(claim, "result")) problems.push(`${claim.id}: no recorded result member`);
+    else if (claim.result !== null && !hasResult(claim)) problems.push(`${claim.id}: its recorded result is neither text nor null`);
     for (const key of ["formal", "numerical"]) if (typeof claim[key] !== "string" || !claim[key]) problems.push(`${claim.id}: no ${key} status`);
     if (typeof claim.biology?.status !== "string") problems.push(`${claim.id}: no biology status`);
     if (claim.page !== `lean/claims/${claim.id}.md`) problems.push(`${claim.id}: its page is not lean/claims/${claim.id}.md`);
@@ -219,11 +242,40 @@ export function claimsSeen(scene) {
 
 // ------------------------------------------------------------ the words of a card
 
-/** A link to a file of the repository at a revision, by the page's own source address (scene meta's source_base_url). */
+/**
+ * A link to a file of the repository at a revision, by the page's own source address (scene meta's source_base_url): always
+ * at that revision by its full hash, whichever revision or branch the page's own address names.
+ */
 export function linkAt(map, path, revision) {
   const base = map?.source_base_url;
   const at = /\/blob\/[^/]+\/$/;
   return base && at.test(base) && isRevision(revision) ? base.replace(at, `/blob/${revision}/`) + path : null;
+}
+
+/**
+ * The links a claim's recorded result holds, as its Markdown writes them ([words](address)), each by its own words: a full
+ * address as written (the Lean project's own), and one relative to the claim's page read in lean/claims/ at the commit lean/
+ * was read at. One that names no file of the repository there is left out; the words themselves are shown as written.
+ */
+export function wordsLinks(map, claim, revision) {
+  const links = [];
+  for (const [, text, address] of (hasResult(claim) ? claim.result : "").matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+    if (/^https:\/\//.test(address)) {
+      links.push({ text, url: address });
+      continue;
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith("/")) continue;
+    const [file, anchor] = address.split("#");
+    const parts = ["lean", "claims"];
+    let inside = true;
+    for (const part of file.split("/")) {
+      if (part === "..") inside = parts.pop() !== undefined && inside;
+      else if (part && part !== ".") parts.push(part);
+    }
+    const url = inside && parts.length ? linkAt(map, parts.join("/"), revision) : null;
+    if (url) links.push({ text, url: anchor ? `${url}#${anchor}` : url });
+  }
+  return links;
 }
 
 const plural = (count, one, many = `${one}s`) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
@@ -237,14 +289,20 @@ export function aboutWords(claims, claim, library) {
   return others.length ? `No piece of the manifest. It names ${notPieces}.` : "No piece of the manifest: its index entry names none.";
 }
 
-/** One claim as a line of a list: its title (opening its own card), its three answers, and a link to its page in the Lean project. */
+/**
+ * One claim as a line of a list: its title (opening its own card), its three answers, and a link to its page in the Lean project.
+ * A failed claim says that the claim's check failed and gives its recorded result whole, as the Lean project's words; no piece
+ * is said to have failed. Only where no result is recorded does it say that its comparisons do not say which piece failed.
+ */
 function claimItem(claims, claim, map, { about = null, manifest = null } = {}) {
   const url = linkAt(map, claim.page, claims.index.revision);
   const ran = severalRan(claim);
+  const recorded = claim.numerical === "failed" && hasResult(claim);
   return {
     label: claim.title,
     open: claimPageId(claim.id),
-    lines: [answersLine(claim), ...(manifest ? [testedLine(claim, manifest)] : []), ...(ran.length ? [`${severalWords(ran)}.`] : []), ...(about ? [`About: ${about}`] : [])],
+    lines: [answersLine(claim), ...(manifest ? [testedLine(claim, manifest)] : []), ...(ran.length ? [`${severalWords(ran)}.`] : []), ...(about ? [`About: ${about}`] : []), ...(recorded ? [FAILED_LINE] : [])],
+    ...(recorded ? { note: claim.result } : {}),
     links: url ? [{ text: `Its page in the Lean project, at ${claims.index.short}`, url }] : [],
     claim: claim.id,
   };
@@ -269,7 +327,7 @@ export function proofsPart(state, piece, map, manifest = null) {
   }
   const claims = state.claims;
   const own = claims.of(piece);
-  const from = `From its index (lean/claims.json) at ${claims.index.short}.`;
+  const from = `From its index (lean/claims.json), as the viewer read lean/ at ${claims.index.short}; each claim's numerical check ran at the engine revision its line gives.`;
   if (!own.length) {
     return {
       section: {
@@ -300,7 +358,18 @@ function biologyTotals(list) {
   return open ? words.replace(/^([\d,]+ open)/, `$1 (${open.toLocaleString("en-US")} of them with evidence recorded)`) : words;
 }
 
-const registryWords = (claims) => (claims.registry?.revision ? `${claims.registry.revision.slice(0, 8)}${claims.registry.dirty === true ? ", from a tree with changes" : claims.registry.dirty === false ? "" : ", its tree's state not recorded"}` : "not recorded: lean/registry.json states no revision");
+/**
+ * The three revisions, said apart, and the commit lean/ was read at, as facts of the list and of a claim's card: the engine
+ * shown here (the manifest's); the Lean inventory's, lean/registry.json's own, the engine revision the Lean project took its
+ * list of laws and operators and its source lines from, never to be taken for the engine shown or for a check; the commit the
+ * viewer read lean/ at, which is no check run. Each comparison's own revisions are said with its claim.
+ */
+const registryWords = (claims) => (claims.registry?.revision ? `engine ${claims.registry.revision.slice(0, 8)}, ${claims.registry.dirty === true ? "its tree with changes" : claims.registry.dirty === false ? "its tree with no changes" : "its tree's state not recorded"} (lean/registry.json's revision): the engine the Lean project took its inventory of laws and operators and its source lines from; neither the engine shown here nor when a check ran` : "not recorded: lean/registry.json states no revision");
+const revisionFacts = (claims, library) => [
+  ["The engine shown here", `main ${manifestShort(library)}: the engine's declarations this library is made from`],
+  ["The Lean inventory was made from", registryWords(claims)],
+  ["The viewer read lean/ at", `${claims.index.short}, the newest commit that changed lean/; the claims' words and their links are as that commit holds them, and reading it again runs no check`],
+];
 
 /** The list of every claim of the index, by its topic, each saying what it is about; those that name no piece first. */
 export function describeList(library, state, map) {
@@ -308,10 +377,10 @@ export function describeList(library, state, map) {
   const claims = state.claims;
   const over = claims.overPieces(library);
   const kinds = over.without;
+  const engines = new Set(claims.claims.flatMap((claim) => (claim.comparisons || []).map((comparison) => comparison.engine_revision).filter(isRevision)));
   const facts = [
-    ["The claims' file is of", `lean/claims.json at ${claims.index.short}`],
-    ["The Lean registry read the engine at", registryWords(claims)],
-    ["The declarations shown are at", `main ${manifestShort(library)}; each claim's comparisons give their own tested revisions`],
+    ...revisionFacts(claims, library),
+    ["The numerical checks ran at", `each comparison's own engine and record revisions, given with its claim: ${plural(engines.size, "engine revision")} among them`],
     ["Claims", plural(claims.claims.length, "claim")],
     ["In Lean", tallyWords(tally(claims.claims, "formal"), "formal")],
     ["Numerical checks", tallyWords(tally(claims.claims, "numerical"), "numerical")],
@@ -333,7 +402,7 @@ export function describeList(library, state, map) {
     eyebrow: "Laws library · the Lean project's claims",
     status: null,
     chips: [],
-    plain: `Every claim of the Lean proofs project's index, read from lean/claims.json at ${claims.index.short}. A claim names the pieces it is about in formal.about, and some name none. Its proof, its numerical check against the engine and its biology are three answers, kept apart; none of them is a level of the engine. The List finds a claim by a word of its title, a piece's ID or name, or its answers: "failed numerically", "biology disagrees".`,
+    plain: `Every claim of the Lean proofs project's index (lean/claims.json), as the viewer read lean/ at ${claims.index.short}; reading the index again runs no check, and each numerical check ran at the engine revision its comparison names. A claim names the pieces it is about in formal.about, and some name none. Its proof, its numerical check against the engine and its biology are three answers, kept apart; none of them is a level of the engine. The List finds a claim by a word of its title, a piece's ID or name, or its answers: "failed numerically", "biology disagrees".`,
     facts,
     sections,
     opens: kinds.length ? [{ title: "Pieces with no direct claim", items: kinds.map((piece) => ({ id: `laws:${piece.id}`, label: piece.id, swatch: "laws-declared" })), count: kinds.length }] : [],
@@ -349,7 +418,7 @@ export function describeClaim(library, state, id, map) {
   const claims = state.claims;
   const claim = claims.byId.get(id);
   if (!claim) {
-    return { id: address, label: id, kind: "claim", eyebrow: "Laws library · the Lean project's claims", status: null, chips: [], plain: `The Lean project's index at ${claims.index.short} lists no claim ${id}.`, facts: [], sections: [], opens: [{ title: "Every claim", items: [{ id: LIST_ID, label: LIST_TITLE, swatch: CLAIM_SWATCH }], count: null }], sources: [] };
+    return { id: address, label: id, kind: "claim", eyebrow: "Laws library · the Lean project's claims", status: null, chips: [], plain: `The Lean project's index, as the viewer read lean/ at ${claims.index.short}, lists no claim ${id}.`, facts: [], sections: [], opens: [{ title: "Every claim", items: [{ id: LIST_ID, label: LIST_TITLE, swatch: CLAIM_SWATCH }], count: null }], sources: [] };
   }
   const { pieces } = claims.about(claim, library);
   const biology = claim.biology || {};
@@ -359,11 +428,12 @@ export function describeClaim(library, state, id, map) {
     ["Numerical check", numericalWords(claim.numerical)],
     ["Biology", biologyLine(biology)],
     ["About", aboutWords(claims, claim, library)],
-    ["Tested at", testedLine(claim, library.manifest).replace(/^Tested at /, "")],
-    ["The claims' file is of", `lean/claims.json at ${claims.index.short}`],
+    ["Its numerical checks ran at", ranWords(claim)],
+    ...revisionFacts(claims, library),
   ];
   if (biology.observable) facts.push(["Biological observable", biology.unit ? `${biology.observable} (${biology.unit})` : biology.observable]);
-  const failed = claim.numerical === "failed";
+  // Where a failed check has no recorded result, and only there, a comparison that ran several pieces says that it does not say which failed.
+  const unsaid = claim.numerical === "failed" && !hasResult(claim);
   const comparisons = (claim.comparisons || []).map((comparison) => ({
     label: comparison.id,
     code: true,
@@ -373,7 +443,7 @@ export function describeClaim(library, state, id, map) {
       isRevision(comparison.record_revision) ? `recorded at ${comparison.record_revision.slice(0, 8)}` : "no record revision recorded",
     ].filter(Boolean).join(", "),
     lines: (comparison.pieces || []).length
-      ? [`It ran ${comparison.pieces.join(", ")}${failed && comparison.pieces.length > 1 ? `. The claim's check failed, and this comparison does not say which of these ${comparison.pieces.length} pieces failed` : ""}.`]
+      ? [`It ran ${comparison.pieces.join(", ")}.`, ...(unsaid && comparison.pieces.length > 1 ? [`The claim's check failed, and this comparison does not say which of these ${comparison.pieces.length} pieces failed.`] : [])]
       : [],
   }));
   const evidence = (biology.evidence || []).map((work) => ({
@@ -381,7 +451,11 @@ export function describeClaim(library, state, id, map) {
     lines: [work.uncertainty ? `Its stated uncertainty: ${work.uncertainty}` : null, work.assessment ? `Its assessment: ${work.assessment}` : null].filter(Boolean),
     links: [work.doi ? { text: `doi:${work.doi}`, url: `https://doi.org/${work.doi}` } : null, work.url ? { text: work.url.replace(/^https:\/\//, ""), url: work.url } : null].filter(Boolean),
   }));
-  const sections = [{ title: "Numerical comparisons", note: `Each with the engine revision it was tested at and the revision that records its result; the declarations shown are at main ${library.manifest.short}. Nothing here says whether a result holds at another revision.`, items: comparisons, shown: comparisons.length }];
+  const url = linkAt(map, claim.page, claims.index.revision);
+  const sections = [
+    resultSection(claims, claim, map, url),
+    { title: "Numerical comparisons", note: `Each with the engine revision it was tested at and the revision that records its result; the engine shown here is main ${library.manifest.short}. Nothing here says whether a result holds at another revision.`, items: comparisons, shown: comparisons.length },
+  ];
   // Biology as the index states it: its finding, each cited work with its stated uncertainty and assessment, its pairs of studies.
   const stated = [
     ...(biology.finding ? [{ label: "Its finding", detail: biology.finding }] : []),
@@ -389,7 +463,6 @@ export function describeClaim(library, state, id, map) {
     ...(biology.pairs ? [{ label: "Paired studies", detail: `${plural(biology.pairs, "pair")} of studies, compared on its page` }] : []),
   ];
   sections.push({ title: "Biology, as the index states it", count: false, shown: stated.length || 1, items: stated.length ? stated : [{ label: "No cited work", detail: "The index cites no work for it. Its page says what biology would measure." }] });
-  const url = linkAt(map, claim.page, claims.index.revision);
   return {
     id: address,
     label: claim.title,
@@ -397,7 +470,7 @@ export function describeClaim(library, state, id, map) {
     eyebrow: `Lean claim · ${claims.categories[claim.category] || claim.category || "no topic given"}`,
     status: null,
     chips: [],
-    plain: `A claim of the Lean proofs project, read from its index at ${claims.index.short}. Its proof in Lean, its numerical check against the engine and its biology are three answers, each its own; none of them is a level of the engine.`,
+    plain: `A claim of the Lean proofs project, from its index (lean/claims.json) as the viewer read lean/ at ${claims.index.short}. Its proof in Lean, its numerical check against the engine and its biology are three answers, each its own; none of them is a level of the engine. Reading the index again runs no check: each numerical check ran at the engine revision its comparison names.`,
     facts,
     sections,
     opens: [
@@ -409,6 +482,22 @@ export function describeClaim(library, state, id, map) {
   };
 }
 
+
+/**
+ * A claim's recorded result as its card gives it: the Lean project's words whole and unchanged, Markdown and all, its paragraphs
+ * broken where the index breaks them; the revisions of the comparisons it was recorded for; a link to the full claim, its page in
+ * the Lean project at the commit lean/ was read at; and the links its words hold. Where none is recorded, that is said.
+ */
+function resultSection(claims, claim, map, url) {
+  const links = [...(url ? [{ text: `The full claim: its page in the Lean project, lean/claims/${claim.id}.md, at ${claims.index.short}`, url }] : []), ...wordsLinks(map, claim, claims.index.revision)];
+  if (!hasResult(claim)) return { title: RESULT_TITLE, count: false, items: [{ label: "No recorded result", detail: `The Lean index, as the viewer read lean/ at ${claims.index.short}, records no numerical result for this claim.`, links }] };
+  return {
+    title: RESULT_TITLE,
+    note: `Quoted whole and unchanged, Markdown and all, from this claim's numerical.result in lean/claims.json, as the viewer read lean/ at ${claims.index.short}. The words are the Lean project's: which piece gave which value is as they say, and the viewer decides nothing of its own from them.`,
+    count: false,
+    items: [{ label: "The Lean project's record", detail: `For its comparisons, each with its own revisions: ${ranWords(claim)}`, lines: claim.result.split("\n\n"), links }],
+  };
+}
 
 /**
  * What the List finds a claim by: its title (its label) and ID, its topic, each ID it names and that ID's name in words
