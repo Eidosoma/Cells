@@ -61,7 +61,12 @@
 // site is served as staged (planted, caught: the root page with its block taken out); one visit to a package fetches no
 // data file twice (planted, caught: the page fetching one again); and on the public page, a package's second visit in
 // the same browser fetches no data file, its data kept in Cache Storage under the package's hash (planted, caught: the
-// keep let go between the visits). Each package's cold visit clears the site's Cache Storage first.
+// keep let go between the visits). About on the public page, the package open and its data kept, ends with its part on
+// what this browser keeps (the About words' sentence, the line of the keep's total, the button that forgets it), and
+// pressed, the line says it is forgotten, no cache of the keep stands and the package goes on playing (planted, caught:
+// Cache Storage cleared before About opens; a Cache Storage that refuses every delete); on the unlisted page About has
+// no such part and Cache Storage holds nothing (planted, caught: the part put in; a keep's cache opened). Each package's
+// cold visit clears the site's Cache Storage first.
 // The play packages of the spatial replay the release carries (docs/HOSTING_AND_API.md, section 11), where it carries some:
 //   - without a browser: packages/index.json as served is the local server's own list of the folders that stand
 //     (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried; both pages' host
@@ -394,7 +399,7 @@ const blockOf = (html) => {
     return null;
   }
 };
-const storeRecord = { objects: OBJECTS.length, block: null, shell: null, twin: null, browser: null, keep: null, twice: [] };
+const storeRecord = { objects: OBJECTS.length, block: null, shell: null, twin: null, browser: null, keep: null, about: null, unlistedAbout: null, twice: [] };
 // The folder of the check's planted copies (removed at the end).
 await mkdir(OUT, { recursive: true });
 let plants = await mkdtemp(path.join(OUT, "plants-"));
@@ -1491,6 +1496,60 @@ try {
       const planted = await twice(address, `caches.delete(${JSON.stringify(keepName)}).then(() => true)`);
       check("planted, caught by the same rule: the package's keep let go between the two visits (the second visit fetches its data files again, and its keep finds none)", !keeps(planted) && planted.data[1].length > 0 && planted.accounts[1]?.found === 0, JSON.stringify({ data: planted.data.map((one) => one.length), accounts: planted.accounts, caches: planted.caches }));
       storeRecord.keep = { package: id, keep: keepName, first: kept.data[0].length, second: kept.data[1].length, accounts: kept.accounts, caches: kept.caches, planted: { data: planted.data.map((one) => one.length), accounts: planted.accounts } };
+
+      // About's part on what this browser keeps (src/ui/about.js, KeptPart), on the public page with the package open and
+      // its data kept: the staged About words' `kept` sentence, the line of what is kept now (the keep's own total, in the
+      // page's words for a size) and the button that forgets it, seen. Pressed: the line says it is forgotten, the
+      // browser lists no cache of the keep, and the package open goes on playing.
+      const sceneAbout = JSON.parse(await readFile(inStore(SITE_DIR, SHELL.scene), "utf8")).about ?? null, keptText = sceneAbout?.kept?.text ?? null;
+      const KEPT = `${V}.shadowRoot.querySelector("cells-panel .about-kept")`, READING = "Reading what this browser keeps…";
+      const FORGOTTEN = "Forgotten: nothing is kept now, and nothing more is kept until the page is opened again.";
+      const sizeWords = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MiB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KiB` : `${bytes} ${bytes === 1 ? "byte" : "bytes"}`);
+      const keptPart = () => evaluate(`(() => { const part = ${KEPT}, button = part?.querySelector(".about-forget"); return { about: Boolean(${V}.state.about), part: part ? { text: part.textContent, line: part.querySelector(".about-kept-now")?.textContent ?? null, button: button ? { words: button.textContent, hidden: button.hidden, disabled: button.disabled, seen: button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().height > 0 } : null } : null }; })()`).catch((error) => ({ error: error.message }));
+      /** The line once it says more than that it is reading (or once it changes from `from`), within 20 s. */
+      const settled = async (from = READING) => {
+        let seen = null;
+        for (let tries = 0; tries < 80; tries++) {
+          seen = await keptPart();
+          if (seen?.part?.line && seen.part.line !== READING && seen.part.line !== from) break;
+          await sleep(250);
+        }
+        return seen;
+      };
+      const pressIn = async (selector) => {
+        await evaluate(`${V}.shadowRoot.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: "center" })`).catch(() => null);
+        await sleep(300);
+        return press(selector);
+      };
+      const playsOn = () => evaluate(`(async () => { const lens = ${LENS}; const before = lens.player.time; lens.player.play(); await new Promise((done) => setTimeout(done, 1500)); lens.player.pause(); return { before, after: lens.player.time, package: lens.viewer?.state?.package?.id ?? ${V}.state.package?.id ?? null }; })()`).catch((error) => ({ error: error.message }));
+      // The package opened cold (its data kept as it is read), then `between` run in the page, then About opened by its button.
+      const aboutKept = async (between = null) => {
+        const visit = await openPackage(address), account = await accountOf();
+        if (between) await evaluate(between);
+        const pressed = await press(".about-button");
+        return { sound: sound(visit), account, pressed, seen: await settled() };
+      };
+      const holdsPart = (one) => Boolean(keptText) && one.sound && one.pressed && one.seen?.about && one.account?.total > 0 && one.seen.part?.text.includes(keptText) && one.seen.part.line === `Kept now: ${sizeWords(one.account.total)} of replay data.` && one.seen.part.button?.words === "Forget kept replay data" && !one.seen.part.button.hidden && one.seen.part.button.seen;
+      const shown = await aboutKept();
+      check(`About on the public page, the package ${id} open and its data kept: its part on what this browser keeps holds the About words' sentence, the line "Kept now: ${shown.account ? sizeWords(shown.account.total) : "?"} of replay data." (the keep's own total) and the button "Forget kept replay data", seen`, holdsPart(shown), JSON.stringify({ sentence: keptText, ...shown }));
+      // Pressed: forgotten, no cache of the keep in the browser, and the package goes on playing.
+      const forgetNow = async (plant = null) => {
+        if (plant) await evaluate(plant);
+        const before = (await keptPart())?.part?.line ?? null, pressed = await pressIn("cells-panel .about-forget");
+        const seen = await settled(before);
+        return { pressed, before, seen, caches: await cachesHeld(), playing: await playsOn() };
+      };
+      const forgets = (one) => one.pressed && one.seen?.part?.line === FORGOTTEN && !one.caches.some((name) => name.startsWith(KEEP_PREFIX)) && one.playing && !one.playing.error && one.playing.after !== one.playing.before;
+      const forgot = await forgetNow();
+      check(`About's button pressed: the line reads "${FORGOTTEN}", the browser lists no cache whose name begins ${KEEP_PREFIX}, and the package open goes on playing`, forgets(forgot), JSON.stringify(forgot));
+      // Planted, each caught by its row's rule: Cache Storage cleared before About opens (the line then says nothing is
+      // kept, and no button); and a browser whose Cache Storage refuses every delete (the keep is not let go).
+      const cleared = await aboutKept(`caches.keys().then((names) => Promise.all(names.map((name) => caches.delete(name)))).then(() => true)`);
+      check("planted, caught by the same rule: Cache Storage cleared before About opens (its part then says nothing is kept, and offers no button)", !holdsPart(cleared), JSON.stringify(cleared.seen));
+      await aboutKept();
+      const refused = await forgetNow(`(CacheStorage.prototype.delete = () => Promise.resolve(false), true)`);
+      check("planted, caught by the same rule: a Cache Storage that refuses every delete (the keep's cache stays, and the line does not say it is forgotten)", !forgets(refused), JSON.stringify({ line: refused.seen?.part?.line, caches: refused.caches }));
+      storeRecord.about = { sentence: keptText, shown: { account: shown.account, seen: shown.seen }, forgot: { line: forgot.seen?.part?.line, caches: forgot.caches, playing: forgot.playing }, planted: { cleared: cleared.seen?.part?.line ?? null, refused: { line: refused.seen?.part?.line ?? null, caches: refused.caches } } };
     }
 
     // ---------------------------------------------------------------- where the page asked for each file (section 12)
@@ -1566,6 +1625,33 @@ try {
       check("no keep: the unlisted page's second visit fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the site's", kept.held, JSON.stringify(kept));
       const planted = await noKeep(unlistedPath(unlistedA), `caches.open("cells-packages").then(() => true)`);
       check("a planted fault is caught: an unlisted page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep(unlistedPath(unlistedA))).held, JSON.stringify(planted));
+    }
+    // About on the unlisted page (its package open, played twice): no part on what this browser keeps, and Cache Storage
+    // holds nothing of the site's. Planted, each caught: such a part put into the open panel; a keep's cache opened.
+    {
+      const aboutHere = async (plant = null) => {
+        const pressed = await press(".about-button");
+        let about = false;
+        for (let tries = 0; tries < 40 && !about; tries++) {
+          about = await evaluate(`Boolean(${V}.state.about)`).catch(() => false);
+          if (!about) await sleep(250);
+        }
+        await sleep(1000);
+        if (plant) await evaluate(plant);
+        const part = await evaluate(`Boolean(${V}.shadowRoot.querySelector("cells-panel .about-kept"))`).catch(() => null);
+        const caches = await cachesHeld();
+        await press(".about-button");
+        return { pressed, about, part, caches };
+      };
+      const noPart = (one) => one.pressed && one.about && one.part === false && one.caches.length === 0;
+      const here = await aboutHere();
+      check("unlisted: About opens, with no part on what this browser keeps, and Cache Storage holds nothing of the site's", noPart(here), JSON.stringify(here));
+      const withPart = await aboutHere(`(${V}.shadowRoot.querySelector("cells-panel").append(Object.assign(document.createElement("section"), { className: "about-kept" })), true)`);
+      check("planted, caught by the same rule: a part on what this browser keeps put into the unlisted page's About", !noPart(withPart), JSON.stringify(withPart));
+      const withCache = await aboutHere(`caches.open(${JSON.stringify(`${KEEP_PREFIX}planted`)}).then(() => true)`);
+      check("planted, caught by the same rule: a keep's cache opened on the unlisted page", !noPart(withCache) && withCache.caches.includes(`${KEEP_PREFIX}planted`), JSON.stringify(withCache));
+      await tab("Storage.clearDataForOrigin", { origin, storageTypes: "cache_storage" });
+      storeRecord.unlistedAbout = { here, planted: { part: withPart.part, caches: withCache.caches } };
     }
     // A word of the address names a package of the release: the page plays its own all the same.
     const worded = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);

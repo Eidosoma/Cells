@@ -1165,6 +1165,11 @@ Since section 12, the page keeps a package's data files itself (`src/lenses/spat
 - **Where it is never given.** An unlisted page, a local page, the artifact's page, a release with no files block (staged
   before the store), a folder the visitor chose; nor where Cache Storage is missing or refuses (a private window): there
   the page plays as before and keeps nothing, and a visitor who opens a package again fetches it again.
+- **What a visitor is told, and how they forget it.** Where a keep can stand, About ends with a part "Kept in this
+  browser": the About words' sentence (`kept` in `data/site/about.json`), how much is kept now, and a button "Forget
+  kept replay data", which lets every cache of the keep go and keeps nothing more until the page is opened again; a
+  package open then goes on playing, its files fetched. The site's text without script and `llms.txt` do not carry the
+  sentence.
 - **What is unchanged.** The reader's own fetch (`cache: "no-store"`) and its whole check of each run at open.
 
 ### What a visit costs
@@ -1572,6 +1577,9 @@ planted page names. New rows, each with its planted fault:
 | In the browser, over every request of the run's visits made while the site is served as staged: each under `/r/<id>/` is a file of the release's own, each under `/r/store/` at an address `release.json` lists, none elsewhere; the script, the scene, three.js, the fonts, the cards and a package's files each asked there | The root page with its files block taken out: it asks for the cards at the release's folder |
 | One visit to a package fetches no data file twice (each package, at both pages) | The page fetching one of its data files again |
 | On the public page, a package's second visit in the same browser fetches no data file, its first having fetched them; the keep's own account (`account()`) says the first kept one copy for each digest fetched and found none, and the second found every data file in Cache Storage and let none go; every run's check sound both times; and the site's Cache Storage holds that package's keep (`cells-keep-1-<its hash>`) alone | The keep let go between the two visits: the second fetches the data files again, and its keep finds none |
+| About on the public page, a package open and its data kept: its part holds the About words' `kept` sentence, the line "Kept now: <the keep's total> of replay data." and the button "Forget kept replay data", seen | Cache Storage cleared before About opens: the line says nothing is kept, and there is no button |
+| That button pressed: the line reads "Forgotten: nothing is kept now, and nothing more is kept until the page is opened again.", the browser lists no cache of the keep, and the package open goes on playing | A Cache Storage that refuses every delete: the keep's cache stays |
+| About on the unlisted page: no part on what this browser keeps, and Cache Storage holds nothing of the site's | Such a part put into its panel; a keep's cache opened |
 | With `--twin <id>`: a release staged twice from one tree (one commit, one staged page) shares every object, each key and role at one address in both, the later staging having written none, and the twin held to its own list | The twin's list with one object at another address |
 
 Each package's visit clears the site's Cache Storage first, so that it fetches what a first visit fetches; the second
