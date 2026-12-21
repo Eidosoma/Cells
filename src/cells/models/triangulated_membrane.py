@@ -380,7 +380,8 @@ def check_definition(spec):
     ):
         raise ConfigError(
             "Initial triangulated membrane geometry is outside the declared model domain "
-            "(edge length floor, angle floor/obtuseness, normal, volume, or Gauss-Bonnet)"
+            "(edge length floor, angle floor/obtuseness, normal conditioning, volume, or "
+            "Gauss-Bonnet)"
         )
 
 
@@ -495,7 +496,8 @@ def check_values(state, spec, steps=None):
         energy, magnitude, valid, gb_err, min_edge, min_face = (np.asarray(a) for a in values)
     if not np.all(valid):
         raise NumericalError(
-            "Membrane row outside the domain (edge/angle floor, area, volume, or Gauss-Bonnet)"
+            "Membrane row outside the domain (edge/angle floor, area, normal conditioning, "
+            "volume, or Gauss-Bonnet)"
         )
     if np.any(state.dissipated < 0.0) or np.any(np.diff(state.dissipated, axis=0) < 0.0):
         raise NumericalError("Dissipation ledger negative or decreasing")

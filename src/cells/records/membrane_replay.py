@@ -1,7 +1,7 @@
 """Opt-in, pure-host Spatial Replay v2 (@3 / 3.0.0) exporter for 3-D triangulated membranes.
 
 Exports ``cells.model.triangulated_membrane_mechanics@1`` trajectories (or static/sampled 3-D
-meshes with per-vertex curvature / discrepancy scalar maps) into checked
+meshes with per-vertex continuous or categorical state/curvature/discrepancy maps) into checked
 ``cells.experiment_package@3`` packages using the existing ``sheet_geometry@1``,
 ``surface_quantity@1``, and ``entity_quantity@1`` capabilities with zero contract changes.
 
@@ -11,11 +11,20 @@ Hard isolation invariants (D148 zero-diff):
   and zero imports from ``cells.laws``, ``cells.models``, ``cells.execution``, or
   ``cells.definitions``.
 - Passive: reads finished host observation arrays only; never alters a simulation step.
+- Authentic provenance & units: never stamps fake ``engine: false`` / ``"m1"`` / ``clean: true``
+  or hardcoded creation dates, and refuses to label uncalibrated reduced-unit coordinates or
+  times as physical ``nm`` / ``s`` unless explicit positive ``length_scale`` and ``time_scale_s``
+  conversions are provided (or ``allow_uncalibrated_schematic=True`` is explicitly requested for
+  an illustrative schematic view).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import math
+import re
+import subprocess
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,8 +36,55 @@ from cells.records import spatial_replay_validate as V
 
 __all__ = ["RECORDER", "export_membrane_replay"]
 
-RECORDER = {"module": "cells.records.membrane_replay", "version": "0.1.0"}
+RECORDER = {"module": "cells.records.membrane_replay", "version": "0.2.0"}
 MODEL_ID = "cells.model.triangulated_membrane_mechanics@1"
+
+_CATEGORY_KEY_RE = re.compile(r"^(0|[1-9][0-9]*)$")
+_CATEGORICAL_DTYPES = ("uint8", "int32", "uint32")
+_CATEGORICAL_POLICIES = ("hold", "sample_only")
+_NUMERIC_POLICIES = ("linear", "hold", "sample_only")
+
+
+def _positive_scale(value: Any, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise rec.RecordingRefused(f"{name} must be a finite positive number, got {value!r}")
+    out = float(value)
+    if not math.isfinite(out) or out <= 0.0:
+        raise rec.RecordingRefused(f"{name} must be a finite positive number, got {value!r}")
+    return out
+
+
+def _checkout_git_identity() -> tuple[str | None, bool | None]:
+    """Read live checkout Git commit SHA and clean/dirty status without exposing any host path."""
+    repo_root = Path(__file__).resolve().parents[3]
+    try:
+        rev_proc = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if rev_proc.returncode != 0:
+            return None, None
+        revision = rev_proc.stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            return None, None
+        status_proc = subprocess.run(
+            ["git", "-C", str(repo_root), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if status_proc.returncode != 0:
+            return revision, None
+        clean = status_proc.stdout.strip() == ""
+        return revision, clean
+    except (OSError, subprocess.SubprocessError):
+        return None, None
 
 
 def _surface_topology_arrays(faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -109,6 +165,281 @@ def _normalize_positions(positions: np.ndarray, n_times: int) -> tuple[np.ndarra
     )
 
 
+def _normalize_categories(raw: Any, track_id: str) -> dict[str, str]:
+    """Normalize a categorical label mapping or sequence into contract ``{decimal_str: label}``."""
+    if raw is None:
+        raise rec.RecordingRefused(
+            f"categorical track {track_id!r} requires a non-empty 'categories' mapping or sequence"
+        )
+    out: dict[str, str] = {}
+    if isinstance(raw, Mapping):
+        if not raw:
+            raise rec.RecordingRefused(f"categorical track {track_id!r} categories cannot be empty")
+        for key, label in raw.items():
+            if isinstance(key, (bool, np.bool_)):
+                raise rec.RecordingRefused(
+                    f"categorical track {track_id!r} category key cannot be bool ({key!r})"
+                )
+            if isinstance(key, (int, np.integer)):
+                ival = int(key)
+                if ival < 0 or ival > np.iinfo(np.uint32).max:
+                    raise rec.RecordingRefused(
+                        f"categorical track {track_id!r} category key {ival} out of uint32 range"
+                    )
+                kstr = str(ival)
+            elif isinstance(key, str) and _CATEGORY_KEY_RE.fullmatch(key):
+                ival = int(key)
+                if ival > np.iinfo(np.uint32).max:
+                    raise rec.RecordingRefused(
+                        f"categorical track {track_id!r} category key {key!r} out of uint32 range"
+                    )
+                kstr = key
+            else:
+                raise rec.RecordingRefused(
+                    f"categorical track {track_id!r} category key {key!r} must be a non-negative "
+                    "integer or canonical decimal string"
+                )
+            if kstr in out:
+                raise rec.RecordingRefused(
+                    f"categorical track {track_id!r} has duplicate category key {kstr!r}"
+                )
+            if not isinstance(label, str) or not label.strip():
+                raise rec.RecordingRefused(
+                    f"categorical track {track_id!r} label for category {kstr!r} must be non-empty"
+                )
+            out[kstr] = label
+        return out
+    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes, bytearray)):
+        if len(raw) == 0:
+            raise rec.RecordingRefused(f"categorical track {track_id!r} categories cannot be empty")
+        for idx, label in enumerate(raw):
+            if not isinstance(label, str) or not label.strip():
+                raise rec.RecordingRefused(
+                    f"categorical track {track_id!r} label at index {idx} must be non-empty"
+                )
+            out[str(idx)] = label
+        return out
+    raise rec.RecordingRefused(
+        f"categorical track {track_id!r} categories must be a mapping or sequence of strings"
+    )
+
+
+def _prepare_categorical_array(
+    raw_values: Any,
+    *,
+    track_id: str,
+    categories: Mapping[str, str],
+    requested_dtype: str | None = None,
+) -> np.ndarray:
+    """Validate and preserve an integer categorical array under Spatial Replay v2 dtypes."""
+    raw = np.asarray(raw_values)
+    if not np.issubdtype(raw.dtype, np.integer):
+        raise rec.RecordingRefused(
+            f"categorical track {track_id!r} requires an integer array (got dtype {raw.dtype})"
+        )
+    if raw.size == 0:
+        raise rec.RecordingRefused(f"categorical track {track_id!r} values cannot be empty")
+    min_val = int(np.min(raw))
+    max_val = int(np.max(raw))
+    if min_val < 0:
+        raise rec.RecordingRefused(
+            f"categorical track {track_id!r} contains negative code {min_val}; "
+            "Spatial Replay v2 category keys must be non-negative integers"
+        )
+    known_codes = {int(k) for k in categories}
+    present = {int(v) for v in np.unique(raw)}
+    stray = sorted(present - known_codes)
+    if stray:
+        raise rec.RecordingRefused(
+            f"categorical track {track_id!r} stores code(s) {stray} not named in categories "
+            f"({sorted(known_codes)})"
+        )
+
+    if requested_dtype is not None:
+        if requested_dtype not in _CATEGORICAL_DTYPES:
+            raise rec.RecordingRefused(
+                f"categorical track {track_id!r} dtype {requested_dtype!r} must be one of "
+                f"{_CATEGORICAL_DTYPES}"
+            )
+        target_dtype = np.dtype(requested_dtype)
+        info = np.iinfo(target_dtype)
+        if min_val < info.min or max_val > info.max:
+            raise rec.RecordingRefused(
+                f"categorical track {track_id!r} values [{min_val}, {max_val}] do not fit in "
+                f"{requested_dtype}"
+            )
+        return np.ascontiguousarray(raw.astype(target_dtype, copy=False))
+
+    if raw.dtype.name in _CATEGORICAL_DTYPES:
+        return np.ascontiguousarray(raw)
+    if max_val <= np.iinfo(np.int32).max:
+        return np.ascontiguousarray(raw.astype(np.int32))
+    if max_val <= np.iinfo(np.uint32).max:
+        return np.ascontiguousarray(raw.astype(np.uint32))
+    raise rec.RecordingRefused(
+        f"categorical track {track_id!r} max code {max_val} exceeds uint32 contract limit"
+    )
+
+
+def _build_quantity_track(
+    track_id: str,
+    spec: Mapping[str, Any],
+    *,
+    is_vertex: bool,
+    n_times: int,
+    nv_in: int,
+    src_idx: np.ndarray | None,
+    max_gap: float,
+    default_origin: dict[str, str],
+    entity_id: str,
+    domain_id: str,
+    epoch_id: str,
+    schematic: bool = False,
+) -> rec.Track:
+    if not isinstance(spec, Mapping) or "values" not in spec or "meaning" not in spec:
+        raise rec.RecordingRefused(
+            f"quantity track {track_id!r} must be a mapping declaring 'values' and 'meaning'"
+        )
+    role = str(spec.get("role", "diagnostic"))
+    if role not in C.QUANTITY_ROLES:
+        raise rec.RecordingRefused(
+            f"quantity track {track_id!r} role {role!r} must be one of {C.QUANTITY_ROLES}"
+        )
+    is_cat = role == "categorical"
+    kind_label = "vertex quantity" if is_vertex else "entity quantity"
+
+    if is_cat:
+        categories = _normalize_categories(spec.get("categories"), track_id)
+        vals = _prepare_categorical_array(
+            spec["values"],
+            track_id=track_id,
+            categories=categories,
+            requested_dtype=spec.get("dtype"),
+        )
+        if not is_vertex and vals.ndim == 1:
+            vals = vals[:, None]
+        want_shape = (n_times, nv_in) if is_vertex else (n_times, 1)
+        if vals.shape != want_shape:
+            raise rec.RecordingRefused(
+                f"categorical {kind_label} {track_id!r} must have shape {want_shape}, "
+                f"got {vals.shape}"
+            )
+        if is_vertex and src_idx is not None:
+            vals = np.ascontiguousarray(vals[:, src_idx])
+
+        policy = str(spec.get("interpolation", "hold"))
+        if policy not in _CATEGORICAL_POLICIES:
+            raise rec.RecordingRefused(
+                f"categorical {kind_label} {track_id!r} interpolation {policy!r} must be one of "
+                f"{_CATEGORICAL_POLICIES}"
+            )
+        default_basis = (
+            "Discrete per-vertex categorical state evaluated at accepted trajectory rows."
+            if is_vertex
+            else "Discrete per-entity categorical state evaluated at accepted trajectory rows."
+        )
+        interp: dict[str, Any] = {
+            "value": policy,
+            "basis": str(spec.get("basis", default_basis)),
+        }
+        quantity_doc: dict[str, Any] = {
+            "meaning": str(spec["meaning"]),
+            "unit": str(spec.get("unit", "1")),
+            "role": "categorical",
+            "categories": categories,
+        }
+    else:
+        if "categories" in spec and spec["categories"] is not None:
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} declares 'categories' with non-categorical "
+                f"role {role!r}"
+            )
+        raw = np.asarray(spec["values"])
+        if raw.dtype == np.bool_ or not (
+            np.issubdtype(raw.dtype, np.floating) or np.issubdtype(raw.dtype, np.integer)
+        ):
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} requires a numeric array, got dtype {raw.dtype}"
+            )
+        target_dtype = np.float32 if raw.dtype == np.float32 else np.float64
+        vals = np.asarray(raw, dtype=target_dtype)
+        if not is_vertex and vals.ndim == 1:
+            vals = vals[:, None]
+        want_shape = (n_times, nv_in) if is_vertex else (n_times, 1)
+        if vals.shape != want_shape or not np.all(np.isfinite(vals)):
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} must be finite with shape {want_shape}"
+            )
+        if is_vertex and src_idx is not None:
+            vals = np.ascontiguousarray(vals[:, src_idx])
+        else:
+            vals = np.ascontiguousarray(vals)
+
+        policy = str(spec.get("interpolation", "linear" if n_times > 1 else "hold"))
+        if policy not in _NUMERIC_POLICIES:
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} interpolation {policy!r} must be one of "
+                f"{_NUMERIC_POLICIES}"
+            )
+        if policy == "linear" and n_times <= 1:
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} cannot use linear interpolation with 1 sample"
+            )
+        default_basis = (
+            (
+                "Per-vertex scalar evaluated at accepted trajectory rows."
+                if n_times > 1
+                else "Single-snapshot surface quantity."
+            )
+            if is_vertex
+            else (
+                "Conserved scalar readout at accepted trajectory rows."
+                if n_times > 1
+                else "Single-snapshot scalar readout."
+            )
+        )
+        interp = {"value": policy, "basis": str(spec.get("basis", default_basis))}
+        if policy == "linear":
+            interp["max_gap_s"] = max_gap
+        quantity_doc = {
+            "meaning": str(spec["meaning"]),
+            "unit": str(spec.get("unit", "1")),
+            "role": role,
+        }
+
+    raw_origin = spec.get("origin")
+    if raw_origin is None:
+        track_origin = dict(default_origin)
+    else:
+        if not isinstance(raw_origin, Mapping):
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} origin must be a mapping, got {raw_origin!r}"
+            )
+        track_origin = dict(raw_origin)
+        if schematic and track_origin.get("kind") != "illustrative":
+            raise rec.RecordingRefused(
+                f"Uncalibrated schematic {kind_label} {track_id!r} requires "
+                f"origin kind 'illustrative' (got {track_origin.get('kind')!r})"
+            )
+
+    fields: dict[str, Any] = {
+        "track_id": str(track_id),
+        "kind": "quantity",
+        "entity_ids": [entity_id],
+        "stream_id": "samples",
+        "quantity": quantity_doc,
+        "origin": track_origin,
+    }
+    if is_vertex:
+        fields["domain_id"] = domain_id
+        fields["association"] = "vertex"
+    if "label" in spec:
+        fields["label"] = str(spec["label"])
+
+    track_values: dict[str, Any] = {"value": {epoch_id: vals}} if is_vertex else {"value": vals}
+    return rec.Track(fields, track_values, interp, "same")
+
+
 def export_membrane_replay(
     directory: str | Path,
     *,
@@ -119,6 +450,10 @@ def export_membrane_replay(
     face_image: np.ndarray | None = None,
     vertex_quantities: Mapping[str, Mapping[str, Any]] = (),
     entity_quantities: Mapping[str, Mapping[str, Any]] = (),
+    length_unit: str = "nm",
+    length_scale: float | None = None,
+    time_scale_s: float | None = None,
+    allow_uncalibrated_schematic: bool = False,
     experiment_id: str = "triangulated-membrane-replay",
     title: str = "3-D triangulated membrane trajectory",
     question: str = (
@@ -132,39 +467,133 @@ def export_membrane_replay(
     case_id: str = "default",
     run_label: str = "3-D triangulated membrane",
     entity_id: str = "membrane",
-    length_unit: str = "nm",
     flat: bool = False,
-    created_utc: str = "2026-12-17T00:00:00Z",
+    created_utc: str | None = None,
     licence: str = "MIT",
     visibility: str = "private",
     provenance: dict | None = None,
     source: dict | None = None,
     evidence: dict | None = None,
-    origin_kind: str = "simulated",
-    origin_says: str = (
-        "Computed by cells.model.triangulated_membrane_mechanics@1 in reduced units."
-    ),
+    origin_kind: str | None = None,
+    origin_says: str | None = None,
 ) -> dict:
     """Write a checked ``cells.experiment_package@3`` bundle for a 3-D triangulated membrane.
 
-    When exporting a ``periodic_planar`` mesh, pass ``periods=(Lx, Ly)`` and ``face_image``
-    (shape ``[F, 3, 2]`` integer shifts) so seam-crossing triangles duplicate periodic-image
-    corners cleanly onto an unwrapped single tile with zero torn edges.
+    Physical units & calibration (fail-closed):
+    ``cells.model.triangulated_membrane_mechanics@1`` runs in reduced units, whereas Spatial
+    Replay v2 (``@3``) requires physical ``coordinates.length_unit`` in ``("m", "mm", "um", "nm")``
+    and timestamps in seconds (``s``). Callers must either:
+    - supply both explicit positive physical conversions ``length_scale`` (physical ``length_unit``
+      per reduced length unit) and ``time_scale_s`` (physical seconds per reduced time unit),
+      which scale exported positions, periods, and timestamps into calibrated physical units; OR
+    - explicitly opt into ``allow_uncalibrated_schematic=True`` (without scales), which writes an
+      uncalibrated illustrative presentation (``origin.kind = "illustrative"`` plus a
+      ``context_only: true`` entry in ``detail.rendering_representation``) so reduced coordinates
+      and times are never mistaken for physical ``nm`` / ``s``.
 
-    ``vertex_quantities`` maps track_id -> ``{"values": [T, V] float64, "meaning": str,
-    "unit": str, "role": "state"|"rate"|"cumulative"|"categorical"|"diagnostic" (default
-    "diagnostic"), "label": optional str}``.
-    ``entity_quantities`` maps track_id -> ``{"values": [T] or [T, 1] float64, "meaning": str,
-    "unit": str, "role": str, "label": optional str}``.
+    Provenance & timestamps:
+    - ``source=None`` (default) uses ``spatial_replay.engine_source()`` (authentic frozen snapshot
+      identity when ``SNAPSHOT.json`` exists, or checkout development statement when run from a
+      checkout; never fabricates ``engine: false`` / ``"m1"`` / ``clean: true``). Real Git HEAD
+      revision and clean/dirty status are recorded in ``provenance`` and ``evidence``.
+    - ``created_utc=None`` (default) stamps the real current UTC timestamp in
+      ``YYYY-MM-DDTHH:MM:SSZ`` format.
+
+    Tracks:
+    ``vertex_quantities`` and ``entity_quantities`` support both continuous float tracks
+    (``role`` in ``state|rate|cumulative|diagnostic``) and discrete integer categorical tracks
+    (``role="categorical"``, integer values preserved as ``uint8``/``int32``/``uint32``,
+    ``categories`` mapping or sequence, and ``"hold"``/``"sample_only"`` interpolation).
     """
-    t = np.asarray(times, dtype=np.float64)
-    if t.ndim != 1 or t.size < 1 or not np.all(np.isfinite(t)):
+    if length_unit not in C.LENGTH_UNITS:
+        raise rec.RecordingRefused(
+            f"length_unit {length_unit!r} must be one of {C.LENGTH_UNITS}"
+        )
+
+    if created_utc is None:
+        created_str = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        if not isinstance(created_utc, str) or not re.fullmatch(C.CREATED_PATTERN, created_utc):
+            raise rec.RecordingRefused(
+                f"created_utc must match YYYY-MM-DDTHH:MM:SSZ, got {created_utc!r}"
+            )
+        created_str = created_utc
+
+    if allow_uncalibrated_schematic:
+        if length_scale is not None or time_scale_s is not None:
+            raise rec.RecordingRefused(
+                "allow_uncalibrated_schematic=True cannot be combined with physical "
+                "length_scale or time_scale_s"
+            )
+        if origin_kind not in (None, "illustrative"):
+            raise rec.RecordingRefused(
+                f"Uncalibrated schematic exports require origin_kind='illustrative' "
+                f"(got {origin_kind!r}); supply physical length_scale and time_scale_s for "
+                "non-illustrative origins"
+            )
+        l_scale = 1.0
+        t_scale = 1.0
+        resolved_origin_kind = "illustrative"
+        resolved_origin_says = origin_says or (
+            f"Uncalibrated reduced-unit output from {MODEL_ID} mapped 1:1 onto schematic "
+            f"Spatial Replay v2 display axes ({length_unit}, s); not physical lengths or seconds."
+        )
+        time_origin_str = (
+            "Uncalibrated reduced simulation time mapped 1:1 onto display seconds "
+            "(not physical seconds)"
+        )
+        unit_calibration: dict[str, Any] = {
+            "calibrated": False,
+            "mode": "uncalibrated_schematic",
+            "input_units": "reduced",
+            "display_length_unit": length_unit,
+            "display_time_unit": "s",
+        }
+    else:
+        if length_scale is None or time_scale_s is None:
+            raise rec.RecordingRefused(
+                f"Spatial Replay v2 (@3) exports require physical units ({length_unit}, s), "
+                f"whereas {MODEL_ID} runs in reduced units. Pass explicit positive length_scale "
+                f"(in {length_unit} per reduced length unit) and time_scale_s (in s per reduced "
+                "time unit), or pass allow_uncalibrated_schematic=True for an explicitly "
+                "uncalibrated illustrative presentation."
+            )
+        l_scale = _positive_scale(length_scale, "length_scale")
+        t_scale = _positive_scale(time_scale_s, "time_scale_s")
+        resolved_origin_kind = origin_kind or "simulated"
+        resolved_origin_says = origin_says or (
+            f"Computed by {MODEL_ID} in reduced units and converted via explicit physical scale "
+            f"(1 reduced length = {l_scale:g} {length_unit}, 1 reduced time = {t_scale:g} s)."
+        )
+        time_origin_str = (
+            f"First recorded membrane sample (scaled from reduced time by {t_scale:g} s per "
+            "reduced time unit)"
+        )
+        unit_calibration = {
+            "calibrated": True,
+            "mode": "physical_scaled",
+            "input_units": "reduced",
+            "length_unit": length_unit,
+            "length_scale": l_scale,
+            "time_unit": "s",
+            "time_scale_s": t_scale,
+        }
+
+    t_raw = np.asarray(times, dtype=np.float64)
+    if t_raw.ndim != 1 or t_raw.size < 1 or not np.all(np.isfinite(t_raw)):
         raise rec.RecordingRefused("times must be a nonempty 1-D finite float64 array")
-    if t.size > 1 and np.any(np.diff(t) <= 0.0):
+    if t_raw.size > 1 and np.any(np.diff(t_raw) <= 0.0):
         raise rec.RecordingRefused("times must be strictly increasing")
-    pos_arr, moving = _normalize_positions(positions, t.size)
-    if not np.all(np.isfinite(pos_arr)):
+    t = np.ascontiguousarray(t_raw * t_scale, dtype=np.float64)
+    if not np.all(np.isfinite(t)) or (t.size > 1 and np.any(np.diff(t) <= 0.0)):
+        raise rec.RecordingRefused("Scaled times must remain finite and strictly increasing")
+
+    pos_raw, moving = _normalize_positions(positions, t.size)
+    if not np.all(np.isfinite(pos_raw)):
         raise rec.RecordingRefused("positions must be finite")
+    pos_arr = np.ascontiguousarray(pos_raw * l_scale, dtype=np.float64)
+    if not np.all(np.isfinite(pos_arr)):
+        raise rec.RecordingRefused("Scaled positions must remain finite")
 
     nv_in = pos_arr.shape[1] if moving else pos_arr.shape[0]
     faces_raw = np.asarray(faces)
@@ -180,8 +609,12 @@ def export_membrane_replay(
         raise rec.RecordingRefused("periods and face_image must be provided together")
     src_idx = None
     if periods is not None and face_image is not None:
+        per_in = np.asarray(periods, dtype=np.float64)
+        if per_in.shape != (2,) or not np.all(np.isfinite(per_in)) or np.any(per_in <= 0.0):
+            raise rec.RecordingRefused("periods must be a pair of finite positive numbers (Lx, Ly)")
+        scaled_periods = (float(per_in[0] * l_scale), float(per_in[1] * l_scale))
         pos_arr, faces_int, src_idx = _unwrap_periodic_seam(
-            pos_arr, faces_int, periods, face_image, moving=moving
+            pos_arr, faces_int, scaled_periods, face_image, moving=moving
         )
 
     nv = pos_arr.shape[1] if moving else pos_arr.shape[0]
@@ -195,7 +628,7 @@ def export_membrane_replay(
     end_s = float(t[-1]) if t.size > 1 else float(t[0])
     max_gap = float(np.max(np.diff(t))) if t.size > 1 else 1.0
 
-    origin = {"kind": origin_kind, "says": origin_says}
+    origin = {"kind": resolved_origin_kind, "says": resolved_origin_says}
     epoch_meta = {
         "epoch_id": epoch_id,
         "start_s": start_s,
@@ -207,7 +640,7 @@ def export_membrane_replay(
     if not moving:
         static_arrays["vertices"] = np.ascontiguousarray(pos_arr, dtype=np.float64)
 
-    domain_fields = {
+    domain_fields: dict[str, Any] = {
         "domain_id": domain_id,
         "kind": "surface",
         "entity_id": entity_id,
@@ -218,7 +651,7 @@ def export_membrane_replay(
         domain_fields["flat"] = True
     domain = rec.Domain(domain_fields, {epoch_id: static_arrays})
 
-    tracks = []
+    tracks: list[rec.Track] = []
     if moving:
         tracks.append(
             rec.Track(
@@ -247,91 +680,101 @@ def export_membrane_replay(
         )
 
     for track_id, spec in (dict(vertex_quantities) if vertex_quantities else {}).items():
-        vals = np.asarray(spec["values"], dtype=np.float64)
-        if vals.shape != (t.size, nv_in) or not np.all(np.isfinite(vals)):
-            raise rec.RecordingRefused(
-                f"vertex quantity {track_id!r} must be finite with shape ({t.size}, {nv_in})"
-            )
-        if src_idx is not None:
-            vals = vals[:, src_idx]
-        fields = {
-            "track_id": str(track_id),
-            "kind": "quantity",
-            "entity_ids": [entity_id],
-            "domain_id": domain_id,
-            "association": "vertex",
-            "stream_id": "samples",
-            "quantity": {
-                "meaning": str(spec["meaning"]),
-                "unit": str(spec.get("unit", "1")),
-                "role": str(spec.get("role", "diagnostic")),
-            },
-            "origin": dict(spec.get("origin", origin)),
-        }
-        if "label" in spec:
-            fields["label"] = str(spec["label"])
         tracks.append(
-            rec.Track(
-                fields,
-                {"value": {epoch_id: np.ascontiguousarray(vals, dtype=np.float64)}},
-                {
-                    "value": "linear" if t.size > 1 else "hold",
-                    **(
-                        {
-                            "max_gap_s": max_gap,
-                            "basis": "Per-vertex scalar evaluated at accepted trajectory rows.",
-                        }
-                        if t.size > 1
-                        else {"basis": "Single-snapshot surface quantity."}
-                    ),
-                },
-                "same",
+            _build_quantity_track(
+                str(track_id),
+                spec,
+                is_vertex=True,
+                n_times=int(t.size),
+                nv_in=int(nv_in),
+                src_idx=src_idx,
+                max_gap=max_gap,
+                default_origin=origin,
+                entity_id=entity_id,
+                domain_id=domain_id,
+                epoch_id=epoch_id,
+                schematic=allow_uncalibrated_schematic,
             )
         )
 
     for track_id, spec in (dict(entity_quantities) if entity_quantities else {}).items():
-        vals = np.asarray(spec["values"], dtype=np.float64)
-        if vals.ndim == 1:
-            vals = vals[:, None]
-        if vals.shape != (t.size, 1) or not np.all(np.isfinite(vals)):
-            raise rec.RecordingRefused(
-                f"entity quantity {track_id!r} must be finite with shape ({t.size}, 1)"
-            )
-        fields = {
-            "track_id": str(track_id),
-            "kind": "quantity",
-            "entity_ids": [entity_id],
-            "stream_id": "samples",
-            "quantity": {
-                "meaning": str(spec["meaning"]),
-                "unit": str(spec.get("unit", "1")),
-                "role": str(spec.get("role", "diagnostic")),
-            },
-            "origin": dict(spec.get("origin", origin)),
-        }
-        if "label" in spec:
-            fields["label"] = str(spec["label"])
         tracks.append(
-            rec.Track(
-                fields,
-                {"value": np.ascontiguousarray(vals, dtype=np.float64)},
-                {
-                    "value": "linear" if t.size > 1 else "hold",
-                    **(
-                        {
-                            "max_gap_s": max_gap,
-                            "basis": "Conserved scalar readout at accepted trajectory rows.",
-                        }
-                        if t.size > 1
-                        else {"basis": "Single-snapshot scalar readout."}
-                    ),
-                },
-                "same",
+            _build_quantity_track(
+                str(track_id),
+                spec,
+                is_vertex=False,
+                n_times=int(t.size),
+                nv_in=int(nv_in),
+                src_idx=None,
+                max_gap=max_gap,
+                default_origin=origin,
+                entity_id=entity_id,
+                domain_id=domain_id,
+                epoch_id=epoch_id,
+                schematic=allow_uncalibrated_schematic,
             )
         )
 
+    # Authentic source identity: validate via spatial_replay.source_statement first so malformed
+    # caller dicts raise RecordingRefused cleanly (never KeyError), and never stamp git_revision
+    # on external non-engine producer_source runs.
+    src = rec.engine_source() if source is None else source
+    statement = rec.source_statement(src)
+    is_engine = statement.get("engine") is not False
+    git_revision: str | None = None
+    producer_revision: str | None = None
+    git_clean: bool | None = None
+    if statement.get("frozen_snapshot") is True:
+        git_revision = str(statement["git_revision"])
+        git_clean = bool(statement["clean"])
+    elif is_engine:
+        git_revision, git_clean = _checkout_git_identity()
+    else:
+        producer_revision = str(statement["revision"])
+        git_clean = bool(statement["clean"])
+
+    phys_entry: dict[str, Any] = {
+        "id": "helfrich-membrane-m1",
+        "applies_to": "run",
+        "says": (
+            (
+                "Fixed-topology overdamped 3-D Helfrich bending, area-stretch, and closed-surface "
+                f"volume/pressure mechanics computed in reduced units and mapped via explicit "
+                f"physical conversion (1 reduced length = {l_scale:g} {length_unit}, "
+                f"1 reduced time = {t_scale:g} s)."
+            )
+            if not allow_uncalibrated_schematic
+            else (
+                "Fixed-topology overdamped 3-D Helfrich bending, area-stretch, and closed-surface "
+                "volume/pressure mechanics in uncalibrated reduced units."
+            )
+        ),
+    }
+    if is_engine:
+        phys_entry["pieces"] = [{"id": MODEL_ID, "role": "model"}]
+
+    rendering_entries: list[dict[str, Any]] = []
+    if allow_uncalibrated_schematic:
+        rendering_entries.append(
+            {
+                "id": "uncalibrated-reduced-units",
+                "applies_to": "run",
+                "says": (
+                    "Uncalibrated reduced simulation coordinates and reduced time are displayed "
+                    f"1:1 on the Spatial Replay v2 coordinate ({length_unit}) and time (s) axes "
+                    "for schematic inspection only; numeric values are NOT calibrated physical "
+                    "lengths or seconds."
+                ),
+                "magnification": (
+                    f"1 reduced length unit = 1 {length_unit} (uncalibrated schematic); "
+                    "1 reduced time unit = 1 s (uncalibrated schematic)"
+                ),
+                "context_only": True,
+            }
+        )
+
     view = {
-        "time": {"origin": "First recorded membrane sample", "start_s": start_s, "end_s": end_s},
+        "time": {"origin": time_origin_str, "start_s": start_s, "end_s": end_s},
         "completion": {
             "status": "complete",
             "valid_intervals": [{"start_s": start_s, "end_s": end_s}],
@@ -364,20 +807,27 @@ def export_membrane_replay(
         ],
         "unavailable": [],
         "detail": {
-            "physical_approximation": [
-                {
-                    "id": "helfrich-membrane-m1",
-                    "applies_to": "run",
-                    "says": (
-                        "Fixed-topology overdamped 3-D Helfrich bending, area-stretch, and "
-                        "closed-surface volume/pressure mechanics in reduced units."
-                    ),
-                }
-            ],
+            "physical_approximation": [phys_entry],
             "recording_reduction": [],
-            "rendering_representation": [],
+            "rendering_representation": rendering_entries,
         },
     }
+
+    default_evidence: dict[str, Any] = {
+        "model_id": MODEL_ID,
+        "exporter": RECORDER,
+        "engine": is_engine,
+        "unit_calibration": unit_calibration,
+    }
+    if git_revision is not None:
+        default_evidence["git_revision"] = git_revision
+    elif producer_revision is not None:
+        default_evidence["revision"] = producer_revision
+    if git_clean is not None:
+        default_evidence["clean"] = git_clean
+        default_evidence["dirty"] = not git_clean
+    ev_doc = {**default_evidence, **dict(evidence)} if evidence is not None else default_evidence
+
     stream = rec.Stream("samples", "Accepted membrane trajectory samples", t)
     run_obj = rec.Run(
         run_id=run_id,
@@ -387,7 +837,7 @@ def export_membrane_replay(
         streams=(stream,),
         tracks=tuple(tracks),
         events=(),
-        evidence=dict(evidence or {"model_id": MODEL_ID, "exporter": RECORDER}),
+        evidence=ev_doc,
         parameters={},
         domains=(domain,),
     )
@@ -406,30 +856,28 @@ def export_membrane_replay(
             "label": run_label,
         }
     ]
-    prov = dict(
-        provenance
-        or {
-            "made_by": "cells.records.membrane_replay",
-            "model_id": MODEL_ID,
-            "schema_version": C.SCHEMA_VERSION,
-        }
-    )
-    src = source or rec.producer_source(
-        "cells.records.membrane_replay",
-        "m1",
-        clean=True,
-        says=(
-            "Pure-host Spatial Replay v2 exporter for "
-            "cells.model.triangulated_membrane_mechanics@1."
-        ),
-    )
+    default_prov: dict[str, Any] = {
+        "made_by": "cells.records.membrane_replay",
+        "model_id": MODEL_ID,
+        "schema_version": C.SCHEMA_VERSION,
+        "engine": is_engine,
+    }
+    if git_revision is not None:
+        default_prov["git_revision"] = git_revision
+    elif producer_revision is not None:
+        default_prov["revision"] = producer_revision
+    if git_clean is not None:
+        default_prov["clean"] = git_clean
+        default_prov["dirty"] = not git_clean
+    prov = {**default_prov, **dict(provenance)} if provenance is not None else default_prov
+
     report = rec.write(
         directory,
         experiment=exp_doc,
         subjects=subjects,
         runs=(run_obj,),
         provenance=prov,
-        created_utc=created_utc,
+        created_utc=created_str,
         licence=licence,
         visibility=visibility,
         source=src,

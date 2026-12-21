@@ -76,15 +76,21 @@ Every trial and accepted state is validated without repair; violations refuse th
 - All state entries finite; inactive padding strictly zero.
 - Every active edge length $l_e \ge l_{\text{floor}} > 0$.
 - Every active triangle area $A_f > 0$, mixed vertex area $A_v > 0$, and interior corner angle $\theta_{f,k} \in [\theta_{\text{floor}}, \pi - \theta_{\text{floor}}]$ (bounding both degenerate slivers and extreme obtuseness).
-- Every active vertex normal $\|\mathbf{N}_v\| > 0$.
+- Every active vertex normal $\|\mathbf{N}_v\| > 0$ and satisfies the normal-conditioning floor $\|\mathbf{N}_v\| \ge 10^{-8} \sum_{f\ni v} A_f$ (`NORMAL_CONDITION_FLOOR = 1e-8`), failing closed before floating-point cancellation across folded opposing faces destroys the unit normal direction $\hat{\mathbf{n}}_v$.
 - For `"closed"` manifolds: enclosed volume $V > 0$.
-- Explicit step-rate bound $\Delta t \cdot \rho_{\max} \le B_{\text{solver}}$ ($B_{\text{euler}} = 1$, $B_{\text{rk4}} = 2$), where $\rho(\mathbf{x}, \theta)$ bounds the effective stiffness rate $\lambda_{\max}(\eta^{-1} H)$ by scattering 1-ring bending coupling, smooth-Meyer $O(1/\delta)$ band curvature, per-face $1/\sin\theta$ non-uniform Gaussian angle-deficit Hessians, area tension, and volume/pressure stiffness onto incident vertices before dividing by local $\eta_v$.
+- Explicit step-rate bound $\Delta t \cdot \rho_{\max} \le B_{\text{solver}}$ ($B_{\text{euler}} = 1$, $B_{\text{rk4}} = 2$), where $\rho(\mathbf{x}, \theta)$ bounds the effective stiffness rate $\lambda_{\max}(\eta^{-1} H)$ by scattering:
+  - the unified Term I Gauss–Newton bending square $\frac{\kappa_v}{4 A_v}(d\mathbf{k}_v\cdot\hat{\mathbf{n}}_v - 4 H_v\,dA_v + (\mathbf{k}_{\perp,v}\cdot d\mathbf{N}_v)/\|\mathbf{N}_v\|)^2$ via exact closed-form Meyer–Voronoi and $C^2$ blend area-gradient norms $\|\nabla_{\mathbf{p}_m} A_{f,k}\|$, exact 1-norm $\|d\mathbf{k}_v\|$, and exact 1-norm $\|d\mathbf{N}_v\| \le \sum_{e\ni v} l_e$;
+  - exact Loewner-order Term II normal-derivative bending Hessians ($d\hat{\mathbf{n}}_v$ and $d^2\hat{\mathbf{n}}_v$, scaling up to $\|\mathbf{k}_v\| / \|\mathbf{N}_v\|^2$ and $1/\|\mathbf{N}_v\|$, vanishing smoothly when $\mathbf{k}_{\perp,v} = \mathbf{0}$ on flat sheets and bounding folded/creased vertices where $\|\mathbf{N}_v\|$ nearly cancels);
+  - acute Meyer–Voronoi $O(\text{aspect}^2 / \sin\theta)$ and smooth-Meyer $O(1/\delta)$ band second derivatives in Term III plus obtuse $l_{\max}^3 / (2 A_f)^2$ curvature derivatives in Term IIc;
+  - per-face $1/\sin\theta$ non-uniform Gaussian angle-deficit Hessians;
+  - global area tension and closed-surface volume/pressure stiffness
+  onto incident vertices before dividing by local $\eta_v$.
 - Discrete energy monotonicity within rounding: $E(\mathbf{x}_{\text{next}}; \theta) \le E(\mathbf{x}; \theta) + 64\,\varepsilon_{\text{mach}}\,M$.
 
 ## 4. Pure-Host Read-Only Morphometrics Observer and Spatial Replay Exporter
 
 - **`src/cells/analysis/membrane_morphometrics.py` (`membrane_morphometrics@1`):** Pure NumPy/SciPy (zero JAX imports), strictly read-only, never feeding forces into forward runs. Computes discrete $(H_v, K_v, \Theta_v, A_v)$, total area, enclosed/reduced volume, Euler characteristic, Gauss–Bonnet residual, low-order generalized Laplace–Beltrami eigenvalues ($L\phi = \lambda M\phi$), per-vertex $E_{\text{data}}/E_{\text{bend}}$ discrepancy localization with 1-ring coherence regularization and physical force-balance residual $\|\nabla_{\mathbf{x}_v} E_{\text{phys}}\|$, and a $(\kappa, \xi)$ identifiability/degeneracy scanner reporting corridor fraction and Jacobian condition number.
-- **`src/cells/records/membrane_replay.py`:** Pure-host zero-JAX exporter writing checked Spatial Replay v2 `@3` (`schema_version = "3.0.0"`) packages using the existing `sheet_geometry@1` and `surface_quantity@1` capabilities with zero contract changes.
+- **`src/cells/records/membrane_replay.py`:** Pure-host zero-JAX exporter writing checked Spatial Replay v2 `@3` (`schema_version = "3.0.0"`) packages using the existing `sheet_geometry@1`, `surface_quantity@1`, and `entity_quantity@1` capabilities with zero contract changes. Uses authentic engine source provenance (`spatial_replay.engine_source()` + real Git revision and clean/dirty state; never fabricates `engine: false` / `"m1"` / `clean: true`), real UTC creation timestamps (`datetime.now(timezone.utc)` by default), fail-closed unit calibration (requiring explicit positive `length_scale` and `time_scale_s` conversions to emit physical `length_unit` / `s` runs, or explicit opt-in `allow_uncalibrated_schematic=True` with `origin.kind = "illustrative"` and a `context_only: true` `detail.rendering_representation` entry), and preserves integer categorical tracks (`uint8`/`int32`/`uint32`, `categories`, `"hold"`/`"sample_only"` interpolation) without casting to float.
 
 ## 5. Verification Plan and Non-Goal / License Boundaries
 
