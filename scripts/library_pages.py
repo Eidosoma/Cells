@@ -867,11 +867,12 @@ class Render:
         ]
         for prep in ident["preparations"]:
             stoich = ", ".join(f"{k}={v}" for k, v in prep["stoichiometry"].items())
+            c_ring = "—" if prep["c_ring_subunits"] is None else str(prep["c_ring_subunits"])
             pstat = _c(prep["parameter_status"])
             cite = _cell(prep["citation"])
             prov_lines.append(
                 f"| {_c(prep['preparation_id'])} | {prep['organism']} (`{prep['taxon_id']}`) | "
-                f"{_c(prep['compartment'])} | {prep['c_ring_subunits']} | {_c(stoich)} | "
+                f"{_c(prep['compartment'])} | {c_ring} | {_c(stoich)} | "
                 f"{pstat} | {cite} (`doi:{prep['doi']}`) |"
             )
         where = (

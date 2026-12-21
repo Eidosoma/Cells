@@ -49,9 +49,10 @@ Zero traced JAX kernels are modified, so existing `crossrev` and `G1` runs remai
 `src/cells/registry/machines.py` is completely neutral (zero ATP-synthase names or constants) and
 defines five core constructs:
 - `BoundPiece(id, role, required, summary)`: references a live registered law, kind, or operator.
-- `BiologicalPreparation(...)`: records organism, NCBI taxon ID, compartment, structural c-ring
-  subunit count, integer stoichiometry mapping, `parameter_status`, citation, DOI, and notes.
-  `parameter_status` is restricted strictly to `("stoichiometry_only", "calibrated_kinetics")`.
+- `BiologicalPreparation(...)`: records organism, NCBI taxon ID, compartment, optional structural
+  c-ring subunit count (`int | None = None`, leaving non-rotary machines unconstrained), positive
+  integer stoichiometry mapping, `parameter_status`, citation, DOI, and notes. `parameter_status`
+  is restricted strictly to `("stoichiometry_only", "calibrated_kinetics")`.
 - `BiologicalIdentity(...)`: minimal biological identity record (canonical name, complex class,
   EC number, GO complex ID, subunit architecture, and preparations) with zero viewer coupling.
 - `MachineDeclaration(...)`: binds `machine_id`, `representation`, `models`, `host_kind`,
@@ -96,6 +97,16 @@ chemical potentials come exclusively from `cells.registry.species_registry`.
 
 ---
 
+## 3. Scaling Cost Accounting
+
+| Deliverable | Files touched / added | Line volume (approx.) | Registry, manifest, or page-tool code edits |
+| --- | --- | --- | --- |
+| **O2 infrastructure (one-time)** | 6 files (`ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, `DECLARATIONS_FORMAT.md`, `O2_DECLARED_MACHINES_DESIGN.md`) | ~1,300 lines (neutral registry, companion manifest, C5 format tables, machine page renderer, design note) | One-time setup |
+| **1st machine (`cells.machine.atp_synthase@1`)** | 7 files (`model_table.py`, `machines/__init__.py`, `machines/atp_synthase.py`, `standing.json`, `machine.atp_synthase@1.md`, `README.md`, `GLOSSARY.md`) + 4 test files (`test_atp_synthase_machine.py`, `test_declarations.py`, `test_library_pages.py`, `test_model_table.py`) | ~1,180 lines machine + docs, ~760 lines tests (17 files total across O2 + 1st machine) | **0** extra infrastructure changes beyond O2 |
+| **2nd machine (projected, e.g. respiratory complex or rotary motor)** | **4 hand-edited files:** (1) `src/cells/machines/<second>.py`, (2) 1 line in `model_table.MACHINE_HOMES`, (3) 1 standing row in `docs/library/standing.json`, (4) `docs/library/cells/machines/machine.<second>@1.md` (+ `--write` generated index/glossary refresh & 1 compact unit test) | ~300–600 lines machine + page + test | **0 edits** to `ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, or `DECLARATIONS_FORMAT.md` |
+
+---
+
 ## Standing record
 
 Single-source standing for declared molecular machines lives in `docs/library/standing.json`
@@ -122,13 +133,3 @@ verbatim into machine library pages and `docs/library/README.md`.
 - **Explicit omissions:** rotor shaft inertia, uncoupled proton slip, explicit mechanical
   torque/angle state, subunit assembly from polypeptides, enzyme-specific elementary kinetics, and
   3D spatial placement within the membrane.
-
----
-
-## 4. Scaling Cost Accounting
-
-| Deliverable | Files touched / added | Line volume (approx.) | Registry, manifest, or page-tool code edits |
-| --- | --- | --- | --- |
-| **O2 infrastructure (one-time)** | 6 files (`ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, `DECLARATIONS_FORMAT.md`, `O2_DECLARED_MACHINES_DESIGN.md`) | ~1,300 lines (neutral registry, companion manifest, C5 format tables, machine page renderer, design note) | One-time setup |
-| **1st machine (`cells.machine.atp_synthase@1`)** | 7 files (`model_table.py`, `machines/__init__.py`, `machines/atp_synthase.py`, `standing.json`, `machine.atp_synthase@1.md`, `README.md`, `GLOSSARY.md`) + 4 test files (`test_atp_synthase_machine.py`, `test_declarations.py`, `test_library_pages.py`, `test_model_table.py`) | ~1,180 lines machine + docs, ~760 lines tests (17 files total across O2 + 1st machine) | **0** extra infrastructure changes beyond O2 |
-| **2nd machine (projected, e.g. respiratory complex or rotary motor)** | **4 hand-edited files:** (1) `src/cells/machines/<second>.py`, (2) 1 line in `model_table.MACHINE_HOMES`, (3) 1 standing row in `docs/library/standing.json`, (4) `docs/library/cells/machines/machine.<second>@1.md` (+ `--write` generated index/glossary refresh & 1 compact unit test) | ~300–600 lines machine + page + test | **0 edits** to `ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, or `DECLARATIONS_FORMAT.md` |

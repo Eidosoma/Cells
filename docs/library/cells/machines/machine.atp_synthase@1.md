@@ -116,7 +116,7 @@ Provenance: `cited` (taken from a cited source).
 | Preparation | Organism (Taxon) | Compartment | c-ring | Stoichiometry | Parameter status | Citation |
 | --- | --- | --- | --- | --- | --- | --- |
 | `yeast_mito_c10` | Saccharomyces cerevisiae (`4932`) | `mitochondrial_inner_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Petersen J, Forster K, Turina P, Graber P (2012) PNAS 109(28):11150-11155 (`doi:10.1073/pnas.1202799109`) |
-| `bacillus_ps3_c10` | Bacillus sp. PS3 (`1422`) | `plasma_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Soga N, Kimura K, Kinosita K Jr, Yoshida M, Suzuki T (2017) PNAS 114(19):4960-4965 (`doi:10.1073/pnas.1700801114`) |
+| `bacillus_ps3_c10` | Bacillus sp. PS3 (`2334`) | `plasma_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Soga N, Kimura K, Kinosita K Jr, Yoshida M, Suzuki T (2017) PNAS 114(19):4960-4965 (`doi:10.1073/pnas.1700801114`) |
 | `bovine_mito_c8` | Bos taurus (`9913`) | `mitochondrial_inner_membrane` | 8 | `n_ATP=3, n_H=8` | `stoichiometry_only` | Watt IN, Montgomery MG, Runswick MJ, Leslie AGW, Walker JE (2010) PNAS 107(39):16823-16827 (`doi:10.1073/pnas.1011099107`) |
 | `spinach_chloroplast_c14` | Spinacia oleracea (`3562`) | `chloroplast_thylakoid_membrane` | 14 | `n_ATP=3, n_H=14` | `stoichiometry_only` | Steigmiller S, Turina P, Graber P (2008) PNAS 105(10):3745-3750 (`doi:10.1073/pnas.0708356105`) |
 

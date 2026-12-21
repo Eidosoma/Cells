@@ -1,13 +1,15 @@
 """O2 first declared runnable molecular machine: `cells.machine.atp_synthase@1`
 (docs/O2_DECLARED_MACHINES_DESIGN.md; docs/MOLECULAR_MACHINES_DESIGN.md §4-5).
 
-Seconds and reason (D224): ~22 s cold on CPU (1 compiled `cells.model.resolved_pump_tissue@3`
-program with `row_checks='device'` reused across synthesis/stall/hydrolysis + bitwise checkpoint
-restart, plus `cells.model.resolved_pump_composite@1` with `cells.kind.rapid_proton_buffer@1` /
-`cells.binding.rapid_binding@1` stepped on NumPy host with full `CompositeModel` ledger checks
-across finite water and held unit-activity water without a second XLA compile). Verifies end-to-end
+Seconds and reason (D224): ~24-31 s cold on CPU (1 compiled `cells.model.resolved_pump_tissue@3`
+window program with `row_checks='device'` on synthesis and bitwise host checkpoint restart /
+stall / hydrolysis reuse, 1 compiled `cells.execution.runner.run` execution of
+`cells.model.resolved_pump_composite@1` with `reservoir_outside=True`, plus buffered
+`cells.kind.rapid_proton_buffer@1` / `cells.binding.rapid_binding@1` `CompositeModel` ledger
+checks across finite water and held unit-activity water on NumPy host). Verifies end-to-end
 runnable ATP synthase declaration, reference preparations, fail-closed refusals, analytical stall
-shifts (Petersen 2012, Soga 2017, 1 M <-> 1 mM standard-state invariance), and conserved execution.
+shifts (Petersen 2012, Soga 2017, default 1000 mM consistency, 1 M <-> 1 mM standard-state
+invariance), and conserved execution.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from cells.definitions.pump_composite_spec import MODEL_ID as COMPOSITE_MODEL_ID
 from cells.definitions.pump_composite_spec import CompositeModel, projection
 from cells.definitions.specs import parse_spec
 from cells.definitions.surface_pump_v3_spec import control_values
+from cells.execution import runner
 from cells.kinds import transporter
 from cells.laws.electrochemistry import R
 from cells.machines import atp_synthase
@@ -40,6 +43,9 @@ def test_atp_synthase_machine_declaration_preparations_and_refusals():
     assert machine is atp_synthase.MACHINE
     assert reg.lookup(atp_synthase.DECLARED_ID) is atp_synthase.MACHINE
     assert atp_synthase.DECLARED_ID in reg
+    assert "cells.machine.nonexistent@1" not in reg
+    assert "not_a_machine_id" not in reg
+    assert 123 not in reg
     assert reg.get("cells.machine.nonexistent@1") is None
     with pytest.raises(KeyError):
         reg.lookup("cells.machine.nonexistent@1")
@@ -56,7 +62,7 @@ def test_atp_synthase_machine_declaration_preparations_and_refusals():
     # All 4 reference biological preparations carry parameter_status == 'stoichiometry_only'.
     expected_preps = {
         "yeast_mito_c10": (4932, 10, {"n_H": 10, "n_ATP": 3}, "10.1073/pnas.1202799109"),
-        "bacillus_ps3_c10": (1422, 10, {"n_H": 10, "n_ATP": 3}, "10.1073/pnas.1700801114"),
+        "bacillus_ps3_c10": (2334, 10, {"n_H": 10, "n_ATP": 3}, "10.1073/pnas.1700801114"),
         "bovine_mito_c8": (9913, 8, {"n_H": 8, "n_ATP": 3}, "10.1073/pnas.1011099107"),
         "spinach_chloroplast_c14": (3562, 14, {"n_H": 14, "n_ATP": 3}, "10.1073/pnas.0708356105"),
     }
@@ -99,8 +105,79 @@ def test_atp_synthase_machine_declaration_preparations_and_refusals():
             machine.build_transporter(**kwargs)
     with pytest.raises(ValueError, match="either ph_n or h_n_mM"):
         machine.build_world_definition(ph_n=7.4, h_n_mM=1e-4)
+    with pytest.raises(ValueError, match="either ph_n or h_n_mM"):
+        atp_synthase.thermodynamic_stall_delta_ph(
+            n_H=10, n_ATP=3, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, ph_n=7.4, h_n_mM=1e-4
+        )
+    for bad_ph in (-400.0, 400.0):
+        with pytest.raises(ValueError, match="concentration range|out-of-range"):
+            atp_synthase.thermodynamic_stall_delta_ph(
+                n_H=10, n_ATP=3, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, ph_n=bad_ph
+            )
+        with pytest.raises(ValueError, match="concentration range|out-of-range"):
+            machine.build_world_definition(ph_n=bad_ph)
+        with pytest.raises(ValueError, match="concentration range|out-of-range"):
+            machine.build_world_definition(ph_p=bad_ph)
+        with pytest.raises(ValueError, match="concentration range|out-of-range"):
+            machine.build_world_definition(proton_buffer={"pK": bad_ph})
     with pytest.raises(ValueError, match="composite=True"):
         machine.build_world_definition(composite=False, operators=[{"law": "dummy"}])
+
+    # Default standard_concentration_mM (1000.0 mM) consistency across all four helpers:
+    # passing `potentials=default_standard_potentials()` with default args matches default calls
+    # and yields exact zero flux in `build_world_definition()` with default args.
+    default_mu = atp_synthase.default_standard_potentials()
+    h_n_def = 1000.0 * (10.0 ** (-7.4))
+    h_p_def = 1000.0 * (10.0 ** (-6.8))
+    v_stall_def = atp_synthase.thermodynamic_stall_potential_V(
+        n_H=10, n_ATP=3, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, h_n_mM=h_n_def, h_p_mM=h_p_def
+    )
+    v_stall_def_mu = atp_synthase.thermodynamic_stall_potential_V(
+        n_H=10,
+        n_ATP=3,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        h_n_mM=h_n_def,
+        h_p_mM=h_p_def,
+        potentials=default_mu,
+    )
+    assert abs(v_stall_def - v_stall_def_mu) <= 1e-15
+    dph_def = atp_synthase.thermodynamic_stall_delta_ph(
+        n_H=10, n_ATP=3, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, vm_V=v_stall_def, ph_n=7.4
+    )
+    dph_def_mu = atp_synthase.thermodynamic_stall_delta_ph(
+        n_H=10,
+        n_ATP=3,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        vm_V=v_stall_def,
+        ph_n=7.4,
+        potentials=default_mu,
+    )
+    assert abs(dph_def - dph_def_mu) <= 1e-15
+    assert dph_def == pytest.approx(7.4 - 6.8, rel=1e-13, abs=1e-13)
+    spec_def = parse_spec(
+        machine.build_world_definition(
+            preparation="yeast_mito_c10",
+            vm_V=v_stall_def_mu,
+            atp_mM=3.0,
+            adp_mM=0.9,
+            pi_mM=4.5,
+            ph_n=7.4,
+            ph_p=6.8,
+            potentials=default_mu,
+            jit=False,
+        )
+    )
+    impl_def = get_model(spec_def.model)
+    st_def, p_def = impl_def.initial_values(spec_def)
+    ctrl_def = impl_def.Control(*(v[0] for v in control_values(spec_def, [0.0])))
+    ro_def = impl_def.readouts(st_def, ctrl_def, p_def, xp=np)
+    pr_def = transporter.probe(st_def, np.asarray(ro_def.field.potential_V), ctrl_def, p_def, xp=np)
+    assert abs(float(pr_def.modes.x[0, 0])) <= 1e-12
+    assert abs(float(pr_def.modes.j[0, 0])) <= 1e-12 * float(pr_def.modes.j_plus[0, 0])
 
     # Exact V_stall <-> delta_pH inverse consistency and exact X=0, J=0 check against engine probe
     # across all 4 biological preparations.
@@ -300,7 +377,9 @@ def test_atp_synthase_machine_runs_synthesis_stall_and_hydrolysis_with_closed_le
         potentials=mu_custom,
     )
 
-    def _run_v3(vm_V: float, *, expect_sign: int, check_restart: bool = False):
+    def _run_v3(
+        vm_V: float, *, expect_sign: int, row_mode: str = "host", check_restart: bool = False
+    ):
         raw = machine.build_world_definition(
             preparation="yeast_mito_c10",
             affinity_share=6,
@@ -322,8 +401,10 @@ def test_atp_synthase_machine_runs_synthesis_stall_and_hydrolysis_with_closed_le
         )
         spec = parse_spec(raw)
         impl = get_model(spec.model)
-        wins = windows(spec, 4, "device")
-        assert len(wins) == 2 and any(w.row_checks.decided_by == "device" for w in wins)
+        wins = windows(spec, 4, row_mode)
+        assert len(wins) == 2
+        if row_mode == "device":
+            assert any(w.row_checks.decided_by == "device" for w in wins)
         rows = {}
         for w in wins:
             for k_i, t_val in enumerate(np.asarray(w.times)):
@@ -385,20 +466,25 @@ def test_atp_synthase_machine_runs_synthesis_stall_and_hydrolysis_with_closed_le
         if check_restart:
             snap = write_snapshot(tmp_path / "atp_synthase_half", spec, wins[0].final)
             loaded = load_snapshot(snap)
-            resumed = windows(spec, 4, "device", loaded.checkpoint)
+            resumed = windows(spec, 4, "host", loaded.checkpoint)
             assert len(resumed) == 1
             for arr_a, arr_b in zip(final, resumed[-1].final.state, strict=True):
                 np_a, np_b = np.asarray(arr_a), np.asarray(arr_b)
                 assert np_a.dtype == np_b.dtype and np_a.tobytes() == np_b.tobytes()
 
-    _run_v3(v_stall - 0.06, expect_sign=+1, check_restart=True)
-    _run_v3(v_stall, expect_sign=0)
-    _run_v3(v_stall + 0.025, expect_sign=-1)
+    _run_v3(v_stall - 0.06, expect_sign=+1, row_mode="device", check_restart=True)
+    _run_v3(v_stall, expect_sign=0, row_mode="host")
+    _run_v3(v_stall + 0.025, expect_sign=-1, row_mode="host")
 
-    # 2. Composite model (`cells.model.resolved_pump_composite@1`) with
-    #    `cells.kind.rapid_proton_buffer@1` / `cells.binding.rapid_binding@1`: stepped on NumPy
-    #    host across finite water and held unit-activity water with full CompositeModel ledgers
-    #    (avoids a second XLA compile to keep cold file runtime < 25 s, D224).
+    # 2. Composite model (`cells.model.resolved_pump_composite@1`):
+    #    (a) Full compiled `cells.execution.runner.run` end-to-end path with
+    #        `reservoir_outside=True` (exercises `CompositeModel.checked_step`, grounded-bath
+    #        closure, runner timeline, and ledger checks; note `jit=False` triggers ~16.5 s of
+    #        eager JAX op dispatch on CPU, whereas `jit=True, trapezoid_heat=False` runs the
+    #        full compiled production path in ~11 s with ~3e-7 energy closure);
+    #    (b) Buffered `cells.kind.rapid_proton_buffer@1` / `cells.binding.rapid_binding@1` stepped
+    #        on NumPy host across finite water and held unit-activity water with full
+    #        `CompositeModel` ledger closure (`trapezoid_heat=True`).
     v_stall_c8 = atp_synthase.thermodynamic_stall_potential_V(
         n_H=8,
         n_ATP=3,
@@ -411,6 +497,47 @@ def test_atp_synthase_machine_runs_synthesis_stall_and_hydrolysis_with_closed_le
         standard_concentration_mM=c0_mM,
         potentials=mu_custom,
     )
+    raw_comp_run = machine.build_world_definition(
+        preparation="bovine_mito_c8",
+        affinity_share=3,
+        composite=True,
+        proton_buffer=False,
+        reservoir_outside=True,
+        held_water=True,
+        trapezoid_heat=False,
+        vm_V=v_stall_c8 - 0.06,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        ph_n=7.4,
+        ph_p=6.8,
+        temperature_K=T_K,
+        standard_concentration_mM=c0_mM,
+        potentials=mu_custom,
+        dt=dt,
+        end_time=dt,
+        observation_times=[0.0, dt],
+        jit=True,
+    )
+    spec_comp_run = parse_spec(raw_comp_run)
+    assert isinstance(spec_comp_run.model, CompositeModel)
+    res_comp = runner.run(spec_comp_run)
+    assert res_comp.diagnostics["max_energy_balance_relative"] <= 1e-5
+    assert res_comp.diagnostics["max_balance_error_fmol"] <= 1e-12
+    assert res_comp.diagnostics["max_global_balance_error_fmol"] <= 1e-12
+    assert res_comp.diagnostics["max_global_charge_bound_ratio"] <= 1.0
+    extent_run = float(res_comp.final.state.cycle_count[0, 0])
+    assert extent_run > 0.0
+    assert float(res_comp.final.state.cycle_dissipated_energy_pJ[0]) > 0.0
+    w_i_run = list(spec_comp_run.model.species_ids).index("Water")
+    assert float(res_comp.final.state.extracellular_amount_increment[w_i_run, 0]) == 0.0
+    assert float(res_comp.final.state.cycle_supplied_fmol[w_i_run, 0]) == pytest.approx(
+        -3.0 * extent_run, rel=1e-12
+    )
+    assert float(res_comp.final.state.cycle_metabolic_work_pJ[0]) == pytest.approx(
+        -1.0e-3 * R * T_K * 3.0 * extent_run * mu_water_rt, rel=1e-12
+    )
+
     for held_water in (False, True):
         raw_comp = machine.build_world_definition(
             preparation="bovine_mito_c8",

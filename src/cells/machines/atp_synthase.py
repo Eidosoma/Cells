@@ -71,7 +71,7 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
     BiologicalPreparation(
         preparation_id="bacillus_ps3_c10",
         organism="Bacillus sp. PS3",
-        taxon_id=1422,
+        taxon_id=2334,
         compartment="plasma_membrane",
         c_ring_subunits=10,
         stoichiometry=MappingProxyType({"n_H": 10, "n_ATP": 3}),
@@ -165,6 +165,22 @@ def _finite(value: object, name: str) -> float:
     if not math.isfinite(out):
         raise ValueError(f"{name} must be a finite number, got {value!r}")
     return out
+
+
+def _ph_to_mM(value: object, name: str) -> float:
+    ph = _finite(value, name)
+    try:
+        conc_mM = _PH_REFERENCE_MM * (10.0 ** (-ph))
+    except OverflowError as exc:
+        raise ValueError(
+            f"{name}={ph!r} overflows concentration range (must yield 1e-300 <= c_mM <= 1e300)"
+        ) from exc
+    if not (math.isfinite(conc_mM) and 1.0e-300 <= conc_mM <= 1.0e300):
+        raise ValueError(
+            f"{name}={ph!r} produces out-of-range concentration {conc_mM!r} mM "
+            "(must be in [1e-300, 1e300])"
+        )
+    return conc_mM
 
 
 def _bool_flag(value: object, name: str) -> bool:
@@ -288,7 +304,7 @@ def thermodynamic_stall_potential_V(
     h_p_mM: float,
     water_p_mM: float | None = None,
     temperature_K: float = 310.0,
-    standard_concentration_mM: float = 1.0,
+    standard_concentration_mM: float = 1000.0,
     potentials: Mapping[str, float] | None = None,
 ) -> float:
     """Exact zero-flux membrane potential V_m = phi_N - phi_P (V) where X = Delta G / RT = 0.
@@ -325,23 +341,25 @@ def thermodynamic_stall_delta_ph(
     vm_V: float = 0.0,
     water_p_mM: float | None = None,
     temperature_K: float = 310.0,
-    standard_concentration_mM: float = 1.0,
+    standard_concentration_mM: float = 1000.0,
     potentials: Mapping[str, float] | None = None,
-    ph_n: float = 7.0,
+    ph_n: float | None = None,
     h_n_mM: float | None = None,
 ) -> float:
     """Exact zero-flux Delta pH = pH_N - pH_P = log10([H+]_P / [H+]_N) at `vm_V` where X = 0.
 
     Because Frame-B ATP synthesis consumes `n_ATP` scalar protons at the catalytic N face, the
     catalytic-side proton activity is set by `h_n_mM` when provided, else `1000 * 10**(-ph_n)`
-    (default `ph_n=7.0`). `water_p_mM` defaults to `standard_concentration_mM` for unit activity.
+    (default `ph_n=7.0`). Passing both `ph_n` and `h_n_mM` raises `ValueError`. `water_p_mM`
+    defaults to `standard_concentration_mM` for unit activity.
     """
     vm = _finite(vm_V, "vm_V")
+    if ph_n is not None and h_n_mM is not None:
+        raise ValueError("Pass either ph_n or h_n_mM, not both")
     if h_n_mM is not None:
         resolved_h_n = _positive_finite(h_n_mM, "h_n_mM")
     else:
-        resolved_ph_n = _finite(ph_n, "ph_n")
-        resolved_h_n = _PH_REFERENCE_MM * (10.0 ** (-resolved_ph_n))
+        resolved_h_n = _ph_to_mM(7.0 if ph_n is None else ph_n, "ph_n")
     x_rxn, temp, nh, _ = _reaction_affinity_at_zero_vm(
         n_H=n_H,
         n_ATP=n_ATP,
@@ -510,9 +528,11 @@ def _resolve_proton_buffer_config(
         raise ValueError(
             f"proton_buffer.species_id must not collide with core species: {species_id!r}"
         )
+    pk_val = _finite(proton_buffer.get("pK", 7.2), "proton_buffer.pK")
+    _ph_to_mM(pk_val, "proton_buffer.pK")
     return {
         "species_id": species_id,
-        "pK": _finite(proton_buffer.get("pK", 7.2), "proton_buffer.pK"),
+        "pK": pk_val,
         "cell_mM": _positive_finite(proton_buffer.get("cell_mM", 50.0), "proton_buffer.cell_mM"),
         "outside_mM": _positive_finite(
             proton_buffer.get("outside_mM", 1.0e-6), "proton_buffer.outside_mM"
@@ -605,13 +625,11 @@ def build_atp_synthase_vesicle_definition(
     if h_n_mM is not None:
         h_n = _positive_finite(h_n_mM, "h_n_mM")
     else:
-        resolved_ph_n = 7.4 if ph_n is None else _finite(ph_n, "ph_n")
-        h_n = _PH_REFERENCE_MM * (10.0 ** (-resolved_ph_n))
+        h_n = _ph_to_mM(7.4 if ph_n is None else ph_n, "ph_n")
     if h_p_mM is not None:
         h_p = _positive_finite(h_p_mM, "h_p_mM")
     else:
-        resolved_ph_p = 6.8 if ph_p is None else _finite(ph_p, "ph_p")
-        h_p = _PH_REFERENCE_MM * (10.0 ** (-resolved_ph_p))
+        h_p = _ph_to_mM(6.8 if ph_p is None else ph_p, "ph_p")
 
     pop = build_atp_synthase_transporter(
         population_id=population_id,
@@ -655,8 +673,7 @@ def build_atp_synthase_vesicle_definition(
     stage_reads: list[dict[str, object]] | None = None
     if buf_cfg is not None:
         b_id = str(buf_cfg["species_id"])
-        pk = float(buf_cfg["pK"])
-        k_mM = _PH_REFERENCE_MM * (10.0 ** (-pk))
+        k_mM = _ph_to_mM(buf_cfg["pK"], "proton_buffer.pK")
         b_cell = float(buf_cfg["cell_mM"])
         b_out = float(buf_cfg["outside_mM"])
         k_on = float(buf_cfg["k_on_per_mM_s"])

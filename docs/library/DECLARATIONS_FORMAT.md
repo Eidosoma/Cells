@@ -524,8 +524,8 @@ models and what it omits.
 | `organism` | Organism name |
 | `taxon_id` | Positive NCBI Taxonomy integer ID |
 | `compartment` | Membrane or compartment where the preparation operates |
-| `c_ring_subunits` | Positive integer count of rotor/c-ring subunits |
-| `stoichiometry` | Non-empty mapping of stoichiometric count names to exact integers |
+| `c_ring_subunits` | Positive integer count of rotor/c-ring subunits, or null for non-rotary machines |
+| `stoichiometry` | Non-empty mapping of stoichiometric count names to positive exact integers |
 | `parameter_status` | Honesty stamp: `stoichiometry_only` or `calibrated_kinetics` |
 | `citation` | Literature citation string |
 | `doi` | Digital Object Identifier (without `https://doi.org/`) |

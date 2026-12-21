@@ -933,10 +933,92 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
             ),
             "parameter_status must be one of",
         ),
+        (
+            dataclasses.replace(
+                base_machine,
+                identity=dataclasses.replace(
+                    base_machine.identity,
+                    preparations=(
+                        dataclasses.replace(
+                            atp_synthase.PREPARATIONS[0], stoichiometry={"n_H": 0, "n_ATP": 3}
+                        ),
+                    ),
+                ),
+            ),
+            "positive exact int",
+        ),
+        (
+            dataclasses.replace(
+                base_machine,
+                identity=dataclasses.replace(
+                    base_machine.identity,
+                    preparations=(
+                        dataclasses.replace(
+                            atp_synthase.PREPARATIONS[0], stoichiometry={"n_H": -1, "n_ATP": 3}
+                        ),
+                    ),
+                ),
+            ),
+            "positive exact int",
+        ),
+        (
+            dataclasses.replace(
+                base_machine,
+                identity=dataclasses.replace(
+                    base_machine.identity,
+                    preparations=(
+                        dataclasses.replace(atp_synthase.PREPARATIONS[0], c_ring_subunits=0),
+                    ),
+                ),
+            ),
+            "c_ring_subunits must be None or a positive exact int",
+        ),
+        (
+            dataclasses.replace(
+                base_machine,
+                identity=dataclasses.replace(
+                    base_machine.identity,
+                    preparations=(
+                        dataclasses.replace(atp_synthase.PREPARATIONS[0], c_ring_subunits=True),
+                    ),
+                ),
+            ),
+            "c_ring_subunits must be None or a positive exact int",
+        ),
     )
     for broken_decl, match in planted_decl_cases:
         with pytest.raises(ValueError, match=match):
             machine_registry.MachineRegistry().register(broken_decl)
+
+    # Non-rotary machine preparation (`c_ring_subunits=None`) is accepted and renders cleanly as
+    # `—` on machine pages, keeping registry/manifest/page infrastructure neutral for 2nd machines.
+    non_rotary_prep = machine_registry.BiologicalPreparation(
+        preparation_id="non_rotary_ref",
+        organism="Bos taurus",
+        taxon_id=9913,
+        compartment="mitochondrial_inner_membrane",
+        stoichiometry={"n_H": 4, "n_e": 2},
+        parameter_status="stoichiometry_only",
+        citation="Reference non-rotary complex (test fixture)",
+        doi="10.0000/non-rotary-fixture",
+    )
+    assert non_rotary_prep.c_ring_subunits is None and non_rotary_prep.errors() == []
+    non_rotary_decl = dataclasses.replace(
+        base_machine,
+        identity=dataclasses.replace(base_machine.identity, preparations=(non_rotary_prep,)),
+    )
+    assert non_rotary_decl.errors() == []
+    non_rotary_mdoc = copy.deepcopy(mdoc)
+    non_rotary_mdoc["machines"][0]["identity"]["preparations"][0]["c_ring_subunits"] = None
+    assert declarations.machines_format_errors(non_rotary_mdoc) == []
+    non_rotary_prov = library.Render(
+        doc, standing=declarations.load_standing(), mdoc=non_rotary_mdoc
+    ).blocks(
+        declarations.page_path("machine", atp_synthase.DECLARED_ID),
+        "machine",
+        atp_synthase.DECLARED_ID,
+    )["provenance"]
+    assert "| — |" in non_rotary_prov
 
     # Planted manifest format & coverage errors.
     unregistered_mdoc = copy.deepcopy(mdoc)
@@ -951,6 +1033,37 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
     bad_runnable = copy.deepcopy(mdoc)
     bad_runnable["machines"][0]["runnable"] = False
     assert any("illustration-only" in e for e in declarations.machines_format_errors(bad_runnable))
+    empty_preps = copy.deepcopy(mdoc)
+    empty_preps["machines"][0]["identity"]["preparations"] = []
+    assert any(
+        "non-empty preparations" in e for e in declarations.machines_format_errors(empty_preps)
+    )
+    for bad_prep_mut in (
+        {"c_ring_subunits": 0},
+        {"c_ring_subunits": True},
+        {"stoichiometry": {"n_H": 0, "n_ATP": 3}},
+        {"stoichiometry": {"n_H": -2, "n_ATP": 3}},
+    ):
+        bad_prep_mdoc = copy.deepcopy(mdoc)
+        bad_prep_mdoc["machines"][0]["identity"]["preparations"][0].update(bad_prep_mut)
+        assert declarations.machines_format_errors(bad_prep_mdoc)
+    for bad_recs in (
+        [],
+        [{"status": "landed", "status_source": "docs/DECISIONS.md", "scope": "  "}],
+        [
+            {
+                "status": "landed",
+                "status_source": "docs/DECISIONS.md",
+                "scope": "Nested records refused.",
+                "records": [],
+            }
+        ],
+    ):
+        bad_recs_mdoc = copy.deepcopy(mdoc)
+        bad_recs_mdoc["machines"][0]["standing"]["records"] = bad_recs
+        assert any(
+            "well-formed records" in e for e in declarations.machines_format_errors(bad_recs_mdoc)
+        )
 
     # Planted standing errors for machines: missing entry and broken status_source anchor.
     standing = declarations.load_standing()

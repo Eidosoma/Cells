@@ -123,11 +123,11 @@ class BiologicalPreparation:
     organism: str
     taxon_id: int
     compartment: str
-    c_ring_subunits: int
     stoichiometry: Mapping[str, int]
     parameter_status: str
     citation: str
     doi: str
+    c_ring_subunits: int | None = None
     notes: str = ""
 
     def __post_init__(self) -> None:
@@ -149,18 +149,21 @@ class BiologicalPreparation:
             out.append(f"{label}: taxon_id must be a positive exact int")
         if not _nonempty_str(self.compartment):
             out.append(f"{label}: compartment must be a non-empty string")
-        if not (_exact_int(self.c_ring_subunits) and self.c_ring_subunits > 0):
-            out.append(f"{label}: c_ring_subunits must be a positive exact int")
+        if self.c_ring_subunits is not None and not (
+            _exact_int(self.c_ring_subunits) and self.c_ring_subunits > 0
+        ):
+            out.append(f"{label}: c_ring_subunits must be None or a positive exact int")
         if (
             not isinstance(self.stoichiometry, Mapping)
             or not self.stoichiometry
             or any(
-                not _nonempty_str(k) or not _exact_int(v)
+                not _nonempty_str(k) or not (_exact_int(v) and v > 0)
                 for k, v in self.stoichiometry.items()
             )
         ):
             out.append(
-                f"{label}: stoichiometry must be a non-empty mapping of non-empty str -> exact int"
+                f"{label}: stoichiometry must be a non-empty mapping of non-empty str -> "
+                "positive exact int"
             )
         if self.parameter_status not in PARAMETER_STATUSES:
             out.append(
@@ -438,7 +441,11 @@ class MachineRegistry:
         return self._modules.get(qualified(machine_id))
 
     def __contains__(self, machine_id: object) -> bool:
-        return isinstance(machine_id, str) and machine_id in self._machines
+        return (
+            isinstance(machine_id, str)
+            and ids.piece(machine_id, family="machine")
+            and qualified(machine_id) in self._machines
+        )
 
     def machines(self) -> tuple[MachineDeclaration, ...]:
         """All registered machines in canonical sorted ID order."""

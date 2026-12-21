@@ -1305,19 +1305,52 @@ def machines_format_errors(mdoc):
         if not isinstance(entry["omits"], list) or not entry["omits"]:
             out.append(f"{mid}: omits must be a non-empty list")
         ident = entry["identity"]
-        if not _keys(ident, MACHINE_IDENTITY_KEYS) or not isinstance(ident["preparations"], list):
+        if (
+            not _keys(ident, MACHINE_IDENTITY_KEYS)
+            or not isinstance(ident["preparations"], list)
+            or not ident["preparations"]
+        ):
             out.append(
-                f"{mid}: identity has exactly the keys {', '.join(MACHINE_IDENTITY_KEYS)}"
+                f"{mid}: identity has exactly the keys {', '.join(MACHINE_IDENTITY_KEYS)} "
+                "with non-empty preparations"
             )
         else:
             for prep in ident["preparations"]:
-                if (
-                    not _keys(prep, MACHINE_PREPARATION_KEYS)
-                    or prep["parameter_status"] not in machine_registry.PARAMETER_STATUSES
-                ):
+                if not _keys(prep, MACHINE_PREPARATION_KEYS):
                     out.append(
                         f"{mid}: each preparation has exactly the keys "
-                        f"{', '.join(MACHINE_PREPARATION_KEYS)} and a valid parameter_status"
+                        f"{', '.join(MACHINE_PREPARATION_KEYS)}"
+                    )
+                    continue
+                c_ring = prep["c_ring_subunits"]
+                valid_c_ring = c_ring is None or (
+                    isinstance(c_ring, int) and not isinstance(c_ring, bool) and c_ring > 0
+                )
+                taxon = prep["taxon_id"]
+                valid_taxon = isinstance(taxon, int) and not isinstance(taxon, bool) and taxon > 0
+                stoich = prep["stoichiometry"]
+                valid_stoich = (
+                    isinstance(stoich, dict)
+                    and bool(stoich)
+                    and all(
+                        isinstance(k, str)
+                        and bool(k.strip())
+                        and isinstance(v, int)
+                        and not isinstance(v, bool)
+                        and v > 0
+                        for k, v in stoich.items()
+                    )
+                )
+                if (
+                    prep["parameter_status"] not in machine_registry.PARAMETER_STATUSES
+                    or not valid_c_ring
+                    or not valid_taxon
+                    or not valid_stoich
+                ):
+                    out.append(
+                        f"{mid}: each preparation must have positive taxon_id, positive "
+                        "stoichiometry counts, null or positive c_ring_subunits, and a valid "
+                        "parameter_status"
                     )
         kernels = entry["kernels"]
         if (
@@ -1333,25 +1366,35 @@ def machines_format_errors(mdoc):
             out.append(f"{mid}: provenance has exactly the keys {', '.join(PROVENANCE_KEYS)}")
         st = entry["standing"]
         if st is not None:
-            if (
-                not isinstance(st, dict)
-                or not (
-                    set(STANDING_ENTRY_KEYS)
-                    <= set(st)
-                    <= set(STANDING_ENTRY_KEYS) | set(STANDING_ENTRY_OPTIONAL_KEYS)
+
+            def _valid_standing_obj(obj, *, allow_records):
+                allowed = set(STANDING_ENTRY_KEYS) | (
+                    set(STANDING_ENTRY_OPTIONAL_KEYS) if allow_records else set()
                 )
-                or not isinstance(st["status"], str)
-                or not st["status"].strip()
-                or not isinstance(st["status_source"], str)
-                or not st["status_source"].strip()
-                or not isinstance(st["scope"], str)
-                or not st["scope"].strip()
-                or "\n" in st["scope"]
-                or "\r" in st["scope"]
-            ):
+                if (
+                    not isinstance(obj, dict)
+                    or not (set(STANDING_ENTRY_KEYS) <= set(obj) <= allowed)
+                    or not isinstance(obj["status"], str)
+                    or not obj["status"].strip()
+                    or not isinstance(obj["status_source"], str)
+                    or not obj["status_source"].strip()
+                    or not isinstance(obj["scope"], str)
+                    or not obj["scope"].strip()
+                    or "\n" in obj["scope"]
+                    or "\r" in obj["scope"]
+                ):
+                    return False
+                if allow_records and "records" in obj:
+                    recs = obj["records"]
+                    if not isinstance(recs, list) or not recs:
+                        return False
+                    return all(_valid_standing_obj(r, allow_records=False) for r in recs)
+                return True
+
+            if not _valid_standing_obj(st, allow_records=True):
                 out.append(
                     f"{mid}: standing must carry non-empty status, status_source, "
-                    "and single-line scope"
+                    "single-line scope, and well-formed records when present"
                 )
     if ordered_ids != sorted(ordered_ids):
         out.append("machines must be sorted by id")
