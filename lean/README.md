@@ -6,7 +6,7 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of 39 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of 40 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
@@ -15,18 +15,20 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [39 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 19 of 19 | 19 checked | 19 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 30 of 30 | 28 checked · 2 failed | 20 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 49 of 49 | 46 checked · 3 failed | 29 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 55 of 55 | 53 checked · 2 failed | 32 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 66 of 183 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 66 of 189 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
-All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results, and the [moving-slot charge and work comparison](claims/moving-slot-charge.md) passes all 16 cases.
+On [D534](PROGRESS.md#d534-membrane), all 76 membrane cases pass. The two [power and heat failures on D530](PROGRESS.md#fr69-limits) and the [integer rotor allocation failure on D513](PROGRESS.md#d513-rotor-products) now have passing replays. The [division comparison](PROGRESS.md#d534-division) checks both slots in 16 events and tests 6,607 products in each of five execution modes.
 
-Six numerical checks still fail on D513. [Integer rotor allocation](claims/moving-slot-rotors.md) changes just below one half and one. The [cutoff test](PROGRESS.md#d513-rotor-products) separates the added offset from rounding in the product itself. [Standalone reaction rates](claims/ideal-flux-sensitivity.md) lose the equilibrium derivative while the operator passes. The [recheck](PROGRESS.md#d513-numerical-recheck) also covers binding, GARD v1 and the two field depletion limits.
+Five [earlier numerical failures](COVERAGE.md#failing-numerical-checks) remain on record. The D534 replay did not revisit binding feasibility, GARD v1, the two field depletion limits or the equilibrium derivative of standalone reaction rates.
+
+All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results.
 
 The [mitochondrial charge check](claims/mitochondrial-combined-charge.md) now covers the low-phosphate anchor and the 10 mM start. Both share the matrix charge invariant. Reusing the combined inventory would miss by 1.385 mmol of charge equivalents per litre of mitochondria. [Initial states, time steps and limits](PROGRESS.md#mt1b-g5-inventories)
 
@@ -313,6 +315,19 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D534 checks
+
+The [membrane checks](PROGRESS.md#d534-membrane) cover unequal patches, nearly empty and empty receivers, and closed mesh geometry. The [division checks](PROGRESS.md#d534-division) cover split charges and work, rotor quotas and the same cutoff decisions in compiled windows and live sessions. The last two commands take several minutes. For the earlier D513 arithmetic experiment use its [original driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py). The current `precision` command calls the floor helper introduced in D534.
+
+```bash
+for section in exchange limits geometry; do
+    "$cells_python" -B checks/membrane_surface.py "$section" || break
+done
+for section in paired rotors precision windows live; do
+    "$cells_python" -B checks/moving_slot_division.py "$section" || break
+done
+```
+
 ### Replaying the D508 checks
 
 The [original comparisons](PROGRESS.md#d508-operator-checks) and [D512 replay](PROGRESS.md#d512-replay) use the same nine expectations. For the reaction operator select `heat`, `scale` or `tangent`. The field driver runs all six checks by default or accepts `gaussian`, `trace`, `diffusion`, `cap`, `concentration` or `order`. Each command prints JSON and exits 1 on a miss.
@@ -324,16 +339,10 @@ The [original comparisons](PROGRESS.md#d508-operator-checks) and [D512 replay](P
 "$cells_python" -B checks/field_observations.py
 ```
 
-The reaction driver's new [`flux` section](PROGRESS.md#d512-flux) also runs when no section is selected. It exits 1 on D512 and D513 because both standalone helpers return a zero derivative at equilibrium. For [moving-slot division](PROGRESS.md#d512-moving-slot-charge), `paired` checks charges and work. [`rotors` and `windows`](PROGRESS.md#d512-moving-slot-rotors) exit 1 on D512. The event check also fails on D513. The window check spends several minutes compiling the full trajectory and device checks.
-
-[`precision`](PROGRESS.md#d513-rotor-products) compares each division with the exact product of the stored inputs. It exits 1 on D513. Its separate arithmetic check tests a possible correction using the product remainder, with five modes and counts up to 2⁵³.
+The reaction driver's [`flux` section](PROGRESS.md#d512-flux) also runs when no section is selected. It exits 1 on D512 and D513 because both standalone helpers return a zero derivative at equilibrium.
 
 ```bash
 "$cells_python" -B checks/ideal_reaction_limits.py flux
-"$cells_python" -B checks/moving_slot_division.py paired
-"$cells_python" -B checks/moving_slot_division.py rotors
-"$cells_python" -B checks/moving_slot_division.py precision
-"$cells_python" -B checks/moving_slot_division.py windows
 ```
 
 <details>

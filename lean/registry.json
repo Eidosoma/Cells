@@ -88,10 +88,10 @@
     "cells.operator.integer_unit_population@1": "src/cells/operators/integer_unit_population.py#L1697",
     "cells.operator.isopotential_partition@1": "src/cells/operators/partition.py#L1116",
     "cells.operator.k_anion_symport_mass_action@1": "src/cells/operators/k_anion_symport.py#L208",
-    "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2307",
-    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L2399",
+    "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2311",
+    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L2460",
     "cells.operator.membrane_entity_state@1": "src/cells/operators/membrane_state.py#L193",
-    "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L1658",
+    "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L2687",
     "cells.operator.neutral_arrival_labels@1": "src/cells/operators/species_labels.py#L2437",
     "cells.operator.pool_replacement@1": "src/cells/models/assembly_lineages_v2/replacement.py#L154",
     "cells.operator.pool_withdrawal@1": "src/cells/models/assembly_lineages_v2/withdrawal.py#L229",
@@ -99,7 +99,7 @@
     "cells.operator.potential_change@1": "src/cells/models/assembly_lineages_v2/potential_change.py#L250",
     "cells.operator.restricted_cleft_lumen@1": "src/cells/operators/restricted_lumen.py#L420",
     "cells.operator.restricted_cleft_lumen@2": "src/cells/operators/restricted_lumen_v2.py#L298",
-    "cells.operator.scheduled_bath_composition@1": "src/cells/operators/bath_schedule.py#L971",
+    "cells.operator.scheduled_bath_composition@1": "src/cells/operators/bath_schedule.py#L1037",
     "cells.operator.scheduled_cell_replacement@1": "src/cells/operators/cell_replacement.py#L646",
     "cells.operator.scheduled_cell_replacement@2": "src/cells/operators/cell_replacement_v2.py#L398",
     "cells.operator.scheduled_membrane_insertion@1": "src/cells/operators/membrane_insertion.py#L566",
@@ -116,7 +116,8 @@
     "cells.operator.species_regulated_availability@1": "src/cells/operators/species_regulated_availability.py#L1823",
     "cells.operator.species_regulated_availability@2": "src/cells/operators/species_regulated_availability.py#L2048",
     "cells.operator.templated_polymerisation@1": "src/cells/operators/templated_polymerisation.py#L2937",
-    "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172"
+    "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172",
+    "cells.operator.volume_surface_exchange@1": "src/cells/operators/volume_surface_exchange.py#L1896"
   },
-  "revision": "5597ed22f58bf59ae76f5e7c817374d2217d84ed"
+  "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3"
 }
