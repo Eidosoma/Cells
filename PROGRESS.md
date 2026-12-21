@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-21 UTC (post-D533).
+Last updated: 2026-12-21 UTC (post-D534).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D533; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D534; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-21 (D533)
+## Active tracks as of 2026-12-21 (D534)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,12 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 21 December 2026
+
+- **20 December external review wave — all 8 engine findings + Lean motor-allocation rounding landed as 3-head stack (`5925f9107`, `e67424344`, `b580f46fe`; D534):**
+  - **Head 1 (`review3-division-motion` `eab879cbe` → `5925f9107`, `4` files, `+0` IDs):** chronological daughter placement & observation-invariant propulsion across divisions (`live_session.py`, Findings 1–2; `61.757 nm` 1/2/3-call parity) + exact Dekker/Veltkamp `_two_prod` motor-allocation floor (`moving_slot_division.py`, Lean `rotors` `48/48`, `compare_products` `6,607/6,607`, `28,446`-pair sweep `0` misses, 0-ULP Reference 5 parity). Independent audit ([REVIEW.md](/mnt/workspaces/Cells/review3-division-motion-audit-20261221/REVIEW.md)): **`APPROVE`**.
+  - **Head 2 (`review3-membrane-and-replay` `2b89be15c` → `e67424344`, `5` files, `+0` IDs):** exact Loewner-order folded-normal & Meyer–Voronoi Term I/III stiffness bounds + `NORMAL_CONDITION_FLOOR = 1e-8` (`membrane_surface.py`, Finding 3; `0` breaches across `2,400` hill-climber + `88` targeted + `64` Term III evaluations, Lean `geometry` `24/24`, `helfrich_benchmarks.py` `5/5`) + authentic provenance, fail-closed unit calibration, and integer categorical tracks (`membrane_replay.py`, Findings 6–7; Node `package.js` `0/0`). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review3-membrane-and-replay-audit-20261221/REVIEW.md)): **`APPROVE`**.
+  - **Head 3 (`review3-fr69-and-replay` `8a2d9c1a9` → `b580f46fe`, `4` files, `+0` IDs):** non-manifold pinched-vertex refusal (`25/25` rejected, Finding 4), strict species key/bool validation (Finding 5), authentic provenance & integer categorical tracks (`volume_surface_replay.py`, Findings 6–7; Node `package.js` `0/0`), and `frexp`/`ldexp` + power-of-2 prescaled SSPRK/scatter/increment arithmetic closing XLA:CPU FTZ erasure with unified `_prepare_step_factors` 0-ULP SSP parity (`volume_surface_exchange.py`, Finding 8; `1,000`-case extreme sweep `0` bugs, `2,500/2,500` `±2 ULP` parity `0` mismatches, Lean `76/76`, benchmarks `4/4`). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review3-fr69-and-replay-audit-20261221/REVIEW.md)): **`APPROVE`**.
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-review3-r2-20261221/out/gate/gate.log) PASS (`done = 0`, `25.2 min`, exact tree `8873600ee880`):** `ruff 0` (`11` `.py`), IDs `12,344 → 12,344` (`+0`), pre-lock `10/10` (`102 s`), `crossrev` **`11/11` identical** (`121 s`), full Tiers 1+2 **`528/528` `0 changed`** (`1,093 s`), warm G1 **`113/113` equal** (`157 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Non-`src/` hygiene stack — D526/D529/D532 `standing.json` wording update (`9bdc4f209` → `88aad94b1`) & verbatim Tier-3 sharding of 3 heavy files with 0-timeout 112-file `tests/tier3_record.json` (`ed711656a` → `3be33eeba`) landed (D533), and cold `nightly/20261221` PASSED:**
   - **Head 1 (`standing-d526-d529-promotion` `9bdc4f209` → `88aad94b1`, `3` docs files, `0` `src/`):** clears stale `"awaiting independent review and gate"` prose on `triangulated_membrane_mechanics@1` and `volume_surface_exchange@1` while explicitly retaining `development` status per the 20 Dec external review (`library_pages.py --check` `0 findings`, `18/18` pytest).
