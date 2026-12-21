@@ -17,6 +17,7 @@
 
 import { h, svg, statusSwatch, formatDate } from "./dom.js";
 import { loadBeside } from "../lenses/protein_shelves.js";
+import { addressOf, readFiles } from "../core/files.js";
 import { CARDS_FILE, DETAILS_FILE, CARD, cardsProblems, detailsProblems, landingOf, faceOf, detailOf, opensOf, partNameOf, stillOf, openFirst, bandHolding, controlOf, readKept, writeKept } from "../replay/landing.js";
 import { experimentPaper } from "./experiment_paper.js";
 
@@ -422,12 +423,15 @@ export class LandingLens {
     const still = stillOf(card, this.dark);
     if (!still) return;
     image.dataset.shown = "1";
-    // A page opened from disk carries its stills inside it, each as a data address (tools/export_page.mjs --standalone).
+    // A page opened from disk carries its stills inside it, each as a data address (tools/export_page.mjs --standalone);
+    // else the still is fetched at the address the page's files block gives its path (src/core/files.js), which is the
+    // path itself on a page with no block.
     const inline = this.document?.querySelector?.(`script[type="application/json"][data-file="${still.file}"]`);
-    let source = still.file;
+    let source = null;
     try {
       if (inline) source = JSON.parse(inline.textContent);
     } catch {}
+    source ??= addressOf(still.file, readFiles(this.document));
     if (image.getAttribute("src") !== source) image.src = source;
     image.addEventListener("error", () => image.closest(".landing-still-box")?.classList.add("is-missing"), { once: true });
   }

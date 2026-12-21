@@ -17,6 +17,8 @@
 // `lone`, in parts by shelf, district and side. A part of `lone` opens straight to its
 // proteins, each of which names its family; it is never called a family.
 
+import { addressOf, readFiles } from "../core/files.js";
+
 export const SHELVES_FORMAT = "cells.visualizer.species_proteins@1";
 export const MEMBERS_FORMAT = "cells.visualizer.species_protein_members@1";
 export const NAMES_FORMAT = "cells.visualizer.species_protein_names@1";
@@ -90,16 +92,19 @@ export const LICENCE_TAG = { permissive: "Permissive", "non-commercial": "Non-co
  * page opened from disk carries it, then fetched from `path`, an address relative to the page.
  * A request that gets no answer at all (a connection the server had just closed, a network
  * that blinked) is made again after each of `waits` (milliseconds) before the page gives it
- * up; an answer is taken at its word, "not there" included.
+ * up; an answer is taken at its word, "not there" included. It is fetched at the address
+ * the page's files block gives `path` (src/core/files.js): on a release staged into the
+ * site's store, the file's own there; on a page with no block, `path` itself.
  */
 export async function loadBeside(path, { root = globalThis.document, fetcher = globalThis.fetch, waits = [400, 1500] } = {}) {
   const inline = root?.querySelector?.(`script[type="application/json"][data-file="${path}"]`);
   if (inline) return JSON.parse(inline.textContent);
   if (typeof fetcher !== "function") throw new Error("this page cannot fetch it");
+  const address = addressOf(path, readFiles(root));
   let response = null;
   for (let attempt = 0; !response; attempt++) {
     try {
-      response = await fetcher(path);
+      response = await fetcher(address);
     } catch {
       if (attempt >= waits.length) throw new Error(`${path} could not be fetched`);
       await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
