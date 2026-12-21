@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-20 UTC (post-D532).
+Last updated: 2026-12-21 UTC (post-D533).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D532; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D533; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-20 (D532)
+## Active tracks as of 2026-12-21 (D533)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,14 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `6d9511acf` (`4cf9106d2`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`183`** verified claims (`177` numerical checked / `6` failed; **`75/75` standalone laws & `39/39` operators — 100% coverage**; `66/183` wet-lab paired across `97` comparisons), plus O1 clean registry provenance (`revision`, `dirty`) and content-based inventory comparison.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 21 December 2026
+
+- **Non-`src/` hygiene stack — D526/D529/D532 `standing.json` wording update (`9bdc4f209` → `88aad94b1`) & verbatim Tier-3 sharding of 3 heavy files with 0-timeout 112-file `tests/tier3_record.json` (`ed711656a` → `3be33eeba`) landed (D533), and cold `nightly/20261221` PASSED:**
+  - **Head 1 (`standing-d526-d529-promotion` `9bdc4f209` → `88aad94b1`, `3` docs files, `0` `src/`):** clears stale `"awaiting independent review and gate"` prose on `triangulated_membrane_mechanics@1` and `volume_surface_exchange@1` while explicitly retaining `development` status per the 20 Dec external review (`library_pages.py --check` `0 findings`, `18/18` pytest).
+  - **Head 2 (`tier3-heavy-three-split` `ed711656a` → `3be33eeba`, `10` non-`src/` files, `+5` files, `+0` net IDs):** shards `test_proton_buffer_kind.py`, `test_proton_buffer_kind_part2.py`, and `test_surface_pump_v3_imex.py` verbatim (`8/8` shards cold verified `40/40` `0` timeouts in `339–1,782 s`), folds `tests/test_tiers.json` (`317 / 211 / 112`), and freezes 0-timeout 112-file `tests/tier3_record.json` (`1,354` tests, `0` unaligned).
+  - **Cold `nightly/20261221` (`4bca23a9f`):** **[PASSED](/mnt/workspaces/Cells/nightly/20261221/verdict.json)** (`528/528` `0 changed`, `map_verdict: "passed"`, `526/528` traced).
+  - **[Fast `strace`-scoped 2-head non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-hygiene-20261221/out/gate/gate.log) PASS (`done = 0`, `7.6 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `842ae9b3c816`):** `ruff 0`, IDs `12,344 → 12,344` (`+9`/`-9`), pre-lock `7/7` (`105 s`), selected Tiers 1+2 **`62/62` `0 changed`** (`351 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 20 December 2026
 
