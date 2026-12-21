@@ -157,10 +157,10 @@ def exchange():
 
 
 def limits():
-    """D530. Score positive instantaneous rates and finite steps separately.
+    """Score finite power, the D532 empty-receiver convention and step heat separately.
 
-    At an exactly empty receiver the right limit is infinite. Expose the host
-    convention there without treating a singular value as a finite target.
+    A positive incoming flux with an empty receiver has infinite limiting
+    power. The finite interval still has a finite free-energy difference.
     """
     op = vse.VolumeSurfaceExchange()
     rows = []
@@ -188,6 +188,7 @@ def limits():
                 observed = float(obs[col][0, 0])  # first patch has area 1
                 rate = float(obs[f"vse_{route}_dissipation_rate_pJ_per_s"][0, 0])
                 rate_ok = math.isclose(rate, power, rel_tol=1e-12) if y else None
+                empty_ok = rate == math.inf if not y else None
                 steps = {}
                 for backend, valid, actual, booked, preserved in trials:
                     ok = (
@@ -207,13 +208,14 @@ def limits():
                         reference_power_pJ_s=power,
                         observed_power_pJ_s=rate if math.isfinite(rate) else str(rate),
                         power_passed=rate_ok,
+                        empty_receiver_passed=empty_ok,
                         numpy_trial_dn_fmol=raw.dn_surf[0].tolist(),
                         numpy_trial_heat_finite=bool(np.isfinite(raw.heat_pJ[0])),
                         reference_fmol=ref.tolist(),
                         reference_heat_pJ=heat,
                         steps=steps,
                         passed=observed == flux
-                        and rate_ok is not False
+                        and (rate_ok if y else empty_ok)
                         and all(t["passed"] for t in steps.values()),
                     )
                 )

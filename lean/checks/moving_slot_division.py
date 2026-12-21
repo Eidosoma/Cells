@@ -242,7 +242,9 @@ def compare_products():
         p, e = cell_growth._two_prod(a, b, xp=xp)
         k = xp.floor(p)
         down = (p == k) & (e < 0)
-        return p, down, xp.where(down, k - 1.0, k)
+        # Keep separate diagnostics for the rounded product and remainder,
+        # but score the actual quota function used by the event on D534.
+        return p, down, division._exact_product_floor(a, b, xp=xp)
 
     checks = {
         "numpy": product(n, r, xp=np),
