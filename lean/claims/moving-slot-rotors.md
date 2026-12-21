@@ -26,7 +26,15 @@ Proof sources [Mathlib natural floor bounds and characterization, imported and s
 
 ## Numerical comparison
 
-**Failed.** On D512 and D513 the 10⁻¹² shift before flooring changes 16 of 48 kernel decisions or allocations. The D512 compiled runner and D513 live session accept both below-half witnesses. With two rotors it accepts (1, 1) where (0, 2) should trigger refusal. With four it assigns (2, 2) instead of (1, 3). In a separate [D513 cutoff test](../PROGRESS.md#d513-rotor-products), eight of 32 decisions or allocations disagree under either convention. Twelve more disagree only when scoring the exact product of the stored inputs. A separate correction using the product remainder matched all 6,607 rational floors in each of five arithmetic modes.
+**Checked.** D534 passed all 48 rotor cases, 32 precision cases, two compiled windows and six live sessions. Just below one half, the two-rotor division refused and the four-rotor division gave (1, 3). On D513 both were accepted as equal splits. The engine floor helper matched the exact floors of 6,607 rational products in each of five arithmetic modes. Flooring the rounded products alone missed 1,193 cases.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.moving_slot_division@1`
+
+[Declared integer rule](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/docs/library/cells/operators/operator.moving_slot_division%401.md#L115) · [Product remainder](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/operators/cell_growth.py#L677) · [Floor correction](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/operators/moving_slot_division.py#L2086) · [Integer quota and motility](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/operators/moving_slot_division.py#L2433) · [Event callback](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/operators/moving_slot_division.py#L2479) · [Compiled fixture](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/tests/unit/test_rotary_load_restart_part9.py#L14) · [Fixture dispatch](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/tests/unit/test_rotary_load_restart.py#L729) · [Live preflight](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/execution/live_session.py#L4899) · [Window driver](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/execution/windows.py#L308) · [Exact comparison](https://github.com/Eidosoma/Cells/blob/2b3a0ce249c35421b915c8aea27009c24814f766/lean/CellsProofs/Tissue/MovingSlotDivision.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2b3a0ce249c35421b915c8aea27009c24814f766/lean/checks/moving_slot_division.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2b3a0ce249c35421b915c8aea27009c24814f766/lean/PROGRESS.md#d534-division)
+
+[Tested engine 0abc6e761e5c](https://github.com/Eidosoma/Cells/commit/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3) · [Evidence checkpoint 2b3a0ce249c3](https://github.com/Eidosoma/Cells/commit/2b3a0ce249c35421b915c8aea27009c24814f766)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 
