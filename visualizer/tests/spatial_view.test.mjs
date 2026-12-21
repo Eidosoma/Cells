@@ -2727,7 +2727,7 @@ const NEVER = {
     return found;
   },
   /**
-   * No page passes a keep but a site's public page (the owner's word, the nineteenth head): of the resolvers the page makes
+   * No page passes a keep but a site's public page (the nineteenth head's rule): of the resolvers the page makes
    * (src/ui/viewer.js), the unlisted page's gives none, and the one package's resolver that gives one (pagePackage) gives the
    * keep `keepFor` makes, which is null on every page but a site's public one. What that keep keeps, and that the unlisted and
    * local pages keep nothing, is held by what is fetched in tests/spatial_keep.test.mjs.
