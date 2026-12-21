@@ -151,8 +151,9 @@ test("the extractor placed every engine file and raised no warning", async () =>
   const shown = beside(laws);
   assert.equal(shown.section.items[0].label, "The model this part is");
   assert.match(shown.section.note, /^The engine's own standing record for the one model this part is/);
-  assert.equal(shown.section.items[0].lines[0], `${model} · development · Scope, in the engine's words: ${laws.standing.models[model].scope} · Its record: TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md, standing record`);
-  assert.deepEqual(shown.section.items[0].links.map((link) => link.text), ["TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md, standing record"]);
+  // Since the refresh at 0abc6e761 (D533) the model's record is D526's heading, where it was the design note's section 6.
+  assert.equal(shown.section.items[0].lines[0], `${model} · development · Scope, in the engine's words: ${laws.standing.models[model].scope} · Its record: DECISIONS.md, D526`);
+  assert.deepEqual(shown.section.items[0].links.map((link) => link.text), ["DECISIONS.md, D526"]);
   assert.deepEqual(shown.doors, [{ label: `Explore ${model} in the Laws atlas`, lens: "laws", value: `laws:${model}` }]);
   const operator = standingBeside(scene.entities.find((entity) => entity.id === "op.cells.operator.cell_growth@1"), { ...scene, laws });
   assert.equal(operator.section.items[0].label, "The piece this part is", "an operator stays a piece");
