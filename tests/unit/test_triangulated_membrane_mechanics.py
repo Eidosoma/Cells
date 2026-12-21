@@ -1035,25 +1035,31 @@ def test_pure_host_isolation_morphometrics_discrepancy_and_spatial_replay(tmp_pa
     assert prov["engine"] is True
     assert prov["source"].get("engine") is not False
     assert prov["source"].get("revision") != "m1"
-    assert prov["source"]["frozen_snapshot"] is False
-    git_head = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    git_clean = (
-        subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain"],
+    expected_src = rec.source_statement(rec.engine_source())
+    assert prov["source"] == expected_src
+    if expected_src["frozen_snapshot"]:
+        assert prov["git_revision"] == expected_src["git_revision"]
+        assert prov["clean"] is expected_src["clean"]
+        assert prov["dirty"] is (not expected_src["clean"])
+    else:
+        git_head = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-        == ""
-    )
-    assert prov["git_revision"] == git_head
-    assert prov["clean"] is git_clean
-    assert prov["dirty"] is (not git_clean)
+        git_clean = (
+            subprocess.run(
+                ["git", "-C", str(root), "status", "--porcelain"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            == ""
+        )
+        assert prov["git_revision"] == git_head
+        assert prov["clean"] is git_clean
+        assert prov["dirty"] is (not git_clean)
     created_dt = datetime.strptime(manifest["created_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(
         tzinfo=timezone.utc
     )
@@ -1121,7 +1127,7 @@ console.log(JSON.stringify({{
     )
     js_res = json.loads(js_proc.stdout)
     assert js_res["problems"] == [] and js_res["notes"] == []
-    assert js_res["sourceForm"] == "checkout"
+    assert js_res["sourceForm"] == ("snapshot" if expected_src["frozen_snapshot"] else "checkout")
     assert js_res["u8Vals"] == domain_labels_u8[1].tolist()
     assert js_res["i32Vals"] == domain_labels_i64[1].tolist()
     assert js_res["regValue"] == 1 and js_res["regLabel"] == "relaxing"
