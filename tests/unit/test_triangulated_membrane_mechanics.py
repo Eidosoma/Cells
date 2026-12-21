@@ -27,9 +27,11 @@ import copy
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import warnings
+from datetime import datetime, timezone
 from pathlib import Path
 
 import jax
@@ -222,7 +224,7 @@ def test_forces_fd_parity_numpy_jax_parity_and_step_bound():
     # Full-matrix Hessian lambda_max(eta^-1 H) <= step_rate_bound on obtuse non-uniform kappa_bar
     # tetrahedron and heterogeneous-eta / graded-area deformed icosahedron (reuses compiled
     # tm._forces_jit = -jax.grad(energy) at shared capacity so cold suite stays < 20 s Tier-1).
-    def _assert_hessian_bounded(verts_c, faces_c, **kw):
+    def _assert_hessian_bounded(verts_c, faces_c, *, eps_col=1e-6, **kw):
         nv_c = verts_c.shape[0]
         spec_c = parse_spec(
             _padded_def(
@@ -241,7 +243,6 @@ def test_forces_fd_parity_numpy_jax_parity_and_step_bound():
         dof = 3 * nv_c
         h_mat = np.empty((dof, dof), dtype=np.float64)
         base_pos = st_c.position.copy()
-        eps_col = 1e-6
         for col in range(dof):
             vi, ax = divmod(col, 3)
             p_plus = base_pos.copy()
@@ -301,6 +302,103 @@ def test_forces_fd_parity_numpy_jax_parity_and_step_bound():
         )
         _assert_hessian_bounded(v_ha, obt_f, kappa=10.0, c0=[20.0, 0.0, 0.0, 0.0])
         _assert_hessian_bounded(v_ha, obt_f, kappa=[10.0, 0.0, 0.0, 0.0], c0=20.0)
+
+    # Folded 5-vertex closed bipyramid where opposing face normals nearly cancel at v0 (Finding 3):
+    # every face angle >= 36 deg, yet d(n_hat_0)/dx and d^2(n_hat_0)/dx^2 scale as 1/||N_0||^2.
+    bipyr_f = np.array([[0, 3, 1], [1, 3, 2], [2, 3, 0], [1, 4, 0], [2, 4, 1], [0, 4, 2]], np.int64)
+    for y_fold in (1.5e-2, 1e-6):
+        v_fold = np.array(
+            [
+                [0.0, 1.0, 0.5],
+                [-0.65, 0.0, 0.0],
+                [0.65, 0.0, 0.0],
+                [0.65, y_fold, 1.0],
+                [-0.65, 0.0, 1.0],
+            ],
+            dtype=np.float64,
+        )
+        v0_f, v1_f, v2_f = v_fold[bipyr_f[:, 0]], v_fold[bipyr_f[:, 1]], v_fold[bipyr_f[:, 2]]
+        vol_f = float(np.sum(np.sum(v0_f * np.cross(v1_f, v2_f), axis=1)) / 6.0)
+        f_fold = bipyr_f if vol_f > 0.0 else bipyr_f[:, [0, 2, 1]]
+        info_fold = morph.analyze_mesh(v_fold, f_fold, n_eigenvalues=2)
+        assert info_fold.enclosed_volume > 0.0
+        eps_fold = min(1e-6, 1e-3 * y_fold)
+        _assert_hessian_bounded(v_fold, f_fold, eps_col=eps_fold, kappa=1.0, c0=0.0)
+        _assert_hessian_bounded(v_fold, f_fold, eps_col=eps_fold, kappa=1.0, c0=2.0)
+
+    # On the moderately folded 5-vertex closed mesh (y = 1.5e-2), coarse unstable Euler/RK4 steps
+    # are now refused by step_rate_bound while converged fine RK4 steps (4 steps, shared compile)
+    # are accepted with tight energy balance closure.
+    v_mod = np.array(
+        [
+            [0.0, 1.0, 0.5],
+            [-0.65, 0.0, 0.0],
+            [0.65, 0.0, 0.0],
+            [0.65, 1.5e-2, 1.0],
+            [-0.65, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+    v0_m, v1_m, v2_m = v_mod[bipyr_f[:, 0]], v_mod[bipyr_f[:, 1]], v_mod[bipyr_f[:, 2]]
+    vol_m = float(np.sum(np.sum(v0_m * np.cross(v1_m, v2_m), axis=1)) / 6.0)
+    f_mod = bipyr_f if vol_m > 0.0 else bipyr_f[:, [0, 2, 1]]
+    spec_mod = parse_spec(
+        _padded_def(v_mod, f_mod, kappa=1.0, dt=1e-6, end_time=4e-6, observation_times=[0.0, 4e-6])
+    )
+    st_m, lay_m = tm.initial_values(spec_mod)
+    g_m = ms.geometry(st_m.position, tm.topology(lay_m), xp=np)
+    assert float(np.degrees(np.min(g_m.face_angles[lay_m.active]))) > 36.0
+    rho_m = float(
+        ms.step_rate_bound_from_geometry(
+            g_m, tm.topology(lay_m), tm.mechanics(st_m), lay_m.friction, xp=np
+        )
+    )
+    assert rho_m > 5e4
+    with pytest.raises(ConfigError, match="exceeds the euler bound"):
+        run(
+            parse_spec(
+                _padded_def(
+                    v_mod,
+                    f_mod,
+                    kappa=1.0,
+                    solver="euler",
+                    dt=1e-3,
+                    end_time=1e-3,
+                    observation_times=[0.0, 1e-3],
+                )
+            )
+        )
+    fine_dt = 2.0 ** math.floor(math.log2(0.5 / rho_m))
+    fine_run = run(
+        parse_spec(
+            _padded_def(
+                v_mod,
+                f_mod,
+                kappa=1.0,
+                solver="rk4",
+                dt=fine_dt,
+                end_time=4.0 * fine_dt,
+                observation_times=[0.0, 4.0 * fine_dt],
+            )
+        )
+    )
+    assert fine_run.diagnostics["max_energy_balance_allowance_used"] < 1e-2
+    assert fine_run.observations.energy[-1] <= fine_run.observations.energy[0]
+
+    # Collapsed normal cancellation (||N_v|| / sum A_f < NORMAL_CONDITION_FLOOR) fails closed.
+    v_collapsed = v_mod.copy()
+    v_collapsed[3, 1] = 1e-11
+    with pytest.raises(ConfigError, match="normal conditioning"):
+        parse_spec(
+            _padded_def(
+                v_collapsed,
+                f_mod,
+                kappa=1.0,
+                dt=1e-6,
+                end_time=1e-6,
+                observation_times=[0.0, 1e-6],
+            )
+        )
 
 
 def test_control_work_closure_restart_euler_and_planar_dispersion(tmp_path):
@@ -760,19 +858,103 @@ def test_pure_host_isolation_morphometrics_discrepancy_and_spatial_replay(tmp_pa
     assert deg_curv.degeneracy_ratio < 1e-6 and deg_curv.rmse_grid[0, 0] > 0.0
     np.testing.assert_allclose(np.diag(deg_curv.rmse_grid), deg_curv.rmse_grid[0, 0], rtol=1e-10)
 
-    # 3. Pure-host Spatial Replay v2 @3 export (closed + unwrapped periodic_planar with zero tears).
+    # 3. Pure-host Spatial Replay v2 @3 export (Findings 6 & 7: fail-closed units, authentic
+    # provenance + real UTC timestamp, integer categorical tracks, and Node package.js check).
     pkg_dir = tmp_path / "membrane-replay-pkg"
     obs = bud_run.observations
     nv = v.shape[0]
     disc_stack = np.broadcast_to(disc_pos.discrepancy_ratio[None, :], (obs.times.size, nv)).copy()
+    domain_labels_u8 = np.broadcast_to(patch.astype(np.uint8)[None, :], (obs.times.size, nv)).copy()
+    domain_labels_i64 = np.broadcast_to(
+        patch.astype(np.int64)[None, :], (obs.times.size, nv)
+    ).copy()
+    regime_i32 = np.array([0, 1, 1], dtype=np.int32)
+
+    # Finding 6 fail-closed: uncalibrated export without scales or schematic opt-in is refused.
+    with pytest.raises(rec.RecordingRefused, match="length_scale"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "missing-scale",
+            times=obs.times,
+            positions=obs.position[:, :nv, :],
+            faces=f,
+        )
+    with pytest.raises(rec.RecordingRefused, match="cannot be combined"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "conflicting-scale",
+            times=obs.times,
+            positions=obs.position[:, :nv, :],
+            faces=f,
+            length_scale=10.0,
+            time_scale_s=1e-3,
+            allow_uncalibrated_schematic=True,
+        )
+    # Finding 7 fail-closed: float categorical values, unknown codes, and linear policy refused.
+    with pytest.raises(rec.RecordingRefused, match="integer array"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "bad-cat-float",
+            times=obs.times,
+            positions=obs.position[:, :nv, :],
+            faces=f,
+            length_scale=100.0,
+            time_scale_s=1e-3,
+            vertex_quantities={
+                "bad-cat": {
+                    "values": domain_labels_u8.astype(np.float64),
+                    "meaning": "Invalid float categories",
+                    "role": "categorical",
+                    "categories": ["bulk", "cap"],
+                }
+            },
+        )
+    with pytest.raises(rec.RecordingRefused, match="not named in categories"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "bad-cat-code",
+            times=obs.times,
+            positions=obs.position[:, :nv, :],
+            faces=f,
+            length_scale=100.0,
+            time_scale_s=1e-3,
+            vertex_quantities={
+                "bad-cat": {
+                    "values": domain_labels_u8 + np.uint8(2),
+                    "meaning": "Out of range category code",
+                    "role": "categorical",
+                    "categories": ["bulk", "cap"],
+                }
+            },
+        )
+    with pytest.raises(rec.RecordingRefused, match="interpolation"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "bad-cat-interp",
+            times=obs.times,
+            positions=obs.position[:, :nv, :],
+            faces=f,
+            length_scale=100.0,
+            time_scale_s=1e-3,
+            vertex_quantities={
+                "bad-cat": {
+                    "values": domain_labels_u8,
+                    "meaning": "Invalid linear interpolation",
+                    "role": "categorical",
+                    "categories": ["bulk", "cap"],
+                    "interpolation": "linear",
+                }
+            },
+        )
+
+    # Calibrated physical export (length_scale=100 nm, time_scale_s=1e-3 s) + categorical tracks.
+    before_utc = datetime.now(timezone.utc).replace(microsecond=0)
     membrane_replay.export_membrane_replay(
         pkg_dir,
         times=obs.times,
         positions=obs.position[:, :nv, :],
         faces=f,
+        length_unit="nm",
+        length_scale=100.0,
+        time_scale_s=1e-3,
         vertex_quantities={
             "mean-curvature": {
-                "values": obs.mean_curvature[:, :nv],
+                "values": obs.mean_curvature[:, :nv] / 100.0,
                 "meaning": "Discrete signed mean curvature H_v",
                 "unit": "1/nm",
                 "role": "diagnostic",
@@ -783,6 +965,18 @@ def test_pure_host_isolation_morphometrics_discrepancy_and_spatial_replay(tmp_pa
                 "unit": "1",
                 "role": "diagnostic",
             },
+            "domain-state-u8": {
+                "values": domain_labels_u8,
+                "meaning": "Discrete membrane inclusion state (uint8)",
+                "role": "categorical",
+                "categories": ["bulk_lipid", "curved_cap"],
+            },
+            "domain-state-i64": {
+                "values": domain_labels_i64,
+                "meaning": "Discrete membrane inclusion state (int64 narrowed to int32)",
+                "role": "categorical",
+                "categories": {0: "bulk_lipid", 1: "curved_cap"},
+            },
         },
         entity_quantities={
             "total-energy": {
@@ -790,18 +984,133 @@ def test_pure_host_isolation_morphometrics_discrepancy_and_spatial_replay(tmp_pa
                 "meaning": "Total Helfrich + area + volume energy",
                 "unit": "1",
                 "role": "state",
-            }
+            },
+            "relaxation-regime": {
+                "values": regime_i32,
+                "meaning": "Discrete trajectory phase label",
+                "role": "categorical",
+                "categories": {0: "initial", 1: "relaxing"},
+            },
         },
     )
+    after_utc = datetime.now(timezone.utc).replace(microsecond=0)
     assert V.check(pkg_dir)["problems"] == []
     manifest = json.loads((pkg_dir / "experiment_package.json").read_text(encoding="utf-8"))
     assert manifest["format"] == "cells.experiment_package@3"
     assert {"sheet_geometry@1", "surface_quantity@1", "entity_quantity@1"} <= set(
         manifest["required_capabilities"]
     )
+    # Authentic provenance & UTC timestamp (never fake engine:false / "m1" / fixed date).
+    prov = manifest["provenance"]
+    assert prov["engine"] is True
+    assert prov["source"].get("engine") is not False
+    assert prov["source"].get("revision") != "m1"
+    assert prov["source"]["frozen_snapshot"] is False
+    git_head = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    git_clean = (
+        subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        == ""
+    )
+    assert prov["git_revision"] == git_head
+    assert prov["clean"] is git_clean
+    assert prov["dirty"] is (not git_clean)
+    created_dt = datetime.strptime(manifest["created_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=timezone.utc
+    )
+    assert before_utc <= created_dt <= after_utc
+    assert manifest["created_utc"] != "2026-12-17T00:00:00Z"
 
-    # Periodic seam unwrapping: zero torn edges, single-frame hold interpolation, integer faces.
+    ev_doc = json.loads((pkg_dir / "runs" / "membrane-0" / "evidence.json").read_text("utf-8"))
+    assert ev_doc["engine"] is True
+    assert ev_doc["unit_calibration"]["calibrated"] is True
+    assert ev_doc["unit_calibration"]["length_scale"] == 100.0
+    assert ev_doc["unit_calibration"]["time_scale_s"] == 1e-3
+    view_doc = json.loads((pkg_dir / "runs" / "membrane-0" / "view.json").read_text("utf-8"))
+    assert math.isclose(view_doc["time"]["end_s"], float(obs.times[-1]) * 1e-3, rel_tol=1e-12)
+    src_arrs = json.loads(
+        (pkg_dir / "runs" / "membrane-0" / "source_arrays.json").read_text("utf-8")
+    )["arrays"]
+    assert src_arrs["domain-state-u8-value-s0"]["dtype"] == "uint8"
+    assert src_arrs["domain-state-i64-value-s0"]["dtype"] == "int32"
+    assert src_arrs["relaxation-regime-value-s0"]["dtype"] == "int32"
+
+    # Pack source -> play and validate round-trip through BOTH Python validator and Node package.js.
+    play_dir = tmp_path / "membrane-replay-play"
+    pack_py = root / "visualizer/tools/pack_replay.py"
+    subprocess.run(
+        [sys.executable, str(pack_py), str(pkg_dir), str(play_dir)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    play_chk = V.check(play_dir)
+    assert play_chk["readable"] is True and play_chk["problems"] == [] and play_chk["notes"] == []
+    node_bin = shutil.which("node")
+    assert node_bin is not None
+    pkg_js_uri = (root / "visualizer/src/spatial/package.js").as_uri()
+    folder_mjs_uri = (root / "visualizer/tools/lib/package_folder.mjs").as_uri()
+    js_script = f"""
+import {{ checkPackage, openPackage }} from {json.dumps(pkg_js_uri)};
+import {{ folderResolver }} from {json.dumps(folder_mjs_uri)};
+const folder = {json.dumps(str(play_dir))};
+const report = await checkPackage(folderResolver(folder));
+const pkg = await openPackage(folderResolver(folder));
+const run = await pkg.openRun("membrane-0");
+const tMid = {json.dumps(float(obs.times[1]) * 1e-3)};
+await run.prepare(tMid);
+const surfU8 = run.onSurface("domain-state-u8", tMid);
+const surfI32 = run.onSurface("domain-state-i64", tMid);
+const reg = run.sample("relaxation-regime", tMid);
+const geom = run.surface("membrane-surface", tMid);
+console.log(JSON.stringify({{
+  problems: report.problems,
+  notes: report.notes,
+  sourceForm: pkg.source()?.form ?? null,
+  u8Vals: Array.from(surfU8.values),
+  i32Vals: Array.from(surfI32.values),
+  regValue: reg.value,
+  regLabel: reg.label,
+  v0x: geom.vertices[0],
+}}));
+"""
+    js_proc = subprocess.run(
+        [node_bin, "--input-type=module", "-e", js_script],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    js_res = json.loads(js_proc.stdout)
+    assert js_res["problems"] == [] and js_res["notes"] == []
+    assert js_res["sourceForm"] == "checkout"
+    assert js_res["u8Vals"] == domain_labels_u8[1].tolist()
+    assert js_res["i32Vals"] == domain_labels_i64[1].tolist()
+    assert js_res["regValue"] == 1 and js_res["regLabel"] == "relaxing"
+    assert math.isclose(js_res["v0x"], float(obs.position[1, 0, 0]) * 100.0, rel_tol=1e-12)
+
+    # Periodic seam unwrapping with explicit uncalibrated schematic mode + categorical track.
     per_dir = tmp_path / "periodic-replay-pkg"
+    with pytest.raises(rec.RecordingRefused, match="origin_kind='simulated'"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "bad-schematic-origin",
+            times=np.array([0.0]),
+            positions=vp_c[None, :, :],
+            faces=fp_c,
+            periods=per_c,
+            face_image=fimg_c,
+            allow_uncalibrated_schematic=True,
+            origin_kind="simulated",
+        )
+    per_cat = (vp_c[None, :, 2] > 0.0).astype(np.uint8)
     membrane_replay.export_membrane_replay(
         per_dir,
         times=np.array([0.0]),
@@ -809,16 +1118,29 @@ def test_pure_host_isolation_morphometrics_discrepancy_and_spatial_replay(tmp_pa
         faces=fp_c,
         periods=per_c,
         face_image=fimg_c,
+        allow_uncalibrated_schematic=True,
         vertex_quantities={
             "z-height": {
                 "values": vp_c[None, :, 2],
-                "meaning": "Out-of-plane sheet displacement z",
-                "unit": "nm",
-            }
+                "meaning": "Out-of-plane sheet displacement z (reduced)",
+                "unit": "1",
+            },
+            "crest-mask": {
+                "values": per_cat,
+                "meaning": "Positive-z crest indicator",
+                "role": "categorical",
+                "categories": ["trough", "crest"],
+            },
         },
     )
     assert V.check(per_dir)["problems"] == []
+    per_view = json.loads((per_dir / "runs" / "membrane-0" / "view.json").read_text("utf-8"))
+    assert per_view["representations"][0]["origin"]["kind"] == "illustrative"
+    assert per_view["detail"]["rendering_representation"][0]["context_only"] is True
+    per_ev = json.loads((per_dir / "runs" / "membrane-0" / "evidence.json").read_text("utf-8"))
+    assert per_ev["unit_calibration"]["calibrated"] is False
     src_idx = json.loads((per_dir / "runs" / "membrane-0" / "source_arrays.json").read_text())
+    assert src_idx["arrays"]["crest-mask-value-s0"]["dtype"] == "uint8"
     blob = (per_dir / "runs" / "membrane-0" / "data" / "arrays.bin").read_bytes()
 
     def _read_src(entry):
@@ -859,10 +1181,15 @@ def test_pure_host_isolation_morphometrics_discrepancy_and_spatial_replay(tmp_pa
         faces=fp_sh,
         periods=per_c,
         face_image=fimg_sh,
-        vertex_quantities={"z-height": {"values": vp_sh[None, :, 2], "meaning": "z", "unit": "nm"}},
+        allow_uncalibrated_schematic=True,
+        vertex_quantities={"z-height": {"values": vp_sh[None, :, 2], "meaning": "z", "unit": "1"}},
     )
     assert V.check(sh_dir)["problems"] == []
     with pytest.raises(rec.RecordingRefused, match="integer dtype"):
         membrane_replay.export_membrane_replay(
-            tmp_path / "bad-faces", times=np.array([0.0]), positions=vp_c, faces=fp_c.astype(float)
+            tmp_path / "bad-faces",
+            times=np.array([0.0]),
+            positions=vp_c,
+            faces=fp_c.astype(float),
+            allow_uncalibrated_schematic=True,
         )
