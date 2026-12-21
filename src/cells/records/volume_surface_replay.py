@@ -49,6 +49,23 @@ MEYER_BLEND_COS_BAND = 0.05
 COTANGENT_ROUNDING_TOL = 1e-12
 
 
+def _numeric_patch_array(val: Any, n_v: int, label: str) -> np.ndarray:
+    """Validate a scalar or length-``n_v`` numeric patch parameter, rejecting booleans."""
+    if isinstance(val, (bool, np.bool_)):
+        raise ValueError(f"{label} must be numeric, not bool")
+    arr = np.asarray(val)
+    if arr.dtype == np.bool_ or (
+        arr.dtype == object and any(isinstance(x, (bool, np.bool_)) for x in arr.flat)
+    ):
+        raise ValueError(f"{label} must be numeric, not bool")
+    if arr.ndim == 0:
+        return np.full(n_v, float(arr.item()), dtype=np.float64)
+    arr_f = arr.astype(np.float64, copy=False)
+    if arr_f.shape != (n_v,):
+        raise ValueError(f"{label} must have shape ({n_v},), got {arr_f.shape}")
+    return arr_f
+
+
 @dataclass(frozen=True)
 class MeshPatchGraph:
     """Pure-host patch/edge surface graph extracted from a 3-D triangulated mesh."""
@@ -91,12 +108,8 @@ class MeshPatchGraph:
             scale_arr = np.asarray(
                 [0.0 if b is None else 1.0 for b in bulk_per_patch], dtype=np.float64
             )
-        elif np.ndim(binding_scale) == 0:
-            scale_arr = np.full(n_v, float(binding_scale), dtype=np.float64)
         else:
-            scale_arr = np.asarray(binding_scale, dtype=np.float64)
-            if scale_arr.shape != (n_v,):
-                raise ValueError(f"binding_scale must have shape ({n_v},), got {scale_arr.shape}")
+            scale_arr = _numeric_patch_array(binding_scale, n_v, "binding_scale")
 
         if initial_amounts_fmol is None:
             raw_init: dict[str, Any] = {}
@@ -114,20 +127,7 @@ class MeshPatchGraph:
         init_map: dict[str, np.ndarray] = {}
         for sid in sp_list:
             val = raw_init.get(sid, 0.0)
-            if isinstance(val, (bool, np.bool_)):
-                raise ValueError(f"initial_amounts_fmol[{sid!r}] must be numeric, not bool")
-            if np.ndim(val) == 0:
-                init_map[sid] = np.full(n_v, float(val), dtype=np.float64)
-            else:
-                arr = np.asarray(val)
-                if arr.dtype == np.bool_:
-                    raise ValueError(f"initial_amounts_fmol[{sid!r}] must be numeric, not bool")
-                arr = arr.astype(np.float64, copy=False)
-                if arr.shape != (n_v,):
-                    raise ValueError(
-                        f"initial_amounts_fmol[{sid!r}] must have shape ({n_v},), got {arr.shape}"
-                    )
-                init_map[sid] = arr
+            init_map[sid] = _numeric_patch_array(val, n_v, f"initial_amounts_fmol[{sid!r}]")
 
         patches = [
             {
@@ -415,11 +415,9 @@ def _normalize_categories(raw_categories: Any, track_id: str) -> tuple[dict[str,
                 )
             key_str = str(code)
         elif isinstance(raw_key, str) and _CATEGORY_KEY_RE.fullmatch(raw_key):
-            code = int(raw_key)
-            if code > C.MEMBER_NUMBER_LIMIT:
+            if len(raw_key) > 10 or (code := int(raw_key)) > C.MEMBER_NUMBER_LIMIT:
                 raise rec.RecordingRefused(
-                    f"categorical quantity {track_id!r} category key {raw_key!r} "
-                    "out of uint32 range"
+                    f"categorical quantity {track_id!r} category key out of uint32 range"
                 )
             key_str = raw_key
         else:
@@ -691,11 +689,17 @@ def export_volume_surface_replay(
             "label": f"{sid} binding flux",
         }
 
+    if vertex_quantities and not isinstance(vertex_quantities, Mapping):
+        raise rec.RecordingRefused("vertex_quantities must be a mapping")
     for track_id, spec in (dict(vertex_quantities) if vertex_quantities else {}).items():
         tid = str(track_id)
         if tid in vertex_quantities_map:
             raise rec.RecordingRefused(
                 f"custom vertex quantity {tid!r} collides with built-in FR-69 surface track"
+            )
+        if not isinstance(spec, Mapping):
+            raise rec.RecordingRefused(
+                f"quantity {tid!r} must be a mapping with 'values' and 'meaning'"
             )
         vertex_quantities_map[tid] = dict(spec)
 
@@ -787,6 +791,8 @@ def export_volume_surface_replay(
             fields["label"] = str(spec["label"])
         tracks.append(rec.Track(fields, {"value": {epoch_id: vals}}, interp, "same"))
 
+    if entity_quantities and not isinstance(entity_quantities, Mapping):
+        raise rec.RecordingRefused("entity_quantities must be a mapping")
     for track_id, spec in (dict(entity_quantities) if entity_quantities else {}).items():
         vals, quantity_meta, interp = _prepare_quantity_spec(
             str(track_id),

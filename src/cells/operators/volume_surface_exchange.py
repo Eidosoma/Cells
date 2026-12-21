@@ -82,7 +82,14 @@ PASSIVE_HEAT_TOL_PJ = 1e-12  # Explicit fail-closed rounding guard on passive ha
 MATERIAL_FLOOR_FMOL = 1e-15  # Own ledger material/moiety absolute floor (fmol).
 BULK_CELL, BULK_OUTSIDE = 0, 1
 _NORMAL_MIN = float(np.finfo(np.float64).tiny)  # 2^-1022 (~2.225e-308), XLA:CPU DAZ/FTZ floor.
-_MAX_BULK_VOL_PL = float(np.finfo(np.float64).max) / UM3_PER_PL  # Prevents 1000 * V_pL overflow.
+_NORMAL_MAX = float(np.finfo(np.float64).max)  # ~1.7976931348623157e+308.
+_MAX_BULK_VOL_PL = _NORMAL_MAX / UM3_PER_PL  # Prevents 1000 * V_pL overflow.
+_SCALE_LO = float(2.0**-900)  # Exact power-of-2 prescaling threshold for tiny sums (~1.18e-271).
+_SCALE_HI = float(2.0**1000)  # Exact power-of-2 prescaling threshold for huge sums (~1.07e+301).
+_POW2_UP = float(2.0**100)  # Exact +100-bit exponent lift (0-ULP exact on normal float64).
+_POW2_UP_INV = float(2.0**-100)
+_POW2_DN = float(2.0**-20)  # Exact -20-bit exponent headroom below DBL_MAX (0-ULP exact).
+_POW2_DN_INV = float(2.0**20)
 
 CHARGED_LIMIT = (
     ": charged bulk-surface adsorption requires surface electrostatics / double-layer work, "
@@ -296,7 +303,9 @@ def _fields_opt(value, required, name, *, optional=()):
     missing = set(required) - value.keys()
     unknown = value.keys() - allowed
     if missing or unknown:
-        raise ConfigError(f"{name}: missing={sorted(missing)}, unknown={sorted(unknown)}")
+        raise ConfigError(
+            f"{name}: missing={sorted(missing, key=str)}, unknown={sorted(unknown, key=str)}"
+        )
     return value
 
 
@@ -482,8 +491,8 @@ def parse_declaration(raw, base) -> VolumeSurfaceDeclaration:
                 f"{LAW_ID}: patch {pid!r} initial_amounts_fmol must be an object naming exactly "
                 f"the declared species {sorted(species_set)}"
             )
-        unknown_sp = sorted(set(raw_init) - species_set)
-        missing_sp = sorted(species_set - set(raw_init))
+        unknown_sp = sorted(set(raw_init) - species_set, key=str)
+        missing_sp = sorted(species_set - set(raw_init), key=str)
         if unknown_sp or missing_sp:
             raise ConfigError(
                 f"{LAW_ID}: patch {pid!r} initial_amounts_fmol must name exactly the declared "
@@ -732,13 +741,19 @@ def bind_check_steps(spec, declaration: VolumeSurfaceDeclaration, schedule, mode
             raise ConfigError(
                 f"{LAW_ID}: bulk volume is outside float64 normal range for volume-surface exchange"
             )
-        step_frac, step_ok = _max_step_exit_fraction(0.5 * max_dt, v_bulk_um3, lay_ns, xp=np)
-        if not bool(step_ok) or not math.isfinite(l_max) or 0.5 * max_dt * l_max > THETA:
+        h = 0.5 * max_dt
+        if not math.isfinite(h) or h < _NORMAL_MIN:
+            raise ConfigError(
+                f"{LAW_ID}: half-step h={h:.6g} s for dt={max_dt:.6g} s is outside float64 "
+                "normal range"
+            )
+        factors, step_ok = _prepare_step_factors(h, v_bulk_um3, lay_ns, xp=np)
+        if not bool(step_ok):
             admissible = (2.0 * THETA) / l_max if (math.isfinite(l_max) and l_max > 0.0) else 0.0
             raise ConfigError(
                 f"{LAW_ID}: step size dt={max_dt:.6g} s exceeds explicit nonnegativity/SSP "
                 f"stability bound dt * L_max <= {2.0 * THETA:g} (L_max={l_max:.6g} /s, "
-                f"h * L_max={float(step_frac):.6g}; require dt <= {admissible:.6g} s)"
+                f"h * L_max={float(factors.step_frac):.6g}; require dt <= {admissible:.6g} s)"
             )
 
     return check
@@ -857,6 +872,161 @@ def _scatter_axis1(values, index, size: int, *, xp):
     return out
 
 
+def _scatter_max_axis1(abs_values, index, size: int, *, xp):
+    if xp is jnp:
+        return jnp.zeros((abs_values.shape[0], size), dtype=abs_values.dtype).at[:, index].max(
+            abs_values
+        )
+    out = np.zeros((abs_values.shape[0], size), dtype=abs_values.dtype)
+    np.maximum.at(out, (slice(None), np.asarray(index, dtype=np.int64)), abs_values)
+    return out
+
+
+def _scaled_add(a, b, *, xp):
+    """Exact power-of-2 prescaled ``a + b`` returning ``(sum_val, ok_mask)``.
+
+    Immune to overflow/``debug_infs`` near ``DBL_MAX`` and XLA:CPU FTZ near ``DBL_MIN``; rejects
+    non-finite, overflowing, or nonzero subnormal sums identically on NumPy and compiled XLA:CPU.
+    """
+    fin = xp.isfinite(a) & xp.isfinite(b)
+    af = xp.where(fin, a, 0.0)
+    bf = xp.where(fin, b, 0.0)
+    mag = xp.maximum(xp.abs(af), xp.abs(bf))
+    up = (mag > 0.0) & (mag < _SCALE_LO)
+    down = mag > _SCALE_HI
+    sc = xp.where(up, _POW2_UP, xp.where(down, _POW2_DN, 1.0))
+    inv = xp.where(up, _POW2_UP_INV, xp.where(down, _POW2_DN_INV, 1.0))
+    s_sc = af * sc + bf * sc
+    min_s = xp.where(up, _NORMAL_MIN * _POW2_UP, _NORMAL_MIN)
+    max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
+    abs_s = xp.abs(s_sc)
+    sub = ((abs_s > 0.0) & (abs_s < min_s)) | ((s_sc == 0.0) & (af != -bf))
+    ovf = (~xp.isfinite(s_sc)) | (abs_s > max_s)
+    ok_mask = fin & (~sub) & (~ovf)
+    return xp.where(ok_mask, s_sc, 0.0) * inv, ok_mask
+
+
+def _scaled_add_masked(old, delta, active, *, xp):
+    """Masked ``where(active, old + delta, old)`` refusing overflow or subnormal cancellation."""
+    a = xp.where(active, old, 0.0)
+    b = xp.where(active, delta, 0.0)
+    s, ok_mask = _scaled_add(a, b, xp=xp)
+    return xp.where(active, s, old), xp.all(ok_mask)
+
+
+def _scaled_add_no_ovf_masked(old, delta, active, *, xp):
+    """Masked ``where(active, old + delta, old)`` refusing overflow without rejecting subnormals."""
+    a = xp.where(active, old, 0.0)
+    b = xp.where(active, delta, 0.0)
+    fin = xp.isfinite(a) & xp.isfinite(b)
+    af = xp.where(fin, a, 0.0)
+    bf = xp.where(fin, b, 0.0)
+    mag = xp.maximum(xp.abs(af), xp.abs(bf))
+    down = mag > _SCALE_HI
+    sc = xp.where(down, _POW2_DN, 1.0)
+    inv = xp.where(down, _POW2_DN_INV, 1.0)
+    s_sc = af * sc + bf * sc
+    max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
+    ovf = (~xp.isfinite(s_sc)) | (xp.abs(s_sc) > max_s)
+    ok_mask = fin & (~ovf)
+    s = xp.where(ok_mask, s_sc, 0.0) * inv
+    return xp.where(active, s, old), xp.all(ok_mask)
+
+
+def _scaled_ssprk_stage3(y0, dy1, dy2, *, xp):
+    """Power-of-2 prescaled SSPRK(3,3) Stage-3 update ``y0 + 0.25 * (dy1 + dy2)``."""
+    fin = xp.isfinite(y0) & xp.isfinite(dy1) & xp.isfinite(dy2)
+    y0_f = xp.where(fin, y0, 0.0)
+    dy1_f = xp.where(fin, dy1, 0.0)
+    dy2_f = xp.where(fin, dy2, 0.0)
+    mag = xp.maximum(xp.abs(y0_f), xp.maximum(xp.abs(dy1_f), xp.abs(dy2_f)))
+    up = (mag > 0.0) & (mag < _SCALE_LO)
+    down = mag > _SCALE_HI
+    sc = xp.where(up, _POW2_UP, xp.where(down, _POW2_DN, 1.0))
+    inv = xp.where(up, _POW2_UP_INV, xp.where(down, _POW2_DN_INV, 1.0))
+    y0_s = y0_f * sc
+    q_s = 0.25 * (dy1_f * sc + dy2_f * sc)
+    y3_s = y0_s + q_s
+    min_s = xp.where(up, _NORMAL_MIN * _POW2_UP, _NORMAL_MIN)
+    max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
+    abs_s = xp.abs(y3_s)
+    sub = ((abs_s > 0.0) & (abs_s < min_s)) | ((y3_s == 0.0) & (y0_s != -q_s))
+    ovf = (~xp.isfinite(y3_s)) | (abs_s > max_s)
+    ok_mask = fin & (~sub) & (~ovf)
+    return xp.where(ok_mask, y3_s, 0.0) * inv, xp.all(ok_mask)
+
+
+def _scaled_ssprk_combine(f1, f2, f3, *, xp):
+    """Power-of-2 prescaled SSPRK(3,3) combination ``((f1 + f2) + 4 * f3) / 6``."""
+    fin = xp.isfinite(f1) & xp.isfinite(f2) & xp.isfinite(f3)
+    f1_f = xp.where(fin, f1, 0.0)
+    f2_f = xp.where(fin, f2, 0.0)
+    f3_f = xp.where(fin, f3, 0.0)
+    mag = xp.maximum(xp.abs(f1_f), xp.maximum(xp.abs(f2_f), xp.abs(f3_f)))
+    up = (mag > 0.0) & (mag < _SCALE_LO)
+    down = mag > _SCALE_HI
+    sc = xp.where(up, _POW2_UP, xp.where(down, _POW2_DN, 1.0))
+    inv = xp.where(up, _POW2_UP_INV, xp.where(down, _POW2_DN_INV, 1.0))
+    s12 = f1_f * sc + f2_f * sc
+    t3 = 4.0 * (f3_f * sc)
+    num_s = s12 + t3
+    dq_s = num_s / 6.0
+    min_s = xp.where(up, _NORMAL_MIN * _POW2_UP, _NORMAL_MIN)
+    max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
+    abs_s = xp.abs(dq_s)
+    sub = (
+        ((abs_s > 0.0) & (abs_s < min_s))
+        | ((dq_s == 0.0) & ((num_s != 0.0) | (s12 != -t3)))
+    )
+    ovf = (~xp.isfinite(dq_s)) | (abs_s > max_s)
+    ok_mask = fin & (~sub) & (~ovf)
+    return xp.where(ok_mask, dq_s, 0.0) * inv, xp.all(ok_mask)
+
+
+def _scaled_scatter_axis1(values, index, size: int, *, xp):
+    """Per-target-slot power-of-2 prescaled scatter-add (FTZ & overflow safe)."""
+    fin = xp.isfinite(values)
+    vf = xp.where(fin, values, 0.0)
+    slot_mag = _scatter_max_axis1(xp.abs(vf), index, size, xp=xp)
+    up = (slot_mag > 0.0) & (slot_mag < _SCALE_LO)
+    down = slot_mag > _SCALE_HI
+    sc_slot = xp.where(up, _POW2_UP, xp.where(down, _POW2_DN, 1.0))
+    inv_slot = xp.where(up, _POW2_UP_INV, xp.where(down, _POW2_DN_INV, 1.0))
+    out_s = _scatter_axis1(vf * sc_slot[:, index], index, size, xp=xp)
+    min_s = xp.where(up, _NORMAL_MIN * _POW2_UP, _NORMAL_MIN)
+    max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
+    abs_s = xp.abs(out_s)
+    sub = (abs_s > 0.0) & (abs_s < min_s)
+    ovf = (~xp.isfinite(out_s)) | (abs_s > max_s)
+    ok_mask = (~sub) & (~ovf)
+    return xp.where(ok_mask, out_s, 0.0) * inv_slot, xp.all(fin) & xp.all(ok_mask)
+
+
+def _scaled_lateral_divergence(values, edge_a, edge_b, size: int, *, xp):
+    """Per-patch power-of-2 prescaled ``scatter(v, edge_b) - scatter(v, edge_a)``."""
+    fin = xp.isfinite(values)
+    vf = xp.where(fin, values, 0.0)
+    abs_v = xp.abs(vf)
+    slot_mag = xp.maximum(
+        _scatter_max_axis1(abs_v, edge_a, size, xp=xp),
+        _scatter_max_axis1(abs_v, edge_b, size, xp=xp),
+    )
+    up = (slot_mag > 0.0) & (slot_mag < _SCALE_LO)
+    down = slot_mag > _SCALE_HI
+    sc_slot = xp.where(up, _POW2_UP, xp.where(down, _POW2_DN, 1.0))
+    inv_slot = xp.where(up, _POW2_UP_INV, xp.where(down, _POW2_DN_INV, 1.0))
+    in_s = _scatter_axis1(vf * sc_slot[:, edge_b], edge_b, size, xp=xp)
+    out_s = _scatter_axis1(vf * sc_slot[:, edge_a], edge_a, size, xp=xp)
+    div_s = in_s - out_s
+    min_s = xp.where(up, _NORMAL_MIN * _POW2_UP, _NORMAL_MIN)
+    max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
+    abs_s = xp.abs(div_s)
+    sub = ((abs_s > 0.0) & (abs_s < min_s)) | ((div_s == 0.0) & (in_s != out_s))
+    ovf = (~xp.isfinite(div_s)) | (abs_s > max_s)
+    ok_mask = (~sub) & (~ovf)
+    return xp.where(ok_mask, div_s, 0.0) * inv_slot, xp.all(fin) & xp.all(ok_mask)
+
+
 def _species_mask(rows, total_species: int, *, xp):
     if xp is jnp:
         return jnp.zeros((total_species,), dtype=bool).at[rows].set(True)
@@ -958,146 +1128,37 @@ def _frexp_diff_host(m_a, e_a, pos_a, m_b, e_b, pos_b, *, m_scale=1.0, e_scale=0
     return val, ua, ub
 
 
-def _bulk_pools_raw(state, p, *, xp):
-    """Gather (n_bulk [S_vse, U], v_bulk_pL [U]) without multiplying by UM3_PER_PL."""
+def _bulk_pools_parts(state, p, *, xp):
+    """Gather (bulk_ref [S_vse, U], bulk_inc [S_vse, U], v_bulk_pL [U]) before summing."""
     s_vse = p.vse_species_rows.shape[0]
     n_u = p.vse_bulk_kind.shape[0]
     if n_u == 0:
         empty_sn = xp.zeros((s_vse, 0), dtype=xp.float64)
         empty_u = xp.zeros((0,), dtype=xp.float64)
-        return empty_sn, empty_u
+        return empty_sn, empty_sn, empty_u
     rows = p.vse_species_rows
     n_cells = p.active.shape[0]
-    cell_amt = p.amount_reference[rows] + state.amount_increment[rows]
-    out_amt = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
-    all_amt = xp.concatenate((cell_amt, out_amt), axis=1)
+    all_ref = xp.concatenate(
+        (p.amount_reference[rows], p.extracellular_amount_reference[rows]), axis=1
+    )
+    all_inc = xp.concatenate(
+        (state.amount_increment[rows], state.extracellular_amount_increment[rows]), axis=1
+    )
     all_vol_pL = xp.concatenate((p.volume, p.extracellular_volume), axis=0)
     flat_idx = xp.where(p.vse_bulk_kind == BULK_CELL, p.vse_bulk_node, n_cells + p.vse_bulk_node)
-    return all_amt[:, flat_idx], all_vol_pL[flat_idx]
+    return all_ref[:, flat_idx], all_inc[:, flat_idx], all_vol_pL[flat_idx]
+
+
+def _bulk_pools_raw(state, p, *, xp):
+    """Gather (n_bulk [S_vse, U], v_bulk_pL [U]) without multiplying by UM3_PER_PL."""
+    bulk_ref, bulk_inc, v_bulk_pL = _bulk_pools_parts(state, p, xp=xp)
+    return bulk_ref + bulk_inc, v_bulk_pL
 
 
 def _bulk_pools(state, p, *, xp):
     """Gather (n_bulk [S_vse, U], v_bulk_pL [U], v_bulk_um3 [U]) for all unique bulk pools."""
     n_bulk, v_bulk_pL = _bulk_pools_raw(state, p, xp=xp)
     return n_bulk, v_bulk_pL, UM3_PER_PL * v_bulk_pL
-
-
-def _exit_rates_scaled(scale, v_bulk_um3, p, *, xp, cap_exp: int):
-    """Exponent-scaled maximum unidirectional exit rate ``scale * L_max`` without overflow.
-
-    Evaluates every per-patch binding rate and per-edge lateral rate in ``frexp``/``ldexp`` space
-    before split-scattering onto bulk pools and patches, avoiding intermediate overflow/underflow
-    while preserving 0-ULP split-scatter parity between NumPy and compiled CPU JAX.
-    """
-    n_u = p.vse_bulk_kind.shape[0]
-    n_p = p.vse_patch_area_um2.shape[0]
-    n_e = p.vse_edge_a.shape[0]
-    s_vse = p.vse_species_rows.shape[0]
-    zero_i = xp.asarray(0, dtype=xp.int32)
-    cap_i = xp.asarray(cap_exp, dtype=xp.int32)
-    min_i = xp.asarray(-1021, dtype=xp.int32)
-
-    scale_f = xp.asarray(scale, dtype=xp.float64)
-    scale_pos = xp.isfinite(scale_f) & (scale_f > 0.0)
-    ms, es = _frexp_pos(scale_f, scale_pos, xp=xp)
-
-    m_bind = xp.where(p.vse_patch_has_bulk, p.vse_patch_binding_scale, 0.0)
-    a_ok = xp.isfinite(p.vse_patch_area_um2) & (p.vse_patch_area_um2 > 0.0)
-
-    # Bulk exit rates [S_vse, U].
-    if n_u > 0:
-        v_adj = v_bulk_um3[p.vse_patch_bulk_slot]
-        v_ok = xp.isfinite(v_adj) & (v_adj > 0.0)
-        active_b = (
-            scale_pos
-            & p.vse_patch_has_bulk[None, :]
-            & (m_bind[None, :] > 0.0)
-            & (p.vse_species_kon[:, None] > 0.0)
-            & v_ok[None, :]
-            & a_ok[None, :]
-        )
-        mm, em = _frexp_pos(m_bind[None, :], active_b, xp=xp)
-        ma, ea = _frexp_pos(p.vse_patch_area_um2[None, :], active_b, xp=xp)
-        mk, ek = _frexp_pos(p.vse_species_kon[:, None], active_b, xp=xp)
-        mv, ev = _frexp_pos(v_adj[None, :], active_b, xp=xp)
-        mn_b, en_b = _frexp_norm(
-            ms * (mk * ((mm * ma) / mv)), es + ek + em + ea - ev, active_b, xp=xp
-        )
-        ovf_b = active_b & (en_b > cap_i)
-        in_b = active_b & (en_b >= min_i) & (en_b <= cap_i)
-        alpha = xp.where(in_b, _ldexp_normal(mn_b, xp.where(in_b, en_b, zero_i), xp=xp), 0.0)
-        bulk_l = _scatter_axis1(alpha, p.vse_patch_bulk_slot, n_u, xp=xp)
-        ovf_bulk = xp.any(ovf_b) | xp.any(~xp.isfinite(bulk_l))
-        max_bulk = xp.where(ovf_bulk, 0.0, xp.max(bulk_l))
-    else:
-        ovf_bulk = xp.asarray(False)
-        max_bulk = xp.asarray(0.0, dtype=xp.float64)
-
-    # Surface unbinding exit rates [S_vse, P].
-    active_off = (
-        scale_pos
-        & p.vse_patch_has_bulk[None, :]
-        & (m_bind[None, :] > 0.0)
-        & (p.vse_species_koff[:, None] > 0.0)
-    )
-    mm_o, em_o = _frexp_pos(m_bind[None, :], active_off, xp=xp)
-    mk_o, ek_o = _frexp_pos(p.vse_species_koff[:, None], active_off, xp=xp)
-    mn_o, en_o = _frexp_norm(ms * (mk_o * mm_o), es + ek_o + em_o, active_off, xp=xp)
-    ovf_o = active_off & (en_o > cap_i)
-    in_o = active_off & (en_o >= min_i) & (en_o <= cap_i)
-    gamma = xp.where(in_o, _ldexp_normal(mn_o, xp.where(in_o, en_o, zero_i), xp=xp), 0.0)
-
-    # Surface lateral exit rates [S_vse, P].
-    if n_e > 0:
-        area_a = p.vse_patch_area_um2[p.vse_edge_a]
-        area_b = p.vse_patch_area_um2[p.vse_edge_b]
-        aa_ok = xp.isfinite(area_a) & (area_a > 0.0)
-        ab_ok = xp.isfinite(area_b) & (area_b > 0.0)
-        active_e = (
-            scale_pos
-            & (p.vse_species_dlat[:, None] > 0.0)
-            & (p.vse_edge_conductance[None, :] > 0.0)
-        )
-        act_ea = active_e & aa_ok[None, :]
-        act_eb = active_e & ab_ok[None, :]
-        md, ed = _frexp_pos(p.vse_species_dlat[:, None], active_e, xp=xp)
-        mw, ew = _frexp_pos(p.vse_edge_conductance[None, :], active_e, xp=xp)
-        maa, eaa = _frexp_pos(area_a[None, :], act_ea, xp=xp)
-        mab, eab = _frexp_pos(area_b[None, :], act_eb, xp=xp)
-        mn_qa, en_qa = _frexp_norm(ms * (md * (mw / maa)), es + ed + ew - eaa, act_ea, xp=xp)
-        mn_qb, en_qb = _frexp_norm(ms * (md * (mw / mab)), es + ed + ew - eab, act_eb, xp=xp)
-        ovf_l = (act_ea & (en_qa > cap_i)) | (act_eb & (en_qb > cap_i))
-        in_qa = act_ea & (en_qa >= min_i) & (en_qa <= cap_i)
-        in_qb = act_eb & (en_qb >= min_i) & (en_qb <= cap_i)
-        q_a = xp.where(in_qa, _ldexp_normal(mn_qa, xp.where(in_qa, en_qa, zero_i), xp=xp), 0.0)
-        q_b = xp.where(in_qb, _ldexp_normal(mn_qb, xp.where(in_qb, en_qb, zero_i), xp=xp), 0.0)
-        lat_l = _scatter_axis1(q_a, p.vse_edge_a, n_p, xp=xp) + _scatter_axis1(
-            q_b, p.vse_edge_b, n_p, xp=xp
-        )
-    else:
-        ovf_l = xp.asarray(False)
-        lat_l = xp.zeros((s_vse, n_p), dtype=xp.float64)
-
-    surf_l = gamma + lat_l
-    ovf_surf = xp.any(ovf_o) | xp.any(ovf_l) | xp.any(~xp.isfinite(surf_l))
-    max_surf = xp.where(ovf_surf, 0.0, xp.max(surf_l))
-    overflow = ovf_bulk | ovf_surf
-    return xp.where(overflow, 0.0, xp.maximum(max_bulk, max_surf)), overflow
-
-
-def _max_exit_rate(v_bulk_um3, p, *, xp):
-    """Exact maximum diagonal exit rate L_max (1/s) computed dynamically from layout arrays."""
-    val, overflow = _exit_rates_scaled(
-        xp.asarray(1.0, dtype=xp.float64), v_bulk_um3, p, xp=xp, cap_exp=1024
-    )
-    return xp.where(overflow, xp.asarray(np.inf, dtype=xp.float64), val)
-
-
-def _max_step_exit_fraction(h, v_bulk_um3, p, *, xp):
-    """Dimensionless SSP exit fraction ``h * L_max`` and validity ``h * L_max <= THETA``."""
-    frac, overflow = _exit_rates_scaled(h, v_bulk_um3, p, xp=xp, cap_exp=1)
-    ok = (~overflow) & xp.isfinite(frac) & (frac <= THETA)
-    return frac, ok
 
 
 class _PrecomputedStepFactors(NamedTuple):
@@ -1121,16 +1182,22 @@ class _PrecomputedStepFactors(NamedTuple):
     e_ab: object
     m_hdw: object
     e_hdw: object
+    step_frac: object
+    overflow: object
 
 
-def _prepare_step_factors(h, v_bulk_um3, p, *, xp):
-    """Hoist all static ``frexp`` decompositions and evaluate SSP bound ``h * L_max <= THETA``."""
+def _prepare_step_factors(h, v_bulk_um3, p, *, xp, cap_exp: int = 1):
+    """Hoist static ``frexp`` decompositions and evaluate SSP bound ``h * L_max <= THETA``.
+
+    Single source of truth for static ``bind_check_steps``, ``max_exit_rate_host``, and dynamic
+    ``compute_half_step`` so all three share identical mantissa parenthesization to 0 ULP.
+    """
     s_vse = p.vse_species_rows.shape[0]
     n_p = p.vse_patch_area_um2.shape[0]
     n_u = p.vse_bulk_kind.shape[0]
     n_e = p.vse_edge_a.shape[0]
     zero_i = xp.asarray(0, dtype=xp.int32)
-    cap_i = xp.asarray(1, dtype=xp.int32)
+    cap_i = xp.asarray(cap_exp, dtype=xp.int32)
     min_i = xp.asarray(-1021, dtype=xp.int32)
 
     h_f = xp.asarray(h, dtype=xp.float64)
@@ -1145,36 +1212,42 @@ def _prepare_step_factors(h, v_bulk_um3, p, *, xp):
         v_ok = xp.isfinite(v_adj) & (v_adj > 0.0)
         kon = p.vse_species_kon[:, None]
         koff = p.vse_species_koff[:, None]
-        route_b = (
+        active_b = (
             h_pos
             & p.vse_patch_has_bulk[None, :]
             & (m_bind[None, :] > 0.0)
             & (kon > 0.0)
-            & (koff > 0.0)
             & v_ok[None, :]
             & a_ok[None, :]
         )
-        m_kon, e_kon = _frexp_pos(kon, route_b, xp=xp)
-        m_v, e_v = _frexp_pos(v_adj[None, :], route_b, xp=xp)
-        m_koff, e_koff = _frexp_pos(koff, route_b, xp=xp)
-        m_a_b, e_a_b = _frexp_pos(area[None, :], route_b, xp=xp)
-        m_m, e_m = _frexp_pos(m_bind[None, :], route_b, xp=xp)
-        m_hma, e_hma = _frexp_norm(mh * (m_a_b * m_m), eh + e_a_b + e_m, route_b, xp=xp)
+        active_off = (
+            h_pos
+            & p.vse_patch_has_bulk[None, :]
+            & (m_bind[None, :] > 0.0)
+            & (koff > 0.0)
+        )
+        route_b = active_b & active_off
+        m_kon, e_kon = _frexp_pos(kon, active_b, xp=xp)
+        m_v, e_v = _frexp_pos(v_adj[None, :], active_b, xp=xp)
+        m_koff, e_koff = _frexp_pos(koff, active_off, xp=xp)
+        m_a_b, e_a_b = _frexp_pos(area[None, :], active_b, xp=xp)
+        m_m, e_m = _frexp_pos(m_bind[None, :], active_b | active_off, xp=xp)
+        m_hma, e_hma = _frexp_norm(mh * (m_a_b * m_m), eh + e_a_b + e_m, active_b, xp=xp)
 
         # SSP bulk & unbinding fractions from the exact same hoisted factors.
         mn_b, en_b = _frexp_norm(
-            (m_hma * m_kon) / m_v, e_hma + e_kon - e_v, route_b, xp=xp
+            (m_hma * m_kon) / m_v, e_hma + e_kon - e_v, active_b, xp=xp
         )
-        ovf_b = route_b & (en_b > cap_i)
-        in_b = route_b & (en_b >= min_i) & (en_b <= cap_i)
+        ovf_b = active_b & (en_b > cap_i)
+        in_b = active_b & (en_b >= min_i) & (en_b <= cap_i)
         alpha = xp.where(in_b, _ldexp_normal(mn_b, xp.where(in_b, en_b, zero_i), xp=xp), 0.0)
         bulk_l = _scatter_axis1(alpha, p.vse_patch_bulk_slot, n_u, xp=xp)
         ovf_bulk = xp.any(ovf_b) | xp.any(~xp.isfinite(bulk_l))
         max_bulk = xp.where(ovf_bulk, 0.0, xp.max(bulk_l))
 
-        mn_o, en_o = _frexp_norm(mh * (m_koff * m_m), eh + e_koff + e_m, route_b, xp=xp)
-        ovf_o = route_b & (en_o > cap_i)
-        in_o = route_b & (en_o >= min_i) & (en_o <= cap_i)
+        mn_o, en_o = _frexp_norm(mh * (m_koff * m_m), eh + e_koff + e_m, active_off, xp=xp)
+        ovf_o = active_off & (en_o > cap_i)
+        in_o = active_off & (en_o >= min_i) & (en_o <= cap_i)
         gamma = xp.where(in_o, _ldexp_normal(mn_o, xp.where(in_o, en_o, zero_i), xp=xp), 0.0)
     else:
         route_b = m_kon = e_kon = m_v = e_v = m_koff = e_koff = m_a_b = e_a_b = m_hma = e_hma = None
@@ -1188,24 +1261,21 @@ def _prepare_step_factors(h, v_bulk_um3, p, *, xp):
         ab = area[p.vse_edge_b][None, :]
         dlat = p.vse_species_dlat[:, None]
         cond = p.vse_edge_conductance[None, :]
-        route_l = (
-            h_pos
-            & (dlat > 0.0)
-            & (cond > 0.0)
-            & a_ok[p.vse_edge_a][None, :]
-            & a_ok[p.vse_edge_b][None, :]
-        )
-        m_aa, e_aa = _frexp_pos(aa, route_l, xp=xp)
-        m_ab, e_ab = _frexp_pos(ab, route_l, xp=xp)
-        m_d, e_d = _frexp_pos(dlat, route_l, xp=xp)
-        m_w, e_w = _frexp_pos(cond, route_l, xp=xp)
-        m_hdw, e_hdw = _frexp_norm(mh * (m_d * m_w), eh + e_d + e_w, route_l, xp=xp)
+        active_e = h_pos & (dlat > 0.0) & (cond > 0.0)
+        act_ea = active_e & a_ok[p.vse_edge_a][None, :]
+        act_eb = active_e & a_ok[p.vse_edge_b][None, :]
+        route_l = act_ea & act_eb
+        m_aa, e_aa = _frexp_pos(aa, act_ea, xp=xp)
+        m_ab, e_ab = _frexp_pos(ab, act_eb, xp=xp)
+        m_d, e_d = _frexp_pos(dlat, active_e, xp=xp)
+        m_w, e_w = _frexp_pos(cond, active_e, xp=xp)
+        m_hdw, e_hdw = _frexp_norm(mh * (m_d * m_w), eh + e_d + e_w, active_e, xp=xp)
 
-        mn_qa, en_qa = _frexp_norm(m_hdw / m_aa, e_hdw - e_aa, route_l, xp=xp)
-        mn_qb, en_qb = _frexp_norm(m_hdw / m_ab, e_hdw - e_ab, route_l, xp=xp)
-        ovf_l = (route_l & (en_qa > cap_i)) | (route_l & (en_qb > cap_i))
-        in_qa = route_l & (en_qa >= min_i) & (en_qa <= cap_i)
-        in_qb = route_l & (en_qb >= min_i) & (en_qb <= cap_i)
+        mn_qa, en_qa = _frexp_norm(m_hdw / m_aa, e_hdw - e_aa, act_ea, xp=xp)
+        mn_qb, en_qb = _frexp_norm(m_hdw / m_ab, e_hdw - e_ab, act_eb, xp=xp)
+        ovf_l = (act_ea & (en_qa > cap_i)) | (act_eb & (en_qb > cap_i))
+        in_qa = act_ea & (en_qa >= min_i) & (en_qa <= cap_i)
+        in_qb = act_eb & (en_qb >= min_i) & (en_qb <= cap_i)
         q_a = xp.where(in_qa, _ldexp_normal(mn_qa, xp.where(in_qa, en_qa, zero_i), xp=xp), 0.0)
         q_b = xp.where(in_qb, _ldexp_normal(mn_qb, xp.where(in_qb, en_qb, zero_i), xp=xp), 0.0)
         lat_l = _scatter_axis1(q_a, p.vse_edge_a, n_p, xp=xp) + _scatter_axis1(
@@ -1241,8 +1311,24 @@ def _prepare_step_factors(h, v_bulk_um3, p, *, xp):
         e_ab=e_ab,
         m_hdw=m_hdw,
         e_hdw=e_hdw,
+        step_frac=step_frac,
+        overflow=overflow,
     )
     return factors, step_ok
+
+
+def _max_exit_rate(v_bulk_um3, p, *, xp):
+    """Exact maximum diagonal exit rate L_max (1/s) computed dynamically from layout arrays."""
+    factors, _ = _prepare_step_factors(
+        xp.asarray(1.0, dtype=xp.float64), v_bulk_um3, p, xp=xp, cap_exp=1024
+    )
+    return xp.where(factors.overflow, xp.asarray(np.inf, dtype=xp.float64), factors.step_frac)
+
+
+def _max_step_exit_fraction(h, v_bulk_um3, p, *, xp):
+    """Dimensionless SSP exit fraction ``h * L_max`` and validity ``h * L_max <= THETA``."""
+    factors, step_ok = _prepare_step_factors(h, v_bulk_um3, p, xp=xp, cap_exp=1)
+    return factors.step_frac, step_ok
 
 
 def _stage_step_fluxes_pre(n_bulk, n_surf, factors: _PrecomputedStepFactors, p, *, xp):
@@ -1290,12 +1376,14 @@ def _stage_step_fluxes_pre(n_bulk, n_surf, factors: _PrecomputedStepFactors, p, 
         hr_bind = xp.where(
             ok_b, sign_b * _ldexp_normal(m_hr, xp.where(ok_b, e_hr, zero_i), xp=xp), 0.0
         )
-        h_dbulk = -_scatter_axis1(
+        h_dbulk_pos, db_ok = _scaled_scatter_axis1(
             xp.where(p.vse_patch_has_bulk[None, :], hr_bind, 0.0),
             p.vse_patch_bulk_slot,
             n_u,
             xp=xp,
         )
+        h_dbulk = -h_dbulk_pos
+        stage_ok &= db_ok
     else:
         hr_bind = xp.zeros((s_vse, n_p), dtype=xp.float64)
         h_dbulk = xp.zeros((s_vse, 0), dtype=xp.float64)
@@ -1330,15 +1418,16 @@ def _stage_step_fluxes_pre(n_bulk, n_surf, factors: _PrecomputedStepFactors, p, 
         hf_lat = xp.where(
             ok_l, sign_l * _ldexp_normal(m_hf, xp.where(ok_l, e_hf, zero_i), xp=xp), 0.0
         )
-        h_dlat = _scatter_axis1(hf_lat, p.vse_edge_b, n_p, xp=xp) - _scatter_axis1(
-            hf_lat, p.vse_edge_a, n_p, xp=xp
+        h_dlat, dl_ok = _scaled_lateral_divergence(
+            hf_lat, p.vse_edge_a, p.vse_edge_b, n_p, xp=xp
         )
+        stage_ok &= dl_ok
     else:
         hf_lat = xp.zeros((s_vse, 0), dtype=xp.float64)
         h_dlat = xp.zeros((s_vse, n_p), dtype=xp.float64)
 
-    h_dsurf = hr_bind + h_dlat
-    stage_ok &= xp.all(xp.isfinite(h_dbulk)) & xp.all(xp.isfinite(h_dsurf))
+    h_dsurf, ds_mask = _scaled_add(hr_bind, h_dlat, xp=xp)
+    stage_ok &= xp.all(ds_mask) & xp.all(xp.isfinite(h_dbulk)) & xp.all(xp.isfinite(h_dsurf))
     return hr_bind, hf_lat, h_dbulk, h_dsurf, stage_ok
 
 
@@ -1385,15 +1474,17 @@ def surface_free_energy_change_pJ(n0, dn, area_um2, mu0_rt, temperature, *, xp):
     rel_num = xp.where(small_rel, safe_dn, 0.0)
     rel_den = xp.where(small_rel, safe_n0, 1.0)
     log_step_small = xp.log1p(rel_num / rel_den)
-    t1_small = safe_dn * log_s0
-    t2_small = safe_n1 * log_step_small
+    t1_small = xp.where(small_rel, safe_dn, 0.0) * xp.where(small_rel, log_s0, 0.0)
+    t2_small = xp.where(small_rel, safe_n1, 0.0) * log_step_small
     dg_small = rt * (t1_small + t2_small)
     mag_small = rt * (xp.abs(t1_small) + xp.abs(t2_small))
 
     # Large relative change (|dn| > 0.5 * n0): direct endpoint log difference G(n1) - G(n0),
-    # avoiding both dn / n0 overflow and large-gain cancellation.
-    g1_large = safe_n1 * log_s1
-    g0_large = safe_n0 * log_s0
+    # double-where guarded so unused extreme branches emit zero overflow/invalid warnings.
+    large_or_born = (both_pos & ~small_rel) | born
+    large_or_empty = (both_pos & ~small_rel) | emptied
+    g1_large = xp.where(large_or_born, safe_n1, 0.0) * xp.where(large_or_born, log_s1, 0.0)
+    g0_large = xp.where(large_or_empty, safe_n0, 0.0) * xp.where(large_or_empty, log_s0, 0.0)
     dg_large = rt * (g1_large - g0_large)
     mag_large = rt * (xp.abs(g1_large) + xp.abs(g0_large))
 
@@ -1434,14 +1525,18 @@ def compute_half_step(state, h, p, *, xp):
     n_p = p.vse_patch_area_um2.shape[0]
     n_e = p.vse_edge_a.shape[0]
 
-    n_bulk, v_bulk_pL = _bulk_pools_raw(state, p, xp=xp)
-    n_surf = p.vse_initial_amount_fmol + state.vse_surface_increment_fmol
+    bulk_ref, bulk_inc, v_bulk_pL = _bulk_pools_parts(state, p, xp=xp)
+    n_bulk, nb_sum_mask = _scaled_add(bulk_ref, bulk_inc, xp=xp)
+    n_surf, ns_sum_mask = _scaled_add(
+        p.vse_initial_amount_fmol, state.vse_surface_increment_fmol, xp=xp
+    )
 
     # Input positivity / nonnegativity, finiteness, and float64 normal-range guards (DAZ/FTZ safe).
     valid = xp.isfinite(h) & (h >= 0.0) & (~_has_subnormal(h, xp=xp))
     valid &= xp.all(xp.isfinite(p.vse_patch_area_um2) & (p.vse_patch_area_um2 >= _NORMAL_MIN))
     valid &= (
-        xp.all(xp.isfinite(n_surf) & (n_surf >= 0.0))
+        xp.all(ns_sum_mask)
+        & xp.all(xp.isfinite(n_surf) & (n_surf >= 0.0))
         & (~_has_subnormal(p.vse_initial_amount_fmol, xp=xp))
         & (~_has_subnormal(state.vse_surface_increment_fmol, xp=xp))
         & (~_has_subnormal(n_surf, xp=xp))
@@ -1461,15 +1556,20 @@ def compute_half_step(state, h, p, *, xp):
             & (v_bulk_pL <= _MAX_BULK_VOL_PL)
         )
         valid &= xp.all(v_pL_ok)
-        valid &= xp.all(xp.isfinite(n_bulk) & (n_bulk >= _NORMAL_MIN))
+        valid &= (
+            xp.all(nb_sum_mask)
+            & (~_has_subnormal(bulk_ref, xp=xp))
+            & (~_has_subnormal(bulk_inc, xp=xp))
+            & xp.all(xp.isfinite(n_bulk) & (n_bulk >= _NORMAL_MIN))
+        )
         safe_v_pL = xp.where(v_pL_ok, v_bulk_pL, 1.0)
     else:
         safe_v_pL = v_bulk_pL
 
     safe_h = xp.where(xp.isfinite(h) & (h >= 0.0) & (~_has_subnormal(h, xp=xp)), h, 0.0)
-    safe_n_bulk = xp.where(xp.isfinite(n_bulk) & (n_bulk >= _NORMAL_MIN), n_bulk, 1.0)
+    safe_n_bulk = xp.where(nb_sum_mask & xp.isfinite(n_bulk) & (n_bulk >= _NORMAL_MIN), n_bulk, 1.0)
     safe_v_um3 = UM3_PER_PL * safe_v_pL
-    safe_n_surf = xp.where(xp.isfinite(n_surf) & (n_surf >= 0.0), n_surf, 0.0)
+    safe_n_surf = xp.where(ns_sum_mask & xp.isfinite(n_surf) & (n_surf >= 0.0), n_surf, 0.0)
 
     # Hoist static frexp decompositions once and enforce explicit SSP bound h * L_max <= THETA.
     factors, step_rate_ok = _prepare_step_factors(safe_h, safe_v_um3, p, xp=xp)
@@ -1479,44 +1579,49 @@ def compute_half_step(state, h, p, *, xp):
     hr1, hf1, hdb1, hds1, ok1 = _stage_step_fluxes_pre(
         safe_n_bulk, safe_n_surf, factors, p, xp=xp
     )
-    b2 = safe_n_bulk + hdb1
-    s2 = safe_n_surf + hds1
+    b2, b2_mask = _scaled_add(safe_n_bulk, hdb1, xp=xp)
+    s2, s2_mask = _scaled_add(safe_n_surf, hds1, xp=xp)
 
     # Stage 2.
     hr2, hf2, hdb2, hds2, ok2 = _stage_step_fluxes_pre(b2, s2, factors, p, xp=xp)
-    b3 = safe_n_bulk + (0.25 * hdb1 + 0.25 * hdb2)
-    s3 = safe_n_surf + (0.25 * hds1 + 0.25 * hds2)
+    b3, b3_ok = _scaled_ssprk_stage3(safe_n_bulk, hdb1, hdb2, xp=xp)
+    s3, s3_ok = _scaled_ssprk_stage3(safe_n_surf, hds1, hds2, xp=xp)
 
     # Stage 3.
     hr3, hf3, _, _, ok3 = _stage_step_fluxes_pre(b3, s3, factors, p, xp=xp)
-    valid &= ok1 & ok2 & ok3
+    valid &= ok1 & ok2 & ok3 & xp.all(b2_mask) & xp.all(s2_mask) & b3_ok & s3_ok
 
-    # Combine integrated fluxes once so equal-and-opposite conservation holds by construction.
-    dq_bind = (1.0 / 6.0) * (hr1 + hr2) + (2.0 / 3.0) * hr3
-    dq_lat = (1.0 / 6.0) * (hf1 + hf2) + (2.0 / 3.0) * hf3
+    # Combine integrated fluxes once with power-of-2 prescaling so FTZ/overflow never corrupts dq.
+    dq_bind, dqb_ok = _scaled_ssprk_combine(hr1, hr2, hr3, xp=xp)
+    dq_lat, dql_ok = _scaled_ssprk_combine(hf1, hf2, hf3, xp=xp)
+    valid &= dqb_ok & dql_ok
 
     if n_u > 0:
-        dn_bulk_to_surf = _scatter_axis1(
+        dn_bulk_to_surf, dnb_ok = _scaled_scatter_axis1(
             xp.where(p.vse_patch_has_bulk[None, :], dq_bind, 0.0),
             p.vse_patch_bulk_slot,
             n_u,
             xp=xp,
         )
         dn_bulk = -dn_bulk_to_surf
+        valid &= dnb_ok
     else:
         dn_bulk_to_surf = xp.zeros((p.vse_species_rows.shape[0], 0), dtype=xp.float64)
         dn_bulk = dn_bulk_to_surf
 
     if n_e > 0:
-        dn_lat = _scatter_axis1(dq_lat, p.vse_edge_b, n_p, xp=xp) - _scatter_axis1(
-            dq_lat, p.vse_edge_a, n_p, xp=xp
+        dn_lat, dnl_ok = _scaled_lateral_divergence(
+            dq_lat, p.vse_edge_a, p.vse_edge_b, n_p, xp=xp
         )
+        valid &= dnl_ok
     else:
         dn_lat = xp.zeros((p.vse_species_rows.shape[0], n_p), dtype=xp.float64)
-    dn_surf = dq_bind + dn_lat
+    dn_surf, dns_mask = _scaled_add(dq_bind, dn_lat, xp=xp)
+    valid &= xp.all(dns_mask)
 
-    end_bulk = safe_n_bulk + dn_bulk
-    end_surf = safe_n_surf + dn_surf
+    end_bulk, eb_mask = _scaled_add(safe_n_bulk, dn_bulk, xp=xp)
+    end_surf, es_mask = _scaled_add(safe_n_surf, dn_surf, xp=xp)
+    valid &= xp.all(eb_mask) & xp.all(es_mask)
 
     for stage_s in (s2, s3, end_surf):
         valid &= xp.all(xp.isfinite(stage_s) & (stage_s >= 0.0)) & (~_has_subnormal(stage_s, xp=xp))
@@ -1525,9 +1630,7 @@ def compute_half_step(state, h, p, *, xp):
             valid &= xp.all(xp.isfinite(stage_b) & (stage_b >= _NORMAL_MIN))
 
     # Exact discrete free-energy change dG_step = dG_bulk + dG_surf (zero silent clamping).
-    safe_dn_surf = xp.where(
-        xp.isfinite(dn_surf) & ((safe_n_surf + dn_surf) >= 0.0), dn_surf, 0.0
-    )
+    safe_dn_surf = xp.where(es_mask & xp.isfinite(dn_surf) & (end_surf >= 0.0), dn_surf, 0.0)
     dg_surf_sp, mag_surf_sp = surface_free_energy_change_pJ(
         safe_n_surf,
         safe_dn_surf,
@@ -1541,7 +1644,7 @@ def compute_half_step(state, h, p, *, xp):
 
     if n_u > 0:
         safe_dn_bulk = xp.where(
-            xp.isfinite(dn_bulk) & ((safe_n_bulk + dn_bulk) >= _NORMAL_MIN), dn_bulk, 0.0
+            eb_mask & xp.isfinite(dn_bulk) & (end_bulk >= _NORMAL_MIN), dn_bulk, 0.0
         )
         dg_bulk_su, mag_bulk_su = surface_free_energy_change_pJ(
             safe_n_bulk, safe_dn_bulk, safe_v_pL[None, :], 0.0, p.temperature, xp=xp
@@ -1581,6 +1684,7 @@ def apply_half_step(state, h, p, *, xp=jnp):
     new_out_inc = state.extracellular_amount_increment
     new_b2s_cell = state.vse_bulk_to_surface_cell_fmol
     new_b2s_out = state.vse_bulk_to_surface_outside_fmol
+    upd_ok = xp.asarray(True)
 
     if n_u > 0:
         is_cell = p.vse_bulk_kind == BULK_CELL
@@ -1599,56 +1703,38 @@ def apply_half_step(state, h, p, *, xp=jnp):
         old_bc = state.vse_bulk_to_surface_cell_fmol[rows]
         old_bo = state.vse_bulk_to_surface_outside_fmol[rows]
 
-        new_cell_inc = set_rows(
-            state.amount_increment, rows, xp.where(cell_written, old_ci - cell_delta, old_ci), xp=xp
-        )
-        new_out_inc = set_rows(
-            state.extracellular_amount_increment,
-            rows,
-            xp.where(out_written, old_oi - out_delta, old_oi),
-            xp=xp,
-        )
-        new_b2s_cell = set_rows(
-            state.vse_bulk_to_surface_cell_fmol,
-            rows,
-            xp.where(cell_written, old_bc + cell_delta, old_bc),
-            xp=xp,
-        )
-        new_b2s_out = set_rows(
-            state.vse_bulk_to_surface_outside_fmol,
-            rows,
-            xp.where(out_written, old_bo + out_delta, old_bo),
-            xp=xp,
-        )
+        upd_ci, ok_ci = _scaled_add_masked(old_ci, -cell_delta, cell_written, xp=xp)
+        upd_oi, ok_oi = _scaled_add_masked(old_oi, -out_delta, out_written, xp=xp)
+        upd_bc, ok_bc = _scaled_add_masked(old_bc, cell_delta, cell_written, xp=xp)
+        upd_bo, ok_bo = _scaled_add_masked(old_bo, out_delta, out_written, xp=xp)
+        upd_ok &= ok_ci & ok_oi & ok_bc & ok_bo
 
-    new_surf_inc = xp.where(
-        step.dn_surf != 0.0,
-        state.vse_surface_increment_fmol + step.dn_surf,
-        state.vse_surface_increment_fmol,
+        new_cell_inc = set_rows(state.amount_increment, rows, upd_ci, xp=xp)
+        new_out_inc = set_rows(state.extracellular_amount_increment, rows, upd_oi, xp=xp)
+        new_b2s_cell = set_rows(state.vse_bulk_to_surface_cell_fmol, rows, upd_bc, xp=xp)
+        new_b2s_out = set_rows(state.vse_bulk_to_surface_outside_fmol, rows, upd_bo, xp=xp)
+
+    new_surf_inc, ok_si = _scaled_add_masked(
+        state.vse_surface_increment_fmol, step.dn_surf, step.dn_surf != 0.0, xp=xp
     )
-    new_bind_net = xp.where(
-        step.dq_bind != 0.0,
-        state.vse_binding_net_fmol + step.dq_bind,
-        state.vse_binding_net_fmol,
+    new_bind_net, ok_bn = _scaled_add_masked(
+        state.vse_binding_net_fmol, step.dq_bind, step.dq_bind != 0.0, xp=xp
     )
-    new_lat_net = xp.where(
-        step.dq_lat != 0.0,
-        state.vse_lateral_net_fmol + step.dq_lat,
-        state.vse_lateral_net_fmol,
+    new_lat_net, ok_ln = _scaled_add_masked(
+        state.vse_lateral_net_fmol, step.dq_lat, step.dq_lat != 0.0, xp=xp
     )
     moved_s = (
         xp.any(step.dn_surf != 0.0, axis=1)
         | xp.any(step.dq_bind != 0.0, axis=1)
         | (xp.any(step.dq_lat != 0.0, axis=1) if p.vse_edge_a.shape[0] > 0 else False)
     )
-    new_heat = xp.where(
-        moved_s, state.vse_dissipated_energy_pJ + step.heat_pJ, state.vse_dissipated_energy_pJ
+    new_heat, ok_ht = _scaled_add_no_ovf_masked(
+        state.vse_dissipated_energy_pJ, step.heat_pJ, moved_s, xp=xp
     )
-    new_emag = xp.where(
-        moved_s,
-        state.vse_energy_magnitude_pJ + step.energy_mag_pJ,
-        state.vse_energy_magnitude_pJ,
+    new_emag, ok_em = _scaled_add_no_ovf_masked(
+        state.vse_energy_magnitude_pJ, step.energy_mag_pJ, moved_s, xp=xp
     )
+    upd_ok &= ok_si & ok_bn & ok_ln & ok_ht & ok_em
 
     candidate = state._replace(
         amount_increment=new_cell_inc,
@@ -1661,7 +1747,7 @@ def apply_half_step(state, h, p, *, xp=jnp):
         vse_dissipated_energy_pJ=new_heat,
         vse_energy_magnitude_pJ=new_emag,
     )
-    valid = step.valid & own_valid(candidate, p, xp=xp)
+    valid = step.valid & upd_ok & own_valid(candidate, p, xp=xp)
     moving = valid & xp.any(moved_s)
     selected = type(state)(*(xp.where(moving, a, b) for a, b in zip(candidate, state, strict=True)))
     return selected, valid
@@ -1671,8 +1757,13 @@ def own_valid(state, p, *, xp):
     valid = xp.asarray(True)
     for name in STATE_AXES:
         valid &= xp.all(xp.isfinite(getattr(state, name)))
-    surf = p.vse_initial_amount_fmol + state.vse_surface_increment_fmol
-    valid &= xp.all(xp.isfinite(surf) & (surf >= 0.0))
+    surf, surf_ok = _scaled_add_no_ovf_masked(
+        p.vse_initial_amount_fmol,
+        state.vse_surface_increment_fmol,
+        xp.ones_like(p.vse_initial_amount_fmol, dtype=bool),
+        xp=xp,
+    )
+    valid &= surf_ok & xp.all(xp.isfinite(surf) & (surf >= 0.0))
     valid &= xp.all(state.vse_dissipated_energy_pJ >= -PASSIVE_HEAT_TOL_PJ)
     valid &= xp.all(state.vse_energy_magnitude_pJ >= 0.0)
 

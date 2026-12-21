@@ -33,6 +33,7 @@ import os
 import re
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import jax
@@ -928,14 +929,101 @@ def test_refusals_and_planted_faults():
         vse.bind_check_steps(spec_ulp, decl_ulp, None, m_ulp)(np.array([1.0]))
     assert not bool(vse.compute_half_step(st_ulp, 0.5, lay_ulp, xp=np).valid)
 
+    # Nit 2: Mixed-type unknown keys in initial_amounts_fmol raise ConfigError (not TypeError).
+    raw_mixed = copy.deepcopy(raw_ulp)
+    raw_mixed["model"]["operators"][0]["patches"][0]["initial_amounts_fmol"] = {1: 0.1, "x": 0.2}
+    with pytest.raises(ConfigError, match="unknown="):
+        parse_spec(raw_mixed)
+
+    # Blocker 2: Static bind_check_steps vs dynamic compute_half_step 0-ULP SSP boundary parity
+    # across non-power-of-2 rates (±1 ULP around dt = 1 / L_max) plus subnormal 0.5*dt refusal.
+    for v_b, a0_b, a1_b, m0_b, kon_b, koff_b, dlat_b, cond_b in (
+        (3.7e-17, 7.3e-19, 5.1e-19, 1.37, 2.9e19, 4.1e17, 6.7e-1, 1.83),
+        (5.3e21, 8.9e20, 4.3e20, 2.13, 1.7e-18, 9.1e-21, 3.1e2, 0.77),
+    ):
+        raw_bp = bm.build_vse_definition(
+            cells=[("cell_0", v_b)],
+            species_defs=[
+                dict(
+                    id="S",
+                    catalogue=None,
+                    evidence=None,
+                    k_on_um_per_s=kon_b,
+                    k_off_per_s=koff_b,
+                    lateral_diffusivity_um2_per_s=dlat_b,
+                )
+            ],
+            bulk_amounts_fmol={"S": {"cell_0": 1.0}},
+            patches=[
+                dict(
+                    id="a",
+                    area_um2=a0_b,
+                    binding_scale=m0_b,
+                    bulk_node=dict(kind="cell", id="cell_0"),
+                    initial_amounts_fmol=dict(S=1.0),
+                ),
+                dict(
+                    id="b",
+                    area_um2=a1_b,
+                    binding_scale=0.0,
+                    bulk_node=dict(kind="cell", id="cell_0"),
+                    initial_amounts_fmol=dict(S=1.0),
+                ),
+            ],
+            edges=[dict(id="edge", patch_a="a", patch_b="b", conductance=cond_b)],
+            dt=1.0,
+            end_time=1.0,
+        )
+        spec_bp = parse_spec(raw_bp)
+        m_bp = composite_model.model_for(spec_bp.model)
+        decl_bp = next(d for d in spec_bp.model.operators if d.law == vse.LAW_ID)
+        st_bp, lay_bp = m_bp.initial_values(spec_bp)
+        dt_bp = 1.0 / vse.max_exit_rate_host(spec_bp, decl_bp)
+        chk_bp = m_bp.bind_step_checks(spec_bp)
+        for dt_probe in (
+            math.nextafter(dt_bp, 0.0),
+            dt_bp,
+            math.nextafter(dt_bp, math.inf),
+        ):
+            try:
+                chk_bp(np.array([dt_probe]))
+                static_ok = True
+            except ConfigError:
+                static_ok = False
+            _, dyn_ok = vse.apply_half_step(st_bp, 0.5 * dt_probe, lay_bp, xp=np)
+            assert static_ok == bool(dyn_ok)
+    with pytest.raises(ConfigError, match="normal range"):
+        vse.bind_check_steps(spec_ulp, decl_ulp, None, m_ulp)(np.array([3.0e-308]))
+
     # N1 + Lean float64 limits: extreme tiny-n / huge-area ratios AND extreme positive gains
     # (dn / n0 > 1.8e308) must stay finite and accurate under jax.debug_infs, and observe()
     # must evaluate extreme dissipation ratios via log-differences while reporting +inf for
     # active routes filling an exactly empty receiver.
-    with jax.debug_infs(True):
+    with jax.debug_infs(True), jax.debug_nans(True):
         sfe_jit = jax.jit(
             lambda n0, dn, a, m0, t: vse.surface_free_energy_change_pJ(n0, dn, a, m0, t, xp=jnp)
         )
+        # Nit 5: small_rel branch at extreme scale emits zero NumPy RuntimeWarnings.
+        with warnings.catch_warnings(record=True) as sfe_warns:
+            warnings.simplefilter("always")
+            dg_nw, mag_nw = vse.surface_free_energy_change_pJ(
+                np.asarray([[1e306]]),
+                np.asarray([[1e200]]),
+                np.asarray([[1e-300]]),
+                np.asarray([[0.0]]),
+                310.0,
+                xp=np,
+            )
+            assert len(sfe_warns) == 0 and np.isfinite(float(dg_nw[0, 0]))
+            assert np.isfinite(float(mag_nw[0, 0]))
+        dg_nw_jx, _ = sfe_jit(
+            jnp.asarray(1e306, dtype=jnp.float64),
+            jnp.asarray(1e200, dtype=jnp.float64),
+            jnp.asarray(1e-300, dtype=jnp.float64),
+            jnp.asarray(0.0, dtype=jnp.float64),
+            jnp.asarray(310.0, dtype=jnp.float64),
+        )
+        assert math.isclose(float(dg_nw_jx), float(dg_nw[0, 0]), rel_tol=1e-14)
         dg_ext, mag_ext = sfe_jit(
             jnp.asarray(1e-305, dtype=jnp.float64),
             jnp.asarray(1e-306, dtype=jnp.float64),
@@ -1219,6 +1307,74 @@ def test_refusals_and_planted_faults():
             jax.tree_util.tree_map(jnp.asarray, lay_sub_in),
         )
         assert not bool(ok_in_np) and not bool(ok_in_jx)
+
+        # Blocker 1 (XLA:CPU FTZ): (a) all-normal lateral transfer in [2.225e-308, 1.335e-307)
+        # must not be silently erased to 0.0 in compiled CPU JAX; (b) Stage-3 subnormal receiver
+        # (s3[1]=1.25e-308) and (c) cancellation FTZ on init+inc and multi-step inc+dn_surf must
+        # fail closed identically on NumPy and compiled CPU JAX with zero mass error.
+        lay_ftz_ok = lay_sub._replace(
+            vse_species_dlat=np.array([1.0], dtype=np.float64),
+            vse_patch_area_um2=np.array([1.0, 1.0], dtype=np.float64),
+            vse_initial_amount_fmol=np.array([[1.3e-307, 5.0e-308]], dtype=np.float64),
+        )
+        st_f1_np, ok_f1_np = vse.apply_half_step(st_sub, 0.5, lay_ftz_ok, xp=np)
+        st_f1_jx, ok_f1_jx = step_lim_jit(
+            jax.tree_util.tree_map(jnp.asarray, st_sub),
+            jnp.asarray(0.5, dtype=jnp.float64),
+            jax.tree_util.tree_map(jnp.asarray, lay_ftz_ok),
+        )
+        assert bool(ok_f1_np) and bool(ok_f1_jx)
+        assert math.isclose(
+            float(st_f1_np.vse_lateral_net_fmol[0, 0]), 8.0e-308 / 3.0, rel_tol=1e-14
+        )
+        assert math.isclose(
+            float(np.asarray(st_f1_jx.vse_lateral_net_fmol)[0, 0]),
+            float(st_f1_np.vse_lateral_net_fmol[0, 0]),
+            rel_tol=1e-14,
+        )
+        for st_ftz, lay_ftz, h_ftz in (
+            (
+                st_sub,
+                lay_ftz_ok._replace(
+                    vse_patch_area_um2=np.array([1.0, 100.0], dtype=np.float64),
+                    vse_initial_amount_fmol=np.array([[1.0e-307, 0.0]], dtype=np.float64),
+                ),
+                0.5,
+            ),
+            (
+                st_sub._replace(
+                    vse_surface_increment_fmol=np.array([[-2.5e-308, 0.0]], dtype=np.float64)
+                ),
+                lay_ftz_ok._replace(
+                    vse_initial_amount_fmol=np.array([[3.0e-308, 0.0]], dtype=np.float64)
+                ),
+                0.5,
+            ),
+            (
+                st_sub._replace(
+                    vse_surface_increment_fmol=np.array([[-4.0e-308, 1.0e-306]], dtype=np.float64)
+                ),
+                lay_ftz_ok._replace(
+                    vse_patch_area_um2=np.array([10.0, 1.0], dtype=np.float64),
+                    vse_initial_amount_fmol=np.array([[1.0e-306, 1.0e-306]], dtype=np.float64),
+                ),
+                0.02,
+            ),
+        ):
+            out_ftz_np, ok_ftz_np = vse.apply_half_step(st_ftz, h_ftz, lay_ftz, xp=np)
+            out_ftz_jx, ok_ftz_jx = step_lim_jit(
+                jax.tree_util.tree_map(jnp.asarray, st_ftz),
+                jnp.asarray(h_ftz, dtype=jnp.float64),
+                jax.tree_util.tree_map(jnp.asarray, lay_ftz),
+            )
+            assert (not bool(ok_ftz_np)) and (not bool(ok_ftz_jx))
+            assert np.array_equal(
+                out_ftz_np.vse_surface_increment_fmol, st_ftz.vse_surface_increment_fmol
+            )
+            assert np.array_equal(
+                np.asarray(out_ftz_jx.vse_surface_increment_fmol),
+                st_ftz.vse_surface_increment_fmol,
+            )
 
     # Audit Blocker 1 + Nits: intermediate c_adj/sigma underflow & overflow must preserve
     # 2nd-law nonnegativity (no sign flip) and match exact rates, and disabled routes with empty
@@ -1617,7 +1773,23 @@ def test_triangulated_3d_mesh_bridge_and_zero_jax_spatial_replay(tmp_path):
         "0": "south",
         "1": "north",
     }
-    # Invalid categorical specs fail closed before writing.
+    # Nit 1: 0-D bool ndarray, object bool array, and bool binding_scale refused in mesh bridge.
+    for bad_blk_kw in (
+        dict(initial_amounts_fmol={"S": np.array(True)}),
+        dict(
+            initial_amounts_fmol={
+                "S": np.array([True] + [0.0] * (len(graph.patch_ids) - 1), dtype=object)
+            }
+        ),
+        dict(binding_scale=True),
+        dict(binding_scale=np.array(True)),
+    ):
+        with pytest.raises(ValueError, match="not bool"):
+            graph.to_operator_blocks(
+                species_ids=["S"], bulk_node=dict(kind="cell", id="cell_0"), **bad_blk_kw
+            )
+
+    # Invalid categorical specs & non-mapping vertex specs fail closed before writing (Nits 3-4).
     for bad_ent in (
         {
             "bad_float": {
@@ -1644,6 +1816,14 @@ def test_triangulated_3d_mesh_bridge_and_zero_jax_spatial_replay(tmp_path):
                 "categories": {"0": "a", "1": "b"},
             }
         },
+        {
+            "bad_huge_key": {
+                "values": np.array([0, 1], dtype=np.int32),
+                "meaning": "Huge category key rejected without ValueError",
+                "role": "categorical",
+                "categories": {"0": "a", "9" * 5001: "huge"},
+            }
+        },
     ):
         with pytest.raises(replay_rec.RecordingRefused):
             vse_replay.export_volume_surface_replay(
@@ -1654,6 +1834,15 @@ def test_triangulated_3d_mesh_bridge_and_zero_jax_spatial_replay(tmp_path):
                 surface_densities_fmol_per_um2={"S": np.asarray(densities[:2], dtype=np.float64)},
                 entity_quantities=bad_ent,
             )
+    with pytest.raises(replay_rec.RecordingRefused):
+        vse_replay.export_volume_surface_replay(
+            tmp_path / "bad_vqty_non_mapping",
+            times=np.asarray(times[:2], dtype=np.float64),
+            positions_um=verts,
+            faces=faces,
+            surface_densities_fmol_per_um2={"S": np.asarray(densities[:2], dtype=np.float64)},
+            vertex_quantities={"bad_spec": 123},
+        )
 
     approx = view_doc["detail"]["physical_approximation"][0]
     assert approx["id"] == "fr69-volume-surface-exchange-v1"
