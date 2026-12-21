@@ -4,7 +4,10 @@
 // relative to the base left as it is, a block read once for a document, and each way a block is refused (as no block,
 // with its problem, nothing thrown). Then the loaders the page forms addresses with (loadBeside, loadRun, loadPart),
 // which ask for a file at its block's address and name it by its path, and ask exactly as before where a page has no
-// block. A few milliseconds.
+// block. Last, the page's links to itself: formed from its own location, so that a page with a base address (a site's
+// root page, whose base is its release's folder) does not send them into that folder; no script under src/ (but
+// src/spatial/) forms an address as a bare "?…" or "#…". About a third of a second, most of it importing the vesicle view
+// and reading the scripts under src/.
 //
 //   node --test tests/files_block.test.mjs
 import test from "node:test";
@@ -12,6 +15,8 @@ import assert from "node:assert/strict";
 import { FILES_ELEMENT, FILES_FORMAT, FILES_NONE, addressOf, entryOf, filesBlock, readFiles } from "../src/core/files.js";
 import { loadBeside } from "../src/lenses/protein_shelves.js";
 import { loadPart, loadRun } from "../src/replay/source.js";
+import { entryAddress } from "../src/lenses/vesicle.js";
+import { readFileSync, readdirSync } from "node:fs";
 
 const A = "0123456789abcdef0123456789abcdef", B = "fedcba9876543210fedcba9876543210", C = "00112233445566778899aabbccddeeff";
 const block = (files, more = {}) => JSON.stringify({ format: FILES_FORMAT, store: "/r/store/", files, ...more });
@@ -154,4 +159,42 @@ test("the loaders ask for a file at its block's address and name it by its path;
   await assert.rejects(loadPart(run, "vm", { root: page, fetcher }), /^Error: runs\/missing-one\.vm\.json \(the part vm\) answered 404$/);
   await assert.rejects(loadPart(run, "vm", { root: pageWith(null), fetcher }), /answered 404$/);
   assert.deepEqual(asked, [`/r/store/${B}/runs/missing-one.json`, "runs/missing-one.json", `/r/store/${B}/runs/missing-one.vm.json`, "runs/missing-one.vm.json"]);
+});
+
+// ---- the page's links to itself
+
+const ROOT = new URL("../", import.meta.url);
+/** Every script under src/ but src/spatial/ (the reader's, watched), as [path, text]. */
+const SOURCES = readdirSync(new URL("src/", ROOT), { recursive: true })
+  .filter((name) => name.endsWith(".js") && !name.startsWith("spatial/"))
+  .map((name) => [`src/${name}`, readFileSync(new URL(`src/${name}`, ROOT), "utf8")]);
+/**
+ * An address formed as a bare query or fragment: an href, src or action given or set as "?…" or "#…", or "?" joined to
+ * more. ("#" joined to more is how the page names an element to find, `'#' + id`, not an address.)
+ */
+const BARE = /\b(?:href|src|action)\s*[:=]\s*["'`][?#]|["'`]\?["'`]\s*\+/;
+/** Each place in `sources` ([path, text]) that forms an address as a bare "?…" or "#…", as "path:line". */
+const bareAddresses = (sources) => sources.flatMap(([name, text]) => text.split("\n").flatMap((line, k) => (BARE.test(line) ? [`${name}:${k + 1}`] : [])));
+
+/**
+ * What is not so of a link formed by `form(query, location)`, on a site's root page (served at /, its base its release's
+ * folder) and on a page with no base: each must lead to the page's own address with that query.
+ */
+function linkFindings(form) {
+  const query = { entry: "gard.assembly", scale: "assembly" }, page = "https://cells.test/?lens=origin&entry=vesicle#origin";
+  const own = "https://cells.test/?entry=gard.assembly&scale=assembly", found = [];
+  for (const [where, base] of [["a page with a base address", "https://cells.test/r/v9/"], ["a page with none", page]]) {
+    const led = new URL(form(query, page), base).href;
+    if (led !== own) found.push(`${where}: ${led}`);
+  }
+  return found;
+}
+
+test("the page's links to itself are formed from its location: the vesicle view's link to the catalysis entry stays on the page where a base address points into the release's folder, and no script under src/ forms an address as a bare ?… or #… (planted: the bare ?… it was)", () => {
+  assert.deepEqual(linkFindings(entryAddress), []);
+  // Planted: the link as it was, a bare "?…", which a page with a base address sends into the release's folder.
+  assert.deepEqual(linkFindings((query) => "?" + new URLSearchParams(query)), ["a page with a base address: https://cells.test/r/v9/?entry=gard.assembly&scale=assembly"]);
+  assert.ok(SOURCES.length > 100, `the scripts read: ${SOURCES.length}`);
+  assert.deepEqual(bareAddresses(SOURCES), [], "no script under src/ forms a bare address");
+  assert.deepEqual(bareAddresses([["src/lenses/vesicle.js", `h("a", { href: "?" + new URLSearchParams({ entry: id, scale: "assembly" }) }, words)`]]), ["src/lenses/vesicle.js:1"], "the planted bare address is found");
 });

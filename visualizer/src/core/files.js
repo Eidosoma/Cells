@@ -1,4 +1,4 @@
-// The files block (docs/HOSTING_AND_API.md, section 3; the site's store, from the nineteenth head): where a release keeps
+// The files block (docs/HOSTING_AND_API.md, section 12, the site's store, from the nineteenth head): where a release keeps
 // the files its page fetches. A release of the site puts each such file in a store shared by its releases, at an address
 // made of its content, so that a file that does not change between releases keeps its address and stays in the
 // browser's cache. The site's staging writes one block into the head of each page a release writes, after its host

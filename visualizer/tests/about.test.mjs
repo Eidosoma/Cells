@@ -1,5 +1,5 @@
 // About and the first-visit line (src/ui/about.js; data/site/about.json): the words are whole and each names where it was
-// taken from, and say nobody's name; the page carries them in its scene; `#about` is the panel's name and no view's; the
+// taken from, and say nobody's name; the words on what this browser keeps give the keep's own bound; the page carries them in its scene; `#about` is the panel's name and no view's; the
 // line's closing is kept where the browser keeps it and breaks nothing where it does not; the line stands where it covers
 // nothing the page has put over the picture, or waits; the licence links at the map's revision. No browser: under a second.
 //
@@ -12,6 +12,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { ABOUT, ABOUT_FORMAT, INTRO_KEY, NEW_TAB, aboutAsked, aboutOf, introClosed, keepIntroClosed, licenceUrl, pageFacts, placeIntro } from "../src/ui/about.js";
 import { formatDate } from "../src/ui/dom.js";
+import { KEEP_MOST } from "../src/lenses/spatial_keep.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORDS = JSON.parse(readFileSync(path.join(ROOT, "data", "site", "about.json"), "utf8"));
@@ -20,7 +21,7 @@ const VIEW_IDS = [...VIEWER.slice(VIEWER.indexOf("const LENSES = ["), VIEWER.ind
 
 test("the words: whole, each with the place it was taken from, every view's, the source and its licence, and what names anyone is the credit alone", () => {
   assert.equal(WORDS.format, ABOUT_FORMAT);
-  const said = [WORDS.title, WORDS.description, WORDS.line, ...WORDS.lead, ...WORDS.reading, ...WORDS.views];
+  const said = [WORDS.title, WORDS.description, WORDS.line, ...WORDS.lead, ...WORDS.reading, WORDS.kept, ...WORDS.views];
   for (const item of said) assert.ok(item.text?.trim() && item.from?.trim(), `${item.text?.slice(0, 40)}: its words and where they were taken from`);
   assert.deepEqual(WORDS.views.map((view) => view.id), VIEW_IDS, "one line for each view, in the switch's order");
   assert.equal(WORDS.source.url, "https://github.com/Eidosoma/Cells");
@@ -44,6 +45,23 @@ test("the words: whole, each with the place it was taken from, every view's, the
   const more = aboutOf({ about: { ...WORDS, credit: { text: "A line of credit." }, contact: { label: "Write", url: "mailto:someone@example.org" }, links: [{ label: "More", url: "https://example.org/" }, { label: "Not a link", url: "javascript:void 0" }] } });
   assert.deepEqual([more.credit, more.contact, more.links], [{ text: "A line of credit.", organisation: null }, { label: "Write", url: "mailto:someone@example.org" }, [{ label: "More", url: "https://example.org/" }]]);
   for (const broken of [null, {}, { ...WORDS, format: "cells.visualizer.about@2" }, { ...WORDS, source: { url: "http://example.org" } }]) assert.equal(aboutOf({ about: broken }), null);
+});
+
+/** What is not so of the words on what this browser keeps: the keep's own bound, said in MiB, that it is kept in this browser and can be forgotten. */
+function keptFindings(words) {
+  const found = [], text = words.kept?.text || "";
+  if (!text.includes(`at most ${KEEP_MOST / 1048576} MiB`)) found.push("its bound is not the keep's (KEEP_MOST)");
+  if (!/kept in this browser/.test(text)) found.push("it does not say where it is kept");
+  if (!/can be forgotten here/.test(text)) found.push("it does not say it can be forgotten");
+  if (!words.kept?.from?.includes("src/lenses/spatial_keep.js")) found.push("it does not name the keep as its place");
+  if (aboutOf({ about: words })?.kept !== text) found.push("the page does not read it");
+  return found;
+}
+
+test("the words on what this browser keeps: the keep's own bound, kept in this browser, forgotten here, read by the page; none where the words give none (planted: a sentence with another bound)", () => {
+  assert.deepEqual(keptFindings(WORDS), []);
+  assert.deepEqual(keptFindings({ ...WORDS, kept: { ...WORDS.kept, text: WORDS.kept.text.replace(`${KEEP_MOST / 1048576} MiB`, "512 MiB") } }), ["its bound is not the keep's (KEEP_MOST)"], "the planted bound is found");
+  assert.equal(aboutOf({ about: { ...WORDS, kept: undefined } }).kept, null);
 });
 
 test("the address: #about opens the panel and is no view's name; a tab press writes #<view>, and About writes nothing", () => {

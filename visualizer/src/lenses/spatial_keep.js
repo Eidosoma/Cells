@@ -28,6 +28,12 @@
 // one in use, its record written then. Nothing is done as a keep is made: Cache Storage is first touched at the first
 // `get` or `put`, so that a page that makes a package's resolver and reads no data file (a package not on the release's
 // list, refused unread) opens no cache. One package's state is shared by every keep made for it in a page's life.
+//
+// What a visitor is told, and can undo (src/ui/about.js, KeptPart; the About words' `kept`). On a page where a keep can
+// stand (`keepStorage`, and the viewer's `keepsHere`), About says how much is kept now (`keptNow`: the packages' records
+// summed, read as About opens and never before, letting go of nothing and making no cache), and a button forgets it
+// all (`forgetKept`): every cache of KEEP_PREFIX let go, and nothing more kept in this page's life. A package open then
+// goes on playing: the reader finds no kept copy and fetches the file, as on a page with no keep.
 
 /** The name of each package's cache begins so; the rest is the package's hash in the store. */
 export const KEEP_PREFIX = "cells-keep-1-";
@@ -63,10 +69,14 @@ function storageOf() {
   }
 }
 
-/** A package's record, read from its cache: { bytes, opened }, or null where it has none that can be read. */
-async function recordOf(cache) {
+/** The page's Cache Storage where a keep can stand in it (it can list its caches and open one), else null. Asks it nothing. */
+export function keepStorage(caches = cachesOf()) {
+  return typeof caches?.open === "function" && typeof caches?.keys === "function" ? caches : null;
+}
+
+/** A package's record, read from its cache's answer for it: { bytes, opened }, or null where it has none that can be read. */
+async function recordOf(found) {
   try {
-    const found = await cache.match(RECORD);
     const record = found ? await found.json() : null;
     return record?.format === KEEP_FORMAT && Number.isFinite(record.bytes) && record.bytes >= 0 && Number.isFinite(record.opened) ? { bytes: record.bytes, opened: record.opened } : null;
   } catch {
@@ -92,9 +102,8 @@ const LEDGERS = new WeakMap();
  * the first keep made on a Cache Storage in a page's life gives its count these.
  */
 export function packageKeep(hash, { caches = cachesOf(), storage = storageOf(), now = () => Date.now() } = {}) {
-  if (!HASH.test(String(hash ?? "")) || typeof caches?.open !== "function" || typeof caches?.keys !== "function") return null;
-  if (!LEDGERS.has(caches)) LEDGERS.set(caches, new Ledger(caches, { storage, now }));
-  const kept = LEDGERS.get(caches).package(`${KEEP_PREFIX}${hash}`);
+  if (!HASH.test(String(hash ?? "")) || !keepStorage(caches)) return null;
+  const kept = ledgerOf(caches, { storage, now }).package(`${KEEP_PREFIX}${hash}`);
   return {
     kind: "cache",
     name: kept.name,
@@ -106,8 +115,36 @@ export function packageKeep(hash, { caches = cachesOf(), storage = storageOf(), 
   };
 }
 
-/** What one Cache Storage keeps, as this page counts it: every package's bytes and last use, one bound, one put's turn at a time. */
-class Ledger {
+/**
+ * How much the keep holds in this browser now, every package's together: { bytes, packages }, from the packages' records;
+ * null where there is no Cache Storage, or it refuses. Cache Storage is read when this is asked (About, as it opens) and
+ * never before; nothing is let go, and no cache is made.
+ */
+export function keptNow({ caches = cachesOf() } = {}) {
+  return keepStorage(caches) ? ledgerOf(caches).sum() : Promise.resolve(null);
+}
+
+/**
+ * Forget what the keep holds in this browser: every cache of KEEP_PREFIX let go, and nothing more kept in this page's
+ * life (a package open now goes on playing, its files fetched where it reads them). Returns { released, left }: the
+ * caches let go, and how many of the keep's are there still (a delete the browser refused); null where there is no Cache
+ * Storage, or it refuses.
+ */
+export function forgetKept({ caches = cachesOf() } = {}) {
+  return keepStorage(caches) ? ledgerOf(caches).forget() : Promise.resolve(null);
+}
+
+/** The count of a Cache Storage in this page's life, made at its first keep (which gives it `storage` and `now`) or its first sum or forgetting. */
+function ledgerOf(caches, { storage = storageOf(), now = () => Date.now() } = {}) {
+  if (!LEDGERS.has(caches)) LEDGERS.set(caches, new Ledger(caches, { storage, now }));
+  return LEDGERS.get(caches);
+}
+
+/**
+ * What one Cache Storage keeps, as this page counts it: every package's bytes and last use, one bound, one put's turn at
+ * a time. Exported, with Kept, for the Node test's planted faults (tests/spatial_keep.test.mjs); the page makes neither.
+ */
+export class Ledger {
   constructor(caches, { storage, now }) {
     this.caches = caches;
     this.storage = storage;
@@ -119,6 +156,7 @@ class Ledger {
     this.released = []; // the packages let go in this page's life (for room, and caches with no record)
     this.opening = null;
     this.off = false; // Cache Storage refused: no keep in this page's life
+    this.forgotten = false; // the visitor forgot what was kept: nothing more kept in this page's life
     this.queue = Promise.resolve(true);
   }
 
@@ -127,9 +165,9 @@ class Ledger {
     return this.packages.get(name);
   }
 
-  /** Whether the count can be used: the records read once (true), or Cache Storage refused (false). */
+  /** Whether the count can be used: the records read once (true), or Cache Storage refused or the keep forgotten (false). */
   ready() {
-    if (this.off) return Promise.resolve(false);
+    if (this.off || this.forgotten) return Promise.resolve(false);
     this.opening ??= this.begin().then(
       () => true,
       () => {
@@ -142,16 +180,28 @@ class Ledger {
 
   /** The first use in a page's life: every package's record, a cache with none let go, and the bound. */
   async begin() {
-    const names = (await this.caches.keys()).filter((name) => String(name).startsWith(KEEP_PREFIX));
-    for (const name of names) {
-      const record = await recordOf(await this.caches.open(name));
+    for (const name of await this.names()) {
+      const record = await recordOf(await (await this.caches.open(name)).match(RECORD));
       if (record) this.entries.set(name, record);
-      else {
-        await this.caches.delete(name);
-        this.released.push(name);
-      }
+      else await this.unread(name);
     }
+    await this.measure();
+  }
+
+  /** A cache of the keep's name whose record cannot be read: let go, whole (its bytes are not known, so not counted). */
+  async unread(name) {
+    await this.caches.delete(name);
+    this.released.push(name);
+  }
+
+  /** The bound for this page's life, from the browser's estimate (limitOf). */
+  async measure() {
     this.limit = await limitOf(this.storage, this.total());
+  }
+
+  /** The names of the keep's caches in this Cache Storage. */
+  async names() {
+    return (await this.caches.keys()).filter((name) => String(name).startsWith(KEEP_PREFIX));
   }
 
   total() {
@@ -174,14 +224,20 @@ class Ledger {
           entry.bytes += bytes;
           return true;
         }
-        let oldest = null;
-        for (const [other, its] of this.entries) if (other !== name && (!oldest || its.opened < oldest[1].opened)) oldest = [other, its];
+        const oldest = this.leastLately(name);
         if (!oldest) return false;
-        await this.letGo(oldest[0]);
+        await this.letGo(oldest);
       }
     };
     this.queue = this.queue.then(fit, fit);
     return this.queue;
+  }
+
+  /** The package to let go first for room for `name`: the least lately used of the others, never `name`; null where there is none. */
+  leastLately(name) {
+    let oldest = null;
+    for (const [other, its] of this.entries) if (other !== name && (!oldest || its.opened < oldest[1].opened)) oldest = [other, its];
+    return oldest?.[0] ?? null;
   }
 
   /** A package let go, whole: its cache deleted, and its state in this page begun again at its next use. */
@@ -191,10 +247,42 @@ class Ledger {
     this.released.push(name);
     await this.caches.delete(name).catch(() => false);
   }
+
+  /** What the keep holds now (keptNow): the records of its caches summed, read by name so that no cache is made. */
+  async sum() {
+    try {
+      let bytes = 0, packages = 0;
+      for (const name of await this.names()) {
+        const record = await recordOf(await this.caches.match(RECORD, { cacheName: name }));
+        if (!record) continue;
+        bytes += record.bytes;
+        packages += 1;
+      }
+      return { bytes, packages };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Every cache of the keep let go, and nothing more kept in this page's life (forgetKept). */
+  async forget() {
+    this.forgotten = true;
+    this.entries.clear();
+    this.current = null;
+    for (const kept of this.packages.values()) kept.reset();
+    try {
+      const released = [];
+      for (const name of await this.names()) if (await this.caches.delete(name).catch(() => false)) released.push(name);
+      this.released.push(...released);
+      return { released, left: (await this.names()).length };
+    } catch {
+      return null;
+    }
+  }
 }
 
 /** One package's keep in a page's life, counted in its Cache Storage's Ledger. */
-class Kept {
+export class Kept {
   constructor(ledger, name) {
     this.ledger = ledger;
     this.name = name;
@@ -216,25 +304,31 @@ class Kept {
     this.again = false;
   }
 
-  /** Whether the keep can be used, stamped as used where another package was the one in use. */
+  /** Whether the keep can be used, stamped as used where another package was the one in use; never once it is forgotten. */
   async ready() {
-    if (this.off) return false;
+    if (this.off || this.ledger.forgotten) return false;
     this.opening ??= this.begin().then(
       () => true,
       () => {
-        this.off = true;
+        if (!this.ledger.forgotten) this.off = true;
         return false;
       }
     );
-    if (!(await this.opening)) return false;
+    if (!(await this.opening) || this.ledger.forgotten) return false;
     await this.use();
     return true;
   }
 
   /** Its first use (or its first after being let go): the count read, its cache opened, and its entry in the count. */
   async begin() {
-    if (!(await this.ledger.ready())) throw new Error("Cache Storage refused");
-    this.cache = await this.ledger.caches.open(this.name);
+    if (!(await this.ledger.ready())) throw new Error("Cache Storage refused, or the keep forgotten");
+    const cache = await this.ledger.caches.open(this.name);
+    // Forgotten while it opened: the cache it made let go again.
+    if (this.ledger.forgotten) {
+      await this.ledger.caches.delete(this.name).catch(() => false);
+      throw new Error("the keep forgotten");
+    }
+    this.cache = cache;
     if (!this.ledger.entries.has(this.name)) this.ledger.entries.set(this.name, { bytes: 0, opened: this.ledger.now() });
   }
 
@@ -268,6 +362,7 @@ class Kept {
       this.full = true;
       return;
     }
+    if (this.ledger.forgotten || !this.cache) return;
     try {
       await this.cache.put(FILE(digest), new Response(buffer.slice(0), { headers: { "content-type": "application/octet-stream", [BYTES]: String(bytes) } }));
       this.stored += 1;
@@ -320,11 +415,11 @@ class Kept {
   /**
    * What the keep has done in this page's life: `found` copies it gave the resolver, `letGo` copies the resolver let go
    * (not their digest's bytes), `stored` files it kept; its bytes, all that its Cache Storage keeps (`total`) and the
-   * bound; the other packages kept, and the packages let go in this page's life; whether it stopped keeping (`full`) or
-   * Cache Storage refused it (`off`).
+   * bound; the other packages kept, and the packages let go in this page's life; whether it stopped keeping (`full`),
+   * Cache Storage refused it (`off`), or the visitor forgot what was kept (`forgotten`).
    */
   account() {
     const ledger = this.ledger;
-    return { name: this.name, found: this.found, letGo: this.letGo, stored: this.stored, bytes: ledger.entries.get(this.name)?.bytes ?? 0, total: ledger.total(), limit: ledger.limit, others: [...ledger.entries.keys()].filter((name) => name !== this.name), released: [...ledger.released], full: this.full, off: this.off || ledger.off };
+    return { name: this.name, found: this.found, letGo: this.letGo, stored: this.stored, bytes: ledger.entries.get(this.name)?.bytes ?? 0, total: ledger.total(), limit: ledger.limit, others: [...ledger.entries.keys()].filter((name) => name !== this.name), released: [...ledger.released], full: this.full, off: this.off || ledger.off, forgotten: ledger.forgotten };
   }
 }
