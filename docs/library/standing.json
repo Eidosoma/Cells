@@ -136,8 +136,8 @@
    "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
   },
   "cells.model.triangulated_membrane_mechanics@1": {
-   "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers) landed on main with 3-round independent non-builder audit, analytical and SciPy axisymmetric continuum benchmarks, and full engine gate (D526); leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, and transport/bioelectric coupling; no pre-registered comparison yet.",
-   "status": "landed",
+   "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers); completed 3-round independent non-builder review, analytical and SciPy axisymmetric continuum benchmarks, and full engine gate on main (D526), held at development status pending folded-shape conditioning/stability hardening and external biological/registered benchmarks; leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, and transport/bioelectric coupling.",
+   "status": "development",
    "status_source": "docs/DECISIONS.md#d526-overdamped-3-d-helfrich-triangulated-membrane-mechanics-m1-cellsmodeltriangulated_membrane_mechanics1-a52ad96ab--2f11675cc-landed"
   }
  },
@@ -419,18 +419,18 @@
   "cells.operator.volume_surface_exchange@1": {
    "records": [
     {
-     "scope": "FR-69 conservative neutral bulk-volume to connected-surface exchange operator and pure-host 3-D mesh bridge landed on CPU with 2-round independent non-builder audit, SciPy benchmarks, and full engine gate.",
-     "status": "landed",
+     "scope": "FR-69 conservative neutral bulk-volume to connected-surface exchange operator and pure-host 3-D mesh bridge completed 2-round independent non-builder review, SciPy benchmarks, and full engine gate on CPU (held at development status pending mesh-pinch/input/extreme-scale hardening and registered benchmarks).",
+     "status": "development",
      "status_source": "docs/DECISIONS.md#d529-fr-69-conservative-volumeconnected-surface-exchange-operator-cellsoperatorvolume_surface_exchange1-439bdae9d--c664e640c-landed"
     },
     {
-     "scope": "Float64 limits hardening for extreme positive gains, log-difference dissipation, empty-receiver +inf limit, and intermediate underflow/overflow recovery landed on CPU with 2-round independent non-builder audit and full engine gate (Lean checks/membrane_surface.py 76/76).",
-     "status": "landed",
+     "scope": "Float64 limits hardening for extreme positive gains, log-difference dissipation, empty-receiver +inf limit, and intermediate underflow/overflow recovery completed 2-round independent non-builder review and full engine gate on CPU (Lean checks/membrane_surface.py 76/76).",
+     "status": "development",
      "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed"
     }
    ],
-   "scope": "Conservative neutral bulk-volume to connected-surface binding/unbinding and area-weighted lateral surface diffusion on fixed patch graphs and Delaunay 3-D triangulated cell meshes (CPU float64 only, SSPRK(3,3) Strang half-steps, TwoSum material/moiety and ideal Henry-surface free-energy/dissipation closure) landed on main with 2-round independent non-builder audits and full engine gates (D529, D532); leaves out GPU execution, charged species electrostatics, dynamic volume/area coupling, and non-Delaunay negative-conductance meshes; no pre-registered comparison yet.",
-   "status": "landed",
+   "scope": "Conservative neutral bulk-volume to connected-surface binding/unbinding and area-weighted lateral surface diffusion on fixed patch graphs and Delaunay 3-D triangulated cell meshes (CPU float64 only, SSPRK(3,3) Strang half-steps, TwoSum material/moiety and ideal Henry-surface free-energy/dissipation closure); completed 2-round independent non-builder reviews and full engine gates on main (D529, D532), held at development status pending mesh-pinch/input/extreme-scale hardening and registered comparison; leaves out GPU execution, charged species electrostatics, dynamic volume/area coupling, and non-Delaunay negative-conductance meshes.",
+   "status": "development",
    "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed"
   }
  },
