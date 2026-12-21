@@ -1393,7 +1393,7 @@ builder's documents: the words they would need are in the round's report.
 
 ## 12. The store: files addressed by their content (21 December 2026)
 
-The owner's aim: if code, a 3D asset or a replay does not change between releases, it stays in a reader's cache. Until
+The aim: if code, a 3D asset or a replay does not change between releases, it stays in a reader's cache. Until
 this section, every file a release served stood in the release's own folder, `r/<id>/`, so a reader who came back after a
 new release fetched everything again, unchanged files too, under the new release's address. Now each file a page
 fetches stands at an address made of its own content, in a store the releases share, and keeps that address for as long

@@ -1258,10 +1258,12 @@ export async function stageRelease({ staged, site, id, compress = false, compres
   const distinct = new Map();
   for (const object of objects) if (!distinct.has(object.address)) distinct.set(object.address, object);
   const placed = new Map();
+  const holding = Date.now();
   for (const [address, object] of distinct) {
     const standing = await standingOf(store, object);
     if (standing) placed.set(address, { written: false, copies: standing.copies });
   }
+  const holdTime = Date.now() - holding;
   const fresh = [...distinct.values()].filter((object) => !placed.has(object.address));
   await mkdir(store, { recursive: true });
   const began = Date.now();
@@ -1273,7 +1275,7 @@ export async function stageRelease({ staged, site, id, compress = false, compres
     const copies = placed.get(object.address).copies;
     return sum + (object.kind === "file" ? copies[kind]?.bytes ?? 0 : Object.values(copies).reduce((total, one) => total + (one?.[kind]?.bytes ?? 0), 0));
   }, 0);
-  log(`the store (r/${STORE}/): ${distinct.size} objects the release uses (${allFiles} files, ${megabytes(allBytes)}); ${fresh.length} written now (${freshFiles} files, ${megabytes(freshBytes)}${compress ? `, with their compressed copies${compressCache ? `; ${wrote.keptCount} files' copies kept from an earlier staging, ${wrote.worth - wrote.keptCount} compressed` : ""}` : ""}), ${distinct.size - fresh.length} standing already, each held to its bytes (${((Date.now() - began) / 1000).toFixed(0)} s)`);
+  log(`the store (r/${STORE}/): ${distinct.size} objects the release uses (${allFiles} files, ${megabytes(allBytes)}); ${fresh.length} written now (${freshFiles} files, ${megabytes(freshBytes)}${compress ? `, with their compressed copies${compressCache ? `; ${wrote.keptCount} files' copies kept from an earlier staging, ${wrote.worth - wrote.keptCount} compressed` : ""}` : ""}), ${distinct.size - fresh.length} standing already, each held to its bytes (held in ${(holdTime / 1000).toFixed(0)} s, written in ${((Date.now() - began) / 1000).toFixed(0)} s)`);
   if (compress) {
     const bare = [...distinct.values()].filter((object) => !wrote.placed.has(object.address) && (object.kind === "file" ? COMPRESSIBLE.test(object.name) && !placed.get(object.address).copies.br && !placed.get(object.address).copies.gz : object.files.some((file) => COMPRESSIBLE.test(file.path) && !placed.get(object.address).copies[file.path]?.br && !placed.get(object.address).copies[file.path]?.gz)));
     if (bare.length) log(`  ${bare.length} objects standing without compressed copies (an object is never written to again; a server compresses text as it sends it): ${bare.slice(0, 3).map((object) => object.address).join(", ")}${bare.length > 3 ? ", …" : ""}`);
