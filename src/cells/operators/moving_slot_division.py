@@ -2083,6 +2083,13 @@ def _unmixing_work_pJ(n_m_base, n_d_base, dn_mis, temperature_K, *, xp):
     return df, mag
 
 
+def _exact_product_floor(count, share, *, xp):
+    """Exact floor(count * share) for binary64 inputs via Veltkamp-Dekker two-product."""
+    p, e = cell_growth._two_prod(count, share, xp=xp)
+    k = xp.floor(p)
+    return xp.where((p == k) & (e < 0.0), k - 1.0, k)
+
+
 # ------------------------------------------------------------------ pure-JAX fixed-shape division kernel
 
 
@@ -2423,7 +2430,7 @@ def apply_division_event(
             nr_d_cont = nr_m - nr_m_cont
             nr_m_round = xp.rint(nr_m)
             is_int_m = xp.abs(nr_m - nr_m_round) <= 1e-9
-            nr_m_int = xp.floor(rf * nr_m_round + 1e-12)
+            nr_m_int = _exact_product_floor(nr_m_round, rf, xp=xp)
             nr_d_int = nr_m_round - nr_m_int
 
             use_int = p.division_rotor_split_integer

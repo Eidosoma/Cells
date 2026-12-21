@@ -885,6 +885,17 @@ class LiveDivisionEvent:
 
 
 @dataclass(frozen=True)
+class _DivisionPlacement:
+    """Chronological rigid-body split placement recorded at a realized division instant."""
+
+    mother_cell_id: str
+    daughter_cell_id: str
+    volume_fraction: float
+    separation_axis: tuple[float, float, float]
+    separation_m: float
+
+
+@dataclass(frozen=True)
 class LiveDivisionResult:
     """Result of one `LiveMotorSession.divide_cell(...)` or triggered division evaluation."""
 
@@ -898,6 +909,7 @@ class LiveDivisionResult:
     rotors: LiveRotorControlSnapshot | None = None
     ports: LivePortPositionSnapshot | None = None
     growth: LiveGrowthRateSnapshot | None = None
+    _placement: _DivisionPlacement | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -919,12 +931,13 @@ class DivisionThresholdRule:
 
 @dataclass(frozen=True)
 class _PropulsionSubSegment:
-    """Chronological per-sub-interval propulsion coupling and rotor travel snapshot."""
+    """Chronological per-sub-interval propulsion coupling, rotor travel, and boundary splits."""
 
     couplings: Mapping[str, PropulsionCoupling]
     delta_rotor_angle_rad: np.ndarray
     dt: float
     end_propulsion: Mapping[str, BodyPropulsionState] | None = None
+    divisions: tuple[_DivisionPlacement, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -949,8 +962,14 @@ class LiveSegmentResult:
     extents: LiveSegmentExtents | None = None
     propulsion: Mapping[str, BodyPropulsionState] | None = None
     divisions: tuple[LiveDivisionResult, ...] = ()
-    _propulsion_subsegments: tuple[_PropulsionSubSegment, ...] = field(
-        default=(), repr=False, compare=False
+    _propulsion_subsegments: tuple[_PropulsionSubSegment, ...] | None = field(
+        default=None, repr=False, compare=False
+    )
+    _start_port_positions: LivePortPositionSnapshot | None = field(
+        default=None, repr=False, compare=False
+    )
+    _start_active_cell_ids: tuple[str, ...] | None = field(
+        default=None, repr=False, compare=False
     )
 
 
@@ -2081,6 +2100,7 @@ class LiveMotorSession:
         self._division_propulsion_factory: Callable[..., Any] | None = None
         self._division_growth_rate_factory: Callable[..., Any] | None = None
         self._division_events: list[LiveDivisionEvent] = []
+        self._division_placements_by_daughter: dict[str, _DivisionPlacement] = {}
         self._division_work_rows: dict[float, tuple[np.ndarray, np.ndarray]] = {}
         self._division_overlay: dict[str, np.ndarray] = {}
 
@@ -4672,6 +4692,7 @@ class LiveMotorSession:
             "growth_overlay": self._growth_overlay,
             "step_checks": self._step_checks,
             "division_events": list(self._division_events),
+            "division_placements_by_daughter": dict(self._division_placements_by_daughter),
             "division_overlay": self._division_overlay,
             "division_work_rows": dict(self._division_work_rows),
             "propulsion": self._propulsion,
@@ -4706,6 +4727,7 @@ class LiveMotorSession:
         self._growth_overlay = snap["growth_overlay"]
         self._step_checks = snap["step_checks"]
         self._division_events = snap["division_events"]
+        self._division_placements_by_daughter = snap["division_placements_by_daughter"]
         self._division_overlay = snap["division_overlay"]
         self._division_work_rows = snap["division_work_rows"]
         self._propulsion = snap["propulsion"]
@@ -4912,6 +4934,8 @@ class LiveMotorSession:
         new_refs = self._cumulative_reflections
         m_pos_out: tuple[float, float, float] | None = None
         d_pos_out: tuple[float, float, float] | None = None
+        placement_axis: tuple[float, float, float] = (1.0, 0.0, 0.0)
+        placement_sep_m = 0.0
 
         if self._has_continuum_field and self._live_ports:
             m_pid = self._cell_to_port_id.get(mother_cell_id)
@@ -4947,6 +4971,8 @@ class LiveMotorSession:
                 else:
                     dl_m = 0.0
 
+                placement_axis = (float(e_m[0]), float(e_m[1]), float(e_m[2]))
+                placement_sep_m = float(dl_m)
                 x_m = np.asarray(self._current_port_pos[m_pid], dtype=np.float64)
                 x_m_cand = x_m - (1.0 - f) * dl_m * e_m
                 x_d_cand = x_m + f * dl_m * e_m
@@ -4963,6 +4989,30 @@ class LiveMotorSession:
                 has_port_update = True
                 m_pos_out = new_pos_dict[m_pid]
                 d_pos_out = new_pos_dict[d_pid]
+        else:
+            if separation_axis is not None:
+                ax_t = _parse_vec3(
+                    separation_axis,
+                    "separation_axis",
+                    prefix="live_session_invalid_division",
+                )
+                ax_arr = np.asarray(ax_t, dtype=np.float64)
+                ax_norm = float(np.linalg.norm(ax_arr))
+                if not math.isfinite(ax_norm) or ax_norm <= 0.0:
+                    raise ConfigError(
+                        "live_session_invalid_division: separation_axis must be a non-zero 3-vector"
+                    )
+                e_m = ax_arr / ax_norm
+                placement_axis = (float(e_m[0]), float(e_m[1]), float(e_m[2]))
+            if separation_m is not None:
+                dl_m = _finite_real(
+                    separation_m, "separation_m", prefix="live_session_invalid_division"
+                )
+                if dl_m < 0.0:
+                    raise ConfigError(
+                        f"live_session_invalid_division: separation_m={dl_m!r} must be >= 0"
+                    )
+                placement_sep_m = float(dl_m)
 
         if not has_port_update and self._has_continuum_field and self._field_decl is not None:
             cur_snap = self.current_port_positions
@@ -5318,6 +5368,14 @@ class LiveMotorSession:
         if prop_changed:
             self._propulsion = cand_prop
 
+        placement = _DivisionPlacement(
+            mother_cell_id=mother_cell_id,
+            daughter_cell_id=d_cid,
+            volume_fraction=float(f),
+            separation_axis=placement_axis,
+            separation_m=placement_sep_m,
+        )
+        self._division_placements_by_daughter[d_cid] = placement
         return LiveDivisionResult(
             executed=True,
             status="active",
@@ -5329,6 +5387,7 @@ class LiveMotorSession:
             rotors=rotor_snap,
             ports=committed_port_snap,
             growth=committed_growth_snap,
+            _placement=placement,
         )
 
     def set_division_thresholds(
@@ -6042,6 +6101,9 @@ class LiveMotorSession:
         merged_rc: dict[str, Any] | None,
         all_prop_subsegments: list[_PropulsionSubSegment],
         last_seg: LiveSegmentResult,
+        start_port_positions: LivePortPositionSnapshot | None = None,
+        start_active_cell_ids: tuple[str, ...] | None = None,
+        record_propulsion_history: bool = True,
     ) -> LiveSegmentResult:
         if requested_obs is None:
             final_obs = None
@@ -6110,8 +6172,16 @@ class LiveMotorSession:
             delta_reaction_extent_fmol=delta_rxn,
             delta_field_uptake_fmol=delta_field,
         )
-        sub_tuple = tuple(all_prop_subsegments)
-        combined_prop = self._aggregate_propulsion_states(sub_tuple, self.time - start_time)
+        sub_tuple: tuple[_PropulsionSubSegment, ...] | None = (
+            tuple(all_prop_subsegments)
+            if (record_propulsion_history or all_prop_subsegments)
+            else None
+        )
+        combined_prop = (
+            self._aggregate_propulsion_states(sub_tuple, self.time - start_time)
+            if sub_tuple
+            else None
+        )
         return replace(
             last_seg,
             start_time=start_time,
@@ -6127,6 +6197,8 @@ class LiveMotorSession:
             propulsion=combined_prop,
             divisions=tuple(all_divs),
             _propulsion_subsegments=sub_tuple,
+            _start_port_positions=start_port_positions,
+            _start_active_cell_ids=start_active_cell_ids,
         )
 
     def _advance_to_boundaries(
@@ -6142,6 +6214,8 @@ class LiveMotorSession:
         per-event division split-work rows, and chronological propulsion integrals)."""
         start_time = self.time
         start_step = self.step_index
+        start_port_positions = self.current_port_positions
+        start_active_cell_ids = self.active_cell_ids if self._has_moving_slot_division else None
         requested_obs = self._resolve_requested_observations(
             observe, full_seg_times, start_time, t_applied
         )
@@ -6187,7 +6261,8 @@ class LiveMotorSession:
                 seg_target = t_mark if t_next == t_applied else t_next
                 seg = self._advance_single_segment(seg_target, observe=seg_obs)
                 last_seg = seg
-                all_prop_subsegments.extend(seg._propulsion_subsegments)
+                if seg._propulsion_subsegments is not None:
+                    all_prop_subsegments.extend(seg._propulsion_subsegments)
                 if seg.observations is not None:
                     collected_obs.append((sub_indices, seg.observations))
                 all_times.append(seg.times if not all_times else seg.times[1:])
@@ -6227,6 +6302,9 @@ class LiveMotorSession:
             merged_rc=merged_rc,
             all_prop_subsegments=all_prop_subsegments,
             last_seg=last_seg,
+            start_port_positions=start_port_positions,
+            start_active_cell_ids=start_active_cell_ids,
+            record_propulsion_history=bool(all_prop_subsegments),
         )
 
     def advance_to(
@@ -6283,6 +6361,8 @@ class LiveMotorSession:
         dt = self.dt
         start_time = self.time
         start_step = self.step_index
+        start_port_positions = self.current_port_positions
+        start_active_cell_ids = self.active_cell_ids if self._has_moving_slot_division else None
         requested_obs = self._resolve_requested_observations(
             observe, full_seg_times, start_time, t_applied
         )
@@ -6348,8 +6428,11 @@ class LiveMotorSession:
                     sub_indices = [i for i, _ in sub_items]
                     seg_obs = [t for _, t in sub_items] if sub_items else None
                 seg_target = t_mark if t_next == t_applied else t_next
-                seg = self._advance_single_segment(seg_target, observe=seg_obs)
+                seg = self._advance_single_segment(
+                    seg_target, observe=seg_obs, _record_empty_propulsion=True
+                )
                 last_seg = seg
+                assert seg._propulsion_subsegments is not None
                 all_prop_subsegments.extend(seg._propulsion_subsegments)
                 if seg.observations is not None:
                     collected_obs.append((sub_indices, seg.observations))
@@ -6383,6 +6466,19 @@ class LiveMotorSession:
                         div_res = self.evaluate_division_triggers()
                         if div_res:
                             all_divs.extend(div_res)
+                            step_placements = tuple(
+                                r._placement
+                                for r in div_res
+                                if r.executed and r._placement is not None
+                            )
+                            if step_placements:
+                                all_prop_subsegments[-1] = replace(
+                                    all_prop_subsegments[-1],
+                                    divisions=(
+                                        *all_prop_subsegments[-1].divisions,
+                                        *step_placements,
+                                    ),
+                                )
                             if self._incomplete_reason is not None:
                                 break
         except Exception:
@@ -6405,6 +6501,9 @@ class LiveMotorSession:
             merged_rc=merged_rc,
             all_prop_subsegments=all_prop_subsegments,
             last_seg=last_seg,
+            start_port_positions=start_port_positions,
+            start_active_cell_ids=start_active_cell_ids,
+            record_propulsion_history=True,
         )
 
     def _advance_single_segment(
@@ -6412,12 +6511,14 @@ class LiveMotorSession:
         t_mark: float,
         *,
         observe: Literal["end", "scheduled", "all"] | Sequence[float] | None = "end",
+        _record_empty_propulsion: bool = False,
     ) -> LiveSegmentResult:
         blas_threads.verify_pinned("LiveMotorSession.advance_to")
         started = perf_counter()
 
         start_time = self.time
         start_step = self.step_index
+        start_active_cells = self.active_cell_ids if self._has_moving_slot_division else None
         pending_at_start = self._pending_division_events(start_time)
         t_applied, seg_times, seg_steps, mark_snaps = self._segment_times(t_mark)
         requested_obs = self._resolve_requested_observations(observe, seg_times, start_time, t_applied)
@@ -6883,8 +6984,8 @@ class LiveMotorSession:
             timings["device_row_check_seconds"] = device_check_seconds
             timings["host_row_check_seconds"] = host_check_seconds
 
-        prop_subsegments = (
-            (
+        if self._propulsion:
+            prop_subsegments: tuple[_PropulsionSubSegment, ...] | None = (
                 _PropulsionSubSegment(
                     couplings=self._propulsion,
                     delta_rotor_angle_rad=delta_rotor,
@@ -6892,9 +6993,17 @@ class LiveMotorSession:
                     end_propulsion=seg_propulsion,
                 ),
             )
-            if self._propulsion
-            else ()
-        )
+        elif _record_empty_propulsion:
+            prop_subsegments = (
+                _PropulsionSubSegment(
+                    couplings=MappingProxyType({}),
+                    delta_rotor_angle_rad=delta_rotor,
+                    dt=float(t_applied) - start_time,
+                    end_propulsion=None,
+                ),
+            )
+        else:
+            prop_subsegments = None
 
         return LiveSegmentResult(
             start_time=start_time,
@@ -6915,6 +7024,8 @@ class LiveMotorSession:
             extents=seg_extents,
             propulsion=seg_propulsion,
             _propulsion_subsegments=prop_subsegments,
+            _start_port_positions=seg_port_snapshot,
+            _start_active_cell_ids=start_active_cells,
         )
 
     # ------------------------------------------------------------------ live observation & readouts
@@ -7507,10 +7618,30 @@ class LiveMotorSession:
         dt_seg = float(segment.end_time) - float(segment.start_time)
         delta_theta_all = np.asarray(segment.extents.delta_rotor_angle_rad, dtype=np.float64)
         cur_ports = self.current_port_positions
-        subsegments = (
-            segment._propulsion_subsegments
-            if segment._propulsion_subsegments
-            else (
+        start_ports = segment._start_port_positions
+        start_active = (
+            frozenset(segment._start_active_cell_ids)
+            if segment._start_active_cell_ids is not None
+            else None
+        )
+        at_current_time = clock_instants.same_instant(float(segment.end_time), self.time)
+        has_pending_div = self._has_moving_slot_division and bool(self._pending_division_events())
+
+        if segment._propulsion_subsegments is not None:
+            subsegments = segment._propulsion_subsegments
+        elif has_pending_div and at_current_time:
+            # Segment had no propulsion attached during execution; current propulsion was attached
+            # only with a pending division at end_time and must not apply retroactively.
+            subsegments = (
+                _PropulsionSubSegment(
+                    couplings=MappingProxyType({}),
+                    delta_rotor_angle_rad=delta_theta_all,
+                    dt=dt_seg,
+                    end_propulsion=None,
+                ),
+            )
+        else:
+            subsegments = (
                 _PropulsionSubSegment(
                     couplings=self._propulsion,
                     delta_rotor_angle_rad=delta_theta_all,
@@ -7518,68 +7649,195 @@ class LiveMotorSession:
                     end_propulsion=segment.propulsion,
                 ),
             )
-        )
 
+        if has_pending_div and at_current_time:
+            recorded_daughters = {
+                div.daughter_cell_id for sub in subsegments for div in sub.divisions
+            }
+            extra_end_placements = tuple(
+                self._division_placements_by_daughter[ev.daughter_cell_id]
+                for ev in self._pending_division_events()
+                if ev.daughter_cell_id not in recorded_daughters
+                and ev.daughter_cell_id in self._division_placements_by_daughter
+            )
+            if extra_end_placements:
+                if subsegments:
+                    subsegments = (
+                        *subsegments[:-1],
+                        replace(
+                            subsegments[-1],
+                            divisions=(*subsegments[-1].divisions, *extra_end_placements),
+                        ),
+                    )
+                else:
+                    subsegments = (
+                        _PropulsionSubSegment(
+                            couplings=MappingProxyType({}),
+                            delta_rotor_angle_rad=np.zeros_like(delta_theta_all),
+                            dt=0.0,
+                            end_propulsion=None,
+                            divisions=extra_end_placements,
+                        ),
+                    )
+
+        all_bodies: list[str] = list(self._propulsion.keys())
+        body_coupling_ref: dict[str, PropulsionCoupling] = dict(self._propulsion)
+        for sub in subsegments:
+            for bid, cpl in sub.couplings.items():
+                if bid not in body_coupling_ref:
+                    all_bodies.append(bid)
+                    body_coupling_ref[bid] = cpl
+
+        body_cell: dict[str, str | None] = {}
         body_port: dict[str, str | None] = {}
-        for bid, cpl in self._propulsion.items():
+        cell_to_bodies: dict[str, list[str]] = {}
+        for bid, cpl in body_coupling_ref.items():
             cid = self._rotor_to_cell_id.get(cpl.rotor_ids[0])
+            body_cell[bid] = cid
             body_port[bid] = self._cell_to_port_id.get(cid) if cid is not None else None
+            if cid is not None:
+                cell_to_bodies.setdefault(cid, []).append(bid)
 
-        raw_positions: dict[str, np.ndarray] = {}
-        new_orientations: dict[str, np.ndarray] = {}
-        lab_disps: dict[str, np.ndarray] = {}
-        body_disps: dict[str, np.ndarray] = {}
-        body_rots: dict[str, np.ndarray] = {}
-        last_sub_states: dict[str, BodyPropulsionState | None] = {}
-        last_sub_cpl: dict[str, PropulsionCoupling | None] = {}
-        port_candidates: dict[str, np.ndarray] = {}
+        born_cells: set[str] = {
+            div.daughter_cell_id for sub in subsegments for div in sub.divisions
+        }
+        div_cells: set[str] = set()
+        for sub in subsegments:
+            for div in sub.divisions:
+                div_cells.add(div.mother_cell_id)
+                div_cells.add(div.daughter_cell_id)
 
-        for bid in self._propulsion:
-            q_cur = validated_q.get(bid, np.eye(3, dtype=np.float64)).copy()
-            dx_lab = np.zeros((3,), dtype=np.float64)
-            dx_body_acc = np.zeros((3,), dtype=np.float64)
-            dphi_body_acc = np.zeros((3,), dtype=np.float64)
-            last_st: BodyPropulsionState | None = None
-            last_cpl: PropulsionCoupling | None = None
-            for sub in subsegments:
+        def _initial_port_pos(cid: str | None) -> np.ndarray:
+            pid = self._cell_to_port_id.get(cid) if cid is not None else None
+            if pid is not None:
+                if start_ports is not None and (start_active is None or cid in start_active):
+                    return np.asarray(start_ports.positions_m[pid], dtype=np.float64).copy()
+                if cur_ports is not None:
+                    return np.asarray(cur_ports.positions_m[pid], dtype=np.float64).copy()
+            return np.zeros((3,), dtype=np.float64)
+
+        pos_body: dict[str, np.ndarray] = {}
+        orient_body: dict[str, np.ndarray] = {}
+        cell_pos: dict[str, np.ndarray] = {}
+        cell_orient: dict[str, np.ndarray] = {}
+        lab_disps: dict[str, np.ndarray] = {
+            bid: np.zeros((3,), dtype=np.float64) for bid in all_bodies
+        }
+        body_disps: dict[str, np.ndarray] = {
+            bid: np.zeros((3,), dtype=np.float64) for bid in all_bodies
+        }
+        body_rots: dict[str, np.ndarray] = {
+            bid: np.zeros((3,), dtype=np.float64) for bid in all_bodies
+        }
+        last_sub_states: dict[str, BodyPropulsionState | None] = dict.fromkeys(all_bodies, None)
+        last_sub_cpl: dict[str, PropulsionCoupling | None] = dict.fromkeys(all_bodies, None)
+
+        for bid in all_bodies:
+            cid = body_cell[bid]
+            if bid in validated_pos:
+                x0 = validated_pos[bid].copy()
+            elif cid is not None and cid in born_cells:
+                x0 = np.zeros((3,), dtype=np.float64)
+            else:
+                x0 = _initial_port_pos(cid)
+            q0 = validated_q[bid].copy() if bid in validated_q else np.eye(3, dtype=np.float64)
+            pos_body[bid] = x0
+            orient_body[bid] = q0
+            if cid is not None and (cid not in cell_pos or bid in validated_pos):
+                cell_pos[cid] = x0
+            if cid is not None and (cid not in cell_orient or bid in validated_q):
+                cell_orient[cid] = q0
+
+        for cid in div_cells:
+            if cid not in cell_pos:
+                cell_pos[cid] = _initial_port_pos(cid)
+                cell_orient[cid] = np.eye(3, dtype=np.float64)
+
+        n_subs = len(subsegments)
+        for sub_idx, sub in enumerate(subsegments):
+            for bid in all_bodies:
                 cpl_k = sub.couplings.get(bid)
                 if cpl_k is None:
-                    last_st = None
-                    last_cpl = None
+                    last_sub_states[bid] = None
+                    last_sub_cpl[bid] = None
                     continue
                 r_indices = [self._rotor_index_by_id[rid] for rid in cpl_k.rotor_ids]
                 dtheta_g = np.asarray(sub.delta_rotor_angle_rad[r_indices], dtype=np.float64)
                 m_v, m_omega = cpl_k.propulsion_mobility()
                 dx_k = m_v @ dtheta_g
                 dphi_k = m_omega @ dtheta_g
+                q_cur = orient_body[bid]
                 q_mid = q_cur @ _rodrigues_so3(0.5 * dphi_k)
-                q_cur = q_cur @ _rodrigues_so3(dphi_k)
-                dx_lab = dx_lab + (q_mid @ dx_k)
-                dx_body_acc = dx_body_acc + dx_k
-                dphi_body_acc = dphi_body_acc + dphi_k
+                q_next = q_cur @ _rodrigues_so3(dphi_k)
+                dx_lab_k = q_mid @ dx_k
+                pos_body[bid] = pos_body[bid] + dx_lab_k
+                orient_body[bid] = q_next
+                lab_disps[bid] = lab_disps[bid] + dx_lab_k
+                body_disps[bid] = body_disps[bid] + dx_k
+                body_rots[bid] = body_rots[bid] + dphi_k
+                cid = body_cell[bid]
+                if cid is not None:
+                    cell_pos[cid] = pos_body[bid]
+                    cell_orient[cid] = q_next
                 if sub.end_propulsion is not None and bid in sub.end_propulsion:
-                    last_st = sub.end_propulsion[bid]
-                    last_cpl = cpl_k
+                    last_sub_states[bid] = sub.end_propulsion[bid]
+                    last_sub_cpl[bid] = cpl_k
                 else:
-                    last_st = None
-                    last_cpl = None
+                    last_sub_states[bid] = None
+                    last_sub_cpl[bid] = None
 
-            if bid in validated_pos:
-                x0 = validated_pos[bid]
-            elif cur_ports is not None and body_port[bid] is not None:
-                x0 = np.asarray(cur_ports.positions_m[body_port[bid]], dtype=np.float64)
-            else:
-                x0 = np.zeros((3,), dtype=np.float64)
-            x_raw = x0 + dx_lab
-            raw_positions[bid] = x_raw
-            new_orientations[bid] = q_cur
-            lab_disps[bid] = dx_lab
-            body_disps[bid] = dx_body_acc
-            body_rots[bid] = dphi_body_acc
-            last_sub_states[bid] = last_st
-            last_sub_cpl[bid] = last_cpl
+            if sub.divisions:
+                split_port_candidates: dict[str, np.ndarray] = {}
+                split_cells_for_port: dict[str, str] = {}
+                for div in sub.divisions:
+                    m_cid = div.mother_cell_id
+                    d_cid = div.daughter_cell_id
+                    x_m = cell_pos[m_cid]
+                    q_m = cell_orient[m_cid]
+                    f = float(div.volume_fraction)
+                    dl = float(div.separation_m)
+                    e_m = np.asarray(div.separation_axis, dtype=np.float64)
+                    x_m_new = x_m - (1.0 - f) * dl * e_m
+                    x_d_new = x_m + f * dl * e_m
+                    cell_pos[m_cid] = x_m_new
+                    cell_pos[d_cid] = x_d_new
+                    cell_orient[m_cid] = q_m.copy()
+                    cell_orient[d_cid] = q_m.copy()
+                    for bid_m in cell_to_bodies.get(m_cid, ()):
+                        pos_body[bid_m] = x_m_new
+                        orient_body[bid_m] = q_m.copy()
+                    for bid_d in cell_to_bodies.get(d_cid, ()):
+                        pos_body[bid_d] = x_d_new
+                        orient_body[bid_d] = q_m.copy()
+                    if self._has_continuum_field and sub_idx < n_subs - 1:
+                        m_pid = self._cell_to_port_id.get(m_cid)
+                        d_pid = self._cell_to_port_id.get(d_cid)
+                        if m_pid is not None:
+                            split_port_candidates[m_pid] = x_m_new
+                            split_cells_for_port[m_pid] = m_cid
+                        if d_pid is not None:
+                            split_port_candidates[d_pid] = x_d_new
+                            split_cells_for_port[d_pid] = d_cid
+                if split_port_candidates:
+                    mid_map = self.map_port_positions(
+                        split_port_candidates,
+                        boundary_mode=boundary_mode,
+                        wall_margin_m=wall_margin_m,
+                    )
+                    for pid_s, cid_s in split_cells_for_port.items():
+                        mapped_arr = np.asarray(mid_map.positions_m[pid_s], dtype=np.float64)
+                        cell_pos[cid_s] = mapped_arr
+                        for bid_s in cell_to_bodies.get(cid_s, ()):
+                            pos_body[bid_s] = mapped_arr
+
+        raw_positions: dict[str, np.ndarray] = {}
+        new_orientations: dict[str, np.ndarray] = {}
+        port_candidates: dict[str, np.ndarray] = {}
+        for bid in self._propulsion:
+            raw_positions[bid] = pos_body[bid]
+            new_orientations[bid] = orient_body[bid]
             if self._has_continuum_field and body_port[bid] is not None:
-                port_candidates[body_port[bid]] = x_raw
+                port_candidates[body_port[bid]] = pos_body[bid]
 
         port_mapping = (
             self.map_port_positions(
@@ -7589,8 +7847,6 @@ class LiveMotorSession:
             else None
         )
 
-        at_current_time = clock_instants.same_instant(float(segment.end_time), self.time)
-        has_pending_div = self._has_moving_slot_division and bool(self._pending_division_events())
         use_fallback: dict[str, bool] = {
             bid: (
                 last_sub_states[bid] is None

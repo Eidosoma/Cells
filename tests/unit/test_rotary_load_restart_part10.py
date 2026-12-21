@@ -444,6 +444,25 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
         assert all(float(pr2[b].total_viscous_power_pJ_s) > 0.0 for b in ("cell_0", "cell_1"))
         steps2 = sess.step_propulsion(seg1)
         assert set(steps2.keys()) == {"cell_0", "cell_1"}
+        # Review 3 Finding 1 (compiled CPU JAX Gen-1): equal split preserves pre-split z travel
+        # identically whether starting position is omitted or passed explicitly.
+        steps2_ex = sess.step_propulsion(seg1, positions={"cell_0": (12e-6, 6e-6, 3e-6)})
+        assert float(steps2["cell_0"].position_m[2]) > 3e-6
+        np.testing.assert_allclose(
+            steps2["cell_0"].position_m[2], steps2["cell_1"].position_m[2], rtol=0.0, atol=1e-18
+        )
+        np.testing.assert_allclose(
+            steps2["cell_0"].position_m, steps2_ex["cell_0"].position_m, rtol=0.0, atol=1e-18
+        )
+        np.testing.assert_allclose(
+            steps2["cell_1"].position_m, steps2_ex["cell_1"].position_m, rtol=0.0, atol=1e-18
+        )
+        np.testing.assert_allclose(
+            0.5 * (steps2["cell_0"].position_m + steps2["cell_1"].position_m)[0],
+            12e-6,
+            rtol=0.0,
+            atol=1e-18,
+        )
 
         # Save mid-run snapshot AFTER Gen-1 executed, BEFORE Gen-2 simultaneous division!
         sess.save_snapshot(snap_dir)
@@ -463,6 +482,31 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
         assert all(float(pr4[b].total_viscous_power_pJ_s) > 0.0 for b in pr4)
         steps4 = sess.step_propulsion(seg2)
         assert set(steps4.keys()) == {"cell_0", "cell_1", "cell_2", "cell_3"}
+        # Review 3 Finding 1 (compiled CPU JAX Gen-2 2->4): all 4 descendants inherit pre-split z.
+        steps4_chain = sess.step_propulsion(
+            seg2,
+            positions={
+                "cell_0": steps2["cell_0"].position_m,
+                "cell_1": steps2["cell_1"].position_m,
+            },
+            orientations={
+                "cell_0": steps2["cell_0"].orientation,
+                "cell_1": steps2["cell_1"].orientation,
+            },
+        )
+        for bid_g2 in ("cell_1", "cell_2", "cell_3"):
+            np.testing.assert_allclose(
+                steps4["cell_0"].position_m[2],
+                steps4[bid_g2].position_m[2],
+                rtol=0.0,
+                atol=1e-16,
+            )
+            np.testing.assert_allclose(
+                steps4_chain["cell_0"].position_m[2],
+                steps4_chain[bid_g2].position_m[2],
+                rtol=0.0,
+                atol=1e-16,
+            )
         for bstep in steps4.values():
             assert np.allclose(bstep.orientation.T @ bstep.orientation, np.eye(3), atol=1e-12)
 
@@ -607,3 +651,46 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
             assert set(z_full.files) == set(z_res.files)
             for k_arr in z_full.files:
                 assert z_full[k_arr].tobytes() == z_res[k_arr].tobytes()
+
+    # Review 3 Finding 2 (compiled CPU JAX): propulsion first attached at 4 ms division yields
+    # 0.0 displacement on 0->4 ms and identical 1-call (0->6 ms) vs 2-call (0->4->6 ms) travel.
+    with (
+        LiveMotorSession(spec, policy=policy, propulsion=None) as s_f2_one,
+        LiveMotorSession(spec, policy=policy, propulsion=None) as s_f2_two,
+    ):
+        for s_f2 in (s_f2_one, s_f2_two):
+            s_f2.set_division_thresholds(
+                length_m=l_div_m,
+                volume_fraction=0.5,
+                area_fraction=0.5,
+                rotor_fraction=0.5,
+                separation_axis=(1.0, 0.0, 0.0),
+                separation_m=2.0e-6,
+                propulsion_factory=_prop_factory,
+                auto_trigger=True,
+            )
+        seg_f2_6 = s_f2_one.advance_to(0.006, observe=None)
+        st_f2_6 = s_f2_one.step_propulsion(seg_f2_6)
+        seg_f2_4 = s_f2_two.advance_to(0.004, observe=None)
+        st_f2_4 = s_f2_two.step_propulsion(seg_f2_4)
+        seg_f2_46 = s_f2_two.advance_to(0.006, observe=None)
+        st_f2_46 = s_f2_two.step_propulsion(
+            seg_f2_46,
+            positions={k: v.position_m for k, v in st_f2_4.items()},
+            orientations={k: v.orientation for k, v in st_f2_4.items()},
+        )
+        for bid_f2 in ("cell_0", "cell_1"):
+            assert np.array_equal(st_f2_4[bid_f2].displacement_lab_m, np.zeros(3))
+            assert float(np.linalg.norm(st_f2_6[bid_f2].displacement_lab_m)) > 0.0
+            np.testing.assert_allclose(
+                st_f2_6[bid_f2].displacement_lab_m,
+                st_f2_4[bid_f2].displacement_lab_m + st_f2_46[bid_f2].displacement_lab_m,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                st_f2_6[bid_f2].position_m,
+                st_f2_46[bid_f2].position_m,
+                rtol=1e-14,
+                atol=1e-22,
+            )

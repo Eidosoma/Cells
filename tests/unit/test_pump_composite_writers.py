@@ -2421,6 +2421,65 @@ def test_moving_slot_division_reference4a_4b_and_zero_transfer_conservation():
     assert float(np.max(np.abs(bal_n4["charge"]))) < 1e-25
     assert float(np.max(np.abs(bal_n4["rotor_turns"]))) < 1e-12
 
+    # Exact float64 integer motor-allocation floor across NumPy & compiled CPU JAX (no +1e-12 hack):
+    # N=4, share=nextafter(0.5, 0.0) -> (1, 3); N=2, allow_nonmotile=False -> refused (0, 2);
+    # N=2, allow_nonmotile=True -> (0, 2); N=4, share=nextafter(1.0, 0.0) -> (3, 1);
+    # N=3, share=1/3 -> refused (exact Fraction(1/3)*3 < 1); N=2**53 exact floor.
+    import jax
+    import jax.numpy as jnp
+
+    st_r0, p_r0 = m_n4.initial_values(spec_n4)
+    jit_div = jax.jit(
+        lambda s, p_arg, pl: msd_op.apply_division_event(s, p_arg, pl, xp=jnp)
+    )
+    below_half = math.nextafter(0.5, 0.0)
+    below_one = math.nextafter(1.0, 0.0)
+    for n_rot, share, allow_nm, expected in (
+        (4.0, below_half, False, (1.0, 3.0)),
+        (2.0, below_half, False, None),
+        (2.0, below_half, True, (0.0, 2.0)),
+        (4.0, below_one, False, (3.0, 1.0)),
+        (3.0, 1.0 / 3.0, False, None),
+    ):
+        rc_arr = np.asarray(p_r0.rotor_count, dtype=np.float64).copy()
+        rc_arr[0] = n_rot
+        p_case = p_r0._replace(
+            rotor_count=rc_arr,
+            division_allow_nonmotile_daughter=np.asarray(allow_nm, dtype=bool),
+        )
+        pl_case = msd_op.DivisionEventPayload(
+            mother_idx=0,
+            daughter_idx=1,
+            volume_fraction=0.5,
+            area_fraction=0.5,
+            rotor_fraction=share,
+            do_divide=True,
+        )
+        st_np_r, ok_np_r = msd_op.apply_division_event(st_r0, p_case, pl_case, xp=np)
+        st_jx_r, ok_jx_r = jit_div(
+            jax.tree.map(jnp.asarray, st_r0),
+            jax.tree.map(jnp.asarray, p_case),
+            jax.tree.map(jnp.asarray, pl_case),
+        )
+        for st_out, ok_out in ((st_np_r, bool(ok_np_r)), (st_jx_r, bool(ok_jx_r))):
+            if expected is None:
+                assert not ok_out
+                assert [int(x) for x in st_out.division_active_cell_mask] == [1, 0, 0, 0]
+            else:
+                assert ok_out
+                rc_post = np.asarray(p_case.rotor_count) + np.asarray(
+                    st_out.division_rotor_count_increment
+                )
+                assert (float(rc_post[0]), float(rc_post[1])) == expected
+    big_n = float(2**53)
+    big_np = msd_op._exact_product_floor(np.float64(big_n), np.float64(below_half), xp=np)
+    assert float(big_np) == float(2**52 - 1)
+    assert float(
+        jax.jit(lambda a, b: msd_op._exact_product_floor(a, b, xp=jnp))(
+            jnp.asarray(big_n, dtype=jnp.float64), jnp.asarray(below_half, dtype=jnp.float64)
+        )
+    ) == float(2**52 - 1)
+
 
 def test_moving_slot_division_dormant_isolation_and_planted_failures():
     """Design §4.3 dormant-slot 0-ULP 1-of-4 vs 1-of-1 isolation + Planted Failures 2 and 4."""
@@ -3504,10 +3563,22 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         sg_p1 = s_pm2.advance_to(0.002, observe=None)
         tp_p1 = s_pm2.step_propulsion(sg_p1)
         sg_p2 = s_pm2.advance_to(0.004, observe=None)
-        tp_p2 = s_pm2.step_propulsion(sg_p2, orientations={"cell_0": tp_p1["cell_0"].orientation})
+        tp_p2 = s_pm2.step_propulsion(
+            sg_p2,
+            positions={"cell_0": tp_p1["cell_0"].position_m},
+            orientations={"cell_0": tp_p1["cell_0"].orientation},
+        )
+        # Newborn inherits mother's rotated orientation at birth while having 0.0 pre-birth travel.
+        np.testing.assert_allclose(
+            tp_p2["cell_1"].orientation, tp_p2["cell_0"].orientation, rtol=1e-14, atol=1e-15
+        )
         sg_p3 = s_pm2.advance_to(0.006, observe=None)
         tp_p3 = s_pm2.step_propulsion(
             sg_p3,
+            positions={
+                "cell_0": tp_p2["cell_0"].position_m,
+                "cell_1": tp_p2["cell_1"].position_m,
+            },
             orientations={
                 "cell_0": tp_p2["cell_0"].orientation,
                 "cell_1": tp_p2["cell_1"].orientation,
@@ -3522,6 +3593,9 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             atol=1e-22,
         )
         np.testing.assert_allclose(
+            st_pm6["cell_0"].position_m, tp_p3["cell_0"].position_m, rtol=1e-14, atol=1e-22
+        )
+        np.testing.assert_allclose(
             st_pm6["cell_0"].orientation, tp_p3["cell_0"].orientation, rtol=1e-14, atol=1e-15
         )
         np.testing.assert_allclose(
@@ -3534,6 +3608,9 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             st_pm6["cell_1"].position_m, tp_p3["cell_1"].position_m, rtol=1e-14, atol=1e-22
         )
         np.testing.assert_allclose(
+            st_pm6["cell_1"].orientation, tp_p3["cell_1"].orientation, rtol=1e-14, atol=1e-15
+        )
+        np.testing.assert_allclose(
             seg_pm6.propulsion["cell_1"].body_frame_integrated_displacement_m,
             sg_p3.propulsion["cell_1"].body_frame_integrated_displacement_m,
             rtol=1e-14,
@@ -3541,34 +3618,94 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         )
         assert np.array_equal(tp_p2["cell_1"].displacement_lab_m, np.zeros(3))
 
-    # Review Track 2 Round 2 Blocker 1 regressions:
+    # Review 3 Finding 1 regressions: equal (f=0.5) and unequal (f=0.35) interior splits with
+    # pre-split z travel, both with and without explicit starting positions, preserve exact
+    # volume-weighted midpoint, separation vector, orientation inheritance, and 0.0 newborn travel.
+    p_mid_interior = np.array([1.0 * dx, 1.0 * dx, 0.5 * dx], dtype=np.float64)
+    sep_req = 2.0e-6
+    for f_split, sep_ax in ((0.5, (1.0, 0.0, 0.0)), (0.35, (0.0, 1.0, 0.0))):
+        with LiveMotorSession(spec, propulsion={"cell_0": gr0}) as s_split:
+            s_split.set_division_thresholds(
+                length_m=5.0e-6,
+                volume_fraction=f_split,
+                area_fraction=f_split,
+                rotor_fraction=0.5,
+                separation_axis=sep_ax,
+                separation_m=sep_req,
+                propulsion_factory=_f1_gr_factory,
+                auto_trigger=True,
+            )
+            if sep_ax == (1.0, 0.0, 0.0):
+                # Relocate to interior x=6 um at boundary t=2 ms, then swim & split at 4 ms.
+                s_split.advance_to(0.002, observe=None)
+                s_split.set_port_positions({"p_0": p_mid_interior})
+                p_start_sp = p_mid_interior
+            else:
+                # y=6 um is already centered in [0, 12 um]; test full 0->4 ms pre-split travel.
+                p_start_sp = np.asarray(
+                    s_split.current_port_positions.positions_m["p_0"], dtype=np.float64
+                )
+            seg_sp = s_split.advance_to(0.004, observe=None)
+            assert len(seg_sp.divisions) == 1 and seg_sp.divisions[0].executed
+            st_no_p = s_split.step_propulsion(seg_sp)
+            st_ex_p = s_split.step_propulsion(seg_sp, positions={"cell_0": p_start_sp})
+            dz_pre = float(st_no_p["cell_0"].displacement_lab_m[2])
+            assert abs(dz_pre) > 0.0
+            sep_vec_exp = sep_req * np.asarray(sep_ax, dtype=np.float64)
+            for st_res in (st_no_p, st_ex_p):
+                xm_p = st_res["cell_0"].position_m
+                xd_p = st_res["cell_1"].position_m
+                com_p = f_split * xm_p + (1.0 - f_split) * xd_p
+                np.testing.assert_allclose(
+                    com_p,
+                    p_start_sp + st_res["cell_0"].displacement_lab_m,
+                    rtol=0.0,
+                    atol=1e-18,
+                )
+                np.testing.assert_allclose(xd_p - xm_p, sep_vec_exp, rtol=0.0, atol=1e-18)
+                assert xm_p[2] == pytest.approx(p_start_sp[2] + dz_pre, rel=0.0, abs=1e-18)
+                assert xd_p[2] == pytest.approx(p_start_sp[2] + dz_pre, rel=0.0, abs=1e-18)
+                assert np.array_equal(st_res["cell_1"].displacement_lab_m, np.zeros(3))
+            np.testing.assert_allclose(
+                st_no_p["cell_0"].position_m, st_ex_p["cell_0"].position_m, rtol=0.0, atol=1e-18
+            )
+            np.testing.assert_allclose(
+                st_no_p["cell_1"].position_m, st_ex_p["cell_1"].position_m, rtol=0.0, atol=1e-18
+            )
+
+    # Review Track 2 Round 2 Blocker 1 + Review 3 Finding 2 regressions:
     # (a) propulsion=None -> advance_to -> set_propulsion_couplings -> step_propulsion(seg)
-    #     must use the fallback and produce exact non-zero displacement (not silent zeros);
+    #     AND direct legacy LiveSegmentResult without _propulsion_subsegments use the fallback;
     # (b) mixed auto_trigger starting with propulsion=None where propulsion_factory attaches
-    #     couplings at intermediate division integrates ONLY post-attachment travel (zero before).
+    #     couplings at t=4 ms gives 0.0 pre-attachment displacement on 0->4 ms and identical
+    #     1-call (0->6 ms) vs 2-call (0->4 ms + 4->6 ms) travel, position, and orientation.
     with LiveMotorSession(spec, propulsion=None) as s_late_prop:
         seg_late = s_late_prop.advance_to(0.002, observe=None)
         assert seg_late.propulsion is None
         s_late_prop.set_propulsion_couplings({"cell_0": pm_init})
         st_late = s_late_prop.step_propulsion(seg_late)
+        # Direct legacy LiveSegmentResult without _propulsion_subsegments reproduces fallback.
+        seg_legacy = dc_replace(seg_late, _propulsion_subsegments=None)
+        st_legacy = s_late_prop.step_propulsion(seg_legacy)
         mv_pm, mw_pm = pm_init.propulsion_mobility()
         dth_late = np.asarray([seg_late.extents.delta_rotor_angle_rad[0]], dtype=np.float64)
         exp_late_body = mv_pm @ dth_late
         exp_late_rot = mw_pm @ dth_late
         assert float(np.linalg.norm(exp_late_body)) > 0.0
-        np.testing.assert_allclose(
-            st_late["cell_0"].propulsion_state.body_frame_integrated_displacement_m,
-            exp_late_body,
-            rtol=1e-14,
-            atol=1e-22,
-        )
-        np.testing.assert_allclose(
-            st_late["cell_0"].rotation_body_rad,
-            exp_late_rot,
-            rtol=1e-14,
-            atol=1e-15,
-        )
-        assert float(np.linalg.norm(st_late["cell_0"].displacement_lab_m)) > 0.0
+        for st_chk in (st_late, st_legacy):
+            np.testing.assert_allclose(
+                st_chk["cell_0"].propulsion_state.body_frame_integrated_displacement_m,
+                exp_late_body,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                st_chk["cell_0"].rotation_body_rad,
+                exp_late_rot,
+                rtol=1e-14,
+                atol=1e-15,
+            )
+            assert float(np.linalg.norm(st_chk["cell_0"].displacement_lab_m)) > 0.0
 
     with (
         LiveMotorSession(spec, propulsion=None) as s_mix_one,
@@ -3586,16 +3723,38 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
             )
         seg_mx6 = s_mix_one.advance_to(0.006, observe=None)
         st_mx6 = s_mix_one.step_propulsion(seg_mx6)
-        # Step-by-step: propulsion is None during [0, 4ms], attached at 4ms division, runs [4ms, 6ms].
-        s_mix_step.advance_to(0.004, observe=None)
+        # Step-by-step: stop at 4 ms, call step_propulsion (0.0 displacement), then 4->6 ms.
+        seg_mx4 = s_mix_step.advance_to(0.004, observe=None)
+        assert seg_mx4.propulsion is None and len(seg_mx4.divisions) == 1
+        st_mx4 = s_mix_step.step_propulsion(seg_mx4)
         seg_mx_post = s_mix_step.advance_to(0.006, observe=None)
-        st_mx_post = s_mix_step.step_propulsion(seg_mx_post)
+        st_mx_post = s_mix_step.step_propulsion(
+            seg_mx_post,
+            positions={k: v.position_m for k, v in st_mx4.items()},
+            orientations={k: v.orientation for k, v in st_mx4.items()},
+        )
         for bid_mx in ("cell_0", "cell_1"):
+            assert np.array_equal(st_mx4[bid_mx].displacement_lab_m, np.zeros(3))
+            assert np.array_equal(
+                st_mx4[bid_mx].propulsion_state.body_frame_integrated_displacement_m, np.zeros(3)
+            )
             np.testing.assert_allclose(
                 st_mx6[bid_mx].displacement_lab_m,
-                st_mx_post[bid_mx].displacement_lab_m,
+                st_mx4[bid_mx].displacement_lab_m + st_mx_post[bid_mx].displacement_lab_m,
                 rtol=1e-14,
                 atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                st_mx6[bid_mx].position_m,
+                st_mx_post[bid_mx].position_m,
+                rtol=1e-14,
+                atol=1e-22,
+            )
+            np.testing.assert_allclose(
+                st_mx6[bid_mx].orientation,
+                st_mx_post[bid_mx].orientation,
+                rtol=1e-14,
+                atol=1e-15,
             )
             np.testing.assert_allclose(
                 seg_mx6.propulsion[bid_mx].body_frame_integrated_displacement_m,
