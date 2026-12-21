@@ -17,10 +17,16 @@
 // - **The site's text without script** (tools/stage_site.mjs, the element `cells-text`) and **its cover** (`cells-cover`,
 //   what a visitor with script sees while the page loads) are put away once the page has drawn.
 //
+// - **What this browser keeps** (KeptPart): on a page where a keep of replay data can stand (the viewer's keepsHere: a
+//   site's public page with a files block, in a browser with Cache Storage), the panel ends with the About words' `kept`
+//   sentence, how much is kept now (read as the panel opens, never before: src/lenses/spatial_keep.js, keptNow) and a
+//   button that forgets it all (forgetKept). On every other page there is no such part, and Cache Storage is not asked.
+//
 // What the page knows of itself it says: the map's date and the engine revision of its stamp, and on the site the
 // release its host profile names (src/core/host.js). Nothing else.
 
 import { h, svg, formatDate } from "./dom.js";
+import { forgetKept, keptNow } from "../lenses/spatial_keep.js";
 
 export const ABOUT_FORMAT = "cells.visualizer.about@1";
 /** The address's name for the panel (`#about`): no view has this id (tests/stage_site.test.mjs holds it). */
@@ -49,6 +55,8 @@ export function aboutOf(scene) {
     line: about.line.text.trim(),
     lead: said(about.lead),
     reading: said(about.reading),
+    // What this browser keeps of the site's replays: said only where a keep can stand (KeptPart).
+    kept: text(about.kept?.text),
     views: (Array.isArray(about.views) ? about.views : []).filter((view) => text(view?.id) && text(view?.text)).map((view) => ({ id: view.id, text: view.text.trim() })),
     source: { label: text(about.source.label) || "Source code", url: about.source.url, licence: text(about.source.licence?.name) ? { name: about.source.licence.name.trim(), path: text(about.source.licence.path) } : null },
     // What names anyone: the credit's words, and the organisation they name (the structured data's author and publisher).
@@ -124,6 +132,63 @@ export function placeIntro({ width, height, top, taken = [], size, gap = 8, side
     if (fits.length) return { left: Math.round(fits[0]), top: y };
   }
   return null;
+}
+
+/** The words of About's part on what this browser keeps (KeptPart). */
+export const KEPT_WORDS = Object.freeze({
+  heading: "Kept in this browser",
+  reading: "Reading what this browser keeps…",
+  none: "Nothing is kept now.",
+  refused: "This browser does not let the page read what it keeps.",
+  forgotten: "Forgotten: nothing is kept now, and nothing more is kept until the page is opened again.",
+  left: "The browser did not let all of it go; clearing this site's data in the browser removes the rest.",
+  button: "Forget kept replay data",
+});
+
+/** A number of bytes as the page says a size: MiB to one place, KiB whole, or bytes. */
+export function keptSize(bytes) {
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MiB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KiB`;
+  return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+}
+
+/**
+ * The line of the part on what this browser keeps, for what is known: `{ reading: true }` while it is read; what
+ * keptNow gave (`{ bytes }`, or null where the browser refused); what forgetKept gave, as `{ forgotten: true, left }`
+ * (null where it refused).
+ */
+export function keptWords(state) {
+  if (state?.reading) return KEPT_WORDS.reading;
+  if (state?.forgotten) return state.left === 0 ? KEPT_WORDS.forgotten : KEPT_WORDS.left;
+  if (!state || !Number.isFinite(state.bytes)) return KEPT_WORDS.refused;
+  return state.bytes > 0 ? `Kept now: ${keptSize(state.bytes)} of replay data.` : KEPT_WORDS.none;
+}
+
+/**
+ * About's part on what this browser keeps of the site's replays (src/lenses/spatial_keep.js), made with the panel where a
+ * keep can stand: the About words' sentence, a line of how much is kept now (read as it is made, which is as About opens)
+ * and a button that forgets it all, after which the line says nothing is kept. The button stands while anything is kept.
+ * `busy` is the read or the forgetting under way.
+ */
+export class KeptPart {
+  constructor(words) {
+    this.line = h("p", { class: "about-text about-kept-now", role: "status" }, keptWords({ reading: true }));
+    this.button = h("button", { class: "link-button about-forget", type: "button", hidden: true, onclick: () => this.forget() }, KEPT_WORDS.button);
+    this.element = h("section", { class: "about-kept" }, h("h3", {}, KEPT_WORDS.heading), h("p", { class: "about-text" }, words), this.line, h("p", { class: "about-forget-row" }, this.button));
+    this.busy = keptNow().then((now) => this.show(now, now?.packages > 0));
+  }
+
+  show(state, more) {
+    this.line.textContent = keptWords(state);
+    this.button.hidden = !more;
+    this.button.disabled = false;
+  }
+
+  forget() {
+    this.button.disabled = true;
+    this.busy = forgetKept().then((done) => this.show(done ? { forgotten: true, left: done.left } : null, Boolean(done?.left)));
+    return this.busy;
+  }
 }
 
 /** A link to another site, opened in a new tab, with words for a screen reader that say so. */
@@ -305,6 +370,8 @@ export class AboutPart {
     if (this.made) return this.made;
     const viewer = this.viewer, about = this.about, meta = viewer.model?.meta || {};
     const facts = pageFacts(meta, viewer.host, formatDate);
+    // What this browser keeps, where a keep can stand: read now, as the panel opens.
+    this.kept = about.kept && viewer.keepsHere?.() ? new KeptPart(about.kept) : null;
     const views = viewer.views.map((view) => ({ id: view.id, label: view.label, text: about.views.find((item) => item.id === view.id)?.text || null }));
     // A door does what its tab does when pressed (the Experiments tab, pressed in a view of its own, goes back to its landing).
     const door = (id) => {
@@ -334,7 +401,8 @@ export class AboutPart {
         views.map((view) => h("li", {}, h("p", { class: "panel-door" }, h("button", { class: "link-button", type: "button", dataset: { door: view.id }, onclick: () => door(view.id) }, `${view.label} →`)), view.text ? h("p", { class: "about-text" }, view.text) : null))
       ),
       about.reading.length ? [h("h3", {}, "How to read it"), about.reading.map((words) => h("p", { class: "about-text" }, words))] : null,
-      facts.length ? [h("h3", {}, "This page"), h("dl", { class: "facts" }, facts.map(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]))] : null
+      facts.length ? [h("h3", {}, "This page"), h("dl", { class: "facts" }, facts.map(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]))] : null,
+      this.kept?.element
     );
     this.made = [head, body];
     return this.made;
@@ -363,6 +431,9 @@ export const ABOUT_CSS = /* css */ `
 .about-source .about-source-link { font-weight: 600; }
 .about-links { display: grid; gap: 4px; font-size: 13px; }
 .about-views { display: grid; gap: 10px; }
+.about-kept { display: grid; gap: 6px; }
+.about-kept-now { color: var(--fg); }
+.about-forget { font-size: 13px; font-weight: 600; }
 .about-views .about-text { margin-top: 1px; }
 .about-head h2:focus { outline: none; }
 .about-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -373,6 +444,7 @@ export const ABOUT_CSS = /* css */ `
      row's far end its last tab could stand a fraction of a pixel past the row's edge: the row ends with 2 px of room. */
   .bar[data-squeeze~="5"] .switch { padding-right: 2px; }
   .about-source a, .about-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .about-forget { min-height: 44px; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) { .intro { transition: none; } }
 .is-still .intro { transition: none; }

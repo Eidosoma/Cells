@@ -39,7 +39,7 @@ import { SpatialLens } from "../lenses/spatial.js";
 import { MANIFEST_FILE, ReplayProblem } from "../spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
 import { FetchWaits } from "../lenses/spatial_fetch.js";
-import { packageKeep } from "../lenses/spatial_keep.js";
+import { keepStorage, packageKeep } from "../lenses/spatial_keep.js";
 import { cameraOf } from "../lenses/spatial_link.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
@@ -962,6 +962,16 @@ class CellsViewer extends HTMLElement {
     if (this.pageKind() !== "public") return null;
     const entry = entryOf(folder, this.files);
     return entry?.key === folder ? packageKeep(entry.hash) : null;
+  }
+
+  /**
+   * Whether a keep can stand on this page, as About says what is kept and offers to forget it (src/ui/about.js,
+   * KeptPart): a site's public page whose files block was read, in a browser with Cache Storage. Telling asks Cache
+   * Storage nothing. False on every other page: an unlisted page, a local page, the artifact's, a release staged before
+   * the store.
+   */
+  keepsHere() {
+    return this.pageKind() === "public" && this.files?.files instanceof Map && this.files.files.size > 0 && keepStorage() !== null;
   }
 
   /**
