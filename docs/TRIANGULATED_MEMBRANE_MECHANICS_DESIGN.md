@@ -102,4 +102,4 @@ Every trial and accepted state is validated without repair; violations refuse th
 
 ## 6. Standing Record
 
-`cells.model.triangulated_membrane_mechanics@1` starts at standing `development` in `docs/library/standing.json` for its M1 CPU FP64 fixed-topology scope, awaiting independent non-builder review (D430/D454 A4) and full engine gate before promotion.
+`cells.model.triangulated_membrane_mechanics@1` holds standing `development` in `docs/library/standing.json` for its M1 CPU FP64 fixed-topology scope (completed 3-round independent non-builder review and full Lane B `src/` gate in D526, `2f11675cc`; retained at `development` pending folded-shape conditioning/stability hardening and registered benchmarks).
