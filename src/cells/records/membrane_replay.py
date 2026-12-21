@@ -294,6 +294,7 @@ def _build_quantity_track(
     entity_id: str,
     domain_id: str,
     epoch_id: str,
+    schematic: bool = False,
 ) -> rec.Track:
     if not isinstance(spec, Mapping) or "values" not in spec or "meaning" not in spec:
         raise rec.RecordingRefused(
@@ -406,13 +407,28 @@ def _build_quantity_track(
             "role": role,
         }
 
+    raw_origin = spec.get("origin")
+    if raw_origin is None:
+        track_origin = dict(default_origin)
+    else:
+        if not isinstance(raw_origin, Mapping):
+            raise rec.RecordingRefused(
+                f"{kind_label} {track_id!r} origin must be a mapping, got {raw_origin!r}"
+            )
+        track_origin = dict(raw_origin)
+        if schematic and track_origin.get("kind") != "illustrative":
+            raise rec.RecordingRefused(
+                f"Uncalibrated schematic {kind_label} {track_id!r} requires "
+                f"origin kind 'illustrative' (got {track_origin.get('kind')!r})"
+            )
+
     fields: dict[str, Any] = {
         "track_id": str(track_id),
         "kind": "quantity",
         "entity_ids": [entity_id],
         "stream_id": "samples",
         "quantity": quantity_doc,
-        "origin": dict(spec.get("origin", default_origin)),
+        "origin": track_origin,
     }
     if is_vertex:
         fields["domain_id"] = domain_id
@@ -509,14 +525,15 @@ def export_membrane_replay(
                 "allow_uncalibrated_schematic=True cannot be combined with physical "
                 "length_scale or time_scale_s"
             )
-        if origin_kind == "simulated":
+        if origin_kind not in (None, "illustrative"):
             raise rec.RecordingRefused(
-                "Uncalibrated schematic exports cannot declare origin_kind='simulated'; "
-                "supply physical length_scale and time_scale_s or use origin_kind='illustrative'"
+                f"Uncalibrated schematic exports require origin_kind='illustrative' "
+                f"(got {origin_kind!r}); supply physical length_scale and time_scale_s for "
+                "non-illustrative origins"
             )
         l_scale = 1.0
         t_scale = 1.0
-        resolved_origin_kind = origin_kind or "illustrative"
+        resolved_origin_kind = "illustrative"
         resolved_origin_says = origin_says or (
             f"Uncalibrated reduced-unit output from {MODEL_ID} mapped 1:1 onto schematic "
             f"Spatial Replay v2 display axes ({length_unit}, s); not physical lengths or seconds."
@@ -676,6 +693,7 @@ def export_membrane_replay(
                 entity_id=entity_id,
                 domain_id=domain_id,
                 epoch_id=epoch_id,
+                schematic=allow_uncalibrated_schematic,
             )
         )
 
@@ -693,24 +711,27 @@ def export_membrane_replay(
                 entity_id=entity_id,
                 domain_id=domain_id,
                 epoch_id=epoch_id,
+                schematic=allow_uncalibrated_schematic,
             )
         )
 
-    # Authentic source identity: frozen snapshot if SNAPSHOT.json exists, checkout statement if
-    # run from a checkout, or caller-supplied explicit source (never fake engine:false / "m1").
+    # Authentic source identity: validate via spatial_replay.source_statement first so malformed
+    # caller dicts raise RecordingRefused cleanly (never KeyError), and never stamp git_revision
+    # on external non-engine producer_source runs.
     src = rec.engine_source() if source is None else source
-    is_engine = not (isinstance(src, dict) and src.get("engine") is False)
+    statement = rec.source_statement(src)
+    is_engine = statement.get("engine") is not False
     git_revision: str | None = None
+    producer_revision: str | None = None
     git_clean: bool | None = None
-    if isinstance(src, dict) and "git_revision" in src:
-        git_revision = str(src["git_revision"])
-        git_clean = bool(src["clean"])
+    if statement.get("frozen_snapshot") is True:
+        git_revision = str(statement["git_revision"])
+        git_clean = bool(statement["clean"])
     elif is_engine:
         git_revision, git_clean = _checkout_git_identity()
-    elif isinstance(src, dict):
-        rev = src.get("revision")
-        git_revision = str(rev) if isinstance(rev, str) else None
-        git_clean = bool(src["clean"]) if isinstance(src.get("clean"), bool) else None
+    else:
+        producer_revision = str(statement["revision"])
+        git_clean = bool(statement["clean"])
 
     phys_entry: dict[str, Any] = {
         "id": "helfrich-membrane-m1",
@@ -800,6 +821,8 @@ def export_membrane_replay(
     }
     if git_revision is not None:
         default_evidence["git_revision"] = git_revision
+    elif producer_revision is not None:
+        default_evidence["revision"] = producer_revision
     if git_clean is not None:
         default_evidence["clean"] = git_clean
         default_evidence["dirty"] = not git_clean
@@ -841,6 +864,8 @@ def export_membrane_replay(
     }
     if git_revision is not None:
         default_prov["git_revision"] = git_revision
+    elif producer_revision is not None:
+        default_prov["revision"] = producer_revision
     if git_clean is not None:
         default_prov["clean"] = git_clean
         default_prov["dirty"] = not git_clean

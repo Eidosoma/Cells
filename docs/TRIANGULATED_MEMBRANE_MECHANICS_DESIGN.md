@@ -79,9 +79,9 @@ Every trial and accepted state is validated without repair; violations refuse th
 - Every active vertex normal $\|\mathbf{N}_v\| > 0$ and satisfies the normal-conditioning floor $\|\mathbf{N}_v\| \ge 10^{-8} \sum_{f\ni v} A_f$ (`NORMAL_CONDITION_FLOOR = 1e-8`), failing closed before floating-point cancellation across folded opposing faces destroys the unit normal direction $\hat{\mathbf{n}}_v$.
 - For `"closed"` manifolds: enclosed volume $V > 0$.
 - Explicit step-rate bound $\Delta t \cdot \rho_{\max} \le B_{\text{solver}}$ ($B_{\text{euler}} = 1$, $B_{\text{rk4}} = 2$), where $\rho(\mathbf{x}, \theta)$ bounds the effective stiffness rate $\lambda_{\max}(\eta^{-1} H)$ by scattering:
-  - 1-ring bending biharmonic coupling ($d\mathbf{k}_v$);
-  - exact Loewner-order normal-derivative bending Hessians ($d\hat{\mathbf{n}}_v$ and $d^2\hat{\mathbf{n}}_v$, scaling as $\|\mathbf{k}_{\perp,v}\|^2 / \|\mathbf{N}_v\|^2$, $\|\mathbf{k}_v\| / \|\mathbf{N}_v\|^2$, and $1/\|\mathbf{N}_v\|$ via the exact 1-norm $\|d\mathbf{N}_v\| \le \sum_{e\ni v} l_e$ and $\|d^2\mathbf{N}_v\|$, vanishing smoothly when $\mathbf{k}_{\perp,v} = \mathbf{0}$ on flat sheets and bounding folded/creased vertices where $\|\mathbf{N}_v\|$ nearly cancels);
-  - smooth-Meyer $O(1/\delta)$ band curvature and obtuse $l_{\max}^3 / (2 A_f)^2$ curvature derivatives;
+  - the unified Term I Gauss–Newton bending square $\frac{\kappa_v}{4 A_v}(d\mathbf{k}_v\cdot\hat{\mathbf{n}}_v - 4 H_v\,dA_v + (\mathbf{k}_{\perp,v}\cdot d\mathbf{N}_v)/\|\mathbf{N}_v\|)^2$ via exact closed-form Meyer–Voronoi and $C^2$ blend area-gradient norms $\|\nabla_{\mathbf{p}_m} A_{f,k}\|$, exact 1-norm $\|d\mathbf{k}_v\|$, and exact 1-norm $\|d\mathbf{N}_v\| \le \sum_{e\ni v} l_e$;
+  - exact Loewner-order Term II normal-derivative bending Hessians ($d\hat{\mathbf{n}}_v$ and $d^2\hat{\mathbf{n}}_v$, scaling up to $\|\mathbf{k}_v\| / \|\mathbf{N}_v\|^2$ and $1/\|\mathbf{N}_v\|$, vanishing smoothly when $\mathbf{k}_{\perp,v} = \mathbf{0}$ on flat sheets and bounding folded/creased vertices where $\|\mathbf{N}_v\|$ nearly cancels);
+  - acute Meyer–Voronoi $O(\text{aspect}^2 / \sin\theta)$ and smooth-Meyer $O(1/\delta)$ band second derivatives in Term III plus obtuse $l_{\max}^3 / (2 A_f)^2$ curvature derivatives in Term IIc;
   - per-face $1/\sin\theta$ non-uniform Gaussian angle-deficit Hessians;
   - global area tension and closed-surface volume/pressure stiffness
   onto incident vertices before dividing by local $\eta_v$.

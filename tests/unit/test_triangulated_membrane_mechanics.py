@@ -385,6 +385,36 @@ def test_forces_fd_parity_numpy_jax_parity_and_step_bound():
     assert fine_run.diagnostics["max_energy_balance_allowance_used"] < 1e-2
     assert fine_run.observations.energy[-1] <= fine_run.observations.energy[0]
 
+    # High-aspect purely acute (face_in_blend == False) closed meshes where Meyer-Voronoi area
+    # variation (kv h_v^2 / A_v) (dA_v)^2 dominates Term I (Audit Round 1 Blocker 1).
+    r4 = 1.0 / math.sqrt(2.0)
+    z4 = math.sqrt(9.97**2 - r4**2)
+    v_b4 = np.array(
+        [
+            [r4, 0.0, 0.0],
+            [0.0, r4, 0.0],
+            [-r4, 0.0, 0.0],
+            [0.0, -r4, 0.0],
+            [0.0, 0.0, z4],
+            [0.0, 0.0, -0.2],
+        ]
+    )
+    f_b4 = np.array(
+        [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [1, 0, 5], [2, 1, 5], [3, 2, 5], [0, 3, 5]],
+        dtype=np.int64,
+    )
+    _assert_hessian_bounded(v_b4, f_b4, kappa=1.0, c0=0.0)
+    _assert_hessian_bounded(v_b4, f_b4, kappa=1.0, c0=100.0)
+    v_tall_tet = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.5, math.sqrt(3.0) / 2.0, 0.0],
+            [0.5, math.sqrt(3.0) / 6.0, 9.95],
+        ]
+    )
+    _assert_hessian_bounded(v_tall_tet, obt_f, kappa=[1.0, 1.0, 1.0, 0.0], c0=0.0)
+
     # Collapsed normal cancellation (||N_v|| / sum A_f < NORMAL_CONDITION_FLOOR) fails closed.
     v_collapsed = v_mod.copy()
     v_collapsed[3, 1] = 1e-11
@@ -1099,17 +1129,68 @@ console.log(JSON.stringify({{
 
     # Periodic seam unwrapping with explicit uncalibrated schematic mode + categorical track.
     per_dir = tmp_path / "periodic-replay-pkg"
-    with pytest.raises(rec.RecordingRefused, match="origin_kind='simulated'"):
+    for bad_kind in ("simulated", "reconstructed", "observed"):
+        with pytest.raises(rec.RecordingRefused, match="origin_kind='illustrative'"):
+            membrane_replay.export_membrane_replay(
+                tmp_path / f"bad-schematic-origin-{bad_kind}",
+                times=np.array([0.0]),
+                positions=vp_c[None, :, :],
+                faces=fp_c,
+                periods=per_c,
+                face_image=fimg_c,
+                allow_uncalibrated_schematic=True,
+                origin_kind=bad_kind,
+            )
+    with pytest.raises(rec.RecordingRefused, match="origin kind 'illustrative'"):
         membrane_replay.export_membrane_replay(
-            tmp_path / "bad-schematic-origin",
+            tmp_path / "bad-schematic-track-origin",
             times=np.array([0.0]),
             positions=vp_c[None, :, :],
             faces=fp_c,
             periods=per_c,
             face_image=fimg_c,
             allow_uncalibrated_schematic=True,
-            origin_kind="simulated",
+            vertex_quantities={
+                "z-height": {
+                    "values": vp_c[None, :, 2],
+                    "meaning": "z",
+                    "unit": "1",
+                    "origin": {"kind": "simulated", "says": "non-illustrative override"},
+                }
+            },
         )
+    # Malformed caller source fails closed with RecordingRefused (never KeyError), and external
+    # producer_source omits git_revision (recording revision instead).
+    with pytest.raises(rec.RecordingRefused, match="git_revision"):
+        membrane_replay.export_membrane_replay(
+            tmp_path / "bad-source-dict",
+            times=np.array([0.0]),
+            positions=vp_c[None, :, :],
+            faces=fp_c,
+            periods=per_c,
+            face_image=fimg_c,
+            allow_uncalibrated_schematic=True,
+            source={"git_revision": "0" * 40},
+        )
+    ext_dir = tmp_path / "external-producer-pkg"
+    membrane_replay.export_membrane_replay(
+        ext_dir,
+        times=np.array([0.0]),
+        positions=vp_c[None, :, :],
+        faces=fp_c,
+        periods=per_c,
+        face_image=fimg_c,
+        allow_uncalibrated_schematic=True,
+        source=rec.producer_source("external-sim", "v1.2.3", clean=True),
+    )
+    ext_chk = V.check(ext_dir)
+    assert ext_chk["readable"] is True and ext_chk["problems"] == [] and ext_chk["notes"] == []
+    ext_man = json.loads((ext_dir / "experiment_package.json").read_text("utf-8"))
+    ext_ev = json.loads((ext_dir / "runs" / "membrane-0" / "evidence.json").read_text("utf-8"))
+    assert ext_man["provenance"]["engine"] is False
+    assert "git_revision" not in ext_man["provenance"]
+    assert ext_man["provenance"]["revision"] == "v1.2.3"
+    assert "git_revision" not in ext_ev and ext_ev["revision"] == "v1.2.3"
     per_cat = (vp_c[None, :, 2] > 0.0).astype(np.uint8)
     membrane_replay.export_membrane_replay(
         per_dir,

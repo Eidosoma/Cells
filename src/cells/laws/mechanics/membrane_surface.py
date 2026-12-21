@@ -404,12 +404,12 @@ def domain_valid_from_geometry(g, position, topology, length_floor, angle_floor,
             True,
         )
     )
-    i0, i1, i2 = t.faces[:, 0], t.faces[:, 1], t.faces[:, 2]
     fa_area = xp.where(fa, g.face_area, 0.0)
-    incident_area = (
-        scatter_add(fa_area, i0, va.shape[0], xp=xp)
-        + scatter_add(fa_area, i1, va.shape[0], xp=xp)
-        + scatter_add(fa_area, i2, va.shape[0], xp=xp)
+    incident_area = scatter_add(
+        xp.broadcast_to(fa_area[:, None], t.faces.shape).reshape(-1),
+        t.faces.reshape(-1),
+        va.shape[0],
+        xp=xp,
     )
     ok = ok & xp.all(
         xp.where(
@@ -439,18 +439,24 @@ def domain_valid(position, topology, length_floor, angle_floor, *, xp=jnp):
 def step_rate_bound_from_geometry(g, topology, mechanics, friction, *, xp=jnp):
     """Conservative explicit stiffness rate bound rho >= lambda_max(eta^-1 H) from Geometry.
 
-    Every quadratic-form contribution (bending biharmonic 1-ring coupling, vertex-normal
-    cancellation derivatives d(n_hat_v)/dx and d^2(n_hat_v)/dx^2 scaling up to 1/||N_v||^2,
-    smooth-Meyer transition curvature, Gaussian angle-deficit Hessian with 1/sin(theta), area
-    tension, and closed-volume pressure) is assembled onto its incident vertices BEFORE dividing
-    by local friction eta_v, so heterogeneous friction, folded/creased vertices with small
-    ||N_v||, graded dual areas, and obtuse triangles with non-uniform kappa_bar cannot
-    under-bound lambda_max(eta^-1 H).
+    Every quadratic-form contribution (the full Term I Gauss-Newton bending square over
+    dk_v . n_hat_v - 2 H_v dA_v + (k_perp . dN_v)/||N_v|| using exact closed-form Meyer-Voronoi
+    and smooth-blend area-gradient bounds, Term II normal-cancellation derivatives d(n_hat_v)/dx
+    and d^2(n_hat_v)/dx^2 up to 1/||N_v||^2 plus obtuse curvature derivatives, Term III Voronoi
+    and smooth-Meyer transition second derivatives, Gaussian angle-deficit Hessian with
+    1/sin(theta), area tension, and closed-volume pressure) is assembled onto its incident
+    vertices BEFORE dividing by local friction eta_v, so heterogeneous friction, folded/creased
+    vertices with small ||N_v||, high-aspect acute Voronoi triangles, graded dual areas, and
+    obtuse triangles with non-uniform kappa_bar cannot under-bound lambda_max(eta^-1 H).
     """
     t, m = topology, mechanics
     va, fa, ea = t.vertex_active, t.face_active, t.edge_active
     v_size = va.shape[0]
     i0, i1, i2 = t.faces[:, 0], t.faces[:, 1], t.faces[:, 2]
+    faces_flat = t.faces.reshape(-1)
+
+    def _scatter_faces(v0, v1, v2):
+        return scatter_add(xp.stack((v0, v1, v2), axis=1).reshape(-1), faces_flat, v_size, xp=xp)
 
     safe_va = xp.where(va & (g.vertex_area > 0.0), g.vertex_area, 1.0)
     safe_eta = xp.where(va, friction, 1.0)
@@ -459,16 +465,13 @@ def step_rate_bound_from_geometry(g, topology, mechanics, friction, *, xp=jnp):
     kv = xp.where(va, m.bending_modulus, 0.0)
     w_v = g.cotangent_row_sum
     h_v = g.twice_mean_curvature
+    abs_h = xp.abs(h_v)
     dh_v = xp.abs(h_v - m.spontaneous_curvature)
-    h_scale = xp.abs(h_v) + xp.abs(m.spontaneous_curvature)
 
     c0 = xp.where(fa, g.face_cot[:, 0], 0.0)
     c1 = xp.where(fa, g.face_cot[:, 1], 0.0)
     c2 = xp.where(fa, g.face_cot[:, 2], 0.0)
     ac0, ac1, ac2 = xp.abs(c0), xp.abs(c1), xp.abs(c2)
-    w01 = 0.5 * ac2
-    w12 = 0.5 * ac0
-    w20 = 0.5 * ac1
 
     l01_sq = g.face_edge_sq[:, 0]
     l12_sq = g.face_edge_sq[:, 1]
@@ -477,107 +480,216 @@ def step_rate_bound_from_geometry(g, topology, mechanics, friction, *, xp=jnp):
     l01 = xp.where(m01, xp.sqrt(xp.where(m01, l01_sq, 1.0)), 0.0)
     l12 = xp.where(m12, xp.sqrt(xp.where(m12, l12_sq, 1.0)), 0.0)
     l20 = xp.where(m20, xp.sqrt(xp.where(m20, l20_sq, 1.0)), 0.0)
-    inv_l01_sq = xp.where(m01, 1.0 / xp.where(m01, l01_sq, 1.0), 0.0)
-    inv_l12_sq = xp.where(m12, 1.0 / xp.where(m12, l12_sq, 1.0), 0.0)
-    inv_l20_sq = xp.where(m20, 1.0 / xp.where(m20, l20_sq, 1.0), 0.0)
+    inv_l01 = xp.where(m01, 1.0 / xp.where(m01, l01, 1.0), 0.0)
+    inv_l12 = xp.where(m12, 1.0 / xp.where(m12, l12, 1.0), 0.0)
+    inv_l20 = xp.where(m20, 1.0 / xp.where(m20, l20, 1.0), 0.0)
+    inv_l01_sq = inv_l01 * inv_l01
+    inv_l12_sq = inv_l12 * inv_l12
+    inv_l20_sq = inv_l20 * inv_l20
     inv_sin0 = xp.where(fa, g.face_inv_sin[:, 0], 0.0)
     inv_sin1 = xp.where(fa, g.face_inv_sin[:, 1], 0.0)
     inv_sin2 = xp.where(fa, g.face_inv_sin[:, 2], 0.0)
 
     # Per-vertex incident edge-length sum L_v = sum_{e ni v} l_e (exact 1-norm bound of dN_v).
+    el_active = xp.where(ea, g.edge_length, 0.0)
     edge_len_sum = scatter_add(
-        xp.where(ea, g.edge_length, 0.0), t.edges[:, 0], v_size, xp=xp
-    ) + scatter_add(xp.where(ea, g.edge_length, 0.0), t.edges[:, 1], v_size, xp=xp)
+        xp.stack((el_active, el_active), axis=1).reshape(-1),
+        t.edges.reshape(-1),
+        v_size,
+        xp=xp,
+    )
 
-    # 1. Helfrich bending stiffness: self biharmonic + 1-ring neighbor coupling across faces +
-    # exact normal-derivative terms (1/||N_v|| and 1/||N_v||^2 when faces fold/cancel) +
-    # curvature / obtuse cotangent / smooth-Meyer 1/delta second-derivative terms.
+    # 1. Helfrich bending stiffness: exact Loewner-order Term I square over
+    # (dk_v . n_hat_v - 2 H_v dA_v + (k_perp . dN_v)/||N_v||)^2, exact normal-derivative Term II
+    # bounds (1/||N_v|| and 1/||N_v||^2), and curvature / Voronoi / smooth-Meyer Term IIc & III.
     # Exact 1-norm of dk_v where k_{f,0} = n_hat_f x e12:
     # ||dk_{f,0}|| <= (|c1| + |c2|)||dx0|| + max(|c2|, 1)||dx1|| + max(|c1|, 1)||dx2||.
     m01_k = xp.where(fa, xp.maximum(ac2, 1.0), 0.0)
     m12_k = xp.where(fa, xp.maximum(ac0, 1.0), 0.0)
     m20_k = xp.where(fa, xp.maximum(ac1, 1.0), 0.0)
-    dk_nbr_sum = (
-        scatter_add(m01_k + m20_k, i0, v_size, xp=xp)
-        + scatter_add(m12_k + m01_k, i1, v_size, xp=xp)
-        + scatter_add(m20_k + m12_k, i2, v_size, xp=xp)
-    )
+    dk_nbr_sum = _scatter_faces(m01_k + m20_k, m12_k + m01_k, m20_k + m12_k)
     m_dk_v = 2.0 * w_v + dk_nbr_sum
-    safe_m_dk = xp.where(va & (m_dk_v > 0.0), m_dk_v, 1.0)
-    safe_l_sum = xp.where(va & (edge_len_sum > 0.0), edge_len_sum, 1.0)
+
+    # Exact closed-form Meyer-Voronoi gradient norms ||grad_{p_m} vor_{f,k}|| via squared edge
+    # lengths (a=l12^2, b=l20^2, c=l01^2): vor0 = (a(b+c) - (b-c)^2) / (32 A_f), etc.
+    af = g.face_area
+    valid_af = fa & (af > 0.0)
+    safe_2a = xp.where(valid_af, 2.0 * af, 1.0)
+    inv_32a = xp.where(valid_af, 1.0 / (16.0 * safe_2a), 0.0)
+    d0_dot = safe_2a * c0
+    d1_dot = safe_2a * c1
+    d2_dot = safe_2a * c2
+    a_sq, b_sq, c_sq = l12_sq, l20_sq, l01_sq
+    vor0 = 0.125 * (c_sq * c2 + b_sq * c1)
+    vor1 = 0.125 * (a_sq * c0 + c_sq * c2)
+    vor2 = 0.125 * (b_sq * c1 + a_sq * c0)
+
+    def _safe_sqrt_af(val):
+        pos = valid_af & (val > 0.0)
+        return xp.where(pos, xp.sqrt(xp.where(pos, val, 1.0)), 0.0)
+
+    def _vor_grad_norms(qa, qb, qc):
+        n0 = 2.0 * _safe_sqrt_af(qb * qb * b_sq + qc * qc * c_sq + 2.0 * qb * qc * d0_dot)
+        n1 = 2.0 * _safe_sqrt_af(qc * qc * c_sq + qa * qa * a_sq + 2.0 * qc * qa * d1_dot)
+        n2 = 2.0 * _safe_sqrt_af(qa * qa * a_sq + qb * qb * b_sq + 2.0 * qa * qb * d2_dot)
+        return n0, n1, n2
+
+    dv0_0, dv0_1, dv0_2 = _vor_grad_norms(
+        (b_sq + c_sq - 8.0 * vor0 * c0) * inv_32a,
+        (a_sq - 2.0 * (b_sq - c_sq) - 8.0 * vor0 * c1) * inv_32a,
+        (a_sq + 2.0 * (b_sq - c_sq) - 8.0 * vor0 * c2) * inv_32a,
+    )
+    dv1_0, dv1_1, dv1_2 = _vor_grad_norms(
+        (b_sq + 2.0 * (c_sq - a_sq) - 8.0 * vor1 * c0) * inv_32a,
+        (c_sq + a_sq - 8.0 * vor1 * c1) * inv_32a,
+        (b_sq - 2.0 * (c_sq - a_sq) - 8.0 * vor1 * c2) * inv_32a,
+    )
+    dv2_0, dv2_1, dv2_2 = _vor_grad_norms(
+        (c_sq - 2.0 * (a_sq - b_sq) - 8.0 * vor2 * c0) * inv_32a,
+        (c_sq + 2.0 * (a_sq - b_sq) - 8.0 * vor2 * c1) * inv_32a,
+        (a_sq + b_sq - 8.0 * vor2 * c2) * inv_32a,
+    )
+
+    # Exact angle gradient norms ||grad_{p_m} theta_j|| and C^2 Meyer smoothstep derivatives
+    # (identically zero outside cos(theta_j) in (0, MEYER_BLEND_COS_BAND)).
+    gt0_0, gt0_1, gt0_2 = l12 * inv_l01 * inv_l20, inv_l01, inv_l20
+    gt1_0, gt1_1, gt1_2 = inv_l01, l20 * inv_l12 * inv_l01, inv_l12
+    gt2_0, gt2_1, gt2_2 = inv_l20, inv_l12, l01 * inv_l20 * inv_l12
+
+    cos0 = xp.where(fa, xp.cos(g.face_angles[:, 0]), 1.0)
+    cos1 = xp.where(fa, xp.cos(g.face_angles[:, 1]), 1.0)
+    cos2 = xp.where(fa, xp.cos(g.face_angles[:, 2]), 1.0)
+    sin0 = xp.where(fa, xp.sin(g.face_angles[:, 0]), 0.0)
+    sin1 = xp.where(fa, xp.sin(g.face_angles[:, 1]), 0.0)
+    sin2 = xp.where(fa, xp.sin(g.face_angles[:, 2]), 0.0)
+    delta = MEYER_BLEND_COS_BAND
+    t0 = xp.clip((delta - cos0) / delta, 0.0, 1.0)
+    t1 = xp.clip((delta - cos1) / delta, 0.0, 1.0)
+    t2 = xp.clip((delta - cos2) / delta, 0.0, 1.0)
+    s0 = t0 * t0 * t0 * (10.0 - 15.0 * t0 + 6.0 * t0 * t0)
+    s1 = t1 * t1 * t1 * (10.0 - 15.0 * t1 + 6.0 * t1 * t1)
+    s2 = t2 * t2 * t2 * (10.0 - 15.0 * t2 + 6.0 * t2 * t2)
+    ds0_dth = 30.0 * t0 * t0 * (1.0 - t0) * (1.0 - t0) * sin0 / delta
+    ds1_dth = 30.0 * t1 * t1 * (1.0 - t1) * (1.0 - t1) * sin1 / delta
+    ds2_dth = 30.0 * t2 * t2 * (1.0 - t2) * (1.0 - t2) * sin2 / delta
+
+    w_obt = 1.0 - (1.0 - s0) * (1.0 - s1) * (1.0 - s2)
+    ts0 = s0 * (1.0 - 0.5 * (s1 + s2) + (1.0 / 3.0) * s1 * s2)
+    ts1 = s1 * (1.0 - 0.5 * (s2 + s0) + (1.0 / 3.0) * s2 * s0)
+    ts2 = s2 * (1.0 - 0.5 * (s0 + s1) + (1.0 / 3.0) * s0 * s1)
+
+    q0_b, q1_b, q2_b = 0.25 * af - vor0, 0.25 * af - vor1, 0.25 * af - vor2
+    dw0 = (1.0 - s1) * (1.0 - s2)
+    dw1 = (1.0 - s2) * (1.0 - s0)
+    dw2 = (1.0 - s0) * (1.0 - s1)
+    dts0_0 = 1.0 - 0.5 * (s1 + s2) + (1.0 / 3.0) * s1 * s2
+    dts1_1 = 1.0 - 0.5 * (s2 + s0) + (1.0 / 3.0) * s2 * s0
+    dts2_2 = 1.0 - 0.5 * (s0 + s1) + (1.0 / 3.0) * s0 * s1
+
+    b0_t0 = xp.abs(q0_b * dw0 + 0.25 * af * dts0_0) * ds0_dth
+    b0_t1 = xp.abs(q0_b * dw1 + 0.25 * af * s0 * (-0.5 + (1.0 / 3.0) * s2)) * ds1_dth
+    b0_t2 = xp.abs(q0_b * dw2 + 0.25 * af * s0 * (-0.5 + (1.0 / 3.0) * s1)) * ds2_dth
+
+    b1_t0 = xp.abs(q1_b * dw0 + 0.25 * af * s1 * (-0.5 + (1.0 / 3.0) * s2)) * ds0_dth
+    b1_t1 = xp.abs(q1_b * dw1 + 0.25 * af * dts1_1) * ds1_dth
+    b1_t2 = xp.abs(q1_b * dw2 + 0.25 * af * s1 * (-0.5 + (1.0 / 3.0) * s0)) * ds2_dth
+
+    b2_t0 = xp.abs(q2_b * dw0 + 0.25 * af * s2 * (-0.5 + (1.0 / 3.0) * s1)) * ds0_dth
+    b2_t1 = xp.abs(q2_b * dw1 + 0.25 * af * s2 * (-0.5 + (1.0 / 3.0) * s0)) * ds1_dth
+    b2_t2 = xp.abs(q2_b * dw2 + 0.25 * af * dts2_2) * ds2_dth
+
+    one_m_w = 1.0 - w_obt
+    fw0, fw1, fw2 = 0.125 * (w_obt + ts0), 0.125 * (w_obt + ts1), 0.125 * (w_obt + ts2)
+
+    # Full corner area-gradient upper bounds B_{f,k,m} >= ||grad_{p_m} A_{f,k}||.
+    ba0_0 = xp.where(
+        fa, one_m_w * dv0_0 + fw0 * l12 + b0_t0 * gt0_0 + b0_t1 * gt1_0 + b0_t2 * gt2_0, 0.0
+    )
+    ba0_1 = xp.where(
+        fa, one_m_w * dv0_1 + fw0 * l20 + b0_t0 * gt0_1 + b0_t1 * gt1_1 + b0_t2 * gt2_1, 0.0
+    )
+    ba0_2 = xp.where(
+        fa, one_m_w * dv0_2 + fw0 * l01 + b0_t0 * gt0_2 + b0_t1 * gt1_2 + b0_t2 * gt2_2, 0.0
+    )
+    ba1_0 = xp.where(
+        fa, one_m_w * dv1_0 + fw1 * l12 + b1_t0 * gt0_0 + b1_t1 * gt1_0 + b1_t2 * gt2_0, 0.0
+    )
+    ba1_1 = xp.where(
+        fa, one_m_w * dv1_1 + fw1 * l20 + b1_t0 * gt0_1 + b1_t1 * gt1_1 + b1_t2 * gt2_1, 0.0
+    )
+    ba1_2 = xp.where(
+        fa, one_m_w * dv1_2 + fw1 * l01 + b1_t0 * gt0_2 + b1_t1 * gt1_2 + b1_t2 * gt2_2, 0.0
+    )
+    ba2_0 = xp.where(
+        fa, one_m_w * dv2_0 + fw2 * l12 + b2_t0 * gt0_0 + b2_t1 * gt1_0 + b2_t2 * gt2_0, 0.0
+    )
+    ba2_1 = xp.where(
+        fa, one_m_w * dv2_1 + fw2 * l20 + b2_t0 * gt0_1 + b2_t1 * gt1_1 + b2_t2 * gt2_1, 0.0
+    )
+    ba2_2 = xp.where(
+        fa, one_m_w * dv2_2 + fw2 * l01 + b2_t0 * gt0_2 + b2_t1 * gt1_2 + b2_t2 * gt2_2, 0.0
+    )
+    m_da_v = _scatter_faces(ba0_0 + ba0_1 + ba0_2, ba1_0 + ba1_1 + ba1_2, ba2_0 + ba2_1 + ba2_2)
 
     # Tangential component k_perp = k_v - (k_v . n_hat_v) n_hat_v of k_v = 2 A_v K_v.
     k_vec = 2.0 * g.vertex_area[:, None] * g.mean_curvature_vector
     p_v = 2.0 * g.vertex_area * h_v
     k_perp = k_vec - p_v[:, None] * g.vertex_normal
     k_perp_norm = guarded_norm(k_perp, va, xp=xp)
+    k_perp_over_n = xp.where(va, k_perp_norm / safe_n, 0.0)
 
-    # Exact normal-derivative bounds from d^2 E_bend,v:
-    # (a) Term I Gauss-Newton normal projection: (kv/(4 A_v)) (a_v + (k_perp . dN_v)/||N_v||)^2
-    #     split with smooth Young weight gamma_v = min(||k_perp|| L_v / (||N_v|| M_v), 1) so
-    #     smooth spheres and flat sheets (k_perp -> 0) incur zero inflation while folded
-    #     vertices capture exact O(||k_perp||^2 / ||N_v||^2).
-    sigma_v = xp.where(va, k_perp_norm * edge_len_sum / (safe_n * safe_m_dk), 0.0)
-    gamma_v = xp.minimum(sigma_v, 1.0)
-    k_perp_over_n_sq = (k_perp_norm * k_perp_norm) / (safe_n * safe_n)
-    w_dn_term1 = xp.where(
-        va,
-        (kv / (4.0 * safe_va))
-        * (
-            k_perp_over_n_sq
-            + xp.maximum(k_perp_over_n_sq, (k_perp_norm * m_dk_v) / (safe_n * safe_l_sum))
-        ),
-        0.0,
-    )
-    # (b) Term IIa cross term: kv |2 H_v - C0_v| ||dk_v|| ||dN_v|| / ||N_v|| via L_v / M_v.
+    # Exact unified Term I Loewner bound via single weighted Cauchy-Schwarz over all 3 pieces:
+    # (kv/(4 A_v)) (dk_v.n_hat - 2 h_v dA_v + (k_perp.dN_v)/||N_v||)^2
+    #   <= (kv S_v / (4 A_v)) (Q_k + 2 |h_v| Q_A + (||k_perp||/||N_v||) Q_N),
+    # with S_v = M_{k,v} + 2 |h_v| M_{A,v} + (||k_perp||/||N_v||) L_v (zero division by zero).
+    s_term1_v = m_dk_v + 2.0 * abs_h * m_da_v + k_perp_over_n * edge_len_sum
+    t1_scale = xp.where(va, (kv * s_term1_v) / (4.0 * safe_va), 0.0)
+
+    # Term IIa cross term: kv |2 H_v - C0_v| ||dk_v|| ||dN_v|| / ||N_v|| via L_v / M_k split.
+    safe_m_dk = xp.where(va & (m_dk_v > 0.0), m_dk_v, 1.0)
+    safe_l_sum = xp.where(va & (edge_len_sum > 0.0), edge_len_sum, 1.0)
     c_dk_term2a = xp.where(va, 0.5 * kv * dh_v * edge_len_sum / (safe_n * safe_m_dk), 0.0)
     w_dn_term2a = xp.where(va, 0.5 * kv * dh_v * m_dk_v / (safe_n * safe_l_sum), 0.0)
-    # (c) Term IIb second derivative of n_hat_v: (kv/2)|2 H_v - C0_v| |k_v . d^2 n_hat_v|
-    #     <= U_v ||d^2 N_v|| + w_dn_term2b ||dN_v||^2 with exact spectral bound on the form.
+    # Term IIb second derivative of n_hat_v: (kv/2)|2 H_v - C0_v| |k_v . d^2 n_hat_v|
+    # <= U_v ||d^2 N_v|| + w_dn_term2b ||dN_v||^2 with exact spectral bound on the quadratic form.
     spec_sq = p_v * p_v + 4.0 * k_perp_norm * k_perp_norm
     spec_pos = va & (spec_sq > 0.0)
     spec_n = xp.abs(p_v) + xp.where(spec_pos, xp.sqrt(xp.where(spec_pos, spec_sq, 1.0)), 0.0)
     u_d2n = xp.where(va, 0.5 * kv * dh_v * k_perp_norm / safe_n, 0.0)
     w_dn_term2b = xp.where(va, 0.25 * kv * dh_v * spec_n / (safe_n * safe_n), 0.0)
 
-    # Scatter ||dN_v||^2 <= L_v sum_u alpha_{v,u} ||dx_u||^2 and
-    # ||d^2 N_v|| <= 0.5 sum (||dx_a||^2 + ||dx_b||^2) onto incident vertices before / eta_v.
-    wl_dn = (w_dn_term1 + w_dn_term2a + w_dn_term2b) * edge_len_sum
+    # Scatter Q_k (Term I + Term IIa), Q_A (Term I), and Q_N / ||d^2 N_v|| (Term I + Term II).
+    ck_tot = t1_scale + c_dk_term2a * m_dk_v
+    bend_self = ck_tot * (2.0 * w_v)
+    bend_nbr0 = xp.where(fa, ck_tot[i1] * m01_k + ck_tot[i2] * m20_k, 0.0)
+    bend_nbr1 = xp.where(fa, ck_tot[i2] * m12_k + ck_tot[i0] * m01_k, 0.0)
+    bend_nbr2 = xp.where(fa, ck_tot[i0] * m20_k + ck_tot[i1] * m12_k, 0.0)
+
+    ca_v = t1_scale * (2.0 * abs_h)
+    area_t1_f0 = xp.where(fa, ca_v[i0] * ba0_0 + ca_v[i1] * ba1_0 + ca_v[i2] * ba2_0, 0.0)
+    area_t1_f1 = xp.where(fa, ca_v[i0] * ba0_1 + ca_v[i1] * ba1_1 + ca_v[i2] * ba2_1, 0.0)
+    area_t1_f2 = xp.where(fa, ca_v[i0] * ba0_2 + ca_v[i1] * ba1_2 + ca_v[i2] * ba2_2, 0.0)
+
+    wl_dn = t1_scale * k_perp_over_n + (w_dn_term2a + w_dn_term2b) * edge_len_sum
     norm_f0 = xp.where(fa, 0.5 * l12 * (wl_dn[i1] + wl_dn[i2]) + 0.5 * (u_d2n[i1] + u_d2n[i2]), 0.0)
     norm_f1 = xp.where(fa, 0.5 * l20 * (wl_dn[i2] + wl_dn[i0]) + 0.5 * (u_d2n[i2] + u_d2n[i0]), 0.0)
     norm_f2 = xp.where(fa, 0.5 * l01 * (wl_dn[i0] + wl_dn[i1]) + 0.5 * (u_d2n[i0] + u_d2n[i1]), 0.0)
 
-    # Scatter extra ||dk_v||^2 coupling from Term I Young split and Term IIa.
-    dk_extra_coeff = c_dk_term2a + gamma_v * (kv / (4.0 * safe_va))
-    dk_m_coeff = dk_extra_coeff * m_dk_v
-    dk_self_extra = dk_m_coeff * (2.0 * w_v)
-    dk_nbr0 = xp.where(fa, dk_m_coeff[i1] * m01_k + dk_m_coeff[i2] * m20_k, 0.0)
-    dk_nbr1 = xp.where(fa, dk_m_coeff[i2] * m12_k + dk_m_coeff[i0] * m01_k, 0.0)
-    dk_nbr2 = xp.where(fa, dk_m_coeff[i0] * m20_k + dk_m_coeff[i1] * m12_k, 0.0)
-
-    q_v = kv * (1.0 + w_v) / safe_va
-    q0, q1, q2 = q_v[i0], q_v[i1], q_v[i2]
-    we01 = w01 + 0.25
-    we12 = w12 + 0.25
-    we20 = w20 + 0.25
-
-    bend_self = 4.0 * kv * ((w_v + 0.5) ** 2) / safe_va + dk_self_extra
-    bend_nbr0 = xp.where(fa, 4.0 * (q1 * we01 + q2 * we20), 0.0) + dk_nbr0
-    bend_nbr1 = xp.where(fa, 4.0 * (q2 * we12 + q0 * we01), 0.0) + dk_nbr1
-    bend_nbr2 = xp.where(fa, 4.0 * (q0 * we20 + q1 * we12), 0.0) + dk_nbr2
-
-    kh2_v = kv * (h_scale * h_scale)
-    kh_v = kv * h_scale
+    # Term IIc (d^2 k_v . n_hat_v) and Term III (0.5 kv |C0^2 - h^2| |d^2 A_v|), including
+    # acute Meyer-Voronoi O(aspect^2 / sin(theta)) second derivatives outside the blend band.
+    kh2_v = kv * xp.abs(m.spontaneous_curvature * m.spontaneous_curvature - h_v * h_v)
+    kh_v = kv * dh_v
     kh2_f = xp.maximum(kh2_v[i0], xp.maximum(kh2_v[i1], kh2_v[i2]))
     kh_f = xp.maximum(kh_v[i0], xp.maximum(kh_v[i1], kh_v[i2]))
     w_f = 1.0 + ac0 + ac1 + ac2
     s_f = xp.maximum(inv_sin0, xp.maximum(inv_sin1, inv_sin2))
     max_l_sq_f = xp.maximum(l01_sq, xp.maximum(l12_sq, l20_sq))
     inv_min_l_sq_f = xp.maximum(inv_l01_sq, xp.maximum(inv_l12_sq, inv_l20_sq))
-    inv_min_l_f = xp.sqrt(inv_min_l_sq_f)
+    has_inv_min = fa & (inv_min_l_sq_f > 0.0)
+    inv_min_l_f = xp.where(has_inv_min, xp.sqrt(xp.where(has_inv_min, inv_min_l_sq_f, 1.0)), 0.0)
     aspect_sq_f = max_l_sq_f * inv_min_l_sq_f
+    vor_d2_f = one_m_w * (0.5 * aspect_sq_f * s_f + 2.0 * w_f) + w_obt * (2.0 * w_f)
     band_f = xp.where(g.face_in_blend, (12.0 / MEYER_BLEND_COS_BAND) * aspect_sq_f, 0.0)
-    safe_2a = xp.where(fa & (g.face_area > 0.0), 2.0 * g.face_area, 1.0)
     has_max_l = fa & (max_l_sq_f > 0.0)
     max_l_f = xp.where(has_max_l, xp.sqrt(xp.where(has_max_l, max_l_sq_f, 1.0)), 0.0)
     d2k_scale = xp.maximum(
@@ -586,7 +698,7 @@ def step_rate_bound_from_geometry(g, topology, mechanics, friction, *, xp=jnp):
     )
     geom_f = xp.where(
         fa,
-        kh2_f * (2.0 * w_f + band_f) + kh_f * d2k_scale,
+        kh2_f * (vor_d2_f + band_f) + kh_f * d2k_scale,
         0.0,
     )
 
@@ -640,10 +752,10 @@ def step_rate_bound_from_geometry(g, topology, mechanics, friction, *, xp=jnp):
     ah1 = xp.where(fa, 2.0 * tension_mag * (1.0 + ac0 + ac2), 0.0)
     ah2 = xp.where(fa, 2.0 * tension_mag * (1.0 + ac1 + ac0), 0.0)
 
-    face_diag = (
-        scatter_add(bend_nbr0 + norm_f0 + geom_f + g_f0 + ah0, i0, v_size, xp=xp)
-        + scatter_add(bend_nbr1 + norm_f1 + geom_f + g_f1 + ah1, i1, v_size, xp=xp)
-        + scatter_add(bend_nbr2 + norm_f2 + geom_f + g_f2 + ah2, i2, v_size, xp=xp)
+    face_diag = _scatter_faces(
+        bend_nbr0 + area_t1_f0 + norm_f0 + geom_f + g_f0 + ah0,
+        bend_nbr1 + area_t1_f1 + norm_f1 + geom_f + g_f1 + ah1,
+        bend_nbr2 + area_t1_f2 + norm_f2 + geom_f + g_f2 + ah2,
     )
 
     # 4. Closed-surface volume / pressure coupling (exact eta-weighted rank-1 + Hessian).
