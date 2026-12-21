@@ -18,8 +18,10 @@ Hard isolation invariants (D148 zero-diff):
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +75,8 @@ class MeshPatchGraph:
         sp_list = [str(s) for s in species_ids]
         if not sp_list:
             raise ValueError("species_ids must be a non-empty sequence")
+        if len(set(sp_list)) != len(sp_list):
+            raise ValueError(f"species_ids must not contain duplicate species: {sp_list!r}")
 
         if bulk_node is None:
             bulk_per_patch: list[dict[str, str] | None] = [None] * n_v
@@ -94,14 +98,31 @@ class MeshPatchGraph:
             if scale_arr.shape != (n_v,):
                 raise ValueError(f"binding_scale must have shape ({n_v},), got {scale_arr.shape}")
 
+        if initial_amounts_fmol is None:
+            raw_init: dict[str, Any] = {}
+        elif not isinstance(initial_amounts_fmol, Mapping):
+            raise ValueError("initial_amounts_fmol must be a mapping keyed by declared species IDs")
+        else:
+            raw_init = dict(initial_amounts_fmol)
+            unknown_species = sorted(set(raw_init) - set(sp_list), key=str)
+            if unknown_species:
+                raise ValueError(
+                    f"initial_amounts_fmol contains unknown species key(s) {unknown_species!r}; "
+                    f"declared species_ids are {sp_list!r}"
+                )
+
         init_map: dict[str, np.ndarray] = {}
-        raw_init = dict(initial_amounts_fmol or {})
         for sid in sp_list:
             val = raw_init.get(sid, 0.0)
+            if isinstance(val, (bool, np.bool_)):
+                raise ValueError(f"initial_amounts_fmol[{sid!r}] must be numeric, not bool")
             if np.ndim(val) == 0:
                 init_map[sid] = np.full(n_v, float(val), dtype=np.float64)
             else:
-                arr = np.asarray(val, dtype=np.float64)
+                arr = np.asarray(val)
+                if arr.dtype == np.bool_:
+                    raise ValueError(f"initial_amounts_fmol[{sid!r}] must be numeric, not bool")
+                arr = arr.astype(np.float64, copy=False)
                 if arr.shape != (n_v,):
                     raise ValueError(
                         f"initial_amounts_fmol[{sid!r}] must have shape ({n_v},), got {arr.shape}"
@@ -151,6 +172,8 @@ def triangulated_mesh_patch_graph(
     - any directed half-edge is duplicated (duplicate face or inconsistently wound/flipped face),
     - any undirected edge is shared by more than 2 faces (non-manifold edge),
     - ``closed=True`` and any edge is not shared by exactly 2 faces (open boundary),
+    - any vertex is a non-manifold pinched vertex whose incident faces do not form a single cycle
+      (interior vertex, >= 3 faces) or single open fan (boundary vertex when ``closed=False``),
     - any vertex is unreferenced or has non-positive dual area,
     - ``closed=True`` and enclosed signed volume is non-positive, or
     - any edge has a non-Delaunay negative cotangent sum (below ``-COTANGENT_ROUNDING_TOL``).
@@ -229,15 +252,17 @@ def triangulated_mesh_patch_graph(
     half_edges: set[tuple[int, int]] = set()
     edge_counts: dict[tuple[int, int], int] = {}
     edge_weights: dict[tuple[int, int], float] = {}
+    umbrella_next: list[dict[int, int]] = [{} for _ in range(nv)]
+    face_count_at = np.zeros(nv, dtype=np.int64)
     i0 = tris[:, 0]
     i1 = tris[:, 1]
     i2 = tris[:, 2]
     for f_idx in range(tris.shape[0]):
         a, b, c = int(i0[f_idx]), int(i1[f_idx]), int(i2[f_idx])
-        for u, v, cot_opp in (
-            (a, b, float(c2[f_idx])),
-            (b, c, float(c0[f_idx])),
-            (c, a, float(c1[f_idx])),
+        for u, v, w_vert, cot_opp in (
+            (a, b, c, float(c2[f_idx])),
+            (b, c, a, float(c0[f_idx])),
+            (c, a, b, float(c1[f_idx])),
         ):
             key = (u, v) if u < v else (v, u)
             cnt = edge_counts.get(key, 0) + 1
@@ -252,6 +277,8 @@ def triangulated_mesh_patch_graph(
                     "mesh must be an oriented 2-manifold without duplicate or flipped faces"
                 )
             half_edges.add((u, v))
+            umbrella_next[u][v] = w_vert
+            face_count_at[u] += 1
             edge_counts[key] = cnt
             edge_weights[key] = edge_weights.get(key, 0.0) + 0.5 * cot_opp
 
@@ -261,6 +288,46 @@ def triangulated_mesh_patch_graph(
             raise ValueError(
                 f"closed surface has {len(boundary_edges)} boundary edge(s) not shared by "
                 f"exactly 2 faces (first: {boundary_edges[0]})"
+            )
+
+    # Single-cycle / single-chain vertex-umbrella manifold check (O(F)): refuses non-manifold
+    # pinched vertices whose incident faces split into multiple disconnected fans or cycles.
+    for v_idx in range(nv):
+        links = umbrella_next[v_idx]
+        expected = int(face_count_at[v_idx])
+        targets = set(links.values())
+        starts = [u for u in links if u not in targets]
+        if len(starts) == 0:
+            start = next(iter(links))
+            cur: int | None = start
+            visited_faces = 0
+            while visited_faces < expected:
+                cur = links.get(cur) if cur is not None else None
+                if cur is None:
+                    break
+                visited_faces += 1
+                if cur == start:
+                    break
+            if cur != start or visited_faces != expected or expected < 3:
+                raise ValueError(
+                    f"vertex {v_idx} is a non-manifold pinched vertex "
+                    f"(umbrella cycle visits {visited_faces} of {expected} incident faces)"
+                )
+        elif len(starts) == 1:
+            cur = starts[0]
+            visited_faces = 0
+            while cur in links and visited_faces < expected:
+                cur = links[cur]
+                visited_faces += 1
+            if cur in links or visited_faces != expected:
+                raise ValueError(
+                    f"vertex {v_idx} is a non-manifold pinched vertex "
+                    f"(umbrella fan visits {visited_faces} of {expected} incident faces)"
+                )
+        else:
+            raise ValueError(
+                f"vertex {v_idx} is a non-manifold pinched vertex "
+                f"(incident faces split into {len(starts)} boundary fans)"
             )
 
     ordered_edges = sorted(edge_weights)
@@ -322,6 +389,176 @@ def _surface_topology_arrays(faces: np.ndarray, nv: int) -> tuple[np.ndarray, np
     return face_offsets, face_vertices, n_faces
 
 
+_CATEGORY_KEY_RE = re.compile(C.CATEGORY_PATTERN)
+_CATEGORICAL_DTYPES = (np.dtype("uint8"), np.dtype("int32"), np.dtype("uint32"))
+
+
+def _normalize_categories(raw_categories: Any, track_id: str) -> tuple[dict[str, str], set[int]]:
+    """Validate and canonicalize a categorical quantity's ``categories`` map."""
+    if not isinstance(raw_categories, Mapping) or not raw_categories:
+        raise rec.RecordingRefused(
+            f"categorical quantity {track_id!r} must declare a non-empty 'categories' mapping"
+        )
+    out: dict[str, str] = {}
+    codes: set[int] = set()
+    for raw_key, raw_label in raw_categories.items():
+        if isinstance(raw_key, (bool, np.bool_)):
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} category key must be a nonnegative integer, "
+                f"got bool {raw_key!r}"
+            )
+        if isinstance(raw_key, (int, np.integer)):
+            code = int(raw_key)
+            if code < 0 or code > C.MEMBER_NUMBER_LIMIT:
+                raise rec.RecordingRefused(
+                    f"categorical quantity {track_id!r} category key {code!r} out of uint32 range"
+                )
+            key_str = str(code)
+        elif isinstance(raw_key, str) and _CATEGORY_KEY_RE.fullmatch(raw_key):
+            code = int(raw_key)
+            if code > C.MEMBER_NUMBER_LIMIT:
+                raise rec.RecordingRefused(
+                    f"categorical quantity {track_id!r} category key {raw_key!r} "
+                    "out of uint32 range"
+                )
+            key_str = raw_key
+        else:
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} category key {raw_key!r} must be a canonical "
+                "nonnegative integer string or int"
+            )
+        if key_str in out:
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} declares duplicate category key {key_str!r}"
+            )
+        if not C.words(raw_label):
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} category {key_str!r} label must be non-empty"
+            )
+        out[key_str] = str(raw_label)
+        codes.add(code)
+    return out, codes
+
+
+def _prepare_quantity_spec(
+    track_id: str,
+    spec: Mapping[str, Any],
+    *,
+    n_times: int,
+    width: int,
+    allow_1d_squeeze: bool,
+    max_gap: float,
+    default_basis: str,
+    single_basis: str,
+) -> tuple[np.ndarray, dict[str, Any], dict[str, Any]]:
+    """Validate values, quantity metadata, and interpolation for a numeric or categorical track."""
+    if not isinstance(spec, Mapping) or "values" not in spec or "meaning" not in spec:
+        raise rec.RecordingRefused(
+            f"quantity {track_id!r} must be a mapping with 'values' and 'meaning'"
+        )
+    if "role" in spec and spec["role"] is not None:
+        role = str(spec["role"])
+    elif spec.get("categories") is not None:
+        role = "categorical"
+    else:
+        role = "diagnostic"
+    if role not in C.QUANTITY_ROLES:
+        raise rec.RecordingRefused(
+            f"quantity {track_id!r} has unknown role {role!r}; expected one of {C.QUANTITY_ROLES}"
+        )
+    meaning = str(spec["meaning"])
+    unit = str(spec.get("unit", "1"))
+    raw = np.asarray(spec["values"])
+    if allow_1d_squeeze and raw.ndim == 1:
+        raw = raw[:, None]
+    expected_shape = (n_times, width)
+    if raw.shape != expected_shape:
+        raise rec.RecordingRefused(
+            f"quantity {track_id!r} must have shape {expected_shape}, got {raw.shape}"
+        )
+
+    quantity_meta: dict[str, Any] = {"meaning": meaning, "unit": unit, "role": role}
+    if role == "categorical":
+        categories_map, valid_codes = _normalize_categories(spec.get("categories"), track_id)
+        if raw.dtype == np.bool_ or not np.issubdtype(raw.dtype, np.integer):
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} values must have an integer dtype, "
+                f"got {raw.dtype}"
+            )
+        if raw.dtype in _CATEGORICAL_DTYPES:
+            vals = np.ascontiguousarray(raw)
+        else:
+            min_v = int(np.min(raw))
+            max_v = int(np.max(raw))
+            if min_v < 0 or max_v > C.MEMBER_NUMBER_LIMIT:
+                raise rec.RecordingRefused(
+                    f"categorical quantity {track_id!r} values [{min_v}, {max_v}] outside "
+                    "contract integer range [0, 2^32 - 1]"
+                )
+            target_dtype = np.int32 if max_v <= (1 << 31) - 1 else np.uint32
+            vals = np.ascontiguousarray(raw, dtype=target_dtype)
+        present_codes = {int(v) for v in np.unique(vals)}
+        unknown_codes = sorted(present_codes - valid_codes)
+        if unknown_codes:
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} contains undeclared category value(s) "
+                f"{unknown_codes}; declared categories are {sorted(valid_codes)}"
+            )
+        quantity_meta["categories"] = categories_map
+        policy = str(spec.get("interpolation", "hold"))
+        if policy not in ("hold", "sample_only"):
+            raise rec.RecordingRefused(
+                f"categorical quantity {track_id!r} interpolation must be 'hold' or "
+                f"'sample_only', got {policy!r}"
+            )
+        interp: dict[str, Any] = {
+            "value": policy,
+            "basis": str(
+                spec.get(
+                    "basis",
+                    "Discrete categorical state held piecewise constant between accepted samples.",
+                )
+            ),
+        }
+        return vals, quantity_meta, interp
+
+    if "categories" in spec and spec["categories"] is not None:
+        raise rec.RecordingRefused(
+            f"non-categorical quantity {track_id!r} (role={role!r}) cannot declare 'categories'"
+        )
+    if raw.dtype == np.bool_ or not (
+        np.issubdtype(raw.dtype, np.floating) or np.issubdtype(raw.dtype, np.integer)
+    ):
+        raise rec.RecordingRefused(
+            f"numeric quantity {track_id!r} values must be real numbers, got dtype {raw.dtype}"
+        )
+    target_dtype = np.float32 if raw.dtype == np.float32 else np.float64
+    vals = np.ascontiguousarray(raw, dtype=target_dtype)
+    if not np.all(np.isfinite(vals)):
+        raise rec.RecordingRefused(
+            f"quantity {track_id!r} must be finite with shape {expected_shape}"
+        )
+    default_policy = "linear" if n_times > 1 else "hold"
+    policy = str(spec.get("interpolation", default_policy))
+    if policy not in ("linear", "hold", "sample_only"):
+        raise rec.RecordingRefused(
+            f"quantity {track_id!r} interpolation must be 'linear', 'hold', or 'sample_only', "
+            f"got {policy!r}"
+        )
+    if policy == "linear" and n_times > 1:
+        interp = {
+            "value": "linear",
+            "max_gap_s": max_gap,
+            "basis": str(spec.get("basis", default_basis)),
+        }
+    else:
+        interp = {
+            "value": "hold" if (policy == "linear" and n_times <= 1) else policy,
+            "basis": str(spec.get("basis", single_basis)),
+        }
+    return vals, quantity_meta, interp
+
+
 def export_volume_surface_replay(
     directory: str | Path,
     *,
@@ -332,6 +569,7 @@ def export_volume_surface_replay(
     surface_amounts_fmol: Mapping[str, np.ndarray] | None = None,
     patch_areas_um2: np.ndarray | None = None,
     binding_fluxes_fmol_per_um2_s: Mapping[str, np.ndarray] | None = None,
+    vertex_quantities: Mapping[str, Mapping[str, Any]] = (),
     entity_quantities: Mapping[str, Mapping[str, Any]] = (),
     experiment_id: str = "fr69-volume-surface-replay",
     title: str = "Conservative volume-surface exchange trajectory",
@@ -351,7 +589,7 @@ def export_volume_surface_replay(
     case_id: str = "default",
     run_label: str = "Volume-surface exchange mesh",
     entity_id: str = "cell_surface",
-    created_utc: str = "2026-12-18T00:00:00Z",
+    created_utc: str | None = None,
     licence: str = "MIT",
     visibility: str = "private",
     provenance: dict | None = None,
@@ -390,14 +628,14 @@ def export_volume_surface_replay(
 
     face_offsets, face_vertices, nf = _surface_topology_arrays(faces, nv)
 
-    vertex_quantities: dict[str, dict[str, Any]] = {}
+    vertex_quantities_map: dict[str, dict[str, Any]] = {}
     for sid, arr in surface_densities_fmol_per_um2.items():
         vals = np.asarray(arr, dtype=np.float64)
         if vals.shape != (t.size, nv) or not np.all(np.isfinite(vals)):
             raise rec.RecordingRefused(
                 f"surface density for {sid!r} must be finite with shape ({t.size}, {nv})"
             )
-        vertex_quantities[f"surface_density_{sid}"] = {
+        vertex_quantities_map[f"surface_density_{sid}"] = {
             "values": vals,
             "meaning": f"Areal surface density sigma of {sid} on each membrane patch",
             "unit": "fmol/um2",
@@ -411,7 +649,7 @@ def export_volume_surface_replay(
             raise rec.RecordingRefused(
                 f"surface amount for {sid!r} must be finite with shape ({t.size}, {nv})"
             )
-        vertex_quantities[f"surface_amount_{sid}"] = {
+        vertex_quantities_map[f"surface_amount_{sid}"] = {
             "values": vals,
             "meaning": f"Areal surface inventory n_surf of {sid} on each membrane patch",
             "unit": "fmol",
@@ -431,7 +669,7 @@ def export_volume_surface_replay(
             )
         if not np.all(np.isfinite(areas_tv)) or np.any(areas_tv <= 0.0):
             raise rec.RecordingRefused("patch_areas_um2 must be finite and strictly positive")
-        vertex_quantities["patch_area"] = {
+        vertex_quantities_map["patch_area"] = {
             "values": areas_tv,
             "meaning": "Physical dual patch surface area A_p",
             "unit": "um2",
@@ -445,13 +683,21 @@ def export_volume_surface_replay(
             raise rec.RecordingRefused(
                 f"binding flux for {sid!r} must be finite with shape ({t.size}, {nv})"
             )
-        vertex_quantities[f"binding_flux_{sid}"] = {
+        vertex_quantities_map[f"binding_flux_{sid}"] = {
             "values": vals,
             "meaning": f"Bulk-to-surface binding flux J of {sid} on each membrane patch",
             "unit": "fmol/(um2*s)",
             "role": "rate",
             "label": f"{sid} binding flux",
         }
+
+    for track_id, spec in (dict(vertex_quantities) if vertex_quantities else {}).items():
+        tid = str(track_id)
+        if tid in vertex_quantities_map:
+            raise rec.RecordingRefused(
+                f"custom vertex quantity {tid!r} collides with built-in FR-69 surface track"
+            )
+        vertex_quantities_map[tid] = dict(spec)
 
     domain_id = f"{entity_id}-surface"
     epoch_id = "e0"
@@ -516,8 +762,17 @@ def export_volume_surface_replay(
             )
         )
 
-    for track_id, spec in vertex_quantities.items():
-        vals = np.asarray(spec["values"], dtype=np.float64)
+    for track_id, spec in vertex_quantities_map.items():
+        vals, quantity_meta, interp = _prepare_quantity_spec(
+            str(track_id),
+            spec,
+            n_times=t.size,
+            width=nv,
+            allow_1d_squeeze=False,
+            max_gap=max_gap,
+            default_basis="Per-patch volume-surface readout at accepted trajectory rows.",
+            single_basis="Single-snapshot surface patch readout.",
+        )
         fields = {
             "track_id": str(track_id),
             "kind": "quantity",
@@ -525,76 +780,35 @@ def export_volume_surface_replay(
             "domain_id": domain_id,
             "association": "vertex",
             "stream_id": "samples",
-            "quantity": {
-                "meaning": str(spec["meaning"]),
-                "unit": str(spec.get("unit", "1")),
-                "role": str(spec.get("role", "diagnostic")),
-            },
+            "quantity": quantity_meta,
             "origin": dict(spec.get("origin", origin)),
         }
         if "label" in spec:
             fields["label"] = str(spec["label"])
-        tracks.append(
-            rec.Track(
-                fields,
-                {"value": {epoch_id: np.ascontiguousarray(vals, dtype=np.float64)}},
-                {
-                    "value": "linear" if t.size > 1 else "hold",
-                    **(
-                        {
-                            "max_gap_s": max_gap,
-                            "basis": (
-                                "Per-patch volume-surface readout at accepted trajectory rows."
-                            ),
-                        }
-                        if t.size > 1
-                        else {"basis": "Single-snapshot surface patch readout."}
-                    ),
-                },
-                "same",
-            )
-        )
+        tracks.append(rec.Track(fields, {"value": {epoch_id: vals}}, interp, "same"))
 
     for track_id, spec in (dict(entity_quantities) if entity_quantities else {}).items():
-        vals = np.asarray(spec["values"], dtype=np.float64)
-        if vals.ndim == 1:
-            vals = vals[:, None]
-        if vals.shape != (t.size, 1) or not np.all(np.isfinite(vals)):
-            raise rec.RecordingRefused(
-                f"entity quantity {track_id!r} must be finite with shape ({t.size}, 1)"
-            )
+        vals, quantity_meta, interp = _prepare_quantity_spec(
+            str(track_id),
+            spec,
+            n_times=t.size,
+            width=1,
+            allow_1d_squeeze=True,
+            max_gap=max_gap,
+            default_basis="Conserved bulk/surface readout at accepted trajectory rows.",
+            single_basis="Single-snapshot scalar readout.",
+        )
         fields = {
             "track_id": str(track_id),
             "kind": "quantity",
             "entity_ids": [entity_id],
             "stream_id": "samples",
-            "quantity": {
-                "meaning": str(spec["meaning"]),
-                "unit": str(spec.get("unit", "1")),
-                "role": str(spec.get("role", "diagnostic")),
-            },
+            "quantity": quantity_meta,
             "origin": dict(spec.get("origin", origin)),
         }
         if "label" in spec:
             fields["label"] = str(spec["label"])
-        tracks.append(
-            rec.Track(
-                fields,
-                {"value": np.ascontiguousarray(vals, dtype=np.float64)},
-                {
-                    "value": "linear" if t.size > 1 else "hold",
-                    **(
-                        {
-                            "max_gap_s": max_gap,
-                            "basis": "Conserved bulk/surface readout at accepted trajectory rows.",
-                        }
-                        if t.size > 1
-                        else {"basis": "Single-snapshot scalar readout."}
-                    ),
-                },
-                "same",
-            )
-        )
+        tracks.append(rec.Track(fields, {"value": vals}, interp, "same"))
 
     view = {
         "time": {
@@ -684,19 +898,19 @@ def export_volume_surface_replay(
             "schema_version": C.SCHEMA_VERSION,
         }
     )
-    src = source or rec.producer_source(
-        "cells.records.volume_surface_replay",
-        "fr69",
-        clean=True,
-        says=f"Pure-host Spatial Replay v2 exporter for {MODEL_ID} with {OPERATOR_ID}.",
+    created_stamp = (
+        datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        if created_utc is None
+        else created_utc
     )
+    src = rec.engine_source() if source is None else source
     report = rec.write(
         directory,
         experiment=exp_doc,
         subjects=subjects,
         runs=(run_obj,),
         provenance=prov,
-        created_utc=created_utc,
+        created_utc=created_stamp,
         licence=licence,
         visibility=visibility,
         source=src,
