@@ -3263,7 +3263,8 @@ test("a field given by a rule: its slice and its level surface cut from the read
 // 0 and level 1, at a saved time and between two; the level surface's march held to the cells' own crossing; the level
 // chosen by the picture's size; a volume offered only where the grid is more than one layer deep; the address's words;
 // and the field along a body's path held to the reader. The browser check reads the picture itself
-// (tools/lib/spatial_grid_rows.mjs). About 1 s: one package of 33 resources is packed, and the lens is opened once.
+// (tools/lib/spatial_grid_rows.mjs). About 1 s: one package of 33 resources is packed, and the lens is opened once (a
+// return during a stopped read, about 0.03 s of it, measured on 21 December 2026).
 test("a field given on a grid: the view's own rule gives the reader's value at each place, level and time, cells never blended, its level surface along cell faces, its level chosen by size", async () => {
   const gridded = path.join(scratch, "grids", "field-grid");
   assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "field-grid"), gridded, "--brick", "4").status, 0);
@@ -3450,6 +3451,65 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     Object.assign(lens, { onLegend: null, onChrome: null, onChromeSoon: null });
     assert.ok(planted.length > 0 && /Shown as at an earlier time/.test(drawn), "planted: the legend left stale is found");
     await at(0.25);
+  }
+  // Seeking back during a read (finding 9 of the review of 20 December 2026), through the page's own frames: at rest at
+  // 0 s; the playhead at 0.25 s, its saved row's read under way (held back at the store, its `delay`); a jump to 1 s
+  // (the read stopped, 1 s to follow, its row held back too) and a return to 0.25 s at once. The stopped read ends with
+  // 0.25 s's row held: the page is told to draw again at once, 1 s is never asked of the reader, and 0.25 s is drawn.
+  // Planted: the stopped read's want taken as being read, as it was: 1 s read after it, and the page told nothing until
+  // that read ends; found.
+  {
+    const saved = (time) => {
+      const wanted = source.want(guest.epoch, time, "at");
+      const need = () => run.fieldNeeds("solved-level", time, { side: "at", level: wanted.level, box: wanted.box });
+      return { key: wanted.key, names: need().resources, held: () => need().bytes === 0 };
+    };
+    const shut = new Map(), tells = lens.guestRead, prepares = run.prepareField;
+    run.store.delay = (name) => shut.get(name)?.promise;
+    const go = async (time) => {
+      lens.player.seek(time, "at");
+      await Promise.all(lens.arms.map((one) => one.run.prepare(lens.timeOf(one), { side: "at" })));
+      lens.show(true);
+    };
+    const back = async (planted) => {
+      if (planted)
+        source.request = function (wanted) {
+          return wanted.status === "grid" && this.reading?.key === wanted.key ? this.reading.promise : Object.getPrototypeOf(this).request.call(this, wanted);
+        };
+      await at(0);
+      const own = saved(0.25), other = saved(1);
+      // Each time's own row (the times' rows both share are left held).
+      const ownRows = own.names.filter((name) => !other.names.includes(name)), otherRows = other.names.filter((name) => !own.names.includes(name));
+      for (const name of [...ownRows, ...otherRows]) (run.store.release(name), shut.set(name, Promise.withResolvers()));
+      const letIn = (names) => names.forEach((name) => (shut.get(name)?.resolve(), shut.delete(name)));
+      await go(0.25);
+      for (let k = 0; k < 200 && !ownRows.some((name) => run.store.loading.has(name)); k += 1) await pause(2);
+      await go(1);
+      const stopped = Boolean(source.reading?.stop.signal.aborted) && source.after?.key === other.key;
+      await go(0.25);
+      let told = 0;
+      const asked = [];
+      lens.guestRead = (...args) => ((told += 1), tells.apply(lens, args));
+      run.prepareField = (...args) => (asked.push(args[1]), prepares.apply(run, args));
+      letIn(ownRows);
+      // The stopped read has ended with 0.25 s's row held: told to draw again, or the read of 1 s begun after it.
+      const held = own.held;
+      for (let k = 0; k < 400 && !(held() && (told > 0 || source.reading?.key === other.key)); k += 1) await pause(2);
+      await pause(5);
+      const found = { stopped, held: held(), told, later: asked.filter((time) => time === 1).length };
+      letIn(otherRows);
+      for (let k = 0; k < 400 && source.reading; k += 1) await pause(2);
+      lens.guestRead = tells;
+      run.prepareField = prepares;
+      delete source.request;
+      await at(0.25);
+      Object.assign(found, { drawn: source.state.status, stale: Boolean(source.state.stale), own: source.key === own.key, lastRead: source.lastRead?.key === other.key ? 1 : 0.25 });
+      return found;
+    };
+    const mended = await back(false), planted = await back(true);
+    run.store.delay = null;
+    assert.ok(mended.stopped && mended.held && mended.told > 0 && mended.later === 0 && mended.drawn === "drawn" && !mended.stale && mended.own && mended.lastRead === 0.25, JSON.stringify(mended));
+    assert.ok(planted.stopped && planted.held && planted.told === 0 && planted.later === 1 && planted.lastRead === 1, `planted: the stopped read's want taken as being read, found (${JSON.stringify(planted)})`);
   }
   assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume;between=cells", 3, [1, 2, 4], "drawn", 1, true]);
   // Every cell's middle and four places in each cell, at level 0 and at level 1, at a saved time and between two: the
@@ -3903,7 +3963,8 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
 // reads the picture itself (tools/lib/spatial_exchange_rows.mjs). About 3.5 s (3.4 s measured on 15 December 2026): three
 // small packages packed, three lenses opened, the third (field-exchange-drawn) for Eaten's member and where its sums stand;
 // and a fourth lens on the second package for a run past the read budget (about 0.3 s of it, measured on 16 December
-// 2026: the reader's refusal is its own, got by a budget set between what one segment and the whole run need); and a
+// 2026: the reader's refusal is its own, got by a budget set between what one segment and the whole run need; its rest
+// on the field's reads with a field read held back, about 0.15 s of it, measured on 21 December 2026); and a
 // fifth on it for seeking back during a read (about 0.7 s of it, 0.58 to 0.75 s measured on 21 December 2026 at a load
 // of about 40: its exchange's resources given simulated sizes past the view's budget, and reads held back at the store).
 test("an exchange drawn: each mark the reader's sum on its cell over the stretch, every body's or one body's own, nothing between saved rows; every body's trail joined only where the run has it", async () => {
@@ -4143,7 +4204,8 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
     // The whole run so far, past the budget at the playhead, is not drawn, said with the reader's numbers, and at rest
     // is asked for once, and the page told to draw again not once more, however often it draws. Planted: the rows of
     // the stretch before never let go; a most of 1 kept as the run's, as it was; an unchanged stretch asked for again
-    // at each draw, as it was (the page then told to draw again each time); each found.
+    // at each draw, as it was (the page then told to draw again each time); the rest on Eaten alone, as it was, with a
+    // read of the field held back past it (the page told to draw again once it ends); each found.
     {
       // The exchange lies in two segments (rows to 0.375 s, rows from 0.5 s): the budget is what the larger needs.
       const bytesOf = (r, from, to) => r.exchangeNeeds("uptake", from, to).resources.reduce((sum, name) => sum + r.store.index.resources[name].byte_length, 0);
@@ -4164,12 +4226,18 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
       brun.prepareExchange = (...args) => (asked.push(`${args[1]},${args[2]}`), prepares.apply(brun, args));
       const asks = (from, to) => asked.filter((stretch) => stretch === `${from},${to}`).length;
       let before = null;
-      const rest = async (time, draws = 0) => {
+      // At rest: Eaten, and the field's own reads as the lens says of them (`fields.busy`: its grid's read, its opening
+      // row, Eaten's rows and scale). Until 21 December 2026 the rest waited on Eaten alone: a read of the field's grid
+      // still under way then told the page to draw again once it ended, once for each draw that had asked for it, and the
+      // row at rest below found 1 to 13 where it wants none, under load (`eatenAlone`: planted below).
+      const eatenAlone = (time) => big.fields.of(arm).placedAt === time && cloud.state.status !== "loading" && !cloud.reading && !cloud.endsReading;
+      const settled = (time) => eatenAlone(time) && !big.fields.busy;
+      const rest = async (time, draws = 0, still = settled) => {
         for (let k = 0; k < (draws || 600); k += 1) {
           before?.();
           big.player.seek(time, "at");
           big.show(true);
-          if (!draws && big.fields.of(arm).placedAt === time && cloud.state.status !== "loading" && !cloud.reading && !cloud.endsReading) break;
+          if (!draws && still(time)) break;
           await new Promise((resolve) => setTimeout(resolve, 5));
         }
       };
@@ -4266,6 +4334,30 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
       await rest(0.875, 12);
       before = null;
       assert.ok(asks(brun.start - 1, 0.875) >= 3 && told - toldWas >= 2, `planted: an unchanged stretch asked for again at each draw, found (${asks(brun.start - 1, 0.875)} times, the page told to draw again ${told - toldWas} times)`);
+      // The rest waits on the field's reads too: the field's saved rows at 0.875 s read again (what its picture holds
+      // forgotten), held back at the store (its `delay`) until the third draw, past the moment Eaten alone is at rest
+      // (the first). Rested so, twelve draws: the page is not told to draw again. Planted: the rest on Eaten alone, as it
+      // was: the field's read ends among the twelve draws, each of which asked for it, and the page is told to draw
+      // again, found.
+      const water = big.fields.of(arm), shut = new Map();
+      store.delay = (name) => shut.get(name)?.promise;
+      const fieldRest = async (still) => {
+        const wanted = water.source.want(water.epoch, 0.875, "at"), names = brun.fieldNeeds(water.field.field_id, 0.875, { side: "at", level: wanted.level, box: wanted.box }).resources;
+        let draws = 0;
+        for (const name of names) (store.release(name), shut.set(name, Promise.withResolvers()));
+        water.source.forget();
+        before = () => (forgetFirst(), (draws += 1) === 3 && names.forEach((name) => (shut.get(name)?.resolve(), shut.delete(name))));
+        await rest(0.875, 0, still);
+        const rested = draws, toldAt = told;
+        await rest(0.875, 12);
+        before = forgetFirst;
+        return { rested, told: told - toldAt, field: water.source.state.status, cloud: cloud.state.status };
+      };
+      const fieldRested = await fieldRest(settled), fieldPlanted = await fieldRest(eatenAlone);
+      store.delay = null;
+      before = null;
+      assert.ok(fieldRested.rested > 3 && fieldRested.told === 0 && fieldRested.field === "drawn" && fieldRested.cloud === "none", JSON.stringify(fieldRested));
+      assert.ok(fieldPlanted.rested === 1 && fieldPlanted.told > 0, `planted: the rest on Eaten alone, found (${JSON.stringify(fieldPlanted)})`);
       big.guestRead = tells;
       brun.prepareExchange = prepares;
       big.dispose();

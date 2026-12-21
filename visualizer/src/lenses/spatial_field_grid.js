@@ -308,7 +308,8 @@ export class GridSource {
    * slice moved) the read in flight is cancelled by its signal (what it read late is let go, not held); while it plays it
    * runs to its end, and what it read is drawn as a picture of its own time until the playhead's own is held (catchUp):
    * a read stopped at every new saved time would never end while the play moves faster than a read (section 19.11).
-   * Resolves once the read in flight and any after it end.
+   * The want of a stopped read asked for again is read again once it has stopped, and the newer want is not read (finding
+   * 9 of the review of 20 December 2026). Resolves once the read in flight and any after it end.
    */
   request(wanted) {
     if (wanted.status === "times") {
@@ -320,7 +321,7 @@ export class GridSource {
       if (this.reading.key !== wanted.key) {
         this.after = wanted;
         if (!this.guest.playing?.()) this.reading.stop.abort(); // no longer the playhead's: stopped, and nothing it reads late is kept
-      }
+      } else if (this.reading.stop.signal.aborted) this.after = wanted; // its own want again: read once it has stopped, and nothing else
       return this.reading.promise;
     }
     // Rows no longer needed are let go before others are read: the reader keeps exactly what this want needs (`keep`),
