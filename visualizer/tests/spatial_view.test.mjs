@@ -4350,6 +4350,8 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
         await rest(0.875, 0, still);
         const rested = draws, toldAt = told;
         await rest(0.875, 12);
+        // The count read once the field's read has ended, however late (each draw that asked for it then tells the page).
+        for (let k = 0; k < 400 && big.fields.busy; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
         before = forgetFirst;
         return { rested, told: told - toldAt, field: water.source.state.status, cloud: cloud.state.status };
       };
