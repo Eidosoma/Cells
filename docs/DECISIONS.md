@@ -3542,6 +3542,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - First attempt (`/mnt/workspaces/Cells/stack-review3-20261221/out/`) caught test-only checkout assumptions (`frozen_snapshot is False`) inside frozen gate snapshots in Track B/C replay tests (fixed with zero `src/` edits) plus a transient 2 s `ITIMER_REAL` wall-clock flake in unrelated `test_spatial_replay_recorder.py` under 4-worker load.
   - **PASS (`done = 0`, `25.2 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `5925f9107fab` [tree `011b62df08c7`], `e67424344624` [tree `7585e2d6a5f7`], and `b580f46fe757` [tree `8873600ee880`] landed bit-for-bit on `main` `beafaf739`):** `preflight` 0, `ruff` 0 (`11` `.py` files), IDs `12,344 → 12,344` (`+0`, `0` missing), pre-lock `10/10` (`102 s`, `cold 0`), `crossrev` **`11/11` identical** (`121 s`, `cold 0`), full Tiers 1+2 **`528/528` `0 changed`** (`518` ran + `10` reused, `1,093 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `157 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D535: Lean D534 membrane/division replays & 40/40 operator inventory refresh (`lean-d534-replay-20261221` `909069ecb` → `b4a6e59a7`) landed
+
+2026-12-21.
+
+- **Lean D534 replay & 40/40 inventory refresh (`lean-d534-replay-20261221` `909069ecbecc` → `b4a6e59a7038`, `18` strictly `lean/`-only files, `0` files outside `lean/`, `+0` pytest IDs):**
+  - Refreshes `lean/registry.json` cleanly to D534 (`revision: 0abc6e761e5c5a24054e8b60740b8eab1ac22fc3`, `dirty: false`) achieving **100% coverage of all `75/75` laws and `40/40` operators** (adding `cells.operator.volume_surface_exchange@1`).
+  - Adds 6 new verified Lean 4.19 claims & proofs (`TriangulatedMembrane.lean`, `VolumeSurfaceExchange.lean`, `lean/checks/membrane_surface.py`: `triangulated-membrane-curvature`, `triangulated-membrane-geometry`, `volume-surface-equilibrium`, `volume-surface-increment-log`, `volume-surface-rate-limit`, `volume-surface-step`) and clears `moving-slot-rotors` on D534 (bringing totals to **`189` proved claims: `184` numerical checked, `5` failed**).
+- **Lane B `strace`-scoped gate & `lean-ready.sh` (`/mnt/workspaces/Cells/lean-d534-replay-20261221/qualification/{gate/gate.log,ready.log}`):**
+  - **PASS & `GO` (`done = 0`, `18.6 min`, `CHECKS=tiers`, `SELECT=auto`, `PRELOCK=light`):** `preflight` 0, `ruff` 0 (`2` `.py` files), IDs `12,344 → 12,344` (`+0`), pre-lock `7/7` (`157 s`), selected Tiers 1+2 **`270/270` `0 changed`** (`263` ran + `7` reused, `956 s`, `cold 0`), `lean-ready.sh` **`GO`** (clean trial merge, `18` `lean/`-only files, all cited commits verified, privacy scan `0/0/0/0`).
+  - Note: Lean's 1-commit docs follow-up `lean-d534-docs-20261221` (`bf81f46c3`, `12` `lean/` Markdown/JSON files on top of `909069ecb`) hit transient CPU-contention timeouts during concurrent host `scripts.sensory_panel` runs (`test_spatial_replay_recorder.py` / `test_cycle_kind.py` in Lean's run, `test_gates_gate.py` in re-gate) and will land once the host quiets down.
+
+
 
 
 
