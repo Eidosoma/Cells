@@ -2,20 +2,20 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 0abc6e76",
+  "read": "Read from the engine's declarations at main 2409504c",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
-   "short": "0abc6e76",
+   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
+   "short": "2409504c",
    "dirty": false,
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
   "pages": {
-   "read": "The engine's pages, read by git at the manifest's revision, main 0abc6e76",
-   "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+   "read": "The engine's pages, read by git at the manifest's revision, main 2409504c",
+   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
    "pieces": 25,
    "models": 0
   }
@@ -20279,7 +20279,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+  "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -21298,7 +21298,7 @@
     "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed"
    }
   },
-  "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+  "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
   "status_vocabulary": {
    "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
    "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",
