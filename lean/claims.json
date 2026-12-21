@@ -393,6 +393,218 @@
       "driver": "lean/checks/ideal_reaction_limits.py",
       "record": "lean/PROGRESS.md#d512-flux"
     },
+    "fr69-exchange": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.volume_surface_exchange@1"
+      ],
+      "engine_revision": "b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Maximum exit rate": "src/cells/operators/volume_surface_exchange.py#L866",
+        "Binding and lateral flux": "src/cells/operators/volume_surface_exchange.py#L905",
+        "Surface energy": "src/cells/operators/volume_surface_exchange.py#L948",
+        "Three integration stages": "src/cells/operators/volume_surface_exchange.py#L1006",
+        "Commit or restore": "src/cells/operators/volume_surface_exchange.py#L1127",
+        "Model fixture": "validation/membrane/fr69_volume_surface_benchmarks.py#L193"
+      },
+      "record_inputs": {
+        "Lean identities": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+      },
+      "driver": "lean/checks/membrane_surface.py",
+      "record": "lean/PROGRESS.md#fr69-exchange"
+    },
+    "fr69-limits": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.volume_surface_exchange@1"
+      ],
+      "engine_revision": "b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Positive-to-positive free energy": "src/cells/operators/volume_surface_exchange.py#L973",
+        "Step bound": "src/cells/operators/volume_surface_exchange.py#L1023",
+        "Heat guard": "src/cells/operators/volume_surface_exchange.py#L1113",
+        "State restoration": "src/cells/operators/volume_surface_exchange.py#L1218",
+        "Power from binding": "src/cells/operators/volume_surface_exchange.py#L1634",
+        "Power from diffusion": "src/cells/operators/volume_surface_exchange.py#L1651",
+        "Model fixture": "validation/membrane/fr69_volume_surface_benchmarks.py#L193"
+      },
+      "record_inputs": {
+        "Lean identities": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+      },
+      "driver": "lean/checks/membrane_surface.py",
+      "record": "lean/PROGRESS.md#fr69-limits"
+    },
+    "d526-geometry": {
+      "kind": "engine",
+      "models": [
+        "cells.model.triangulated_membrane_mechanics@1"
+      ],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Face geometry": "src/cells/laws/mechanics/membrane_surface.py#L128",
+        "Mixed areas": "src/cells/laws/mechanics/membrane_surface.py#L196",
+        "Vertex accumulation": "src/cells/laws/mechanics/membrane_surface.py#L224",
+        "Angle deficit": "src/cells/laws/mechanics/membrane_surface.py#L272",
+        "Centered volume": "src/cells/laws/mechanics/membrane_surface.py#L282",
+        "Energy terms": "src/cells/laws/mechanics/membrane_surface.py#L314",
+        "Sphere mesh": "validation/membrane/helfrich_benchmarks.py#L39",
+        "Torus mesh": "validation/membrane/helfrich_benchmarks.py#L116",
+        "Elongated sphere": "validation/membrane/fr69_volume_surface_benchmarks.py#L842",
+        "Closed topology": "validation/membrane/fr69_volume_surface_benchmarks.py#L918"
+      },
+      "record_inputs": {
+        "Lean identities": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean"
+      },
+      "driver": "lean/checks/membrane_surface.py",
+      "record": "lean/PROGRESS.md#d526-geometry"
+    },
+    "d534-exchange": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.volume_surface_exchange@1"
+      ],
+      "engine_revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Step duration check": "src/cells/operators/volume_surface_exchange.py#L723",
+        "Scaled stage weights": "src/cells/operators/volume_surface_exchange.py#L959",
+        "Exit fractions": "src/cells/operators/volume_surface_exchange.py#L1189",
+        "Binding and lateral transfers": "src/cells/operators/volume_surface_exchange.py#L1334",
+        "Surface energy": "src/cells/operators/volume_surface_exchange.py#L1443",
+        "Three integration stages": "src/cells/operators/volume_surface_exchange.py#L1522",
+        "Commit or restore": "src/cells/operators/volume_surface_exchange.py#L1676",
+        "Model fixture": "validation/membrane/fr69_volume_surface_benchmarks.py#L193"
+      },
+      "record_inputs": {
+        "Lean identities": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+      },
+      "driver": "lean/checks/membrane_surface.py",
+      "record": "lean/PROGRESS.md#d534-membrane"
+    },
+    "d534-limits": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.volume_surface_exchange@1"
+      ],
+      "engine_revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Increment logarithm": "src/cells/operators/volume_surface_exchange.py#L1473",
+        "Endpoint fallback": "src/cells/operators/volume_surface_exchange.py#L1482",
+        "Heat and acceptance": "src/cells/operators/volume_surface_exchange.py#L1522",
+        "Binding power": "src/cells/operators/volume_surface_exchange.py#L2228",
+        "Empty receiver": "src/cells/operators/volume_surface_exchange.py#L2237",
+        "Lateral power": "src/cells/operators/volume_surface_exchange.py#L2299",
+        "Model fixture": "validation/membrane/fr69_volume_surface_benchmarks.py#L193"
+      },
+      "record_inputs": {
+        "Lean identities": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+      },
+      "driver": "lean/checks/membrane_surface.py",
+      "record": "lean/PROGRESS.md#d534-membrane"
+    },
+    "d534-geometry": {
+      "kind": "engine",
+      "models": [
+        "cells.model.triangulated_membrane_mechanics@1"
+      ],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Face geometry": "src/cells/laws/mechanics/membrane_surface.py#L132",
+        "Mixed areas": "src/cells/laws/mechanics/membrane_surface.py#L200",
+        "Area blend": "src/cells/laws/mechanics/membrane_surface.py#L213",
+        "Vertex accumulation": "src/cells/laws/mechanics/membrane_surface.py#L228",
+        "Angle deficit": "src/cells/laws/mechanics/membrane_surface.py#L276",
+        "Centered volume": "src/cells/laws/mechanics/membrane_surface.py#L288",
+        "Energy terms": "src/cells/laws/mechanics/membrane_surface.py#L318",
+        "Sphere mesh": "validation/membrane/helfrich_benchmarks.py#L39",
+        "Torus mesh": "validation/membrane/helfrich_benchmarks.py#L116",
+        "Elongated sphere": "validation/membrane/fr69_volume_surface_benchmarks.py#L842",
+        "Closed topology": "validation/membrane/fr69_volume_surface_benchmarks.py#L918"
+      },
+      "record_inputs": {
+        "Lean identities": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean"
+      },
+      "driver": "lean/checks/membrane_surface.py",
+      "record": "lean/PROGRESS.md#d534-membrane"
+    },
+    "d534-moving-slot-charge": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.moving_slot_division@1"
+      ],
+      "engine_revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Moving-slot event": "src/cells/operators/moving_slot_division.py#L2096",
+        "Internal carriers": "src/cells/operators/moving_slot_division.py#L2260",
+        "Exterior plate correction": "src/cells/operators/moving_slot_division.py#L2289",
+        "Split work": "src/cells/operators/moving_slot_division.py#L2347",
+        "Scheduled events": "src/cells/operators/moving_slot_division.py#L2479",
+        "Grounded buffered fixture": "tests/unit/test_pump_composite_writers.py#L1376"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
+      },
+      "driver": "lean/checks/moving_slot_division.py",
+      "record": "lean/PROGRESS.md#d534-division"
+    },
+    "d534-moving-slot-rotors": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.moving_slot_division@1"
+      ],
+      "engine_revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+      "record_revision": "2b3a0ce249c35421b915c8aea27009c24814f766",
+      "sources": {
+        "Declared integer rule": "docs/library/cells/operators/operator.moving_slot_division@1.md#L115",
+        "Product remainder": "src/cells/operators/cell_growth.py#L677",
+        "Floor correction": "src/cells/operators/moving_slot_division.py#L2086",
+        "Integer quota and motility": "src/cells/operators/moving_slot_division.py#L2433",
+        "Event callback": "src/cells/operators/moving_slot_division.py#L2479",
+        "Compiled fixture": "tests/unit/test_rotary_load_restart_part9.py#L14",
+        "Fixture dispatch": "tests/unit/test_rotary_load_restart.py#L729",
+        "Live preflight": "src/cells/execution/live_session.py#L4899",
+        "Window driver": "src/cells/execution/windows.py#L308"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
+      },
+      "driver": "lean/checks/moving_slot_division.py",
+      "record": "lean/PROGRESS.md#d534-division"
+    },
     "d513-moving-slot-charge": {
       "kind": "engine",
       "models": [
@@ -6796,6 +7008,253 @@
   },
   "claims": [
     {
+      "id": "volume-surface-equilibrium",
+      "category": "tissue-and-conservation",
+      "title": "Binding equilibrium and lateral diffusion on unequal patches",
+      "statement": "An enabled binding edge stalls exactly at surface density σ = k_on c / k_off. A shared multiplier on both rates preserves this ratio. With amounts expressed relative to equilibrium at 1 mM, binding and lateral edges have equal weighted rates in both directions. Uniform relative activity gives zero net transfer even on patches of different areas.",
+      "assumptions": [
+        "One neutral species, fixed positive bulk volumes and patch areas. Use c in fmol/µm³, so 1 mM = 0.001 fmol/µm³. The equilibrium amount at unit activity is V in fmol for V in pL, and A k_on / (1000 k_off) in fmol for area A in µm².",
+        "Binding uses positive k_on and k_off and a positive scale on an enabled patch. With both rates zero, only lateral transport remains and the reference surface density can be one. The two directions on a lateral edge share the same conductance."
+      ],
+      "uses": [],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.volume_surface_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.VolumeSurfaceExchange.binding_balance": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.lateral_balance": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.binding_stall": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.equilibrium": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.surface_energy": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+        },
+        "sources": {
+          "Local rate identities and surface energy using Mathlib Real.log_mul": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
+          "Mathlib klFun_apply specialized locally to the ideal surface density, including zero": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L51"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d534-exchange",
+          "fr69-exchange"
+        ],
+        "result": "On D534, the two equilibria preserved every state field on NumPy and compiled CPU JAX at all three admissible durations. With 1 and 3 µm² patches, 2 and 6 fmol are stationary. A 4 fmol bulk in 2 µm³ balances the binding case. The lateral-only control disconnects the bulk."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Matched free concentration, absolute membrane density and lateral mobility at equilibrium in the same preparation.",
+        "unit": "mM, fmol/µm² and µm²/s",
+        "finding": "In a supported DOPC membrane, [Park et al., Fig. 3](https://doi.org/10.1038/s42003-023-04729-x) inferred a probe diffusivity of 3.21 ± 0.45 µm²/s across spatial bins. Fig. 4 resolves faster and slower regions within one DOPC/DPPC membrane. A single diffusivity needs a sufficiently uniform surface. Detection counts alone cannot identify the equilibrium density. [Knight and Falke, Tables 2–3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2716689/) report 3.0 ± 0.3 µm²/s for a different probe on PC/PIP₃ and separate binding measurements. Their site-specific association rate has different units from the surface velocity in this law.",
+        "evidence": []
+      }
+    },
+    {
+      "id": "volume-surface-step",
+      "category": "tissue-and-conservation",
+      "title": "Conservation, positivity and heat in the exchange half-step",
+      "statement": "The three-stage update conserves the species total, leaves at least half the starting amount at every node and cannot increase ideal free energy. The 1, 1, 4 weighted flux sum divided by six equals the convex combination of Euler stages. A strictly positive bulk stays positive, and an empty patch can fill.",
+      "assumptions": [
+        "On a finite graph write amount as Cᵢ xᵢ, with fixed Cᵢ > 0 and xᵢ ≥ 0. Each nonnegative pᵢⱼ is the half-step duration times the one-way exit rate. Require Cᵢ pᵢⱼ = Cⱼ pⱼᵢ and each row sum at most one half.",
+        "Exact real arithmetic and positive RT. The weighted sum of x log x + 1 − x equals G/(RT) up to a fixed constant. The zero endpoint uses the continuous extension. Heat is the free-energy drop for this isolated operator."
+      ],
+      "uses": [
+        "volume-surface-equilibrium"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.volume_surface_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.VolumeSurfaceExchange.euler_flux": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.euler_mass": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.euler_lower": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.euler_energy": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.integrated_flux": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.step_mass": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.step_bounds": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+        },
+        "sources": {
+          "Mathlib ConvexOn.map_add_sum_le specialized to one Euler row including its stay probability": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Jensen.lean#L75",
+          "Imported Mathlib convexOn_klFun for nonnegative arguments, applied locally to the three stages": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L63"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d534-exchange",
+          "fr69-exchange"
+        ],
+        "result": "On D534, all 40 NumPy and compiled CPU JAX cases matched the reference. Thirty accepted steps met the amount bound with nonnegative heat. The other ten, one float above the allowed duration, refused and restored the full state. Amount and heat errors stayed below 8.89 × 10⁻¹⁶ fmol and 8.89 × 10⁻¹⁵ pJ."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Synchronized free and bound inventories and independently constrained chemical potentials through a closed redistribution.",
+        "unit": "fmol and pJ",
+        "evidence": []
+      }
+    },
+    {
+      "id": "volume-surface-rate-limit",
+      "category": "tissue-and-conservation",
+      "title": "Instantaneous exchange power near an empty patch",
+      "statement": "For positive one-way factors x and y, (x − y) log(x/y) is nonnegative and equals (x − y)(log x − log y). With x fixed and positive, this quantity tends to positive infinity as y approaches zero from above.",
+      "assumptions": [
+        "The factors are in common units. Use k_on c and k_off σ for binding, or the two surface densities for lateral exchange. Multiply by RT and the positive shared rate and geometry factor for physical power.",
+        "The theorem gives a one-sided limit. It assigns no real logarithm to an empty receiver. Disabled edges have zero transfer and are outside the limit."
+      ],
+      "uses": [
+        "volume-surface-equilibrium"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.volume_surface_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.VolumeSurfaceExchange.edge_dissipation": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean",
+          "CellsProofs.Tissue.VolumeSurfaceExchange.empty_receiver": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+        },
+        "sources": {
+          "Mathlib Real.log_div specialized to positive factors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129",
+          "Imported Mathlib Real.tendsto_log_nhdsGT_zero and specialized the limit to an active edge": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L325"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d534-limits",
+          "fr69-limits"
+        ],
+        "result": "On D534 all eight finite host powers matched RT times the flux times the log difference. At y = 6 × 10⁻³⁰⁸ the two routes gave 21,978.18 or 441,416.66 pJ/s depending on the donor. All four empty receivers with positive incoming flux gave positive infinity. The same check caught four overflows and four zero boundary readings on D530."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Time-resolved chemical driving force and transfer rate during initial loading of a nearly empty surface.",
+        "unit": "pJ/s",
+        "evidence": []
+      }
+    },
+    {
+      "id": "volume-surface-increment-log",
+      "category": "tissue-and-conservation",
+      "title": "Finite surface heat for a large relative gain",
+      "statement": "For a positive starting amount n and a positive final amount n + Δn, log(1 + Δn/n) equals log(n + Δn) − log n. The surface heat calculation can use the endpoint logs even when the relative gain exceeds the float64 range.",
+      "assumptions": [
+        "Use exact real amounts in the same units. A truly empty initial patch takes a separate branch. For small relative changes log1p avoids cancellation in the endpoint difference."
+      ],
+      "uses": [
+        "volume-surface-step"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.volume_surface_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.VolumeSurfaceExchange.increment_log": "lean/CellsProofs/Tissue/VolumeSurfaceExchange.lean"
+        },
+        "sources": {
+          "Local specialization of Mathlib Real.log_div to the two endpoint amounts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d534-limits",
+          "fr69-limits"
+        ],
+        "result": "On D534 all 24 NumPy and compiled CPU JAX half-steps matched the rational amounts and 60-digit endpoint heat. At x = 480 and y = 6 × 10⁻³⁰⁸, both backends accepted binding and lateral transport with heat of 1,205.996266 and 598.419867 pJ respectively. On D530 all four steps refused and restored the state."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Free-energy change inferred from independently measured chemical potentials and solute inventories over a finite loading interval.",
+        "unit": "pJ",
+        "evidence": []
+      }
+    },
+    {
+      "id": "triangulated-membrane-geometry",
+      "category": "tissue-and-conservation",
+      "title": "Vertex areas and oriented volume of a triangulated membrane",
+      "statement": "The three Voronoi contributions sum to the face area. Blending with the obtuse-triangle rule preserves this sum even when the transition regions overlap. Accumulating the three corners once gives the total area over vertices. Translating a mesh preserves the centered signed volume, and multiplying lengths by r multiplies that volume by r³.",
+      "assumptions": [
+        "Use nondegenerate Euclidean triangles. The square of twice the face area equals the product of two squared incident edge lengths minus the square of their dot product. All active corners map into the active vertices.",
+        "Volume uses a nonempty vertex set, the mean of those vertices and a sum of oriented triple products divided by six. Enclosed volume requires a closed surface with consistent orientation. The area identity alone gives no lower bound on individual vertex areas."
+      ],
+      "uses": [],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TriangulatedMembrane.voronoi_partition": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.mixed_partition": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.scatter_total": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.area_total": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.centered": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.volume_similarity": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean"
+        },
+        "sources": {
+          "Local partition and volume algebra using Mathlib Finset.sum_comm for the vertex sum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d534-geometry",
+          "d526-geometry"
+        ],
+        "result": "On D534, all 24 evaluations of four meshes passed across NumPy and compiled CPU JAX. Sixteen faces enter the area blend on the twofold axial stretch. In reduced units the largest area error was below 5.69 × 10⁻¹⁴ against face sums and Heron areas. Signed volumes matched determinants about the origin within 1.14 × 10⁻¹³."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Membrane area and enclosed volume from the same closed vesicle with independent geometry controls.",
+        "unit": "µm² and µm³",
+        "finding": "[Christ et al., Table 1](https://doi.org/10.1039/D0SM00790K) inferred area and volume from the same axially symmetric contour. Frames 1a and 1c gave 390 ± 30 and 380 ± 30 µm² with 490 ± 60 and 460 ± 50 µm³. The estimates reflect two pixels of contour uncertainty. All six frames reanalyze one active vesicle from [Litschel et al.](https://doi.org/10.1002/anie.201808750). The paired estimates share their optical geometry and cannot independently check the area or volume algorithm.",
+        "evidence": []
+      }
+    },
+    {
+      "id": "triangulated-membrane-curvature",
+      "category": "tissue-and-conservation",
+      "title": "Total angle deficit and the bending term on closed meshes",
+      "statement": "Summing the vertex angle deficits gives 2π times the Euler characteristic. Each local quadratic bending term is nonnegative. With zero spontaneous curvature, scaling area by r² and twice-mean curvature by 1/r preserves that term.",
+      "assumptions": [
+        "Each Euclidean face has angle sum π. The closed triangulation counts each edge twice, so 3F = 2E. The total deficit is a topological quantity. Using it for Gaussian energy also requires uniform Gaussian modulus.",
+        "Vertex area and bending modulus are nonnegative. Dilation takes r > 0 with fixed modulus. Inverse scaling of twice-mean curvature is an input. This sign bound applies only to bending and leaves pressure work and Gaussian energy unconstrained."
+      ],
+      "uses": [
+        "triangulated-membrane-geometry"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TriangulatedMembrane.gauss_bonnet": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.bend_nonneg": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean",
+          "CellsProofs.Tissue.TriangulatedMembrane.bend_dilation": "lean/CellsProofs/Tissue/TriangulatedMembrane.lean"
+        },
+        "sources": {
+          "Mathlib Euclidean triangle angle sum as a reference assumption. The mesh identity and bending results are proved locally without importing this module": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Geometry/Euclidean/Triangle.lean#L285"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d534-geometry",
+          "d526-geometry"
+        ],
+        "result": "On D534 the angle deficits in 24 evaluations summed to 4π on spherical meshes and zero on the torus within 6.13 × 10⁻¹⁴ radians. At unit modulus and zero spontaneous curvature, bending stayed positive and changed by less than 1.43 × 10⁻¹⁴ in reduced units under translation and doubling."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Bending energy measured independently of shape before and after dilation at fixed topology and zero spontaneous curvature.",
+        "unit": "radians and kBT",
+        "finding": "[Adkins et al., Fig. 1H and Fig. S5](https://doi.org/10.1073/pnas.2427024122) used a fluctuation-based modulus of 11,000 ± 1,000 kBT and gravity to predict closed colloidal membrane shapes. The reported mean normalized squared contour error was 0.015. The [closed-vesicle images](https://doi.org/10.5061/dryad.g4f4qrg03) provide a physical analogue. The experiment compared shapes of rod-based colloids. A direct test of lipid bending energy under dilation remains open.",
+        "evidence": []
+      }
+    },
+    {
       "id": "moving-slot-charge",
       "category": "tissue-and-conservation",
       "title": "Charge, voltage and work when a daughter slot activates",
@@ -6827,9 +7286,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d534-moving-slot-charge",
           "d513-moving-slot-charge"
         ],
-        "result": "D512 and D513 pass all 16 events on NumPy and compiled CPU JAX. The maximum absolute voltage error is below 3.62 × 10⁻¹⁴ V. Total split work including exterior chloride agrees with 60-digit endpoint arithmetic within 8.50 × 10⁻²⁰ pJ."
+        "result": "D512, D513 and D534 each passed all 16 events on NumPy and compiled CPU JAX. Each event checks both slots. On D534 the maximum voltage error was below 3.62 × 10⁻¹⁴ V. Total split work including exterior chloride agreed with 60-digit endpoint arithmetic within 8.50 × 10⁻²⁰ pJ."
       },
       "biology": {
         "status": "open",
@@ -6868,12 +7328,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d534-moving-slot-rotors",
           "d513-moving-slot-rotors",
           "d513-rotor-products"
         ],
-        "result": "On D512 and D513 the 10⁻¹² shift before flooring changes 16 of 48 kernel decisions or allocations. The D512 compiled runner and D513 live session accept both below-half witnesses. With two rotors it accepts (1, 1) where (0, 2) should trigger refusal. With four it assigns (2, 2) instead of (1, 3). In a separate [D513 cutoff test](../PROGRESS.md#d513-rotor-products), eight of 32 decisions or allocations disagree under either convention. Twelve more disagree only when scoring the exact product of the stored inputs. A separate correction using the product remainder matched all 6,607 rational floors in each of five arithmetic modes."
+        "result": "D534 passed all 48 rotor cases, 32 precision cases, two compiled windows and six live sessions. Just below one half, the two-rotor division refused and the four-rotor division gave (1, 3). On D513 both were accepted as equal splits. The engine floor helper matched the exact floors of 6,607 rational products in each of five arithmetic modes. Flooring the rounded products alone missed 1,193 cases."
       },
       "biology": {
         "status": "open",

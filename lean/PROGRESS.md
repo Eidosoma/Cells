@@ -1,5 +1,89 @@
 # Cells proof comparisons
 
+<a id="d534-membrane"></a>
+
+## 21 December 2026 · Membrane exchange and geometry on D534
+
+All 76 cases passed on [D534](https://github.com/Eidosoma/Cells/commit/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3). The [original comparison driver](https://github.com/Eidosoma/Cells/blob/7ecad95d874fa0fc5b567392a36bd23dcb0b6fc9/lean/checks/membrane_surface.py) retained the D530 fixtures and tolerances. The [revised limits check](https://github.com/Eidosoma/Cells/blob/7653cfcf96017859a7a9660cab0374b55c2ef74b/lean/checks/membrane_surface.py) also scores the D532 rule for a positive flux into an empty receiver. Run the three sections with the [CPU settings](README.md#replaying-the-d534-checks).
+
+| Section | Cases | Result |
+| --- | ---: | --- |
+| [Exchange](#fr69-exchange) | 40/40 in 15.72 s | Thirty half-steps accepted with nonnegative heat. All ten steps at the next float above the limit were refused with unchanged state. The total amount computed with `math.fsum` was unchanged. Maximum errors were 8.89 × 10⁻¹⁶ fmol and 8.89 × 10⁻¹⁵ pJ or less. |
+| [Power and heat](#fr69-limits) | 12/12 in 23.11 s, repeated in 12.63 s | All eight positive-input host powers matched the log-difference reference. All four empty receivers gave positive infinity. All 24 NumPy and compiled CPU JAX half-steps had finite heat within 9.10 × 10⁻¹³ pJ of the reference. |
+| [Closed geometry](#d526-geometry) | 24/24 in 6.76 s | The sphere, torus and two elongated meshes satisfied the same area, signed volume, angle deficit and bending bounds as on D530. The twofold stretch exercised 16 faces in the area blend. |
+
+At y = 6 × 10⁻³⁰⁸ the two routes now report finite initial powers of 21,978.18 and 441,416.66 pJ/s for x = 24 and 480 respectively. At x = 480 the formerly refused binding and lateral steps release 1,205.996266 and 598.419867 pJ. At exactly zero, the infinite initial rate is compatible with finite heat over the interval. The [unit convention](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md#L18) now reads 1 fmol/µm³ = 1,000 mM.
+
+As a negative control, the revised driver exited 1 on the frozen D530 engine. It reproduced all four positive-input power errors and four refused steps. It also detected all four incorrect empty-receiver readings that the original check left unscored. The original observations are [below](#fr69-limits).
+
+The engine’s [membrane mechanics](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/tests/unit/test_triangulated_membrane_mechanics.py) and [exchange](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/tests/unit/test_volume_surface_exchange.py) suites also passed, five tests each in 30.35 and 49.38 s respectively. They cover folded normals, mixed-area bounds, pinched vertices and extreme scales. The Lean proofs cover the stated geometric and transport identities. General force accuracy and floating-point behaviour remain separate questions.
+
+<a id="d534-division"></a>
+
+## 21 December 2026 · Integer allocation and paired division on D534
+
+The [published engine](https://github.com/Eidosoma/Cells/commit/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3) passed the [D513 division cases](#d513-replay) and the [cutoff cases](#d513-rotor-products). The reference floors the rational product of the stored binary64 share and the integer count. A requested share of 0.3 stored as binary64 with ten rotors leaves two in the original slot.
+
+| Section | Result | What the driver checks |
+| --- | ---: | --- |
+| `paired` | 16/16 in 9.66 s | Four charge and split settings × two storage modes × two backends. Each event checks both slots, for 32 slot outcomes. |
+| `rotors` | 48/48 in 9.40 s | Event decisions and allocations with zero-rotor daughters allowed or forbidden. |
+| `precision` | 32/32 in 9.33 s, repeated in 9.09 s | Eight cutoff inputs under both policies on NumPy and compiled CPU JAX. |
+| `windows` | 2/2 in 151.48 s | At the float immediately below one half, the compiled runner refused division with two rotors on [4, 5] ms and split four into (1, 3). |
+| `live` | 6/6 in about 8 min | The same two decisions held at 4 ms in fresh live sessions. With two rotors, shares of 0.25 and just below 0.5 both left the checkpoint object and event history unchanged on refusal. The four accepted allocations matched the exact counts at 6 ms, including (3, 1) just below a share of one. |
+
+The [arithmetic sweep](https://github.com/Eidosoma/Cells/blob/7653cfcf96017859a7a9660cab0374b55c2ef74b/lean/checks/moving_slot_division.py) now calls the engine’s [floor helper](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/operators/moving_slot_division.py#L2086) and scores the rounded product and correction sign separately. Across 6,607 inputs, flooring the rounded product alone missed 1,193 rational floors. The helper matched every floor in NumPy and in CPU JAX with neither input fixed, each fixed separately and both fixed. The revised sweep reproduced the original precision JSON byte for byte. The [proof](claims/moving-slot-rotors.md) assumes nearest rounding and a correct remainder sign at integer products. The sweep exercises those assumptions on sampled inputs up to 2⁵³ rotors.
+
+In [paired division](#d512-moving-slot-charge), maximum absolute errors were below 2.78 × 10⁻¹⁷ fmol for intracellular stocks, 6.29 × 10⁻²⁷ C for slot charge and plate balance, 3.62 × 10⁻¹⁴ V for voltage, 1.19 × 10⁻¹⁶ pJ for capacitor energy and 8.50 × 10⁻²⁰ pJ for split work. Exterior stock changes agreed exactly. The [replay commands](README.md#replaying-the-d534-checks) use float64 on CPU.
+
+<a id="fr69-limits"></a>
+
+## 20 December 2026 · FR-69 instantaneous power and finite heat near an empty patch
+
+The [limits replay](https://github.com/Eidosoma/Cells/blob/7ecad95d874fa0fc5b567392a36bd23dcb0b6fc9/lean/checks/membrane_surface.py) on [D530](https://github.com/Eidosoma/Cells/commit/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18) exited 1 in 5.48 s. A fresh run of the [40 ordinary exchange cases](#fr69-exchange) and [24 geometry cases](#d526-geometry) with this driver reproduced both earlier JSON outputs byte for byte. The following stress cases exercise two different divisions in the code. Neither requires a subnormal initial amount.
+
+The initial amounts in fmol are (bulk, patch A, patch B). Both routes use 310 K, the same 2 µm³ bulk, 1 and 3 µm² patches and a 0.25 s half-step. Binding uses (2x, y, 1) and scores patch A. The lateral-only case uses (1, x, 3y) and scores A to B. In both cases the selected flux is (x − y)/2 fmol/s. The stability products are 0.25 and 0.125 respectively, below the 0.5 maximum.
+
+| x | y | Initial power per selected transfer, pJ/s | Reference heat over the step, binding / lateral-only in pJ | NumPy and compiled CPU JAX |
+| ---: | ---: | --- | --- | --- |
+| 24 | 6 × 10⁻³⁰⁶ | 21,835.74 | 54.093823 / 29.920993 | Both accept |
+| 24 | 6 × 10⁻³⁰⁸ | 21,978.18 expected, host reports infinity | 54.093823 / 29.920993 | Both accept |
+| 480 | 6 × 10⁻³⁰⁶ | 438,567.92 | 1,205.996266 / 598.419867 | Both accept |
+| 480 | 6 × 10⁻³⁰⁸ | 441,416.66 expected, host reports infinity | 1,205.996266 / 598.419867 | Both refuse and restore every field |
+
+**Power at the initial observation.** Four of eight positive-input comparisons passed. The [binding](https://github.com/Eidosoma/Cells/blob/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18/src/cells/operators/volume_surface_exchange.py#L1634) and [lateral](https://github.com/Eidosoma/Cells/blob/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18/src/cells/operators/volume_surface_exchange.py#L1651) readouts divide the one-way factors before taking a log. Their ratio overflows. The reference uses RT times flux times the difference of logs. When y is exactly zero, the four additional controls return zero power at nonzero incoming flux. Lean proves that the right-hand limit diverges. The original finite-power score excluded these boundary values. The [D534 replay](#d534-membrane) tests the subsequent reporting convention on both revisions.
+
+**Heat and acceptance.** Twenty of 24 trials matched the independent rational amounts and 60-digit endpoint heat, including all eight trials starting at y = 0. The four failures all occurred in the last table row. The receiving increments were about 50.85 and 55.28 fmol. Dividing by the respective initial amounts 6 × 10⁻³⁰⁸ and 1.8 × 10⁻³⁰⁷ fmol overflows [before log1p](https://github.com/Eidosoma/Cells/blob/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18/src/cells/operators/volume_surface_exchange.py#L973). The NumPy trial heat was nonfinite. Both backends refused and restored the state byte for byte. The relative tolerance for finite rates, amounts and heat was 10⁻¹². Endpoint log differences avoid the extreme quotient. Small increments still benefit from log1p.
+
+**Units.** One fmol/µm³ equals 1,000 mM. The [design note](https://github.com/Eidosoma/Cells/blob/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18/docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md#L18) and [module comment](https://github.com/Eidosoma/Cells/blob/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18/src/cells/operators/volume_surface_exchange.py#L15) reverse this unit equality. The numerical conversion from a concentration in mM to one in fmol/µm³ does multiply its value by 0.001, as used by the implementation.
+
+<a id="fr69-exchange"></a>
+
+## 20 December 2026 · FR-69 exchange on unequal patches
+
+The [driver](https://github.com/Eidosoma/Cells/blob/7ecad95d874fa0fc5b567392a36bd23dcb0b6fc9/lean/checks/membrane_surface.py) ran against [D530](https://github.com/Eidosoma/Cells/commit/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18) with NumPy and compiled CPU JAX in float64. Run `checks/membrane_surface.py exchange` with the [CPU settings](README.md#cpu-comparisons). All 40 half-steps matched the expected decision in 5.38 s.
+
+One neutral species occupies 2 µm³ of bulk and two patches of 1 and 3 µm². The second patch scales both binding rates by one half. With equal numerical on and off constants, 4 fmol in the bulk corresponds to 2 fmol/µm³ or 2,000 mM. At equilibrium the patches hold 2 and 6 fmol. These are synthetic controls. The other cases exercise initially empty patches, net release, lateral spreading alone and stationary uniform surface density.
+
+For each case the driver checks zero time, half the allowed duration, the limit and the next larger float. The limit is 0.5 s with binding and 1 s for lateral transport alone. All ten over-limit attempts refused and returned every state field byte-for-byte. Zero time and both equilibria also preserved the state. Every accepted amount retained at least half its initial value. Summing the three final amounts with `math.fsum` gave the initial total on every row.
+
+The independent calculation applies the third-degree stability polynomial to the fixed linear generator using rational arithmetic. The largest amount error was 8.89 × 10⁻¹⁶ fmol or less against a 10⁻¹³ fmol limit. Booked heat was nonnegative and matched the 60-digit endpoint free-energy difference within 8.89 × 10⁻¹⁵ pJ against a 10⁻¹² pJ limit. This exercises the operator directly with the model’s initialized parameters. The proof assumes exact arithmetic and fixed geometry.
+
+<a id="d526-geometry"></a>
+
+## 20 December 2026 · Closed membrane geometry
+
+The same [driver](https://github.com/Eidosoma/Cells/blob/7ecad95d874fa0fc5b567392a36bd23dcb0b6fc9/lean/checks/membrane_surface.py) with `geometry` passed 24 of 24 cases on [D530](https://github.com/Eidosoma/Cells/commit/b5b0aed5f0ee890d22d69886aef8f7ab5af8dc18) in 6.21 s. Each backend evaluated a sphere, a torus and two elongated spheres at original size, after translation and after doubling all lengths plus translation. The first development set missed the transition between area rules. A twofold axial stretch added 16 faces inside that transition on every transform.
+
+| Quantity in reduced units | Reference | Largest absolute error, rounded up |
+| --- | --- | ---: |
+| Area | Vertex sum against face sum and face sum against Heron areas scaled by length squared | 5.69 × 10⁻¹⁴ |
+| Signed volume | Determinants about the origin scaled by length cubed | 1.14 × 10⁻¹³ |
+| Total angle deficit | 4π for each spherical topology and zero for the torus | 6.13 × 10⁻¹⁴ |
+| Bending energy | Same mesh before transformation, unit modulus and zero spontaneous curvature | 1.43 × 10⁻¹⁴ |
+
+The absolute limit was 10⁻¹¹ for each comparison. Vertex areas and bending energies were positive. The checks cover the geometry and energy kernels. They leave force accuracy, dynamics and the continuum limit open.
+
 <a id="mt1b-g5-inventories"></a>
 
 ## 16 December 2026 · Matrix and intermembrane charge at the two G5 initializations
@@ -45,7 +129,7 @@ All eight event checks and 182 saved states passed. Entries above round up. Ener
 
 On [D513](https://github.com/Eidosoma/Cells/commit/80b91d5ee0bc65f462185403ebbfb09f0ee59465), replaying `paired` (16/16) and `rotors` (32/48) with the [updated driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py) reproduced both [previous reports](#d513-replay) byte for byte. The shift by 10⁻¹² changes allocations even when multiplication is exact. Removing that shift leaves a separate choice about rounding.
 
-Run `checks/moving_slot_division.py precision` with CPU JAX x64. For each row the [event kernel](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/moving_slot_division.py#L1414) runs on NumPy and compiled JAX, with zero-count daughters both allowed and forbidden. The table shows the retained count when allowed. Otherwise a zero count in either slot requires refusal. The exact column multiplies the stored binary64 share by the integer count using rational arithmetic.
+Run the linked D513 version of `checks/moving_slot_division.py precision` with CPU JAX x64. For each row the [event kernel](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/src/cells/operators/moving_slot_division.py#L1414) runs on NumPy and compiled JAX, with zero-count daughters both allowed and forbidden. The table shows the retained count when allowed. Otherwise a zero count in either slot requires refusal. The exact column multiplies the stored binary64 share by the integer count using rational arithmetic.
 
 | Count | Stored share from | Exact floor | Floor after binary64 multiply | D513 |
 | ---: | --- | ---: | ---: | ---: |

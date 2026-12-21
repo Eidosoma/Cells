@@ -86,6 +86,8 @@ import CellsProofs.Tissue.ReactionTransport
 import CellsProofs.Tissue.RegionalSampling
 import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
+import CellsProofs.Tissue.TriangulatedMembrane
+import CellsProofs.Tissue.VolumeSurfaceExchange
 import CellsProofs.Tissue.WallWash
 import CellsProofs.Tissue.WashUptake
 import CellsProofs.Transport.ATPCycle
