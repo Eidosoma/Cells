@@ -336,7 +336,7 @@
    "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed"
   }
  },
- "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+ "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
  "status_vocabulary": {
   "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
   "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

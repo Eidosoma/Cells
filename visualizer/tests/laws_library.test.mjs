@@ -1532,6 +1532,14 @@ function proofProblems(entity, piece, index) {
   return problems;
 }
 
+/** The index's first claim proved whose numerical check failed and that names a declared piece, with that piece; none is a failure, never a pass. */
+function failedOnPiece(index = claimsRaw) {
+  const pieceOf = (claim) => library.pieces.find((piece) => piece.declared && claim.about.includes(piece.declared.id));
+  const claim = index.claims.find((one) => one.formal === "proved" && one.numerical === "failed" && pieceOf(one));
+  assert.ok(claim, "the index holds a claim proved whose numerical check failed and that names a declared piece");
+  return { claim, piece: pieceOf(claim) };
+}
+
 /** The line a failed claim's entry says above its recorded result (src/lenses/laws_claims.js, claimItem). */
 const FAILED_LINE = "The claim's numerical check failed. Its recorded result, in the Lean project's words:";
 const REPOSITORY = /^https:\/\/github\.com\/Eidosoma\/Cells\//;
@@ -1718,13 +1726,11 @@ test("a piece's card has its proofs apart from its status: each claim once, a fa
   const ids = new Set(manifest.pieces.map((piece) => piece.id));
   assert.equal(failed, claimsRaw.claims.filter((claim) => claim.numerical === "failed").reduce((sum, claim) => sum + new Set(claim.about.filter((name) => ids.has(name))).size, 0), "every failed check on each piece it names");
   assert.equal(none, manifest.pieces.filter((piece) => !claimsRaw.claims.some((claim) => claim.about.includes(piece.id))).length);
-  // The case the Lean project gives: a piece with a claim proved whose numerical check failed shows both.
-  const moving = library.pieces.find((piece) => piece.declared?.id === "cells.operator.moving_slot_division@1");
-  if (moving) {
-    const part = proofsOf(describe(library, `laws:${moving.id}`, { map, claims: state }));
-    const rotors = part.items.find((item) => item.claim === "moving-slot-rotors");
-    if (rotors) assert.match(rotors.lines[0], /^Lean proof: proved · Numerical check: failed · Biology: /);
-  }
+  // A piece with a claim proved whose numerical check failed shows both: the first such claim of the index that names a
+  // declared piece (moving-slot-rotors until D535 recorded its check cleared). An index that holds none fails the row.
+  const { claim: unmet, piece: onPiece } = failedOnPiece();
+  const shown = proofsOf(describe(library, `laws:${onPiece.id}`, { map, claims: state })).items.find((item) => item.claim === unmet.id);
+  assert.match(shown?.lines?.[0] || "", /^Lean proof: proved · Numerical check: failed · Biology: /, `${unmet.id} on ${onPiece.id}`);
   // Planted: a failed check shown as checked, and a piece with no claim said open. Both are caught.
   const failing = library.pieces.find((piece) => claimsRaw.claims.some((claim) => claim.numerical === "failed" && claim.about.includes(piece.declared?.id)));
   const planted = structuredClone(describe(library, `laws:${failing.id}`, { map, claims: state }));
@@ -1958,10 +1964,12 @@ test("the two cards of the review: the division made ahead and the vesicle's div
   const state = ready();
   const pieceOf = (id) => library.pieces.find((piece) => piece.declared?.id === id);
   const lineOf = (entity, id) => proofsOf(entity).items.find((item) => item.claim === id);
-  // The division made ahead: one claim proved and checked, one proved whose check failed, each with the revision it was tested at.
+  // The division made ahead, its claims as the index records them, and a claim proved whose check failed on the piece it names
+  // (the division's own until D535 recorded moving-slot-rotors cleared), each with the revision it was tested at.
+  const failedOne = failedOnPiece();
   const moving = pieceOf("cells.operator.moving_slot_division@1");
   const vesicle = claimsRaw.claims.find((claim) => claim.biology.status === "disagrees" && claim.numerical === "checked");
-  for (const [piece, claims] of [[moving, claimsRaw.claims.filter((claim) => claim.about.includes("cells.operator.moving_slot_division@1"))], [pieceOf(vesicle?.about[0]), [vesicle]]]) {
+  for (const [piece, claims] of [[moving, claimsRaw.claims.filter((claim) => claim.about.includes("cells.operator.moving_slot_division@1"))], [failedOne.piece, [failedOne.claim]], [pieceOf(vesicle?.about[0]), [vesicle]]]) {
     if (!piece || !claims.length || !claims[0]) continue;
     const card = describe(library, `laws:${piece.id}`, { claims: state });
     for (const claim of claims) {
@@ -2049,8 +2057,11 @@ test("the two cards of the review: the division made ahead and the vesicle's div
   assert.deepEqual(lineProblems(reviewed, reworded), [`${reviewed.id}: its line does not give its recorded result whole`], "a result reworded on its line is caught");
   // A newer revision of the declarations than a comparison's is said plainly, with no word on whether the result holds there.
   const later = { revision: "f".repeat(40), short: "ffffffff" };
-  // Each comparison apart, by its ID, with its own two revisions, never two merged into one (moving-slot-rotors' two share both).
-  const tested = claimsRaw.claims.find((claim) => claim.comparisons.length > 1 && claim.comparisons.every((comparison) => comparison.engine_revision));
+  // Each comparison apart, by its ID, with its own two revisions, never two merged into one: held on a claim
+  // two of whose comparisons share both (moving-slot-rotors' two of D513 do), the only kind a merge would show on.
+  const pairOf = (comparison) => `${comparison.engine_revision} ${comparison.record_revision}`;
+  const tested = claimsRaw.claims.find((claim) => claim.comparisons.every((comparison) => comparison.engine_revision) && new Set(claim.comparisons.map(pairOf)).size < claim.comparisons.length);
+  assert.ok(tested, "a claim with two comparisons that share both revisions is here to show");
   const said = testedLine(tested, later);
   assert.equal(said, `Tested, each comparison apart: ${tested.comparisons.map((comparison) => `${comparison.id}: engine ${comparison.engine_revision.slice(0, 8)}, recorded at ${comparison.record_revision.slice(0, 8)}`).join("; ")}; the engine shown here is main ffffffff`);
   assert.ok(!/still|holds|no longer|passes|fails/i.test(said.replace(/^Tested, each comparison apart: .*?; the engine/, "")), "no word on whether the result holds at the later revision");

@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-21T19:17:54Z",
-  "revision": "0abc6e761",
+  "generated_at": "2026-12-21T22:20:50Z",
+  "revision": "2409504c2",
   "revision_date": "2026-12-21",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/2409504c238c0dcc6e6c4cfdd5f1b155da246f1b/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "0abc6e761e5c5a24054e8b60740b8eab1ac22fc3",
+   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
    "pieces": {
     "kind": 6,
     "law": 75,
@@ -567,7 +567,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "0abc6e761"
+   "checked_at": "2409504c2"
   },
   "counts": {
    "units": 48,
@@ -24690,7 +24690,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 0abc6e76"
+     "cells.declarations@3, written at 2409504c"
     ],
     [
      "Laws, kinds and operators",
@@ -32954,43 +32954,51 @@
    "label": "Lean proofs of the laws' properties",
    "kind": "component",
    "group": "references",
-   "as_of": "2026-12-16",
-   "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts. On 16 December 2026 (D516) its claims reached 183, with every law and operator the engine declares among those its proofs cover. The same day (D520) its registry of the engine's laws and operators came to state the engine's revision it was read at, from a tree with no changes, and its check of that registry against the engine came to compare the laws and operators by their contents, so that a commit of the Lean project's own leaves the check passing.",
+   "as_of": "2026-12-21",
+   "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts. On 16 December 2026 (D516) its claims reached 183, with every law and operator the engine then declared, 75 laws and 39 operators, among those its proofs cover. The same day (D520) its registry of the engine's laws and operators came to state the engine's revision it was read at, from a tree with no changes, and its check of that registry against the engine came to compare the laws and operators by their contents, so that a commit of the Lean project's own leaves the check passing. From 18 December 2026, when the engine's fortieth operator, the volume–surface exchange, landed (D529), that registry did not hold it, until 21 December 2026 (D535): it was then read again at the engine's revision 0abc6e761 (D534), from a tree with no changes, and all 75 laws and 40 operators are among those its proofs cover. With it came six new claims, two on the triangulated membrane model and four on the volume–surface exchange, which bring them to 189, all proved; and the numerical check of its claim on integer rotor shares at division, which had failed, was cleared on D534, so that 184 are checked and 5 failed.",
    "facts": [
     [
      "Files",
-     "599"
+     "608"
     ],
     [
      "Lines of Python",
-     "27,298"
+     "27,643"
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 0abc6e76"
+     "lean/claims.json, its index, at 2409504c"
     ],
     [
      "Claims",
-     "183"
+     "189"
     ],
     [
      "In Lean",
-     "183 proved, 0 open"
+     "189 proved, 0 open"
     ],
     [
      "Numerical checks against the engine",
-     "177 checked, 6 failed, 0 open"
+     "184 checked, 5 failed, 0 open"
     ],
     [
      "Numerical checks that failed",
-     "Integer rotor shares at division; Instantaneous ideal flux slope at equilibrium; Overlapping ports preserve positive stocks and share at most one voxel volume; Finite field exchange conserves stock and releases the ideal mixing heat; Which ligand totals admit a positive binding equilibrium?; Pair-consistent catalysis preserves the heat of a reversible transfer"
+     "Instantaneous ideal flux slope at equilibrium; Overlapping ports preserve positive stocks and share at most one voxel volume; Finite field exchange conserves stock and releases the ideal mixing heat; Which ligand totals admit a positive binding equilibrium?; Pair-consistent catalysis preserves the heat of a reversible transfer"
     ],
     [
      "Paired wet-lab evidence, in its coverage page's words",
-     "Paired wet-lab evidence covers 66 of 183 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11."
+     "Paired wet-lab evidence covers 66 of 189 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11."
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D535: Lean D534 membrane/division replays & 40/40 operator inventory refresh (`lean-d534-replay-20261221` `909069ecb` → `b4a6e59a7`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D520: Lean O1 registry revision provenance & content-based inventory comparison (`6d9511acf` → `4cf9106d2`) landed"
@@ -33035,7 +33043,7 @@
      "where": "Corrected 19 November 2026 from the Lean proofs project's finding"
     }
    ],
-   "weight": 27298
+   "weight": 27643
   },
   {
    "id": "val.fr_references",

@@ -361,6 +361,20 @@ exchange's file no longer imports the composite's adapter, so the map draws 1,31
 again: `lean/` has not moved since their stamp, the commit of D520. Its rename map is the same as the
 second 18 December one's.
 
+A second refresh on 21 December uses clean main revision `2409504c238c0dcc6e6c4cfdd5f1b155da246f1b`,
+after D535, a landing of the Lean project's. It was made the same day because `lean/` had moved, so that
+the claims shown, which now carry each claim's recorded result, are those of the newest record at that
+revision. Between the two revisions only `lean/`, the decisions and the progress page changed, and nothing
+under `src/`: the export and the standing file differ from the first's only in the revision they state, the
+Machines bench came out byte for byte the same, and the Laws library's list and the cards differ only in the
+revision. The Lean project's claims were made again from `lean/` at
+`909069ecbecc51e6845523deb248e0d542d42232`, the newest commit that changed it: 189 claims where there were
+183, all proved, with 184 numerical checks checked and 5 failed where 177 and 6 were; six claims are new, two
+on the triangulated membrane model, which name no piece, and four on the volume–surface exchange, and the
+check of `moving-slot-rotors` is no longer failed. The Lean inventory's own revision is now `0abc6e761`, the
+first refresh's, with 75 laws and 40 operators where it held 39. Its rename map is the same as the first
+21 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
