@@ -10,21 +10,24 @@
 // (KEEP_PREFIX + the block's hash for `packages/<id>/`): what is kept is let go of a whole package at a time, and outlives
 // a release that carries the same package. Each file stands under an address made of its digest alone, never fetched
 // (keep.invalid is no host), as `cacheKeep` has it; beside them, the package's record (KEEP_FORMAT): the bytes it keeps
-// and when it was last opened. Cache Storage says no sizes, so the records are what the bound is held by. A cache of
-// this page's own name with no readable record is let go at the first use.
+// and when it was last used. Cache Storage says no sizes, so the records are what the bound is held by. A cache of this
+// page's own name with no readable record is let go at the first use.
 //
 // The bound (KEEP_MOST, ROOM_SHARE). All the packages kept together hold at most three public packages at their cap
 // (PACKAGE_MOST, 256 MiB each: 768 MiB), and at most half of the room the browser's own estimate gives the site
 // (`navigator.storage.estimate()`: its quota, less what the site uses, plus what is kept already), read once at the
 // first use in a page's life. A file that would take the whole over the bound first lets go of the package least
-// lately opened, whole, then the next, never the one open; where it still does not fit, it is not kept, and nothing
+// lately used, whole, then the next, never the one in use; where it still does not fit, it is not kept, and nothing
 // more of that package is in this page's life. A put the browser refuses (no room, a private window) is the same.
 // Where Cache Storage is not there at all, or refuses to open (a private window), there is no keep: the page plays as
 // before, and says nothing.
 //
-// Nothing is done as a keep is made: Cache Storage is first touched at the first `get` or `put`, so that a page that
-// makes a package's resolver and reads no data file (a package not on the release's list, refused unread) opens no
-// cache. The state of one package is shared by every keep made for it in a page's life.
+// One count for each Cache Storage in a page's life (Ledger): the records read once at the first use, then every
+// package's bytes and last use kept there as the page keeps and lets go, so that packages opened in turn in one page
+// (one, another, the first again) are held to one bound together. A package is stamped as used each time it becomes the
+// one in use, its record written then. Nothing is done as a keep is made: Cache Storage is first touched at the first
+// `get` or `put`, so that a page that makes a package's resolver and reads no data file (a package not on the release's
+// list, refused unread) opens no cache. One package's state is shared by every keep made for it in a page's life.
 
 /** The name of each package's cache begins so; the rest is the package's hash in the store. */
 export const KEEP_PREFIX = "cells-keep-1-";
@@ -80,22 +83,21 @@ async function limitOf(storage, kept) {
   return KEEP_MOST;
 }
 
-// Each Cache Storage's packages in this page's life: caches -> Map(name -> Kept).
-const SHARED = new WeakMap();
+// Each Cache Storage's count in this page's life: caches -> Ledger.
+const LEDGERS = new WeakMap();
 
 /**
  * The keep of the package whose hash in the store is `hash`, or null where there is none to be had (no such hash, no
- * Cache Storage). Options, for the Node test: `caches` (the browser's own by default), `storage` (its estimate) and `now`.
+ * Cache Storage). Options, for the Node test: `caches` (the browser's own by default), `storage` (its estimate) and `now`;
+ * the first keep made on a Cache Storage in a page's life gives its count these.
  */
 export function packageKeep(hash, { caches = cachesOf(), storage = storageOf(), now = () => Date.now() } = {}) {
   if (!HASH.test(String(hash ?? "")) || typeof caches?.open !== "function" || typeof caches?.keys !== "function") return null;
-  if (!SHARED.has(caches)) SHARED.set(caches, new Map());
-  const shared = SHARED.get(caches), name = `${KEEP_PREFIX}${hash}`;
-  if (!shared.has(name)) shared.set(name, new Kept(caches, shared, name, { storage, now }));
-  const kept = shared.get(name);
+  if (!LEDGERS.has(caches)) LEDGERS.set(caches, new Ledger(caches, { storage, now }));
+  const kept = LEDGERS.get(caches).package(`${KEEP_PREFIX}${hash}`);
   return {
     kind: "cache",
-    name,
+    name: kept.name,
     get: (digest) => kept.get(digest),
     put: (digest, buffer) => kept.put(digest, buffer),
     delete: (digest) => kept.delete(digest),
@@ -104,40 +106,28 @@ export function packageKeep(hash, { caches = cachesOf(), storage = storageOf(), 
   };
 }
 
-/** One package's keep in a page's life. */
-class Kept {
-  constructor(caches, shared, name, { storage, now }) {
+/** What one Cache Storage keeps, as this page counts it: every package's bytes and last use, one bound, one put's turn at a time. */
+class Ledger {
+  constructor(caches, { storage, now }) {
     this.caches = caches;
-    this.shared = shared;
-    this.name = name;
     this.storage = storage;
     this.now = now;
-    this.queue = Promise.resolve(true); // the bound's turns, one put at a time
-    // What it has done in this page's life: copies found, copies let go (not their digest's bytes), files kept, and the
-    // packages let go (others' for room, and caches with no record).
-    this.found = 0;
-    this.letGo = 0;
-    this.stored = 0;
-    this.released = [];
-    this.off = false; // Cache Storage refused: no keep in this page's life
-    this.reset();
-  }
-
-  /** As before its first use: the next `get` or `put` begins again (its cache let go by another package's keep). */
-  reset() {
-    this.opening = null;
-    this.cache = null;
-    this.bytes = 0; // this package's kept bytes: its record's, and this page's puts (a put's bytes counted as it begins)
-    this.others = []; // the other packages kept: { name, bytes, opened }, the least lately opened first
+    this.entries = new Map(); // name -> { bytes, opened }: each package kept, its bytes and when it was last used
+    this.packages = new Map(); // name -> Kept, made in this page's life
     this.limit = KEEP_MOST;
-    this.opened = 0;
-    this.full = false; // no more of this package is kept in this page's life
-    this.putting = new Set(); // the digests put in this page's life
-    this.saving = null;
-    this.again = false;
+    this.current = null; // the package last used
+    this.released = []; // the packages let go in this page's life (for room, and caches with no record)
+    this.opening = null;
+    this.off = false; // Cache Storage refused: no keep in this page's life
+    this.queue = Promise.resolve(true);
   }
 
-  /** Whether the keep can be used: its first use begun once (true), or Cache Storage refused (false). */
+  package(name) {
+    if (!this.packages.has(name)) this.packages.set(name, new Kept(this, name));
+    return this.packages.get(name);
+  }
+
+  /** Whether the count can be used: the records read once (true), or Cache Storage refused (false). */
   ready() {
     if (this.off) return Promise.resolve(false);
     this.opening ??= this.begin().then(
@@ -150,27 +140,111 @@ class Kept {
     return this.opening;
   }
 
-  /** The first use: the records of every package kept, this one's cache, the bound, and this one's record stamped opened. */
+  /** The first use in a page's life: every package's record, a cache with none let go, and the bound. */
   async begin() {
     const names = (await this.caches.keys()).filter((name) => String(name).startsWith(KEEP_PREFIX));
     for (const name of names) {
       const record = await recordOf(await this.caches.open(name));
-      if (record && name === this.name) this.bytes = record.bytes;
-      else if (record) this.others.push({ name, ...record });
+      if (record) this.entries.set(name, record);
       else {
         await this.caches.delete(name);
         this.released.push(name);
       }
     }
-    this.others.sort((a, b) => a.opened - b.opened);
-    this.cache = await this.caches.open(this.name);
-    this.limit = await limitOf(this.storage, this.bytes + this.othersBytes());
-    this.opened = this.now();
-    await this.save();
+    this.limit = await limitOf(this.storage, this.total());
   }
 
-  othersBytes() {
-    return this.others.reduce((sum, other) => sum + other.bytes, 0);
+  total() {
+    let sum = 0;
+    for (const entry of this.entries.values()) sum += entry.bytes;
+    return sum;
+  }
+
+  /**
+   * Room for `bytes` more of the package `name`, in turn with every other put: true once they are counted, after the
+   * packages least lately used are let go, whole, as far as needed (never `name`); false where they do not fit even with
+   * every other package let go, or where `name` itself was let go meanwhile.
+   */
+  room(name, bytes) {
+    const fit = async () => {
+      for (;;) {
+        const entry = this.entries.get(name);
+        if (!entry) return false;
+        if (this.total() + bytes <= this.limit) {
+          entry.bytes += bytes;
+          return true;
+        }
+        let oldest = null;
+        for (const [other, its] of this.entries) if (other !== name && (!oldest || its.opened < oldest[1].opened)) oldest = [other, its];
+        if (!oldest) return false;
+        await this.letGo(oldest[0]);
+      }
+    };
+    this.queue = this.queue.then(fit, fit);
+    return this.queue;
+  }
+
+  /** A package let go, whole: its cache deleted, and its state in this page begun again at its next use. */
+  async letGo(name) {
+    this.entries.delete(name);
+    this.packages.get(name)?.reset();
+    this.released.push(name);
+    await this.caches.delete(name).catch(() => false);
+  }
+}
+
+/** One package's keep in a page's life, counted in its Cache Storage's Ledger. */
+class Kept {
+  constructor(ledger, name) {
+    this.ledger = ledger;
+    this.name = name;
+    // What it has done in this page's life: copies found, copies let go (not their digest's bytes), files kept.
+    this.found = 0;
+    this.letGo = 0;
+    this.stored = 0;
+    this.off = false; // its cache refused to open: no keep of it in this page's life
+    this.reset();
+  }
+
+  /** As before its first use: the next `get` or `put` begins again (its package let go for room). */
+  reset() {
+    this.opening = null;
+    this.cache = null;
+    this.full = false; // no more of this package is kept in this page's life
+    this.putting = new Set(); // the digests put in this page's life
+    this.saving = null;
+    this.again = false;
+  }
+
+  /** Whether the keep can be used, stamped as used where another package was the one in use. */
+  async ready() {
+    if (this.off) return false;
+    this.opening ??= this.begin().then(
+      () => true,
+      () => {
+        this.off = true;
+        return false;
+      }
+    );
+    if (!(await this.opening)) return false;
+    await this.use();
+    return true;
+  }
+
+  /** Its first use (or its first after being let go): the count read, its cache opened, and its entry in the count. */
+  async begin() {
+    if (!(await this.ledger.ready())) throw new Error("Cache Storage refused");
+    this.cache = await this.ledger.caches.open(this.name);
+    if (!this.ledger.entries.has(this.name)) this.ledger.entries.set(this.name, { bytes: 0, opened: this.ledger.now() });
+  }
+
+  /** Stamped as used, and its record written, where another package (or none yet in this page's life) was the one in use. */
+  use() {
+    const ledger = this.ledger, entry = ledger.entries.get(this.name);
+    if (!entry || ledger.current === this.name) return undefined;
+    ledger.current = this.name;
+    entry.opened = ledger.now();
+    return this.save();
   }
 
   async get(digest) {
@@ -190,7 +264,7 @@ class Kept {
     const bytes = buffer?.byteLength;
     if (!Number.isFinite(bytes) || !(await this.ready()) || this.full || this.putting.has(digest)) return;
     this.putting.add(digest);
-    if (!(await this.room(bytes))) {
+    if (!(await this.ledger.room(this.name, bytes))) {
       this.full = true;
       return;
     }
@@ -199,7 +273,8 @@ class Kept {
       this.stored += 1;
     } catch {
       // Refused (no room, a private window): nothing more of this package is kept in this page's life.
-      this.bytes = Math.max(0, this.bytes - bytes);
+      const entry = this.ledger.entries.get(this.name);
+      if (entry) entry.bytes = Math.max(0, entry.bytes - bytes);
       this.full = true;
     }
     await this.save();
@@ -212,46 +287,27 @@ class Kept {
       const bytes = Number(found?.headers?.get(BYTES));
       if (!(await this.cache.delete(FILE(digest)))) return;
       this.letGo += 1;
-      if (Number.isFinite(bytes)) this.bytes = Math.max(0, this.bytes - bytes);
+      const entry = this.ledger.entries.get(this.name);
+      if (entry && Number.isFinite(bytes)) entry.bytes = Math.max(0, entry.bytes - bytes);
       this.putting.delete(digest);
       await this.save();
     } catch {}
   }
 
-  /**
-   * Room for `bytes` more, in turn with every other put: true once they are counted, after the packages least lately
-   * opened are let go, whole, as far as needed; false where they do not fit even with every other package let go.
-   */
-  room(bytes) {
-    const fit = async () => {
-      for (;;) {
-        if (this.bytes + this.othersBytes() + bytes <= this.limit) {
-          this.bytes += bytes;
-          return true;
-        }
-        const oldest = this.others.shift();
-        if (!oldest) return false;
-        await this.caches.delete(oldest.name).catch(() => false);
-        this.released.push(oldest.name);
-        this.shared.get(oldest.name)?.reset();
-      }
-    };
-    this.queue = this.queue.then(fit, fit);
-    return this.queue;
-  }
-
-  /** This package's record written, once for every change made while one is being written. */
+  /** This package's record written from its entry in the count, once for every change made while one is being written. */
   save() {
     if (this.saving) {
       this.again = true;
       return this.saving;
     }
-    const cache = this.cache;
+    const cache = this.cache, entries = this.ledger.entries, name = this.name;
     this.saving = (async () => {
       try {
         do {
           this.again = false;
-          await cache.put(RECORD, new Response(JSON.stringify({ format: KEEP_FORMAT, bytes: this.bytes, opened: this.opened }), { headers: { "content-type": "application/json" } }));
+          const entry = entries.get(name);
+          if (!entry || !cache) break;
+          await cache.put(RECORD, new Response(JSON.stringify({ format: KEEP_FORMAT, bytes: entry.bytes, opened: entry.opened }), { headers: { "content-type": "application/json" } }));
         } while (this.again);
       } catch {
       } finally {
@@ -263,10 +319,12 @@ class Kept {
 
   /**
    * What the keep has done in this page's life: `found` copies it gave the resolver, `letGo` copies the resolver let go
-   * (not their digest's bytes), `stored` files it kept; its bytes and bound; the packages it let go; whether it stopped
-   * keeping (`full`) or Cache Storage refused it (`off`).
+   * (not their digest's bytes), `stored` files it kept; its bytes, all that its Cache Storage keeps (`total`) and the
+   * bound; the other packages kept, and the packages let go in this page's life; whether it stopped keeping (`full`) or
+   * Cache Storage refused it (`off`).
    */
   account() {
-    return { name: this.name, found: this.found, letGo: this.letGo, stored: this.stored, bytes: this.bytes, limit: this.limit, others: this.others.map((other) => other.name), released: [...this.released], full: this.full, off: this.off };
+    const ledger = this.ledger;
+    return { name: this.name, found: this.found, letGo: this.letGo, stored: this.stored, bytes: ledger.entries.get(this.name)?.bytes ?? 0, total: ledger.total(), limit: ledger.limit, others: [...ledger.entries.keys()].filter((name) => name !== this.name), released: [...ledger.released], full: this.full, off: this.off || ledger.off };
   }
 }

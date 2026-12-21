@@ -1,8 +1,9 @@
 // The keep of a play package's data files in the visitor's browser (src/lenses/spatial_keep.js), and a package's address
 // through the page's files block (src/core/files.js), held without a browser: on a Cache Storage of the test's own (each
 // match a fresh answer, as the browser's), the bound and the browser's estimate, the order packages are let go in (the
-// least lately opened, whole, never the one open), a put refused, a Cache Storage that refuses to open, a kept copy with
-// wrong bytes, and nothing touched before the first use. Then through the resolver the page's own `pagePackage`
+// least lately used, whole, never the one in use), several packages opened in turn in one page's life held to one bound,
+// a put refused, a Cache Storage that refuses to open, a kept copy with wrong bytes, and nothing touched before the first
+// use. Then through the resolver the page's own `pagePackage`
 // (src/ui/viewer.js) returns, read by the reader's own array store: on a site's public page whose block names the
 // package, its files are fetched from the store, a data file read twice in a visit is fetched once and a second visit
 // fetches none; on the unlisted page and a local page, and for a package the block gives no entry, nothing is kept and
@@ -146,6 +147,43 @@ test("the keep: nothing touched before its first use; files kept by digest; the 
   await fresh.get("x");
   assert.ok(fresh.account().released.includes(`${KEEP_PREFIX}${H2}`));
   assert.equal(store.has("someone-else"), true);
+});
+
+test("the keep in one page's life: packages opened in turn share one count, each stamped as it is used again, so the bound holds and the least lately used goes first; one let go and used again begins again", async () => {
+  // One page, one Cache Storage, a quota of 1,000 bytes: a bound of 500. A, then B, then A again, then C, then B again.
+  const store = new Map(), caches = cacheStorage(store);
+  let clock = 0;
+  const options = { caches, storage: { estimate: async () => ({ quota: 1000, usage: used(store) }) }, now: () => clock };
+  const [a, b, c] = [H1, H2, H3].map((hash) => packageKeep(hash, options));
+  const total = () => [H1, H2, H3].reduce((sum, hash) => sum + (store.has(`${KEEP_PREFIX}${hash}`) ? [...store.get(`${KEEP_PREFIX}${hash}`).entries()].filter(([address]) => address.includes("/sha256/")).reduce((part, [, found]) => part + found.bytes.byteLength, 0) : 0), 0);
+  clock = 1;
+  await a.put("a1", bytesOf(200, 1).buffer);
+  const bound = a.account().limit;
+  assert.equal(bound, 500);
+  clock = 2;
+  await b.put("b1", bytesOf(200, 2).buffer);
+  // A again, later than B: its put takes the whole over the bound, and B, the least lately used, is let go, whole.
+  clock = 3;
+  await a.put("a2", bytesOf(150, 3).buffer);
+  assert.ok(total() <= bound, `the whole kept, ${total()} bytes, stays within the bound of ${bound}`);
+  assert.deepEqual(a.account().released, [`${KEEP_PREFIX}${H2}`], "B let go, not A, which is in use");
+  assert.equal(filesIn(store, H1), 2);
+  // B used again: what it kept is gone, and it begins again; what it keeps now is counted with the rest.
+  clock = 4;
+  assert.equal(await b.get("b1"), undefined);
+  await b.put("b2", bytesOf(100, 4).buffer);
+  assert.equal(filesIn(store, H2), 1);
+  assert.ok(total() <= bound);
+  // C: A was last used at 3 and B at 4, so A goes first.
+  clock = 5;
+  await c.put("c1", bytesOf(200, 5).buffer);
+  assert.ok(total() <= bound, `${total()} within ${bound}`);
+  assert.deepEqual(c.account().released, [`${KEEP_PREFIX}${H2}`, `${KEEP_PREFIX}${H1}`], "then A, the least lately used of the two");
+  assert.deepEqual([filesIn(store, H1), filesIn(store, H2), filesIn(store, H3)], [0, 1, 1]);
+  // Each package's record says when it was last used.
+  const record = (hash) => JSON.parse(new TextDecoder().decode(store.get(`${KEEP_PREFIX}${hash}`).get("https://keep.invalid/record").bytes));
+  assert.deepEqual([record(H2).opened, record(H3).opened], [4, 5]);
+  assert.deepEqual([record(H2).bytes, record(H3).bytes], [100, 200]);
 });
 
 test("the keep refused: a put the browser refuses, a Cache Storage that will not open; and a kept copy with wrong bytes let go and fetched", async () => {
