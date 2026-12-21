@@ -68,14 +68,14 @@ const short = (revision) => (typeof revision === "string" ? revision.slice(0, 8)
 export const testedAt = (claim) => [...new Set((claim.comparisons || []).map((comparison) => comparison.engine_revision).filter((revision) => typeof revision === "string"))];
 
 /**
- * Where a claim was tested, beside the revision of the declarations shown: each revision named for what it is, and no word
- * on whether a result still holds at another.
+ * Where a claim was tested, beside the engine shown here: each comparison apart, by its ID, with the engine revision it was
+ * tested at and the revision that records its result (never two merged into one), each revision named for what it is, and
+ * no word on whether a result still holds at another.
  */
 export function testedLine(claim, manifest) {
   const at = testedAt(claim);
-  if (!at.length) return "Tested at no engine revision the index records: its comparisons are against references";
-  const same = at.length === 1 && manifest?.revision === at[0];
-  return `Tested at engine ${at.map(short).join(" and ")}${same ? ", the revision of the declarations shown" : `; the declarations shown are at main ${manifest?.short || short(manifest?.revision)}`}`;
+  const same = at.length > 0 && (claim.comparisons || []).every((comparison) => comparison.engine_revision === manifest?.revision);
+  return `Tested, each comparison apart: ${ranWords(claim)}; the engine shown here is main ${manifest?.short || short(manifest?.revision)}${same ? ", the revision each was tested at" : ""}`;
 }
 
 /**
@@ -330,7 +330,7 @@ export function proofsPart(state, piece, map, manifest = null) {
   }
   const claims = state.claims;
   const own = claims.of(piece);
-  const from = `From its index (lean/claims.json), as the viewer read lean/ at ${claims.index.short}; each claim's numerical check ran at the engine revision its line gives.`;
+  const from = `From its index (lean/claims.json), as the viewer read lean/ at ${claims.index.short}. The Lean inventory was made from ${inventoryShort(claims, manifest)}. Each claim's line gives each of its comparisons apart, with the engine revision it was tested at and the revision that records its result.`;
   if (!own.length) {
     return {
       section: {
@@ -367,10 +367,14 @@ function biologyTotals(list) {
  * list of laws and operators and its source lines from, never to be taken for the engine shown or for a check; the commit the
  * viewer read lean/ at, which is no check run. Each comparison's own revisions are said with its claim.
  */
-const registryWords = (claims) => (claims.registry?.revision ? `engine ${claims.registry.revision.slice(0, 8)}, ${claims.registry.dirty === true ? "its tree with changes" : claims.registry.dirty === false ? "its tree with no changes" : "its tree's state not recorded"} (lean/registry.json's revision): the engine the Lean project took its inventory of laws and operators and its source lines from; neither the engine shown here nor when a check ran` : "not recorded: lean/registry.json states no revision");
+const sameEngine = (claims, manifest) => isRevision(manifest?.revision) && claims.registry?.revision === manifest.revision;
+const shownWords = (claims, manifest) => (sameEngine(claims, manifest) ? "the same revision as the engine shown here" : "not the engine shown here");
+const registryWords = (claims, manifest) => (claims.registry?.revision ? `engine ${claims.registry.revision.slice(0, 8)}, ${claims.registry.dirty === true ? "its tree with changes" : claims.registry.dirty === false ? "its tree with no changes" : "its tree's state not recorded"} (lean/registry.json's revision): the engine the Lean project took its inventory of laws and operators and its source lines from; ${shownWords(claims, manifest)}, and not when a check ran` : "not recorded: lean/registry.json states no revision");
+/** The Lean inventory's revision in a few words, for a piece's part: what it is, and whether it is the engine shown here. */
+const inventoryShort = (claims, manifest) => (claims.registry?.revision ? `engine ${claims.registry.revision.slice(0, 8)} (lean/registry.json's revision)${manifest?.revision ? `, ${shownWords(claims, manifest)}` : ""}` : "an engine revision lean/registry.json does not record");
 const revisionFacts = (claims, library) => [
   ["The engine shown here", `main ${manifestShort(library)}: the engine's declarations this library is made from`],
-  ["The Lean inventory was made from", registryWords(claims)],
+  ["The Lean inventory was made from", registryWords(claims, library.manifest)],
   ["The viewer read lean/ at", `${claims.index.short}, the newest commit that changed lean/; the claims' words and their links are as that commit holds them, and reading it again runs no check`],
 ];
 

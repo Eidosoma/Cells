@@ -492,12 +492,14 @@ words, as one the engine's declarations do not list as a piece.
 ### What the page says
 
 - **A declared piece's card** has a part of its own, "Proofs in the Lean project", first after its
-  facts and apart from its status. Its opening line gives the index's revision and how many claims
+  facts and apart from its status. Its opening line gives the commit the viewer read `lean/` at, the
+  Lean inventory's revision (and whether it is the engine shown here), and how many claims
   name the piece directly, with their counts in Lean and of numerical checks, a count of none never
   said and a failed count never left out. Then one line a claim: its title (which opens the claim's
   own card), "Lean proof: … · Numerical check: … · Biology: …" in the index's words and in one
-  weight, where it was tested ("Tested at engine 80b91d5e; the declarations shown are at main …",
-  with no word on whether a result holds at another revision), and a link to its page in the Lean
+  weight, where it was tested, each comparison apart ("Tested, each comparison apart:
+  d513-moving-slot-rotors: engine 80b91d5e, recorded at 2dcceb16; …; the engine shown here is main
+  …", with no word on whether a result holds at another revision), and a link to its page in the Lean
   project at the commit the viewer read `lean/` at. A failed check says that the claim's check
   failed and gives its recorded result whole, in the Lean project's words, as a quotation: which
   piece gave which value is what those words say. No piece is said to have failed because it took
@@ -511,8 +513,9 @@ words, as one the engine's declarations do not list as a piece.
      from ("main 98439e4b"), from the manifest, never a literal.
   2. *The Lean inventory*: `lean/registry.json`'s own `revision` and `dirty`, the engine revision
      the Lean project took its inventory of laws and operators and its source lines from ("engine
-     5597ed22, its tree with no changes"), said to be neither the engine shown here nor when a
-     check ran; "not recorded" where the registry states none.
+     5597ed22, its tree with no changes"), said to be not the engine shown here (or the same
+     revision, where it is) and not when a check ran; "not recorded" where the registry states
+     none.
   3. *Each numerical run*: each comparison's own `engine_revision` and `record_revision`, by its
      ID ("d513-ideal-flux-sensitivity: engine 80b91d5e, recorded at 2dcceb16"), one comparison at a
      time, never two merged into one, even where they share both revisions.

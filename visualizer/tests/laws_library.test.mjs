@@ -1589,7 +1589,8 @@ function revisionProblems(entity, claim = null) {
   if (!(facts.get("The engine shown here") || "").startsWith(`main ${library.manifest.short}`)) problems.push("the engine shown here is not the manifest's revision");
   const registry = claimsRaw.stamp.registry?.revision;
   const inventory = facts.get("The Lean inventory was made from") || "";
-  if (!inventory.startsWith(registry ? `engine ${registry.slice(0, 8)}` : "not recorded") || (registry && !/neither the engine shown here nor when a check ran/.test(inventory))) problems.push("the Lean inventory's revision is not lean/registry.json's, said apart from the engine shown and from a check");
+  const shown = registry === library.manifest.revision ? "the same revision as the engine shown here" : "not the engine shown here";
+  if (!inventory.startsWith(registry ? `engine ${registry.slice(0, 8)}` : "not recorded") || (registry && !inventory.endsWith(`; ${shown}, and not when a check ran`))) problems.push("the Lean inventory's revision is not lean/registry.json's, said apart from the engine shown and from a check");
   const read = facts.get("The viewer read lean/ at") || "";
   if (!read.startsWith(claimsRaw.stamp.index.short) || !/reading it again runs no check/.test(read)) problems.push("the commit lean/ was read at is not said, or not said apart from a check");
   if (claim) {
@@ -1746,6 +1747,17 @@ test("a piece's card has its proofs apart from its status: each claim once, a fa
       assert.deepEqual(blameProblems(viewerTexts({ sections: [part] }).filter((text) => !own.some((claim) => claim.result === text)), declared), [], piece.id);
     }
   }
+  // The part's opening line says the commit lean/ was read at and the Lean inventory's revision, each for what it is, on every
+  // piece a claim names. Planted: the inventory's words taken away. It is caught.
+  const registry = claimsRaw.stamp.registry.revision;
+  const partRevisions = (part) => [
+    ...((part.note || "").startsWith(`From its index (lean/claims.json), as the viewer read lean/ at ${claimsRaw.stamp.index.short}. `) ? [] : ["the commit lean/ was read at is not said"]),
+    ...(!registry || (part.note || "").includes(`The Lean inventory was made from engine ${registry.slice(0, 8)} (lean/registry.json's revision), ${registry === manifest.revision ? "the same revision as" : "not"} the engine shown here.`) ? [] : ["the Lean inventory's revision is not said apart"]),
+  ];
+  for (const piece of library.pieces.filter((item) => item.declared && claimsRaw.claims.some((claim) => claim.about.includes(item.declared.id)))) assert.deepEqual(partRevisions(proofsOf(describe(library, `laws:${piece.id}`, { map, claims: state }))), [], piece.id);
+  const unsaid = proofsOf(structuredClone(describe(library, `laws:${failing.id}`, { map, claims: state })));
+  unsaid.note = unsaid.note.replace(/ The Lean inventory was made from .*? the engine shown here\./, "");
+  if (registry) assert.deepEqual(partRevisions(unsaid), ["the Lean inventory's revision is not said apart"], "a part that leaves out the Lean inventory's revision is caught");
   const lines = proofsOf(describe(library, `laws:${failing.id}`, { map, claims: state })).items.filter((item) => item.claim && claimsRaw.claims.find((claim) => claim.id === item.claim).numerical === "failed");
   assert.ok(lines.length > 0 && lines.every((item) => item.note === claimsRaw.claims.find((claim) => claim.id === item.claim).result), `${failing.id}: each failed claim's line gives its recorded result`);
   const reworded = structuredClone(describe(library, `laws:${failing.id}`, { map, claims: state }));
@@ -1877,6 +1889,9 @@ test("what the index has not exercised yet is said as written: an open proof or 
   const inventory = (entity) => Object.fromEntries(entity.facts)["The Lean inventory was made from"];
   assert.match(inventory(describeList(library, state, null)), /^engine 01234567, its tree with no changes \(lean\/registry\.json's revision\): /);
   assert.equal(inventory(describeClaim(library, state, second.id, null)), inventory(describeList(library, state, null)));
+  // Where the Lean inventory was made from the very engine shown here, it says so, and never that it is another.
+  fixture.stamp.registry = { path: "lean/registry.json", revision: manifest.revision, dirty: false };
+  assert.match(inventory(describeList(library, { status: "ready", claims: new Claims(fixture) }, null)), /; the same revision as the engine shown here, and not when a check ran$/);
   fixture.stamp.registry = { path: "lean/registry.json", revision: null, dirty: null };
   assert.equal(inventory(describeList(library, { status: "ready", claims: new Claims(fixture) }, null)), "not recorded: lean/registry.json states no revision");
   const registry = claimsRaw.stamp.registry.revision;
@@ -2034,9 +2049,11 @@ test("the two cards of the review: the division made ahead and the vesicle's div
   assert.deepEqual(lineProblems(reviewed, reworded), [`${reviewed.id}: its line does not give its recorded result whole`], "a result reworded on its line is caught");
   // A newer revision of the declarations than a comparison's is said plainly, with no word on whether the result holds there.
   const later = { revision: "f".repeat(40), short: "ffffffff" };
-  const said = testedLine(claimsRaw.claims.find((claim) => claim.comparisons.some((comparison) => comparison.engine_revision)), later);
-  assert.match(said, /^Tested at engine [0-9a-f]{8}( and [0-9a-f]{8})*; the declarations shown are at main ffffffff$/);
-  assert.ok(!/still|holds|no longer|passes|fails/i.test(said), "no word on whether the result holds at the later revision");
+  // Each comparison apart, by its ID, with its own two revisions, never two merged into one (moving-slot-rotors' two share both).
+  const tested = claimsRaw.claims.find((claim) => claim.comparisons.length > 1 && claim.comparisons.every((comparison) => comparison.engine_revision));
+  const said = testedLine(tested, later);
+  assert.equal(said, `Tested, each comparison apart: ${tested.comparisons.map((comparison) => `${comparison.id}: engine ${comparison.engine_revision.slice(0, 8)}, recorded at ${comparison.record_revision.slice(0, 8)}`).join("; ")}; the engine shown here is main ffffffff`);
+  assert.ok(!/still|holds|no longer|passes|fails/i.test(said.replace(/^Tested, each comparison apart: .*?; the engine/, "")), "no word on whether the result holds at the later revision");
   // The List finds a claim by a word of its title, a piece's ID or its name in words, and by its answers.
   const entries = listEntries(state).slice(1);
   const find = (words) => entries.filter((entry) => [entry.label, entry.id, entry.keywords].some((text) => text.toLowerCase().includes(words.toLowerCase()))).map((entry) => entry.id.replace("laws:claim/", "")).sort();
@@ -2166,7 +2183,7 @@ test("how a piece or a model stands comes from one resolver, in the engine's wor
   assert.match(answersLine(failed), / · Numerical check: failed · /);
   const openWith = claimsRaw.claims.find((claim) => claim.biology.status === "open" && claim.biology.evidence.length);
   assert.match(answersLine(openWith), new RegExp(`Biology: open; ${openWith.biology.evidence.length} pieces? of evidence recorded$`));
-  assert.match(testedLine(failed, { revision: "f".repeat(40), short: "ffffffff" }), /; the declarations shown are at main ffffffff$/);
+  assert.match(testedLine(failed, { revision: "f".repeat(40), short: "ffffffff" }), /; the engine shown here is main ffffffff$/);
 });
 
 test("the round trip: a record that gains a judged_negative, made again through the tool, shows on the card and in the List; put back, it is gone everywhere", async () => {
