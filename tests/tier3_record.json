@@ -1,18 +1,20 @@
 {
  "kind": "cells.tier3_record@1",
- "frozen_utc": "2026-12-19T16:20:51+00:00",
+ "frozen_utc": "2026-12-21T12:18:03+00:00",
  "cap_seconds": 1800.0,
  "runs": [
   "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3",
   "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3",
   "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3",
-  "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3"
+  "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3",
+  "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run"
  ],
  "collected": [
   "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/collected.json",
   "/mnt/workspaces/Cells/tier3-refresh-20261217/20261217/tier3/collected.json",
   "/mnt/workspaces/Cells/tier3-rotary-10shards-20261218/20261218/tier3/collected.json",
-  "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3/collected.json"
+  "/mnt/workspaces/Cells/tier3-rotary-part6-20261218/20261218/tier3/collected.json",
+  "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/collected.json"
  ],
  "time": "file wall seconds only: the -q logs carry no per-test times",
  "outcomes": [
@@ -645,7 +647,7 @@
    ["test_a_stage_moves_each_laws_counts_where_they_belong_and_its_energy_balances", "passed"],
    ["test_the_closed_run_converges_to_the_independent_ode_at_second_order", "passed"]
   ]},
-  "tests/unit/test_proton_buffer_kind.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_proton_buffer_kind.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 14}, "seconds": 1645.03, "collected": 14, "reached": 14, "aligned": true, "tests": [
+  "tests/unit/test_proton_buffer_kind.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_proton_buffer_kind.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 11}, "seconds": 535.26, "collected": 11, "reached": 11, "aligned": true, "tests": [
    ["test_the_read_gives_free_protons_and_leaves_charge_and_field", "passed"],
    ["test_two_buffers_take_the_kernels_bisection_and_agree_with_one", "passed"],
    ["test_with_only_the_closure_nothing_moves", "passed"],
@@ -656,16 +658,24 @@
    ["test_the_proton_leaks_admission", "passed"],
    ["test_an_inner_route_for_the_proton_at_a_buffered_node_is_refused", "passed"],
    ["test_the_envelope_refuses_a_k_on_outside_it", "passed"],
-   ["test_a_root_that_misses_the_residual_check_refuses", "passed"],
+   ["test_a_root_that_misses_the_residual_check_refuses", "passed"]
+  ]},
+  "tests/unit/test_proton_buffer_kind_part2.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_proton_buffer_kind_part2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 3}, "seconds": 810.73, "collected": 3, "reached": 3, "aligned": true, "tests": [
+   ["test_buffered_held_bath_matches_unbuffered_reference_and_plants_total_pricing", "passed"],
+   ["test_buffered_held_bath_under_general_rapid_binding_monoprotic_and_multi_ligand", "passed"],
+   ["test_buffered_held_bath_fail_closed_boundaries", "passed"]
+  ]},
+  "tests/unit/test_proton_buffer_kind_part3.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_proton_buffer_kind_part3.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 2}, "seconds": 338.81, "collected": 2, "reached": 2, "aligned": true, "tests": [
    ["test_scheduled_buffered_held_bath_ph_steps_match_ode_and_unbuffered_reference", "passed"],
-   ["test_scheduled_buffered_held_bath_under_general_rapid_binding", "passed"],
+   ["test_scheduled_buffered_held_bath_under_general_rapid_binding", "passed"]
+  ]},
+  "tests/unit/test_proton_buffer_kind_part4.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_proton_buffer_kind_part4.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 1209.22, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_fr89_full_bioenergetic_composition_worlds_a_b_c", "passed"]
   ]},
-  "tests/unit/test_proton_buffer_kind_part2.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_proton_buffer_kind_part2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 1286.91, "collected": 5, "reached": 5, "aligned": true, "tests": [
-   ["test_buffered_held_bath_matches_unbuffered_reference_and_plants_total_pricing", "passed"],
-   ["test_buffered_held_bath_with_buffered_cell_rotors_trapezoid_reactions_device_dt_and_restart", "passed"],
-   ["test_buffered_held_bath_under_general_rapid_binding_monoprotic_and_multi_ligand", "passed"],
-   ["test_buffered_held_bath_fail_closed_boundaries", "passed"],
+  "tests/unit/test_proton_buffer_kind_part5.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_proton_buffer_kind_part5.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 424.19, "collected": 1, "reached": 1, "aligned": true, "tests": [
+   ["test_buffered_held_bath_with_buffered_cell_rotors_trapezoid_reactions_device_dt_and_restart", "passed"]
+  ]},
+  "tests/unit/test_proton_buffer_kind_part6.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_proton_buffer_kind_part6.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 1}, "seconds": 1781.69, "collected": 1, "reached": 1, "aligned": true, "tests": [
    ["test_continuum_field_exchange_phase2b_buffered_equivalence_deep_depletion_general_and_hybrid", "passed"]
   ]},
   "tests/unit/test_pump_composite_identity.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_pump_composite_identity.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 9}, "seconds": 387.13, "collected": 9, "reached": 9, "aligned": true, "tests": [
@@ -1306,7 +1316,7 @@
    ["test_explicit_and_implicit_parts_sum_to_the_law[closed]", "passed"],
    ["test_explicit_and_implicit_parts_sum_to_the_law[release]", "passed"]
   ]},
-  "tests/unit/test_surface_pump_v3_imex.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v3_imex.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 21}, "seconds": 1491.68, "collected": 21, "reached": 21, "aligned": true, "tests": [
+  "tests/unit/test_surface_pump_v3_imex.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_surface_pump_v3_imex.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 17}, "seconds": 1264.62, "collected": 17, "reached": 17, "aligned": true, "tests": [
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_euler_face_electromigration@1-closed]", "passed"],
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_euler_face_electromigration@1-clamped]", "passed"],
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_euler_face_electromigration@1-release]", "passed"],
@@ -1316,10 +1326,6 @@
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_ars222_implicit_conductances@1-closed]", "passed"],
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_ars222_implicit_conductances@1-clamped]", "passed"],
    ["test_imex_ledgers_constraints_and_channel_transfer[cells.solver.imex_ars222_implicit_conductances@1-release]", "passed"],
-   ["test_imex_dissipation_and_work_ledgers_track_rk4[cells.solver.imex_euler_face_electromigration@1-0.02]", "passed"],
-   ["test_imex_dissipation_and_work_ledgers_track_rk4[cells.solver.imex_ars222_face_electromigration@1-0.001]", "passed"],
-   ["test_imex_dissipation_and_work_ledgers_track_rk4[cells.solver.imex_ars222_implicit_conductances@1-0.001]", "passed"],
-   ["test_imex_observed_order_against_rk4_with_channels", "passed"],
    ["test_restart_is_bitwise_and_invalid_channel_controls_refuse_the_step", "passed"],
    ["test_labelled_step_reports_non_negative_one_way_transfers[closed-cells.solver.imex_ars222_face_electromigration@1]", "passed"],
    ["test_labelled_step_reports_non_negative_one_way_transfers[closed-cells.solver.imex_ars222_implicit_conductances@1]", "passed"],
@@ -1328,6 +1334,12 @@
    ["test_label_errors_read_the_species_rows[False-Cl-False-False]", "passed"],
    ["test_label_errors_read_the_species_rows[True-K-True-True]", "passed"],
    ["test_label_errors_read_the_species_rows[True-Cl-False-False]", "passed"]
+  ]},
+  "tests/unit/test_surface_pump_v3_imex_part2.py": {"run": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run", "log": "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/run/logs/tests__unit__test_surface_pump_v3_imex_part2.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 4}, "seconds": 1338.31, "collected": 4, "reached": 4, "aligned": true, "tests": [
+   ["test_imex_dissipation_and_work_ledgers_track_rk4[cells.solver.imex_euler_face_electromigration@1-0.02]", "passed"],
+   ["test_imex_dissipation_and_work_ledgers_track_rk4[cells.solver.imex_ars222_face_electromigration@1-0.001]", "passed"],
+   ["test_imex_dissipation_and_work_ledgers_track_rk4[cells.solver.imex_ars222_implicit_conductances@1-0.001]", "passed"],
+   ["test_imex_observed_order_against_rk4_with_channels", "passed"]
   ]},
   "tests/unit/test_surface_pump_v3_junction_heat.py": {"run": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3", "log": "/mnt/workspaces/Cells/tier3-refresh-20261216/20261216/tier3/logs/tests__unit__test_surface_pump_v3_junction_heat.py.log", "status": "pass", "exit_code": 0, "timed_out": false, "counts": {"passed": 5}, "seconds": 183.84, "collected": 5, "reached": 5, "aligned": true, "tests": [
    ["test_default_definitions_keep_their_fingerprints_and_the_option_is_recorded", "passed"],
