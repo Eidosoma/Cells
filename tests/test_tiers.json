@@ -455,7 +455,8 @@
   "/mnt/workspaces/Cells/stack-fr78-gpu-20261207/gpu_measured/measured.json",
   "/mnt/workspaces/Cells/gate-triangulated-membrane-m1-20261217/measure/measured.json",
   "/mnt/workspaces/Cells/gate-fr69-20261218/measure/measured.json",
-  "/mnt/workspaces/Cells/gate-tier3-refresh-20261219/measure/measured.json"
+  "/mnt/workspaces/Cells/gate-tier3-refresh-20261219/measure/measured.json",
+  "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3888,6 +3889,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/rotary-restart-tier3-split",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-19T16:15:09+00:00"
+  },
+  {
+   "git_revision": "2ae931c23e52a750d843355a4c1b6d891ce8eb46",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/tier3-heavy-three-split",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-20T15:12:45+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -8409,6 +8417,30 @@
     "counts": {}
    },
    {
+    "file": "tests/unit/test_proton_buffer_kind_part3.py",
+    "seconds": 90.24,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_proton_buffer_kind_part4.py",
+    "seconds": 90.15,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_proton_buffer_kind_part5.py",
+    "seconds": 90.33,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_proton_buffer_kind_part6.py",
+    "seconds": 90.25,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
     "file": "tests/unit/test_pump_composite_identity.py",
     "seconds": 90.1,
     "exit_code": null,
@@ -8713,6 +8745,12 @@
     "counts": {
      "passed": 10
     }
+   },
+   {
+    "file": "tests/unit/test_surface_pump_v3_imex_part2.py",
+    "seconds": 90.23,
+    "exit_code": null,
+    "counts": {}
    },
    {
     "file": "tests/unit/test_surface_pump_v3_junction_heat.py",
