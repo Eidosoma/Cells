@@ -24,6 +24,9 @@ numbers below were also measured a second time, by another script, and agree.
 
 ## In short
 
+- **Since 21 December 2026 (section 12):** each file a page fetches stands in a store the releases share, at an address
+  made of its content, so that a file that does not change between releases keeps its address and stays in a reader's
+  cache; the server needs nothing new for it.
 - **Decided since (section 9):** the site is served from a machine of the project's own, in a
   container the owner sets up, not from a rented store; releases are marked by tags in the
   repository; the site serves three.js and the fonts itself; and the API's only user, for now,
@@ -1145,8 +1148,29 @@ raw and 23,612 as their brotli copies; 20 binary resources, 260,176 bytes raw an
 invented and recorded numbers that compress very well; a real run's arrays may compress far less.
 
 Everything under `/r/` is cached for a year and immutable, packages too. But the reader asks for a package's files with
-`cache: "no-store"` (`src/spatial/resolver.js`, which the gate watches and this round does not change), so the browser
-keeps none of them, and a visitor who opens a package again fetches it again.
+`cache: "no-store"` (`src/spatial/resolver.js`, which the gate watches and this round does not change), so the browser's
+own cache keeps none of them.
+
+Since section 12, the page keeps a package's data files itself (`src/lenses/spatial_keep.js`):
+
+- **What is kept.** A package's data files, each by its SHA-256, in the browser's Cache Storage: one cache for each
+  package, named by the package's hash in the store (`cells-keep-1-<hash>`), so that a release carrying the same package
+  finds it kept. The reader holds each kept copy to its digest before it gives it, and lets go of one that is not that
+  digest's bytes and fetches the file. A visitor who opens a package again in the same browser fetches none of its data
+  files again; its documents (the manifest, each run's documents) are fetched again.
+- **The bound.** All the packages kept together hold at most the least of 768 MiB (three packages at the cap) and half
+  of the room the browser's own estimate gives the site. A file that would go over it first lets go of the package
+  least lately used, whole, then the next, never the one open; where it still does not fit, it is not kept. Packages
+  opened in turn in one page are held to the one bound together.
+- **Where it is never given.** An unlisted page, a local page, the artifact's page, a release with no files block (staged
+  before the store), a folder the visitor chose; nor where Cache Storage is missing or refuses (a private window): there
+  the page plays as before and keeps nothing, and a visitor who opens a package again fetches it again.
+- **What a visitor is told, and how they forget it.** Where a keep can stand, About ends with a part "Kept in this
+  browser": the About words' sentence (`kept` in `data/site/about.json`), how much is kept now, and a button "Forget
+  kept replay data", which lets every cache of the keep go and keeps nothing more until the page is opened again; a
+  package open then goes on playing, its files fetched. The site's text without script and `llms.txt` do not carry the
+  sentence.
+- **What is unchanged.** The reader's own fetch (`cache: "no-store"`) and its whole check of each run at open.
 
 ### What a visit costs
 
@@ -1170,11 +1194,13 @@ A package at the cap would cost a visitor up to 256 MiB raw on every visit, less
 every run of it is said to be sound; on a slow line, minutes. For a large package to be worth staging, the reader's check
 on the page would have to read less than the whole package. One way: hold each resource to its digest as the view
 fetches it (as the reader already does), and leave the whole check (every row of every field) to the staging and to the
-release's digests in `release.json`, which a page could trust for the release it was served from. The reader's fetch
-would also have to let the browser keep what it fetched (`cache: "no-store"` today). Neither is built here.
+release's digests in `release.json`, which a page could trust for the release it was served from. That is not built:
+the reader's whole check at open is unchanged. What is built (section 12) is the other half: on a site's public page
+with the files block, a package's data files are kept in the visitor's browser, so a second visit in the same browser
+fetches none of them (the keep above); the first visit still fetches the whole package.
 
 The site's check keeps no byte budget for a visit, and none is added: what it holds is that a visit to a package fetches
-every file of that package, from the release's own folder, and nothing of another. The fetch check's budgets
+every file of that package, at its address in the store (section 12), and nothing of another. The fetch check's budgets
 (`tools/references/fetches.json`) are the artifact's page's, which carries no package.
 
 ### What the site's check holds
@@ -1182,8 +1208,8 @@ every file of that package, from the release's own folder, and nothing of anothe
 `tools/check_site.mjs` serves a scratch site as the example server does, and where the release carries packages it
 holds them too:
 
-- **Without a browser.** `packages/index.json` as served is `listPackages`'s own list of the folders that stand in the
-  release (told which are not listed), and names exactly the packages `release.json` says were carried. Both pages'
+- **Without a browser.** `packages/index.json` as served is `listPackages`'s own list of the packages' folders as they
+  stand in the store (told which are not listed), and names exactly the packages `release.json` says were carried. Both pages'
   host profile names `packages/`, and no page of the release carries the local server's word. `llms.txt` names each
   package the release lists by its title, its address and its manifest. A package carried and not listed is given with
   `"listed": false` by `packages/index.json` and by `release.json`, and `llms.txt` and the sitemap name it nowhere (its
@@ -1192,9 +1218,9 @@ holds them too:
   and listed (none that is not listed), each by its title and its words of an example, with no open action (no folder,
   no file input, no words of this machine), and the page says it is not local; a press on a listed package opens it. Each package, opened cold at its
   address: its first picture drawn, every run's whole check ended sound, played (the playhead moves, and the address
-  names the package and stays where it was); every file a player reads fetched from the release's own folder, the root
-  page's through its base address, nothing of another package, no file missing; no host but the site's own, no console
-  error. A package whose document of hints names a field drawn opens on what its hint names of the whole picture and
+  names the package and stays where it was); every file a player reads fetched at its address in the store, as the files
+  block gives it (section 12), nothing of another package, no file missing; no data file fetched twice; no host but the
+  site's own, no console error. Each such visit clears the site's Cache Storage first. A package whose document of hints names a field drawn opens on what its hint names of the whole picture and
   on no more of it (the marks of what moved, every body's trail and a body's card only where the hint names them);
   `bodies-in-medium` opens on all four by its hint alone. The bytes and requests to the first picture and to the
   check's end are recorded.
@@ -1207,7 +1233,7 @@ holds them too:
   | A package over the cap (the cap given one byte less than the package) | The staging, with its bytes and the cap |
   | A package the list does not name | The staging, by name |
   | A stray file in a package's folder, and one beside the packages | The staging, each by name |
-  | A file of a package changed after staging (one byte of a binary resource) | The release's own check (`verifyRelease`), and the page: its reader refuses the run |
+  | A file of a package changed after staging (one byte of a binary resource, in its object in the store) | The release's own check (`verifyRelease`), and the page: its reader refuses the run |
   | A package marked private put into the release's `packages/` and its list by hand, after staging | The release's own check, and the page: the reader refuses it in `stagingRefusal`'s words (the second door) |
   | A package that states no licence, put there in the same way | The release's own check, and the page, in its words |
   | A package put into `packages/` that the release's list does not name | The release's own check, and the page: refused unread, nothing of it fetched |
@@ -1216,11 +1242,11 @@ holds them too:
   | Its mark (`"listed": false`) taken out of a copy of the release's list | The landing then lists it, which the landing's row finds |
   | A package marked private, put into `packages/` and its list as not listed | The page refuses it by its address, as before |
   | The local server's word (`<meta name="cells-packages">`) written into the release's root page | The release's own check, and the page: it does not turn local (no folder offered, its packages the release's own, the private package still refused) |
-  | The artifact's page (the release's page without its host profile) | The page offers and opens no package, and fetches nothing of `packages/` |
+  | The artifact's page (the release's page without its host profile and its files block) | The page offers and opens no package, and fetches nothing of any package |
   | The analytics script put into the unlisted page | The check: the page holds a script of analytics (its route's content policy would also block it) |
   | An unlisted experiment named in a list (its UUID written into the release's `packages/index.json`) | The check's search of every file of the release for an unlisted experiment's UUID |
-  | The unlisted page opening a package named by a word of its address (its own address line changed to take `package=`) | The check: it fetched a package of the release |
-  | A public page playing a manifest marked private (the root page with its reader's refusal taken out) | The check: the package marked private was played |
+  | The unlisted page opening a package named by a word of its address (its own address line changed to take `package=`, in a changed copy of the page's script that the planted page names) | The check: it fetched a package of the release |
+  | A public page playing a manifest marked private (the root page with its reader's refusal taken out, in the same way) | The check: the package marked private was played |
   | The route answering an address above a package's folder (its path joined as it came) | The check: another experiment's manifest was sent |
 
 - **Unlisted experiments**, on a scratch folder of them beside the site, made by the owner's tool, each a copy of the
@@ -1385,3 +1411,191 @@ page, and the owner's files as they stand, the JSON documents compressed as they
 said `staging.js` stood outside the gate's lists. `visualizer/package.json` is watched too, so no npm script is added.
 The specification's sections 13.1 and 14, and the row of `MILESTONE_0.md` on the staging refusal, are the data
 builder's documents: the words they would need are in the round's report.
+
+---
+
+## 12. The store: files addressed by their content (21 December 2026)
+
+The aim: if code, a 3D asset or a replay does not change between releases, it stays in a reader's cache. Until
+this section, every file a release served stood in the release's own folder, `r/<id>/`, so a reader who came back after a
+new release fetched everything again, unchanged files too, under the new release's address. Now each file a page
+fetches stands at an address made of its own content, in a store the releases share, and keeps that address for as long
+as its bytes are the same. Where this section and an earlier one differ, this section stands; a release staged before it
+stays exactly as it was (below).
+
+### The store
+
+`SITE/r/store/`, beside the releases. `store` is the store's name and never a release's id (the staging, `--release` and
+`--unlisted` refuse it). Two kinds of object:
+
+- **A file object**, at `/r/store/<hash>/<name>`: `<hash>` is the first 32 lower-case hex characters of the SHA-256 of its
+  bytes, and `<name>` the file's own last segment.
+- **A folder object**, at `/r/store/<hash>/<folder>/…`, for files that name each other by relative paths and so stay
+  together: `<hash>` is the first 32 characters of the SHA-256 of the folder's **listing**, one line for each file of
+  the folder,
+
+  ```
+  <its SHA-256, 64 lower-case hex characters><two spaces><its path inside the folder, with "/">\n
+  ```
+
+  in the order of the paths' UTF-8 bytes, the last line ending in a line feed too; the folder's own name is not in it,
+  and the compressed copies (`.br`, `.gz`) are left out. It is what `sha256sum` writes for the folder's files sorted
+  bytewise (`find . -type f ! -name '*.br' ! -name '*.gz' | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum`, run
+  inside the folder), which the store's test holds on the tracked fonts.
+
+An object is written once and never changed. Nothing of a release (its id, its date, its base address) is in any object,
+so two releases that hold the same bytes hold the same object. What goes where:
+
+| Where | What |
+| --- | --- |
+| A file object each | every file the staged folder holds beside the page: the runs, the shapes, the proteins, the machines, the models, the catalogue, the cards and their details, the claims (`laws/claims.json`), the stills; three.js (`three.module.min.js`) and its licence; the page's own module script (`viewer.js`) and its scene (`scene.json`) |
+| A folder object each | each play package the release carries (`packages/<id>/` before); the fonts (the tracked `vendor/fonts/`: the families' files, their licences and `fonts.css`, which names them relatively) |
+| The release's own folder, `r/<id>/` | `index.html`, `root.html`, `unlisted.html`, `share.jpg`, `robots.txt`, `sitemap.xml`, `llms.txt`, `packages/index.json` (the list the page reads), `release.json`, and their compressed copies |
+| Never in the store | an unlisted experiment's package, which stays in its own folder outside the site's (section 11) |
+
+### Writing an object, and holding one that stands
+
+The staging works out every object the release needs before it writes anything. An object that stands already is held
+to its bytes (a file's; a folder's every file, and nothing more than its files and their compressed copies; each
+compressed copy unpacking to its file's bytes) and is not written again. **An address that stands with other bytes is
+refused, never written over**, and the staging then writes nothing, the release's folder included. A new object is
+written under a hidden name inside its hash's folder (`.<name>.writing-<process>`, which the example server answers as a
+missing page) and moved into place whole: a file by a hard link, which never replaces anything that stands, its
+compressed copies placed before it; a folder by one rename. So an object is there complete or not at all, and a
+reader never gets half of one. Two stagings that write the same object at once both end with the one object: the second
+finds it standing and holds it.
+
+With `--compress`, a new object gets its `.br` and `.gz` copies beside each file where they are smaller, as a release's
+own files do, and `--compress-cache` keeps them by the file's SHA-256 as before. An object that stands keeps the copies it
+was written with: none are added later (the staging says how many objects stand without copies; the server compresses
+text as it sends it).
+
+**Nothing is ever removed from the store** by any step of the staging. `--retain` counts and removes releases alone, and
+says that the store is no release. `node tools/stage_site.mjs --site SITE --store` lists every object with its bytes, and
+the objects no release standing in `r/` names, with theirs; it removes nothing. Removing an object is the owner's step
+by hand, and only one that `--store` says no standing release names.
+
+### The files block
+
+Each page a release writes (`index.html`, `root.html`, `unlisted.html`) carries one block in its head, directly after the
+host profile, never inside `<cells-viewer>` (whose first JSON block, on the artifact, is its scene):
+
+```html
+<script type="application/json" id="cells-files">{"format":"cells.visualizer.files@1","store":"/r/store/","files":{"cards.json":"<hash>","packages/m0-free-rotor/":"<hash>","runs/sheet--a.json":"<hash>"}}</script>
+```
+
+Each key is a path as the page asks for it, relative to its base; its value is its object's hash. A key that does not end
+in `/` is a file, at `store + hash + "/" + its last segment`; one that ends in `/` is a folder object, and a path under it
+is at `store + hash + "/" + the folder's last segment + "/" + the rest`. The exact file key is looked for first, then the
+longest folder key. **A path with no entry is asked as it is**, relative to the page's base: `packages/index.json` is one,
+and every path on a page with no block (the artifact, the local server, a release staged before the store). A block
+that cannot be read is as no block, and what was wrong is kept for the checks. The page's reader of it is
+`src/core/files.js`.
+
+A key has one form: no leading `./` or `/`, no `..` or `.` segment, no empty segment, no query or fragment, no backslash,
+and each segment of letters, digits and `- . _ ~ ! $ & ' ( ) * + , ; = @` alone (the characters the page reads a key's
+segment of: a block with any other key is no block to it). The staging refuses any other key by name.
+
+`index.html` and `root.html` name every file the page fetches beside it and every package the release carries;
+`unlisted.html` the same files and no package. three.js and the fonts are not in the block: the page's script imports
+three.js at its address in the store, and the page links the fonts' sheet at its address, each written there by the
+staging's two counted rewrites (the module import and the style sheet's link are not fetched through the block).
+
+### The page as a shell
+
+The staged page's one module script and its scene leave the page, each a file object, named by
+`<script type="module" src="/r/store/<hash>/viewer.js">` and by the viewer's element's
+`src="/r/store/<hash>/scene.json"` (the viewer fetches its scene there where its element holds none). The pages keep
+the head, the host profile, the files block, the text for a reader without script and the cover. The script is not
+split. A release whose script and scene do not change sends only the shell again; its `inline_scripts` (section 6) are
+now the two classic scripts alone, and the module runs from the site's own address, which `script-src 'self'` allows.
+The artifact's page and the local server's are not touched. The staging refuses a page with other than one module
+script, or whose viewer's element holds other than one JSON block or names a scene already, and holds that putting the
+two back into the shell gives back the page. The site's words, the scene's revision and the replay cards' openings are
+read from the staged page, before the scene leaves it.
+
+### What release.json holds
+
+Still `cells.visualizer.release@1`; besides what it held (section 10):
+
+- `files`: the release's own files alone, each with its bytes, SHA-256, format and copies.
+- `block`: the block's format, element and store, how many keys the public pages' block holds and the unlisted page's.
+- `shell`: the script's and the scene's addresses, and the bytes of each page.
+- `totals.store`: the objects the release uses, their files and bytes, their copies' bytes, and what this staging wrote.
+- `store`: the folder (`r/store/`), the address (`/r/store/`), the hash and the listing in words, and `objects`, one for
+  each object the release uses: its `key` (the path the release held it at before the store, and the page asks for it
+  at; `null` for the page's script and scene, which have a `role` instead), its `address`, its `kind`, its `bytes`, its
+  `sha256` (a file's) or `listing_sha256` and `files` (a folder's, each file with its path, bytes, SHA-256, format and
+  copies), its copies (`br`, `gz`: bytes and SHA-256), and `written` (whether this staging wrote it or found it standing).
+
+`verifyRelease` holds every object the release lists: its address is its content's, each file is there with its bytes,
+each listed copy with its, and nothing stands in a folder object or beside a file object that the list does not name.
+`--release` and `--unlisted` run it before they move a pointer, and `node tools/stage_site.mjs --site SITE --id vNN
+--verify` runs it alone. A release staged before the store has no `store` in its `release.json`, no block in its pages
+and its files in its own folder: it stands as it is and is held to its own list as before.
+
+`llms.txt` names each file at its address as it now is: a release's own in its folder, the store's in the store.
+
+### That a package keeps its address
+
+A package's address is that of its listing, so it keeps its address only if making it again gives the same bytes. Measured
+before the store was built: the nine packages of the site's list made twice from one tree with no cache gave the same
+1,313 paths and 251,776,911 bytes, every file's SHA-256 the same, and the same as the kept copies of the same packages
+made earlier in other trees at other paths.
+
+### What the server must do
+
+**Nothing new.** `/r/store/` is under `/r/`, so the example server already sends every object with
+`public, max-age=31536000, immutable` and `noindex`, its `.br` and `.gz` copies by `precompressed br gzip` (an object's
+copies stand beside its files, as a release's do), and the hidden names an object is written under as a missing page.
+The page's script and scene come from the site itself, which the content policy allows. `deploy/caddy/site.caddy` gains a
+comment, and no directive. A server other than the example needs only to serve `/r/store/` as it serves the rest of `/r/`,
+and never to change an object's bytes.
+
+### What the page does with it
+
+The page's side of this round reads the block (`src/core/files.js`) wherever it fetches a file beside it or a package's
+file, and on a site's public page keeps a package's data files in the browser's Cache Storage by their SHA-256, so that
+a package opened again in the same browser is not fetched again; never on an unlisted page or a local one. The reader's
+whole check at open is unchanged.
+
+### What the site's check holds
+
+`tools/check_site.mjs` serves the store as the example server does: under `/r/`, a year and immutable, its copies sent
+where asked for, its hidden names as a missing page. A release staged before the store (its `release.json` lists no
+store objects and no shell, and its pages carry no files block) is refused in words: it has no keep and its files stand
+in its own folder, so it is checked by the check of the commit it was staged at, whose rows (no keep on the public page
+among them) are the right ones for it. The rows of section 11 that said a file came from the release's
+own folder now hold the address the files block gives; the planted copy of a release holds the release's objects
+beside it in its own store, and a fault in the page's script is planted in a changed copy of the script that the
+planted page names. New rows, each with its planted fault:
+
+| Row | Planted, and caught |
+| --- | --- |
+| Each key of the files block answers at its address in the store (a year, immutable) and as missing at the release's folder; the root page's block is the release page's, and the unlisted page's the same files and no package | A key at another hash |
+| The shell: each page (the root, the release's, the unlisted) holds no module script and no scene of its own and names the store's, which answer with the bytes `release.json` lists; each page's raw bytes are its listed bytes, and the bytes as sent (brotli and gzip) are recorded | The old whole page (the script and the scene put back into the shell) served as the root page |
+| In the browser, over every request of the run's visits made while the site is served as staged: each under `/r/<id>/` is a file of the release's own, each under `/r/store/` at an address `release.json` lists, none elsewhere; the script, the scene, three.js, the fonts, the cards and a package's files each asked there | The root page with its files block taken out: it asks for the cards at the release's folder |
+| One visit to a package fetches no data file twice (each package, at both pages) | The page fetching one of its data files again |
+| On the public page, a package's second visit in the same browser fetches no data file, its first having fetched them; the keep's own account (`account()`) says the first kept one copy for each digest fetched and found none, and the second found every data file in Cache Storage and let none go; every run's check sound both times; and the site's Cache Storage holds that package's keep (`cells-keep-1-<its hash>`) alone | The keep let go between the two visits: the second fetches the data files again, and its keep finds none |
+| About on the public page, a package open and its data kept: its part holds the About words' `kept` sentence, the line "Kept now: <the keep's total> of replay data." and the button "Forget kept replay data", seen | Cache Storage cleared before About opens: the line says nothing is kept, and there is no button |
+| That button pressed: the line reads "Forgotten: nothing is kept now, and nothing more is kept until the page is opened again.", the browser lists no cache of the keep, and the package open goes on playing | A Cache Storage that refuses every delete: the keep's cache stays |
+| About on the unlisted page: no part on what this browser keeps, and Cache Storage holds nothing of the site's | Such a part put into its panel; a keep's cache opened |
+| With `--twin <id>`: a release staged twice from one tree (one commit, one staged page) shares every object, each key and role at one address in both, the later staging having written none, and the twin held to its own list | The twin's list with one object at another address |
+
+Each package's visit clears the site's Cache Storage first, so that it fetches what a first visit fetches; the second
+visit of the keep's row does not. The unlisted page's own row is kept: its second visit fetches every data file again,
+and Cache Storage holds nothing of the site's.
+
+Measured on a scratch site (21 December 2026). The first release staged into an empty site wrote 509 objects (1,819
+files, 434.95 MB, 837.45 MB with their compressed copies) and 17 files of its own. A release staged later from a tree
+whose page's script alone had changed wrote one object, the script (4,530,087 bytes, with its two copies 6.7 MB on the
+drive), and its 17 files: the scene, three.js, the fonts, every file beside the page and all nine packages kept their
+addresses. A release staged again from the same tree wrote no object. Each page is a shell of 58,900 bytes (`index.html`;
+14,899 as its brotli copy); the old whole page was 6,938,196 bytes. On the public page, the keep's first visit of a
+package fetched its 12 data files and kept each (241,472 bytes); the second visit in the same browser fetched none, its
+keep finding all 12.
+
+The cover's two rows on a line too slow to draw said the document was still `loading`. A shell's HTML is read at once,
+so the document is `interactive` while the script comes; the rows now say what `loading` said of the whole page, that
+the page's script has not run: its element (`cells-viewer`, which the script defines as it runs) not yet defined, and
+the document not complete.

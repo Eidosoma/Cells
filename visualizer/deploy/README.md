@@ -29,15 +29,24 @@ front. Any static file server that does what section 9 lists will serve as well.
 - **Compression.** A release's `.br` and `.gz` copies (`--compress`) are sent as they are where the request accepts
   them, and so are **the pointer's**: moving the pointer copies the release's `root.html.br` and `root.html.gz`
   beside it. Anything without a copy is compressed as it is sent (`encode gzip`), text alone. A release's replay
-  packages (`r/<id>/packages/`, `docs/HOSTING_AND_API.md`, section 11) are files like the rest and need no line of
-  their own: their JSON documents and their binary resources (`.bin`, `application/octet-stream`) are sent as their
-  copies, which the browser unpacks to the same bytes the page's reader holds to their digests.
+  packages (folder objects of the store, `docs/HOSTING_AND_API.md`, sections 11 and 12) are files like the rest and
+  need no line of their own: their JSON documents and their binary resources (`.bin`, `application/octet-stream`) are
+  sent as their copies, which the browser unpacks to the same bytes the page's reader holds to their digests.
+- **The store** (`r/store/`, `docs/HOSTING_AND_API.md`, section 12) needs **nothing new**. Every file a page fetches
+  stands there at an address made of its content (`/r/store/<hash>/<name>`, or `/r/store/<hash>/<folder>/…` for a
+  package or the fonts), shared by the releases and written once, so that a file that does not change between releases
+  keeps its address and stays in a reader's cache. It is under `/r/`, so it gets the same year, `immutable` and
+  `noindex`; its objects' copies stand beside their files and are sent as a release's are; the hidden names an object is
+  written under are answered as missing pages. A release's own folder keeps its pages, its picture, its root files,
+  `packages/index.json` and `release.json`. Nothing removes an object; `node tools/stage_site.mjs --site SITE --store`
+  lists those no standing release names.
 - **Cache headers.** `/r/*` is `public, max-age=31536000, immutable` and `noindex`. The pointer (`/`, `/index.html`) is
   `no-cache`, so it is asked for again on every visit.
 - **The content policy.** The viewer can load its own resources, the shared Eidosoma Plausible script and
   Plausible's event endpoint. Other sites may frame the viewer. `sitePolicy()` in `tools/stage_site.mjs` describes
   the policy, and `tests/stage_site.test.mjs` checks it against Caddy's header. The release manifest records
-  SHA-256 hashes of the live page's inline scripts (`inline_scripts`).
+  SHA-256 hashes of the live page's inline scripts (`inline_scripts`); the page's module script and its scene are
+  files of the store (`script-src 'self'`).
 - **Analytics.** The public entry page loads the same Plausible snippet as `eidosoma.ai`. The versioned
   preview omits it. In the shared dashboard, filter by hostname `cells.eidosoma.ai` for Cells traffic.
 - **Unlisted experiments** (`docs/HOSTING_AND_API.md`, section 11; the owner's decision of 11 December 2026).
@@ -94,6 +103,9 @@ server's own certificate** (`--profile https`). The form behind a proxy is kept 
 3. Check what the server sends, at the site's own address (`https://cells.eidosoma.ai`; behind a proxy,
    `http://127.0.0.1:8080`): `curl -sI ADDRESS/` (no `Content-Encoding` without `Accept-Encoding`;
    `Cache-Control: no-cache`) and
-   `curl -sI -H 'Accept-Encoding: br' ADDRESS/r/vNN/index.html` (`Content-Encoding: br`, `immutable`).
+   `curl -sI -H 'Accept-Encoding: br' ADDRESS/r/vNN/index.html` (`Content-Encoding: br`, `immutable`), and the same of
+   the page's script in the store, at the address `release.json` gives as `shell.script`.
 4. Later releases need no restart. A release folder is written beside the others under a hidden name and moved into
-   place whole, and so is the pointer, so the server sees either the old or the new, never half of one.
+   place whole, and so is the pointer, and so is each new object of the store, so the server sees either the old or the
+   new, never half of one. Before a pointer moves, `node tools/stage_site.mjs --site SITE --id vNN --verify` holds the
+   release and every store object it names to its `release.json` (`--release` does the same itself).

@@ -30,6 +30,18 @@ function choose(label, options, value, set) {
   );
 }
 const arrow = (a, b) => a + " → " + b;
+
+/**
+ * The page's own address with `query` as its whole query (no fragment): the link to another entry of the switch. Formed
+ * from the page's location, as the viewer's own links are (src/ui/viewer.js, linkAddress), never as a bare "?…", which a
+ * page with a base address (a site's root page, whose base is its release's folder) would resolve into that folder.
+ */
+export function entryAddress(query, at = globalThis.location.href) {
+  const url = new URL(at);
+  url.search = new URLSearchParams(query).toString();
+  url.hash = "";
+  return url.href;
+}
 const quantities = {
   membrane_footprint_quanta: ["Intact membrane footprint", "quanta"],
   lumen_volume_L: ["Intact lumen volume", "L"],
@@ -472,7 +484,7 @@ export class VesicleLens {
       replaySplit || seeTraffic ? h("div", { class: "v-boundary" }, replaySplit, seeTraffic) : null,
       this.trafficControls(),
       this.catalysisEntry ? h("div", { class: "v-catalysis" },
-        h("a", { href: "?" + new URLSearchParams({ entry: this.catalysisEntry.id, scale: "assembly" }) }, "Explore catalysis in " + this.catalysisEntry.label + " →"),
+        h("a", { href: entryAddress({ entry: this.catalysisEntry.id, scale: "assembly" }) }, "Explore catalysis in " + this.catalysisEntry.label + " →"),
         h("p", { class: "v-explain" }, "This vesicle replay supplies no catalytic strengths. The linked assembly records its own coefficients in a separate development run.")) : null,
       this.metrics,
       chart(this),

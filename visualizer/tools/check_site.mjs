@@ -1,18 +1,21 @@
 #!/usr/bin/env node
-// The site's acceptance check (docs/HOSTING_AND_API.md, section 10): a visit to a release asks no host but the site's own.
+// The site's acceptance check (docs/HOSTING_AND_API.md, sections 10 to 12): a visit to a release asks no host but the
+// site's own, and every file it fetches from the store the releases share.
 //
-//   node tools/check_site.mjs --site SITE [--id v49] [--out DIR] [--no-pictures]
+//   node tools/check_site.mjs --site SITE [--id v49] [--twin v49b] [--out DIR] [--no-pictures]
 //
-// SITE is a site folder as tools/stage_site.mjs writes it (SITE/r/<id>/, and SITE/index.html, the pointer, once one is
-// moved). The check comes before the pointer moves: the root page is served from r/<id>/root.html, which --release
-// copies over the pointer byte for byte, with its compressed copies where the release has them. The rest of SITE is served
+// SITE is a site folder as tools/stage_site.mjs writes it (SITE/r/<id>/, the store SITE/r/store/, and SITE/index.html, the
+// pointer, once one is moved). A release staged before the store (its release.json names no store objects) is refused in
+// words: it is checked by the check of the commit it was staged at. The check comes before the pointer moves: the root
+// page is served from r/<id>/root.html, which --release copies over the pointer byte for byte, with its compressed copies
+// where the release has them. The rest of SITE is served
 // on 127.0.0.1 as a plain file server serves it (deploy/caddy/site.caddy is the example): index.html for a folder's
 // address whatever the query string, a release's compressed copies (.br, .gz) where the request accepts them, other
 // HTML, JSON, JavaScript and CSS compressed as they are sent (gzip), the site's content policy (stage_site.mjs,
 // sitePolicy) and its cache headers. Then the root page and /r/<id>/ are each opened cold in headless Chrome at three
 // addresses (the opening view, ?lens=machines&species=human, ?lens=experiments), and each holds:
 //   - only the live entry page may request the Plausible script. The check supplies a stub and makes no external requests;
-//   - no file is missing (every answer of the server is 200), and the page's two fonts arrive from the site;
+//   - no file is missing (every answer of the server is 200), and the page's two fonts arrive from the fonts' folder in the store;
 //   - no console error and no exception;
 //   - the viewer read its host profile, and its base address is the release's folder;
 //   - a press on another tab keeps the address where it was (the root at the root, not inside the release's folder);
@@ -26,14 +29,17 @@
 //     the credit, the source code in a new tab and no licence link, each view a link), no cover stands, and nothing is
 //     fetched from another host; with script, the page puts them away once it has drawn;
 //   - the cover while the page loads (20 November 2026), each page loaded on a slow line (the browser's own throttling,
-//     128 kB/s and 150 ms; the page is some 0.6 MB as sent), in the light theme and the dark one: looked at on the first
+//     128 kB/s and 150 ms; the page a shell of some 15 kB as sent, its script some 0.9 MB as sent from the store), in the
+//     light theme and the dark one: looked at on the first
 //     frame the cover stands whole (and, where the page first painted before that, at that paint: nothing but the page's
 //     own background, no word of the text) and again at about one second, before the page has drawn, the cover
 //     stands over the window in the page's own background for the theme, its ring in the window's middle (a sixth of the window's shorter side, between 96 and 160 px, in
 //     the accent), a status in the page's words, and no word of the About text is seen, under the window's middle or
 //     reached by a Tab press; once the page has drawn, cover and text are both put away. Where less motion is asked for
 //     the ring does not turn. On a line slow enough that the page cannot draw in COVER_WAIT seconds, the cover lets the
-//     About words through at that time (its links pressed and reached), and when the page then draws, both are put away.
+//     About words through at that time (its links pressed and reached), the page's script not yet run (its element not
+//     defined, the document not complete: the shell's HTML is read at once, so the document is "interactive" while its
+//     script comes, where the whole page of before was still "loading"), and when the page then draws, both are put away.
 //     Each look is taken by the page itself at that time of its own clock (a script given to the browser for each new
 //     document sets the page's own timers), so that the way from here to the page, slow under load, does not move it;
 //     a look the page itself took late, past its row's window, is taken again once on a new load, and the rows are held to
@@ -44,13 +50,30 @@
 //   - the root files, served as --release will put them at the root (the release's own, before the pointer moves):
 //     robots.txt lets every reader read everything and never closes /r/, and names the sitemap; the sitemap lists the
 //     root; llms.txt names the release's files, its cards, the contracts and the source.
+// The store (section 12), without a browser: each key of the files block answers at its address in the store (a year,
+// immutable) and as missing at the release's folder, the root page's block is the release page's and the unlisted page's
+// the same files and no package (planted, caught: a key at another hash); the shell: each page holds no module script
+// and no scene of its own and names the store's, which answer with their listed bytes, and its bytes raw and as sent are
+// recorded (planted, caught: the old whole page, the script and scene put back into it); and with --twin, a release
+// staged from the same tree (one commit, one staged page) shares every object, the later staging having written none
+// (planted, caught: one object of the twin's list at another address). In the browser: every file the block names is
+// asked at its address in the store and none at the release's, over every request of the run's visits made while the
+// site is served as staged (planted, caught: the root page with its block taken out); one visit to a package fetches no
+// data file twice (planted, caught: the page fetching one again); and on the public page, a package's second visit in
+// the same browser fetches no data file, its data kept in Cache Storage under the package's hash (planted, caught: the
+// keep let go between the visits). About on the public page, the package open and its data kept, ends with its part on
+// what this browser keeps (the About words' sentence, the line of the keep's total, the button that forgets it), and
+// pressed, the line says it is forgotten, no cache of the keep stands and the package goes on playing (planted, caught:
+// Cache Storage cleared before About opens; a Cache Storage that refuses every delete); on the unlisted page About has
+// no such part and Cache Storage holds nothing (planted, caught: the part put in; a keep's cache opened). Each package's
+// cold visit clears the site's Cache Storage first.
 // The play packages of the spatial replay the release carries (docs/HOSTING_AND_API.md, section 11), where it carries some:
 //   - without a browser: packages/index.json as served is the local server's own list of the folders that stand
 //     (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried; both pages' host
 //     profile names the folder; llms.txt names each package's address; the release matches its release.json;
 //   - each package opened cold at the root and at /r/<id>/ (?lens=experiments&package=<id>), its first picture drawn, every
-//     run's whole check ended sound, played; every file of it a player reads (all but the packager's report) fetched from
-//     the release's own folder (from the root page too, through the base address), nothing of another package; no host but the site's own, no file missing, no
+//     run's whole check ended sound, played; every file of it a player reads (all but the packager's report) fetched at
+//     its address in the store, as the files block gives it, nothing of another package; no host but the site's own, no file missing, no
 //     console error; and the address the page writes names that package. The bytes and requests to the first picture
 //     and to the check's end, raw and as sent, are recorded (what a visit costs). bodies-in-medium opens on its whole
 //     picture by its hint alone: the level seen through, the marks of what moved, every body's trail, a body's card;
@@ -60,20 +83,20 @@
 //     marked private, one that states no licence, one over the cap (the cap given smaller than the package), one not on
 //     the list, a stray file in a package's folder and one beside the folders; and on a copy of the release (its files
 //     linked, then changed): a file of a package changed after staging (the release's own check, verifyRelease, and the
-//     page's reader, which refuses the run), a private package and one with no licence put into packages/ and its list by
+//     page's reader, which refuses the run; the file changed in its object in the planted copy's store, each object of the
+//     release linked there), a private package and one with no licence put into packages/ and its list by
 //     hand (the page refuses each in its own words: the second door), a package put beside them that the list does not
 //     name (the page refuses it unread), the local server's word written into the release's pages (the public page does
 //     not turn local: no folder offered, the private package still refused), and the artifact's page (the release's page
-//     without its host profile, as the artifact's is: no package offered or opened);
+//     without its host profile and its files block, as the artifact's is: no package offered or opened);
 //   - a package carried and not listed (its list's entry `"listed": false`): packages/index.json and release.json say it
 //     so; llms.txt and the sitemap name it nowhere (its address, its folder or its title); the landing at both pages
 //     leaves it out; it opens cold at its address at both and plays as every package does. Planted, each found: its line
 //     written into llms.txt, its address into the sitemap (no browser), and its mark taken out of a copy of the release's
 //     list, which the landing then lists; and a package marked private and not listed is still refused by its address.
-// No keep (the view's third speed round): the reader's resolver can keep a package's data files in the visitor's browser,
-// and no page passes it one. On the public listed page and on the unlisted page, a package opened twice to the end of
-// its checks: the second visit fetches again every data file the first fetched, and Cache Storage holds nothing of the
-// site's. Planted on each, a cache opened by the page, found. (The local page's own row is the spatial check's.)
+// No keep on the unlisted page: a package opened twice to the end of its checks, the second visit fetches again every
+// data file the first fetched, and Cache Storage holds nothing of the site's. Planted, a cache opened by the page, found.
+// (The public page's keep is the store's row above; the local page's own row is the spatial check's.)
 // And unlisted experiments (section 11; the owner's decision of 11 December 2026), on a scratch folder of them beside the
 // site, made by the owner's tool (tools/unlisted_experiment.mjs), each a copy of the first carried package's own files: one
 // marked private, one public, one marked private that states no licence. The route /experiments/<UUID>/ is served as the
@@ -85,7 +108,8 @@
 // other tabs keep its path; the landing's place says what it is; the unlisted page elsewhere opens nothing; the public
 // pages refuse its package however asked. Planted, each caught: the analytics script on the unlisted page; the experiment
 // named in a list; the unlisted page taking a package from a word of its address; a public page playing a private
-// manifest; the route answering an address above a package's folder.
+// manifest (these two in a changed copy of the page's script, at a path of its own that the planted page names); the
+// route answering an address above a package's folder.
 // The browser's own request for /favicon.ico (no page asks for it) is said apart. --id is the release the pointer on disk
 // names unless given. Into DIR (out/check-site unless given) goes site-check.json; the planted copies are made in a folder
 // of their own under DIR and removed at the end.
@@ -94,8 +118,9 @@
 // (CHROME=$PWD/tools/chrome_gpu.sh), as every browser run here; the first page of the fresh browser is not judged.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, constants, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -107,6 +132,7 @@ import { checkUnlisted, newUnlisted } from "./unlisted_experiment.mjs";
 import { LIST_FORMAT, PACKAGES_FOLDER, sitePackages } from "./lib/site_packages.mjs";
 import { listPackages } from "./serve.mjs";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
+import { KEEP_PREFIX } from "../src/lenses/spatial_keep.js";
 const CREDIT = JSON.parse(await readFile(path.join(ROOT, "data", "site", "about.json"), "utf8")).credit; // what names anyone
 
 const args = process.argv.slice(2);
@@ -126,6 +152,8 @@ if (!SITE_DIR || !existsSync(path.join(SITE_DIR, "r"))) {
   process.exit(2);
 }
 const OUT = path.resolve(value("--out", path.join(ROOT, "out", "check-site")));
+// --twin ID2: a release staged from the same tree as this one, for the row that holds the two share every store object.
+const TWIN = value("--twin", null);
 const pointer = existsSync(path.join(SITE_DIR, "index.html")) ? /<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await readFile(path.join(SITE_DIR, "index.html"), "utf8"))?.[1] : undefined;
 const pointed = pointer ? JSON.parse(pointer).release ?? null : pointer === undefined ? undefined : null;
 const ID = value("--id", pointed ?? null);
@@ -133,6 +161,30 @@ if (!ID || !existsSync(path.join(SITE_DIR, "r", ID, "release.json"))) {
   console.error(`no release ${ID} in the site's r/ (give --id)`);
   process.exit(2);
 }
+// The release's own list (release.json), and its objects of the site's store (docs/HOSTING_AND_API.md, section 12). A
+// release staged before the store (its release.json names none) was checked by the check of the commit it was staged at:
+// this one holds the store's rows, and is not run on it.
+const releaseFiles = JSON.parse(await readFile(path.join(SITE_DIR, "r", ID, "release.json"), "utf8"));
+if (!releaseFiles.store?.objects?.length || !releaseFiles.shell) {
+  console.error(`the release ${ID} was staged before the site's store (its release.json names no store objects, or no shell): it is checked by the check of the commit it was staged at`);
+  process.exit(2);
+}
+if (TWIN !== null && (TWIN === ID || !existsSync(path.join(SITE_DIR, "r", TWIN, "release.json")))) {
+  console.error(`--twin names another release of the same site (${TWIN} is ${TWIN === ID ? "this release" : "not in its r/"})`);
+  process.exit(2);
+}
+const OBJECTS = releaseFiles.store.objects, SHELL = releaseFiles.shell;
+/** The store object the release lists under a key (the path the page asks for it at), or by a role (the page's script, its scene). */
+const objectOf = (key) => OBJECTS.find((object) => object.key === key) ?? null;
+/** The file a store address names under a site's folder (the site's own, or a planted copy of it). */
+const inStore = (site, address) => path.join(site, ...address.split("/").filter(Boolean));
+/** Where the page finds a package's files: its folder object's address in the store, which the files block gives. */
+const packagePath = (id) => objectOf(`${PACKAGES_FOLDER}/${id}/`)?.address ?? null;
+/** A package's files, by their paths inside it, as release.json lists them. */
+const packageFiles = (id) => objectOf(`${PACKAGES_FOLDER}/${id}/`)?.files ?? [];
+const FONTS_AT = objectOf("vendor/fonts/")?.address ?? null;
+/** A package's data file, by its path inside the package: what the keep holds, and what a visit should fetch once. */
+const isData = (name) => /(^|\/)data\//.test(name);
 // The root page is checked as it will stand once the pointer names this release: its root.html, which --release copies
 // over SITE/index.html byte for byte, sent as its compressed copy where the release has one. So a release is checked before
 // the pointer moves to it, and the pointer on disk, whatever it names, is not read.
@@ -289,7 +341,6 @@ note(`the root page is r/${ID}/root.html, as --release would copy it; the pointe
 const said = { pages: {}, root: {} };
 const attribute = (html, key, name) => new RegExp(`<meta ${key}="${name.replace(/[.:]/g, "\\$&")}" content="([^"]*)">`).exec(html)?.[1] ?? null;
 const unescape = (text) => String(text ?? "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const releaseFiles = JSON.parse(await readFile(path.join(SITE_DIR, "r", ID, "release.json"), "utf8"));
 for (const [which, at] of [["the root page", "/"], ["the release's page", `/r/${ID}/`]]) {
   const html = await (await fetch(`${origin}${at}`)).text();
   const head = html.slice(0, html.indexOf("</head>"));
@@ -317,19 +368,129 @@ const robots = served["robots.txt"].text;
 check("robots.txt: every reader may read everything, /r/ is never closed, and the sitemap is named", served["robots.txt"].status === 200 && /^text\/plain/.test(served["robots.txt"].type || "") && /^User-agent: \*$/m.test(robots) && !/^Disallow:\s*\S/m.test(robots) && robots.includes(`Sitemap: ${SITE}sitemap.xml`), JSON.stringify({ status: served["robots.txt"].status, type: served["robots.txt"].type, lines: robots.split("\n").filter((line) => line && !line.startsWith("#")) }));
 check("sitemap.xml: it lists the root", served["sitemap.xml"].status === 200 && /xml/.test(served["sitemap.xml"].type || "") && served["sitemap.xml"].text.includes(`<loc>${SITE}</loc>`), served["sitemap.xml"].type || String(served["sitemap.xml"].status));
 const llms = served["llms.txt"].text, sitemapServed = served["sitemap.xml"].text;
-const releaseCards = await readFile(path.join(SITE_DIR, "r", ID, "cards.json"), "utf8").then(JSON.parse, () => null);
+// The cards, as the release serves them: from their address in the store.
+const cardsObject = objectOf("cards.json");
+const releaseCards = cardsObject ? await readFile(inStore(SITE_DIR, cardsObject.address), "utf8").then(JSON.parse, () => null) : null;
 const titles = (releaseCards?.cards || []).map((card) => card.title).filter(Boolean);
-check("llms.txt: the About words, the views, every card's title, the release's files and contracts, and the source", served["llms.txt"].status === 200 && llms.startsWith("# Cells\n") && llms.includes(`${SITE}r/${ID}/release.json`) && llms.includes(`${SITE}?lens=`) && titles.every((title) => llms.includes(title)) && /\]\(https:\/\/github\.com\/[^)]*\/schema\/[A-Z_]+\.md\)/.test(llms) && llms.includes("## Source"), JSON.stringify({ status: served["llms.txt"].status, bytes: llms.length, cards: titles.length, missing: titles.filter((title) => !llms.includes(title)).slice(0, 3) }));
+check("llms.txt: the About words, the views, every card's title (at least one), the release's files at their addresses in the store and its contracts, and the source", served["llms.txt"].status === 200 && llms.startsWith("# Cells\n") && llms.includes(`${SITE}r/${ID}/release.json`) && llms.includes(`${SITE}?lens=`) && titles.length > 0 && titles.every((title) => llms.includes(title)) && llms.includes(`${SITE}${cardsObject.address.slice(1)}`) && !llms.includes(`${SITE}r/${ID}/cards.json`) && /\]\(https:\/\/github\.com\/[^)]*\/schema\/[A-Z_]+\.md\)/.test(llms) && llms.includes("## Source"), JSON.stringify({ status: served["llms.txt"].status, bytes: llms.length, cards: titles.length, missing: titles.filter((title) => !llms.includes(title)).slice(0, 3) }));
 said.root = Object.fromEntries(Object.entries(served).map(([name, item]) => [name, { status: item.status, type: item.type, bytes: Buffer.byteLength(item.text) }]));
-note(`the release's files: ${releaseFiles.files.length}; the root files as served: ${JSON.stringify(said.root)}`);
+note(`the release's files: ${releaseFiles.files.length} of its own and ${OBJECTS.length} objects of the store; the root files as served: ${JSON.stringify(said.root)}`);
+
+// ---------------------------------------------------------------- the site's store, as served (no browser)
+/** One answer of the server, its bytes whole: the headers, the status, and the body as sent (for HEAD, none). */
+const answerOf = (address, { encoding = "identity", method = "GET" } = {}) =>
+  new Promise((resolve) => {
+    const request = http.request({ host: "127.0.0.1", port: server.address().port, path: address, method, headers: { "accept-encoding": encoding } }, (response) => {
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
+    });
+    request.on("error", (error) => resolve({ status: 0, headers: {}, body: Buffer.alloc(0), error: error.message }));
+    request.end();
+  });
+const IMMUTABLE = "public, max-age=31536000, immutable";
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** The files block a page carries, as the page reads it (null where it has none or it is no JSON). */
+const blockOf = (html) => {
+  try {
+    return JSON.parse(/<script type="application\/json" id="cells-files">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "null");
+  } catch {
+    return null;
+  }
+};
+const storeRecord = { objects: OBJECTS.length, block: null, shell: null, twin: null, browser: null, keep: null, about: null, unlistedAbout: null, twice: [] };
+// The folder of the check's planted copies (removed at the end).
+await mkdir(OUT, { recursive: true });
+let plants = await mkdtemp(path.join(OUT, "plants-"));
+if (everyRow) {
+  // Each key of the files block, as the pages serve it: at its address in the store it answers, as every file under /r/
+  // (a year, immutable), and at the release's folder it answers as missing: the release no longer holds it. A folder key
+  // (a package) is asked by its manifest. The root page's block is the release page's, and the unlisted page's the same
+  // files with no package.
+  const pageOf = async (address) => (await answerOf(address)).body.toString("utf8");
+  const [page, rootPage, unlistedPage] = [await pageOf(`/r/${ID}/`), await pageOf("/"), await pageOf(`/r/${ID}/${UNLISTED_PAGE}`)];
+  const block = blockOf(page), rootBlock = blockOf(rootPage), unlistedBlock = blockOf(unlistedPage);
+  const entries = Object.entries(block?.files ?? {});
+  const holdsKey = async ([key, hash], store = block?.store) => {
+    const folder = key.endsWith("/");
+    const address = `${store}${hash}/${(folder ? key.slice(0, -1) : key).split("/").pop()}${folder ? "/" : ""}`;
+    const asked = folder ? `${address}${MANIFEST_FILE}` : address;
+    const [atStore, atRelease] = [await answerOf(asked, { method: "HEAD" }), await answerOf(`/r/${ID}/${folder ? `${key}${MANIFEST_FILE}` : key}`, { method: "HEAD" })];
+    const listed = objectOf(key);
+    const wrong = !listed || listed.address !== address ? "not the address release.json lists" : atStore.status !== 200 ? `${atStore.status} at the store` : atStore.headers["cache-control"] !== IMMUTABLE ? `${atStore.headers["cache-control"]} at the store` : atRelease.status !== 404 ? `${atRelease.status} at the release's folder` : null;
+    return wrong ? `${key}: ${wrong}` : null;
+  };
+  const wrong = [];
+  for (const entry of entries) {
+    const said_ = await holdsKey(entry);
+    if (said_) wrong.push(said_);
+  }
+  const sameBlock = JSON.stringify(rootBlock) === JSON.stringify(block) && JSON.stringify(unlistedBlock?.files) === JSON.stringify(Object.fromEntries(entries.filter(([key]) => !key.startsWith(`${PACKAGES_FOLDER}/`))));
+  check(`the files block: each of its ${entries.length} keys answers at its address in the store (a year, immutable) and as missing at the release's folder; the root page's block is the release page's, and the unlisted page's the same files and no package`, block?.format === "cells.visualizer.files@1" && block.store === "/r/store/" && entries.length > 0 && entries.length === releaseFiles.block.keys && !wrong.length && sameBlock, JSON.stringify({ keys: entries.length, listed: releaseFiles.block.keys, wrong: wrong.slice(0, 4), sameBlock }));
+  const plantedKey = await holdsKey([entries[0][0], "0".repeat(32)]);
+  check("planted, caught by the same rule: a key of the block at another hash", plantedKey !== null, plantedKey ?? "not caught");
+  storeRecord.block = { keys: entries.length, unlisted_keys: Object.keys(unlistedBlock?.files ?? {}).length, wrong };
+
+  // The shell: each page holds no module script and no scene of its own, but names the store's (release.json's shell),
+  // each answering at its address with the listed bytes. Its bytes, raw and as sent.
+  const holdsShell = (html) => !/<script type="module">/.test(html) && html.split(`<script type="module" src="${SHELL.script}"></script>`).length === 2 && new RegExp(`<cells-viewer [^>]*src="${escaped(SHELL.scene)}"`).test(html) && !/<cells-viewer[^>]*>(?:(?!<\/cells-viewer>)[\s\S])*<script type="application\/json">/.test(html);
+  const parts = {};
+  for (const [role, address] of [["the page's module script", SHELL.script], ["the page's scene", SHELL.scene]]) {
+    const answer = await answerOf(address), listed = OBJECTS.find((object) => object.role === role);
+    parts[role] = { address, status: answer.status, cache: answer.headers["cache-control"], bytes: answer.body.length, same: Boolean(listed) && listed.address === address && sha(answer.body) === listed.sha256 };
+  }
+  const pages = {};
+  for (const [name, address] of [["root.html", "/"], ["index.html", `/r/${ID}/`], [UNLISTED_PAGE, `/r/${ID}/${UNLISTED_PAGE}`]]) {
+    const [plain, br, gzip] = [await answerOf(address), await answerOf(address, { encoding: "br" }), await answerOf(address, { encoding: "gzip" })];
+    pages[name] = { raw: plain.body.length, br: br.headers["content-encoding"] === "br" ? br.body.length : null, gzip: gzip.headers["content-encoding"] === "gzip" ? gzip.body.length : null, listed: SHELL.pages?.[name] ?? null, shell: holdsShell(plain.body.toString("utf8")) };
+  }
+  check("the shell: each page (the root, the release's, the unlisted) holds no module script and no scene of its own and names the store's (release.json's shell), each answering there (a year, immutable) with the listed bytes; each page's raw bytes are its listed bytes", Object.values(pages).every((one) => one.shell && one.raw === one.listed) && Object.values(parts).every((one) => one.status === 200 && one.cache === IMMUTABLE && one.same), JSON.stringify({ pages, parts }));
+  // Planted: the old whole page, the shell with its script and scene put back inline, served as the root page.
+  const scriptText = (await answerOf(SHELL.script)).body.toString("utf8"), sceneText = (await answerOf(SHELL.scene)).body.toString("utf8");
+  const whole = rootPage.replace(`<script type="module" src="${SHELL.script}"></script>`, () => `<script type="module">${scriptText}</script>`).replace(` src="${SHELL.scene}">`, ">").replace("</cells-viewer>", () => `<script type="application/json">${sceneText}</script></cells-viewer>`);
+  rootPageOverride = path.join(plants, "root-whole.html");
+  await writeFile(rootPageOverride, whole);
+  const wholeServed = await answerOf("/", { encoding: "gzip" }), wholeRaw = await answerOf("/");
+  rootPageOverride = null;
+  check("planted, caught by the same rule: the old whole page (the script and the scene put back into the shell), served as the root page", !holdsShell(wholeRaw.body.toString("utf8")) && wholeRaw.body.length > pages["root.html"].raw, JSON.stringify({ raw: wholeRaw.body.length, sent: wholeServed.body.length, encoding: wholeServed.headers["content-encoding"] ?? null }));
+  storeRecord.shell = { pages, parts, whole: { raw: wholeRaw.body.length, sent: wholeServed.body.length, encoding: wholeServed.headers["content-encoding"] ?? null } };
+  note(`the shell, as sent: ${Object.entries(pages).map(([name, one]) => `${name} ${one.raw.toLocaleString("en-US")} bytes raw, ${one.br?.toLocaleString("en-US")} as brotli, ${one.gzip?.toLocaleString("en-US")} as gzip`).join("; ")}; its script ${parts["the page's module script"].bytes.toLocaleString("en-US")} bytes and its scene ${parts["the page's scene"].bytes.toLocaleString("en-US")} at their addresses in the store; the old whole page (planted) ${wholeRaw.body.length.toLocaleString("en-US")} bytes raw, ${wholeServed.body.length.toLocaleString("en-US")} as sent (${wholeServed.headers["content-encoding"] ?? "as it is"}: having no copy beside it, it is compressed as it is sent)`);
+
+  // A release staged twice from one tree (--twin): every object at one address, the later staging having written none.
+  if (TWIN !== null) {
+    const twin = JSON.parse(await readFile(path.join(SITE_DIR, "r", TWIN, "release.json"), "utf8"));
+    const mapOf = (one) => new Map((one.store?.objects ?? []).map((object) => [object.key ?? `the role: ${object.role}`, object.address]));
+    const shares = (one, two) => one.size > 0 && one.size === two.size && [...one].every(([key, address]) => two.get(key) === address);
+    const mine = mapOf(releaseFiles), theirs = mapOf(twin);
+    const oneTree = Boolean(twin.viewer?.commit) && twin.viewer.commit === releaseFiles.viewer?.commit && twin.staged?.page?.sha256 === releaseFiles.staged?.page?.sha256;
+    const written = [releaseFiles, twin].map((one) => one.totals?.store?.written?.objects ?? null);
+    const twinSound = await verifyRelease(path.join(SITE_DIR, "r", TWIN));
+    check(`a release staged twice from one tree (${ID} and ${TWIN}: one commit, one staged page) shares every object: each key and role at one address in both, the later staging having written none, and ${TWIN} held to its own list`, oneTree && shares(mine, theirs) && written.includes(0) && !twinSound.length, JSON.stringify({ commit: [releaseFiles.viewer?.commit, twin.viewer?.commit], page: [releaseFiles.staged?.page?.sha256, twin.staged?.page?.sha256], objects: [mine.size, theirs.size], differ: [...mine].filter(([key, address]) => theirs.get(key) !== address).slice(0, 3), written, twin: twinSound.slice(0, 2) }));
+    const plantedTwin = new Map(theirs), [firstKey, firstAddress] = [...plantedTwin][0];
+    plantedTwin.set(firstKey, firstAddress.replace(/^\/r\/store\/[0-9a-f]{32}\//, `/r/store/${"0".repeat(32)}/`));
+    check("planted, caught by the same rule: the twin's list with one object at another address", !shares(mine, plantedTwin));
+    storeRecord.twin = { release: TWIN, objects: theirs.size, written, shares: shares(mine, theirs) };
+  } else note("--twin not given: the row of a release staged twice from one tree is not run");
+}
 
 // ---------------------------------------------------------------- the release's play packages, as served (no browser)
 const carried = releaseFiles.packages?.carried ?? [];
 const RELEASE_DIR = path.join(SITE_DIR, "r", ID);
-let plants = null; // the folder of the planted copies, made below and removed at the end
 let packagesRecord = null; // what the checks of the packages found, for site-check.json
 const unlistedShared = {}; // what the unlisted experiments' checks without a browser made, for those in the browser
 const fileOf = (name) => releaseFiles.files.find((file) => file.path === name) ?? null;
+/** Whether a request's path is a file of a package: under a package's address in the store, or under a packages/ folder (the release's list aside). */
+const PACKAGE_ADDRESSES = carried.map((pack) => packagePath(pack.id)).filter(Boolean);
+const ofPackage = (at) => PACKAGE_ADDRESSES.some((address) => at.startsWith(address)) || (at.includes(`/${PACKAGES_FOLDER}/`) && !at.endsWith(`/${PACKAGES_FOLDER}/index.json`));
+/** The list the local server's own function makes of the packages as they stand in the store (each folder object's folder), in its order. */
+const storeListing = async (notListed = []) => {
+  const all = [];
+  for (const pack of carried) if (packagePath(pack.id)) all.push(...(await listPackages(path.dirname(inStore(SITE_DIR, packagePath(pack.id))), { notListed })));
+  return all.sort((a, b) => a.id.localeCompare(b.id));
+};
+/** A package's folder as it stands in the store, under a site's folder. */
+const packageFolder = (id, site = SITE_DIR) => inStore(site, packagePath(id));
 /**
  * Copy a package's folder, each file written new (so that a planted change never reaches the release it was copied
  * from), and its own files alone: the release's compressed copies (.br, .gz) are the server's, not the package's.
@@ -357,8 +518,8 @@ const manifestOf = async (folder) => JSON.parse(await readFile(path.join(folder,
 if (carried.length && everyRow) {
   const index = await fetch(`${origin}/r/${ID}/${PACKAGES_FOLDER}/index.json`);
   const served = index.status === 200 ? await index.json().catch(() => null) : null;
-  const own = await listPackages(path.join(RELEASE_DIR, PACKAGES_FOLDER), { notListed: carried.filter((pack) => pack.listed === false).map((pack) => pack.id) });
-  check(`${PACKAGES_FOLDER}/index.json, as served, is the local server's own list of the folders that stand in the release (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried`, JSON.stringify(served?.packages) === JSON.stringify(own) && JSON.stringify(own.map((item) => item.id).sort()) === JSON.stringify(carried.map((pack) => pack.id).sort()), JSON.stringify({ status: index.status, served: served?.packages?.map((item) => item.id), own: own.map((item) => item.id), carried: carried.map((pack) => pack.id) }));
+  const own = await storeListing(carried.filter((pack) => pack.listed === false).map((pack) => pack.id));
+  check(`${PACKAGES_FOLDER}/index.json, as served, is the local server's own list of the packages' folders as they stand in the store (tools/serve.mjs, listPackages), and names exactly the packages release.json says were carried, each at its address in the store`, JSON.stringify(served?.packages) === JSON.stringify(own) && JSON.stringify(own.map((item) => item.id).sort()) === JSON.stringify(carried.map((pack) => pack.id).sort()) && carried.every((pack) => packagePath(pack.id)), JSON.stringify({ status: index.status, served: served?.packages?.map((item) => item.id), own: own.map((item) => item.id), carried: carried.map((pack) => pack.id) }));
   const profiles = [];
   for (const at of ["/", `/r/${ID}/`]) profiles.push(JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await (await fetch(`${origin}${at}`)).text())?.[1] || "null"));
   check(`both pages' host profile names the release's folder of packages (${PACKAGES_FOLDER}/), and no page of the release carries the local server's word`, profiles.every((profile) => profile?.packages === `${PACKAGES_FOLDER}/`) && !(await readFile(path.join(RELEASE_DIR, "index.html"), "utf8")).includes('<meta name="cells-packages"') && !(await readFile(ROOT_PAGE, "utf8")).includes('<meta name="cells-packages"'), JSON.stringify(profiles));
@@ -367,19 +528,19 @@ if (carried.length && everyRow) {
   // reader of the site is led. Its title counts where no package listed and no card has it.
   const hidden = carried.filter((pack) => pack.listed === false), sitemap = sitemapServed;
   const spokenTitles = new Set([...carried.filter((pack) => pack.listed !== false).map((pack) => pack.title), ...titles]);
-  const leadsTo = (text, pack) => text.includes(packageAddress(pack.id)) || text.includes(`package=${pack.id}`) || text.includes(`${PACKAGES_FOLDER}/${pack.id}/`) || (!spokenTitles.has(pack.title) && text.includes(pack.title));
+  const leadsTo = (text, pack) => text.includes(packageAddress(pack.id)) || text.includes(`package=${pack.id}`) || text.includes(`${PACKAGES_FOLDER}/${pack.id}/`) || (Boolean(packagePath(pack.id)) && text.includes(packagePath(pack.id))) || (!spokenTitles.has(pack.title) && text.includes(pack.title));
   if (hidden.length) {
     check(`a package carried and not listed (${hidden.map((pack) => pack.id).join(", ")}): llms.txt and the sitemap name it nowhere (its address, its folder, its title); ${PACKAGES_FOLDER}/index.json gives it with listed false and release.json says it carried and not listed`, hidden.every((pack) => !leadsTo(llms, pack) && !leadsTo(sitemap, pack) && served?.packages?.find((item) => item.id === pack.id)?.listed === false) && typeof releaseFiles.packages.listed === "string" && carried.every((pack) => typeof pack.listed === "boolean"), JSON.stringify(hidden.map((pack) => ({ id: pack.id, llms: leadsTo(llms, pack), sitemap: leadsTo(sitemap, pack), index: served?.packages?.find((item) => item.id === pack.id) ?? null }))));
     const plantedLlms = `${llms}\n- [${hidden[0].title}](${packageAddress(hidden[0].id)}).\n`, plantedSitemap = sitemap.replace("</urlset>", `  <url><loc>${packageAddress(hidden[0].id)}</loc></url>\n</urlset>`);
-    check("planted, each found by the same rule: the package not listed written into llms.txt, and its address into the sitemap", leadsTo(plantedLlms, hidden[0]) && leadsTo(plantedSitemap, hidden[0]));
+    check("planted, each found by the same rule: the package not listed written into llms.txt, its address into the sitemap, and a line of its address in the store into llms.txt", leadsTo(plantedLlms, hidden[0]) && leadsTo(plantedSitemap, hidden[0]) && leadsTo(`${llms}\n- [a package](${SITE}${packagePath(hidden[0].id).slice(1)}${MANIFEST_FILE}).\n`, { ...hidden[0], title: "no such title" }));
   } else note("the release carries no package that it does not list: the rows of one are not run");
   const sound = await verifyRelease(RELEASE_DIR);
-  check("the release matches its release.json, every file of every package with its bytes and SHA-256 among them", !sound.length && carried.every((pack) => releaseFiles.files.some((file) => file.path === `${PACKAGES_FOLDER}/${pack.id}/${MANIFEST_FILE}`)) && Boolean(fileOf(`${PACKAGES_FOLDER}/index.json`)), sound.slice(0, 3).join("; "));
+  check("the release matches its release.json, its store objects with it: every file of every package with its bytes and SHA-256 among them", !sound.length && carried.every((pack) => packageFiles(pack.id).some((file) => file.path === MANIFEST_FILE)) && Boolean(fileOf(`${PACKAGES_FOLDER}/index.json`)), sound.slice(0, 3).join("; "));
   note(`the release carries ${carried.length} packages: ${carried.map((pack) => `${pack.id} (${pack.files} files, ${pack.bytes.toLocaleString("en-US")} bytes, ${pack.example ? "an example" : "no example"}, ${pack.licence}, ${pack.visibility})`).join("; ")}; the cap ${releaseFiles.packages.cap_bytes.toLocaleString("en-US")} bytes a package, ${releaseFiles.packages.release_cap_bytes.toLocaleString("en-US")} a release`);
   // What the server sends of a package's files: its JSON documents compressed (the release's copies), its binary resources as they are.
   const kinds = { documents: [0, 0, 0], resources: [0, 0, 0] };
   for (const pack of carried) {
-    for (const file of releaseFiles.files.filter((item) => item.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`))) {
+    for (const file of packageFiles(pack.id)) {
       const row = kinds[file.path.endsWith(".json") ? "documents" : "resources"];
       row[0] += 1;
       row[1] += file.bytes;
@@ -390,13 +551,11 @@ if (carried.length && everyRow) {
   packagesRecord = { carried, kinds, staging: [], visits: [], plants: [], bodies: null };
 
   // Planted, each caught by the staging (sitePackages): copies of the release's own packages, each changed in one way.
-  await mkdir(OUT, { recursive: true });
-  plants = await mkdtemp(path.join(OUT, "plants-"));
   const list = { format: LIST_FORMAT, packages: carried.map((pack) => ({ id: pack.id, from: pack.from })) };
   const first = carried[0];
   const plantStaging = async (name, change, refusal, options = {}) => {
     const dir = path.join(plants, "staging", name);
-    for (const pack of carried) await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, pack.id), path.join(dir, pack.id));
+    for (const pack of carried) await copyFolder(packageFolder(pack.id), path.join(dir, pack.id));
     await change(dir);
     let said = null;
     try {
@@ -427,7 +586,7 @@ if (carried.length && everyRow) {
   await mkdir(unlistedRoot, { recursive: true });
   const placed = async (made, { visibility = null, licence = true } = {}) => {
     await rm(made.folder, { recursive: true, force: true });
-    await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, first.id), made.folder);
+    await copyFolder(packageFolder(first.id), made.folder);
     const manifest = await manifestOf(made.folder);
     const changed = { ...manifest, ...(visibility ? { visibility } : {}) };
     if (!licence) delete changed.licence;
@@ -481,24 +640,33 @@ if (carried.length && everyRow) {
   for (const [label, address] of Object.entries(notThere)) answers[label] = await raw(address);
   const notMissing = Object.entries(answers).filter(([, answer]) => !answeredAsMissing(answer)).map(([label, answer]) => `${label}: ${answer.status}`);
   check(`unlisted: a wrong UUID, a malformed one, a folder's own address and any address above a package's folder are answered as any missing page (${Object.keys(notThere).length} addresses)`, !notMissing.length, notMissing.join("; "));
-  // Nothing of the release names an unlisted experiment: no file of it, no root file, nor the list of its packages.
+  // Nothing of the release names an unlisted experiment: no file of it, no root file, nor the list of its packages, nor
+  // any object of the store it lists (its script, its scene, its files, its packages).
   const namesOf = async (folder) => {
     const named = [];
+    const look = async (file, name) => {
+      if (!/\.(?:html|json|txt|xml|js|css)$/.test(file)) return;
+      const text = await readFile(file, "utf8");
+      if ([unlistedA.id, unlistedB.id, unlistedC.id].some((id) => text.includes(id)) || /\/experiments\/[0-9a-f]{8}-/.test(text)) named.push(name);
+    };
     const walk = async (at, prefix = "") => {
       for (const entry of await readdir(at, { withFileTypes: true })) {
         const name = prefix ? `${prefix}/${entry.name}` : entry.name;
         if (entry.isDirectory()) await walk(path.join(at, entry.name), name);
-        else if (/\.(?:html|json|txt|xml|js|css)$/.test(entry.name)) {
-          const text = await readFile(path.join(at, entry.name), "utf8");
-          if ([unlistedA.id, unlistedB.id, unlistedC.id].some((id) => text.includes(id)) || /\/experiments\/[0-9a-f]{8}-/.test(text)) named.push(name);
-        }
+        else await look(path.join(at, entry.name), name);
       }
     };
     await walk(folder);
+    // The release's store objects, in the store beside the release's folder (the site's own, or a planted copy's).
+    const site = path.dirname(path.dirname(folder));
+    for (const object of OBJECTS) {
+      if (object.kind === "file") await look(inStore(site, object.address), object.address);
+      else for (const file of object.files) await look(path.join(inStore(site, object.address), file.path), `${object.address}${file.path}`);
+    }
     return named;
   };
   const named = await namesOf(RELEASE_DIR);
-  check("unlisted: nothing of the release names an unlisted experiment: not its packages' list, release.json, the sitemap, llms.txt, robots.txt or any page", !named.length, named.slice(0, 4).join(", "));
+  check(`unlisted: nothing of the release names an unlisted experiment: not its packages' list, release.json, the sitemap, llms.txt, robots.txt, any page, nor any of its ${OBJECTS.length} objects of the store`, !named.length, named.slice(0, 4).join(", "));
   Object.assign(unlistedShared, { unlistedA, unlistedB, unlistedC, unlistedHtml, first, raw, notThere, answeredAsMissing, namesOf });
   packagesRecord.unlisted = { ids: "two, made by the owner's tool in a scratch folder", tool: toolSays, answers: Object.fromEntries(Object.entries(answers).map(([label, answer]) => [label, answer.status])) };
 }
@@ -510,7 +678,11 @@ const chrome = spawn(
   ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
   { stdio: ["ignore", "ignore", "pipe"] }
 );
-const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, visits: [], text: [], packages: packagesRecord };
+const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, store: storeRecord, visits: [], text: [], packages: packagesRecord };
+// Every request the page made in the browser while the site was served as staged (no fault planted): the rows of where
+// each file was asked for are held over all of them.
+const browserRows = [];
+const planting = () => serving !== SITE_DIR || rootPageOverride !== null || unlistedPageOverride !== null || unlistedNaive;
 let failed = null, socket = null;
 try {
   const endpoint = await new Promise((resolve, reject) => {
@@ -637,6 +809,7 @@ try {
       } else if (Date.now() - since >= QUIET_MS && Date.now() - opened >= LEAST_MS) break;
       await sleep(250);
     }
+    if (!planting()) browserRows.push(...asked.map((row) => ({ ...row, visit: address })));
     return ready;
   };
   /** A real press at the middle of what `element` finds in the viewer's shadow root. */
@@ -670,8 +843,8 @@ try {
       check(`${label}: no file is missing`, !missing.length, missing.slice(0, 4).map((row) => `${row.status} ${row.path}`).join(", "));
       check(`${label}: no console error and no exception`, !errors.length, errors.slice(0, 3).join(" | "));
       const fonts = state.fonts || [];
-      const fontRows = files.filter((row) => row.path.includes("/vendor/fonts/"));
-      check(`${label}: the page's two fonts arrived from the site`, fonts.some((face) => face.startsWith("Inter ")) && fonts.some((face) => face.startsWith("Space Grotesk ")) && fontRows.length >= 2, `${fonts.join(", ")}; ${fontRows.length} files`);
+      const fontRows = files.filter((row) => row.path.startsWith(FONTS_AT));
+      check(`${label}: the page's two fonts arrived from the site, from the fonts' folder in the store`, fonts.some((face) => face.startsWith("Inter ")) && fonts.some((face) => face.startsWith("Space Grotesk ")) && fontRows.length >= 2, `${fonts.join(", ")}; ${fontRows.length} files`);
       check(`${label}: the viewer read its host profile, and its base address is the release's folder`, state.host?.release === ID && !state.host?.problem && new URL(state.base || origin).pathname === `/r/${ID}/`, JSON.stringify({ host: state.host, base: state.base && new URL(state.base).pathname }));
       // A press on another tab: the address keeps its folder, its query, and takes the tab's name.
       const tabName = state.lens === "engine" ? "laws" : "engine";
@@ -746,7 +919,7 @@ try {
       const under = at ? document.elementFromPoint(at.x, at.y) : null;
       const status = cover?.getAttribute("role") === "status" ? document.getElementById(cover.getAttribute("aria-labelledby") || "")?.textContent || null : null;
       return {
-        here: location.origin === ${JSON.stringify(origin)}, t: Math.round(performance.now()), state: document.readyState, drawn: Boolean(cover?.hasAttribute("hidden") || text?.hasAttribute("hidden")),
+        here: location.origin === ${JSON.stringify(origin)}, t: Math.round(performance.now()), state: document.readyState, defined: Boolean(customElements.get("cells-viewer")), drawn: Boolean(cover?.hasAttribute("hidden") || text?.hasAttribute("hidden")),
         window: { width: innerWidth, height: innerHeight },
         cover: { seen: seen(cover), background: cover ? getComputedStyle(cover).backgroundColor : null, body: getComputedStyle(document.body).backgroundColor, status },
         ring: ring ? { ...box(ring), width: ring.offsetWidth, height: ring.offsetHeight, seen: seen(ring), colour: getComputedStyle(ring).borderTopColor, animation: getComputedStyle(ring).animationName } : null,
@@ -954,8 +1127,12 @@ try {
       ({ before, through, keys } = await slowRun());
     }
     await picture(`cover-root-wide-light-${COVER_WAIT}s`);
-    check(`${label}: just before, the cover still stands, and the page has not drawn`, before && !before.drawn && before.state === "loading" && before.cover.seen && !before.text.seen && before.waited >= 0 && before.t < before.waited + COVER_WAIT * 1000, JSON.stringify(before));
-    check(`${label}: after, still not drawn, the cover is gone and the About words stand, their first link under its own place and the keyboard reaching it`, through && !through.drawn && through.state === "loading" && !through.cover.seen && through.text.seen && through.link === "the text's link" && keys.inText && keys.tag === "a", JSON.stringify({ ...through, keys }));
+    // The page's script has not run (its element, which it defines as it runs, not yet defined) and the page has not
+    // ended loading: the line holds it back. (The page is a shell, its script a file of the store: its HTML is read at
+    // once and the document is "interactive" while the script comes; on the whole page of before, "loading" said this.)
+    const waiting = (seen) => !seen.defined && seen.state !== "complete";
+    check(`${label}: just before, the cover still stands, the page's script has not yet run and the page has not drawn`, before && !before.drawn && waiting(before) && before.cover.seen && !before.text.seen && before.waited >= 0 && before.t < before.waited + COVER_WAIT * 1000, JSON.stringify(before));
+    check(`${label}: after, the page's script still not run and not drawn, the cover is gone and the About words stand, their first link under its own place and the keyboard reaching it`, through && !through.drawn && waiting(through) && !through.cover.seen && through.text.seen && through.link === "the text's link" && keys.inText && keys.tag === "a", JSON.stringify({ ...through, keys }));
     const ready = await drawnAfter();
     const after = await look().catch((error) => ({ error: error.message }));
     check(`${label}: when the page then draws, the text and the cover are both put away`, ready && after?.drawn && !after.cover.seen && !after.text.seen, JSON.stringify(after));
@@ -1006,9 +1183,12 @@ try {
     const packageState = () =>
       evaluate(`(() => { const v = ${V}, lens = v?.current; if (!lens || lens.id !== "spatial") return { lens: lens?.id ?? null, chosen: v?.state?.package?.id ?? null }; return { lens: "spatial", chosen: v.state.package?.id ?? null, built: Boolean(lens.built), failed: lens.failed ? String(lens.failed.words ?? lens.failed) : null, problems: (lens.failed?.problems ?? []).map((item) => item.says ?? item.code ?? String(item)).slice(0, 4), checks: (lens.arms ?? []).map((arm) => arm.run.check?.state ?? null), time: lens.player?.time ?? null, local: v.localPage(), base: v.packagesBase() }; })()`).catch(() => null);
     /** Open a package's address cold: the requests to its first picture, then to the end of every run's check (or its refusal). */
-    const openPackage = async (address, { until = 180000 } = {}) => {
+    const openPackage = async (address, { until = 180000, cold = true } = {}) => {
       await tab("Page.navigate", { url: "about:blank" });
       await sleep(300);
+      // Cold: nothing of the site kept in the browser's Cache Storage (a public page keeps a package's data files there),
+      // so that the visit fetches what a first visit fetches. A second visit in the same browser is asked with cold false.
+      if (cold) await tab("Storage.clearDataForOrigin", { origin, storageTypes: "cache_storage" });
       // Every request the interception holds answered by the server or failed, on the record (a read-ahead of the page left
       // reaches the server before the list is cleared, never after); then the list cleared, then the page opened.
       const drainedFrom = Date.now();
@@ -1038,9 +1218,9 @@ try {
         } else if (Date.now() - since >= QUIET_MS) break;
         await sleep(250);
       }
+      if (!planting()) browserRows.push(...asked.map((row) => ({ ...row, visit: address })));
       return { state: await packageState(), first, end: asked.filter((row) => row.path !== "/favicon.ico").map((row) => ({ ...row })), startedAt, frameId };
     };
-    const packagePath = (id) => `/r/${ID}/${PACKAGES_FOLDER}/${id}/`;
 
     // The landing at both pages: exactly the carried packages, and nothing to open besides.
     for (const [which, at] of pages) {
@@ -1077,9 +1257,9 @@ try {
     // names an exchange, every body's trail only where it names one, a part chosen with its card only where it names one.
     const heldToHint = (w) => Boolean(w) && w.volume === true && (w.exchangeWanted !== null ? w.marks > 0 : w.marks === 0) && (w.trailsWanted ? w.trails > 0 : w.trails === 0) && w.selected === w.selectWanted && (w.selectWanted === null || w.card > 0);
     const wholes = [], fullWholes = [];
-    let foreignPlanted = false;
+    let foreignPlanted = false, twicePlanted = false;
     for (const pack of carried) {
-      const files = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`)).map((file) => file.path.slice(`${PACKAGES_FOLDER}/${pack.id}/`.length));
+      const files = packageFiles(pack.id).map((file) => file.path);
       for (const [which, at] of pages) {
         const label = `${which}, the package ${pack.id}${pack.listed === false ? " (carried and not listed: by its address)" : ""}`;
         const visit = await openPackage(`${at}?lens=experiments&package=${encodeURIComponent(pack.id)}`);
@@ -1090,7 +1270,7 @@ try {
         for (const row of mine) fetched.set(row.path.slice(packagePath(pack.id).length), (fetched.get(row.path.slice(packagePath(pack.id).length)) ?? 0) + 1);
         // Every file of another package the server answered while this page was open counts: what the page left had asked for
         // was answered before the list was cleared (openPackage).
-        const notThis = rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`);
+        const notThis = rows.filter((row) => ofPackage(row.path) && !row.path.startsWith(packagePath(pack.id)));
         // The rule (the lane's lead, 14 December 2026): a late file of another package is the page left's, and set apart, only
         // when every hold of it while this page was open carries as its Referer exactly the address of a document the check
         // opened earlier in this run (or what that address became after a press), and that address is not one this page has
@@ -1106,25 +1286,40 @@ try {
         // Every file a player reads: all of the package's but the packager's report (packaging_report.json), which the
         // staging's whole check reads and no player does.
         const played = files.filter((name) => name !== "packaging_report.json");
-        check(`${label}: every file of it a player reads fetched from the release's own folder${at === "/" ? " (through the root page's base address)" : ""}, nothing of another package, no file missing`, played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), held: foreign.slice(0, 3).map((row) => paused.filter((one) => one.path === row.path).map((one) => ({ at: one.at - visit.startedAt, referer: one.referer, frame: one.frame, thisFrame: one.frame === visit.frameId, type: one.type, network: one.network }))), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+        check(`${label}: every file of it a player reads fetched at its address in the store, as the files block gives it (${packagePath(pack.id)}), nothing of another package, no file missing`, played.length > 0 && played.every((name) => fetched.has(name)) && [...fetched.keys()].every((name) => files.includes(name)) && !foreign.length && rows.every((row) => row.status === 200), JSON.stringify({ files: played.length, fetched: fetched.size, missing: played.filter((name) => !fetched.has(name)).slice(0, 3), foreign: foreign.slice(0, 3).map((row) => row.path), held: foreign.slice(0, 3).map((row) => paused.filter((one) => one.path === row.path).map((one) => ({ at: one.at - visit.startedAt, referer: one.referer, frame: one.frame, thisFrame: one.frame === visit.frameId, type: one.type, network: one.network }))), failed: rows.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
         // Planted once, caught by the same watch: the page under test itself fetching a file of another package is counted.
         const other = carried.find((one) => one.id !== pack.id);
         if (!foreignPlanted && other) {
           foreignPlanted = true;
-          const otherFile = releaseFiles.files.find((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"));
-          const otherPath = `/r/${ID}/${otherFile.path}`;
+          const otherFile = packageFiles(other.id).find((file) => file.path !== "packaging_report.json");
+          const otherPath = `${packagePath(other.id)}${otherFile.path}`;
           const got = await evaluate(`fetch(${JSON.stringify(otherPath)}).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
-          const countedNow = () => asked.filter((row) => row.path !== "/favicon.ico" && row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(packagePath(pack.id)) && row.path !== `/r/${ID}/${PACKAGES_FOLDER}/index.json`).filter((row) => !leftPage(row)).map((row) => row.path);
+          const countedNow = () => asked.filter((row) => row.path !== "/favicon.ico" && ofPackage(row.path) && !row.path.startsWith(packagePath(pack.id))).filter((row) => !leftPage(row)).map((row) => row.path);
           const counted = countedNow();
           check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) is counted as its own`, got && counted.includes(otherPath), JSON.stringify({ fetched: got, path: otherPath, counted: counted.slice(0, 3) }));
           // And the same fetch with no Referer at all: counted too (a Referer the check does not know, or none, is this page's).
-          const secondFile = releaseFiles.files.filter((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${other.id}/`) && !file.path.endsWith("packaging_report.json"))[1];
+          const secondFile = packageFiles(other.id).filter((file) => file.path !== "packaging_report.json")[1];
           if (secondFile) {
-            const bare = `/r/${ID}/${secondFile.path}`;
+            const bare = `${packagePath(other.id)}${secondFile.path}`;
             const gotBare = await evaluate(`fetch(${JSON.stringify(bare)}, { referrer: "" }).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
             const heldBare = paused.filter((one) => one.path === bare).map((one) => one.referer);
             check(`planted, caught by the same watch: ${label}, its page fetching a file of another package (${other.id}) with no Referer is counted as its own`, gotBare && heldBare.length > 0 && heldBare.every((referer) => !referer) && countedNow().includes(bare), JSON.stringify({ fetched: gotBare, path: bare, referers: heldBare }));
           }
+        }
+        // One visit fetches no data file twice (section 12): the reader holds each data file to its digest once, and the
+        // page keeps it.
+        const dataTwice = [...fetched].filter(([name, n]) => n > 1 && isData(name)).map(([name, n]) => `${name} x${n}`), dataCount = [...fetched.keys()].filter(isData).length;
+        check(`${label}: one visit fetches no data file twice (${dataCount} data files fetched)`, dataCount > 0 && !dataTwice.length, JSON.stringify({ data: dataCount, twice: dataTwice.slice(0, 4) }));
+        storeRecord.twice.push({ package: pack.id, page: which, data: dataCount, twice: dataTwice });
+        // Planted once, caught by the same rule: the page under test fetching one of its data files a second time.
+        if (!twicePlanted && dataCount > 0) {
+          twicePlanted = true;
+          const again = [...fetched.keys()].find(isData);
+          const got = await evaluate(`fetch(${JSON.stringify(`${packagePath(pack.id)}${again}`)}).then((reply) => reply.arrayBuffer()).then(() => true, () => false)`).catch(() => false);
+          const counted = new Map();
+          for (const row of asked.filter((one) => one.path.startsWith(packagePath(pack.id)))) counted.set(row.path.slice(packagePath(pack.id).length), (counted.get(row.path.slice(packagePath(pack.id).length)) ?? 0) + 1);
+          const found = [...counted].filter(([name, n]) => n > 1 && isData(name)).map(([name, n]) => `${name} x${n}`);
+          check(`planted, caught by the same rule: ${label}, its page fetching a data file a second time (${again})`, got && found.includes(`${again} x2`), JSON.stringify({ fetched: got, found: found.slice(0, 3) }));
         }
         const unexpected = outside.filter((url) => at !== "/" || url !== PLAUSIBLE_SCRIPT);
         check(`${label}: no host asked but the site's own, no console error and no exception`, !unexpected.length && !errors.length, [...unexpected, ...errors].slice(0, 3).join(" | "));
@@ -1177,16 +1372,31 @@ try {
       for (const entry of await readdir(from, { withFileTypes: true })) {
         const a = path.join(from, entry.name), b = path.join(to, entry.name);
         if (entry.isDirectory()) await linkTree(a, b);
-        else await link(a, b).catch(() => copyFile(a, b));
+        else await link(a, b).catch(() => copyFile(a, b, constants.COPYFILE_EXCL));
       }
     };
     await linkTree(RELEASE_DIR, planted);
-    // A file of a package changed after staging: one byte of a binary resource of the last package (or of its manifest).
+    // The release's objects of the store, beside it in the planted copy as in the site: each file linked (copied where it
+    // cannot be), and a planted change writes a file anew (rewrite), never through a link.
+    const linkedObjects = new Set();
+    for (const object of OBJECTS) {
+      if (linkedObjects.has(object.address)) continue;
+      linkedObjects.add(object.address);
+      const from = inStore(SITE_DIR, object.address), to = inStore(plantedSite, object.address);
+      if (object.kind === "folder") await linkTree(from, to);
+      else {
+        await mkdir(path.dirname(to), { recursive: true });
+        for (const suffix of ["", ".br", ".gz"]) if (existsSync(`${from}${suffix}`)) await link(`${from}${suffix}`, `${to}${suffix}`).catch(() => copyFile(`${from}${suffix}`, `${to}${suffix}`, constants.COPYFILE_EXCL));
+      }
+    }
+    // A file of a package changed after staging: one byte of a binary resource of the last package (or of its manifest), in
+    // its folder object in the store.
     const changedPack = carried[carried.length - 1];
-    const changedName = releaseFiles.files.find((file) => file.path.startsWith(`${PACKAGES_FOLDER}/${changedPack.id}/`) && file.path.endsWith(".bin"))?.path ?? `${PACKAGES_FOLDER}/${changedPack.id}/${MANIFEST_FILE}`;
-    const changedBytes = Buffer.from(await readFile(path.join(RELEASE_DIR, changedName)));
+    const changedFile = packageFiles(changedPack.id).find((file) => file.path.endsWith(".bin"))?.path ?? MANIFEST_FILE;
+    const changedName = `${packagePath(changedPack.id)}${changedFile}`;
+    const changedBytes = Buffer.from(await readFile(path.join(packageFolder(changedPack.id), changedFile)));
     changedBytes[changedBytes.length - 1] ^= 0x01;
-    await rewrite(path.join(planted, changedName), changedBytes);
+    await rewrite(path.join(packageFolder(changedPack.id, plantedSite), changedFile), changedBytes);
     // Two packages put into packages/ and its list by hand: one marked private, one that states no licence (copies of the
     // first package); and one put beside them that the list does not name.
     const firstPack = carried[0];
@@ -1196,21 +1406,21 @@ try {
       unlisted: (manifest) => manifest,
     };
     for (const [name, change] of Object.entries(plantedManifest)) {
-      await copyFolder(path.join(RELEASE_DIR, PACKAGES_FOLDER, firstPack.id), path.join(plantedPackages, name));
+      await copyFolder(packageFolder(firstPack.id), path.join(plantedPackages, name));
       await rewrite(path.join(plantedPackages, name, MANIFEST_FILE), JSON.stringify(change(await manifestOf(path.join(plantedPackages, name)))));
     }
     // The list by hand, as the local server makes one: so a package the release carries and does not list loses its mark
     // (the landing then lists it: found below); and the private copy is marked not listed (still refused by its address).
-    const plantedList = (await listPackages(plantedPackages, { notListed: ["kept"] })).filter((item) => item.id !== "unlisted");
+    const plantedList = [...(await storeListing()), ...(await listPackages(plantedPackages, { notListed: ["kept"] })).filter((item) => item.id !== "unlisted")].sort((a, b) => a.id.localeCompare(b.id));
     await rewrite(path.join(plantedPackages, "index.json"), `${JSON.stringify({ packages: plantedList })}\n`);
     // The local server's word written into the release's root page; and the artifact's page beside it (the release's page
-    // without its host profile: no profile and no word of a server, as the artifact's page is).
+    // without its host profile and its files block: no profile, no block and no word of a server, as the artifact's page is).
     const rootHtml = await readFile(path.join(RELEASE_DIR, "root.html"), "utf8");
     await rewrite(path.join(planted, "root.html"), rootHtml.replace("</head>", '<meta name="cells-packages" content="/packages/"></head>'));
     const indexHtml = await readFile(path.join(RELEASE_DIR, "index.html"), "utf8");
-    await writeFile(path.join(planted, "artifact.html"), indexHtml.replace(/<script type="application\/json" id="cells-host">[\s\S]*?<\/script>/, ""));
+    await writeFile(path.join(planted, "artifact.html"), indexHtml.replace(/<script type="application\/json" id="cells-host">[\s\S]*?<\/script>/, "").replace(/<script type="application\/json" id="cells-files">[\s\S]*?<\/script>/, ""));
     const problems = await verifyRelease(planted);
-    check("planted after staging, the release's own check finds each: a file of a package changed, the packages put into packages/ by hand, their list changed, the root page changed", problems.includes(`${changedName} is not the file its release.json lists`) && Object.keys(plantedManifest).every((name) => problems.some((problem) => problem.startsWith(`${PACKAGES_FOLDER}/${name}/`) && problem.endsWith("stands in the release and its release.json does not list it"))) && problems.includes(`${PACKAGES_FOLDER}/index.json is not the file its release.json lists`) && problems.includes("root.html is not the file its release.json lists"), problems.slice(0, 6).join("; "));
+    check("planted after staging, the release's own check finds each: a file of a package changed (in its object in the store), the packages put into packages/ by hand, their list changed, the root page changed", problems.includes(`${changedName} is not the file its release.json lists`) && Object.keys(plantedManifest).every((name) => problems.some((problem) => problem.startsWith(`${PACKAGES_FOLDER}/${name}/`) && problem.endsWith("stands in the release and its release.json does not list it"))) && problems.includes(`${PACKAGES_FOLDER}/index.json is not the file its release.json lists`) && problems.includes("root.html is not the file its release.json lists"), problems.slice(0, 6).join("; "));
     serving = plantedSite;
     try {
       const refusedBy = async (address, wanted, label) => {
@@ -1242,31 +1452,143 @@ try {
       await open(`/r/${ID}/artifact.html?lens=experiments&package=${encodeURIComponent(firstPack.id)}`);
       await sleep(1500);
       const artifact = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot; return { host: v.host.format, base: v.packagesBase(), isLocal: v.localPage(), chosen: v.state.package?.id ?? null, lens: v.current?.id ?? null, staged: Boolean(root.querySelector(".landing-staged")), local: Boolean(root.querySelector(".landing-local")) }; })()`).catch((error) => ({ error: error.message }));
-      const artifactRows = asked.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`));
-      check("the artifact's page (the release's page without its host profile): no package offered or opened, and nothing of packages fetched", artifact && artifact.host === null && artifact.base === null && artifact.isLocal === false && artifact.chosen === null && artifact.lens !== "spatial" && !artifact.staged && !artifact.local && !artifactRows.length, JSON.stringify({ ...artifact, fetched: artifactRows.map((row) => row.path).slice(0, 3) }));
+      const artifactRows = asked.filter((row) => ofPackage(row.path));
+      check("the artifact's page (the release's page without its host profile and its files block): no package offered or opened, and nothing of packages fetched", artifact && artifact.host === null && artifact.base === null && artifact.isLocal === false && artifact.chosen === null && artifact.lens !== "spatial" && !artifact.staged && !artifact.local && !artifactRows.length, JSON.stringify({ ...artifact, fetched: artifactRows.map((row) => row.path).slice(0, 3) }));
     } finally {
       serving = SITE_DIR;
     }
 
-    // ---------------------------------------------------------------- no keep (the view's third speed round)
-    // The reader's resolver can keep a package's files in the visitor's browser (Cache Storage); no page passes it a keep
-    // until the owner says so, and never the unlisted page. On the public listed page, and below on the unlisted page: a
-    // package opened twice, its second visit fetches again every data file its first fetched, and the browser's Cache
-    // Storage holds nothing of the site's. Planted on the public page: a cache opened by the page, found.
+    // ---------------------------------------------------------------- the keep (section 12)
+    // On a site's public page the reader keeps a package's data files in the visitor's browser (Cache Storage), one cache a
+    // package named by its hash in the store; never on the unlisted page. A package opened twice in the same browser, Cache
+    // Storage cleared before the first visit alone (`between`, if given, run in the page after the first): what each visit
+    // fetched of the package's data files, and what Cache Storage holds of the site's after the second. The browser's own
+    // cache stays switched off, so a file the second visit does not fetch can only have come from the keep.
     const dataFiles = (rows) => rows.map((row) => row.path).filter((one) => /\/data\//.test(one));
     const cachesHeld = async () => (await tab("CacheStorage.requestCacheNames", { securityOrigin: origin }).catch(() => ({ caches: [] }))).caches?.map((one) => one.cacheName) ?? [];
-    const noKeep = async (address) => {
-      const first = dataFiles((await openPackage(address)).end), second = dataFiles((await openPackage(address)).end), held = await cachesHeld();
-      return { held: first.length > 0 && first.every((one) => second.includes(one)) && held.length === 0, first: first.length, second: second.length, caches: held };
+    // The keep's own account of the page's life (src/lenses/spatial_keep.js, account): `found`, the copies it gave the
+    // reader; `stored`, the files it kept; null where the page gave the package no keep.
+    const accountOf = () => evaluate(`(() => { const keep = ${V}?.state?.package?.keep; return keep ? keep.account() : null; })()`).catch(() => null);
+    const twice = async (address, between = null) => {
+      const first = await openPackage(address), firstAccount = await accountOf();
+      if (between) await evaluate(between);
+      const second = await openPackage(address, { cold: false }), secondAccount = await accountOf();
+      return { first, second, data: [dataFiles(first.end), dataFiles(second.end)], accounts: [firstAccount, secondAccount], caches: await cachesHeld() };
+    };
+    const noKeep = async (address, between = null) => {
+      const { data: [first, second], caches, accounts } = await twice(address, between);
+      return { held: first.length > 0 && first.every((one) => second.includes(one)) && caches.length === 0, first: first.length, second: second.length, caches, keep: accounts };
     };
     {
-      const address = `/?lens=experiments&package=${encodeURIComponent(listed[0])}`;
-      const kept = await noKeep(address);
-      check(`no keep: the public listed page's second visit of the package ${listed[0]} fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the site's`, kept.held, JSON.stringify(kept));
-      await evaluate(`caches.open("cells-packages").then(() => true)`);
-      const planted = await noKeep(address);
-      await evaluate(`caches.delete("cells-packages").then(() => true)`);
-      check("a planted fault is caught: a page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep(address)).held, JSON.stringify(planted));
+      const id = listed[0], address = `/?lens=experiments&package=${encodeURIComponent(id)}`, keepName = `${KEEP_PREFIX}${packagePath(id).split("/")[3]}`;
+      const sound = (visit) => Boolean(visit.state?.built) && visit.state.checks.length > 0 && visit.state.checks.every((item) => item === "sound");
+      // Held: the first visit fetched its data files and kept each (its keep's `stored`, none `found`); the second fetched
+      // none, its keep giving the reader every one (`found`), none let go; every run's check sound both times; and the
+      // site's Cache Storage holds that package's keep alone.
+      // The keep keeps a file by its digest: files of the same bytes are one copy (their SHA-256, from release.json).
+      const digestOf = new Map(packageFiles(id).map((file) => [`${packagePath(id)}${file.path}`, file.sha256]));
+      const keeps = (one) => {
+        const [first, second] = one.accounts, fetched = new Set(one.data[0]).size, digests = new Set(one.data[0].map((at) => digestOf.get(at))).size;
+        return fetched > 0 && one.data[0].every((at) => digestOf.has(at)) && one.data[1].length === 0 && first?.name === keepName && second?.name === keepName && !first.off && !second.off && first.found === 0 && first.stored === digests && second.found === fetched && second.letGo === 0 && sound(one.first) && sound(one.second) && JSON.stringify(one.caches) === JSON.stringify([keepName]);
+      };
+      const kept = await twice(address);
+      check(`the keep: the public page's second visit of the package ${id} in the same browser fetches no data file (its first fetched ${kept.data[0].length} and kept each), the keep's own account giving every one from Cache Storage (found), every run's check sound both times, and the site's Cache Storage holds that package's keep (${keepName}) alone`, keeps(kept), JSON.stringify({ data: kept.data.map((one) => one.length), second: kept.data[1].slice(0, 3), accounts: kept.accounts, caches: kept.caches, checks: [kept.first.state?.checks, kept.second.state?.checks] }));
+      const planted = await twice(address, `caches.delete(${JSON.stringify(keepName)}).then(() => true)`);
+      check("planted, caught by the same rule: the package's keep let go between the two visits (the second visit fetches its data files again, and its keep finds none)", !keeps(planted) && planted.data[1].length > 0 && planted.accounts[1]?.found === 0, JSON.stringify({ data: planted.data.map((one) => one.length), accounts: planted.accounts, caches: planted.caches }));
+      storeRecord.keep = { package: id, keep: keepName, first: kept.data[0].length, second: kept.data[1].length, accounts: kept.accounts, caches: kept.caches, planted: { data: planted.data.map((one) => one.length), accounts: planted.accounts } };
+
+      // About's part on what this browser keeps (src/ui/about.js, KeptPart), on the public page with the package open and
+      // its data kept: the staged About words' `kept` sentence, the line of what is kept now (the keep's own total, in the
+      // page's words for a size) and the button that forgets it, seen. Pressed: the line says it is forgotten, the
+      // browser lists no cache of the keep, and the package open goes on playing.
+      const sceneAbout = JSON.parse(await readFile(inStore(SITE_DIR, SHELL.scene), "utf8")).about ?? null, keptText = sceneAbout?.kept?.text ?? null;
+      const KEPT = `${V}.shadowRoot.querySelector("cells-panel .about-kept")`, READING = "Reading what this browser keeps…";
+      const FORGOTTEN = "Forgotten: nothing is kept now, and nothing more is kept until the page is opened again.";
+      const sizeWords = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MiB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KiB` : `${bytes} ${bytes === 1 ? "byte" : "bytes"}`);
+      const keptPart = () => evaluate(`(() => { const part = ${KEPT}, button = part?.querySelector(".about-forget"); return { about: Boolean(${V}.state.about), part: part ? { text: part.textContent, line: part.querySelector(".about-kept-now")?.textContent ?? null, button: button ? { words: button.textContent, hidden: button.hidden, disabled: button.disabled, seen: button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().height > 0 } : null } : null }; })()`).catch((error) => ({ error: error.message }));
+      /** The line once it says more than that it is reading (or once it changes from `from`), within 20 s. */
+      const settled = async (from = READING) => {
+        let seen = null;
+        for (let tries = 0; tries < 80; tries++) {
+          seen = await keptPart();
+          if (seen?.part?.line && seen.part.line !== READING && seen.part.line !== from) break;
+          await sleep(250);
+        }
+        return seen;
+      };
+      const pressIn = async (selector) => {
+        await evaluate(`${V}.shadowRoot.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: "center" })`).catch(() => null);
+        await sleep(300);
+        return press(selector);
+      };
+      const playsOn = () => evaluate(`(async () => { const lens = ${LENS}; const before = lens.player.time; lens.player.play(); await new Promise((done) => setTimeout(done, 1500)); lens.player.pause(); return { before, after: lens.player.time, package: lens.viewer?.state?.package?.id ?? ${V}.state.package?.id ?? null }; })()`).catch((error) => ({ error: error.message }));
+      // The package opened cold (its data kept as it is read), then `between` run in the page, then About opened by its button.
+      const aboutKept = async (between = null) => {
+        const visit = await openPackage(address), account = await accountOf();
+        if (between) await evaluate(between);
+        const pressed = await press(".about-button");
+        return { sound: sound(visit), account, pressed, seen: await settled() };
+      };
+      const holdsPart = (one) => Boolean(keptText) && one.sound && one.pressed && one.seen?.about && one.account?.total > 0 && one.seen.part?.text.includes(keptText) && one.seen.part.line === `Kept now: ${sizeWords(one.account.total)} of replay data.` && one.seen.part.button?.words === "Forget kept replay data" && !one.seen.part.button.hidden && one.seen.part.button.seen;
+      const shown = await aboutKept();
+      check(`About on the public page, the package ${id} open and its data kept: its part on what this browser keeps holds the About words' sentence, the line "Kept now: ${shown.account ? sizeWords(shown.account.total) : "?"} of replay data." (the keep's own total) and the button "Forget kept replay data", seen`, holdsPart(shown), JSON.stringify({ sentence: keptText, ...shown }));
+      // Pressed: forgotten, no cache of the keep in the browser, and the package goes on playing.
+      const forgetNow = async (plant = null) => {
+        if (plant) await evaluate(plant);
+        const before = (await keptPart())?.part?.line ?? null, pressed = await pressIn("cells-panel .about-forget");
+        const seen = await settled(before);
+        return { pressed, before, seen, caches: await cachesHeld(), playing: await playsOn() };
+      };
+      const forgets = (one) => one.pressed && one.seen?.part?.line === FORGOTTEN && !one.caches.some((name) => name.startsWith(KEEP_PREFIX)) && one.playing && !one.playing.error && one.playing.after !== one.playing.before;
+      const forgot = await forgetNow();
+      check(`About's button pressed: the line reads "${FORGOTTEN}", the browser lists no cache whose name begins ${KEEP_PREFIX}, and the package open goes on playing`, forgets(forgot), JSON.stringify(forgot));
+      // Planted, each caught by its row's rule: Cache Storage cleared before About opens (the line then says nothing is
+      // kept, and no button); and a browser whose Cache Storage refuses every delete (the keep is not let go).
+      const cleared = await aboutKept(`caches.keys().then((names) => Promise.all(names.map((name) => caches.delete(name)))).then(() => true)`);
+      check("planted, caught by the same rule: Cache Storage cleared before About opens (its part then says nothing is kept, and offers no button)", !holdsPart(cleared), JSON.stringify(cleared.seen));
+      await aboutKept();
+      const refused = await forgetNow(`(CacheStorage.prototype.delete = () => Promise.resolve(false), true)`);
+      check("planted, caught by the same rule: a Cache Storage that refuses every delete (the keep's cache stays, and the line does not say it is forgotten)", !forgets(refused), JSON.stringify({ line: refused.seen?.part?.line, caches: refused.caches }));
+      storeRecord.about = { sentence: keptText, shown: { account: shown.account, seen: shown.seen }, forgot: { line: forgot.seen?.part?.line, caches: forgot.caches, playing: forgot.playing }, planted: { cleared: cleared.seen?.part?.line ?? null, refused: { line: refused.seen?.part?.line ?? null, caches: refused.caches } } };
+    }
+
+    // ---------------------------------------------------------------- where the page asked for each file (section 12)
+    // Over every request of this run's visits made while the site was served as staged (each opening view, the landing,
+    // each package at both pages, the keep's visits, the unlisted pages' visits come later and are held by their own rows):
+    // a request under /r/<id>/ is one of the release's own files (its pages, its list of packages, its root files), one
+    // under /r/store/ is at an address release.json lists (the files block's, three.js's, the fonts', the script's, the
+    // scene's), and there is none elsewhere; so no file the block names is asked at the release's folder.
+    const ownFiles = new Set([...releaseFiles.files.map((file) => file.path), "release.json"]);
+    const listedAt = OBJECTS.map((object) => object.address);
+    const whereAsked = (rows) =>
+      rows
+        .filter((row) => row.path !== "/favicon.ico")
+        .map((row) => {
+          const at = row.path;
+          if (at === "/" || at === "/index.html" || at.startsWith("/experiments/")) return null;
+          if (at.startsWith(`/r/${ID}/`)) return at === `/r/${ID}/` || ownFiles.has(at.slice(`/r/${ID}/`.length)) ? null : `${at}: in the release's folder, and no file of its own`;
+          if (at.startsWith("/r/store/")) return listedAt.some((address) => (address.endsWith("/") ? at.startsWith(address) : at === address)) ? null : `${at}: in the store, at no address release.json lists`;
+          return `${at}: neither the release's nor the store's`;
+        })
+        .filter(Boolean);
+    {
+      const strays = whereAsked(browserRows), storeAsked = browserRows.filter((row) => row.path.startsWith("/r/store/"));
+      const threeAt = OBJECTS.find((object) => object.key?.endsWith("/three.module.min.js"))?.address;
+      const atAddress = (address) => storeAsked.some((row) => (address.endsWith("/") ? row.path.startsWith(address) : row.path === address));
+      const seen = { "the script": atAddress(SHELL.script), "the scene": atAddress(SHELL.scene), "three.js": Boolean(threeAt) && atAddress(threeAt), "the fonts": Boolean(FONTS_AT) && atAddress(FONTS_AT), "the cards": Boolean(cardsObject) && atAddress(cardsObject.address), "a package's files": PACKAGE_ADDRESSES.some(atAddress) };
+      check(`every file the files block names is asked at its address in the store and none at the release's: over the ${browserRows.length} requests of this run's visits, each under /r/${ID}/ is a file of the release's own, each under /r/store/ at an address release.json lists, none elsewhere; the script, the scene, three.js, the fonts, the cards and a package's files each asked there`, browserRows.length > 0 && !strays.length && Object.values(seen).every(Boolean) && storeAsked.every((row) => row.status === 200), JSON.stringify({ requests: browserRows.length, store: storeAsked.length, strays: strays.slice(0, 4), seen, failed: storeAsked.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
+      // Planted: the root page with its files block taken out: it then asks for every file at the release's folder.
+      const stripped = path.join(plants, "root-no-block.html");
+      await writeFile(stripped, (await readFile(ROOT_PAGE, "utf8")).replace(/<script type="application\/json" id="cells-files">[\s\S]*?<\/script>/, ""));
+      rootPageOverride = stripped;
+      try {
+        await open("/?lens=experiments");
+      } finally {
+        rootPageOverride = null;
+      }
+      const found = whereAsked(asked);
+      check("planted, caught by the same rule: the root page with its files block taken out (it asks for the cards at the release's folder)", found.some((said_) => said_.startsWith(`/r/${ID}/cards.json`)), found.slice(0, 3).join("; "));
+      storeRecord.browser = { requests: browserRows.length, store: storeAsked.length, strays, seen, planted: found.slice(0, 5) };
     }
 
     // ---------------------------------------------------------------- unlisted experiments, in the browser
@@ -1278,7 +1600,7 @@ try {
     /** No analytics script in the page and no request of analytics of any kind (the check's stub sees none), and no host but the site's own. */
     const noAnalytics = (visit, state) => !visit.outside.length && !visit.hosts.some((host) => host !== new URL(origin).host) && !state.analytics;
     /** Every request of a package made under the unlisted experiment's own folder, and none of the release's packages. */
-    const ownFolderOnly = (rows, made) => rows.filter((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) && !row.path.startsWith(`/experiments/`)).length === 0 && rows.some((row) => row.path.startsWith(`${unlistedPath(made)}package/`)) && rows.filter((row) => row.path.startsWith("/experiments/")).every((row) => row.path === unlistedPath(made) || row.path.startsWith(`${unlistedPath(made)}package/`));
+    const ownFolderOnly = (rows, made) => rows.filter((row) => ofPackage(row.path) && !row.path.startsWith(`/experiments/`)).length === 0 && rows.some((row) => row.path.startsWith(`${unlistedPath(made)}package/`)) && rows.filter((row) => row.path.startsWith("/experiments/")).every((row) => row.path === unlistedPath(made) || row.path.startsWith(`${unlistedPath(made)}package/`));
     const visitUnlisted = async (address) => {
       const visit = await openPackage(address);
       return { ...visit, outside: [...outside], hosts: [...hosts], errors: [...errors], page: await unlistedState() };
@@ -1296,14 +1618,40 @@ try {
       packagesRecord.unlisted.visits = [...(packagesRecord.unlisted.visits ?? []), { visibility, state: visit.state, page: visit.page, cost: { first: costOf(visit.first ?? []), end: costOf(visit.end) } }];
       await picture(`unlisted-${visibility}${licence ? "" : "-no-licence"}`);
     }
-    // No keep on the unlisted page either (the section on keeps above).
+    // No keep on the unlisted page (the keep's section above), the row as it was: Cache Storage cleared before its first
+    // visit, so its planted cache is opened between the two visits (opened before the first, the clearing would take it).
     {
       const kept = await noKeep(unlistedPath(unlistedA));
       check("no keep: the unlisted page's second visit fetches again every data file its first fetched, and the browser's Cache Storage holds nothing of the site's", kept.held, JSON.stringify(kept));
-      await evaluate(`caches.open("cells-packages").then(() => true)`);
-      const planted = await noKeep(unlistedPath(unlistedA));
-      await evaluate(`caches.delete("cells-packages").then(() => true)`);
+      const planted = await noKeep(unlistedPath(unlistedA), `caches.open("cells-packages").then(() => true)`);
       check("a planted fault is caught: an unlisted page that opened Cache Storage (a keep's own store)", !planted.held && planted.caches.includes("cells-packages") && (await noKeep(unlistedPath(unlistedA))).held, JSON.stringify(planted));
+    }
+    // About on the unlisted page (its package open, played twice): no part on what this browser keeps, and Cache Storage
+    // holds nothing of the site's. Planted, each caught: such a part put into the open panel; a keep's cache opened.
+    {
+      const aboutHere = async (plant = null) => {
+        const pressed = await press(".about-button");
+        let about = false;
+        for (let tries = 0; tries < 40 && !about; tries++) {
+          about = await evaluate(`Boolean(${V}.state.about)`).catch(() => false);
+          if (!about) await sleep(250);
+        }
+        await sleep(1000);
+        if (plant) await evaluate(plant);
+        const part = await evaluate(`Boolean(${V}.shadowRoot.querySelector("cells-panel .about-kept"))`).catch(() => null);
+        const caches = await cachesHeld();
+        await press(".about-button");
+        return { pressed, about, part, caches };
+      };
+      const noPart = (one) => one.pressed && one.about && one.part === false && one.caches.length === 0;
+      const here = await aboutHere();
+      check("unlisted: About opens, with no part on what this browser keeps, and Cache Storage holds nothing of the site's", noPart(here), JSON.stringify(here));
+      const withPart = await aboutHere(`(${V}.shadowRoot.querySelector("cells-panel").append(Object.assign(document.createElement("section"), { className: "about-kept" })), true)`);
+      check("planted, caught by the same rule: a part on what this browser keeps put into the unlisted page's About", !noPart(withPart), JSON.stringify(withPart));
+      const withCache = await aboutHere(`caches.open(${JSON.stringify(`${KEEP_PREFIX}planted`)}).then(() => true)`);
+      check("planted, caught by the same rule: a keep's cache opened on the unlisted page", !noPart(withCache) && withCache.caches.includes(`${KEEP_PREFIX}planted`), JSON.stringify(withCache));
+      await tab("Storage.clearDataForOrigin", { origin, storageTypes: "cache_storage" });
+      storeRecord.unlistedAbout = { here, planted: { part: withPart.part, caches: withCache.caches } };
     }
     // A word of the address names a package of the release: the page plays its own all the same.
     const worded = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);
@@ -1333,7 +1681,7 @@ try {
     check("unlisted: in the landing's place it says what it is (an unlisted experiment, opened by its link, not part of the public site), offers its one experiment again, and lists no package", /An unlisted experiment/.test(landed?.landing?.unlisted ?? "") && /not part of the public site/.test(landed.landing.unlisted) && landed.landing.button && !landed.landing.staged && !landed.landing.local, JSON.stringify(landed?.landing));
     // The release's unlisted page at an address that is no experiment's (its own file): nothing is opened, and it says so.
     const astray = await visitUnlisted(`/r/${ID}/${UNLISTED_PAGE}?lens=experiments&package=${encodeURIComponent(first.id)}`);
-    check("unlisted: the unlisted page at an address that is not an experiment's opens nothing (not even a package a word names), and says so", astray.page.kind === "unlisted" && astray.page.chosen === null && /names no unlisted experiment/.test(astray.page.landing.unlisted ?? "") && !astray.end.some((row) => row.path.includes(`/${PACKAGES_FOLDER}/`) || row.path.startsWith("/experiments/")), JSON.stringify({ page: astray.page, rows: astray.end.filter((row) => row.path.includes("package")).map((row) => row.path).slice(0, 3) }));
+    check("unlisted: the unlisted page at an address that is not an experiment's opens nothing (not even a package a word names), and says so", astray.page.kind === "unlisted" && astray.page.chosen === null && /names no unlisted experiment/.test(astray.page.landing.unlisted ?? "") && !astray.end.some((row) => ofPackage(row.path) || row.path.startsWith("/experiments/")), JSON.stringify({ page: astray.page, rows: astray.end.filter((row) => row.path.includes("package")).map((row) => row.path).slice(0, 3) }));
     // The public pages refuse the same package however it is asked for, and fetch nothing of the folder of unlisted experiments.
     const publicAsks = [`/?lens=experiments&package=${unlistedA.id}`, `/r/${ID}/?lens=experiments&package=${unlistedA.id}`, "/?lens=experiments&package=unlisted", `/?lens=experiments&package=${encodeURIComponent(`../../experiments/${unlistedA.id}/package`)}`];
     const publicRefusals = [];
@@ -1353,11 +1701,21 @@ try {
       unlistedPageOverride = plantedAnalytics;
       const tracked = await visitUnlisted(unlistedPath(unlistedA));
       check("planted: the analytics script on the unlisted page is caught (the page holds a script of analytics)", !noAnalytics(tracked, tracked.page), JSON.stringify({ analytics: tracked.page.analytics, outside: tracked.outside, errors: tracked.errors.slice(0, 1) }));
+      // The page's script stands in the store (its shell names it): a fault in it is planted in a changed copy of the
+      // script at a path of its own in the planted copy, which the planted page names in its place.
+      const scriptText = await readFile(inStore(SITE_DIR, SHELL.script), "utf8"), scriptTag = `<script type="module" src="${SHELL.script}"></script>`;
+      const withScript = async (html, name, text) => {
+        const at = `/r/store/planted-${name}/viewer.js`;
+        await mkdir(path.dirname(inStore(plantedSite, at)), { recursive: true });
+        await writeFile(inStore(plantedSite, at), text);
+        if (!html.includes(scriptTag)) check(`planted: the page names its script (${SHELL.script}), to plant its fault (${name})`, false, scriptTag);
+        return html.replace(scriptTag, () => `<script type="module" src="${at}"></script>`);
+      };
       // The unlisted page taking its package from a word of its address.
       const plantedWord = path.join(plants, "unlisted-word.html");
       const ownBase = "const base = `/experiments/${id}/package`;";
-      if (!unlistedHtml.includes(ownBase)) check("planted: the unlisted page's own address line is found in the page, to plant its fault", false, ownBase);
-      await writeFile(plantedWord, unlistedHtml.replace(ownBase, 'const base = new URLSearchParams(location.search).get("package") ? "packages/" + new URLSearchParams(location.search).get("package") : `/experiments/${id}/package`;'));
+      if (!scriptText.includes(ownBase)) check("planted: the unlisted page's own address line is found in the page's script, to plant its fault", false, ownBase);
+      await writeFile(plantedWord, await withScript(unlistedHtml, "word", scriptText.replace(ownBase, () => 'const base = new URLSearchParams(location.search).get("package") ? "packages/" + new URLSearchParams(location.search).get("package") : `/experiments/${id}/package`;')));
       unlistedPageOverride = plantedWord;
       const wordTaken = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);
       check("planted: the unlisted page opening a package named by a word of its address is caught (it fetched the release's package)", !takesNoWord(wordTaken), JSON.stringify({ state: wordTaken.state, rows: wordTaken.end.filter((row) => row.path.includes("package")).slice(0, 2).map((row) => row.path) }));
@@ -1365,8 +1723,8 @@ try {
       // A public page that plays a private manifest: the root page with its reader's refusal taken out, asked for the private package put into packages/.
       const refusalLine = 'const refused = this.local || this.unlisted ? null : stagingRefusal(this.pkg.manifest, "This package");';
       const plantedRoot = path.join(plants, "root-no-refusal.html");
-      if (!rootHtml.includes(refusalLine)) check("planted: the public page's refusal line is found in the page, to plant its fault", false, refusalLine);
-      await writeFile(plantedRoot, rootHtml.replace(refusalLine, "const refused = null;"));
+      if (!scriptText.includes(refusalLine)) check("planted: the public page's refusal line is found in the page's script, to plant its fault", false, refusalLine);
+      await writeFile(plantedRoot, await withScript(rootHtml, "no-refusal", scriptText.replace(refusalLine, () => "const refused = null;")));
       rootPageOverride = plantedRoot;
       const playedPrivate = await openPackage("/?lens=experiments&package=kept");
       const refusesPrivate = (state) => Boolean(state?.failed) && /is marked private/.test(state.failed) && !state.built;

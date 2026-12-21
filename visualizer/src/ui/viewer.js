@@ -39,6 +39,7 @@ import { SpatialLens } from "../lenses/spatial.js";
 import { MANIFEST_FILE, ReplayProblem } from "../spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../spatial/resolver.js";
 import { FetchWaits } from "../lenses/spatial_fetch.js";
+import { keepStorage, packageKeep } from "../lenses/spatial_keep.js";
 import { cameraOf } from "../lenses/spatial_link.js";
 import { makeTissueLens } from "../lenses/tissue_line.js";
 import { isPart, partDoors, openingPart } from "./tissue_part.js";
@@ -48,6 +49,7 @@ import { CARD } from "../replay/landing.js";
 import "./model_views.js"; // the views of model systems, each registered beside itself
 import { busyReasons } from "../core/busy.js";
 import { readHost, unlistedIdOf } from "../core/host.js";
+import { addressOf, entryOf, readFiles } from "../core/files.js";
 import { AboutPart, ABOUT_CSS } from "./about.js";
 
 // The views, in the order of the switch. "label" is a tab's title, "short" its title on a narrow screen: each is
@@ -113,6 +115,8 @@ class CellsViewer extends HTMLElement {
     this.navigation = 0;
     // What the page's host allows (src/core/host.js): the site's releases say so in a block of their own; without one, as on the artifact.
     this.host = readHost(this.ownerDocument);
+    // Where a release keeps the files the page fetches (src/core/files.js): a block of its own; without one, beside the page.
+    this.files = readFiles(this.ownerDocument);
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this.buildChrome();
     this.loadScene(signal).then(
@@ -932,22 +936,53 @@ class CellsViewer extends HTMLElement {
   /**
    * A package this page has, by its folder's name, as `showPackage` takes it; null where the page has none or the name is
    * not a folder's. On a site's release, its files are read only where the release's own list names it: a package it does
-   * not carry is refused in words as it is read (the view shows them), never fetched.
+   * not carry is refused in words as it is read (the view shows them), never fetched. Where the release keeps the package
+   * in the site's store, its files are fetched from there: its address is the files block's for `packages/<id>/`
+   * (src/core/files.js), and else beside the page as before. Its files are named by their paths inside the package all the
+   * same (the card's words of a file waited for among them). `keep` is the package's keep of its data files, or null.
    */
   pagePackage(id, title = null) {
     const base = this.packagesBase();
     if (!(base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || ""))) return null;
+    const folder = `${base}${id}/`, at = addressOf(folder, this.files), keep = this.keepFor(folder);
     // Its files fetched by the view's own fetch: one that does not arrive is tried again and waited for, never taken for a
     // file that is not there (src/lenses/spatial_fetch.js); the lens says each wait on its card.
-    const fetches = new FetchWaits({ base: `${base}${id}` });
-    const resolver = httpResolver(`${base}${id}`, { fetch: fetches.fetch });
-    return { id, name: title || id, resolver: this.localPage() ? resolver : this.stagedOnly(id, resolver), fetches };
+    const fetches = new FetchWaits({ base: at });
+    const resolver = httpResolver(at, { fetch: fetches.fetch, keep });
+    return { id, name: title || id, resolver: this.localPage() ? resolver : this.stagedOnly(id, resolver), fetches, keep };
   }
 
-  /** A site's resolver of one package that reads nothing of a package the release's list does not name. */
+  /**
+   * The keep of a package's data files in this browser (src/lenses/spatial_keep.js), for the package at `folder`: on a
+   * site's public page alone, and only for a package its files block names by its own entry (`packages/<id>/`), whose hash
+   * names the keep. Null on every other page (an unlisted page, a local page, the artifact's), for a package with no entry
+   * (a release staged before the store), and where the browser has no Cache Storage.
+   */
+  keepFor(folder) {
+    if (this.pageKind() !== "public") return null;
+    const entry = entryOf(folder, this.files);
+    return entry?.key === folder ? packageKeep(entry.hash) : null;
+  }
+
+  /**
+   * Whether a keep can stand on this page, as About says what is kept and offers to forget it (src/ui/about.js,
+   * KeptPart): a site's public page whose files block was read, in a browser with Cache Storage. Telling asks Cache
+   * Storage nothing. False on every other page: an unlisted page, a local page, the artifact's, a release staged before
+   * the store.
+   */
+  keepsHere() {
+    return this.pageKind() === "public" && this.files?.files instanceof Map && this.files.files.size > 0 && keepStorage() !== null;
+  }
+
+  /**
+   * A site's resolver of one package that reads nothing of a package the release's list does not name. It hands on the
+   * resolver's keep (`keeps` and `kept`, which the reader's array store calls once it has held a data file to its digest).
+   */
   stagedOnly(id, resolver) {
     return {
       kind: resolver.kind,
+      keeps: resolver.keeps,
+      kept: (digest, buffer) => resolver.kept(digest, buffer),
       read: async (file, options) => {
         const listed = await this.pagePackagesRead();
         if (!listed.read) throw new ReplayProblem("path.missing", `This page's list of its packages (${this.packagesBase()}index.json) could not be read, so “${id}” is not opened: load the page again.`, file);
@@ -972,7 +1007,8 @@ class CellsViewer extends HTMLElement {
     if (!base) return { read: true, packages: [] };
     if (this.packagesListed?.base === base) return this.packagesListed.list;
     const list = (async () => {
-      const response = await fetch(`${base}index.json`, { cache: "no-store" }).catch(() => null);
+      // The release's list stays beside its page (the files block gives it no entry): its address is the block's all the same.
+      const response = await fetch(addressOf(`${base}index.json`, this.files), { cache: "no-store" }).catch(() => null);
       const listed = response?.ok ? await response.json().catch(() => null) : null;
       return Array.isArray(listed?.packages) ? { read: true, packages: listed.packages } : { read: false, packages: [] };
     })();

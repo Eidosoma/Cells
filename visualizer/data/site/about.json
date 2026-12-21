@@ -38,6 +38,10 @@
    "from": "the Protein atlas's legend (\"Shapes are schematic\", src/lenses/proteins.js) and the Scope view's legend (\"Clear glass shapes and grey outlines are scenery\", src/ui/viewer.js)"
   }
  ],
+ "kept": {
+  "text": "Replay data opened on this site is kept in this browser so that it need not be fetched again, at most 768 MiB (less where the browser gives the site less room), and it can be forgotten here.",
+  "from": "src/lenses/spatial_keep.js, its head: where it keeps (this browser's Cache Storage), the bound (KEEP_MOST, three packages at their cap of 256 MiB: 768 MiB, and ROOM_SHARE, at most half of the room the browser's estimate gives the site), and forgetting (forgetKept); shown in About only where a keep can stand (src/ui/about.js, KeptPart)"
+ },
  "views": [
   {
    "id": "cell",
