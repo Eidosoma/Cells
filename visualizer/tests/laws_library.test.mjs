@@ -1884,8 +1884,8 @@ test("what the index has not exercised yet is said as written: an open proof or 
   assert.match(answersLine(first), /^Lean proof: open · Numerical check: open · /);
   assert.match(answersLine(second), / · Numerical check: rerun · /, "a status of no known word is said as written, never as checked");
   assert.equal(Object.fromEntries(describeClaim(library, state, second.id, null).facts)["Numerical check"], "rerun");
-  // The Lean inventory's revision is lean/registry.json's own, said as an engine revision that is neither the engine shown here
-  // nor when a check ran, on the list and on a claim's card alike.
+  // The Lean inventory's revision is lean/registry.json's own, said as an engine revision that is not the engine shown here
+  // (or the same revision, where it is) and not when a check ran, on the list and on a claim's card alike.
   const inventory = (entity) => Object.fromEntries(entity.facts)["The Lean inventory was made from"];
   assert.match(inventory(describeList(library, state, null)), /^engine 01234567, its tree with no changes \(lean\/registry\.json's revision\): /);
   assert.equal(inventory(describeClaim(library, state, second.id, null)), inventory(describeList(library, state, null)));
