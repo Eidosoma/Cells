@@ -2726,9 +2726,17 @@ const NEVER = {
     }
     return found;
   },
-  /** No page passes a keep: the resolvers the page makes (src/ui/viewer.js: the package's, the unlisted page's) give none. */
+  /**
+   * No page passes a keep but a site's public page (the owner's word, the nineteenth head): of the resolvers the page makes
+   * (src/ui/viewer.js), the unlisted page's gives none, and the one package's resolver that gives one (pagePackage) gives the
+   * keep `keepFor` makes, which is null on every page but a site's public one. What that keep keeps, and that the unlisted and
+   * local pages keep nothing, is held by what is fetched in tests/spatial_keep.test.mjs.
+   */
   keepPassed(source) {
-    return [...source.matchAll(/httpResolver\(([^;]*?)\)/g)].filter(([, args]) => /\bkeep\b/.test(args)).map(([call]) => call.slice(0, 120));
+    const passed = [...source.matchAll(/httpResolver\(([^;]*?)\)/g)].filter(([, args]) => /\bkeep\b/.test(args) && args !== "at, { fetch: fetches.fetch, keep }").map(([call]) => call.slice(0, 120));
+    if (!/, keep = this\.keepFor\(folder\);/.test(source)) passed.push("pagePackage's keep is not keepFor's");
+    if (!/\n  keepFor\(folder\) \{\n    if \(this\.pageKind\(\) !== "public"\) return null;\n/.test(source)) passed.push("keepFor gives a keep on a page that is not a site's public page");
+    return passed;
   },
   /** A refused case is never a run: no arm, and no valued mark of a sweep, is a refused pick. */
   refusedAsRun(lens, marks = []) {
@@ -4459,7 +4467,7 @@ test("a frame's touch of the reader: asked again only where the chunks about the
 // only where the spans change, memberAliveIn), no run.alive asked of a member while placing (planted: a birth a step
 // late; a member's row kept across a change of the table in force), and the members' trails in one read, each its own
 // (planted: two members' places swapped). About a second (1.1 s with the members, on two loaded processors).
-test("the reader's calls the view takes: lives by their spans, members' by their population's, every trail in one read and each its own, the evidence read later and said so, and no keep passed (planted: a death and a member's birth a step late, a member's row kept across tables, two trails swapped, sound said too soon, a keep)", async () => {
+test("the reader's calls the view takes: lives by their spans, members' by their population's, every trail in one read and each its own, the evidence read later and said so, and no keep passed but the public page's (planted: a death and a member's birth a step late, a member's row kept across tables, two trails swapped, sound said too soon, a keep on the unlisted page, a keep given on every page)", async () => {
   // Lives: the fixture lives, each entity at every saved time of its run, at each birth and death and just before.
   const lens = await viewOf(path.join(packages, "lives"));
   const arm = lens.arms[0], run = arm.run, scene = arm.scene;
@@ -4648,11 +4656,15 @@ test("the reader's calls the view takes: lives by their spans, members' by their
   shaft.stage = null;
   shaft.dispose();
 
-  // No page passes a keep: the page's own resolvers (src/ui/viewer.js) give none; planted, one that does is found.
+  // No page passes a keep but a site's public page: the unlisted page's resolver (src/ui/viewer.js) gives none, and the
+  // public page's package is given `keepFor`'s keep alone; planted, each that does otherwise is found (a keep on the unlisted
+  // page's resolver, a keep given in pagePackage on every page, and keepFor's own word of the public page taken out).
   const viewer = readFileSync(path.join(ROOT, "src", "ui", "viewer.js"), "utf8");
   assert.ok([...viewer.matchAll(/httpResolver\(/g)].length >= 2);
   assert.deepEqual(NEVER.keepPassed(viewer), []);
   assert.equal(NEVER.keepPassed(viewer.replace("httpResolver(base, { fetch: fetches.fetch })", 'httpResolver(base, { fetch: fetches.fetch, keep: cacheKeep("cells-packages") })')).length, 1);
+  assert.equal(NEVER.keepPassed(viewer.replace(", keep = this.keepFor(folder);", ', keep = packageKeep("0".repeat(32));')).length, 1);
+  assert.equal(NEVER.keepPassed(viewer.replace('    if (this.pageKind() !== "public") return null;\n    const entry = entryOf(folder, this.files);', "    const entry = entryOf(folder, this.files);")).length, 1);
 });
 
 // 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is
