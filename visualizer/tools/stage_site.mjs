@@ -69,8 +69,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { constants, existsSync, readFileSync } from "node:fs";
-import { chmod, copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { chmod, copyFile, link, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -226,17 +226,21 @@ export function fontFaces(css) {
 
 /**
  * The page as the site serves it, before its document is wrapped around it: every occurrence of three.js's cdnjs address
- * rewritten to the release's own copy, and the Google Fonts link to the release's sheet. Each is counted, and the page is
+ * rewritten to the site's own copy, and the Google Fonts link to the site's sheet. Each is counted, and the page is
  * refused where a count is not what it must be: the address of three.js must stand exactly as often as the page's module
  * script imports it (one occurrence missed would load a second copy of three.js), and the fonts' address exactly once,
- * in its link. Returns { text, three: { version, from, to, count }, fonts: { from, to, count, asked } }.
+ * in its link. `three` and `fonts` are the addresses written: since the store (section 12), three.js's file object and
+ * the sheet in the fonts' folder object, each an absolute path on the site (a module's import and a sheet's link are
+ * the page's own, and the files block does not reach them); a release's own folder (threeLocal, FONTS_SHEET) unless given.
+ * Returns { text, three: { version, from, to, count }, fonts: { from, to, count, asked } }.
  */
-export function rewritePage(content, { faces = null } = {}) {
+export function rewritePage(content, { faces = null, three = null, fonts = null } = {}) {
   const versions = new Set([...content.matchAll(THREE_ADDRESS)].map((match) => match[1]));
   if (versions.size !== 1) fail(versions.size ? `the page names three.js at more than one version (${[...versions].join(", ")})` : "the page names no three.js on cdnjs");
   const version = [...versions][0];
   const from = `https://cdnjs.cloudflare.com/ajax/libs/three.js/${version}/three.module.min.js`;
-  const to = threeLocal(version);
+  const to = three ?? threeLocal(version);
+  const sheetAt = fonts ?? FONTS_SHEET;
   const found = count(content, new RegExp(escapeRegExp(from), "g"));
   const modules = [...content.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].map((match) => match[1]);
   const imports = modules.reduce((sum, code) => sum + count(code, new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)(["'])${escapeRegExp(from)}\\1`, "g")), 0);
@@ -259,12 +263,12 @@ export function rewritePage(content, { faces = null } = {}) {
     }
   }
   let text = content.replaceAll(from, to);
-  text = text.replace(links[0][0], `<link rel="stylesheet" href="${FONTS_SHEET}">`);
+  text = text.replace(links[0][0], `<link rel="stylesheet" href="${sheetAt}">`);
   // What was rewritten is all that changed, and nothing of the two other parties is left.
   if (count(text, /cdnjs\.cloudflare\.com/g) || count(text, OUTSIDE_FONTS)) fail("an address of cdnjs or Google Fonts is left after the rewrites");
   if (count(text, new RegExp(escapeRegExp(to), "g")) !== found) fail("the release's address of three.js does not stand where cdnjs's stood");
-  if (text.replaceAll(to, from).replace(`<link rel="stylesheet" href="${FONTS_SHEET}">`, links[0][0]) !== content) fail("undoing the two rewrites does not give back the staged page");
-  return { text, three: { version, from, to, count: found }, fonts: { from: fontsFrom, to: FONTS_SHEET, count: 1, asked } };
+  if (text.replaceAll(to, from).replace(`<link rel="stylesheet" href="${sheetAt}">`, links[0][0]) !== content) fail("undoing the two rewrites does not give back the staged page");
+  return { text, three: { version, from, to, count: found }, fonts: { from: fontsFrom, to: sheetAt, count: 1, asked } };
 }
 
 /**
@@ -408,8 +412,11 @@ export function siteStyle({ light, dark }) {
 /** What a reader with no script gets in place of the cover (a style inside <noscript>, read only where script is off): the text at once, no cover. */
 export const NOSCRIPT_STYLE = `#${TEXT_ELEMENT}{visibility:visible;animation:none}#${COVER_ELEMENT}{display:none}`;
 
-/** What the site's staging puts in a page's head, in this order; the root page has its base address first. */
-export function siteHead(id, words, { root = false, share, packages = null } = {}) {
+/**
+ * What the site's staging puts in a page's head, in this order; the root page has its base address first. `files`: the
+ * files block's entries (filesBlock), written directly after the host profile, where the release has a store.
+ */
+export function siteHead(id, words, { root = false, share, packages = null, files = null } = {}) {
   const { about } = words;
   const profile = JSON.stringify(hostProfileOf(id, { packages }));
   const meta = (key, name, value) => `<meta ${key}="${name}" content="${escapeHtml(value)}">`;
@@ -437,6 +444,7 @@ export function siteHead(id, words, { root = false, share, packages = null } = {
     `<style>${siteStyle(words.colours)}</style>`,
     `<noscript><style>${NOSCRIPT_STYLE}</style></noscript>`,
     `<script type="application/json" id="cells-host">${profile}</script>`,
+    files ? filesBlock(files) : "",
   ].join("");
 }
 
@@ -477,7 +485,7 @@ export const siteCover = (words) =>
  * profile of the kind "unlisted". No analytics script, no canonical address, no link preview and no structured data: it
  * is no page of the public site, and nothing on it is for a search engine or a preview.
  */
-export function unlistedHead(id, words) {
+export function unlistedHead(id, words, { files = null } = {}) {
   return [
     `<base href="/r/${id}/">`,
     `<meta name="robots" content="${UNLISTED_ROBOTS}">`,
@@ -486,14 +494,15 @@ export function unlistedHead(id, words) {
     `<style>${siteStyle(words.colours)}</style>`,
     `<noscript><style>${NOSCRIPT_STYLE}</style></noscript>`,
     `<script type="application/json" id="cells-host">${JSON.stringify(hostProfileOf(id, { kind: "unlisted" }))}</script>`,
+    files ? filesBlock(files) : "",
   ].join("");
 }
 
-/** The release's unlisted experiment's page (unlisted.html), from the rewritten page. */
-export const unlistedPage = (text, id, words) => wrap(text, { lang: "en", head: unlistedHead(id, words), before: `${siteText(id, words)}\n${siteCover(words)}` });
+/** The release's unlisted experiment's page (unlisted.html), from the rewritten page; its files block names no package. */
+export const unlistedPage = (text, id, words, { files = null } = {}) => wrap(text, { lang: "en", head: unlistedHead(id, words, { files }), before: `${siteText(id, words)}\n${siteCover(words)}` });
 
 /** The release's page (index.html) or its root page (root.html), from the rewritten page. */
-export const sitePage = (text, id, words, { root = false, share, packages = null } = {}) => wrap(text, { lang: "en", head: siteHead(id, words, { root, share, packages }), before: `${siteText(id, words)}\n${siteCover(words)}` });
+export const sitePage = (text, id, words, { root = false, share, packages = null, files = null } = {}) => wrap(text, { lang: "en", head: siteHead(id, words, { root, share, packages, files }), before: `${siteText(id, words)}\n${siteCover(words)}` });
 
 /** robots.txt: every reader may read everything (the release folders under /r/ hold the page's own files), and where the sitemap is. */
 export const robotsText = (id) => `# The site of the Cells viewer, release ${id} (written by tools/stage_site.mjs). Every reader may read everything:\n# the page's own files stand under /r/.\nUser-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`;
@@ -509,11 +518,13 @@ export const sitemapText = (date) => `<?xml version="1.0" encoding="UTF-8"?>\n<u
  * `packages`: the play packages the release carries (sitePackages), each with its address, its own words, its terms and
  * its manifest, as the cards are said; their files are said by format with the rest. A package carried and not listed
  * (`listed` false) is named nowhere here, nor are its files: release.json lists them, as it lists every file.
+ * `addresses`: where a file the release holds in the store stands (by the path the release held it at, its address on the
+ * site), so that every file is named at its address as it now is; a file not in it is the release's own.
  */
-export function llmsText(id, words, { cards = null, files = [], schemas = [], packages = null } = {}) {
+export function llmsText(id, words, { cards = null, files = [], schemas = [], packages = null, addresses = null } = {}) {
   const { about, views, meta } = words;
   const md = (text) => String(text).replace(/\s+/g, " ").trim();
-  const at = (name) => `${SITE}r/${id}/${name}`;
+  const at = (name) => (addresses?.has(name) ? `${SITE}${addresses.get(name).slice(1)}` : `${SITE}r/${id}/${name}`);
   const lines = [`# ${about.name}`, "", `> ${md(about.description)}`, "", ...about.lead.flatMap((words_) => [md(words_), ""]), ...about.reading.flatMap((words_) => [md(words_), ""])];
   if (about.credit) lines.push(md(about.credit.text), "");
   for (const [label, value] of pageFacts(meta, { release: id }, formatDate)) lines.push(`- ${label}: ${value}`);
@@ -546,7 +557,8 @@ export function llmsText(id, words, { cards = null, files = [], schemas = [], pa
   // The files, by their format: a few listed by name; many counted, each in release.json.
   const byFormat = new Map(), apart = (name) => kept.some((pack) => name.startsWith(`${PACKAGES_FOLDER}/${pack.id}/`));
   for (const file of files) if (file.format && file.path !== "release.json" && !apart(file.path)) byFormat.set(file.format, [...(byFormat.get(file.format) || []), file.path]);
-  lines.push("## Data", "", `This release's files, by format. [release.json](${at("release.json")}) (${RELEASE_FORMAT}) lists every one, with its bytes, SHA-256 and format.${kept.length ? " The files of a package it carries and does not list are left out here, and listed there with the rest." : ""}`, "");
+  const shared = files.some((file) => addresses?.has(file.path));
+  lines.push("## Data", "", `This release's files, by format. [release.json](${at("release.json")}) (${RELEASE_FORMAT}) lists every one, with its bytes, SHA-256 and format${shared ? `, those it shares with other releases in the site's store (${SITE}${STORE_ADDRESS.slice(1)}) each at its address there, which is made of its content` : ""}.${kept.length ? " The files of a package it carries and does not list are left out here, and listed there with the rest." : ""}`, "");
   for (const [format, paths] of [...byFormat].sort((a, b) => a[0].localeCompare(b[0]))) {
     const folders = [...new Set(paths.map((name) => (name.includes("/") ? `${name.slice(0, name.indexOf("/"))}/` : name)))].join(", ");
     lines.push(paths.length <= 12 ? `- ${format}: ${paths.map((name) => `[${name}](${at(name)})`).join(", ")}` : `- ${format}: ${paths.length} files under ${folders}, each in release.json`);
@@ -608,7 +620,11 @@ async function releaseNamed(file) {
   }
 }
 
-/** Whether a release's files are still what its release.json says: every file listed, the same bytes, and nothing more. Returns the problems. */
+/**
+ * Whether a release's files are still what its release.json says: every file listed, the same bytes, and nothing more;
+ * and, where it lists objects of the site's store (`store.objects`, since section 12), each of them in the store beside
+ * it (the folder's ../store/) as verifyStore holds it. Returns the problems.
+ */
 export async function verifyRelease(folder) {
   const problems = [];
   let record;
@@ -633,6 +649,7 @@ export async function verifyRelease(folder) {
     const bytes = await readFile(path.join(folder, name));
     if (bytes.length !== file.bytes || sha256(bytes) !== file.sha256) problems.push(`${name} is not the file its release.json lists`);
   }
+  if (record.store) problems.push(...(await verifyStore(path.join(path.dirname(path.resolve(folder)), STORE), record.store.objects)));
   return problems;
 }
 
@@ -691,12 +708,340 @@ async function pool(items, width, work) {
     while (next < items.length) await work(items[next++]);
   }));
 }
+const poolWidth = () => Math.max(1, Math.min(4, os.availableParallelism?.() || 4));
+
+// ---------------------------------------------------------------- the site's store (docs/HOSTING_AND_API.md, section 12)
+//
+// SITE/r/store/ holds objects shared by every release staged from this head on, so that a file a release does not change
+// keeps its address, and a browser or a cache in front of the site that kept it keeps it. An object is written once and
+// never changed, and its address is made of its content:
+//   a file object    /r/store/<hash>/<name>        <name> the file's own last path segment (its type and extension stay),
+//                                                   <hash> the first 32 characters, lower-case hex, of the SHA-256 of its bytes;
+//   a folder object  /r/store/<hash>/<folder>/…    a folder kept whole with nothing inside it renamed, <folder> its own
+//                                                   last segment, <hash> the same of the SHA-256 of its listing (below).
+// An object is its whole address, hash and name together: two files of the same bytes and different names stand in one
+// hash's folder, each under its own name, and whether an object stands is judged by the whole address.
+
+/** The store's folder under the site's r/ (never a release's id), and its address on the site. */
+export const STORE = "store";
+export const STORE_ADDRESS = `/r/${STORE}/`;
+/** The files block each page of a release carries in its head, after its host profile (the contract the page reads too). */
+export const FILES_FORMAT = "cells.visualizer.files@1";
+export const FILES_ELEMENT = "cells-files";
+/** How long an object's hash is: the first 32 characters, lower-case hex, of a SHA-256. */
+export const HASH_CHARACTERS = 32;
+const HASH = /^[0-9a-f]{32}$/;
+const COPY = /\.(?:br|gz)$/;
+/**
+ * A folder object's listing, of which its hash is the SHA-256's first 32 characters: one line for each of its files,
+ * `<the file's SHA-256, 64 lower-case hex characters>  <its path inside the folder, with "/">` and a line feed (the
+ * last line too), in the order of the paths' UTF-8 bytes; the folder's own name is not in it, and the compressed copies
+ * a staging writes beside its files (.br, .gz) are left out. It is what `sha256sum` prints for the folder's files listed
+ * in that order from inside it: `find . -type f ! -name '*.br' ! -name '*.gz' | sed 's|^\./||' | LC_ALL=C sort | xargs
+ * sha256sum | sha256sum | cut -c1-32` gives the hash. A folder object holds no file of its own named as a copy is.
+ */
+export const LISTING_WORDS = "one line for each file of the folder, `<its SHA-256, 64 lower-case hex characters>  <its path inside the folder, with />` and a line feed (the last line too), in the order of the paths' UTF-8 bytes; the folder's own name not in it, the compressed copies (.br, .gz) left out. The hash is the first 32 characters of the SHA-256 of that text";
+
+/** A folder object's listing (LISTING_WORDS) of its files [{ path, sha256 }]. */
+export function folderListing(files) {
+  return [...files].sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))).map((file) => `${file.sha256}  ${file.path}\n`).join("");
+}
+
+/** An object's address, from its hash and its name (and for a folder, its slash). */
+export const storeAddress = (hash, name, folder = false) => `${STORE_ADDRESS}${hash}/${name}${folder ? "/" : ""}`;
+
+/**
+ * Where a key of the files block is not in its one form, what is wrong; null where it is: a path relative to the page's
+ * base, as the page asks for it (a folder's with its last "/"), with no leading "./" or "/", no "..", no empty segment,
+ * no query and no fragment.
+ */
+export function keyRefusal(key) {
+  if (typeof key !== "string" || !key || key === "/") return "is no path";
+  if (/[?#]/.test(key)) return "holds a query or a fragment";
+  if (key.startsWith("/")) return "begins with /";
+  if (key.startsWith("./")) return "begins with ./";
+  const parts = (key.endsWith("/") ? key.slice(0, -1) : key).split("/");
+  if (parts.some((part) => !part)) return "holds an empty segment";
+  if (parts.some((part) => part === "." || part === "..")) return "holds a segment . or ..";
+  if (parts.some((part) => part.includes("\\"))) return "holds a backslash";
+  return null;
+}
+
+/** What a file says it is: for JSON, the format it names (or null); a .json that is no JSON is refused. */
+function formatOf(name, bytes) {
+  if (!name.endsWith(".json")) return null;
+  try {
+    const parsed = JSON.parse(bytes.toString("utf8"));
+    return typeof parsed?.format === "string" ? parsed.format : null;
+  } catch {
+    fail(`${name} is not JSON`);
+  }
+}
+
+/**
+ * A file object the release needs: `key`, the path the release held the file at (and the page asks for it at); its
+ * bytes from `source` (a file, or the bytes themselves). Returns { key, kind: "file", name, source, bytes, sha256,
+ * format, hash, address }.
+ */
+export async function fileObject(key, source) {
+  const bytes = Buffer.isBuffer(source) ? source : await readFile(source);
+  const digest = sha256(bytes), name = path.posix.basename(key);
+  return { key, kind: "file", name, source, bytes: bytes.length, sha256: digest, format: formatOf(key, bytes), hash: digest.slice(0, HASH_CHARACTERS), address: storeAddress(digest.slice(0, HASH_CHARACTERS), name) };
+}
+
+/**
+ * A folder object the release needs: `key` the folder's path with its last "/", its files (`files`, paths inside
+ * `source`) read from `source`. Returns { key, kind: "folder", name, source, files: [{ path, bytes, sha256, format }]
+ * in the listing's order, bytes, listing_sha256, hash, address }.
+ */
+export async function folderObject(key, source, files) {
+  const name = path.posix.basename(key.slice(0, -1)), held = [];
+  for (const file of files) {
+    if (COPY.test(file)) fail(`${key}${file}: a folder object holds no file named as a compressed copy (.br, .gz), which its listing leaves out`);
+    const bytes = await readFile(path.join(source, ...file.split("/")));
+    held.push({ path: file, bytes: bytes.length, sha256: sha256(bytes), format: formatOf(`${key}${file}`, bytes) });
+  }
+  held.sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)));
+  const digest = sha256(Buffer.from(folderListing(held)));
+  return { key, kind: "folder", name, source, files: held, bytes: held.reduce((sum, file) => sum + file.bytes, 0), listing_sha256: digest, hash: digest.slice(0, HASH_CHARACTERS), address: storeAddress(digest.slice(0, HASH_CHARACTERS), name, true) };
+}
+
+/** The compressed copies standing beside a file of the store, each held to unpack to the file's bytes: { br, gz } of those that stand. */
+async function copiesBeside(file, bytes, address) {
+  const found = {};
+  for (const kind of ["br", "gz"]) {
+    const copy = await readFile(`${file}.${kind}`).catch(() => null);
+    if (!copy) continue;
+    const unpacked = await promisify(kind === "gz" ? zlib.gunzip : zlib.brotliDecompress)(copy).catch(() => null);
+    if (!unpacked || !unpacked.equals(bytes)) fail(`${address}.${kind} stands in the store beside ${address} and does not unpack to its bytes: an object is never written over, and this one must be looked at`);
+    found[kind] = { bytes: copy.length, sha256: sha256(copy) };
+  }
+  return found;
+}
+
+/**
+ * Whether `object` stands at its address in the store (the folder `store`), and if it does, that it is that object: a
+ * file's bytes; a folder's every file and nothing more but their compressed copies; each compressed copy that stands
+ * unpacking to its file's bytes. Returns null where nothing stands at the address, else { copies } (a file's { br, gz },
+ * a folder's by path); anything else at the address is refused, and never written over.
+ */
+async function standingOf(store, object) {
+  const place = path.join(store, object.hash, object.name);
+  const found = await lstat(place).catch(() => null);
+  if (!found) return null;
+  const taken = (what) => fail(`${object.address} stands in the store ${what}: an object is written once and never changed, and an address taken by other bytes is refused, never written over`);
+  if (object.kind === "file") {
+    if (!found.isFile()) taken("and is no file");
+    const bytes = await readFile(place);
+    if (bytes.length !== object.bytes || sha256(bytes) !== object.sha256) taken(`with other bytes than ${object.key}`);
+    return { copies: await copiesBeside(place, bytes, object.address) };
+  }
+  if (!found.isDirectory()) taken("and is no folder");
+  const standing = new Set(await filesUnder(place));
+  const listed = new Map(object.files.map((file) => [file.path, file]));
+  for (const name of standing) if (!listed.has(name) && !(COPY.test(name) && listed.has(name.slice(0, -3)))) taken(`with ${name}, which is no file of ${object.key}`);
+  const copies = {};
+  for (const file of object.files) {
+    if (!standing.has(file.path)) taken(`without ${file.path}`);
+    const bytes = await readFile(path.join(place, ...file.path.split("/")));
+    if (bytes.length !== file.bytes || sha256(bytes) !== file.sha256) taken(`with other bytes in ${file.path} than ${object.key}${file.path}`);
+    copies[file.path] = await copiesBeside(path.join(place, ...file.path.split("/")), bytes, `${object.address}${file.path}`);
+  }
+  return { copies };
+}
+
+/**
+ * Put `final` in place from `temporary` by a link, which never replaces what stands: where something stands there already
+ * (a staging at the same time, or a copy left by one that did not finish), it is held with `same` and kept, and the
+ * temporary goes. Returns the bytes that stand.
+ */
+async function placeFile(temporary, final, same) {
+  await chmod(temporary, 0o444);
+  try {
+    await link(temporary, final);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    if (!(await same(await readFile(final)))) fail(`${final.slice(final.indexOf(`${path.sep}${STORE}${path.sep}`) + 1)} appeared in the store with other bytes while this staging wrote it: refused, not written over`);
+  }
+  await rm(temporary, { force: true });
+  return readFile(final);
+}
+
+/**
+ * Write the objects that do not stand yet into the store, each beside under a hidden name (the server answers no hidden
+ * name) and moved into place whole: a file's compressed copies first and the file last, each by a link that never
+ * replaces what stands; a folder with its copies inside, by one rename. With `compress`, each file worth it gets its
+ * copies as a release's own files do (compressed, with the cache of copies where one is given). Returns, by address,
+ * { written: true, copies } (a file's { br, gz }, a folder's by path); and how many files were worth copies, and how many
+ * of those the cache of copies kept.
+ */
+async function writeObjects(store, objects, { compress = false, compressCache = null } = {}) {
+  const work = [], placed = new Map();
+  let keptCount = 0, worth = 0;
+  for (const object of objects) {
+    const dir = path.join(store, object.hash), temporary = path.join(dir, `.${object.name}.writing-${process.pid}`);
+    await mkdir(dir, { recursive: true });
+    await rm(temporary, { recursive: true, force: true });
+    for (const kind of ["br", "gz"]) await rm(`${temporary}.${kind}`, { force: true });
+    placed.set(object.address, { written: true, copies: {}, temporary });
+    if (object.kind === "file") work.push({ object, file: null, at: temporary, name: object.name });
+    else for (const file of object.files) work.push({ object, file, at: path.join(temporary, ...file.path.split("/")), name: file.path });
+  }
+  if (compressCache && compress) await mkdir(compressCache, { recursive: true });
+  await pool(work, poolWidth(), async (item) => {
+    const source = item.file ? path.join(item.object.source, ...item.file.path.split("/")) : item.object.source;
+    const bytes = Buffer.isBuffer(source) ? source : await readFile(source);
+    if (sha256(bytes) !== (item.file ?? item.object).sha256) fail(`${item.object.key}${item.file?.path ?? ""} changed while the staging read it`);
+    await mkdir(path.dirname(item.at), { recursive: true });
+    await writeFile(item.at, bytes, { flag: "wx" });
+    const copies = {};
+    if (compress && COMPRESSIBLE.test(item.name)) {
+      worth += 1;
+      const made = await compressed(bytes, item.name, compressCache);
+      if (made.kept) keptCount += 1;
+      for (const kind of ["br", "gz"]) {
+        if (!made[kind]) continue;
+        await writeFile(`${item.at}.${kind}`, made[kind], { flag: "wx" });
+        copies[kind] = { bytes: made[kind].length, sha256: sha256(made[kind]) };
+      }
+    }
+    if (item.file) placed.get(item.object.address).copies[item.file.path] = copies;
+    else placed.get(item.object.address).copies = copies;
+  });
+  for (const object of objects) {
+    const entry = placed.get(object.address), final = path.join(store, object.hash, object.name);
+    if (object.kind === "file") {
+      const bytes = await readFile(entry.temporary);
+      for (const kind of ["br", "gz"]) {
+        if (!entry.copies[kind]) continue;
+        const unpacks = async (copy) => Boolean(await promisify(kind === "gz" ? zlib.gunzip : zlib.brotliDecompress)(copy).then((unpacked) => unpacked.equals(bytes), () => false));
+        const standing = await placeFile(`${entry.temporary}.${kind}`, `${final}.${kind}`, unpacks);
+        entry.copies[kind] = { bytes: standing.length, sha256: sha256(standing) };
+      }
+      await placeFile(entry.temporary, final, async (standing) => standing.equals(bytes));
+    } else {
+      for (const name of await filesUnder(entry.temporary)) await chmod(path.join(entry.temporary, name), 0o444);
+      try {
+        await rename(entry.temporary, final);
+      } catch (error) {
+        if (error.code !== "ENOTEMPTY" && error.code !== "EEXIST") throw error;
+        // Written by a staging at the same time: held as any object that stands, and this one's copy goes.
+        entry.copies = (await standingOf(store, object)).copies;
+        await rm(entry.temporary, { recursive: true, force: true });
+      }
+    }
+    delete entry.temporary;
+  }
+  return { placed, keptCount, worth };
+}
+
+/** What release.json says of one store object the release uses: its key, address, bytes and SHA-256 (a folder's, each of its files), its copies, and whether this staging wrote it. */
+function objectRecord(object, { written, copies }) {
+  const withCopies = (item, kept) => ({ ...item, ...(kept?.br ? { br: kept.br } : {}), ...(kept?.gz ? { gz: kept.gz } : {}) });
+  if (object.kind === "file") return { ...withCopies({ key: object.key, ...(object.role ? { role: object.role } : {}), address: object.address, kind: "file", bytes: object.bytes, sha256: object.sha256, format: object.format }, copies), written };
+  return { key: object.key, address: object.address, kind: "folder", bytes: object.bytes, listing_sha256: object.listing_sha256, files: object.files.map((file) => withCopies(file, copies[file.path])), written };
+}
+
+/**
+ * Whether the store's objects a release lists (its release.json's `store.objects`) are still what it lists, in `store`:
+ * each address what its content says (a file's hash its bytes', a folder's its listing's), each file of it there with
+ * its bytes and SHA-256, each compressed copy listed with its own, and nothing more standing in a folder object or
+ * beside a file object than the list names (a copy there would be sent in its place). Returns the problems.
+ */
+export async function verifyStore(store, objects) {
+  const problems = [];
+  const form = new RegExp(`^${escapeRegExp(STORE_ADDRESS)}([0-9a-f]{${HASH_CHARACTERS}})/([^/]+)(/?)$`);
+  for (const object of objects ?? []) {
+    const found = form.exec(object?.address ?? "");
+    if (!found || (object.kind === "folder") !== (found[3] === "/") || !["file", "folder"].includes(object.kind)) {
+      problems.push(`${object?.key}: its address ${JSON.stringify(object?.address)} is no address of the store's`);
+      continue;
+    }
+    const [, hash, name] = found, place = path.join(store, hash, name);
+    const files = object.kind === "file" ? [{ ...object, at: place, address: object.address }] : (object.files ?? []).map((file) => ({ ...file, at: path.join(place, ...file.path.split("/")), address: `${object.address}${file.path}` }));
+    if (object.kind === "file" ? object.sha256?.slice(0, HASH_CHARACTERS) !== hash : sha256(Buffer.from(folderListing(object.files ?? []))).slice(0, HASH_CHARACTERS) !== hash) problems.push(`${object.address} is not the address of what release.json lists there (its hash is not ${object.kind === "file" ? "its bytes'" : "its listing's"})`);
+    if (object.kind === "folder") {
+      const standing = (await lstat(place).catch(() => null))?.isDirectory() ? await filesUnder(place) : null;
+      if (!standing) {
+        problems.push(`${object.address} is listed and not there`);
+        continue;
+      }
+      const allowed = new Set(files.flatMap((file) => [file.path, ...["br", "gz"].filter((kind) => file[kind]).map((kind) => `${file.path}.${kind}`)]));
+      for (const one of standing) if (!allowed.has(one)) problems.push(`${object.address}${one} stands in the store's object and its release.json does not list it`);
+    } else {
+      for (const kind of ["br", "gz"]) if (!object[kind] && existsSync(`${place}.${kind}`)) problems.push(`${object.address}.${kind} stands beside the store's object and its release.json does not list it`);
+    }
+    for (const file of files) {
+      for (const [suffix, want] of [["", file], ...["br", "gz"].filter((kind) => file[kind]).map((kind) => [`.${kind}`, file[kind]])]) {
+        const bytes = await readFile(`${file.at}${suffix}`).catch(() => null);
+        if (!bytes) problems.push(`${file.address}${suffix} is listed and not there`);
+        else if (bytes.length !== want.bytes || sha256(bytes) !== want.sha256) problems.push(`${file.address}${suffix} is not the file its release.json lists`);
+      }
+    }
+  }
+  return problems;
+}
+
+/** The files block a page carries (FILES_FORMAT): `files`, each key (a path as the page asks for it) with its object's hash. */
+export function filesBlock(files) {
+  const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return `<script type="application/json" id="${FILES_ELEMENT}">${JSON.stringify({ format: FILES_FORMAT, store: STORE_ADDRESS, files: sorted }).replaceAll("<", "\\u003c")}</script>`;
+}
+
+/**
+ * What the store holds, and which of it no release standing in r/ names (by its release.json): every object with its
+ * bytes (its compressed copies with it), and what a staging that did not finish left (a hidden name, a copy with no
+ * object). Removes nothing: nothing is ever deleted from the store by a tool of the site. Returns { objects, unnamed, left }.
+ */
+export async function storeReport({ site, log = console.log }) {
+  const releases = path.join(site, "r"), store = path.join(releases, STORE);
+  const named = new Map();
+  for (const entry of existsSync(releases) ? await readdir(releases, { withFileTypes: true }) : []) {
+    if (!entry.isDirectory() || entry.name === STORE || entry.name.startsWith(".")) continue;
+    let record = null;
+    try {
+      record = JSON.parse(await readFile(path.join(releases, entry.name, "release.json"), "utf8"));
+    } catch {
+      continue;
+    }
+    for (const object of record?.store?.objects ?? []) named.set(object.address, [...new Set([...(named.get(object.address) ?? []), entry.name])]);
+  }
+  const objects = [], left = [];
+  for (const entry of existsSync(store) ? (await readdir(store, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1)) : []) {
+    if (!entry.isDirectory() || !HASH.test(entry.name)) {
+      left.push(entry.name);
+      continue;
+    }
+    const inside = await readdir(path.join(store, entry.name), { withFileTypes: true });
+    const names = new Set(inside.map((item) => item.name));
+    for (const item of inside.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const at = path.join(store, entry.name, item.name);
+      if (item.name.startsWith(".")) left.push(`${entry.name}/${item.name}`);
+      else if (item.isFile() && COPY.test(item.name) && names.has(item.name.slice(0, -3))) continue;
+      else if (item.isFile() && COPY.test(item.name)) left.push(`${entry.name}/${item.name}`);
+      else if (item.isFile() || item.isDirectory()) {
+        let bytes = 0;
+        if (item.isFile()) for (const suffix of ["", ".br", ".gz"]) bytes += (await stat(`${at}${suffix}`).catch(() => null))?.size ?? 0;
+        else for (const name of await filesUnder(at)) bytes += (await stat(path.join(at, name))).size;
+        const address = storeAddress(entry.name, item.name, item.isDirectory());
+        objects.push({ address, bytes, releases: named.get(address) ?? [] });
+      } else left.push(`${entry.name}/${item.name}`);
+    }
+  }
+  const unnamed = objects.filter((object) => !object.releases.length);
+  const sum = (items) => megabytes(items.reduce((total, item) => total + item.bytes, 0));
+  log(`the store (r/${STORE}/): ${objects.length} objects, ${sum(objects)} with their compressed copies, named by ${new Set([...named.values()].flat()).size} releases standing in r/`);
+  log(unnamed.length ? `named by no release standing in r/: ${unnamed.length} objects, ${sum(unnamed)} (nothing is removed):\n${unnamed.map((object) => `  ${object.address}  ${object.bytes} bytes`).join("\n")}` : "every object is named by a release standing in r/");
+  if (left.length) log(`left by a staging that did not finish (not objects; nothing is removed): ${left.join(", ")}`);
+  return { objects, unnamed, left };
+}
 
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(2)} MB`;
 
 /** Stage one release; returns what it wrote. */
 export async function stageRelease({ staged, site, id, compress = false, compressCache = null, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, packages = null, packageList = PACKAGE_LIST, packageCap = PACKAGE_CAP_BYTES, packagesCap = RELEASE_PACKAGES_CAP_BYTES, python = "python3", viewerCommit = null, log = console.log }) {
   if (!ID.test(id || "")) fail(`a release's id is a short name of small letters, digits, dots and dashes (v49), not ${JSON.stringify(id)}`);
+  if (id === STORE) fail(`${STORE} is the name of the site's store (r/${STORE}/, shared by the releases), never a release's id`);
   // The viewer's commit the release records: the checkout's own, or the one a clean tree with no repository was made from.
   const viewerHere = viewerState();
   if (viewerCommit !== null && !/^[0-9a-f]{40}$/.test(viewerCommit)) fail(`--viewer-commit is a commit's 40 figures, not ${JSON.stringify(viewerCommit)}`);
@@ -740,21 +1085,44 @@ export async function stageRelease({ staged, site, id, compress = false, compres
   const faces = fontFaces(sheet);
   const fontFiles = await filesUnder(fonts);
   for (const face of faces) for (const file of face.files) if (!fontFiles.includes(file)) fail(`the fonts' sheet names ${file}, which vendor/fonts does not hold`);
-  const rewritten = rewritePage(content, { faces });
   const version = JSON.parse(await readFile(path.join(three, "package.json"), "utf8")).version;
-  if (version !== rewritten.three.version) fail(`the page names three.js ${rewritten.three.version} and node_modules holds ${version}: the release serves the version the page was built for`);
 
   // The play packages the release carries: exactly the site's list's, each held first (tools/lib/site_packages.mjs).
   const list = packages ? readPackageList(packageList) : null;
   const carried = packages ? await sitePackages({ dir: packages, list, cap: packageCap, total: packagesCap, python }) : null;
   const packagesAt = carried?.length ? `${PACKAGES_FOLDER}/` : null;
 
+  // The store's objects the release needs (section 12), each by the path the release held it at before the store (its
+  // key) and by its content: three.js and its licence, file objects; the fonts, a folder object (its sheet names its files
+  // relatively); each file the page fetches beside it, a file object; each package, a folder object (its documents name
+  // its files by path). Every object is made of the files' bytes alone: nothing of the release (its id, its date, its
+  // base) is in any of them, so a file that does not change keeps its address from one release to the next.
+  const threeAt = `vendor/three/${version}`;
+  const threeObject = await fileObject(`${threeAt}/three.module.min.js`, path.join(three, "build", "three.module.min.js"));
+  const fontsObject = await folderObject("vendor/fonts/", fonts, fontFiles);
+  const objects = [threeObject, await fileObject(`${threeAt}/LICENSE`, path.join(three, "LICENSE")), fontsObject];
+  const beside_ = [], packed = [];
+  for (const name of beside) beside_.push(await fileObject(name, path.join(staged, name)));
+  for (const pack of carried ?? []) packed.push(await folderObject(`${PACKAGES_FOLDER}/${pack.id}/`, path.join(packages, pack.id), pack.files));
+  objects.push(...beside_, ...packed);
+  for (const object of objects) {
+    const wrong = keyRefusal(object.key);
+    if (wrong) fail(`the store's key ${JSON.stringify(object.key)} ${wrong}: a key is a path relative to the page's base in one form (no leading ./ or /, no .., no empty segment, no query and no fragment)`);
+  }
+  // The files block: each file the page fetches beside it, and each package, by its key with its object's hash. The
+  // unlisted experiment's page names no package (it plays the one at its own address).
+  const blockOf = (items) => Object.fromEntries(items.map((object) => [object.key, object.hash]));
+  const filesHere = blockOf([...beside_, ...packed]), filesUnlisted = blockOf(beside_);
+
+  const rewritten = rewritePage(content, { faces, three: threeObject.address, fonts: `${fontsObject.address}fonts.css` });
+  if (version !== rewritten.three.version) fail(`the page names three.js ${rewritten.three.version} and node_modules holds ${version}: the release serves the version the page was built for`);
+
   // The site's words are the page's own (pageWords), and its picture the tracked one (sharePicture).
   const words = pageWords(content);
   const share = await sharePicture(sharePaths);
-  const index = sitePage(rewritten.text, id, words, { share, packages: packagesAt });
-  const root = sitePage(rewritten.text, id, words, { root: true, share, packages: packagesAt });
-  const unlisted = unlistedPage(rewritten.text, id, words);
+  const index = sitePage(rewritten.text, id, words, { share, packages: packagesAt, files: filesHere });
+  const root = sitePage(rewritten.text, id, words, { root: true, share, packages: packagesAt, files: filesHere });
+  const unlisted = unlistedPage(rewritten.text, id, words, { files: filesUnlisted });
   if (unlisted.includes(PLAUSIBLE_SCRIPT) || unlisted.includes("plausible.io") || unlisted.includes("window.plausible")) fail("the unlisted experiment's page would hold the analytics script");
   // The cards the release publishes, for its llms.txt; the contracts of its formats, by the files of schema/.
   const cards = beside.includes("cards.json") ? JSON.parse(await readFile(path.join(staged, "cards.json"), "utf8")) : null;
@@ -771,6 +1139,68 @@ export async function stageRelease({ staged, site, id, compress = false, compres
     if (found) fail(`${name} names a path of this machine`);
   }
 
+  // The release's own files, made here before anything is written: its pages, the share picture, the list of its
+  // packages, and its root files. The list the page reads is made by the local server's own function (listPackages)
+  // from the folder of packages the staging was given, which holds exactly the carried packages (sitePackages), each
+  // file the same bytes as its folder object in the store.
+  const own = new Map([["index.html", Buffer.from(index)], ["root.html", Buffer.from(root)], [UNLISTED_PAGE, Buffer.from(unlisted)], [SHARE, share.bytes]]);
+  if (carried?.length) {
+    const listing = await listPackages(packages, { notListed: carried.filter((pack) => !pack.listed).map((pack) => pack.id) });
+    const ids = listing.map((item) => item.id);
+    if (ids.length !== carried.length || carried.some((pack) => !ids.includes(pack.id))) fail(`the release's list of packages (${ids.join(", ")}) is not the packages it carries (${carried.map((pack) => pack.id).join(", ")})`);
+    own.set(`${PACKAGES_FOLDER}/index.json`, Buffer.from(`${JSON.stringify({ packages: listing })}\n`));
+  }
+  const entries = [...own].map(([name, bytes]) => ({ path: name, bytes: bytes.length, sha256: sha256(bytes), format: formatOf(name, bytes) }));
+  // llms.txt says the release's files by format: its own, and the store's under the paths the release held them at, each
+  // at its address in the store.
+  const addresses = new Map(), shared = [];
+  for (const object of objects) {
+    if (object.kind === "file") {
+      addresses.set(object.key, object.address);
+      shared.push({ path: object.key, format: object.format });
+    } else {
+      for (const file of object.files) {
+        addresses.set(`${object.key}${file.path}`, `${object.address}${file.path}`);
+        shared.push({ path: `${object.key}${file.path}`, format: file.format });
+      }
+    }
+  }
+  const made = { "robots.txt": robotsText(id), "sitemap.xml": sitemapText(date), "llms.txt": llmsText(id, words, { cards, files: [...entries, ...shared], schemas, packages: carried, addresses }) };
+  for (const name of ROOT_FILES) {
+    if (machine.some((place) => made[name].includes(place))) fail(`${name} would name a path of this machine`);
+    own.set(name, Buffer.from(made[name]));
+    entries.push({ path: name, bytes: own.get(name).length, sha256: sha256(own.get(name)), format: null });
+  }
+  entries.sort((a, b) => (a.path < b.path ? -1 : 1));
+
+  // The store: each object the release needs held where it stands (its bytes; a folder's every file, and nothing more but
+  // compressed copies; each copy unpacking to its file), before anything is written, so that a staging that finds an
+  // address taken by other bytes stops here and writes nothing. Two keys of one content are one object.
+  const store = path.join(releases, STORE);
+  const distinct = new Map();
+  for (const object of objects) if (!distinct.has(object.address)) distinct.set(object.address, object);
+  const placed = new Map();
+  for (const [address, object] of distinct) {
+    const standing = await standingOf(store, object);
+    if (standing) placed.set(address, { written: false, copies: standing.copies });
+  }
+  const fresh = [...distinct.values()].filter((object) => !placed.has(object.address));
+  await mkdir(store, { recursive: true });
+  const began = Date.now();
+  const wrote = await writeObjects(store, fresh, { compress, compressCache });
+  for (const [address, entry] of wrote.placed) placed.set(address, entry);
+  const freshFiles = fresh.reduce((sum, object) => sum + (object.kind === "file" ? 1 : object.files.length), 0), freshBytes = fresh.reduce((sum, object) => sum + object.bytes, 0);
+  const allFiles = [...distinct.values()].reduce((sum, object) => sum + (object.kind === "file" ? 1 : object.files.length), 0), allBytes = [...distinct.values()].reduce((sum, object) => sum + object.bytes, 0);
+  const copyBytes = (kind) => [...distinct.values()].reduce((sum, object) => {
+    const copies = placed.get(object.address).copies;
+    return sum + (object.kind === "file" ? copies[kind]?.bytes ?? 0 : Object.values(copies).reduce((total, one) => total + (one?.[kind]?.bytes ?? 0), 0));
+  }, 0);
+  log(`the store (r/${STORE}/): ${distinct.size} objects the release uses (${allFiles} files, ${megabytes(allBytes)}); ${fresh.length} written now (${freshFiles} files, ${megabytes(freshBytes)}${compress ? `, with their compressed copies${compressCache ? `; ${wrote.keptCount} files' copies kept from an earlier staging, ${wrote.worth - wrote.keptCount} compressed` : ""}` : ""}), ${distinct.size - fresh.length} standing already, each held to its bytes (${((Date.now() - began) / 1000).toFixed(0)} s)`);
+  if (compress) {
+    const bare = [...distinct.values()].filter((object) => !wrote.placed.has(object.address) && (object.kind === "file" ? COMPRESSIBLE.test(object.name) && !placed.get(object.address).copies.br && !placed.get(object.address).copies.gz : object.files.some((file) => COMPRESSIBLE.test(file.path) && !placed.get(object.address).copies[file.path]?.br && !placed.get(object.address).copies[file.path]?.gz)));
+    if (bare.length) log(`  ${bare.length} objects standing without compressed copies (an object is never written to again; a server compresses text as it sends it): ${bare.slice(0, 3).map((object) => object.address).join(", ")}${bare.length > 3 ? ", …" : ""}`);
+  }
+
   await mkdir(releases, { recursive: true });
   const writing = path.join(releases, `.${id}.writing-${process.pid}`);
   await rm(writing, { recursive: true, force: true });
@@ -780,63 +1210,15 @@ export async function stageRelease({ staged, site, id, compress = false, compres
       await mkdir(path.dirname(path.join(writing, name)), { recursive: true });
       await writeFile(path.join(writing, name), bytes, { flag: "wx" });
     };
-    const copy = async (name, source) => {
-      await mkdir(path.dirname(path.join(writing, name)), { recursive: true });
-      await copyFile(source, path.join(writing, name), constants.COPYFILE_EXCL);
-    };
-    await put("index.html", index);
-    await put("root.html", root);
-    await put(UNLISTED_PAGE, unlisted);
-    for (const name of beside) await copy(name, path.join(staged, name));
-    // The packages, each file the whole check read and nothing else; then their list, as the local server makes one.
-    let listing = null;
-    if (carried?.length) {
-      for (const pack of carried) for (const name of pack.files) await copy(`${PACKAGES_FOLDER}/${pack.id}/${name}`, path.join(packages, pack.id, name));
-      listing = await listPackages(path.join(writing, PACKAGES_FOLDER), { notListed: carried.filter((pack) => !pack.listed).map((pack) => pack.id) });
-      const ids = listing.map((item) => item.id);
-      if (ids.length !== carried.length || carried.some((pack) => !ids.includes(pack.id))) fail(`the release's list of packages (${ids.join(", ")}) is not the packages it carries (${carried.map((pack) => pack.id).join(", ")})`);
-      await put(`${PACKAGES_FOLDER}/index.json`, `${JSON.stringify({ packages: listing })}\n`);
-    }
-    const threeAt = `vendor/three/${version}`;
-    await copy(`${threeAt}/three.module.min.js`, path.join(three, "build", "three.module.min.js"));
-    await copy(`${threeAt}/LICENSE`, path.join(three, "LICENSE"));
-    for (const name of fontFiles) await copy(`vendor/fonts/${name}`, path.join(fonts, name));
-    await put(SHARE, share.bytes);
-
-    // Every file that now stands, with its bytes, hash and format; then the site's root files, made from them (llms.txt
-    // lists the files by format); then the compressed copies beside them.
-    const entries = [];
-    const describe = async (names) => {
-      for (const name of names) {
-        const bytes = await readFile(path.join(writing, name));
-        let format = null;
-        if (name.endsWith(".json")) {
-          try {
-            const parsed = JSON.parse(bytes.toString("utf8"));
-            format = typeof parsed?.format === "string" ? parsed.format : null;
-          } catch {
-            fail(`${name} is not JSON`);
-          }
-        }
-        entries.push({ path: name, bytes: bytes.length, sha256: sha256(bytes), format });
-      }
-    };
-    await describe(await filesUnder(writing));
-    const made = { "robots.txt": robotsText(id), "sitemap.xml": sitemapText(date), "llms.txt": llmsText(id, words, { cards, files: entries, schemas, packages: carried }) };
-    for (const name of ROOT_FILES) {
-      if (machine.some((place) => made[name].includes(place))) fail(`${name} would name a path of this machine`);
-      await put(name, made[name]);
-    }
-    await describe(ROOT_FILES);
-    entries.sort((a, b) => (a.path < b.path ? -1 : 1));
+    for (const [name, bytes] of own) await put(name, bytes);
     let added = { gz: 0, br: 0 };
     if (compress) {
       const began = Date.now();
       const worth = entries.filter((entry) => COMPRESSIBLE.test(entry.path));
       let keptCount = 0;
       if (compressCache) await mkdir(compressCache, { recursive: true });
-      await pool(worth, Math.max(1, Math.min(4, os.availableParallelism?.() || 4)), async (entry) => {
-        const made = await compressed(await readFile(path.join(writing, entry.path)), entry.path, compressCache);
+      await pool(worth, poolWidth(), async (entry) => {
+        const made = await compressed(own.get(entry.path), entry.path, compressCache);
         if (made.kept) keptCount += 1;
         for (const kind of ["br", "gz"]) {
           if (!made[kind]) continue;
@@ -845,9 +1227,10 @@ export async function stageRelease({ staged, site, id, compress = false, compres
           added[kind] += made[kind].length;
         }
       });
-      log(`compressed copies beside ${worth.length} files: brotli ${megabytes(added.br)}, gzip ${megabytes(added.gz)} more on disk (${((Date.now() - began) / 1000).toFixed(0)} s${compressCache ? `; ${keptCount} files' copies kept from an earlier staging, ${worth.length - keptCount} compressed` : ""})`);
+      log(`compressed copies beside the release's own ${worth.length} files: brotli ${megabytes(added.br)}, gzip ${megabytes(added.gz)} more on disk (${((Date.now() - began) / 1000).toFixed(0)} s${compressCache ? `; ${keptCount} files' copies kept from an earlier staging, ${worth.length - keptCount} compressed` : ""})`);
     }
     const scene = sceneOf(content);
+    const objectsRecord = objects.map((object) => objectRecord(object, placed.get(object.address)));
     const record = {
       format: RELEASE_FORMAT,
       release: id,
@@ -858,10 +1241,12 @@ export async function stageRelease({ staged, site, id, compress = false, compres
       engine: { revision: scene.revision, dirty: scene.dirty, note: "the engine revision the page's scene states" },
       staged: { folder: path.basename(path.resolve(staged)), page: { bytes: Buffer.byteLength(content), sha256: sha256(Buffer.from(content)) } },
       host: hostProfileOf(id, { packages: packagesAt }),
+      // The files block the pages carry (section 12): each key a path as the page asks for it, with its object's hash.
+      block: { format: FILES_FORMAT, element: FILES_ELEMENT, store: STORE_ADDRESS, keys: Object.keys(filesHere).length, unlisted_keys: Object.keys(filesUnlisted).length, note: "index.html and root.html name every file the page fetches beside it and every package; unlisted.html the same files and no package. A path with no key is asked as it is, relative to the page's base (packages/index.json, which stays in the release)" },
       // The page of an unlisted experiment (section 11): no experiment is named here, or anywhere in the release.
       unlisted: { page: UNLISTED_PAGE, pointer: UNLISTED_POINTER, address: "/experiments/<UUID>/", host: hostProfileOf(id, { kind: "unlisted" }), note: "plays the one package at its own address, /experiments/<UUID>/package/, from a folder outside the site's; holds no analytics script" },
-      // The play packages carried (section 11 of docs/HOSTING_AND_API.md): from the site's list, under its caps, each
-      // file of each in `files` below with the rest. Null where the release was staged with --no-packages.
+      // The play packages carried (section 11 of docs/HOSTING_AND_API.md): from the site's list, under its caps, each a
+      // folder object of the store (below, by its key packages/<id>/). Null where the release was staged with --no-packages.
       packages: carried
         ? {
             list: { file: path.relative(ROOT, packageList).startsWith("..") ? path.basename(packageList) : path.relative(ROOT, packageList).split(path.sep).join("/"), format: list.format, sha256: list.sha256 },
@@ -884,8 +1269,19 @@ export async function stageRelease({ staged, site, id, compress = false, compres
         { what: "fonts", from: rewritten.fonts.from, to: rewritten.fonts.to, count: rewritten.fonts.count },
       ],
       inline_scripts: inlineScripts(root),
-      totals: { files: entries.length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), br_bytes: added.br, gz_bytes: added.gz },
+      totals: {
+        files: entries.length,
+        bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0),
+        br_bytes: added.br,
+        gz_bytes: added.gz,
+        store: { objects: distinct.size, files: allFiles, bytes: allBytes, br_bytes: copyBytes("br"), gz_bytes: copyBytes("gz"), written: { objects: fresh.length, files: freshFiles, bytes: freshBytes } },
+      },
+      // The release's own files, in its folder.
       files: entries,
+      // The objects of the site's store the release uses (section 12): each by its key, the path the release held it at
+      // before the store (and the page asks for it at), at its address, with its bytes and SHA-256 (a folder's, each of its
+      // files) and its compressed copies as they stand; `written`, whether this staging wrote it or found it standing.
+      store: { folder: `r/${STORE}/`, address: STORE_ADDRESS, hash: `the first ${HASH_CHARACTERS} characters, lower-case hex, of the SHA-256 of a file object's bytes, or of a folder object's listing`, listing: LISTING_WORDS, objects: objectsRecord },
     };
     const text = JSON.stringify(record, null, 1) + "\n";
     if (machine.some((place) => text.includes(place))) fail("release.json would name a path of this machine");
@@ -895,13 +1291,14 @@ export async function stageRelease({ staged, site, id, compress = false, compres
     if (problems.length) fail(`the release does not match its own release.json: ${problems[0]}`);
     if (existsSync(target)) fail(`the release ${id} appeared while it was being written`);
     await rename(writing, target);
-    log(`wrote ${path.relative(site, target)}/: ${entries.length} files, ${megabytes(record.totals.bytes)} (the page ${megabytes(Buffer.byteLength(index))}; ${beside.length} files of the staged folder, as they are)`);
+    log(`wrote ${path.relative(site, target)}/: ${entries.length} files of its own, ${megabytes(record.totals.bytes)} (the page ${megabytes(Buffer.byteLength(index))}); ${beside.length} files of the staged folder, as they are, each a file object of the store`);
     log(`  three.js: ${rewritten.three.count} occurrences of ${rewritten.three.from} -> ${rewritten.three.to}`);
-    log(`  fonts: ${rewritten.fonts.count} link to Google Fonts -> ${FONTS_SHEET} (${rewritten.fonts.asked.map((item) => `${item.family} ${item.weights.join("/")}`).join("; ")})`);
+    log(`  fonts: ${rewritten.fonts.count} link to Google Fonts -> ${rewritten.fonts.to} (${rewritten.fonts.asked.map((item) => `${item.family} ${item.weights.join("/")}`).join("; ")})`);
+    log(`  the files block: ${Object.keys(filesHere).length} keys in index.html and root.html, ${Object.keys(filesUnlisted).length} in ${UNLISTED_PAGE}`);
     log(`  the site's words: the About words and ${words.views.length} views' names, read from the staged page; the share picture ${SHARE} (${share.width} by ${share.height}, ${share.bytes.length} bytes); root files ${ROOT_FILES.join(", ")} (for --release)`);
     log(carried === null ? "  replay packages: none (--no-packages)" : `  replay packages: ${carried.length ? carried.map((pack) => `${pack.id} (${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes${pack.listed ? "" : ", carried and not listed"})`).join(", ") : "none, the site's list names none"}, from the site's list; the cap ${packageCap.toLocaleString("en-US")} bytes a package, ${packagesCap.toLocaleString("en-US")} a release`);
     log(`  the pointer is not moved: node tools/stage_site.mjs --site SITE --id ${id} --release`);
-    return { target, record };
+    return { target, record, store: { written: fresh.map((object) => object.address), standing: [...distinct.keys()].filter((address) => !wrote.placed.has(address)) } };
   } catch (error) {
     await rm(writing, { recursive: true, force: true });
     throw error;
@@ -911,6 +1308,7 @@ export async function stageRelease({ staged, site, id, compress = false, compres
 /** Move the pointer: the release's root.html over SITE/index.html, once its files are checked against its release.json. */
 export async function movePointerTo({ site, id, log = console.log }) {
   const folder = path.join(site, "r", id || "");
+  if (id === STORE) fail(`${STORE} is the site's store, not a release: the pointer names a release`);
   if (!ID.test(id || "") || !existsSync(path.join(folder, "release.json"))) fail(`no release ${id} in ${path.basename(site)}/r/`);
   const problems = await verifyRelease(folder);
   if (problems.length) fail(`the release ${id} no longer matches its release.json (${problems.length}: ${problems.slice(0, 3).join("; ")}): the pointer is not moved`);
@@ -959,6 +1357,7 @@ export async function movePointerTo({ site, id, log = console.log }) {
  */
 export async function moveUnlistedTo({ site, id, log = console.log }) {
   const folder = path.join(site, "r", id || "");
+  if (id === STORE) fail(`${STORE} is the site's store, not a release: the unlisted page's pointer names a release`);
   if (!ID.test(id || "") || !existsSync(path.join(folder, "release.json"))) fail(`no release ${id} in ${path.basename(site)}/r/`);
   if (!existsSync(path.join(folder, UNLISTED_PAGE))) fail(`the release ${id} holds no ${UNLISTED_PAGE} (staged before unlisted experiments came in)`);
   const problems = await verifyRelease(folder);
@@ -994,6 +1393,8 @@ export async function retain({ site, keep, remove = false, log = console.log }) 
   const found = [];
   for (const entry of existsSync(releases) ? await readdir(releases, { withFileTypes: true }) : []) {
     if (!entry.isDirectory()) continue;
+    // The store is no release: never counted, kept or removed here (nothing is ever deleted from it by a tool of the site).
+    if (entry.name === STORE) continue;
     if (entry.name.startsWith(".")) {
       log(`  ${entry.name}: left by a staging that did not finish (not a release; remove it by hand)`);
       continue;
@@ -1013,6 +1414,7 @@ export async function retain({ site, keep, remove = false, log = console.log }) 
   log(`releases, newest first: ${found.map((item) => `${item.id} (${item.date})`).join(", ") || "none"}; the pointer names ${pointer ?? "none"}`);
   log(`kept: ${[...new Set([...kept, ...[pointer, unlistedAt].filter((named) => named && found.some((item) => item.id === named))])].join(", ") || "none"}`);
   log(beyond.length ? `beyond the newest ${keep}: ${beyond.map((item) => item.id).join(", ")}${remove ? "" : " (--remove removes them)"}` : `nothing beyond the newest ${keep}`);
+  if (existsSync(path.join(releases, STORE))) log(`the store (r/${STORE}/) is no release: not counted, and nothing of it is removed (--store lists what no release names)`);
   if (remove) {
     for (const item of beyond) {
       await rm(path.join(releases, item.id), { recursive: true, force: true });
@@ -1028,9 +1430,18 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   const site = value("--site");
   try {
     if (!site) fail("--site names the site's folder");
-    if (value("--staged") && (args.includes("--release") || args.includes("--retain") || args.includes("--unlisted"))) fail("--release, --unlisted and --retain are steps of their own, never run with a staging");
+    if (value("--staged") && ["--release", "--retain", "--unlisted", "--verify", "--store"].some((step) => args.includes(step))) fail("--release, --unlisted, --retain, --verify and --store are steps of their own, never run with a staging");
     const began = Date.now();
-    if (args.includes("--retain")) await retain({ site: path.resolve(site), keep: Number(value("--retain")), remove: args.includes("--remove") });
+    if (args.includes("--store")) await storeReport({ site: path.resolve(site) });
+    else if (args.includes("--verify")) {
+      const id = value("--id");
+      if (!ID.test(id || "") || id === STORE || !existsSync(path.join(path.resolve(site), "r", id, "release.json"))) fail(`no release ${id} in ${path.basename(path.resolve(site))}/r/`);
+      const problems = await verifyRelease(path.join(path.resolve(site), "r", id));
+      const record = JSON.parse(await readFile(path.join(path.resolve(site), "r", id, "release.json"), "utf8"));
+      console.log(`the release ${id}: ${record.files.length} files of its own${record.store ? ` and ${record.store.objects.length} objects of the store (${record.store.objects.reduce((sum, object) => sum + (object.kind === "file" ? 1 : object.files.length), 0)} files)` : " (staged before the store)"} held to its release.json: ${problems.length ? `${problems.length} problems` : "as listed"}`);
+      for (const problem of problems.slice(0, 20)) console.log(`  ${problem}`);
+      if (problems.length) process.exit(1);
+    } else if (args.includes("--retain")) await retain({ site: path.resolve(site), keep: Number(value("--retain")), remove: args.includes("--remove") });
     else if (args.includes("--release")) await movePointerTo({ site: path.resolve(site), id: value("--id") });
     else if (args.includes("--unlisted")) await moveUnlistedTo({ site: path.resolve(site), id: value("--id") });
     else {
