@@ -33,7 +33,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
-import { COVER_WAIT, DESCRIPTION, FILES_FORMAT, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, STORE_ADDRESS, TITLE, UNLISTED_POINTER, filesBlock, folderListing, inlineScripts, jpegSize, keyRefusal, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, storeAddress, storeReport, structuredData, verifyRelease } from "../tools/stage_site.mjs";
+import { COVER_WAIT, DESCRIPTION, FILES_FORMAT, SCENE_NAME, SCRIPT_NAME, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, STORE_ADDRESS, TITLE, UNLISTED_POINTER, filesBlock, folderListing, inlineScripts, jpegSize, keyRefusal, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, storeAddress, storeReport, structuredData, verifyRelease } from "../tools/stage_site.mjs";
 import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
 import { checkUnlisted, newUnlisted, rootRefusal } from "../tools/unlisted_experiment.mjs";
 import { LIST_FORMAT, makeSitePackages, readPackageList } from "../tools/lib/site_packages.mjs";
@@ -125,7 +125,7 @@ async function snapshot(folder, prefix = "") {
   return found;
 }
 
-test("a release holds the staged page but for the declared insertions and the two counted rewrites, and every other file as it was", async () => {
+test("a release holds the staged page but for the declared insertions and the two counted rewrites, its script and scene as file objects of the store that it names, and every other file as it was", async () => {
   const { folder, staged, three, site } = await setUp();
   try {
     const before = await snapshot(staged);
@@ -142,7 +142,20 @@ test("a release holds the staged page but for the declared insertions and the tw
     // The files block: each file the page fetches beside it, by the path it asks for it at, with its object's hash.
     const block = Object.fromEntries(Object.entries(BESIDE).map(([name, content]) => [name, hashOf(Buffer.from(content))]));
     const head = siteHead("v1", words, { share, files: block }), text = siteText("v1", words);
-    assert.equal(index, wrap(body, { lang: "en", head, before: `${text}\n${siteCover(words)}` }), "the page is wrapped as the artifact host wraps it, with lang, the site's head, the text without script and the cover ahead of it, and nothing else");
+    // The page a shell: its module script, as the rewrites leave it, a file object named by <script type="module" src>; its
+    // scene, as staged, a file object named by the viewer's element's src (the viewer fetches it where its element holds no
+    // scene); nothing else of the page changed. Put back, they give the whole page as it was wrapped before the store.
+    const [moduleWhole, moduleCode] = /<script type="module">([\s\S]*?)<\/script>/.exec(body);
+    const scriptAt = storeAddress(hashOf(moduleCode), SCRIPT_NAME), sceneAt = storeAddress(hashOf(SCENE()), SCENE_NAME);
+    assert.deepEqual([scriptAt, sceneAt].map((address) => address.split("/").pop()), ["viewer.js", "scene.json"]);
+    const shell = body.replace(moduleWhole, `<script type="module" src="${scriptAt}"></script>`).replace('<cells-viewer id="cells-viewer">', `<cells-viewer id="cells-viewer" src="${sceneAt}">`).replace(`<script type="application/json">${SCENE()}</script>`, "");
+    assert.equal(index, wrap(shell, { lang: "en", head, before: `${text}\n${siteCover(words)}` }), "the page is wrapped as the artifact host wraps it, with lang, the site's head, the text without script and the cover ahead of it, its script and scene named at their addresses, and nothing else");
+    assert.equal(await readFile(inStore(site, scriptAt), "utf8"), moduleCode, "the script, the page's own module as the rewrites leave it");
+    assert.equal(await readFile(inStore(site, sceneAt), "utf8"), SCENE(), "the scene, the page's own JSON block as staged");
+    assert.equal(index.replace(`<script type="module" src="${scriptAt}"></script>`, moduleWhole).replace(` src="${sceneAt}">`, `>`).replace('<p class="boot" id="cells-boot">Loading…</p>\n  \n', `<p class="boot" id="cells-boot">Loading…</p>\n  <script type="application/json">${SCENE()}</script>\n`), wrap(body, { lang: "en", head, before: `${text}\n${siteCover(words)}` }));
+    assert.ok(!/<script type="module">|<script type="application\/json">\{"format":"cells\.visualizer\.scene/.test(index), "no inline module and no scene left in the page");
+    assert.deepEqual(record.store.objects.filter((object) => object.role).map((object) => [object.role, object.key, object.address, object.format]), [["the page's module script", null, scriptAt, null], ["the page's scene", null, sceneAt, "cells.visualizer.scene@1"]]);
+    assert.deepEqual([record.shell.script, record.shell.scene, record.shell.pages["index.html"]], [scriptAt, sceneAt, Buffer.byteLength(index)]);
     // The head, in its order: the title, the description, the site's address as canonical, a link's preview (its picture the
     // release's own, 1200 by 630, no words over it), the structured data, the text's style, the host profile, the files block.
     assert.deepEqual([...head.matchAll(/<(title|meta|link|script|style)\b([^>]*)>/g)].map((match) => (/(?:name|property|rel|type)="([^"]+)"/.exec(match[2])?.[1] || match[1])), ["title", "description", "canonical", "og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image", "og:image:type", "og:image:width", "og:image:height", "og:image:alt", "twitter:card", "application/ld+json", "style", "style", "application/json", "application/json"]);
@@ -191,8 +204,10 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.ok(!/#[0-9a-f]{3,8}(?![0-9a-f])/i.test(style.replace(/--site-[a-z]+:#[0-9a-f]{6}(33)?/g, "")), "no colour but the page's own");
     assert.equal(NOSCRIPT_STYLE, "#cells-text{visibility:visible;animation:none}#cells-cover{display:none}");
     assert.ok(PAGE_CSS.includes(':root:not([data-theme="light"]) {\n    --bg: #0b151e;') && PAGE_CSS.includes(':root[data-theme="dark"] {\n  --bg: #0b151e;'), "the page's sheet has the dark values under both rules, as the site's style does");
-    assert.deepEqual(inlineScripts(index), inlineScripts(body), "the site adds no script that runs (the content policy's hashes are the page's own)");
-    assert.equal(index.split(THREE_AT).length - 1, 2);
+    assert.deepEqual(inlineScripts(index), inlineScripts(body).filter((script) => script.type === "classic"), "the site adds no script that runs (the content policy's hashes are the page's own); its module runs from its address in the store, which script-src 'self' allows");
+    assert.ok(sitePolicy().includes("script-src 'self'") && sitePolicy({ unlisted: true }).includes("script-src 'self'"));
+    assert.equal(moduleCode.split(THREE_AT).length - 1, 2, "the script imports three.js at its address in the store");
+    assert.ok(!index.includes(THREE_AT), "the shell imports nothing");
     assert.ok(!/cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|\.\/vendor\//.test(index), "no address of the two other parties is left, nor of a release's own vendor/");
     assert.deepEqual(record.rewrites.map((item) => [item.what, item.count, item.to]), [["three.js", 2, THREE_AT], ["fonts", 1, `${FONTS_AT()}fonts.css`]]);
     const root = await readFile(path.join(release, "root.html"), "utf8");
@@ -228,7 +243,7 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.deepEqual(Object.fromEntries(listed.files.map((file) => [file.path, file.sha256])), stands);
     assert.deepEqual(Object.keys(stands).sort(), ["index.html", "llms.txt", "robots.txt", "root.html", "share.jpg", "sitemap.xml", "unlisted.html"], "the release's own folder: its pages, its picture, its root files");
     for (const file of listed.files) assert.equal(file.bytes, (await readFile(path.join(release, file.path))).length, file.path);
-    assert.deepEqual(listed.store.objects.map((object) => object.key).sort(), ["vendor/fonts/", "vendor/three/0.170.0/LICENSE", "vendor/three/0.170.0/three.module.min.js", ...Object.keys(BESIDE)].sort());
+    assert.deepEqual(listed.store.objects.filter((object) => !object.role).map((object) => object.key).sort(), ["vendor/fonts/", "vendor/three/0.170.0/LICENSE", "vendor/three/0.170.0/three.module.min.js", ...Object.keys(BESIDE)].sort());
     for (const [name, content] of Object.entries(BESIDE)) assert.deepEqual([objectOf(listed, name).bytes, objectOf(listed, name).sha256], [Buffer.byteLength(content), sha(Buffer.from(content))], name);
     assert.equal(objectOf(listed, "runs/sheet--a.json").format, "cells.visualizer.replay@1");
     assert.equal(objectOf(listed, "shapes/pack-animals-ions.json").format, "cells.visualizer.machine-shapes@1", "a pack of the shapes, listed by its format");
@@ -241,7 +256,7 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.ok(listed.viewer.commit === null || /^[0-9a-f]{40}$/.test(listed.viewer.commit));
     assert.match(listed.viewer.note, /where the site's staging ran; the page was built where its staged folder was made/, "the commit is the staging's, and the record says so");
     assert.deepEqual(listed.inline_scripts, inlineScripts(root), "the live page sets the manifest's inline-script hashes");
-    assert.deepEqual(listed.inline_scripts.map((script) => script.type), ["classic", "classic", "module"], "the tracker download and JSON blocks are excluded");
+    assert.deepEqual(listed.inline_scripts.map((script) => script.type), ["classic", "classic"], "the tracker download, the module (a file of the store) and JSON blocks are excluded");
     // The share picture, the tracked one; the site's root files, made from the page's words and this release.
     assert.deepEqual(await readFile(path.join(release, SHARE)), await readFile(path.join(ROOT, "data", "site", "share.jpg")));
     assert.deepEqual(jpegSize(await readFile(path.join(release, SHARE))), { width: 1200, height: 630 });
@@ -383,6 +398,11 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     // A page whose sheet gives no dark theme, or which says nothing while it loads: the cover has no colours or words of its own.
     [{ page: PAGE().replace(':root[data-theme="dark"] {', ":root.dark {") }, /gives no dark --bg, dark --fg, dark --muted, dark --accent/],
     [{ page: PAGE().replace('<p class="boot" id="cells-boot">Loading…</p>', "") }, /says nothing while it loads/],
+    // A page the shell cannot be made from (section 12): two module scripts, a viewer's element with no scene in it or one
+    // that already names a scene by its address.
+    [{ page: `${PAGE()}<script type="module">\nconsole.log(1);\n</script>\n` }, /the page holds 2 module scripts: one is what the site's staging writes to the store as viewer\.js/],
+    [{ page: PAGE().replace('<cells-viewer id="cells-viewer">', '<cells-viewer id="cells-viewer" src="scene.json">') }, /already names a scene by its address \(src\)/],
+    [{ page: PAGE().replace('<cells-viewer id="cells-viewer">', '<cells-viewer id="cells-viewer">\n  <script type="application/json">{}</script>') }, /the page's viewer's element holds 2 JSON blocks: one, its scene, is what the site's staging writes to the store as scene\.json/],
   ];
   for (const [given, refusal] of cases) {
     const { folder, staged, three, site } = await setUp(given);
