@@ -1721,10 +1721,16 @@ def test_triangulated_3d_mesh_bridge_and_zero_jax_spatial_replay(tmp_path):
     assert manifest["provenance"]["made_by"] == "cells.records.volume_surface_replay"
     assert manifest["provenance"]["model_id"] == vse_replay.MODEL_ID
     assert manifest["provenance"]["operator_id"] == op.LAW_ID
-    assert manifest["provenance"]["source"] == {
-        "frozen_snapshot": False,
-        "says": replay_rec.NO_SNAPSHOT,
-    }
+    expected_src = replay_rec.source_statement(replay_rec.engine_source())
+    assert manifest["provenance"]["source"] == expected_src
+    if expected_src["frozen_snapshot"]:
+        assert re.fullmatch(r"[0-9a-f]{40}", expected_src["git_revision"]) is not None
+        assert isinstance(expected_src["clean"], bool)
+    else:
+        assert expected_src == {
+            "frozen_snapshot": False,
+            "says": replay_rec.NO_SNAPSHOT,
+        }
     assert ev_doc["source"] == manifest["provenance"]["source"]
     assert "engine" not in manifest["provenance"]["source"]
     assert re.fullmatch(replay_contract.CREATED_PATTERN, manifest["created_utc"]) is not None
