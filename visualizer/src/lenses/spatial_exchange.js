@@ -202,7 +202,9 @@ export class ExchangeGuest {
 
   /**
    * Ask the reader for what a want needs (prepareExchange, within the budget): one read at a time; a newer want stops the
-   * one in flight by its signal (nothing it reads late is kept) and is read once it has stopped.
+   * one in flight by its signal (nothing it reads late is kept) and is read once it has stopped. The want of a stopped
+   * read asked for again is read again once it has stopped, and the newer want is not read: a stopped read is no read of
+   * it, and the want it was stopped for is wanted no more (finding 9 of the review of 20 December 2026).
    */
   request(want) {
     const key = want.key, from = want.from, to = want.to;
@@ -210,7 +212,7 @@ export class ExchangeGuest {
       if (this.reading.key !== key) {
         this.after = { key, from, to };
         this.reading.stop.abort();
-      }
+      } else if (this.reading.stop.signal.aborted) this.after = { key, from, to };
       return this.reading.promise;
     }
     const stop = new AbortController();
@@ -612,22 +614,29 @@ export class ExchangeChoice {
     const element = doc.createElement("p");
     element.className = "sp-exchange-total";
     element.setAttribute("role", "status");
-    const held = { arm, body, element, key: null };
+    const held = { arm, body, element, key: null, said: false };
     this.totals.add(held);
     this.sayTotal(held);
     return element;
   }
 
-  /** A body's total said again where the stretch's rows changed (nothing made otherwise). */
+  /**
+   * A body's total said again where the stretch's rows changed (nothing made otherwise). `key` is the want whose total
+   * the words give, and none while they say anything else (being read, or why not): a stretch returned to says its total
+   * again, never the "being read" of another want (finding 9 of the review of 20 December 2026). `said`: a total said
+   * once, so that a card taken away is let go.
+   */
   sayTotal(held) {
-    if (!held.element.isConnected && held.key !== null) return this.totals.delete(held);
+    if (!held.element.isConnected && held.said) return this.totals.delete(held);
     const guest = this.guests.get(held.arm.run), want = guest?.want;
-    if (!guest || want?.status !== "rows") return void (held.element.textContent = "What it took over the stretch: being read.");
+    const say = (words) => ((held.key = null), (held.element.textContent = words));
+    if (!guest || want?.status !== "rows") return void say("What it took over the stretch: being read.");
     const key = `${want.key}|${held.body}`;
     if (key === held.key) return;
     const found = held.arm.run.exchangeTotals(this.id, want.from, want.to, { entity: held.body, member: guest.memberPlace(this.member) });
-    if (found.status !== "summed") return void (held.element.textContent = `What it took over the stretch: ${found.status === "loading" ? "being read" : (found.reason ?? found.status)}.`);
+    if (found.status !== "summed") return void say(`What it took over the stretch: ${found.status === "loading" ? "being read" : (found.reason ?? found.status)}.`);
     held.key = key;
+    held.said = true;
     const total = found.total ?? 0, unit = guest.track.amount.unit;
     held.element.textContent = `Over ${this.stretchWords()}: ${number(Math.abs(total))} ${unit} ${wayOf(guest.track, total)} (its own share, the reader's total of ${found.rows} saved row${found.rows === 1 ? "" : "s"}: ${number(total)} ${unit}, positive ${positiveWay(guest.track)}).`;
     held.element.dataset.total = String(total);

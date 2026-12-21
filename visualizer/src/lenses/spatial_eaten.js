@@ -88,6 +88,9 @@ export class EatenCells {
     this.all = null; // every body's sums: { texture, data }
     this.own = null; // the chosen body's sums
     this.key = null; // what the textures hold
+    // The state they were drawn with, kept apart from the state of a want being read: a return to the stretch they hold
+    // says it again, never the "being read" of another stretch (finding 9 of the review of 20 December 2026).
+    this.shown = null;
     this.reading = null; // a read in flight
     this.budget = EXCHANGE_BUDGET; // the most bytes of the exchange's rows the reader is asked to keep for one stretch
     // The last read of a stretch that ended and has not led to a picture: { rows, read, times }. A refusal stands until
@@ -146,7 +149,7 @@ export class EatenCells {
     this.readEnds(choice);
     const { from, to } = this.stretchAt(time, choice), [first, last] = stretchRows(this.saved.times, from, to);
     const member = choice.member ?? 0, key = `${first},${last}|${choice.stretch}|${choice.chosen ?? ""}|${member}`;
-    if (key === this.key) return this.state;
+    if (key === this.key) return (this.state = this.shown);
     const id = this.track.track_id, need = this.run.exchangeNeeds(id, from, to);
     if (need.status === "loading" || (need.status === "exchange" && need.bytes > 0)) {
       // Rows not held, or segments whose times are not (let go since they were first read): asked of the reader. A
@@ -188,7 +191,7 @@ export class EatenCells {
       if (choice.chosen) unread.owns.set(choice.chosen, Math.max(unread.owns.get(choice.chosen) ?? 0, this.seen.own));
     }
     this.ends = this.endsNow();
-    this.state = { status: this.ends ? "drawn" : "loading", reason: this.ends ? null : "Its scale is being read.", from, to, rows: Math.max(0, last - first + 1) };
+    this.state = this.shown = { status: this.ends ? "drawn" : "loading", reason: this.ends ? null : "Its scale is being read.", from, to, rows: Math.max(0, last - first + 1) };
     return this.state;
   }
 
