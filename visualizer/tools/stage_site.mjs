@@ -1,68 +1,101 @@
 #!/usr/bin/env node
-// The site's own release of the viewer (docs/HOSTING_AND_API.md, sections 9 and 10), made from the folder staged for the
-// artifact (tools/stage_publish.py), which it only reads. One build, two targets: the artifact's page stays as it is.
+// The site's own release of the viewer (docs/HOSTING_AND_API.md, sections 9, 10 and 12), made from the folder staged for
+// the artifact (tools/stage_publish.py), which it only reads. One build, two targets: the artifact's page stays as it is.
 //
 //   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 (--packages DIR | --no-packages) [--compress [--compress-cache DIR]] [--files LIST] [--date YYYY-MM-DD] [--viewer-commit SHA]
 //   node tools/stage_site.mjs --site SITE --id v49 --release     the pointer (SITE/index.html) is moved to that release
 //   node tools/stage_site.mjs --site SITE --id v49 --unlisted    the unlisted page's pointer (SITE/.unlisted.html) is moved to it
+//   node tools/stage_site.mjs --site SITE --id v49 --verify      the release held to its release.json, its store objects too
 //   node tools/stage_site.mjs --site SITE --retain 3 [--remove]  the releases beyond the newest three, never the pointer's
+//   node tools/stage_site.mjs --site SITE --store                the store's objects that no release standing in r/ names
 //
-// Staging writes SITE/r/<id>/ and nothing else, once: a release folder that exists is refused, and the folder is written
-// beside under another name and moved into place whole, so it is there complete or not at all. In it:
-//   index.html    the staged page wrapped in a document (build_page.mjs, wrap), with a head for a site (lang, a title,
-//                 a description, the site's address as canonical, link-preview tags with the share picture, structured
-//                 data for the site and its source code, the style of the text and the cover below, in the page's own
-//                 light and dark colours, and what a reader with no script gets in place of the cover), the host profile
-//                 (src/core/host.js), the text a reader with no script gets (the About words as HTML, ahead of the
-//                 page in the body), the cover a visitor with script sees while the page loads (the page's background
-//                 and one turning ring; the About words let through after 20 seconds if the page has not drawn), both
-//                 put away by the page once it has drawn (src/ui/about.js), and two rewrites, each
-//                 counted: every occurrence of three.js's cdnjs address becomes the release's own copy, and the one
-//                 Google Fonts link becomes the release's own sheet. Nothing else of the page changes.
-//                 The words are the page's own: the About words its scene carries (data/site/about.json, which they
+// The store (section 12): SITE/r/store/, shared by every release, where each file a page fetches is held at an address
+// made of its content, so that a file that does not change between releases keeps its address, and a reader's cache keeps
+// it. An object is written once and never changed or removed by any step of this tool:
+//   a file object    /r/store/<hash>/<name>: <hash> the first 32 lower-case hex characters of the SHA-256 of its bytes,
+//                    <name> its own last segment.
+//   a folder object  /r/store/<hash>/<folder>/…: <hash> the same of the SHA-256 of its listing (LISTING_WORDS): one line
+//                    "<sha256 of the file>  <path in the folder>" per file, in the order of the paths' UTF-8 bytes, each
+//                    line ending in a line feed, compressed copies left out; as `sha256sum` writes it, sorted bytewise.
+// The staging holds every object the release needs before it writes anything: one that stands is held to its bytes (a
+// folder's every file, nothing more but compressed copies, each copy unpacking to its file) and not written again; an
+// address taken by other bytes is refused, never written over. A new object is written under a hidden name and moved into
+// place whole (a file by a link, which never replaces what stands; its compressed copies placed before it), so that it is
+// there complete or not at all. Its objects:
+//   each file the staged folder holds beside the page (the runs, the shapes, the proteins, the machines, the models, the
+//                 catalogue, the cards and their details, the claims, the stills), a file object, its bytes as staged. The
+//                 staging's own upload-N.json files are left out; anything the export does not publish is refused (--files
+//                 LIST, the export's own cells-architecture.files.json, holds the folder to exactly that list).
+//   each play package of the spatial replay the release carries (section 11), a folder object: with --packages DIR,
+//                 exactly the packages the tracked list names (data/site/packages.json), as tools/make_site_packages.mjs
+//                 made them into DIR, each held first by tools/lib/site_packages.mjs (sitePackages: on the list, public and
+//                 licensed, a play package within the cap, sound by both validators, and holding exactly the files the
+//                 reader's whole check reads). A package anywhere else (in the staged folder) is refused by name.
+//                 --no-packages stages a release that carries none; one of the two is asked for wherever the list names
+//                 packages. A package the list marks `"listed": false` is carried as every other and plays by its address;
+//                 packages/index.json gives it with `"listed": false` (the landing leaves it out), release.json says it
+//                 carried and not listed, and llms.txt and the sitemap name it nowhere.
+//   three.js      three.module.min.js and its licence, file objects, from node_modules/three at the version the page names.
+//   the fonts     the tracked vendor/fonts/ (the families' own released files, their licences and fonts.css), a folder object.
+//   the page's script and scene   the staged page's one module script (viewer.js) and its scene (scene.json), file objects.
+// The files block (cells.visualizer.files@1, in each page's head directly after the host profile): each file the page
+// fetches beside it, by the path it asks for it at (a key in one form: no leading ./ or /, no .., no empty segment, no query
+// or fragment), and each package by packages/<id>/, with its object's hash. The page resolves a key at
+// /r/store/<hash>/<last segment>; a path with no key is asked as it is (src/core/files.js).
+//
+// Staging then writes SITE/r/<id>/, once: a release folder that exists is refused, and the folder is written beside under
+// another name and moved into place whole, so it is there complete or not at all. In it:
+//   index.html    the staged page as a shell, wrapped in a document (build_page.mjs, wrap), with a head for a site (lang, a
+//                 title, a description, the site's address as canonical, link-preview tags with the share picture,
+//                 structured data for the site and its source code, the style of the text and the cover below, in the
+//                 page's own light and dark colours, and what a reader with no script gets in place of the cover), the
+//                 host profile (src/core/host.js), the files block, the text a reader with no script gets (the About words
+//                 as HTML, ahead of the page in the body), the cover a visitor with script sees while the page loads (the
+//                 page's background and one turning ring; the About words let through after 20 seconds if the page has not
+//                 drawn), both put away by the page once it has drawn (src/ui/about.js). Its module script is named by
+//                 <script type="module" src> and its scene by the viewer's element's src, each at its address in the store;
+//                 and two rewrites, each counted: every occurrence of three.js's cdnjs address becomes three's address in
+//                 the store, and the one Google Fonts link becomes the fonts' sheet in the store. Nothing else of the page
+//                 changes. The words are the page's own: the About words its scene carries (data/site/about.json, which they
 //                 must equal) and its views' names as its script lists them, so the site's words cannot drift from it.
 //   root.html     the same with <base href="/r/<id>/">: copied to SITE/index.html by --release, so that the root page
 //                 fetches its own release's files, and keeps fetching them after the pointer moves on.
 //   unlisted.html the page of an unlisted experiment (docs/HOSTING_AND_API.md, section 11; the owner's decision of 11 December
 //                 2026): the same page with <base href="/r/<id>/">, a host profile of the kind "unlisted", `noindex, nofollow`
-//                 and `no-referrer` in its head, and no analytics script at all (its address is the secret). It plays the
-//                 one package at its own address, /experiments/<UUID>/package/, which no tool of the site touches: the owner
-//                 puts its files in a folder of unlisted experiments outside the site's folder, and the server answers
-//                 /experiments/<UUID>/ with SITE/.unlisted.html, a copy of a release's unlisted.html that --unlisted moves.
+//                 and `no-referrer` in its head, and no analytics script at all (its address is the secret); its files
+//                 block names no package. It plays the one package at its own address, /experiments/<UUID>/package/, which
+//                 no tool of the site touches and which is never in the store: the owner puts its files in a folder of
+//                 unlisted experiments outside the site's folder, and the server answers /experiments/<UUID>/ with
+//                 SITE/.unlisted.html, a copy of a release's unlisted.html that --unlisted moves.
 //   share.jpg     the picture of links shared elsewhere (og:image): the tracked data/site/share.jpg, 1200 by 630, no words.
 //   robots.txt, sitemap.xml, llms.txt   the site's root files (every reader may read everything, the root page, and the
-//                 site in plain Markdown for an agent, with this release's cards and files), copied to SITE/ by --release.
-//   every file the staged folder holds beside the page, at the same path, the same bytes. The staging's own
-//                 upload-N.json files are left out; anything the export does not publish is refused (--files LIST, the
-//                 export's own cells-architecture.files.json, holds the folder to exactly that list).
-//   packages/     the play packages of the spatial replay the release carries (docs/HOSTING_AND_API.md, section 11): with
-//                 --packages DIR, exactly the packages the tracked list names (data/site/packages.json), as
-//                 tools/make_site_packages.mjs made them into DIR, each held first by tools/lib/site_packages.mjs
-//                 (sitePackages: on the list, public and licensed, a play package within the cap, sound by both
-//                 validators, and holding exactly the files the reader's whole check reads), each at
-//                 packages/<id>/; and packages/index.json, the list the page reads, made by the local server's own
-//                 function (tools/serve.mjs, listPackages) from the folders as they stand in the release. The pages' host
-//                 profile then names the folder (`packages`), and the page lists and plays those packages alone. A
-//                 package anywhere else (in the staged folder) is refused by name. --no-packages stages a release
-//                 that carries none; one of the two is asked for wherever the list names packages. A package the list
-//                 marks `"listed": false` is carried as every other and plays by its address; packages/index.json gives
-//                 it with `"listed": false` (the landing leaves it out), release.json says it carried and not listed,
-//                 and llms.txt and the sitemap name it nowhere.
-//   vendor/three/<version>/   three.module.min.js and its licence, from node_modules/three, at the version the page names.
-//   vendor/fonts/             the tracked vendor/fonts/: the families' own released files, their licences and fonts.css.
-//   release.json  what the release is (cells.visualizer.release@1): every file with its bytes, SHA-256 and, for JSON, the
-//                 format it names; no path of this machine.
+//                 site in plain Markdown for an agent, with this release's cards and each file at its address in the
+//                 store), copied to SITE/ by --release.
+//   packages/index.json   the list of the play packages the page reads, made by the local server's own function
+//                 (tools/serve.mjs, listPackages) from the packages the release carries. The pages' host profile then
+//                 names the folder (`packages`), and the page lists and plays those packages alone.
+//   release.json  what the release is (cells.visualizer.release@1): each of its own files with its bytes, SHA-256 and, for
+//                 JSON, the format it names; the files block; and every store object it uses (`store.objects`: its key,
+//                 or its role for the page's script and scene; its address, kind, bytes, SHA-256 or, for a folder, its
+//                 listing's SHA-256 and each of its files; its compressed copies; whether this staging wrote it); no path
+//                 of this machine.
 //   --compress    a .br and a .gz copy beside each HTML, JSON, JavaScript and CSS file and each package's binary resource,
-//                 where it is smaller, for a server to send as they are. --compress-cache DIR keeps each file's copies
+//                 where it is smaller, for a server to send as they are: the release's own and each new store object's (an
+//                 object that stands keeps the copies it was written with). --compress-cache DIR keeps each file's copies
 //                 there by its SHA-256 and the compressors' settings (COMPRESSION), so that a file whose bytes were
 //                 compressed before takes its copies from there, each unpacked first and held to the file's bytes.
+// store is the store's name and never a release's id. Releases staged before the store (their files in their own folder,
+// their release.json naming no store) stand as they are and are held to their own lists as before.
 // --viewer-commit SHA: where the staging runs in a clean tree that is no repository (made by `git archive` of a commit), the
 // commit it was made from, which release.json then records (clean, by how the tree was made). In a checkout it must be the
 // checkout's own commit, or the staging is refused.
-// --release checks every file of the release against its release.json, then copies its root files to SITE/ (robots.txt,
-// sitemap.xml, llms.txt, each written beside and moved into place; a release that has none, an older one, leaves none:
-// those of the release before are removed) and its root.html over SITE/index.html, with its compressed copies where the
-// release has them (index.html.br, .gz), and says what it wrote and which release the pointer left. Nothing else is touched.
+// --release checks every file of the release and every store object it lists against its release.json, then copies its
+// root files to SITE/ (robots.txt, sitemap.xml, llms.txt, each written beside and moved into place; a release that has
+// none, an older one, leaves none: those of the release before are removed) and its root.html over SITE/index.html, with
+// its compressed copies where the release has them (index.html.br, .gz), and says what it wrote and which release the
+// pointer left. Nothing else is touched. --unlisted checks the same before it moves its pointer.
+// --retain counts the releases in r/ and never the store, which it neither counts nor removes; --store lists the objects
+// no release standing in r/ names, with their bytes, and removes nothing.
 //
 // Node's own modules only, besides the viewer's own build_page.mjs and git_state.mjs, and its page's own readers of the
 // About words (src/ui/about.js) and of the landing's cards (src/replay/landing.js), which need no document.
