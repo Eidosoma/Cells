@@ -53,12 +53,14 @@ from cells.definitions import surface_pump_v3_spec as inner_spec
 from cells.records import run_view
 from cells.registry import ids, kind_registry, model_table
 from cells.registry import laws as law_registry
+from cells.registry import machines as machine_registry
 from cells.registry import operators as operator_registry
 from cells.registry.kind_registry import qualified
 
 FORMAT = "cells.declarations@3"
 STANDING_FORMAT = "cells.standing@1"
 STANDING_MANIFEST_FORMAT = "cells.standing_manifest@1"
+MACHINES_MANIFEST_FORMAT = "cells.machines_manifest@1"
 KIND_INTERFACE = "cells.kind@1"
 OPERATOR_INTERFACE = operator_registry.COMPOSITE_INTERFACE
 # Runs @3's own laws and its kinds (registry/kind_registry.py).
@@ -69,7 +71,13 @@ COMPOSITE = qualified(composite_spec.MODEL_ID)  # Runs the composite's operators
 LIBRARY = "docs/library"
 STANDING_FILE = f"{LIBRARY}/standing.json"
 SECTIONS = MappingProxyType(
-    {"law": "laws", "kind": "kinds", "operator": "operators", "model": "models"}
+    {
+        "law": "laws",
+        "kind": "kinds",
+        "operator": "operators",
+        "model": "models",
+        "machine": "machines",
+    }
 )
 # The one switch (§3.4): `doc` stays null until every page is written, so a `doc` that is not null
 # always names a file. The commit that writes the last page sets it, with the library's check.
@@ -77,6 +85,7 @@ PAGES_COMPLETE = False
 
 TOP_KEYS = ("dirty", "kind", "models", "not_extracted", "origin", "pieces", "revision")
 STANDING_TOP_KEYS = ("format", "legacy_unstated_pieces", "models", "pieces", "status_vocabulary")
+STANDING_OPTIONAL_TOP_KEYS = ("machines",)
 STANDING_ENTRY_KEYS = ("scope", "status", "status_source")
 STANDING_ENTRY_OPTIONAL_KEYS = ("records",)
 STANDING_MANIFEST_TOP_KEYS = (
@@ -87,6 +96,59 @@ STANDING_MANIFEST_TOP_KEYS = (
     "pieces",
     "revision",
     "status_vocabulary",
+)
+MACHINES_MANIFEST_TOP_KEYS = (
+    "dirty",
+    "format",
+    "machines",
+    "origin",
+    "revision",
+    "status_vocabulary",
+)
+MACHINE_ENTRY_KEYS = (
+    "bound_pieces",
+    "declared_id",
+    "doc",
+    "host",
+    "id",
+    "identity",
+    "kernels",
+    "line",
+    "models",
+    "models_explicitly",
+    "module",
+    "module_path",
+    "name",
+    "namespace",
+    "omits",
+    "provenance",
+    "representation",
+    "runnable",
+    "standing",
+    "test",
+    "version",
+)
+MACHINE_HOST_KEYS = ("ends", "kind", "location")
+MACHINE_BOUND_PIECE_KEYS = ("id", "piece", "required", "role", "summary")
+MACHINE_IDENTITY_KEYS = (
+    "canonical_name",
+    "complex_class",
+    "ec_number",
+    "go_complex_id",
+    "preparations",
+    "subunit_architecture",
+)
+MACHINE_PREPARATION_KEYS = (
+    "c_ring_subunits",
+    "citation",
+    "compartment",
+    "doi",
+    "notes",
+    "organism",
+    "parameter_status",
+    "preparation_id",
+    "stoichiometry",
+    "taxon_id",
 )
 STANDING_STATUSES = (
     "development",
@@ -832,7 +894,9 @@ def _validate_standing_source(label, source, root, anchor_cache, out):
             out.append(f"{label}: status_source anchor not found: {source}")
 
 
-def _validate_standing_record(label, record, allowed_statuses, root, anchor_cache, out, *, allow_records):
+def _validate_standing_record(
+    label, record, allowed_statuses, root, anchor_cache, out, *, allow_records
+):
     if not isinstance(record, dict):
         out.append(f"{label}: entry must be a JSON object")
         return
@@ -869,13 +933,18 @@ def _validate_standing_record(label, record, allowed_statuses, root, anchor_cach
                 )
 
 
-def standing_errors(standing, doc, repo_root=None):
+def standing_errors(standing, doc, repo_root=None, *, machines=None):
     """Why `standing` is not a valid `cells.standing@1` record for `doc` (empty: valid)."""
     if not isinstance(standing, dict):
         return [f"standing record must be a JSON object ({STANDING_FORMAT})"]
     out = []
-    if set(standing) != set(STANDING_TOP_KEYS):
-        out.append(f"top-level keys must be {', '.join(STANDING_TOP_KEYS)}")
+    required_top = set(STANDING_TOP_KEYS)
+    allowed_top = required_top | set(STANDING_OPTIONAL_TOP_KEYS)
+    if not (required_top <= set(standing) <= allowed_top):
+        out.append(
+            f"top-level keys must be {', '.join(STANDING_TOP_KEYS)}"
+            f" (plus optional {', '.join(STANDING_OPTIONAL_TOP_KEYS)})"
+        )
     if standing.get("format") != STANDING_FORMAT:
         out.append(f"format must be {STANDING_FORMAT}")
     vocab = standing.get("status_vocabulary")
@@ -908,8 +977,20 @@ def standing_errors(standing, doc, repo_root=None):
     if not isinstance(models, dict):
         out.append("models must be a JSON object keyed by model ID")
         models = {}
+    if "machines" in standing:
+        standing_machines = standing.get("machines")
+        if not isinstance(standing_machines, dict):
+            out.append("machines must be a JSON object keyed by machine ID")
+            standing_machines = {}
+    else:
+        standing_machines = {}
     registered_pieces = {e["id"] for e in doc["pieces"]}
     registered_models = {m["id"] for m in doc["models"]}
+    registered_machines = (
+        {m["id"] for m in machines}
+        if machines is not None
+        else {qualified(m.machine_id) for m in machine_registry.active().machines()}
+    )
     for unknown in sorted(set(pieces) - registered_pieces):
         out.append(f"unknown piece ID in pieces: {unknown}")
     for unknown in sorted(legacy_set - registered_pieces):
@@ -922,6 +1003,12 @@ def standing_errors(standing, doc, repo_root=None):
         )
     for unknown in sorted(set(models) - registered_models):
         out.append(f"unknown model ID in models: {unknown}")
+    for unknown in sorted(set(standing_machines) - registered_machines):
+        out.append(f"unknown machine ID in machines: {unknown}")
+    for unrecorded in sorted(registered_machines - set(standing_machines)):
+        out.append(
+            f"unrecorded machine ID {unrecorded}: add its standing row to {STANDING_FILE}"
+        )
     root = _repo_root(repo_root)
     anchor_cache = {}
     for piece_id, entry in sorted(pieces.items()):
@@ -944,12 +1031,22 @@ def standing_errors(standing, doc, repo_root=None):
             out,
             allow_records=True,
         )
+    for machine_id, entry in sorted(standing_machines.items()):
+        _validate_standing_record(
+            f"machines[{machine_id}]",
+            entry,
+            allowed_statuses,
+            root,
+            anchor_cache,
+            out,
+            allow_records=True,
+        )
     return out
 
 
-def validate_standing(standing, doc, repo_root=None):
+def validate_standing(standing, doc, repo_root=None, *, machines=None):
     """Validate `standing` against `doc` and checkout citations; raise `ValueError` on any error."""
-    errors = standing_errors(standing, doc, repo_root=repo_root)
+    errors = standing_errors(standing, doc, repo_root=repo_root, machines=machines)
     if errors:
         raise ValueError(f"invalid {STANDING_FORMAT} standing record: " + "; ".join(errors))
     return standing
@@ -1026,6 +1123,288 @@ def standing_manifest(standing_file=None, *, doc=None, repo_root=None):
     return _build_standing_manifest(standing, doc)
 
 
+# ------------------------------------------------------------------ machines manifest
+
+
+def _machine_entry(machine, *, module, piece_kinds, standing_entry):
+    key = qualified(machine.machine_id)
+    parts = ids.parts(key)
+    bound_pieces = []
+    for bp in machine.bound_pieces:
+        bp_key = qualified(bp.id)
+        bound_pieces.append(
+            dict(
+                id=bp_key,
+                piece=piece_kinds.get(bp_key),
+                role=bp.role,
+                required=bp.required,
+                summary=bp.summary,
+            )
+        )
+    identity = dict(
+        canonical_name=machine.identity.canonical_name,
+        complex_class=machine.identity.complex_class,
+        ec_number=machine.identity.ec_number,
+        go_complex_id=machine.identity.go_complex_id,
+        subunit_architecture=dict(sorted(machine.identity.subunit_architecture.items())),
+        preparations=[
+            dict(
+                preparation_id=prep.preparation_id,
+                organism=prep.organism,
+                taxon_id=prep.taxon_id,
+                compartment=prep.compartment,
+                c_ring_subunits=prep.c_ring_subunits,
+                stoichiometry=dict(sorted(prep.stoichiometry.items())),
+                parameter_status=prep.parameter_status,
+                citation=prep.citation,
+                doi=prep.doi,
+                notes=prep.notes,
+            )
+            for prep in machine.identity.preparations
+        ],
+    )
+    return dict(
+        id=key,
+        declared_id=machine.machine_id,
+        namespace=parts.namespace,
+        name=parts.name,
+        version=parts.major,
+        module=module,
+        module_path=module_path(module),
+        line=declaration_line(
+            module, machine_registry.MachineDeclaration, machine.machine_id, "machine_id"
+        ),
+        doc=_doc("machine", key, module),
+        representation=machine.representation,
+        runnable=True,
+        models=list(machine.models),
+        host=dict(
+            kind=qualified(machine.host_kind),
+            location=machine.host_location,
+            ends=dict(sorted(machine.host_ends.items())),
+        ),
+        bound_pieces=bound_pieces,
+        models_explicitly=list(machine.models_explicitly),
+        omits=list(machine.omits),
+        identity=identity,
+        kernels=dict(
+            build_transporter=kernel(machine.build_transporter),
+            build_world_definition=kernel(machine.build_world_definition),
+        ),
+        provenance=_provenance(machine),
+        test=machine.test,
+        standing=_copy_standing_entry(standing_entry) if standing_entry is not None else None,
+    )
+
+
+def _build_machines_manifest(standing, doc):
+    reg = machine_registry.active()
+    piece_kinds = {e["id"]: e["piece"] for e in doc["pieces"]}
+    standing_machines = (
+        standing.get("machines", {})
+        if isinstance(standing, dict) and isinstance(standing.get("machines"), dict)
+        else {}
+    )
+    entries = []
+    for machine in reg.machines():
+        key = qualified(machine.machine_id)
+        entries.append(
+            _machine_entry(
+                machine,
+                module=reg.module(machine.machine_id),
+                piece_kinds=piece_kinds,
+                standing_entry=standing_machines.get(key),
+            )
+        )
+    vocab = (
+        dict(sorted(standing["status_vocabulary"].items()))
+        if isinstance(standing, dict) and isinstance(standing.get("status_vocabulary"), dict)
+        else {}
+    )
+    return dict(
+        format=MACHINES_MANIFEST_FORMAT,
+        revision=doc["revision"],
+        dirty=doc["dirty"],
+        origin=doc["origin"],
+        status_vocabulary=vocab,
+        machines=entries,
+    )
+
+
+def machines_manifest(standing_file=None, *, doc=None, repo_root=None):
+    """Deterministic companion machines manifest (`cells.machines_manifest@1`) listing every
+    registered runnable molecular machine, its bound pieces, explicit inclusions/omissions,
+    biological identity and preparations, runnable builders, and standing record."""
+    standing = load_standing(standing_file)
+    if doc is None:
+        doc = _manifest_with_standing(standing)
+    if standing is not None:
+        validate_standing(standing, doc, repo_root=repo_root)
+    return _build_machines_manifest(standing, doc)
+
+
+def machines_format_errors(mdoc):
+    """Why `mdoc` is not a valid `cells.machines_manifest@1` manifest (empty: valid)."""
+    if not isinstance(mdoc, dict) or mdoc.get("format") != MACHINES_MANIFEST_FORMAT:
+        return [f"its format is {MACHINES_MANIFEST_FORMAT}"]
+    out = []
+    if set(mdoc) != set(MACHINES_MANIFEST_TOP_KEYS):
+        out.append(f"its top-level keys are {', '.join(MACHINES_MANIFEST_TOP_KEYS)}")
+    if not isinstance(mdoc.get("status_vocabulary"), dict):
+        out.append("status_vocabulary must be a JSON object")
+    machines = mdoc.get("machines")
+    if not isinstance(machines, list):
+        return [*out, "its machines are a list"]
+    seen = set()
+    ordered_ids = []
+    for entry in machines:
+        if not _keys(entry, MACHINE_ENTRY_KEYS):
+            out.append(
+                f"a machine has exactly the keys {', '.join(MACHINE_ENTRY_KEYS)}: {entry!r:.120}"
+            )
+            continue
+        mid = entry["id"]
+        if not ids.piece(mid, family="machine") or mid in seen:
+            out.append(f"{mid}: a machine ID (namespace.machine.name@major), listed once")
+        seen.add(mid)
+        ordered_ids.append(mid)
+        if entry["runnable"] is not True:
+            out.append(f"{mid}: runnable must be true (illustration-only machines are refused)")
+        page = page_path("machine", mid) if ids.piece(mid, family="machine") else None
+        if entry["doc"] is not None and entry["doc"] != page:
+            out.append(f"{mid}: its doc is its page's path, {page}")
+        if not isinstance(entry["models"], list) or not entry["models"]:
+            out.append(f"{mid}: models must be a non-empty list")
+        host = entry["host"]
+        if (
+            not _keys(host, MACHINE_HOST_KEYS)
+            or not isinstance(host["ends"], dict)
+            or not host["ends"]
+        ):
+            out.append(f"{mid}: host has exactly the keys {', '.join(MACHINE_HOST_KEYS)}")
+        bound = entry["bound_pieces"]
+        if not isinstance(bound, list) or not bound:
+            out.append(f"{mid}: bound_pieces must be a non-empty list")
+        else:
+            for bp in bound:
+                if (
+                    not _keys(bp, MACHINE_BOUND_PIECE_KEYS)
+                    or bp["piece"] not in ("law", "kind", "operator")
+                    or not isinstance(bp["required"], bool)
+                ):
+                    out.append(
+                        f"{mid}: each bound piece has exactly the keys "
+                        f"{', '.join(MACHINE_BOUND_PIECE_KEYS)}"
+                    )
+            if _keys(host, MACHINE_HOST_KEYS) and host["kind"] not in {
+                bp.get("id") for bp in bound if isinstance(bp, dict)
+            }:
+                out.append(f"{mid}: host.kind {host['kind']} must appear in bound_pieces")
+        if not isinstance(entry["models_explicitly"], list) or not entry["models_explicitly"]:
+            out.append(f"{mid}: models_explicitly must be a non-empty list")
+        if not isinstance(entry["omits"], list) or not entry["omits"]:
+            out.append(f"{mid}: omits must be a non-empty list")
+        ident = entry["identity"]
+        if not _keys(ident, MACHINE_IDENTITY_KEYS) or not isinstance(ident["preparations"], list):
+            out.append(
+                f"{mid}: identity has exactly the keys {', '.join(MACHINE_IDENTITY_KEYS)}"
+            )
+        else:
+            for prep in ident["preparations"]:
+                if (
+                    not _keys(prep, MACHINE_PREPARATION_KEYS)
+                    or prep["parameter_status"] not in machine_registry.PARAMETER_STATUSES
+                ):
+                    out.append(
+                        f"{mid}: each preparation has exactly the keys "
+                        f"{', '.join(MACHINE_PREPARATION_KEYS)} and a valid parameter_status"
+                    )
+        kernels = entry["kernels"]
+        if (
+            not isinstance(kernels, dict)
+            or not {"build_transporter", "build_world_definition"} <= set(kernels)
+            or any(not _keys(k, KERNEL_KEYS) for k in kernels.values())
+        ):
+            out.append(
+                f"{mid}: kernels must hold build_transporter and build_world_definition, "
+                f"each with keys {', '.join(KERNEL_KEYS)}"
+            )
+        if not _keys(entry["provenance"], PROVENANCE_KEYS):
+            out.append(f"{mid}: provenance has exactly the keys {', '.join(PROVENANCE_KEYS)}")
+        st = entry["standing"]
+        if st is not None:
+            if (
+                not isinstance(st, dict)
+                or not (
+                    set(STANDING_ENTRY_KEYS)
+                    <= set(st)
+                    <= set(STANDING_ENTRY_KEYS) | set(STANDING_ENTRY_OPTIONAL_KEYS)
+                )
+                or not isinstance(st["status"], str)
+                or not st["status"].strip()
+                or not isinstance(st["status_source"], str)
+                or not st["status_source"].strip()
+                or not isinstance(st["scope"], str)
+                or not st["scope"].strip()
+                or "\n" in st["scope"]
+                or "\r" in st["scope"]
+            ):
+                out.append(
+                    f"{mid}: standing must carry non-empty status, status_source, "
+                    "and single-line scope"
+                )
+    if ordered_ids != sorted(ordered_ids):
+        out.append("machines must be sorted by id")
+    return out
+
+
+def machines_coverage_errors(mdoc, doc=None):
+    """Where `mdoc` disagrees with active machine, piece, and model registries."""
+    reg = machine_registry.active()
+    registered = {qualified(m.machine_id) for m in reg.machines()}
+    listed = {m["id"] for m in mdoc["machines"]}
+    out = [f"registered machine {i} has no entry" for i in sorted(registered - listed)] + [
+        f"listed machine {i} is not registered" for i in sorted(listed - registered)
+    ]
+    if doc is None:
+        laws = law_registry.active()
+        kinds = kind_registry.active()
+        operators = operator_registry.active()
+        known_pieces = {("law", key) for key in laws._laws}
+        known_pieces |= {("kind", qualified(k.kind_id)) for k in kinds.model_keys().values()}
+        known_pieces |= {("operator", qualified(op.LAW_ID)) for op in operators.operators()}
+        known_pieces |= {
+            ("operator", qualified(d.operator_id)) for d in operators.family_operators()
+        }
+        known_models = {qualified(key) for key in model_table.MODELS}
+    else:
+        known_pieces = {(e["piece"], e["id"]) for e in doc["pieces"]}
+        known_models = {m["id"] for m in doc["models"]}
+    for entry in mdoc["machines"]:
+        mid = entry["id"]
+        for model_id in entry["models"]:
+            if model_id not in known_models:
+                out.append(f"{mid}: model {model_id} is not in declarations models")
+        host_kind = entry["host"]["kind"]
+        if ("kind", host_kind) not in known_pieces:
+            out.append(f"{mid}: host kind {host_kind} is not registered")
+        for bp in entry["bound_pieces"]:
+            if (bp["piece"], bp["id"]) not in known_pieces:
+                out.append(f"{mid}: bound piece ({bp['piece']}, {bp['id']}) is not registered")
+    return out
+
+
+def read_machines(path):
+    """A machines manifest file (`cells.machines_manifest@1`), refused unless well formed."""
+    mdoc = json.loads(Path(path).read_text(encoding="utf-8"))
+    errors = machines_format_errors(mdoc)
+    if errors:
+        raise ValueError(
+            f"{path}: not a {MACHINES_MANIFEST_FORMAT} manifest: " + "; ".join(errors)
+        )
+    return mdoc
+
+
 # ------------------------------------------------------------------ the manifest
 
 
@@ -1058,8 +1437,9 @@ def _manifest_with_standing(standing):
 
 def manifest(standing_file=None):
     """The manifest of the active registries and the static model table, as JSON data (module
-    docstring). Populates each piece's `status` and `status_source` from `docs/library/standing.json`
-    (or `standing_file`) when present, degrading cleanly to None/None when absent."""
+    docstring). Populates each piece's `status` and `status_source` from
+    `docs/library/standing.json` (or `standing_file`) when present, degrading cleanly to
+    None/None when absent."""
     return _manifest_with_standing(load_standing(standing_file))
 
 
@@ -1158,18 +1538,30 @@ def read(path):
     return doc
 
 
-def write(path, standing_file=None, standing_out=None):
+def write(path, standing_file=None, standing_out=None, machines_out=None):
     """Write the active registries' manifest to `path` (refused if it exists), checked first.
-    When `standing_out` is given, also writes the companion `cells.standing_manifest@1` file in
-    the same publication step (sharing `revision`, `dirty`, and `origin`)."""
+    When `standing_out` or `machines_out` is given, also writes the companion
+    `cells.standing_manifest@1` and/or `cells.machines_manifest@1` files in the same publication
+    step (sharing identical `revision`, `dirty`, and `origin`)."""
     path = Path(path)
     standing_out_path = Path(standing_out) if standing_out is not None else None
-    if standing_out_path is not None and path.resolve() == standing_out_path.resolve():
-        raise ValueError(f"--out and --standing-out must be distinct files: {path}")
-    if path.exists():
-        raise FileExistsError(f"{path} exists; choose a new file")
-    if standing_out_path is not None and standing_out_path.exists():
-        raise FileExistsError(f"{standing_out_path} exists; choose a new file")
+    machines_out_path = Path(machines_out) if machines_out is not None else None
+    named_outputs = [("--out", path)]
+    if standing_out_path is not None:
+        named_outputs.append(("--standing-out", standing_out_path))
+    if machines_out_path is not None:
+        named_outputs.append(("--machines-out", machines_out_path))
+    seen_resolved = {}
+    for flag, out_path in named_outputs:
+        resolved = out_path.resolve()
+        if resolved in seen_resolved:
+            raise ValueError(
+                f"{seen_resolved[resolved]} and {flag} must be distinct files: {out_path}"
+            )
+        seen_resolved[resolved] = flag
+    for _, out_path in named_outputs:
+        if out_path.exists():
+            raise FileExistsError(f"{out_path} exists; choose a new file")
     standing = load_standing(standing_file)
     doc = _manifest_with_standing(standing)
     errors = format_errors(doc) + coverage_errors(doc)
@@ -1178,9 +1570,20 @@ def write(path, standing_file=None, standing_out=None):
     if standing is not None:
         validate_standing(standing, doc)
     sdoc = _build_standing_manifest(standing, doc) if standing_out_path is not None else None
+    mdoc = None
+    if machines_out_path is not None:
+        mdoc = _build_machines_manifest(standing, doc)
+        m_errors = machines_format_errors(mdoc) + machines_coverage_errors(mdoc, doc)
+        if m_errors:
+            raise ValueError(
+                f"The {MACHINES_MANIFEST_FORMAT} manifest does not cover the registries: "
+                + "; ".join(m_errors)
+            )
     path.write_text(dumps(doc))
     if standing_out_path is not None:
         standing_out_path.write_text(dumps(sdoc))
+    if machines_out_path is not None:
+        machines_out_path.write_text(dumps(mdoc))
     return doc
 
 
@@ -1202,8 +1605,19 @@ def main(argv=None):
         default=None,
         help=f"optional path to write the companion standing manifest ({STANDING_MANIFEST_FORMAT})",
     )
+    parser.add_argument(
+        "--machines-out",
+        type=Path,
+        default=None,
+        help=f"optional path to write the companion machines manifest ({MACHINES_MANIFEST_FORMAT})",
+    )
     args = parser.parse_args(argv)
-    doc = write(args.out, standing_file=args.standing, standing_out=args.standing_out)
+    doc = write(
+        args.out,
+        standing_file=args.standing,
+        standing_out=args.standing_out,
+        machines_out=args.machines_out,
+    )
     summary = dict(
         out=str(args.out),
         kind=FORMAT,
@@ -1215,5 +1629,9 @@ def main(argv=None):
     if args.standing_out is not None:
         summary["standing_out"] = str(args.standing_out)
         summary["standing_format"] = STANDING_MANIFEST_FORMAT
+    if args.machines_out is not None:
+        summary["machines_out"] = str(args.machines_out)
+        summary["machines_format"] = MACHINES_MANIFEST_FORMAT
+        summary["machines"] = len(machine_registry.active().machines())
     print(json.dumps(summary))
     return 0

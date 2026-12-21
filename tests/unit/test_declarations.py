@@ -167,7 +167,9 @@ def test_the_format_round_trips_and_the_reader_refuses_a_malformed_manifest(tmp_
             doc, pieces=[{k: v for k, v in entry.items() if k != "status"}]
         ),
         "listed once": dict(doc, pieces=[entry, entry]),
-        "copied from a record": dict(doc, pieces=[dict(entry, status="judged", status_source=None)]),
+        "copied from a record": dict(
+            doc, pieces=[dict(entry, status="judged", status_source=None)]
+        ),
         "not extracted, so null": dict(doc, pieces=[dict(kind, ledgers=["material"])]),
         "each read has exactly the keys": dict(
             doc, pieces=[dict(operator, reads=[{"name": operator["reads"][0]["name"]}])]
@@ -557,7 +559,10 @@ def test_standing_record_contract_and_roundtrip(tmp_path, monkeypatch, _live_doc
     assert sdoc["pieces"] == standing["pieces"] and sdoc["models"] == standing["models"]
 
     # Negative failure cases (all strictly in-memory; must raise ValueError).
-    valid_source = "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed"
+    valid_source = (
+        "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-"
+        "91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed"
+    )
     neg_cases = []
 
     bad_unknown_piece = copy.deepcopy(standing)
@@ -731,7 +736,10 @@ def test_standing_record_contract_and_roundtrip(tmp_path, monkeypatch, _live_doc
     toggle_file = tmp_path / "standing_toggle.json"
     toggled = copy.deepcopy(standing)
     toggled_scope = "Temporary fixture toggle: paused in O1 round-trip verification."
-    toggled_source = "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
+    toggled_source = (
+        "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-"
+        "four-fr-choices-decided-with-the-advisor"
+    )
     toggled["pieces"][div_id] = {
         "status": "paused",
         "status_source": toggled_source,
@@ -788,3 +796,212 @@ def test_standing_record_contract_and_roundtrip(tmp_path, monkeypatch, _live_doc
     absent_sdoc = declarations.standing_manifest(doc=absent_doc)
     assert absent_sdoc["format"] == declarations.STANDING_MANIFEST_FORMAT
     assert absent_sdoc["pieces"] == {} and absent_sdoc["models"] == {}
+
+
+def test_machines_manifest_contract_refusals_and_single_source_propagation(
+    tmp_path, monkeypatch, capsys, _live_doc
+):
+    """O2 companion machines manifest (`cells.machines_manifest@1`): CLI round-trip, determinism,
+    collision refusals, zero breakage to `cells.declarations@3` and `cells.standing_manifest@1`
+    (plus read-only visualizer compatibility check), planted declaration/manifest/standing errors,
+    and single-source scope mutation propagation across `machines_manifest`, machine page, and
+    library index with clean restoration."""
+    import importlib.util
+
+    from cells.ensemble import cli as ensemble_cli
+    from cells.machines import atp_synthase
+    from cells.registry import machines as machine_registry
+    from scripts import library_pages as library
+
+    doc = _live_doc
+    pinned_rev = {"revision": doc["revision"], "dirty": doc["dirty"], "origin": doc["origin"]}
+    monkeypatch.setattr(ensemble_cli, "source_revision", lambda: pinned_rev)
+
+    # 1. Exact schema invariance of existing cells.declarations@3 and cells.standing_manifest@1.
+    assert set(doc) == set(declarations.TOP_KEYS)
+    assert {e["piece"] for e in doc["pieces"]} <= {"law", "kind", "operator"}
+    sdoc = declarations.standing_manifest(doc=doc)
+    assert set(sdoc) == set(declarations.STANDING_MANIFEST_TOP_KEYS)
+    assert "machines" not in sdoc
+
+    # 2. CLI --machines-out round-trip, determinism, shared revision/dirty/origin, and collisions.
+    out = tmp_path / "declarations.json"
+    stand_out = tmp_path / "standing.json"
+    mach_out = tmp_path / "machines.json"
+    assert (
+        main(
+            [
+                "declarations",
+                "--out",
+                str(out),
+                "--standing-out",
+                str(stand_out),
+                "--machines-out",
+                str(mach_out),
+            ]
+        )
+        == 0
+    )
+    cli_summary = json.loads(capsys.readouterr().out)
+    assert cli_summary["machines_format"] == declarations.MACHINES_MANIFEST_FORMAT
+    assert cli_summary["machines"] == len(machine_registry.active().machines())
+    mdoc = declarations.read_machines(mach_out)
+    assert declarations.machines_format_errors(mdoc) == []
+    assert declarations.machines_coverage_errors(mdoc, doc) == []
+    assert mdoc["revision"] == doc["revision"] and mdoc["dirty"] == doc["dirty"]
+    assert mdoc["origin"] == doc["origin"]
+    assert mach_out.read_text(encoding="utf-8") == declarations.dumps(
+        declarations.machines_manifest(doc=doc)
+    )
+    # Collision & existing-file refusals leave no partial writes.
+    fresh = tmp_path / "fresh_decl.json"
+    with pytest.raises(FileExistsError):
+        declarations.write(fresh, machines_out=mach_out)
+    assert not fresh.exists()
+    with pytest.raises(ValueError, match="distinct files"):
+        declarations.write(fresh, machines_out=fresh)
+    with pytest.raises(ValueError, match="distinct files"):
+        declarations.write(
+            fresh, standing_out=tmp_path / "same.json", machines_out=tmp_path / "same.json"
+        )
+    assert not fresh.exists()
+
+    # 3. Read-only visualizer compatibility check (guarded when visualizer/ is absent).
+    repo_root = Path(__file__).resolve().parents[2]
+    extract_path = repo_root / "visualizer" / "tools" / "extract_laws.py"
+    if extract_path.is_file():
+        spec_mod = importlib.util.spec_from_file_location("_o2_extract_laws", extract_path)
+        extract_mod = importlib.util.module_from_spec(spec_mod)
+        spec_mod.loader.exec_module(extract_mod)
+        clean_rev = "0" * 40
+        clean_doc = dict(doc, revision=clean_rev, dirty=False)
+        clean_sdoc = dict(sdoc, revision=clean_rev, dirty=False)
+        extract_mod.check_manifest(clean_doc)
+        capsys.readouterr()
+        extract_mod.check_standing(clean_sdoc, clean_doc)
+        assert capsys.readouterr().err == ""
+
+    # 4. Planted declaration & manifest errors refused fail-closed.
+    base_machine = atp_synthase.MACHINE
+    planted_decl_cases = (
+        (
+            dataclasses.replace(base_machine, build_transporter=None),
+            "illustration-only",
+        ),
+        (
+            dataclasses.replace(base_machine, build_world_definition=None),
+            "illustration-only",
+        ),
+        (
+            dataclasses.replace(
+                base_machine,
+                bound_pieces=(
+                    *base_machine.bound_pieces,
+                    machine_registry.BoundPiece("tests.cycle.dangling_law@1", role="dangling"),
+                ),
+            ),
+            "is not registered",
+        ),
+        (
+            dataclasses.replace(base_machine, models=("cells.model.no_such_model@1",)),
+            "not in model_table.MODELS",
+        ),
+        (
+            dataclasses.replace(base_machine, omits=()),
+            "omits must be a non-empty tuple",
+        ),
+        (
+            dataclasses.replace(
+                base_machine,
+                bound_pieces=tuple(
+                    bp for bp in base_machine.bound_pieces if bp.id != base_machine.host_kind
+                ),
+            ),
+            "must appear in bound_pieces",
+        ),
+        (
+            dataclasses.replace(
+                base_machine,
+                identity=dataclasses.replace(
+                    base_machine.identity,
+                    preparations=(
+                        dataclasses.replace(
+                            atp_synthase.PREPARATIONS[0], parameter_status="fitted_magic"
+                        ),
+                    ),
+                ),
+            ),
+            "parameter_status must be one of",
+        ),
+    )
+    for broken_decl, match in planted_decl_cases:
+        with pytest.raises(ValueError, match=match):
+            machine_registry.MachineRegistry().register(broken_decl)
+
+    # Planted manifest format & coverage errors.
+    unregistered_mdoc = copy.deepcopy(mdoc)
+    unregistered_mdoc["machines"].append(
+        dict(unregistered_mdoc["machines"][0], id="tests.machine.ghost@1")
+    )
+    assert any(
+        "not registered" in e for e in declarations.machines_coverage_errors(unregistered_mdoc, doc)
+    )
+    empty_mdoc = dict(mdoc, machines=[])
+    assert any("has no entry" in e for e in declarations.machines_coverage_errors(empty_mdoc, doc))
+    bad_runnable = copy.deepcopy(mdoc)
+    bad_runnable["machines"][0]["runnable"] = False
+    assert any("illustration-only" in e for e in declarations.machines_format_errors(bad_runnable))
+
+    # Planted standing errors for machines: missing entry and broken status_source anchor.
+    standing = declarations.load_standing()
+    assert standing is not None
+    missing_m_standing = copy.deepcopy(standing)
+    del missing_m_standing["machines"][atp_synthase.DECLARED_ID]
+    with pytest.raises(ValueError, match=f"unrecorded machine ID {atp_synthase.DECLARED_ID}"):
+        declarations.validate_standing(missing_m_standing, doc)
+    broken_anchor_standing = copy.deepcopy(standing)
+    broken_anchor_standing["machines"][atp_synthase.DECLARED_ID]["status_source"] = (
+        "docs/O2_DECLARED_MACHINES_DESIGN.md#no-such-anchor"
+    )
+    with pytest.raises(ValueError, match="status_source anchor not found"):
+        declarations.validate_standing(broken_anchor_standing, doc)
+
+    # 5. External Advisor O2 Single-Source Propagation Acceptance Test:
+    #    mutate ONE scope condition in standing.json copy -> propagates verbatim to BOTH
+    #    machines_manifest AND machine library page AND library index with zero hand edits,
+    #    then disappears identically upon restoration.
+    machine_id = atp_synthase.DECLARED_ID
+    machine_page = declarations.page_path("machine", machine_id)
+    files = library.load()
+    base_page_status = library.Render(doc, standing=standing, mdoc=mdoc).blocks(
+        machine_page, "machine", machine_id
+    )["status"]
+    base_index = library.render_index(doc, files, standing=standing, mdoc=mdoc)
+
+    toggle_file = tmp_path / "standing_o2_toggle.json"
+    mutated_scope = (
+        "Temporary O2 propagation sentinel: proton-coupled ATP synthase scoped to CPU vesicle "
+        "runs only during single-source verification."
+    )
+    mutated_standing = copy.deepcopy(standing)
+    mutated_standing["machines"][machine_id]["scope"] = mutated_scope
+    toggle_file.write_text(declarations.dumps(mutated_standing), encoding="utf-8")
+
+    mut_mdoc = declarations.machines_manifest(standing_file=toggle_file, doc=doc)
+    mut_entry = next(m for m in mut_mdoc["machines"] if m["id"] == machine_id)
+    assert mut_entry["standing"]["scope"] == mutated_scope
+
+    mut_render = library.Render(doc, standing=mutated_standing, mdoc=mut_mdoc)
+    mut_page_status = mut_render.blocks(machine_page, "machine", machine_id)["status"]
+    mut_index = library.render_index(doc, files, standing=mutated_standing, mdoc=mut_mdoc)
+    assert mutated_scope in mut_page_status
+    assert mutated_scope in mut_index
+
+    # Restore original standing and verify exact byte-for-byte reversion everywhere.
+    toggle_file.write_text(declarations.dumps(standing), encoding="utf-8")
+    rest_mdoc = declarations.machines_manifest(standing_file=toggle_file, doc=doc)
+    rest_render = library.Render(doc, standing=standing, mdoc=rest_mdoc)
+    assert declarations.dumps(rest_mdoc) == declarations.dumps(mdoc)
+    assert rest_render.blocks(machine_page, "machine", machine_id)["status"] == base_page_status
+    assert library.render_index(doc, files, standing=standing, mdoc=rest_mdoc) == base_index
+    assert mutated_scope not in base_page_status and mutated_scope not in base_index

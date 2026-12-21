@@ -34,6 +34,10 @@ dispatches itself.
   lead's ruling (a), 18 November 2026). A family joins the ensemble by its adapter and this entry,
   with no edit to ensemble/*.
 
+**Declared molecular machines (`MACHINE_HOMES`, docs/O2_DECLARED_MACHINES_DESIGN.md):** the static
+tuple of modules under `src/cells/machines/` that declare runnable molecular machines
+(`cells.machine.<name>@<major>`), loaded lazily and deterministically by `registry/machines.py`.
+
 Replacing the dispatch chains (models/registry.get_model, core/specs.parse_spec) with this table
 stays deferred (§8.4). This module imports nothing from Cells.
 """
@@ -120,15 +124,16 @@ MODELS = MappingProxyType(
                 "cells.laws.cycles.na_k_2anion_symport_reversible_tanh",
                 "cells.laws.cycles.electroneutral_symport_reversible_tanh",
                 "cells.laws.cycles.ion_rotary_step",  # FR-62: an ion's step that turns a rotor.
-                "cells.laws.cycles.ion_rotary_serial",  # FR-78: serial reversible loaded rotary motor.
+                # FR-78: serial reversible loaded rotary motor.
+                "cells.laws.cycles.ion_rotary_serial",
                 # General Frame-B reversible bioenergetic cycle laws (FR-82, FR-86).
                 "cells.laws.cycles.proton_coupled_atp_synthase_stoichiometric",
                 "cells.laws.cycles.proton_coupled_multi_atp_synthase",
                 "cells.laws.cycles.nadh_quinone_oxidoreductase_nonpumping",
                 "cells.laws.cycles.quinol_oxygen_proton_cycle",
                 "cells.laws.cycles.pep_sugar_phosphotransferase",
-                # The general binding closure (cells.binding.rapid_binding@1), seam C's: the binding owner's
-                # line, a recorded exception (the lead, 18 November 2026).
+                # The general binding closure (cells.binding.rapid_binding@1), seam C's: the
+                # binding owner's line, a recorded exception (the lead, 18 November 2026).
                 "cells.laws.reactions.rapid_binding",
                 "cells.laws.reactions.hill_product_factor",  # G-5's factor.
                 "cells.kinds",
@@ -264,3 +269,8 @@ MODELS = MappingProxyType(
         ),
     }
 )
+
+# Static homes for declared runnable molecular machines (docs/O2_DECLARED_MACHINES_DESIGN.md).
+# Loaded once by registry/machines.py so the active machine registry and companion machines
+# manifest never depend on import order.
+MACHINE_HOMES = ("cells.machines.atp_synthase",)

@@ -100,6 +100,13 @@
   "cells.route.proton_constant_field_leak@2",
   "cells.transfer_factor.hill_product_factor@1"
  ],
+ "machines": {
+  "cells.machine.atp_synthase@1": {
+   "scope": "Aggregate Frame-B proton-coupled F0F1 ATP synthase machine declaration binding cells.cycle.proton_coupled_multi_atp_synthase@1 and cells.cycle.proton_coupled_atp_synthase_stoichiometric@1 on cells.model.resolved_pump_tissue@3 and cells.model.resolved_pump_composite@1 via cells.kind.transporter@1 with 4 stoichiometry_only biological reference preparations (yeast c10, Bacillus PS3 c10, bovine c8, spinach chloroplast c14), conserved material/charge/energy ledgers, and exact thermodynamic stall and reversal checks on CPU; leaves out rotor shaft inertia, uncoupled proton slip, explicit mechanical torque/angle state, subunit assembly from polypeptides, enzyme-specific elementary kinetics, and 3D membrane placement; no pre-registered biological comparison yet.",
+   "status": "landed",
+   "status_source": "docs/O2_DECLARED_MACHINES_DESIGN.md#standing-record"
+  }
+ },
  "models": {
   "cells.model.resolved_pump_composite@1": {
    "records": [

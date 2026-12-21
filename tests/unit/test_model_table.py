@@ -63,7 +63,9 @@ SRC = Path(cells.__file__).resolve().parent
 ROOT = SRC.parents[1]
 LINEAGES = "cells.model.assembly_lineages@1"
 ASSEMBLIES = "cells.model.assembly_lineages@2"
-HOMES = {home for m in MODELS.values() for home in (*m.law_homes, *m.operator_homes)}
+HOMES = {home for m in MODELS.values() for home in (*m.law_homes, *m.operator_homes)} | set(
+    model_table.MACHINE_HOMES
+)
 
 
 # ------------------------------------------------------------------ the static scan
@@ -127,20 +129,35 @@ def unlisted(root, homes):
     return out
 
 
+def _binds_inert_declaration(node):
+    if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)):
+        return False
+    names = {t.id for t in node.targets if isinstance(t, ast.Name)}
+    if "LAW" in names:
+        return True
+    if "MACHINE" in names:
+        func = node.value.func
+        called = (
+            func.id
+            if isinstance(func, ast.Name)
+            else func.attr
+            if isinstance(func, ast.Attribute)
+            else None
+        )
+        return called == "MachineDeclaration"
+    return False
+
+
 def unlisted_inert(root, homes):
-    """The inert law modules under `root` (each binds a module-level LAW to a call and registers
-    nothing itself) that are not homes: the loader would never register their laws. None is held:
-    the Kv1 pilot's five, held until @3's parser read its channel table from the law registry (the
-    lead's ruling 3, 18 November), are homes since the Kv1 trigger."""
+    """The inert law or machine modules under `root` (each binds a module-level LAW to a call, or
+    MACHINE to a MachineDeclaration call, and registers nothing itself) that are not homes: the
+    loader would never register their declarations. None is held: the Kv1 pilot's five, held until
+    @3's parser read its channel table from the law registry (the lead's ruling 3, 18 November),
+    are homes since the Kv1 trigger."""
     out = []
     for path in sorted(root.rglob("*.py")):
         tree = ast.parse(path.read_text())
-        binds = any(
-            isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "LAW" for t in node.targets)
-            and isinstance(node.value, ast.Call)
-            for node in tree.body
-        )
+        binds = any(_binds_inert_declaration(node) for node in tree.body)
         module = _module_of(root, path)
         if binds and not _registers(tree) and module not in homes:
             out.append(module)
@@ -175,6 +192,22 @@ def test_every_module_that_registers_a_piece_is_a_home_of_the_table(tmp_path):
     )
     assert unlisted_inert(tree, {"planted.family"}) == ["planted.family.inert"]
     assert unlisted_inert(tree, {"planted.family", "planted.family.inert"}) == []
+    # Planted: an unlisted inert machine module must also be caught.
+    (tree / "machines").mkdir()
+    (tree / "machines" / "planted_machine.py").write_text(
+        "MACHINE = MachineDeclaration(machine_id='tests.machine.x@1')\n"
+    )
+    assert unlisted_inert(tree, {"planted.family", "planted.family.inert"}) == [
+        "planted.machines.planted_machine"
+    ]
+    assert (
+        unlisted_inert(
+            tree,
+            {"planted.family", "planted.family.inert", "planted.machines.planted_machine"},
+        )
+        == []
+    )
+    assert all(importlib.util.find_spec(home) is not None for home in model_table.MACHINE_HOMES)
 
 
 # ------------------------------------------------------------------ the table and the dispatch

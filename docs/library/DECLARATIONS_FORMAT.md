@@ -6,7 +6,7 @@ declares: the [library's pages](README.md) and the viewer's Laws library are mad
 neither reads the engine's source to learn what a piece is.
 
 ```bash
-PYTHONPATH=src JAX_ENABLE_X64=1 JAX_PLATFORMS=cpu python -m cells declarations --out FILE [--standing-out STANDING_FILE]
+PYTHONPATH=src JAX_ENABLE_X64=1 JAX_PLATFORMS=cpu python -m cells declarations --out FILE [--standing-out STANDING_FILE] [--machines-out MACHINES_FILE]
 ```
 
 - **The contract is this page and the file's `kind`,** not any Python module.
@@ -410,6 +410,11 @@ the same pinned `revision`, `dirty`, and `origin`.
 | `pieces` | Object keyed by canonical piece ID (`cells.<family>.<name>@<major>`), each a standing entry |
 | `models` | Object keyed by canonical model ID (`cells.model.<name>@<major>`), each a standing entry |
 
+A `cells.standing@1` file may also include an optional `machines` object keyed by canonical
+machine ID (`cells.machine.<name>@<major>`), each holding a standing entry (`status`,
+`status_source`, `scope`, and optional `records`). When registered machines exist in
+`cells.registry.machines.active()`, every registered machine must have an entry under `machines`.
+
 ### Standing entry keys
 
 | Key | What it holds |
@@ -436,6 +441,95 @@ JSON keys and no timestamp:
 | `status_vocabulary` | Controlled status vocabulary copied from `cells.standing@1` |
 | `pieces` | Object of stated pieces keyed by canonical piece ID, each holding `status`, `status_source`, `scope`, and optional `records` |
 | `models` | Object of stated models keyed by canonical model ID, with the same entry structure |
+
+## Machines manifest (`cells.machines_manifest@1`)
+
+Written by `--machines-out FILE` (`declarations.machines_manifest()`) in the same publication step
+as `cells.declarations@3` (leaving both `cells.declarations@3` and `cells.standing_manifest@1`
+unchanged), with deterministic sorted JSON keys and no timestamp. Every declared machine must be
+runnable (`build_transporter` and `build_world_definition` callables) and state explicitly what it
+models and what it omits.
+
+### Machines manifest keys
+
+| Key | What it holds |
+| --- | --- |
+| `format` | `cells.machines_manifest@1` |
+| `revision` | Git revision of the checkout or source snapshot (same as `cells.declarations@3`) |
+| `dirty` | Whether the tree had changes beyond `revision`, or null |
+| `origin` | Where `revision` was read, or null |
+| `status_vocabulary` | Controlled status vocabulary copied from `cells.standing@1` (or empty object when absent) |
+| `machines` | List of registered runnable molecular machines, sorted by `id` |
+
+### Machine entry keys
+
+| Key | What it holds |
+| --- | --- |
+| `id` | Canonical namespaced machine ID (`namespace.machine.name@major`) |
+| `declared_id` | Machine ID as declared in its module |
+| `namespace` | The ID's namespace |
+| `name` | The ID's name |
+| `version` | The ID's major version, an integer |
+| `module` | Dotted Python module that declares the machine |
+| `module_path` | Repository path (`src/cells/...`) of the declaring module, or null outside `cells` |
+| `line` | First line of the `MachineDeclaration(...)` call in its module, or null |
+| `doc` | Its library page path (`docs/library/<namespace>/machines/machine.<name>@<major>.md`), or null until complete |
+| `representation` | Declared machine representation identifier (for example `aggregate_cycle`) |
+| `runnable` | Always `true`; illustration-only declarations without runnable engine builders are refused |
+| `models` | Non-empty list of active model IDs from `model_table.MODELS` that execute the machine |
+| `host` | Host placement object (`kind`, `location`, `ends`) |
+| `bound_pieces` | Non-empty list of bound engine piece objects (`id`, `piece`, `role`, `required`, `summary`) |
+| `models_explicitly` | Non-empty list of physical/accounting aspects modeled explicitly |
+| `omits` | Non-empty list of aspects explicitly omitted by this machine declaration |
+| `identity` | Biological identity object (`canonical_name`, `complex_class`, `ec_number`, `go_complex_id`, `subunit_architecture`, `preparations`) |
+| `kernels` | Runnable builder kernel records (`build_transporter` and `build_world_definition`), each a kernel object |
+| `provenance` | Provenance object (`tag`, `citation`, `source`) |
+| `test` | Test path or test ID checking the machine, or null |
+| `standing` | Standing entry (`status`, `status_source`, `scope`, optional `records`) copied from `standing.json["machines"]`, or null when absent |
+
+### Machine host keys
+
+| Key | What it holds |
+| --- | --- |
+| `kind` | Registered host kind ID (must also appear in `bound_pieces`) |
+| `location` | Spatial/topological host location identifier (for example `membrane_patch`) |
+| `ends` | Mapping of host end labels (for example `N`, `P`) to biological compartment descriptions |
+
+### Machine bound-piece keys
+
+| Key | What it holds |
+| --- | --- |
+| `id` | Registered piece ID (`law`, `kind`, or `operator`) |
+| `piece` | Registry section of the bound piece (`law`, `kind`, or `operator`) |
+| `role` | Role this piece plays in the machine |
+| `required` | Whether this piece is required (`true`) or optional (`false`) |
+| `summary` | Concise summary of how the machine uses this piece |
+
+### Machine identity keys
+
+| Key | What it holds |
+| --- | --- |
+| `canonical_name` | Standard biochemical name of the molecular complex |
+| `complex_class` | Lowercase complex family identifier |
+| `ec_number` | Enzyme Commission number (or applicable classifier) |
+| `go_complex_id` | Gene Ontology cellular-component complex identifier |
+| `subunit_architecture` | Mapping of structural sectors to subunit composition descriptions |
+| `preparations` | List of cited biological reference preparation objects |
+
+### Machine preparation keys
+
+| Key | What it holds |
+| --- | --- |
+| `preparation_id` | Lowercase identifier for the reference preparation |
+| `organism` | Organism name |
+| `taxon_id` | Positive NCBI Taxonomy integer ID |
+| `compartment` | Membrane or compartment where the preparation operates |
+| `c_ring_subunits` | Positive integer count of rotor/c-ring subunits |
+| `stoichiometry` | Non-empty mapping of stoichiometric count names to exact integers |
+| `parameter_status` | Honesty stamp: `stoichiometry_only` or `calibrated_kinetics` |
+| `citation` | Literature citation string |
+| `doi` | Digital Object Identifier (without `https://doi.org/`) |
+| `notes` | Additional experimental/structural context notes |
 
 ## The version rule
 

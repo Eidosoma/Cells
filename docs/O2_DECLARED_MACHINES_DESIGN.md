@@ -1,0 +1,134 @@
+# Declared Runnable Molecular Machines (O2): Design Note
+
+Date: 2026-12-21 (UTC)
+Status: **Built for O2 verification and independent review**
+Engine models exercised: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (CPU float64, zero traced JAX kernel edits).
+
+---
+
+## 1. Purpose and Scope
+
+`docs/MOLECULAR_MACHINES_DESIGN.md` (§4–5) established that engine laws name general physical
+mechanisms rather than proteins, so a biological molecular machine is a declared entity that binds
+registered laws, kinds, and models while stating explicitly what it includes and omits.
+
+O2 delivers the general machine declaration infrastructure and the first declared runnable
+molecular machine, `cells.machine.atp_synthase@1`, so a single real machine can be traced
+end-to-end across:
+1. conserved runnable Cells engine simulations (`cells.model.resolved_pump_tissue@3` and
+   `cells.model.resolved_pump_composite@1` via `cells.kind.transporter@1` and
+   `cells.cycle.proton_coupled_multi_atp_synthase@1` /
+   `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`);
+2. its neutral registry declaration (`src/cells/registry/machines.py`,
+   `src/cells/machines/atp_synthase.py`);
+3. its biological identity and cited reference preparations (`stoichiometry_only`);
+4. its single-source standing record (`docs/library/standing.json`), companion manifest
+   (`cells.machines_manifest@1`), and human-readable library page
+   (`docs/library/cells/machines/machine.atp_synthase@1.md`);
+5. Lean claims through its bound piece IDs (`cells.cycle.proton_coupled_multi_atp_synthase@1`,
+   `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`,
+   `cells.cycle.proton_coupled_atp_synthesis_cycle@1`).
+
+Zero traced JAX kernels are modified, so existing `crossrev` and `G1` runs remain bitwise identical.
+
+---
+
+## 2. Architecture and Contracts
+
+### 2.1 ID Grammar and Static Homes
+
+- `src/cells/registry/ids.py` adds `"machine"` to `FIXED_FAMILIES`, making
+  `cells.machine.<name>@<major>` a first-class reserved-namespace piece family under D345/D371.
+- `src/cells/registry/model_table.py` declares static `MACHINE_HOMES = ("cells.machines.atp_synthase",)`.
+- `tests/unit/test_model_table.py` enforces that every module under `src/cells/` declaring an
+  inert `MACHINE = MachineDeclaration(...)` or registering on `machines.BUILTIN` appears in
+  `MACHINE_HOMES`, guaranteeing import-order-independent manifest output.
+
+### 2.2 General Machine Registry (`src/cells/registry/machines.py`)
+
+`src/cells/registry/machines.py` is completely neutral (zero ATP-synthase names or constants) and
+defines five core constructs:
+- `BoundPiece(id, role, required, summary)`: references a live registered law, kind, or operator.
+- `BiologicalPreparation(...)`: records organism, NCBI taxon ID, compartment, structural c-ring
+  subunit count, integer stoichiometry mapping, `parameter_status`, citation, DOI, and notes.
+  `parameter_status` is restricted strictly to `("stoichiometry_only", "calibrated_kinetics")`.
+- `BiologicalIdentity(...)`: minimal biological identity record (canonical name, complex class,
+  EC number, GO complex ID, subunit architecture, and preparations) with zero viewer coupling.
+- `MachineDeclaration(...)`: binds `machine_id`, `representation`, `models`, `host_kind`,
+  `host_location`, `host_ends`, `bound_pieces`, `models_explicitly`, `omits`, `identity`,
+  `build_transporter`, `build_world_definition`, `provenance`, `source`, and `test`.
+- `MachineRegistry`: `BUILTIN`, `active()`, `scope()`, `extended()`, `register()`, `lookup()`,
+  `get()`, `machines()`, lazily loading `law_registry.active()`, `kind_registry.active()`, and
+  `operator_registry.active()` before importing `model_table.MACHINE_HOMES`.
+
+**Fail-closed structural refusals:**
+- **No illustration-only machines:** both `build_transporter` and `build_world_definition` must be
+  callable. Declarations without live runnable builders are refused at registration.
+- **Mandatory explicit omissions:** `omits` must be a non-empty tuple of distinct non-empty strings.
+- **Closed live references:** every bound piece ID must exist in active law, kind, or operator
+  registries; `host_kind` must exist in `kind_registry` and appear among `bound_pieces`; every
+  model ID must exist in `model_table.MODELS`.
+
+### 2.3 Companion Manifest (`cells.machines_manifest@1`) and Zero Schema Breakage
+
+Both existing emitted manifests keep 100% identical top-level keys and formats:
+- `cells.declarations@3` (`declarations.manifest()`): unchanged (`TOP_KEYS`, `PIECE_KEYS`,
+  `MODEL_KEYS`, `law`/`kind`/`operator` pieces only).
+- `cells.standing_manifest@1` (`declarations.standing_manifest()`): unchanged
+  (`STANDING_MANIFEST_TOP_KEYS`, `pieces` and `models` only), so `visualizer/tools/extract_laws.py`
+  emits zero warnings or failures.
+
+`python -m cells declarations --out FILE [--standing-out STANDING] [--machines-out MACHINES]`
+publishes the companion `cells.machines_manifest@1` atomically in the same step, sharing exact
+`revision`, `dirty`, and `origin`. Every key table is documented in
+`docs/library/DECLARATIONS_FORMAT.md` and enforced in both directions by
+`scripts/library_pages.py` C5.
+
+### 2.4 Biological Identity Honesty Boundaries
+
+All four reference preparations attached to `cells.machine.atp_synthase@1` (`yeast_mito_c10`,
+`bacillus_ps3_c10`, `bovine_mito_c8`, `spinach_chloroplast_c14`) carry
+`parameter_status="stoichiometry_only"`. Only the structural integer `(n_H, n_ATP)` coupling gear
+is taken from the cited structural/experimental studies (Petersen et al. 2012, Soga et al. 2017,
+Watt et al. 2010, Steigmiller et al. 2008). Kinetic prefactors (`affinity_share`, `K_ADP_mM`,
+`K_Pi_mM`, `rate_constant`, `abundance`) are explicit model/user parameters, and all standard
+chemical potentials come exclusively from `cells.registry.species_registry`.
+
+---
+
+## Standing record
+
+Single-source standing for declared molecular machines lives in `docs/library/standing.json`
+(`cells.standing@1`, optional top-level key `"machines"`), validated against active registered
+machines (`declarations.validate_standing`), copied into `cells.machines_manifest@1`, and rendered
+verbatim into machine library pages and `docs/library/README.md`.
+
+### `cells.machine.atp_synthase@1`
+
+- **Status:** `landed` (within stated scope; no pre-registered biological comparison yet).
+- **Bound qualified/landed engine pieces:**
+  - `cells.cycle.proton_coupled_multi_atp_synthase@1` (`primary_catalytic_cycle`, required; D493)
+  - `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1` (`single_atp_catalytic_cycle`, optional; D488)
+  - `cells.cycle.proton_coupled_atp_synthesis_cycle@1` (`paused_mito_aggregate_cycle`, optional; D268 paused)
+  - `cells.binding.rapid_binding@1` (`proton_and_ligand_speciation_read`, optional)
+  - `cells.kind.transporter@1` (`membrane_cycle_host`, required)
+  - `cells.kind.rapid_proton_buffer@1` (`proton_buffer_composition`, optional)
+- **Verified capabilities on CPU:** runnable conserved single-vesicle worlds on both
+  `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (with optional
+  `cells.kind.rapid_proton_buffer@1`, held unit-activity water or finite water, `row_checks="device"`,
+  FR-50 one-way records, checkpoint restart parity, exact `1 M <-> 1 mM` standard-state invariance,
+  and exact analytical `thermodynamic_stall_potential_V` / `thermodynamic_stall_delta_ph` zeros and
+  Petersen 2012 / Soga 2017 gear stall shifts).
+- **Explicit omissions:** rotor shaft inertia, uncoupled proton slip, explicit mechanical
+  torque/angle state, subunit assembly from polypeptides, enzyme-specific elementary kinetics, and
+  3D spatial placement within the membrane.
+
+---
+
+## 4. Scaling Cost Accounting
+
+| Deliverable | Files touched / added | Line volume (approx.) | Registry, manifest, or page-tool code edits |
+| --- | --- | --- | --- |
+| **O2 infrastructure (one-time)** | 6 files (`ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, `DECLARATIONS_FORMAT.md`, `O2_DECLARED_MACHINES_DESIGN.md`) | ~1,300 lines (neutral registry, companion manifest, C5 format tables, machine page renderer, design note) | One-time setup |
+| **1st machine (`cells.machine.atp_synthase@1`)** | 7 files (`model_table.py`, `machines/__init__.py`, `machines/atp_synthase.py`, `standing.json`, `machine.atp_synthase@1.md`, `README.md`, `GLOSSARY.md`) + 4 test files (`test_atp_synthase_machine.py`, `test_declarations.py`, `test_library_pages.py`, `test_model_table.py`) | ~1,180 lines machine + docs, ~760 lines tests (17 files total across O2 + 1st machine) | **0** extra infrastructure changes beyond O2 |
+| **2nd machine (projected, e.g. respiratory complex or rotary motor)** | **4 hand-edited files:** (1) `src/cells/machines/<second>.py`, (2) 1 line in `model_table.MACHINE_HOMES`, (3) 1 standing row in `docs/library/standing.json`, (4) `docs/library/cells/machines/machine.<second>@1.md` (+ `--write` generated index/glossary refresh & 1 compact unit test) | ~300–600 lines machine + page + test | **0 edits** to `ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, or `DECLARATIONS_FORMAT.md` |
