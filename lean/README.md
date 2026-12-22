@@ -24,6 +24,8 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
+[D540 box contacts](PROGRESS.md#d540-box-contact) passed 80 allocation and return checks with verified voxel weights. When compiled CPU JAX calculated the weights inside the field event, six of eight events accepted incorrect samples. The [exact proof](claims/overlapping-field-exchange.md#lean-proof) starts with the geometric weights supplied.
+
 Each category opens its detailed claim table on GitHub. The [registry export](registry.json) identifies the engine revision used for the law and operator counts. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Numerical results span several engine revisions. Each applies to the cases and revision in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
 On [D534](PROGRESS.md#d534-membrane), all 76 membrane cases pass. The two [power and heat failures on D530](PROGRESS.md#fr69-limits) and the [integer rotor allocation failure on D513](PROGRESS.md#d513-rotor-products) now have passing replays. The [division comparison](PROGRESS.md#d534-division) checks both slots in 16 events and tests 6,607 products in each of five execution modes.
@@ -379,6 +381,15 @@ The shared-voxel driver runs six exact reference cases. On the published Phase 2
 "$cells_python" -B checks/overlapping_field_exchange.py --reference-only
 "$cells_python" -B checks/overlapping_field_exchange.py --port-order
 "$cells_python" -B checks/overlapping_field_exchange.py
+```
+
+<a id="box-contact-replay"></a>
+
+The [physical box driver](PROGRESS.md#d540-box-contact) checks NumPy geometry against exact intersections and runs the partition and return on both CPU backends. Use `--events` to check the full field event, including compiled voxel selection. On D540 the first command passes and the second exits 1.
+
+```bash
+"$cells_python" -B checks/box_contact.py
+"$cells_python" -B checks/box_contact.py --events
 ```
 
 The growth driver checks geometry, electrical energy and dilution work. The separate volume-limit check runs NumPy and four CPU JAX variants with different inputs held fixed during compilation. It exits 0 on D505 and reproduces the [failure on D503](PROGRESS.md#d503-voxel-limit). [Growth and volume-limit replay](PROGRESS.md#d505-growth)
