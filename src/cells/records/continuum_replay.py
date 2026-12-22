@@ -461,10 +461,12 @@ def _reconstruct_phase1_slot_debit(
     weights: np.ndarray,
     stage_in: np.ndarray,
     last_uptake: np.ndarray,
+    *,
+    volume_ratios: np.ndarray | None = None,
 ) -> np.ndarray:
     """Exact pure-NumPy Theorem 3 per-slot debit reconstruction for FR-84 Phase 1.
 
-    Matches ``cells.numerics.continuum_grid.unstage_ports`` (lines 2002-2085) to 0 ULP:
+    Matches ``cells.numerics.continuum_grid.unstage_ports`` to 0 ULP:
     positive values represent solute debited from the voxel toward the cell (``from_field``),
     and ``sum_k slot_debit[s, p, k] == last_uptake[s, p]`` exactly.
     """
@@ -489,7 +491,15 @@ def _reconstruct_phase1_slot_debit(
 
     # Uptake branch (dS > 0): concentration-weighted pivot-remainder debit
     ds_up = np.where(is_up & np.isfinite(ds), ds, 0.0)
-    alpha = np.where(active_w, w[None, :, :] * safe_n0 / safe_in[:, :, None], 0.0)
+    if volume_ratios is None:
+        w_n0 = np.where(active_w, w[None, :, :] * safe_n0, 0.0)
+        denom = np.sum(w_n0, axis=2, keepdims=True)
+        safe_denom = np.where(np.isfinite(denom) & (denom > 0.0), denom, 1.0)
+        alpha = np.where(active_w, w_n0 / safe_denom, 0.0)
+    else:
+        rho = np.asarray(volume_ratios, dtype=np.float64)
+        f_occ = rho[None, :, None] * w[None, :, :]
+        alpha = np.where(active_w, f_occ * safe_n0 / safe_in[:, :, None], 0.0)
     piv_up = np.argmax(alpha, axis=2)
     is_piv_up = np.arange(k_st)[None, None, :] == piv_up[:, :, None]
     debit_raw = alpha * ds_up[:, :, None]
@@ -1409,6 +1419,7 @@ class _ParsedContinuumSpec:
     all_species_ids: tuple[str, ...]
     port_ids: tuple[str, ...]
     port_outside_slots: tuple[int, ...]
+    port_volumes_pL: np.ndarray
     port_initial_positions_m: dict[str, tuple[float, float, float]]
     k_exch: int
     cell_ids: tuple[str, ...]
@@ -1638,6 +1649,26 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
     if not ports:
         raise RecordingRefused("continuum_field_exchange@1 declares no ports")
     port_ids = tuple(str(pt["id"]) for pt in ports)
+    port_volumes_list: list[float] = []
+    for pt in ports:
+        fp_raw = pt.get("footprint")
+        if isinstance(fp_raw, Mapping) and fp_raw.get("law") == "box":
+            raw_sz = fp_raw.get("size_m")
+            if isinstance(raw_sz, (list, tuple)) and len(raw_sz) == 3:
+                sx, sy, sz = (
+                    _check_finite_real(c, f"port {pt['id']}.footprint.size_m") for c in raw_sz
+                )
+            else:
+                s_val = _check_finite_real(raw_sz, f"port {pt['id']}.footprint.size_m")
+                sx = sy = sz = s_val
+            if sx <= 0.0 or sy <= 0.0 or sz <= 0.0:
+                raise RecordingRefused(
+                    f"port {pt['id']}.footprint.size_m must be strictly positive, got {(sx, sy, sz)!r}"
+                )
+            port_volumes_list.append(_PL_PER_M3 * sx * sy * sz)
+        else:
+            port_volumes_list.append(v_vox)
+    port_volumes_pL = np.asarray(port_volumes_list, dtype=np.float64)
     port_outside_nodes = tuple(str(pt["outside_node"]) for pt in ports)
     extracellular_raw = list(model.get("extracellular", ()))
     extracellular_index = {
@@ -1838,6 +1869,7 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
         all_species_ids=all_species_ids,
         port_ids=port_ids,
         port_outside_slots=port_outside_slots,
+        port_volumes_pL=port_volumes_pL,
         port_initial_positions_m=port_init_pos,
         k_exch=k_exch,
         cell_ids=cell_ids,
@@ -3040,6 +3072,7 @@ class _RunBuilder:
                 state.field_anchored_weights,
                 state.field_stage_in_amount_fmol,
                 state.field_last_interval_uptake_fmol,
+                volume_ratios=self._parsed.port_volumes_pL / self._parsed.voxel_volume_pL,
             )
             if cells_u32.shape[1] > 1:
                 self._exchange_is_reconstructed = True

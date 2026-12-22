@@ -153,6 +153,7 @@ def implementation(
     dormant_continuum_ports=False,
     dormant_species_reactions=False,
     moving_slot_division_variant=None,
+    continuum_field_box_span=None,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -192,6 +193,7 @@ def implementation(
         bool(dormant_continuum_ports),
         bool(dormant_species_reactions),
         moving_slot_division_variant,
+        continuum_field_box_span,
     )
 
 
@@ -211,6 +213,7 @@ def _implementation(
     dormant_continuum_ports=False,
     dormant_species_reactions=False,
     moving_slot_division_variant=None,
+    continuum_field_box_span=None,
 ):
     from cells.operators import (
         OPERATORS,
@@ -240,14 +243,33 @@ def _implementation(
         )
         if law == moving_slot_division.LAW_ID
         else (
-            continuum_field_exchange.dormant_increment_operator(continuum_field_increment[0])
+            (
+                continuum_field_exchange.dormant_increment_operator(
+                    continuum_field_increment[0], continuum_field_box_span
+                )
+                if continuum_field_box_span is not None
+                else continuum_field_exchange.dormant_increment_operator(
+                    continuum_field_increment[0]
+                )
+            )
             if continuum_field_increment is not None
-            else continuum_field_exchange.dormant_ports_operator(
-                "buffered"
-                if buffered_continuum_field
-                else "overlapping"
-                if overlapping_continuum_field
-                else "disjoint"
+            else (
+                continuum_field_exchange.dormant_ports_operator(
+                    "buffered"
+                    if buffered_continuum_field
+                    else "overlapping"
+                    if overlapping_continuum_field
+                    else "disjoint",
+                    continuum_field_box_span,
+                )
+                if continuum_field_box_span is not None
+                else continuum_field_exchange.dormant_ports_operator(
+                    "buffered"
+                    if buffered_continuum_field
+                    else "overlapping"
+                    if overlapping_continuum_field
+                    else "disjoint"
+                )
             )
         )
         if dormant_continuum_ports and law == continuum_field_exchange.LAW_ID
@@ -284,6 +306,9 @@ def model_for(spec_model):
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
     dormant_continuum = continuum_field_exchange.uses_dormant_ports(spec_model)
+    box_span_continuum = (
+        continuum_field_exchange.physical_box_span_xyz(spec_model) if dormant_continuum else None
+    )
     inc_continuum = continuum_field_exchange.increment_variant_key(spec_model)
     p2c_continuum = (
         None
@@ -313,6 +338,7 @@ def model_for(spec_model):
         dormant_continuum_ports=dormant_continuum,
         dormant_species_reactions=species_reactions.uses_dormant_outside_active(spec_model),
         moving_slot_division_variant=moving_slot_division.variant_key(spec_model),
+        continuum_field_box_span=box_span_continuum,
     )
 
 
