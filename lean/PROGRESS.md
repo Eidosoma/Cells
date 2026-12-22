@@ -1,5 +1,33 @@
 # Cells proof comparisons
 
+<a id="synthase-clamps"></a>
+
+## 22 December 2026 · ATP synthase voltage, pH and structural references
+
+The [clamp proofs](CellsProofs/Chemistry/ATPSynthaseMachine.lean) specialize the [active cycle](claims/atp-synthase-stall.md). Let C be the chemical cost of one ATP in RT units, including the scalar proton consumed on the N side. For h protons and a ATP per cycle, use V = V_N − V_P and ΔpH = pH_N − pH_P. At fixed free N-side proton concentration, either clamp locates the same stall.
+
+- V = (RT/F) [ln(10) ΔpH − a C/h]
+- ΔpH = [a C/h + FV/(RT)] / ln(10)
+
+The proton gradient uses free concentrations. In a buffered compartment the stored amount includes bound protons. For positive concentrations in one unit, the log of the reaction quotient is ln ATP + ln Water − ln ADP − ln Pi − ln H_N + ln c₀. At unit water activity the two reference terms combine to give 2 ln c₀ in the implicit formula. Evaluating the sum avoids forming products of very small or large activities. This is an exact-real identity. Floating-point error still needs a separate check.
+
+With the other chemical potentials fixed, implicit and explicit water give the same stall exactly when the extra water potential is zero. For zero standard water potential this requires unit activity. Holding water constant at another value still shifts the stall.
+
+### What the four preparations establish
+
+Counting c subunits gives an ideal H⁺/ATP ratio if every site carries one proton per turn and a turn makes three ATP. A fitted stall slope uses the change in driving force at zero net ATP rate. None of the following comparisons measures paired proton and ATP fluxes.
+
+| Preparation | Structural count and ideal H⁺/ATP | Evidence from turnover |
+| --- | --- | --- |
+| Yeast mitochondria | [c₁₀](https://www.rcsb.org/structure/2XOK), 10/3 | [Petersen et al., Fig. 4](https://doi.org/10.1073/pnas.1202799109) fitted 2.9 ± 0.2 after correcting for uncoupled hydrolysis. |
+| Bacillus PS3 | [c₁₀](https://www.rcsb.org/structure/6N2Y), 10/3 | [Soga et al., Fig. 3](https://doi.org/10.1073/pnas.1700801114) fitted 3.3 ± 0.1 using a recombinant enzyme with a truncated ε subunit. |
+| Bovine heart mitochondria | [c₈](https://www.rcsb.org/structure/2XND), 8/3 | [Watt et al.](https://doi.org/10.1073/pnas.1011099107) resolved a ring. Effective coupling under load remains open. |
+| Spinach chloroplasts | [c₁₄](https://www.rcsb.org/structure/2W5J), 14/3 | [Steigmiller et al., Fig. 3](https://doi.org/10.1073/pnas.0708356105) fitted 4.0 ± 0.2. [Petersen et al., Fig. 4](https://doi.org/10.1073/pnas.1202799109) reported 3.9 ± 0.3 in a separate series with overlapping authors. |
+
+The common features are an α₃β₃ head, subunit a, a c ring, and central and peripheral stalks. In [PS3](https://doi.org/10.7554/eLife.43128) and [spinach](https://doi.org/10.1126/science.aat4318), γ and ε form the central shaft and δ belongs to the peripheral stalk. The b pair is b₂ in PS3 and bb′ in spinach. [Yeast](https://doi.org/10.1038/s41467-022-29893-2) and [bovine mitochondria](https://pmc.ncbi.nlm.nih.gov/articles/PMC2789756/) have a γδε shaft and a different peripheral stalk with one b. These structural assignments supply no kinetic constants.
+
+The [two published load comparisons](#synthase-gear-stall) use the structural counts. The fitted ratios above are context only. The yeast and PS3 studies test different enzymes, and the original within-study scores stand.
+
 <a id="d534-membrane"></a>
 
 ## 21 December 2026 · Membrane exchange and geometry on D534

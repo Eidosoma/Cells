@@ -148,7 +148,9 @@ For finite-pool washes, tracer measurements distinguish what leaves the exterior
 
 Two independent groups recovered human serum albumin from uncoated expanded PTFE after washing. One group also measured albumin in successive rinses. Estimating a common release rate requires comparable wash times and starting amounts of bound albumin. [Paired surface measurements](WET_LAB_EVIDENCE.md#pair-albumin-washed-eptfe) · [Wall retention proof and replay](claims/wall-wash-retention.md)
 
-Yeast mitochondrial ATP synthase provides a measured example of reversal. The enzyme switched from hydrolysis to synthesis as the proton gradient increased. Cells captures the shift between the lowest and highest ATP loads. The comparison also records the four intermediate measurements outside the combined interpolation limits. [Mitochondrial stall and biological evidence](claims/mitochondrial-stall-heat.md#biological-evidence)
+Yeast mitochondrial ATP synthase switched from hydrolysis to synthesis as the proton gradient increased. Across the lowest and highest nucleotide loads, the measured stall shifted by 0.74 pH units. The [three-proton model](claims/mitochondrial-stall-heat.md#biological-evidence) predicts about 0.74, with four intermediate points outside the combined interpolation limits. The [structural ratio of ten protons per three ATP](PROGRESS.md#synthase-gear-stall) predicts 0.67, just below the endpoint range of 0.68–0.80.
+
+The [voltage and pH proofs](claims/atp-synthase-stall.md#lean-proof) identify when a change in water activity moves the stall point. The [four structural references](PROGRESS.md#synthase-clamps) distinguish ideal proton counts from ratios inferred at zero ATP turnover.
 
 In isolated rat liver mitochondria the intermembrane space was up to 0.5 pH units more acidic than the bath. The three-compartment control shows that substituting bath pH can reverse the predicted leak. The uncoupled mitochondrial gradient remains a separate measurement target. [Proton compartment and experimental scope](PROGRESS.md#mt1b-local-proton-read)
 

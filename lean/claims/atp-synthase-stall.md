@@ -7,7 +7,7 @@ At positive capacity the net ATP rate changes sign where the available proton wo
 ## Assumptions
 
 - Tight coupling, positive free activities, temperature and active capacity, with positive integer proton count, ATP count and kinetic affinity share. N is the catalytic side. The signed voltage is V_N minus V_P.
-- The one-ATP law absorbs water into its standard energy. The multi-ATP law books neutral water at P. The matched comparison holds the water activity and standard-state convention fixed.
+- The one-ATP law absorbs water into its standard energy. The multi-ATP law books neutral water at P. With the same other potentials, the two stall conditions agree exactly when the added dimensionless water potential is zero. The pH clamp varies P at fixed free N-side proton concentration.
 - For the wet-lab shifts, the N-side pH is fixed and the published nucleotide and phosphate concentrations stand in for free activities up to constant factors. The absolute standard reaction energy cancels in the difference.
 
 ## Lean proof
@@ -26,11 +26,17 @@ At positive capacity the net ATP rate changes sign where the available proton wo
 - [CellsProofs.Chemistry.ATPSynthase.stall_shift](../CellsProofs/Chemistry/ATPSynthase.lean#L76)
 - [CellsProofs.Chemistry.ATPSynthase.cost_shift](../CellsProofs/Chemistry/ATPSynthase.lean#L84)
 - [CellsProofs.Chemistry.ATPSynthase.log_load_ratio](../CellsProofs/Chemistry/ATPSynthase.lean#L89)
+- [CellsProofs.Chemistry.ATPSynthase.log_reaction_quotient](../CellsProofs/Chemistry/ATPSynthaseMachine.lean#L14)
+- [CellsProofs.Chemistry.ATPSynthase.log_implicit_quotient](../CellsProofs/Chemistry/ATPSynthaseMachine.lean#L28)
+- [CellsProofs.Chemistry.ATPSynthase.drive_from_free_protons](../CellsProofs/Chemistry/ATPSynthaseMachine.lean#L38)
+- [CellsProofs.Chemistry.ATPSynthase.stall_voltage_iff](../CellsProofs/Chemistry/ATPSynthaseMachine.lean#L46)
+- [CellsProofs.Chemistry.ATPSynthase.stall_delta_pH_iff](../CellsProofs/Chemistry/ATPSynthaseMachine.lean#L53)
+- [CellsProofs.Chemistry.ATPSynthase.same_stall_iff_water_zero](../CellsProofs/Chemistry/ATPSynthaseMachine.lean#L63)
 - [CellsProofs.Chemistry.MitochondrialStall.flux_eq_fractional](../CellsProofs/Chemistry/MitochondrialStall.lean#L38)
 
 Direct proof subject `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`, `cells.cycle.proton_coupled_multi_atp_synthase@1`
 
-Proof sources [Mathlib finite geometric sum, specialized to the affinity-share prefactor](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GeomSum.lean#L239) · [Mathlib log of a positive ratio, specialized to the change in nucleotide load](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129)
+Proof sources [Mathlib finite geometric sum, specialized to the affinity-share prefactor](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GeomSum.lean#L239) · [Mathlib log of a product, specialized locally to the ATP reaction quotient](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125) · [Mathlib log of a positive ratio, specialized to the change in nucleotide load](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129)
 
 Uses [Free energy sets ATP-driven transport direction and stall](atp-cycle.md) · [Mitochondrial cycles reverse at zero free energy and dissipate power in either direction](mitochondrial-stall-heat.md)
 
