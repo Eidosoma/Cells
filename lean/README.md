@@ -26,6 +26,8 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 Each category opens its detailed claim table on GitHub. The [registry export](registry.json) identifies the engine revision used for the law and operator counts. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Numerical results span several engine revisions. Each applies to the cases and revision in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
+The [ATP synthase machine on D539](PROGRESS.md#d539-atp-synthase) passed 30 configurations and 22 controls. The [six clamp theorems](claims/atp-synthase-stall.md#lean-proof) relate voltage, pH and the water convention to zero net ATP production. The [wet-lab comparison](claims/atp-synthase-stall.md#biological-evidence) remains mixed.
+
 On [D534](PROGRESS.md#d534-membrane), all 76 membrane cases pass. The two [power and heat failures on D530](PROGRESS.md#fr69-limits) and the [integer rotor allocation failure on D513](PROGRESS.md#d513-rotor-products) now have passing replays. The [division comparison](PROGRESS.md#d534-division) checks both slots in 16 events and tests 6,607 products in each of five execution modes.
 
 Five [earlier numerical failures](COVERAGE.md#failing-numerical-checks) remain on record. The D534 replay did not revisit binding feasibility, GARD v1, the two field depletion limits or the equilibrium derivative of standalone reaction rates.
@@ -148,7 +150,9 @@ For finite-pool washes, tracer measurements distinguish what leaves the exterior
 
 Two independent groups recovered human serum albumin from uncoated expanded PTFE after washing. One group also measured albumin in successive rinses. Estimating a common release rate requires comparable wash times and starting amounts of bound albumin. [Paired surface measurements](WET_LAB_EVIDENCE.md#pair-albumin-washed-eptfe) · [Wall retention proof and replay](claims/wall-wash-retention.md)
 
-Yeast mitochondrial ATP synthase provides a measured example of reversal. The enzyme switched from hydrolysis to synthesis as the proton gradient increased. Cells captures the shift between the lowest and highest ATP loads. The comparison also records the four intermediate measurements outside the combined interpolation limits. [Mitochondrial stall and biological evidence](claims/mitochondrial-stall-heat.md#biological-evidence)
+Yeast mitochondrial ATP synthase switched from hydrolysis to synthesis as the proton gradient increased. Across the lowest and highest nucleotide loads, the measured stall shifted by 0.74 pH units. The [three-proton model](claims/mitochondrial-stall-heat.md#biological-evidence) predicts about 0.74, with four intermediate points outside the combined interpolation limits. The [structural ratio of ten protons per three ATP](PROGRESS.md#synthase-gear-stall) predicts 0.67, just below the endpoint range of 0.68–0.80.
+
+The [voltage and pH proofs](claims/atp-synthase-stall.md#lean-proof) identify when a change in water activity moves the stall point. The [four structural references](PROGRESS.md#synthase-clamps) distinguish ideal proton counts from ratios inferred at zero ATP turnover.
 
 In isolated rat liver mitochondria the intermembrane space was up to 0.5 pH units more acidic than the bath. The three-compartment control shows that substituting bath pH can reverse the predicted leak. The uncoupled mitochondrial gradient remains a separate measurement target. [Proton compartment and experimental scope](PROGRESS.md#mt1b-local-proton-read)
 
@@ -415,10 +419,11 @@ Replay the four sugar-stall loads and compare the two measured calcium/IP₃ gri
 "$cells_python" -B checks/hill/product.py
 ```
 
-These commands locate the compiled ATP-row zeros under both experimental load changes and check the five reference-interval controls. [Stall measurements](PROGRESS.md#synthase-gear-stall) · [Interval results](PROGRESS.md#landed-reference-intervals)
+These commands locate the compiled ATP-row zeros under both experimental load changes, check the [machine and water conventions on D539](PROGRESS.md#d539-atp-synthase) and run the five reference-interval controls. [Stall measurements](PROGRESS.md#synthase-gear-stall) · [Interval results](PROGRESS.md#landed-reference-intervals)
 
 ```bash
 "$cells_python" -B checks/atp_synthase_stall.py
+"$cells_python" -B checks/atp_synthase_machine.py --limits
 "$cells_python" -B checks/thermodynamic_reference_intervals.py
 ```
 

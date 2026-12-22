@@ -36,6 +36,7 @@ import CellsProofs.Chemistry.MitochondrialStall
 import CellsProofs.Chemistry.RespiratoryQuinone
 import CellsProofs.Chemistry.SugarPhosphotransfer
 import CellsProofs.Chemistry.ATPSynthase
+import CellsProofs.Chemistry.ATPSynthaseMachine
 import CellsProofs.Chemistry.Polymerisation
 import CellsProofs.Chemistry.ProducerReplacement
 import CellsProofs.Chemistry.TerminalRelease
