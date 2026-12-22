@@ -914,7 +914,10 @@ beyond its rear end, each turning about the rod's long axis, each 225 nm off the
 
 **The levels of detail** are chosen by each body's own size on the screen (section 17.5). A layer is built the first time it is
 wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
-with a model, the silhouette is drawn first and the whole cell follows. For the first model:
+with a model, the silhouette is drawn first and the whole cell follows. The whole cell is built a form at a time (the
+bodies of one length and width are one form), each in a task of its own so that the page answers between them, and shown
+once, when all are built. While it is built, a body keeps the level it asked for by the same give as one drawn at it, so
+that the level at rest does not hang on how long the building took. For the first model:
 
 | Level | From | What is drawn |
 | --- | --- | --- |

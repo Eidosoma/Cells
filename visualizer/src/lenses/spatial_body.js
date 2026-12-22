@@ -254,11 +254,13 @@ export class BodyScene {
     } else {
       // A body off the screen (its middle further outside the window than its whole span) asks for none. A machine at a
       // foot is judged by its size at the body's nearest foot, where the camera may stand far nearer than the middle.
-      const machine = model.machineSpan !== null;
+      // While the level last asked for is still being built, a body keeps the one it asked for as it would were it drawn
+      // (levelFor's give): what is drawn at rest does not hang on how long the building took.
+      const machine = model.machineSpan !== null, building = Boolean(this.later) && !model.has(this.wanted);
       for (let b = 0; b < model.bodies; b += 1) {
         const pixels = bodyPixels[b], seen = seenAt[b] === 1;
         const close = machine && bodyShown[b] && seen ? this.nearestFoot(b, scene, pixels) : pixels;
-        level = Math.max(level, (wantedLevel[b] = bodyShown[b] && seen ? model.levelFor(pixels, model.bodyLevel[b], close) : 0));
+        level = Math.max(level, (wantedLevel[b] = bodyShown[b] && seen ? model.levelFor(pixels, building ? Math.max(model.bodyLevel[b], wantedLevel[b]) : model.bodyLevel[b], close) : 0));
       }
       this.wanted = level;
       if (this.later && !model.has(level)) {
@@ -803,9 +805,10 @@ export class BodyChoice {
 
   /**
    * A level of detail a model wants and has not built is built after the frame that first wanted it and not in it,
-   * one model at a time, each in a task of its own: that frame is drawn with the level the model had, and the frame
-   * after the build with the one it wanted. So a package that opens with a model shows its first picture before a
-   * whole cell is built.
+   * one model at a time, each piece of it (BodyModel.buildNext) in a task of its own, so that the page answers between
+   * them: every frame until the last piece is drawn with the level the model had, and the frame after it with the one it
+   * wanted. So a package that opens with a model shows its first picture before a whole cell is built, and no cell is
+   * seen to come before the others.
    */
   owe(scene) {
     this.owed.add(scene);
@@ -820,13 +823,22 @@ export class BodyChoice {
     stage.invalidate();
   }
 
-  /** Build the level one owed scene's model wants now, show it, and ask for the frame that draws it. */
+  /** Build the next piece of the level one owed scene's model wants now; with the last, show the level, and ask for the frame that draws it. */
   build() {
     this.building = null;
     const scene = this.owed.values().next().value;
     if (!scene) return;
-    this.owed.delete(scene);
     const model = scene.model;
+    let built = true; // (a piece that fails is owed no more)
+    try {
+      built = model.buildNext(scene.wanted);
+    } finally {
+      if (built) this.owed.delete(scene);
+    }
+    if (!built) {
+      this.building = setTimeout(() => this.build(), 0);
+      return;
+    }
     model.setLevel(scene.wanted);
     // Each body at the level it asked for (fit judged it with the levels built then), as far as those built now reach:
     // nothing else judges again while the camera and the time stand still.

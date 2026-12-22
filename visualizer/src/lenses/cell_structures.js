@@ -21,6 +21,7 @@
 
 import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
+import { tube, tubes } from "./parts/geometry.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const radial = (angle) => new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
@@ -460,7 +461,7 @@ function chromosome(env, random, partName) {
     at = next;
   }
   const path = new THREE.CatmullRomCurve3(knots, true, "catmullrom", 0.5), width = 0.075 * 2;
-  const strand = new THREE.Mesh(new THREE.TubeGeometry(path, turns * 5, width / 2, 5, true), thread.material({ hue: "bioNucleus", roughness: 0.35, clip: true, thin: 0.5 }));
+  const strand = new THREE.Mesh(tube(path, turns * 5, width / 2, 5, true), thread.material({ hue: "bioNucleus", roughness: 0.35, clip: true, thin: 0.5 }));
   strand.renderOrder = 2;
   thread.add(strand);
   const reach = new THREE.Mesh(new THREE.SphereGeometry(coreRadius * 0.92, 20, 14), thread.proxyMaterial());
@@ -869,7 +870,7 @@ function ribosomes(env, random, built, bound) {
   };
   const wide = frame.equator.widest;
   // A string of ribosomes on a messenger: a loose helix, its thread drawn through them.
-  const strings = [];
+  const strings = []; // each string's thread, as `tubes` takes it
   const polysome = (centre, count, radius) => {
     const axis = new THREE.Vector3(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5).normalize();
     const side = new THREE.Vector3().crossVectors(axis, UP).normalize(), other = new THREE.Vector3().crossVectors(axis, side);
@@ -881,7 +882,7 @@ function ribosomes(env, random, built, bound) {
       knots.push(at.clone().addScaledVector(at.clone().sub(centre).normalize(), -radius * 0.5));
     }
     const ends = [knots[0].clone().addScaledVector(axis, -radius * 2), ...knots, knots.at(-1).clone().addScaledVector(axis, radius * 2)];
-    strings.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ends), ends.length * 6, radius * 0.16, 5, false));
+    strings.push({ path: new THREE.CatmullRomCurve3(ends), segments: ends.length * 6, radius: radius * 0.16 });
     return placements;
   };
   let free = [], onStrings = [], radius, polysomes = 0, anchor = null, kept = 0, spacing = 0;
@@ -936,7 +937,7 @@ function ribosomes(env, random, built, bound) {
   }
   if (strings.length) {
     const thread = own ? own.material({ hue: "bioRibosome", shade: -0.35, roughness: 0.5 }) : ctx.neutral({ opacity: 0.5, glass: 0.3 });
-    const messenger = new THREE.Mesh(merged(strings), thread);
+    const messenger = new THREE.Mesh(tubes(strings, 5), thread);
     if (own) own.add(messenger);
     else ctx.illustrate(messenger);
   }

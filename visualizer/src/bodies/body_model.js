@@ -224,31 +224,27 @@ export function placed(material, placings, { tinted = false, slotted = false } =
  * frame its placings stand for, `local` its matrix there) becomes, drawn once for every row of `placings`: one draw
  * however many bodies or parts. An instanced mesh of n pieces is n times the rows' instances, each piece's own matrix
  * read once for every row (the attribute's `meshPerAttribute`). With `slot`, it is drawn for that one row of `placings`
- * alone (its geometry says which: `aSpRow`), as a whole cell is for each of the few bodies near the camera. Nothing of it
- * can be pressed.
+ * alone (its geometry says which: `aSpRow`), as a whole cell is for each of the few bodies near the camera; `held` is then
+ * the same object already drawn at another row, whose pieces' matrices and colours it reads (nothing of them made again, nor
+ * sent to the graphics card again). Nothing of it can be pressed.
  */
-export function manyOf(object, local, placings, slot = null) {
+export function manyOf(object, local, placings, slot = null, held = null) {
   const rows = placings.count;
   // Placed through three.js's own vertex chunks (`placed`): a material of a shader of its own has none, and is not drawn.
   if ([].concat(object.material ?? []).some((material) => material.isShaderMaterial)) return null;
   let many;
   if (object.isMesh) {
-    const pieces = object.isInstancedMesh ? object.count : 1, array = new Float32Array(16 * pieces), m = new T.Matrix4(), own = new T.Matrix4();
-    for (let k = 0; k < pieces; k += 1) {
-      if (object.isInstancedMesh) object.getMatrixAt(k, own);
-      else own.identity();
-      m.multiplyMatrices(local, own).toArray(array, 16 * k);
-    }
-    const per = slot === null ? rows : 1;
+    const pieces = object.isInstancedMesh ? object.count : 1, per = slot === null ? rows : 1;
     many = new T.InstancedMesh(slot === null ? object.geometry : rowed(object.geometry, slot), object.material, 1);
-    many.instanceMatrix = new T.InstancedBufferAttribute(array, 16, false, per);
+    many.instanceMatrix = held?.instanceMatrix ?? new T.InstancedBufferAttribute(piecesAt(object, local, pieces), 16, false, per);
     many.count = pieces * per;
-    if (object.instanceColor) {
+    if (held) many.instanceColor = held.instanceColor;
+    else if (object.instanceColor) {
       // A colour of each piece, read once for every row as its matrix is.
       many.instanceColor = new T.InstancedBufferAttribute(new Float32Array(object.instanceColor.array), 3, false, per);
     }
   } else if (object.isLine || object.isPoints) {
-    const made = object.geometry.clone().applyMatrix4(local), geometry = new T.InstancedBufferGeometry();
+    const made = held?.geometry ?? object.geometry.clone().applyMatrix4(local), geometry = new T.InstancedBufferGeometry();
     if (made.index) geometry.setIndex(made.index);
     for (const [name, attribute] of Object.entries(made.attributes)) geometry.setAttribute(name, attribute);
     if (slot !== null) geometry.setAttribute("aSpRow", new T.BufferAttribute(new Float32Array(made.attributes.position.count).fill(slot), 1));
@@ -265,6 +261,17 @@ export function manyOf(object, local, placings, slot = null) {
   many.visible = object.visible;
   many.userData = { ...object.userData };
   return many;
+}
+
+/** Each piece's matrix where it stands in the frame its placings stand for: `local` times its own. */
+function piecesAt(object, local, pieces) {
+  const array = new Float32Array(16 * pieces), m = new T.Matrix4(), own = new T.Matrix4();
+  for (let k = 0; k < pieces; k += 1) {
+    if (object.isInstancedMesh) object.getMatrixAt(k, own);
+    else own.identity();
+    m.multiplyMatrices(local, own).toArray(array, 16 * k);
+  }
+  return array;
 }
 
 /** A geometry's own places and faces, with the one row of placings it is drawn at (aSpRow): nothing of them copied. */
@@ -367,7 +374,7 @@ export class BodyModel {
     this.root = new T.Group();
     this.root.visible = false;
     this.zones = []; // what its parts wear (src/lenses/cell_dress.js), each coloured by the page's palette
-    this.layers = new Map(); // a layer's name -> { built, groups }: the groups it is drawn in
+    this.layers = new Map(); // a layer's name -> { built, groups, rest }: the groups it is drawn in, and what is still to be built of it (buildNext)
     this.level = null;
     this.palette = null;
     this.dark = Boolean(dress.dark);
@@ -427,7 +434,10 @@ export class BodyModel {
     return this.span / 2;
   }
 
-  /** Draw a layer, by the name the model's levels give it, for every body at once. Called once for each, when it is first shown. */
+  /**
+   * Draw a layer, by the name the model's levels give it, for every body at once. Called once for each, when it is first
+   * shown. A layer that is much work may give an iterator, each step of it a piece of the layer (buildNext).
+   */
   buildLayer() {}
 
   /**
@@ -582,18 +592,28 @@ export class BodyModel {
 
   /** Whether every layer of a level (its number among `levels`) is built. */
   has(level) {
-    return this.constructor.levels[level].layers.every((name) => this.layers.get(name)?.built);
+    return this.constructor.levels[level].layers.every((name) => this.layers.get(name)?.built && !this.layers.get(name).rest);
   }
 
   /** Build the layers of a level that are not built yet, without showing it: for whoever builds a level ahead of the frame that shows it. */
   build(level) {
+    while (!this.buildNext(level));
+  }
+
+  /**
+   * Build the next piece of a level: a layer, or the next step of one that is built in steps. Returns whether the whole
+   * level is built. For whoever lets the page answer between the pieces: nothing of a level is shown before setLevel.
+   */
+  buildNext(level) {
     for (const name of this.constructor.levels[level].layers) {
       if (!this.layers.has(name)) this.layers.set(name, { built: false, groups: [] });
       const layer = this.layers.get(name);
-      if (layer.built) continue;
-      layer.built = true;
-      this.buildLayer(name);
+      if (layer.built && !layer.rest) continue;
+      if (!layer.built) (layer.built = true), (layer.rest = this.buildLayer(name) ?? null);
+      if (layer.rest?.next().done) layer.rest = null;
+      return this.has(level);
     }
+    return true;
   }
 
   /** Show a level (its number among `levels`): its layers are built where they are not yet, and the others hidden. Returns whether it changed. */
