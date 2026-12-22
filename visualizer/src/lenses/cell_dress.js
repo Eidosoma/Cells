@@ -123,9 +123,12 @@ export class Part {
     return this.register(material, { base: opacity, full: opacity, hue, shade: 0, emissive: 0, sketch: !hue });
   }
 
-  /** Draws nothing, but can be clicked: the body of a part that is drawn only as outlines. */
+  /**
+   * Draws nothing, but can be clicked: the body of a part that is drawn only as outlines. A material that is not visible
+   * leaves its mesh out of every frame, and a press's ray still meets the mesh.
+   */
   proxyMaterial() {
-    return (Part.proxy ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    return (Part.proxy ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }));
   }
 
   register(material, data) {

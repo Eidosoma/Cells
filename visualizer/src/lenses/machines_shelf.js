@@ -93,7 +93,7 @@ function contextFor(known) {
       keep(new THREE.MeshStandardMaterial({ roughness, metalness: 0, flatShading: flat, side, transparent: opacity < 1, opacity, depthWrite: depthWrite ?? opacity === 1 }), { hue, shade, clip });
     made.points = ({ hue = null, shade = 0, size = 1.6, opacity = 0.9 } = {}) => keep(new THREE.PointsMaterial({ size, sizeAttenuation: false, transparent: true, opacity, depthWrite: false }), { hue, shade });
     made.lineMaterial = ({ hue = null, opacity = 0.8 } = {}) => keep(new THREE.LineBasicMaterial({ transparent: true, opacity, depthWrite: false }), { hue, shade: 0 });
-    made.proxyMaterial = () => (proxy ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    made.proxyMaterial = () => (proxy ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false })); // left out of every frame, met by a press (cell_dress.js)
     made.add = (...objects) => made.objects.push(...objects);
     if (!parts.has(name)) parts.set(name, []);
     parts.get(name).push(made);
@@ -407,7 +407,7 @@ export function paintModel(model, palette = {}) {
 export function costOf(root) {
   let draws = 0, triangles = 0;
   root.traverseVisible((object) => {
-    if (!(object.isMesh || object.isLine || object.isPoints)) return;
+    if (!(object.isMesh || object.isLine || object.isPoints) || object.material.visible === false) return; // one there only to be pressed is not drawn
     const copies = object.isInstancedMesh ? object.count : 1;
     if (!copies) return;
     draws += 1;
