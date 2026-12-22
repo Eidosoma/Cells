@@ -3256,3 +3256,78 @@ the lead's to change, and a later refresh takes it as it then stands.
 under `/r/`, a page that is a small shell, and a browser's bounded keep of a public package's data), for the
 owner's wish that what does not change between releases stays in a reader's cache. It touches no file the gate
 watches.
+
+### The twentieth head: the site's files at addresses made of their content, for the gate, 22 December 2026
+
+One push on the nineteenth head. The lead is asked for a gate and a merge, and for no decision. Twenty files change
+beyond the nineteenth head and this note, all under `visualizer/`, and no file the gate watches: nothing under
+`src/spatial/`, and not the contract's test. Nothing of the engine's data, the map or the Laws library changes. The
+viewer's tree before the note is that of `633c5d196`; over it stand a merge of main at `404083312` (D536), which changes
+nothing under `visualizer/`, and the commit that adds this note.
+
+The owner's wish, of 21 December: if code, a 3D asset or a replay does not change between releases, it stays in a
+reader's cache. Until now every file a release served stood in the release's own folder, so that a reader who came back
+after a release fetched everything again under new addresses, though nearly all of it was the same bytes.
+
+**What it holds.**
+
+- **A store the releases share, `/r/store/`** (`tools/stage_site.mjs`). A file stands at `/r/store/<hash>/<name>`, the
+  hash made of its bytes; a play package, and the fonts, stand whole in a folder whose hash is made of its listing. An
+  object is written once: an address that stands with other bytes is refused, and the staging then writes nothing. No
+  step of the tool ever removes one. `release.json` lists each object a release names, and `--verify` holds them.
+- **The page is a small shell.** Its script and its scene are files of the store, so that a page is 59 KB (15 KB as
+  sent) where it was 6.9 MB. The page the artifact publishes is untouched: it is the same page, whole.
+- **A files block in each page** (`cells.visualizer.files@1`, read by `src/core/files.js`): each path the page asks for,
+  with its object's hash. A page with no block, or with one that cannot be read, asks as it always did. The unlisted
+  page's block names no package.
+- **A public package's data is kept in the browser** (`src/lenses/spatial_keep.js`), by the digest the package itself
+  states, so that playing it again, or opening it on a later day or release, fetches none of it. At most 768 MiB, or
+  half the room the browser gives if that is less; the package least lately used goes first, whole, and never the one
+  open. The reader holds every kept copy to its digest as it holds a fetched one, and its whole check at open is as it
+  was. Given only on the site's public page: never on an unlisted page, a local page, the artifact's page or a release
+  with no block. `keeps` and `kept` were in the reader's contract already; the page had not handed them on.
+- **About says so, and forgets it.** On the public page alone About has a part, "Kept in this browser": what is kept
+  and at most how much, how much is kept now, and a button that forgets it. A replay open at that moment goes on.
+- **One link mended on the way**: the vesicle view's link to the catalysis run was formed as a bare query, which on a
+  page with a base address leads into the release's folder. It is formed from the page's own address, and a row sweeps
+  the sources for any other such form (none).
+- **The server needs no change.** `/r/` is served already with a year's cache and as immutable. The example server's
+  file has a comment and nothing more.
+
+**How it was checked.**
+
+- **The whole release check at `633c5d196`.** The Node release set: 1,231 rows, 1,230 passed, none failed, 1 not run (it
+  needs a folder of a real run's output). The browser's release set: 128 of 129 scenarios, 3,671 of 3,672 checks. The
+  one missed, in `cell-mouse` ("Colour to Status recolours the cell"), came while other work had the machine under a load
+  of about 100 and the page's own font had not arrived; run again alone at the same head it passed 19 of 19, five times
+  of five, and nothing here touches that view.
+- **The site's own check** on a release staged twice from the branch's last commit, in a real browser: 274 of 274. It
+  holds, each with its planted fault: every key answers at its store address and nowhere else; two stagings of one commit
+  share every object; no data file is fetched twice in a visit; a second visit to a package fetches no data file; About's
+  part, its button, and their absence on the unlisted page.
+- **The wish itself, measured through the public address and its cache.** Two candidates were staged beside each other, the
+  first from this branch before the nineteenth head was merged into it, the second from `633c5d196`; the public page
+  was not moved. The first added 837 MB to the empty store, the second 15 files, 10.7 MB with their compressed copies,
+  and every file that stood was left as it was.
+  - One browser opened a play package on the first candidate and played it, then the same on the second. The second
+    visit fetched 1.27 MB where a visitor who comes fresh fetches 35.0 MB: the page, its script, its scene and the list
+    of packages, which had changed, and six of the package's documents, which had not (31 KB; below). No chunk, font,
+    picture or library was fetched again, and all 345 reads the reader offered to the keep were found there.
+  - A fresh browser on the second candidate had all 246 chunks, the script, the fonts and three.js from the network's
+    cache; 0.36 MB came from the server itself, nearly all of it the scene.
+- **The site's own check on both candidates where they are served from**, each with the other standing beside it: 272 of
+  272 each, and the store as it was after both. (The two rows over 272 in the 274 above compare two stagings of one
+  commit, which these are not.)
+
+**What is not level, said plainly.**
+
+- **A package's documents are fetched at each opening**, though they have not changed: the reader asks for every file of a
+  package past the browser's cache, and only the chunks go through the keep. They are small (31 KB in the package
+  measured), and changing it is the reader's matter, not this head's.
+- **JSON files come from the server until the network's cache is told to hold them**: it holds scripts, chunks, fonts and
+  pictures by itself, and JSON by a rule the site's owner sets. The addresses are ready for it.
+- **A release staged before this head is not checked by this head's site check**: it is refused in words, and is checked
+  by the check of the commit it was staged at.
+- **Each tab keeps its own count of what is kept.** A second tab can let go of a package open in the first, which then
+  fetches again; the counts agree again when a page is next loaded.
+- **What is left in the store by releases that are gone stays there** until someone removes it by hand; `--store` lists it.
