@@ -3592,6 +3592,21 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-o2-viz2021-b-20261222/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `29.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `a4d36358a20c` [tree `e177657a1d02`] and `914b2ece6b27` [tree `257153a067af`] landed bit-for-bit on `main` `9fc4cb1b9`):** `preflight` 0, `ruff` 0 (`11` `.py` files), IDs `12,344 → 12,347` (`+3` exact additions, `0` missing), pre-lock `11/11` (`174 s`, `cold 0`), `crossrev` **`11/11` identical** (`149 s`, `cold 0`), full Tiers 1+2 **`529/529` `0 changed`** (`518` ran + `11` reused, `1,276 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `167 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D539: Lean independent review fixes for `cells.machine.atp_synthase@1` (`o2-lean-review-fixes` `4cdfd6913` → `032b84836`) landed
+
+2026-12-22.
+
+- **O2 Lean review fixes (`o2-lean-review-fixes` `4cdfd691312c` → `032b8483601a`, `3` files `src/cells/machines/atp_synthase.py`, `docs/library/cells/machines/machine.atp_synthase@1.md`, `tests/unit/test_atp_synthase_machine.py`; `0` new test files, `+0` pytest IDs, `0` kernel edits):**
+  - Resolves all 4 findings from Lean's independent review of O2 (`/mnt/workspaces/Cells/lean-o2-machine-20261222/REPORT.md`):
+    1. **Implicit water:** adds law-aware `explicit_water: bool = True` to `thermodynamic_stall_potential_V` and `thermodynamic_stall_delta_ph` (`explicit_water=False` omits `mu["Water"]` and `ln(water / c0)` for `SINGLE_ATP_LAW_ID` and refuses non-unit `water_p_mM`), and refuses incompatible explicit water inputs (`water_p_mM`/`water_n_mM != c0`, `held_water=False`, non-zero `potentials["Water"]`) on `SINGLE_ATP_LAW_ID` builders with `ConfigError`.
+    2. **Signed log-sum stall arithmetic & finite-output guards:** replaces intermediate concentration products/ratios with `_finite_fsum` signed log sums across reaction quotients, proton gradients, and buffer `mu_hb` (exact `0.0` for balanced loads across `1e-300..float_max`, exact `-18.7607463 V` / `+17.8380867 V` across extreme proton gradients, fail-closed `ConfigError` on non-finite outputs).
+    3. **Positive finite capacity product:** validates `capacity_fmol_s = rate_constant * abundance` is finite and strictly `> 0.0` before returning the population (refusing `1e-200 * 1e-200 -> 0.0` and `1e200 * 1e200 -> inf`).
+    4. **Biological metadata & primary structural citations:** replaces mixed organism stalk labels with conserved F-type functional roles noting bacterial (`b₂δ`/`γε`), chloroplast (`bb'δ`/`γε`), and mitochondrial (single `b` / `γδε`) lineage differences, cites primary structures (`PDB:2XOK`, `PDB:6N2Y`, `PDB:2XND`, `PDB:2W5J`) alongside turnover studies with tight-coupling `c/3` caveats, and regenerates `docs/library/cells/machines/machine.atp_synthase@1.md` (`scripts/library_pages.py --check` `0 findings over 26 pages`).
+  - **Independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/o2-lean-review-audit-20261222/REVIEW.md)):** **`APPROVE`** (`0` blockers; Lean's exact reproducer driver passed **`30/30` ordinary** and **`11/11` `--limits`** with exit `0`, `41/41` standalone edge probes, `27/27` immutable frozen-snapshot tests, `ruff 0`, privacy `0/0/0/0`).
+- **Lane B full `src/` restack gate (`/mnt/workspaces/Cells/stack-change1-o2fix-20261222/out/restack/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `24.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `032b8483601a` [tree `912bbc77beeb`] landed bit-for-bit on `main` `3b504652f`):** `preflight` 0, `ruff` 0 (`2` `.py` files), IDs `12,347 → 12,347` (`+0`, `0` missing), pre-lock `8/8` (`65 s`, `cold 0`), `crossrev` **`11/11` identical** (`109 s`, `cold 0`), full Tiers 1+2 **`529/529` `0 changed`** (`521` ran + `8` reused, `1,102 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `166 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
