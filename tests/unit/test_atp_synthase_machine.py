@@ -21,7 +21,7 @@ import pytest
 
 from cells.definitions.pump_composite_spec import MODEL_ID as COMPOSITE_MODEL_ID
 from cells.definitions.pump_composite_spec import CompositeModel, projection
-from cells.definitions.specs import parse_spec
+from cells.definitions.specs import ConfigError, parse_spec
 from cells.definitions.surface_pump_v3_spec import control_values
 from cells.execution import runner
 from cells.kinds import transporter
@@ -59,21 +59,47 @@ def test_atp_synthase_machine_declaration_preparations_and_refusals():
     assert len(machine.bound_pieces) == 6
     assert machine.models_explicitly and machine.omits
 
-    # All 4 reference biological preparations carry parameter_status == 'stoichiometry_only'.
+    # All 4 reference biological preparations carry parameter_status == 'stoichiometry_only'
+    # and pair structural PDB citations with turnover studies.
     expected_preps = {
-        "yeast_mito_c10": (4932, 10, {"n_H": 10, "n_ATP": 3}, "10.1073/pnas.1202799109"),
-        "bacillus_ps3_c10": (2334, 10, {"n_H": 10, "n_ATP": 3}, "10.1073/pnas.1700801114"),
-        "bovine_mito_c8": (9913, 8, {"n_H": 8, "n_ATP": 3}, "10.1073/pnas.1011099107"),
-        "spinach_chloroplast_c14": (3562, 14, {"n_H": 14, "n_ATP": 3}, "10.1073/pnas.0708356105"),
+        "yeast_mito_c10": (
+            4932,
+            10,
+            {"n_H": 10, "n_ATP": 3},
+            "10.1073/pnas.1202799109",
+            "PDB:2XOK",
+        ),
+        "bacillus_ps3_c10": (
+            2334,
+            10,
+            {"n_H": 10, "n_ATP": 3},
+            "10.1073/pnas.1700801114",
+            "PDB:6N2Y",
+        ),
+        "bovine_mito_c8": (9913, 8, {"n_H": 8, "n_ATP": 3}, "10.1073/pnas.1011099107", "PDB:2XND"),
+        "spinach_chloroplast_c14": (
+            3562,
+            14,
+            {"n_H": 14, "n_ATP": 3},
+            "10.1073/pnas.0708356105",
+            "PDB:2W5J",
+        ),
     }
     assert set(expected_preps) == {p.preparation_id for p in machine.identity.preparations}
-    for prep_id, (taxon_id, c_ring, stoich, doi) in expected_preps.items():
+    f0_arch = machine.identity.subunit_architecture["f0_membrane_sector"]
+    f1_arch = machine.identity.subunit_architecture["f1_catalytic_sector"]
+    assert "bacterial b_2 delta" in f0_arch and "chloroplast bb' delta" in f0_arch
+    assert "mitochondrial single b" in f0_arch
+    assert "bacterial/chloroplast gamma epsilon" in f1_arch
+    assert "mitochondrial gamma delta epsilon" in f1_arch
+    for prep_id, (taxon_id, c_ring, stoich, doi, pdb_id) in expected_preps.items():
         prep = atp_synthase.get_preparation(prep_id)
         assert prep.taxon_id == taxon_id
         assert prep.c_ring_subunits == c_ring
         assert dict(prep.stoichiometry) == stoich
         assert prep.parameter_status == "stoichiometry_only"
         assert prep.doi == doi
+        assert pdb_id in prep.citation and pdb_id in prep.notes
         pop = machine.build_transporter(preparation=prep_id)
         assert pop["law"] == atp_synthase.MULTI_ATP_LAW_ID
         assert pop["parameters"]["n_H"] == stoich["n_H"]
@@ -100,9 +126,151 @@ def test_atp_synthase_machine_declaration_preparations_and_refusals():
         (dict(law="nonexistent_law"), "Unknown ATP synthase law"),
         (dict(n_end="c"), "n_end must be"),
         (dict(roles={"bad_role": "ATP"}), "Unknown role key"),
+        (dict(law="single_atp", held_water=False), "implicit unit-activity water"),
+        (dict(rate_constant=1e-200, abundance=1e-200), "positive and finite"),
+        (dict(rate_constant=1e200, abundance=1e200), "positive and finite"),
     ):
-        with pytest.raises(ValueError, match=match):
+        with pytest.raises(ConfigError, match=match):
             machine.build_transporter(**kwargs)
+    with pytest.raises(ConfigError, match="implicit unit-activity water"):
+        machine.build_world_definition(law="single_atp", n_H=3, n_ATP=1, water_p_mM=500.0)
+    with pytest.raises(ConfigError, match="implicit unit-activity water"):
+        machine.build_world_definition(law="single_atp", n_H=3, n_ATP=1, water_n_mM=500.0)
+    with pytest.raises(ConfigError, match="implicit unit-activity water"):
+        machine.build_world_definition(law="single_atp", n_H=3, n_ATP=1, held_water=False)
+    with pytest.raises(ConfigError, match="implicit water"):
+        machine.build_world_definition(
+            law="single_atp",
+            n_H=3,
+            n_ATP=1,
+            potentials={**atp_synthase.default_standard_potentials(), "Water": -3.0},
+        )
+    with pytest.raises(ConfigError, match="implicit unit-activity water"):
+        atp_synthase.thermodynamic_stall_potential_V(
+            n_H=3,
+            n_ATP=1,
+            atp_mM=3.0,
+            adp_mM=0.9,
+            pi_mM=4.5,
+            h_n_mM=1000.0 * 10.0 ** (-7.4),
+            h_p_mM=1000.0 * 10.0 ** (-6.8),
+            water_p_mM=500.0,
+            explicit_water=False,
+        )
+    # Implicit-water vs explicit-water stall agreement at unit water and divergence at 500 mM.
+    h_n_w, h_p_w = 1000.0 * 10.0 ** (-7.4), 1000.0 * 10.0 ** (-6.8)
+    v_impl = atp_synthase.thermodynamic_stall_potential_V(
+        n_H=3,
+        n_ATP=1,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        h_n_mM=h_n_w,
+        h_p_mM=h_p_w,
+        explicit_water=False,
+        potentials={**atp_synthase.default_standard_potentials(), "Water": -3.0},
+    )
+    v_expl_unit = atp_synthase.thermodynamic_stall_potential_V(
+        n_H=3, n_ATP=1, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, h_n_mM=h_n_w, h_p_mM=h_p_w
+    )
+    v_expl_500 = atp_synthase.thermodynamic_stall_potential_V(
+        n_H=3,
+        n_ATP=1,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        h_n_mM=h_n_w,
+        h_p_mM=h_p_w,
+        water_p_mM=500.0,
+    )
+    assert v_impl == v_expl_unit == pytest.approx(-0.150635194, abs=1e-6)
+    assert v_expl_500 == pytest.approx(-0.144463011, abs=1e-6)
+    assert atp_synthase.thermodynamic_stall_delta_ph(
+        n_H=3,
+        n_ATP=1,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        vm_V=v_impl,
+        ph_n=7.4,
+        explicit_water=False,
+    ) == pytest.approx(0.6, rel=1e-13, abs=1e-13)
+    # Extreme float64 stall arithmetic via signed log-sums (no overflow/underflow in intermediates)
+    # and fail-closed non-finite output guards.
+    zero_mu = dict.fromkeys(("ATP", "ADP", "Pi", "H", "Water"), 0.0)
+    for c_ext in (1.0, 1e-200, 1e200):
+        assert (
+            atp_synthase.thermodynamic_stall_potential_V(
+                n_H=10,
+                n_ATP=3,
+                atp_mM=c_ext,
+                adp_mM=c_ext,
+                pi_mM=c_ext,
+                water_p_mM=c_ext,
+                h_n_mM=1000.0,
+                h_p_mM=1000.0,
+                potentials=zero_mu,
+            )
+            == 0.0
+        )
+        assert (
+            atp_synthase.thermodynamic_stall_delta_ph(
+                n_H=10,
+                n_ATP=3,
+                atp_mM=c_ext,
+                adp_mM=c_ext,
+                pi_mM=c_ext,
+                water_p_mM=c_ext,
+                h_n_mM=1000.0,
+                vm_V=0.0,
+                potentials=zero_mu,
+            )
+            == 0.0
+        )
+    for (hn_ext, hp_ext), expected_v in (
+        ((1e150, 1e-200), -18.7607463),
+        ((1e-200, 1e150), +17.8380867),
+    ):
+        v_ext = atp_synthase.thermodynamic_stall_potential_V(
+            n_H=10,
+            n_ATP=3,
+            atp_mM=1.0,
+            adp_mM=1.0,
+            pi_mM=1.0,
+            h_n_mM=hn_ext,
+            h_p_mM=hp_ext,
+            temperature_K=310.0,
+            standard_concentration_mM=1.0,
+            potentials=zero_mu,
+        )
+        assert v_ext == pytest.approx(expected_v, abs=1e-6)
+    with pytest.raises(ConfigError, match="non-finite"):
+        atp_synthase.thermodynamic_stall_potential_V(
+            n_H=10,
+            n_ATP=3,
+            atp_mM=3.0,
+            adp_mM=0.9,
+            pi_mM=4.5,
+            h_n_mM=h_n_w,
+            h_p_mM=h_p_w,
+            temperature_K=1e308,
+            potentials=zero_mu,
+        )
+    with pytest.raises(ConfigError, match="non-finite"):
+        atp_synthase.thermodynamic_stall_delta_ph(
+            n_H=10, n_ATP=3, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, vm_V=1e308, potentials=zero_mu
+        )
+    with pytest.raises(ConfigError, match="overflowed"):
+        atp_synthase.thermodynamic_stall_potential_V(
+            n_H=10,
+            n_ATP=3,
+            atp_mM=1.0,
+            adp_mM=1.0,
+            pi_mM=1.0,
+            h_n_mM=1.0,
+            h_p_mM=1.0,
+            potentials={"ATP": 1e308, "ADP": -1e308, "Pi": 0.0, "H": 0.0},
+        )
     with pytest.raises(ValueError, match="either ph_n or h_n_mM"):
         machine.build_world_definition(ph_n=7.4, h_n_mM=1e-4)
     with pytest.raises(ValueError, match="either ph_n or h_n_mM"):
