@@ -134,6 +134,12 @@ def test_c5_the_format_page_s_key_tables_are_the_manifest_s(files):
     assert library.check_format(text, tables, "cells.declarations@4") == [
         f"C5 {library.FORMAT_PAGE}: it names the format cells.declarations@4"
     ]
+    # O2: machines manifest key tables are also enforced by C5 in both directions.
+    added_m = dict(tables, **{"Machine entry keys": (*declarations.MACHINE_ENTRY_KEYS, "extra")})
+    assert library.check_format(text, added_m, declarations.FORMAT) == [
+        f"C5 {library.FORMAT_PAGE}: 'Machine entry keys' lacks the code's key extra"
+    ]
+    assert declarations.MACHINES_MANIFEST_FORMAT in text
 
 
 def test_new_writes_a_page_with_its_blocks_filled_and_refuses_one_that_exists(doc, files):

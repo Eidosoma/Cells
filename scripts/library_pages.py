@@ -51,7 +51,7 @@ GLOSSARY = f"{LIBRARY}/GLOSSARY.md"
 TEMPLATE = f"{LIBRARY}/TEMPLATE.md"
 INDEX = f"{LIBRARY}/README.md"
 OWN_FILES = {FORMAT_PAGE, GLOSSARY, TEMPLATE, INDEX}
-PIECES = ("law", "kind", "operator", "model")
+PIECES = ("law", "kind", "operator", "model", "machine")
 HEADINGS = (
     "In plain words",
     "Seen from each field",
@@ -127,16 +127,26 @@ def pages(files):
     return {path: text for path, text in files.items() if path not in OWN_FILES}
 
 
-def entries(doc):
-    """{(piece, namespaced ID): entry} of the manifest's pieces and models."""
+def _machines_doc(doc, standing=None, mdoc=None):
+    if mdoc is not None:
+        return mdoc
+    d = declarations()
+    loaded = d.load_standing() if standing is None else standing
+    return d._build_machines_manifest(loaded, doc)
+
+
+def entries(doc, mdoc=None):
+    """{(piece, namespaced ID): entry} of the manifest's pieces, models, and machines."""
     out = {(e["piece"], e["id"]): e for e in doc["pieces"]}
     out.update({("model", m["id"]): m for m in doc["models"]})
+    for machine in _machines_doc(doc, mdoc=mdoc)["machines"]:
+        out[("machine", machine["id"])] = machine
     return out
 
 
-def paged(doc):
-    """{page path: (piece, ID)} of every piece and model that gets a page: an in-tree piece, and a
-    model with declared structure (a family with no rows gets none)."""
+def paged(doc, mdoc=None):
+    """{page path: (piece, ID)} of every piece, model, and machine that gets a page: an in-tree
+    piece or machine, and a model with declared structure (a family with no rows gets none)."""
     page_path = declarations().page_path
     out = {}
     for entry in doc["pieces"]:
@@ -145,6 +155,9 @@ def paged(doc):
     for model in doc["models"]:
         if model["type"] != "family" or model["rows"]:
             out[page_path("model", model["id"])] = ("model", model["id"])
+    for machine in _machines_doc(doc, mdoc=mdoc)["machines"]:
+        if machine["module_path"] is not None:
+            out[page_path("machine", machine["id"])] = ("machine", machine["id"])
     return out
 
 
@@ -247,15 +260,18 @@ def _validate_render_standing(label, status, status_source, scope):
 class Render:
     """The generated blocks of one page, from one manifest and optional standing record."""
 
-    def __init__(self, doc, standing=None):
+    def __init__(self, doc, standing=None, mdoc=None):
         self.doc = doc
-        self.entries = entries(doc)
-        self.unextracted = {(p["interface"], p["key"]) for p in doc["not_extracted"]}
         if standing is None:
             loaded = declarations().load_standing()
-            self.standing = loaded if loaded is not None else {"pieces": {}, "models": {}}
+            self.standing = (
+                loaded if loaded is not None else {"pieces": {}, "models": {}, "machines": {}}
+            )
         else:
             self.standing = standing
+        self.mdoc = _machines_doc(doc, standing=self.standing, mdoc=mdoc)
+        self.entries = entries(doc, mdoc=self.mdoc)
+        self.unextracted = {(p["interface"], p["key"]) for p in doc["not_extracted"]}
 
     def source_link(self, page, status_source):
         """Relative Markdown link from `page` to a repo-relative `path#anchor` status_source."""
@@ -264,7 +280,7 @@ class Render:
         return f"[{_source_label(status_source)}]({target})"
 
     def standing_record(self, piece, entry):
-        """Resolve `{status, status_source, scope, [records]}` for a piece or model, or None."""
+        """Resolve `{status, status_source, scope, [records]}` for a piece, model, or machine."""
         if not isinstance(self.standing, dict):
             raise ValueError(f"{entry['id']}: standing record must be a JSON object")
         if piece == "model":
@@ -274,6 +290,21 @@ class Render:
             if not isinstance(models, dict):
                 raise ValueError(f"{entry['id']}: standing 'models' must be a JSON object")
             rec = models.get(entry["id"])
+            if rec is None:
+                return None
+            if not isinstance(rec, dict):
+                raise ValueError(f"{entry['id']}: standing record must be a JSON object")
+            status = rec.get("status")
+            status_source = rec.get("status_source")
+            scope = rec.get("scope")
+        elif piece == "machine":
+            machines_map = self.standing.get("machines")
+            if machines_map is not None and not isinstance(machines_map, dict):
+                raise ValueError(f"{entry['id']}: standing 'machines' must be a JSON object")
+            if isinstance(machines_map, dict) and entry["id"] in machines_map:
+                rec = machines_map[entry["id"]]
+            else:
+                rec = entry.get("standing")
             if rec is None:
                 return None
             if not isinstance(rec, dict):
@@ -350,6 +381,8 @@ class Render:
         entry = self.entries[(piece, identifier)]
         if piece == "model":
             return self.model_blocks(page, entry)
+        if piece == "machine":
+            return self.machine_blocks(page, entry)
         return {
             "at-a-glance": self.at_a_glance(page, entry),
             "touches": self.touches(page, entry),
@@ -695,7 +728,7 @@ class Render:
     def status(self, page, entry, *, piece="law"):
         rec = self.standing_record(piece, entry)
         if rec is None:
-            noun = "model" if piece == "model" else "piece"
+            noun = "model" if piece == "model" else "machine" if piece == "machine" else "piece"
             return f"Not stated: no record states a level for this {noun}."
         lines = [
             f"- **Status:** {_c(rec['status'])}",
@@ -788,6 +821,92 @@ class Render:
             "links": "\n".join(links),
         }
 
+    def machine_blocks(self, page, entry):
+        host = entry["host"]
+        ends = _list([f"{_c(k)}: {_c(v)}" for k, v in host["ends"].items()])
+        models = _list([self.ref(page, m, "model") for m in entry["models"]])
+        ident = entry["identity"]
+        rep = _c(entry["representation"])
+        go_id = _c(ident["go_complex_id"])
+        bio = f"{ident['canonical_name']} (EC {ident['ec_number']}, {go_id})"
+        glance_rows = [
+            "| | |",
+            "| --- | --- |",
+            f"| Piece | Molecular machine, representation {rep} (runnable) |",
+            f"| ID | {_c(entry['id'])}; definitions write {_c(entry['declared_id'])} |",
+            f"| Models | {models} |",
+            f"| Host | {self.ref(page, host['kind'], 'kind')} on {_c(host['location'])} ({ends}) |",
+            f"| Biological identity | {bio} |",
+            f"| Provenance | {self.provenance_tag(entry)} |",
+        ]
+        bound_table = [
+            "| Piece | Kind | Role | Required | Summary |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for bp in entry["bound_pieces"]:
+            req = "yes" if bp["required"] else "no"
+            bound_table.append(
+                f"| {self.ref(page, bp['id'], bp['piece'])} | {_c(bp['piece'])} | "
+                f"{_c(bp['role'])} | {req} | {_cell(bp['summary'])} |"
+            )
+        bounds_lines = [
+            "- **Models explicitly:** "
+            + ", ".join(_c(item) for item in entry["models_explicitly"])
+            + ".",
+            "- **Explicitly omits:** " + ", ".join(_c(item) for item in entry["omits"]) + ".",
+        ]
+        arch = "; ".join(f"{_c(k)}: {v}" for k, v in ident["subunit_architecture"].items())
+        prov_lines = [
+            self.provenance(entry),
+            "",
+            f"- **Subunit architecture:** {arch}",
+            "",
+            "| Preparation | Organism (Taxon) | Compartment | c-ring | Stoichiometry "
+            "| Parameter status | Citation |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for prep in ident["preparations"]:
+            stoich = ", ".join(f"{k}={v}" for k, v in prep["stoichiometry"].items())
+            c_ring = "—" if prep["c_ring_subunits"] is None else str(prep["c_ring_subunits"])
+            pstat = _c(prep["parameter_status"])
+            cite = _cell(prep["citation"])
+            prov_lines.append(
+                f"| {_c(prep['preparation_id'])} | {prep['organism']} (`{prep['taxon_id']}`) | "
+                f"{_c(prep['compartment'])} | {c_ring} | {_c(stoich)} | "
+                f"{pstat} | {cite} (`doi:{prep['doi']}`) |"
+            )
+        where = (
+            self.file_link(page, entry["module_path"])
+            if entry["module_path"]
+            else "outside this repository"
+        )
+        builder_parts = []
+        for name, record in (entry["kernels"] or {}).items():
+            text = f"{_c(name)}, {_c(record['function'])}"
+            if record["module_path"] and record["module_path"] != entry["module_path"]:
+                text += f" in {self.file_link(page, record['module_path'])}"
+            builder_parts.append(text)
+        fmt_link = f"{relative(page, FORMAT_PAGE)}#machines-manifest-cellsmachines_manifest1"
+        links = [
+            f"- Declared in {where} ({_c(entry['module'])}).",
+            "- Runnable builders: " + "; ".join(builder_parts) + ".",
+            f"- Runs on {models} via {self.ref(page, host['kind'], 'kind')}.",
+            (
+                f"- Manifest entry: (machine, {_c(entry['id'])}), from "
+                "`python -m cells declarations --out FILE --machines-out MACHINES_FILE` "
+                f"([the format]({fmt_link}))."
+            ),
+        ]
+        return {
+            "at-a-glance": "\n".join(glance_rows),
+            "touches": "\n".join(bound_table),
+            "bounds": "\n".join(bounds_lines),
+            "provenance": "\n".join(prov_lines),
+            "tests": self.tests(page, entry),
+            "status": self.status(page, entry, piece="machine"),
+            "links": "\n".join(links),
+        }
+
 
 # ------------------------------------------------------------------ pages, index and glossary
 
@@ -840,25 +959,31 @@ def sections(text):
     return {k: "\n".join(v).strip() for k, v in out.items()}
 
 
-def render_index(doc, files, standing=None):
+def render_index(doc, files, standing=None, mdoc=None):
     """The library's index (README.md): every page by section and interface, with its one sentence
     and its standing (status, scope, and linked source). It lists written pages only, so
     registering a piece changes it only once the piece's page is written."""
-    render = Render(doc, standing=standing)
+    render = Render(doc, standing=standing, mdoc=mdoc)
     lines = [
         "# The library: plain-language pages for the engine's pieces",
         "",
         "<!-- Generated by scripts/library_pages.py --write from the declarations manifest and the",
         "pages' own sentences. Do not edit by hand. -->",
         "",
-        "One page for each registered law, kind and operator, and for each model with declared",
-        "structure, each opening in plain words",
+        "One page for each registered law, kind, operator, and molecular machine, and for each",
+        "model with declared structure, each opening in plain words",
         "([the design](../LAW_DOCUMENTATION_DESIGN.md); D203). The [template](TEMPLATE.md) says",
         "how to write one, the [glossary](GLOSSARY.md) defines the words, and",
         "[the manifest's format](DECLARATIONS_FORMAT.md) says what each generated fact means.",
     ]
     written = {page_identity(p): p for p in pages(files) if page_identity(p)}
-    titles = {"law": "Laws", "kind": "Kinds", "operator": "Operators", "model": "Models"}
+    titles = {
+        "law": "Laws",
+        "kind": "Kinds",
+        "operator": "Operators",
+        "model": "Models",
+        "machine": "Machines",
+    }
     for piece in PIECES:
         found = sorted(
             (key, path)
@@ -872,7 +997,12 @@ def render_index(doc, files, standing=None):
         groups = {}
         for (p, identifier), path in found:
             entry = render.entries[(p, identifier)]
-            group = entry["type"] if piece == "model" else entry["interface"]
+            if piece == "model":
+                group = entry["type"]
+            elif piece == "machine":
+                group = entry["representation"]
+            else:
+                group = entry["interface"]
             groups.setdefault(group, []).append((identifier, path, entry))
         for group, items in sorted(groups.items()):
             lines += [
@@ -978,12 +1108,12 @@ def anchors(text):
 # ------------------------------------------------------------------ the five claims
 
 
-def check_pages(doc, files, complete=None):
-    """C1: every page names a registered piece or a model with declared structure; once complete,
-    every one of them has its page."""
+def check_pages(doc, files, complete=None, mdoc=None):
+    """C1: every page names a registered piece, machine, or model with declared structure; once
+    complete, every one of them has its page."""
     if complete is None:
         complete = declarations().PAGES_COMPLETE
-    expected = paged(doc)
+    expected = paged(doc, mdoc=mdoc)
     found = []
     for path in sorted(pages(files)):
         if path not in expected:
@@ -997,10 +1127,10 @@ def check_pages(doc, files, complete=None):
     return found
 
 
-def check_blocks(doc, files, standing=None):
+def check_blocks(doc, files, standing=None, mdoc=None):
     """C2: every generated block equals a fresh render, as text; so do the index and the
     glossary's "Used by" lines."""
-    render = Render(doc, standing=standing)
+    render = Render(doc, standing=standing, mdoc=mdoc)
     found = []
     for path, text in sorted(pages(files).items()):
         identity = page_identity(path)
@@ -1014,7 +1144,7 @@ def check_blocks(doc, files, standing=None):
         for match in MARKER.finditer(text):
             if match.group("body") != block_body(blocks[match.group("name")]):
                 found.append(f"C2 {path}: block {match.group('name')} is stale; run --write")
-    if files.get(INDEX) != render_index(doc, files, standing=standing):
+    if files.get(INDEX) != render_index(doc, files, standing=standing, mdoc=render.mdoc):
         found.append(f"C2 {INDEX}: the index is stale; run --write")
     if GLOSSARY in files:
         expected = glossary_blocks(doc, files)
@@ -1140,6 +1270,12 @@ def format_tables(module=None):
         "Standing top-level keys": d.STANDING_TOP_KEYS,
         "Standing entry keys": d.STANDING_ENTRY_KEYS,
         "Standing manifest keys": d.STANDING_MANIFEST_TOP_KEYS,
+        "Machines manifest keys": d.MACHINES_MANIFEST_TOP_KEYS,
+        "Machine entry keys": d.MACHINE_ENTRY_KEYS,
+        "Machine host keys": d.MACHINE_HOST_KEYS,
+        "Machine bound-piece keys": d.MACHINE_BOUND_PIECE_KEYS,
+        "Machine identity keys": d.MACHINE_IDENTITY_KEYS,
+        "Machine preparation keys": d.MACHINE_PREPARATION_KEYS,
     }
 
 
@@ -1182,15 +1318,21 @@ def check_format(text, tables, format_id):
     return found
 
 
-def check(doc, files, complete=None, standing=None):
+def check(doc, files, complete=None, standing=None, mdoc=None):
     """C1-C5 over the library's files, in order."""
     d = declarations()
+    format_text = files.get(FORMAT_PAGE, "")
+    format_findings = check_format(format_text, format_tables(d), d.FORMAT)
+    if d.MACHINES_MANIFEST_FORMAT not in format_text:
+        format_findings.append(
+            f"C5 {FORMAT_PAGE}: it names the format {d.MACHINES_MANIFEST_FORMAT}"
+        )
     return [
-        *check_pages(doc, files, complete),
-        *check_blocks(doc, files, standing=standing),
+        *check_pages(doc, files, complete, mdoc=mdoc),
+        *check_blocks(doc, files, standing=standing, mdoc=mdoc),
         *check_layers(doc, files),
         *check_links(files),
-        *check_format(files.get(FORMAT_PAGE, ""), format_tables(d), d.FORMAT),
+        *format_findings,
     ]
 
 
@@ -1205,15 +1347,15 @@ def template_skeleton(files):
     return match.group(1) + "\n"
 
 
-def new_page(doc, files, piece, identifier, standing=None):
+def new_page(doc, files, piece, identifier, standing=None, mdoc=None):
     """A new page's path and text: the template's skeleton, with the ID and its blocks."""
     d = declarations()
     key = (piece, d.qualified(identifier))
-    render = Render(doc, standing=standing)
+    render = Render(doc, standing=standing, mdoc=mdoc)
     if key not in render.entries:
         raise SystemExit(f"No registered {piece} {identifier} in the manifest")
     path = d.page_path(piece, key[1])
-    if path not in paged(doc):
+    if path not in paged(doc, mdoc=render.mdoc):
         raise SystemExit(f"{piece} {identifier} gets no page in this repository")
     if path in files:
         raise SystemExit(f"{path} exists")
@@ -1221,9 +1363,9 @@ def new_page(doc, files, piece, identifier, standing=None):
     return path, rewrite_blocks(text, render.blocks(path, *key))
 
 
-def write_all(doc, files, standing=None):
+def write_all(doc, files, standing=None, mdoc=None):
     """{path: new text} of every file whose generated parts change."""
-    render = Render(doc, standing=standing)
+    render = Render(doc, standing=standing, mdoc=mdoc)
     out = {}
     for path, text in pages(files).items():
         identity = page_identity(path)
@@ -1232,7 +1374,7 @@ def write_all(doc, files, standing=None):
             if new != text:
                 out[path] = new
     updated = dict(files, **out)
-    index = render_index(doc, updated, standing=standing)
+    index = render_index(doc, updated, standing=standing, mdoc=render.mdoc)
     if files.get(INDEX) != index:
         out[INDEX] = index
     if GLOSSARY in files:

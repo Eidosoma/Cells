@@ -1,7 +1,7 @@
 """The ID grammar (D345, D371; docs/ID_HIERARCHY_DESIGN.md §2 and §3).
 
 - **A piece's ID** is `namespace.family.name@major`: a law's, a kind's, an operator's, a model's, a
-  solver's, a heat choice's or an execution choice's. **An interface's ID** is
+  machine's, a solver's, a heat choice's or an execution choice's. **An interface's ID** is
   `namespace.name@major`. A schema's keeps its name, of two or more parts, the second never a
   family word. Pieces, interfaces and schemas never share a slot, so a slot says which it holds.
 - **The families of the reserved `cells` namespace are a closed list:** the fixed words, and one
@@ -43,7 +43,7 @@ __all__ = (
 )
 
 NAMESPACE = "cells"  # Reserved: the built-in pieces' namespace.
-FIXED_FAMILIES = ("model", "operator", "kind", "solver", "heat", "execution")
+FIXED_FAMILIES = ("model", "operator", "kind", "machine", "solver", "heat", "execution")
 LAW_FAMILIES = MappingProxyType(  # {a law interface: its laws' family}
     {
         "cells.channel_law@1": "channel",
