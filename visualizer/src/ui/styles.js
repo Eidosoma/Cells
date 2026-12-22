@@ -165,6 +165,11 @@ cells-panel { position: absolute; top: 64px; right: max(16px, env(safe-area-inse
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--line); }
 .chip-plain { color: var(--muted); }
 .panel-body { overflow-y: auto; padding: 0 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-height: 0; }
+/* A panel beside a timeline has words that change as the run plays. On a wide window the panel's height is set by its top and
+   its bottom, and its body then takes what they leave, not the height of its words, for which the browser would lay all of a
+   long panel's words out twice, without a scroll bar and with one, each time one of them changes. A phone's sheet takes its
+   height from its words, and keeps to it. */
+@media (min-width: 761px) { .has-timeline cells-panel > .panel-body { flex: 1 1 0; } }
 .panel-plain { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .panel-note { font-size: 13px; color: var(--muted); padding-left: 10px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
 .panel-detail { font-size: 12.5px; color: var(--muted); font-family: var(--font-mono); line-height: 1.5; overflow-wrap: anywhere; }

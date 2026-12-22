@@ -43,6 +43,18 @@ export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0
 const hintNotes = (hinted, cls) => (hinted?.notes ?? []).map((words) => h("p", { class: `sp-standing sp-hint-line ${cls}`, role: "status" }, `The package's opening: ${words}`));
 
 /**
+ * Words said in an element of the card that follows the playhead: nothing where it says them already, else in place, in the
+ * text it holds. A new text put in instead would have the browser look through everything the card holds again for the
+ * page's rules that ask it (`:has`): 2 to 3 ms a drawn frame on the card of a run of 256 bodies.
+ */
+function sayIn(element, words) {
+  if (element.textContent === words) return;
+  const text = element.firstChild;
+  if (text?.nodeType === 3 && text === element.lastChild) text.textContent = words;
+  else element.textContent = words;
+}
+
+/**
  * The side on which a run has state at the end of a stretch: "at" where a segment of one of its streams holds that time
  * (it ends there inclusively, or goes on), else "before", where its segments end there with the state just before it.
  */
@@ -596,9 +608,11 @@ export class SpatialCard {
     const members = home?.fields.get(chosen.field)?.quantity?.members ?? [];
     if (members.length) settings.push(h("label", { class: "sp-choice sp-exchange-member" }, h("span", {}, "Member"), h("select", { class: "run-select", "aria-label": "Member moved", onchange: (event) => view.setExchangeWay({ member: event.target.value }) }, ...members.map((member, k) => h("option", { value: member.member_id, selected: ex.member ? ex.member === member.member_id : k === 0 }, member.label ?? member.member_id)))));
     out.push(this.fold("exchange-settings", "Its stretch and whose", { auto: ex.stretch === "last" || Boolean(ex.whose) || Boolean(ex.member) }, ...settings));
-    const now = h("p", { class: "sp-exchange-now", role: "status" }, ex.nowWords());
+    // What the marks show now: its text itself is handed on, so that it is written in place as the marks change (sayTotals), as
+    // sayIn writes the card's other words, at each frame while a run plays.
+    const now = document.createTextNode(ex.nowWords());
     ex.nowElement = now;
-    out.push(now);
+    out.push(h("p", { class: "sp-exchange-now", role: "status" }, now));
     return out;
   }
 
@@ -1187,7 +1201,7 @@ export class SpatialCard {
       // A track of many entities has no one value: each part's own is in its panel. A population's track has one for
       // each of its members, which are never counted here as the run's: each member's own is in its panel.
       const said = !mine ? { text: "Not recorded", title: "" } : mine.population ? { text: `Each ${mine.population.of.label.toLowerCase()}'s own`, title: `Choose a ${mine.population.of.label.toLowerCase()}, or find one by its number, to read its own value.` } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side, 0, chosen);
-      if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
+      sayIn(cells[k], said.text);
       if (cells[k].title !== said.title) cells[k].title = said.title;
       if (fill && said.lines) lists.push(h("div", {}, view.arms.length > 1 ? h("p", { class: `sp-arm-${k}` }, arm.label) : null, h("ul", {}, ...said.lines().map((line) => h("li", {}, line)))));
     });
@@ -1229,8 +1243,8 @@ export class SpatialCard {
     // The field's epoch and rule at the playhead in each arm, and why a level surface is not drawn where it is not.
     for (const { arm, line, level } of this.fieldLines ?? []) {
       const said = view.fields.nowWords(arm), why = view.fields.levelWords(arm) ?? "";
-      if (line.textContent !== said) line.textContent = said;
-      if (level.textContent !== why) level.textContent = view.arms.length > 1 && why ? `${arm.label}: ${why}` : why;
+      sayIn(line, said);
+      sayIn(level, view.arms.length > 1 && why ? `${arm.label}: ${why}` : why);
       level.hidden = !why;
     }
     if (this.sideNote) this.sideNote.hidden = side !== "before";
@@ -1239,13 +1253,13 @@ export class SpatialCard {
     // The distance measured, at the playhead, or why there is none.
     if (this.measureLine) {
       const said = view.measurement()?.text ?? "";
-      if (this.measureLine.textContent !== said) this.measureLine.textContent = said;
+      sayIn(this.measureLine, said);
       this.measureLine.hidden = !said;
     }
     // Lined up, where each run is read now, on its own clock.
     if (this.nowLine) {
       const now = `Now ${view.arms.map((arm) => `${arm.label} at ${seconds(view.timeOf(arm))}`).join(", ")}.`;
-      if (this.nowLine.textContent !== now) this.nowLine.textContent = now;
+      sayIn(this.nowLine, now);
     }
   }
 
@@ -1260,21 +1274,21 @@ export class SpatialCard {
     for (const item of this.crowdLines ?? []) {
       const found = crowd.count(item.arm, item.population), name = pluralOf(item.population.of.label), prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "";
       const text = found.why ? `${prefix}The viewer's count of the ${name} alive: ${found.why}.` : `${prefix}${found.count.toLocaleString("en-US")} alive at ${seconds(found.time)}, of the ${found.listed.toLocaleString("en-US")} its table (epoch ${found.epoch}) lists: worked out by the viewer from the run's saved lives only, of the ${name} the run saved. Not the run's own count.`;
-      if (item.line.textContent !== text) item.line.textContent = text;
+      sayIn(item.line, text);
       if (item.last !== found.count) (changed = item.last !== null), (item.last = found.count);
     }
     if (changed) view.onIndex?.(); // the list of parts gives the count too
     // What the run records over a population, at the time shown, each beside the viewer's own and never in its place.
     for (const item of this.recordedLines ?? []) {
       const prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "", text = `${prefix}${this.recordedWords(item.arm, item.track)}`;
-      if (item.line.textContent !== text) item.line.textContent = text;
+      sayIn(item.line, text);
     }
     for (const item of this.distributions ?? []) this.distributionReadout(item);
     for (const item of this.histograms ?? []) {
       const found = crowd.histogram(item.arm, item.of), track = item.arm.run.tracks.get(item.of), prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "";
       const unit = found.unit ? ` ${found.unit}` : "";
       const text = found.why ? `${prefix}The viewer's histogram of ${track.label.toLowerCase()}: ${found.why}.` : `${prefix}Worked out by the viewer from the saved row at ${found.time === null ? "the saved sample before" : seconds(found.time)} only, not recorded: ${track.label}, least ${number(found.low)}${unit}, most ${number(found.high)}${unit}, over ${found.count.toLocaleString("en-US")}, in 12 equal bins.`;
-      if (item.words.textContent !== text) item.words.textContent = text;
+      sayIn(item.words, text);
       const most = found.bins ? Math.max(1, ...found.bins) : 1;
       item.bars.forEach((bar, k) => {
         const height = found.bins ? `${Math.round((100 * found.bins[k]) / most)}%` : "0%";
@@ -1285,7 +1299,7 @@ export class SpatialCard {
     if (this.lineageLine) {
       const now = crowd.lineageNow(), drawn = now.reduce((sum, item) => sum + item.drawn, 0), unread = now.reduce((sum, item) => sum + item.unread, 0), past = now.reduce((sum, item) => sum + item.past, 0);
       const text = `Lineage, the picture's own: ${drawn} ${drawn === 1 ? "line" : "lines"} from where a parent was last recorded to where its daughter is now.${unread ? ` ${unread} not drawn: their parent's last place is not read yet, and nothing is fetched for lineage.` : ""}${past ? ` ${past} not drawn: their parents died at more times than lineage reads.` : ""}`;
-      if (this.lineageLine.textContent !== text) this.lineageLine.textContent = text;
+      sayIn(this.lineageLine, text);
     }
   }
 
@@ -1311,9 +1325,9 @@ export class SpatialCard {
     const most = Math.max(1, ...counts.filter((count) => count !== null));
     const prefix = this.view.arms.length > 1 ? `${arm.label}: ` : "";
     const caption = values ? `${prefix}Recorded by the run at ${seconds(time)}, not worked out by the viewer: ${track.label}, ${track.members.length} bins in the order the run records them, each from its low edge up to and not including its high edge.` : `${prefix}Recorded by the run: ${track.label}, no value at ${seconds(time)}${found.reason ? ` (${found.reason.replace(/\.$/, "")})` : ""}.`;
-    if (words.textContent !== caption) words.textContent = caption;
+    sayIn(words, caption);
     const text = (track.members ?? []).map((member, k) => `${this.binWords(member, shown)}: ${counts[k] === null ? "no value" : number(counts[k])}`).join(" · ");
-    if (list.textContent !== text) list.textContent = text;
+    sayIn(list, text);
     bins.forEach((bar, k) => {
       const height = counts[k] === null ? "0%" : `${Math.round((100 * counts[k]) / most)}%`;
       if (bar.style.height !== height) bar.style.height = height;

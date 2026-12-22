@@ -118,6 +118,24 @@ export async function exchangeRows(t) {
   // With the field shown the stage is dressed without its filmic light: a mark's colour is read within 5 of 255 there.
   check("exchanges: 1. with the field's slice under them the marks are the reader's sums, and the legend holds the field's scale and the marks' own, which says which way is taking", marksHold(under, 5) && both.scale === "uM" && both.more.length === 1 && both.more[0][0] === "amol" && /\(given\)$/.test(both.more[0][1][0]) && /\(taken\)$/.test(both.more[0][1][2]), JSON.stringify({ both, under: under?.filter((one) => !(one.wanted === null ? near(one.pixel, one.bare, 2) : near(one.pixel, one.wanted))) }));
   await picture("exchanges-field");
+  // As the playhead moves, the card's words are written in place: what the marks show and what the field shows change, and
+  // nothing is put into the card or taken from it, so that the browser need not look through all it holds again for the
+  // page's rules that ask it (spatial_card.js, sayIn). Planted, for each of the two lines: a new text put in at each change.
+  let inPlace = null;
+  const saidInPlace = async () => {
+    const read = () => evaluate(`[...${ROOT_}.querySelectorAll(".sp-controls :is(.sp-exchange-now, .sp-field-now)")].map((line) => line.textContent)`);
+    await seek(0.5);
+    const was = await read();
+    await evaluate(`(() => { const card = ${ROOT_}.querySelector(".sp-controls"), seen = (window.putAnew = { card, n: 0 }); seen.watch = new MutationObserver((records) => (seen.n += records.length)); seen.watch.observe(card, { childList: true, subtree: true }); return true; })()`);
+    await seek(0.75);
+    const now = await read(), seen = await evaluate(`(() => { const seen = window.putAnew; seen.n += seen.watch.takeRecords().length; seen.watch.disconnect(); return { anew: seen.n, stands: seen.card.isConnected }; })()`);
+    inPlace = { ...seen, changed: now.filter((words, k) => words !== was[k]).length };
+    return seen.stands && seen.anew === 0 && inPlace.changed === 2;
+  };
+  check("exchanges: 1. as the playhead moves the card's words of the marks and of the field change in place: nothing is put into the card and nothing taken from it", await saidInPlace(), JSON.stringify(inPlace));
+  const nowLine = `${ROOT_}.querySelector(".sp-exchange-now")`;
+  await caught("the card's words of the marks put in as a new text at each change", saidInPlace, `(${LENS}.exchanges.nowElement = ${nowLine}, true)`, `(${LENS}.exchanges.nowElement = ${nowLine}.firstChild, true)`);
+  await caught("the card's words of the field put in as a new text at each change", saidInPlace, `(Object.defineProperty(${LENS}.card.fieldLines[0].line, "lastChild", { configurable: true, get: () => null }), true)`, `delete ${LENS}.card.fieldLines[0].line.lastChild`);
 
   // ---- 1. One body's own share, every body's added: the fixture's body-0 and body-1 both name cell 186 at 0.625 and
   // 0.75 s, one taking and one giving. The run `taken` has no body with a place: the marks are drawn alone.
