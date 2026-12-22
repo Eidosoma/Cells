@@ -3553,6 +3553,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS & `GO` (`done = 0`, `18.6 min`, `CHECKS=tiers`, `SELECT=auto`, `PRELOCK=light`):** `preflight` 0, `ruff` 0 (`2` `.py` files), IDs `12,344 → 12,344` (`+0`), pre-lock `7/7` (`157 s`), selected Tiers 1+2 **`270/270` `0 changed`** (`263` ran + `7` reused, `956 s`, `cold 0`), `lean-ready.sh` **`GO`** (clean trial merge, `18` `lean/`-only files, all cited commits verified, privacy scan `0/0/0/0`).
   - Note: Lean's 1-commit docs follow-up `lean-d534-docs-20261221` (`bf81f46c3`, `12` `lean/` Markdown/JSON files on top of `909069ecb`) hit transient CPU-contention timeouts during concurrent host `scripts.sensory_panel` runs (`test_spatial_replay_recorder.py` / `test_cycle_kind.py` in Lean's run, `test_gates_gate.py` in re-gate) and will land once the host quiets down.
 
+## D536: `visualizer` head 19 (`8d0fbaf92` → `67562b0ec` — D535 refresh + 20 Dec review Findings 9 & 10) landed
+
+2026-12-22.
+
+- **`visualizer` head 19 (`8d0fbaf92154` → `67562b0ec130`, `23` files strictly under `visualizer/`, `0` `src/` files, `0` `src/spatial/` or watched parity files, `+0` pytest IDs):**
+  - Refreshes the Engine map, Laws library, cards, and Lean claims to D535 (`2409504c2`: `121` pieces, `15` models, `189` Lean claims — `184` checked / `5` failed with `moving-slot-rotors` cleared, `lean/registry.json` at `0abc6e761` with `40/40` operators), showing D533's `standing.json` and D534 apart without making a verdict pending the engine's `standing.json` promotion.
+  - **20 Dec Review Finding 9:** Fixes rapid backward-seek stuck-loading state in the view (`spatial_eaten.js`, `spatial_exchange.js`, `spatial_field_grid.js`; zero reader/contract edits), keeping last successful display separate from pending reads with regression rows that fail without the fix.
+  - **20 Dec Review Finding 10:** Carries `lean/claims.json` `numerical.result` verbatim across all `189` claims (`extract_lean_claims.py`, `laws_claims.js`), displays the three revisions separately (engine revision, Lean `registry.json` inventory revision, per-comparison tested engine/record revisions), and pins full-claim `lean/claims/<id>.md` links to `909069ec` (newest commit touching `lean/`).
+  - Viewer checks at `fdf9113c3` (note-only commit above): Node `1,211` passed / `0` failed / `1` not run; browser `128/129` (`3,667/3,668`, sole miss a local test-server request drop in untouched `layers-example`, passing `6/6` standalone).
+- **Lane A `strace`-scoped non-`src/` stack gate (`/mnt/workspaces/Cells/gate-viz-8d0fbaf92-20261222/out/{stack.json,stack.log,gate/gate.log}`, D358):**
+  - **PASS (`done = 0`, `17.8 min` total, `LANE=A` `CPUs 0–3, 16–19`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `67562b0ec130` [tree `64aae91f423a`] landed bit-for-bit on `main` `2409504c2`):** `preflight` 0, IDs `12,344 → 12,344` (`+0`, `0` missing), pre-lock `7/7` (`104 s`, `cold 0`), `strace`-selected Tiers 1+2 **`270/270` `0 changed`** (`263` ran + `7` reused, `900 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
