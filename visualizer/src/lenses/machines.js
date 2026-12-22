@@ -2139,7 +2139,5 @@ export class MachinesLens {
     this.stopLook?.();
     this.stopRestore?.();
     disposeTree(this.root);
-    this.environment?.dispose?.();
-    this.studio?.dispose?.();
   }
 }

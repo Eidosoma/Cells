@@ -902,8 +902,6 @@ export class SpatialLens {
     this.outline?.dispose();
     if (this.cloudDraw) this.stage?.beforeDraw?.delete(this.cloudDraw);
     this.cloudDepth?.dispose();
-    this.studio?.dispose?.();
-    this.environment?.dispose?.();
   }
 
   applyPalette() {

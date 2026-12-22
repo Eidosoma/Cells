@@ -157,7 +157,7 @@ export class CellLens {
     // they have no capability in the scene, and are not drawn as scenery either.
     this.leftOut = new Set((model.raw?.left_out || []).map((item) => item.part).filter(Boolean));
     this.environment = makeEnvironment(stage.renderer);
-    this.studio = null; // the studio the rich look reflects, made when first asked for
+    this.studio = null; // the studio the rich look reflects, asked for when first needed (core/environment.js: every view shares it)
     this.reach = 0; // how far contact shade reaches now, in micrometres
     this.near = true; // whether anything solid is near enough for contact shade to show
     this.trial = null; // the readout a visitor asks for with "fps" in the address
@@ -1474,7 +1474,5 @@ export class CellLens {
     this.stopLook();
     this.trial?.dispose();
     disposeTree(this.root);
-    this.environment?.dispose();
-    this.studio?.dispose();
   }
 }
