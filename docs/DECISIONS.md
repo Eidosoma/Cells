@@ -3628,6 +3628,23 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **3-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-swimmer-123-20261222/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `27.8 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `4c3f536ce29f` [tree `d5c0f580352b`], `eb075ed130f4` [tree `b88f636c01cc`], and `fe6bcd526cc3` [tree `1e6152386ef8`] landed bit-for-bit on `main` `51a03e6bc`):** `preflight` 0, `ruff` 0 (`33` `.py` files), IDs `12,347 → 12,358` (`+11` exact additions, `0` missing), pre-lock `13/13` (`254 s`, `cold 0`), `crossrev` **`11/11` identical** (`149 s`, `cold 0`), full Tiers 1+2 **`529/529` `0 changed`** (`516` ran + `13` reused, `1,090 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `172 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D541: Non-`src/` `standing.json` D534/D540 update (`8b06d46fb`), `visualizer` head 22 (`5e9f3ee6f`), and Lean D539 ATP synthase proofs (`4679e4c79`) landed
+
+2026-12-22.
+
+- **Head 1 — Non-`src/` `standing.json` D534/D540 update (`standing-d534-d540-20261222` `5d847503ee5b` → `8b06d46fb08e`, `7` strictly `docs/`-only files, `+0` pytest IDs):**
+  - Promotes `cells.model.triangulated_membrane_mechanics@1` and `cells.operator.volume_surface_exchange@1` from `development` → `landed` in `docs/library/standing.json` (recording D534 hardening while preserving earlier `development` records and explicit CPU-only / fixed-topology / no-pre-registered-comparison limits).
+  - Adds D540 standing record and updated scope on `cells.operator.continuum_field_exchange@1` (exact motor-event sub-stepping, Knuth compensated restaging/outside balance, and physical `"box"` contact across mesh sizes, keeping existing limits) and D534/D540 records on `cells.operator.moving_slot_division@1`.
+  - Refreshes standing text in `docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md`, `docs/FR69_VOLUME_SURFACE_EXCHANGE_DESIGN.md`, and `docs/O2_DECLARED_MACHINES_DESIGN.md`, and auto-renders `docs/library/cells/operators/operator.continuum_field_exchange@1.md`, `docs/library/cells/operators/operator.moving_slot_division@1.md`, and `docs/library/README.md` (`scripts/library_pages.py --check` `0 findings over 26 pages`, `test_library_pages.py` + `test_declarations.py` `15/15`).
+- **Head 2 — `visualizer` head 22 (`origin/visualizer` `5601dba1edbe` → `5e9f3ee6fb9c`, `15` files strictly under `visualizer/`, `0` `src/` or watched parity files, `+0` pytest IDs):**
+  - Makes many-body replay openings non-blocking (custom tubes, shared body-form geometry, one form per task: longest task `1.3–1.9 s` → `181–204 ms`), speeds values-table seek layout (`40–61 ms` → `23 ms`), retries dropped replay data requests (`src/replay/source.js`), and releases all remaining body-model GPU resources on leave.
+  - Viewer checks at `38761d031` (note-only commit above): Node `1,235` passed / `0` failed / `1` not run; browser `129/129` (`3,681/3,681`); privacy scan `0/0/0/0`.
+- **2-head Lane B `strace`-scoped non-`src/` stack gate (`/mnt/workspaces/Cells/stack-standing-viz22-20261222/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `17.0 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commits `8b06d46fb08e` [tree `423a6ab14258`] and `5e9f3ee6fb9c` [tree `845b14b16aa9`] landed bit-for-bit on `main` `2f2c701ac`):** `preflight` 0, IDs `12,358 → 12,358` (`+0`, `0` missing), pre-lock `7/7` (`67 s`, `cold 0`), `strace`-selected Tiers 1+2 **`410/410` `0 changed`** (`403` ran + `7` reused, `955 s`, `cold 0`), privacy scan `0/0/0/0`.
+- **Lean D539 ATP synthase proofs & replay (`lean-o2-d539-20261222` `15710639b79d` → `4679e4c794d0`, `8` strictly `lean/`-only files, `+0` pytest IDs):**
+  - Adds `lean/CellsProofs/Chemistry/ATPSynthaseMachine.lean` (proving ATP synthase clamp identities) and `lean/checks/atp_synthase_machine.py` (recording D539 replay and resolved boundary cases), and links the published machine replay to proof and source checks in `lean/claims/atp-synthase-stall.md`, `lean/claims.json`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, and `lean/README.md` (`189` claims: `184` checked / `5` failed).
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 15710639b79da518ed8c1eb48578b379b7933fbd /mnt/workspaces/Cells/lean-o2-machine-20261222/qualification-d539 5e9f3ee6fb9cbf081e1b81fa968ed78d002f957c` returned **`GO`**: Lane B gate `done = 0` (`409` selected files, `0 changed`), gated head exact tip, empty patch, clean trial merge touching `8` strictly `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`.
+
 
 
 

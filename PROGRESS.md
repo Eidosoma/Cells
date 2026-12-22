@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-22 UTC (post-D536).
+Last updated: 2026-12-22 UTC (post-D541).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D536; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D541; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-22 (D536)
+## Active tracks as of 2026-12-22 (D541)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,12 +29,18 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
   Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`, `aaf0f2a97`, `4cf9106d2`, `b4a6e59a7`, `b7fd693f8`; D471, D480, D493, D494, D496, D498, D499, D501, D506, D516, D520, D535, D537):**
-  Merged through `bf81f46c3` (`b7fd693f8`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (`184` numerical checked / `5` failed — `moving-slot-rotors` cleared on D534; **`75/75` standalone laws & `40/40` operators — 100% coverage** pinned cleanly to D534 `0abc6e761`, adding 6 triangulated-membrane and FR-69 volume-surface proofs & replays, plus refreshed setup/replay docs and repaired historical evidence links).
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`, `aaf0f2a97`, `4cf9106d2`, `b4a6e59a7`, `b7fd693f8`, `4679e4c79`; D471, D480, D493, D494, D496, D498, D499, D501, D506, D516, D520, D535, D537, D541):**
+  Merged through `15710639b` (`4679e4c79`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (`184` numerical checked / `5` failed — `moving-slot-rotors` cleared on D534; **`75/75` standalone laws & `40/40` operators — 100% coverage** pinned cleanly to D534 `0abc6e761`, plus `ATPSynthaseMachine.lean` clamp proofs and D539 `atp_synthase_machine.py` replay linked to `atp-synthase-stall`).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 22 December 2026
+
+- **Non-`src/` `standing.json` D534/D540 update (`8b06d46fb`), `visualizer` head 22 (`5e9f3ee6f`), and Lean D539 ATP synthase proofs (`4679e4c79`) landed (D541):**
+  - **Head 1 (`standing-d534-d540-20261222` `5d847503e` → `8b06d46fb`, `7` `docs/`-only files, `+0` IDs):** promotes `cells.model.triangulated_membrane_mechanics@1` and `cells.operator.volume_surface_exchange@1` `development` → `landed` (D534), adds D540 standing record to `continuum_field_exchange@1` and D534/D540 records to `moving_slot_division@1`, refreshes design docs and auto-rendered library pages (`library_pages.py --check` `0 findings over 26 pages`, `15/15` tests).
+  - **Head 2 (`visualizer-head22` `5601dba1e` → `5e9f3ee6f`, `15` `visualizer/`-only files, `0` watched files):** non-blocking many-body replay opening (`1.3–1.9 s` → `181–204 ms` longest task), faster values-table layout, dropped-request retry, full body-model GPU release (Node `1,235/1,235`, browser `129/129` `3,681/3,681`).
+  - **[Lane B non-`src/` stack gate](/mnt/workspaces/Cells/stack-standing-viz22-20261222/out/gate/gate.log) PASS (`done = 0`, `17.0 min`, exact trees `423a6ab14258` & `845b14b16aa9`):** `preflight 0`, IDs `12,358 → 12,358`, pre-lock `7/7`, `strace`-selected Tiers 1+2 **`410/410` `0 changed`**, cold `0`, privacy `0/0/0/0`.
+  - **Lean D539 ATP synthase proofs (`lean-o2-d539-20261222` `15710639b` → `4679e4c79`, `8` `lean/`-only files):** adds `ATPSynthaseMachine.lean` clamp proofs, `lean/checks/atp_synthase_machine.py` D539 replay, and linked `atp-synthase-stall` claim (`189` claims: `184` checked / `5` failed); exact-tip `lean-ready.sh` returned **`GO`** against `5e9f3ee6f` (privacy `0/0/0/0`).
 
 - **Three priority moving-swimmer upgrades landed as 3-head stack (`4c3f536ce`, `eb075ed13`, `fe6bcd526`; D540):**
   - **Head 1 — Exact motor timing with fixed field clock (`2d1e121f0` → `4c3f536ce`, `11` files, `+3` IDs):** Markovian `field_substep_elapsed_s` + `_field_tick_span_s` (`SUBSTEP_END_RTOL = 1e-9`) splits cell/rotor integration on off-grid motor switches while keeping exchanges, ADI-CN diffusion, and port moves on original field dates; carries pending signed transfers without double-counting motion/heat/work; includes `48.83 µs` reversal in `195.31 µs` step regression (`compile_count == 1`, `0-ULP` mid-step snapshot/replay parity). Independent audit ([REVIEW.md](/mnt/workspaces/Cells/swimmer-change1-audit-20261222/REVIEW.md)): **`APPROVE`**.
