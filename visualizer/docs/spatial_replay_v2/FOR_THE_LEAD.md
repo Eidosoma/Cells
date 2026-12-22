@@ -3096,3 +3096,163 @@ this head's count. The whole run at `942ce66ee` was also 128 of 129, by another 
   sixteenth. The mend, a card that keeps its buttons through a rebuild, is not in this stack.
 - **For information: no test on main reads a package of this exporter with the viewer's reader.** The engine's
   own test writes one and checks it with the Python validator. The lane made none, as nothing asked for one.
+
+### The nineteenth head: the refresh at `2409504c2`, and findings 9 and 10 of the review of 20 December, for the gate, 21 December 2026
+
+One push, on main `2409504c2` (D535). The lead is asked for a gate and a merge, and for no decision. Twenty-two
+files change beyond main and this note, all under `visualizer/`, and no file the gate watches: nothing under
+`src/spatial/`, and not the contract's test. The stack's top is `fdf9113c3`, and the commit over it corrects this
+note and changes nothing else. The head was first built at main `0abc6e761`; D535 then landed under it, with a
+newer record of the Lean project's, and since finding 10 is about showing that record truly the head was brought
+level once, at `2409504c2`, before it was sent. What has landed or is queued since belongs to the next refresh. The
+reviewer's own file of checks was not given to this lane: each fault below was made to happen from the finding's
+words, in a test, before anything was changed.
+
+**What it holds.**
+
+- **The engine's declarations and its standing record at main `2409504c2` (D530 to D535)**, byte for byte as the
+  engine's command writes them from a clean checkout. D535 changed nothing in either but the revision they state. The pieces are 121 as before (75 laws, 6 kinds, 40
+  operators) and the active models 15; no declaration changed, and two line numbers moved. The standing file
+  states the same 23 pieces and 3 models (7 landed, 6 qualified, 4 established, 4 paused and 2 development among
+  the pieces): D533 reworded the scopes of the triangulated membrane model and of the volume–surface exchange and
+  gave each a decision's heading as its source (D526; D532), and the exchange has two records where it had one,
+  D529's and D532's, both development. 362 of 362 engine files are placed, with no warning. The relations are
+  1,310 where they were 1,311: the exchange's file no longer imports the composite's adapter, and no sentence had
+  said that it did. The tiers' part reads 317, 211 and 112 files (D530, D533), as generated facts. The cards'
+  files moved only in their revision, and the Machines bench, made again, is byte for byte the same.
+- **The two parts' words level with the record as it now stands.** Each stays "Implemented and guarded", by the
+  rule of the sixteenth and eighteenth heads: the engine's word is `development`, and no registered protocol has
+  passed or judged either. The membrane model's part gives its record D526 with the scope D533 wrote, and then
+  what D534 records of Review Finding 3. The exchange's part gives its two records apart, D529's and D532's, then
+  the whole scope as D533 wrote it, and then what D534 records of Review Findings 4 to 8. Each closes by saying
+  that both are shown as recorded and that no verdict is made of them in the viewer. The declarations' part and
+  the library's part say what D533 did; the recorder's part now names the three formats D526 and the design note
+  both name. Nothing is said of what the model or the operator is for.
+- **The Lean project's part of the map, and its claims, level with D535**: 189 claims where there were 183, all
+  proved, 184 checked numerically and 5 failed where 177 and 6 were; six claims are new, two on the membrane model
+  and four on the exchange, and the check of `moving-slot-rotors` is no longer failed. The registry of the engine's
+  laws and operators is read at `0abc6e761` with all 75 laws and 40 operators; the part says that between D529 and
+  D535 the fortieth operator was not in it, and a sentence that had said "every operator the engine declares" of
+  D516's 39 now says of when. The exchange's card in the Laws library shows its four claims. The membrane model's
+  shows none: a model's card has no Lean part, and the two new claims on it name no ID in `formal.about`.
+- **Finding 9: a return during a read no longer leaves a picture on "being read".** Made to happen first, on the
+  real lens, reader and store, with each segment's rows given a simulated size of 150 MiB (300 MiB against the
+  budget of 256 MiB) and the reads held back so that the test sets the order they end in. The fault was not in
+  the reader, which answered rightly every time, and not in the exchange's marks, which never stuck: it was in
+  Eaten and in a body's card. Shown at one time, taken to another with its read under way and returned at once,
+  Eaten said "being read" on 12 of 12 further updates with the original sums held, and so did the card's total;
+  with the two reads ending out of order the same. After the mend it is 0 of 12 in each case and the picture
+  equals the original stretch's sums. Three mends, in two files of the view:
+  - `src/lenses/spatial_eaten.js`: the state the textures were drawn with is kept apart from the state of a want
+    being read, and a return to the stretch they hold says it again;
+  - `src/lenses/spatial_exchange.js`, a card's total: the key of the total said is let go whenever the words say
+    anything else, so that a stretch returned to says its total again;
+  - `src/lenses/spatial_exchange.js`, the marks' one read at a time: a stopped read's own want, asked for again,
+    is read again when the stopped read ends, and the want it was stopped for is not read. Before, the marks kept
+    saying "being read" until that unwanted read had ended.
+  The rows are in `tests/spatial_view.test.mjs` (about 0.7 s): the plain return, the out-of-order ending, the
+  stopped read's want come back, and the card's total through the real card. Each fails with its mend taken out,
+  and each has its planted fault in the file. No browser row was added: the check's packages are a few MB, so
+  nothing is past the budget, and reaching the fault there would be the Node row again by another door.
+- **The same look beside it, by tests.** The field's grid (`src/lenses/spatial_field_grid.js`) had the stopped
+  read's fault that the marks had, as a delay and never a lasting "being read": a sample returned to was drawn one
+  unwanted read late. It is mended by the same rule, with a row through the page's own frames that fails on
+  main's code (the page told 0 times and the abandoned sample read first; mended, the page is told at once and
+  the abandoned sample is never read). The whole-run sum and the chart's series were each taken through a return
+  jump with a read under way and showed no fault, so they have no new row.
+- **One row of the ninth head waits on the field's reads too.** "At rest, twelve draws ask the reader for nothing more
+  and the page is not told to draw again" failed once for each of three builders on trees at main, on a machine
+  under a load of about 40, and never when run alone. Its rest waited on Eaten alone; it now waits on the lens's
+  own word that its fields' reads have ended, and its count is exactly as it was. Two rows beside it hold the wait:
+  with a field's read held back past the old rest, the old wait tells the page 6 times and the new one 0, in 20 of
+  20 runs each. One thing is not accounted for: a held-back read gives 6, and the misses seen were 1, 12 and 13,
+  so a count of 1 comes by a path that was not found. The natural miss did not come back in 40 runs with either
+  wait, at loads of 27 falling to 4, so what shows the mend is the read held back, and the row may yet miss by that
+  other path on a machine under a heavier load.
+- **Finding 10: a claim's recorded numerical result is carried whole and shown as the Lean project's own words.**
+  The export (`tools/extract_lean_claims.py`) gives each claim a `result`: `numerical.result` exactly as
+  `lean/claims.json` writes it, Markdown and all. All 189 claims have one and none is empty; the lane held each
+  against the index character for character (189 of 189), and a row of the library's test does so at every run.
+  A failed claim's result stands on its line in the list and on a piece's card; every claim's stands on its own
+  card, never cut short, under "Its numerical result, in the Lean project's words", with a link to the full claim,
+  `lean/claims/<id>.md`. The sentence that a comparison "does not say which of these pieces failed" is gone
+  wherever a result stands, which is everywhere: it returns only for a failed claim with no recorded result. A
+  piece that only took part in a failed comparison is not shown the claim at all, and no piece is said to have
+  failed: the card gives the record's words and decides nothing from them. `ideal-flux-sensitivity` now reads, in
+  the record's words, that on D512 and D513 both standalone mass-action helpers give a compiled derivative of zero
+  at equilibrium while the passive operator gives one.
+- **The revisions said apart, as the lead set them out**: the engine the library shows (main `2409504c` at this
+  head, read from the manifest); the Lean inventory's, `lean/registry.json`'s own `revision` (`0abc6e76`, a tree
+  with no changes), said to be the engine the Lean project took its inventory and its source lines from, "not the
+  engine shown here, and not when a check ran"; and each numerical comparison by its ID with its own engine and
+  record revisions, never two as one. A fourth is said beside them: the commit the viewer read `lean/` at. The
+  claim's card and the library's Lean part both say that reading the index again runs no check.
+- **Every link of the claims is pinned to a commit**: the full claim's page, the cards' and the list's sources,
+  and the 15 relative links inside the results' words, each checked to exist there. They are pinned at
+  `909069ec`, the newest commit that changed `lean/` in the checkout read, by the rule the file has had since
+  16 December: `lean/` is the same tree there and at `2409504c2`. The nine addresses
+  the record itself gives at a commit of its own, and its one DOI, are kept as written.
+- **The claims' format stays `cells.visualizer.lean_claims@1`**, a member added, as with `pieces` on 16 December;
+  the schema now says that a member changed or removed moves it to `@2`. The page's reader refuses a file with no
+  `result` member, so a page of this head reads only a claims file of this head or later, which is what every
+  release carries.
+- **One bound was set again, on purpose.** With each claim's result in it `laws/claims.json` was 427,175 bytes where
+  it was 357,097, past its bound of 393,000 in `tools/references/fetches.json`: the bound is 470,000, a tenth above
+  that measure, with the measure and the reason beside it. With D535's six claims more the file is 436,539 bytes
+  (93,509 with brotli), within it. No result was shortened for room. The page itself is 6,882,909 bytes, within its
+  own bound of 7,550,000.
+
+**How it was checked.**
+
+- **The whole release check at the top, `fdf9113c3`.** The Node release set: 1,212 rows, 1,211 passed, none failed,
+  1 not run (it needs a folder of a real run's output, as at every head); the at-rest row held. The browser's
+  release set, every page drawn on the graphics card: 128 of 129 scenarios, 3,667 of 3,668 checks. The one missed
+  was in `layers-example`: the page's request for one run file (`junction-transferred`) to the check's own local
+  server failed, once, and the page said so on its panel and kept the layer it had, so the check waited out its 45 s
+  for the other. Run again alone at the same head it passed 8 of 8, six times of six, as it did at the two whole
+  runs before. Nothing in this head touches the layers, the run's loader, or that check. Why the one request failed
+  was not found.
+- **The whole release check at `742a38150`**, the head before finding 9's second round and before D535: all 129
+  scenarios, 3,668 of 3,668 checks. In its Node set one row failed, the at-rest row above, told 13 for 0, while the
+  suite itself loaded the lane's eight cores; with the row's mend in, at `2319f685e`, the set had none failed and
+  `tests/spatial_view.test.mjs` passed ten times of ten alone, at loads of 22 falling to 5.
+- **The claims held to the index by the lane itself** at the top: 189 of 189 results the same, character for
+  character, and the export's own check says the file is the make of `lean/` at `909069ec`.
+- **Each builder's own runs**, on its branch: for the two refreshes, 37 scenario runs (1,141 of 1,141 checks) and 42
+  Node files each time, with pictures before and after; for finding 9, eleven scenario runs (964 of 964) and its Node
+  files at each commit; for finding 10, the library's scenarios wide and on a phone (56 of 56 at its head) and its
+  Node files. The privacy scan printed 0 for all four counts after every commit, and prints them at the top.
+**Two entries of one day, shown apart.** D533 wrote, on 21 December, that the membrane model and the exchange are
+held at `development` pending hardening; D534, the same day, records that hardening as landed (Review Findings 3 to
+8), and `standing.json` has no record of D534. Each part shows the scope and D534 apart and makes no verdict of the
+two. The lead has ruled on it, on 21 December: this head keeps them so, and is not held for it; the record itself is
+the lead's to change, and a later refresh takes it as it then stands.
+
+**What is not level, said plainly.**
+
+- **The record says three things two ways**, each shown as written: the model's scope has "external
+  biological/registered benchmarks" where the design note's section 6 has "registered benchmarks"; the
+  exchange's whole scope has "registered comparison" where its D529 record and the design note have "registered
+  benchmarks"; and D526 calls the ledger's closure exact where the design note gives a bound, as at the sixteenth
+  head.
+- **The parts' lists of refusals are D526's and D529's**, and D534 added refusals they do not hold (a vertex
+  normal too short; a mesh pinched at a vertex; an unknown species key; values that 64-bit floats cannot hold).
+  The sentence on D534 in each part says them; the lists were left as the earlier decisions wrote them.
+- **The grid's return while a replay plays is as it was.** While playing, a read is not stopped but runs to
+  its end (section 19.11), and a return to its own want there was not made to happen, so it was not changed.
+- **Each comparison is listed on every claim's line**, so a claim of seven comparisons has a line of 529
+  characters (the median is about 170). No failed claim has more than three.
+- **On a machine with no font for it the minus in a power of ten shows as an empty box**: "10⁻⁹" on the card of
+  `ideal-flux-sensitivity` in the lane's own test browser, and in the words of 129 of the 189 results, which hold
+  that character. The data is right, and the site serves its own Inter, whose three files hold the character (read
+  from the files). Which face drew the box was not established, and what a visitor sees on the served site was not
+  looked at in this head: it is looked at on the next candidate staged.
+- **The example in `schema/LAWS_LIBRARY.md` is of the index as it stood at `6d9511ac`** (183 claims,
+  `moving-slot-rotors` failed), and says so.
+- **The legend has no word for `development`**, the recorder's part has no line of detail, and a press is lost
+  when the view's card is rebuilt between its down and its up, as at the eighteenth head.
+
+**What comes next.** The twentieth head: the site's files at addresses made of their content (a shared store
+under `/r/`, a page that is a small shell, and a browser's bounded keep of a public package's data), for the
+owner's wish that what does not change between releases stays in a reader's cache. It touches no file the gate
+watches.

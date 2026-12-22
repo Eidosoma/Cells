@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-18T15:25:00Z",
-  "revision": "98439e4b9",
-  "revision_date": "2026-12-18",
+  "generated_at": "2026-12-21T22:20:50Z",
+  "revision": "2409504c2",
+  "revision_date": "2026-12-21",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/98439e4b9d119e2511019c5118b78816620b78bd/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/2409504c238c0dcc6e6c4cfdd5f1b155da246f1b/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "98439e4b9d119e2511019c5118b78816620b78bd",
+   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
    "pieces": {
     "kind": 6,
     "law": 75,
@@ -28,7 +28,7 @@
    "engine_files_read": 362,
    "engine_files_legacy": 0,
    "parts": 282,
-   "relations": 1311,
+   "relations": 1310,
    "by_kind": {
     "operator": 31,
     "component": 167,
@@ -567,7 +567,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "98439e4b9"
+   "checked_at": "2409504c2"
   },
   "counts": {
    "units": 48,
@@ -24139,9 +24139,9 @@
    "kind": "operator",
    "group": "operators",
    "status": "guarded",
-   "as_of": "2026-12-18",
+   "as_of": "2026-12-21",
    "engine_id": "cells.operator.volume_surface_exchange@1",
-   "plain": "Exchanges neutral species between finite bulk volumes and a connected surface of membrane patches, and carries them along that surface (FR-69, landed on 18 December 2026, D529). A species binds from a bulk volume, a cell or a finite outside node, onto the patch beside it at a rate set by its concentration in the bulk, and unbinds back at a rate set by its density on the patch; between patches that share an edge it diffuses by their difference in density, across joins of unequal area too. On a Delaunay triangulated surface the conductances between patches are cotangent weights, so that the lateral diffusion is the discrete Laplace–Beltrami operator, and D529 records a bridge from the topology of the membrane surface mechanics (D526). The bulk volumes, the patches' areas and their conductances are fixed: a change of volume or of area is left out of this first version. It runs as split half-steps of a three-stage strong-stability-preserving Runge–Kutta scheme, SSPRK(3,3), on the CPU in 64-bit floats only, within an explicit bound on the step that is checked before a run and at every half-step; within it, the design note shows, no amount goes negative and the free energy never rises. Its heat is the fall in free energy, booked with nothing clamped in silence; the composite's ledgers of amounts and of energy close with it, and its own ledgers of material and of moieties close by compensated sums (TwoSum). It refuses the GPU, any precision but 64-bit floats, the step-doubled energy check, the projective mode, fine windows, charged or permeant species, reservoirs as bulk nodes, a binding that runs one way only, negative or non-finite areas, volumes, rates or amounts, a negative cotangent weight, an edge that loops or repeats, a step beyond its bound, and the operators it is not composed with: cell replacement, liquid routing, the continuum field exchange, the neutral arrival labels and every operator that changes a volume or an activity mask it reads. A world without it keeps its compiled program, its layout and its output bit for bit, and D529 records no edit to the composite's own modules. D529 records its benchmarks against independent references, SciPy's matrix exponential and its DOP853 integrator: a case of two patches, to (6.0, 1.5, 4.5) within 7.99e-14 fmol; one patch relaxing at 0.25/s, to within 2.56e-9 /s; a pulse across a join of unequal area, to 5.89e-8 fmol, with a drift of exactly zero at uniform density; unequal bulks coupled with a moiety, converging in the step at orders 3.104 and 3.052, for a third order expected; and a three-dimensional prolate mesh of 42 vertices, to 5.37e-8 fmol, its free energy and heat closing to 2.66e-14 pJ. Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, with a scope that ends 'development scope awaiting independent review and gate', and the design note's standing record says that it starts there, for its first version's scope, awaiting an independent review by a non-builder (D430) and the engine's full gate; D529 records an audit of two rounds by an independent non-builder (D430) that approved it with no blocker open, and a full gate of the engine's source that passed. Both are shown as recorded, and no verdict is made of them here.",
+   "plain": "Exchanges neutral species between finite bulk volumes and a connected surface of membrane patches, and carries them along that surface (FR-69, landed on 18 December 2026, D529). A species binds from a bulk volume, a cell or a finite outside node, onto the patch beside it at a rate set by its concentration in the bulk, and unbinds back at a rate set by its density on the patch; between patches that share an edge it diffuses by their difference in density, across joins of unequal area too. On a Delaunay triangulated surface the conductances between patches are cotangent weights, so that the lateral diffusion is the discrete Laplace–Beltrami operator, and D529 records a bridge from the topology of the membrane surface mechanics (D526). The bulk volumes, the patches' areas and their conductances are fixed: a change of volume or of area is left out of this first version. It runs as split half-steps of a three-stage strong-stability-preserving Runge–Kutta scheme, SSPRK(3,3), on the CPU in 64-bit floats only, within an explicit bound on the step that is checked before a run and at every half-step; within it, the design note shows, no amount goes negative and the free energy never rises. Its heat is the fall in free energy, booked with nothing clamped in silence; the composite's ledgers of amounts and of energy close with it, and its own ledgers of material and of moieties close by compensated sums (TwoSum). It refuses the GPU, any precision but 64-bit floats, the step-doubled energy check, the projective mode, fine windows, charged or permeant species, reservoirs as bulk nodes, a binding that runs one way only, negative or non-finite areas, volumes, rates or amounts, a negative cotangent weight, an edge that loops or repeats, a step beyond its bound, and the operators it is not composed with: cell replacement, liquid routing, the continuum field exchange, the neutral arrival labels and every operator that changes a volume or an activity mask it reads. A world without it keeps its compiled program, its layout and its output bit for bit, and D529 records no edit to the composite's own modules. D529 records its benchmarks against independent references, SciPy's matrix exponential and its DOP853 integrator: a case of two patches, to (6.0, 1.5, 4.5) within 7.99e-14 fmol; one patch relaxing at 0.25/s, to within 2.56e-9 /s; a pulse across a join of unequal area, to 5.89e-8 fmol, with a drift of exactly zero at uniform density; unequal bulks coupled with a moiety, converging in the step at orders 3.104 and 3.052, for a third order expected; and a three-dimensional prolate mesh of 42 vertices, to 5.37e-8 fmol, its free energy and heat closing to 2.66e-14 pJ. Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, in two records shown apart, each development. The first, D529's, says that the operator and its host-only bridge from a three-dimensional mesh completed a review of two rounds by an independent non-builder, benchmarks against SciPy and the engine's full gate on the CPU, and are held at development pending hardening against pinched meshes, of their inputs and at extreme scales, and registered benchmarks. The second, D532's, of 20 December 2026, says that its hardening at the limits of 64-bit floats, for extreme positive gains, a rate of dissipation taken as a difference of logarithms, a limit of +∞ where an active route fills an empty receiver and recovery where a value on the way underflows or overflows, completed a review of two rounds by an independent non-builder and the engine's full gate on the CPU, the Lean project's check file membrane_surface.py passing 76 of 76. The record's scope as a whole, reworded on 21 December 2026 (D533), says that it completed those reviews and gates on main (D529, D532) and is held at development pending hardening against pinched meshes, of its inputs and at extreme scales, and a registered comparison; the design note's standing record says the same, with registered benchmarks. On the same day, after those words, D534 recorded the mends of an outside review's findings on it (Review Findings 4 to 8): a mesh pinched at a single vertex is refused, whether its graph is made from a triangulated mesh or from the membrane model's surface; an unknown or misspelt species key is refused; inputs, amounts and transfers that normal 64-bit floats cannot hold are refused alike in NumPy and in compiled JAX, and the step's arithmetic is scaled so that no transfer is lost to a flush to zero; and the bridge's packages state the engine's own source and the time they were made, and keep tracks of integer categories as integers. An independent non-builder audit of two rounds approved them, and a full gate of the engine's source passed; the record's words were not changed by it. Both are shown as recorded, and no verdict is made of them here.",
    "detail": "Operator cells.operator.volume_surface_exchange@1: volume <-> surface exchange (FR-69).",
    "facts": [
     [
@@ -24184,6 +24184,18 @@
    "sources": [
     {
      "path": "src/cells/operators/volume_surface_exchange.py"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D534: 20 December external review wave (all 8 engine findings + Lean motor-allocation rounding) landed as 3-head stack (`5925f9107`, `e67424344`, `b580f46fe`)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D533: Non-`src/` hygiene stack — D526/D529/D532 `standing.json` wording update (`9bdc4f209` → `88aad94b1`) & verbatim Tier-3 sharding of 3 heavy files with 0-timeout 112-file `tests/tier3_record.json` (`ed711656a` → `3be33eeba`) landed, and cold `nightly/20261221` PASSED"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D532: FR-69 float64 limits fixes in `volume_surface_exchange@1` (`fd039f7b5` → `f96678d8d`, resolving Lean D530 findings) landed"
     },
     {
      "path": "docs/DECISIONS.md",
@@ -24664,8 +24676,8 @@
    "kind": "component",
    "group": "execution",
    "status": "guarded",
-   "as_of": "2026-12-18",
-   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, as development, with its scope: 22 pieces and 3 models. On 18 December 2026 (D528) it reworded the first record of the four older cycle laws of the mitochondria work, those of complexes I, III and IV and of ATP synthesis: established at the level of components against registered references, where it said landed with non-registered checks; each law's word stayed paused. On 18 December 2026 (D529) it came to state a new operator, the volume–surface exchange, as development, with its scope: 23 pieces and 3 models. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
+   "as_of": "2026-12-21",
+   "plain": "One command writes a versioned list of every registered law, kind and operator: what each reads, writes and provides, what runs it, and its units and signs; every active model with its structure; and the older families' model identifiers, by ID only (D185, feature request FR-12). Its second version, cells.declarations@2, landed on 17 November 2026 with a page that defines its format, as the first piece of a library of plain pages (D203). It copies a piece's status only from a record that states one. Since 16 December 2026 (D519) that record is one file of the engine's, docs/library/standing.json, which then stated a level for 15 pieces and 2 models, each with its scope and its source and, where there are several, each record apart; every other piece is not stated. On 17 December 2026 (D524) it came to state seven more, the cycle laws of the respiratory complexes and the ATP synthases, 22 pieces and 2 models in all. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, as development, with its scope: 22 pieces and 3 models. On 18 December 2026 (D528) it reworded the first record of the four older cycle laws of the mitochondria work, those of complexes I, III and IV and of ATP synthesis: established at the level of components against registered references, where it said landed with non-registered checks; each law's word stayed paused. On 18 December 2026 (D529) it came to state a new operator, the volume–surface exchange, as development, with its scope: 23 pieces and 3 models. On 21 December 2026 (D533) it reworded the scopes of the triangulated membrane model and of the volume–surface exchange, keeping each at development: each now says that its reviews and gates were completed and on what it is held, and has a decision's heading as its source (D526; D532), and the exchange came to have two records, D529's and D532's, both development: still 23 pieces and 3 models. The same command writes a second file beside the list, the standing manifest, which carries that record whole, with the meanings of its six words, at the same revision. The Laws library shows that standing as the record gives it, and since 17 December 2026 the Machines panels' lines on laws say each law's standing from it by the same resolver (D522); the levels of this map's parts are its own, read against the record. Since 17 November 2026 this map draws the engine's operators, laws, kinds and models from it, written at the revision the map is built at. Since 11 December 2026 an operator that runs variants of itself under one ID, chosen when a world is defined, may name them for the list, which then merges into its one entry the state, reads, writes, readouts, controls, units, signs and records of all of them; the continuum field exchange and the shared-inventory reactions do so, so that each entry lists what any of its variants holds, though no one world holds all of it. D498 records it, with the independent reviews of both. Implemented and guarded.",
    "detail": "The declarations manifest: every registered law, kind and operator, and every active model, from the build's registries and the static model table.",
    "facts": [
     [
@@ -24678,7 +24690,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 98439e4b"
+     "cells.declarations@3, written at 2409504c"
     ],
     [
      "Laws, kinds and operators",
@@ -24690,6 +24702,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D533: Non-`src/` hygiene stack — D526/D529/D532 `standing.json` wording update (`9bdc4f209` → `88aad94b1`) & verbatim Tier-3 sharding of 3 heavy files with 0-timeout 112-file `tests/tier3_record.json` (`ed711656a` → `3be33eeba`) landed, and cold `nightly/20261221` PASSED"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
@@ -24773,7 +24789,7 @@
    "group": "execution",
    "status": "guarded",
    "as_of": "2026-11-17",
-   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, and the page tool's check found nothing to mend. On 18 December 2026 (D528) it reworded four older laws that have no page, and the page tool's check found nothing to mend. On 18 December 2026 (D529) it came to state the volume–surface exchange, a new operator with no page, and the page tool's check found nothing to mend.",
+   "plain": "Plain-language pages for the engine's pieces: one for each registered law, kind and operator, and for each model with declared structure, each opening in plain words, made from the declarations manifest and the pages' own sentences. The user approved it on 17 November 2026, as tooling (D203). It landed the same day with the manifest's format page, a template, a glossary, the tool that writes the pages, a test that fails when a page drifts from the manifest, and three pilot pages: the ATP-driven transporters, a potassium channel's gating, and osmotic water flow. Pages for the other pieces followed; at main on 16 December 2026 it holds 25. Implemented and guarded. Since 16 December 2026 (D519) the page of each piece that the engine's standing record states shows its level, its scope and its source together, and the page tool found nothing to mend over the 25. On 17 December 2026 (D524) the record came to state seven more laws, and the pages of the three of them that have one came to show theirs, with nothing to mend. On 17 December 2026 (D526) it came to state a third model, the triangulated membrane model, and the page tool's check found nothing to mend. On 18 December 2026 (D528) it reworded four older laws that have no page, and the page tool's check found nothing to mend. On 18 December 2026 (D529) it came to state the volume–surface exchange, a new operator with no page, and the page tool's check found nothing to mend. On 21 December 2026 (D533) it reworded the scopes and sources of the triangulated membrane model and of the volume–surface exchange, and the page tool's check found nothing to mend over the 25 pages.",
    "detail": "The library of human-readable pages: one per registered law, kind and operator, and per model with declared structure (docs/LAW_DOCUMENTATION_DESIGN.md; D203).",
    "facts": [
     [
@@ -24786,6 +24802,10 @@
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D533: Non-`src/` hygiene stack — D526/D529/D532 `standing.json` wording update (`9bdc4f209` → `88aad94b1`) & verbatim Tier-3 sharding of 3 heavy files with 0-timeout 112-file `tests/tier3_record.json` (`ed711656a` → `3be33eeba`) landed, and cold `nightly/20261221` PASSED"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
@@ -25495,8 +25515,8 @@
    "kind": "component",
    "group": "execution",
    "status": "guarded",
-   "as_of": "2026-12-18",
-   "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round. On 17 December 2026 (D526) a recorder of the triangulated membrane model joined it, written in Python with no JAX: it writes checked packages of revision 2.0 (schema version 3.0.0) using capabilities the contract already has: sheet geometry and quantities on surfaces, which the design note and D526 both name, and quantities of entities, which D526 names too; the contract did not change. D526 records its packages checked both by the contract's validator in Python and by the contract's reader in Node. On 18 December 2026 (D529) a host-only bridge for the volume–surface exchange joined it, in Python with no JAX: it makes the operator's graph of patches and edges from an oriented triangulated surface, with smoothed dual areas and conductances that are never negative, and exports packages of Spatial Replay v2 at formats @3 that state the exchange's own provenance; neither the membrane's recorder nor the contract changed. D529 records its packages, static and moving, checked by the contract's validator in Python, by the viewer's packager and by the contract's reader in Node.",
+   "as_of": "2026-12-21",
+   "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@3 since revision 2.0, @2 before it): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487). On 8 December 2026 the Python validator came to read oversized arrays of a domain's tracks and of curves as the viewer's reader does, with no verdict apart over 1,201 altered packages, and the recorder to take a taxon only as a positive integer, refusing a number such as 83333.0 (D490). On 9 December 2026 the engine's own test of the recorder came to hold the viewer's copy of the contract's names equal to the engine's, and a landing that changes the recorder's modules or the viewer's files of the contract now runs the viewer's parity test before the gate takes its lock (D492; see the results gate). On 12 December 2026 the contract's revision 2.0 landed on main (D499): a breaking revision, whose formats move to @3 and whose packages state schema version 3.0.0, with the recorder's version 0.4.0; a package of revision 1.7 or earlier (@2) is refused by its format. It came with the viewer's side of revision 2.0, its packager of fields among it, and the four hints with which a package may open: how its fields are drawn, an exchange, whose trails are shown and what is chosen. The contract's text is frozen at revision 2.0, and Milestone 0's package was recorded again from a clean frozen snapshot of the engine, its 11 files the same bit for bit as the checkout's build. The engine's test of the recorder passed 143 tests of the replay, three of them renamed for revision 2.0's refusals, and the viewer's parity test passed 60 of 60 in the gate. On 13 December 2026 (D500) a recorder of the continuum field joined it, written in Python with no JAX: it exports a run of the continuum field exchange as a package of revision 2.0, with the field's grids of concentration and pH, what each port took from each voxel, the cells' bodies and their turning rotors, the events of switches, wraps and reflections, and the hints with which the package opens; an independent review approved it at its second round. The same day it came to show a field kept as a baseline and an increment (FR-84's Phase 2d, D502), and the coupled swimmers' package it recorded from a clean frozen snapshot was published among the viewer's test packages (D503). On 15 December 2026 (D509) the continuum recorder came to export a cell's concentrations and pH from its volume as it then is, growing or newly divided. On 16 December 2026 (D517) the continuum recorder came to record when each body is born and when it dies, its lineage and where its track is valid, so that a slot made ahead is not shown alive before its birth, and to mask dormant buffered ports in either store, while a package with no division keeps its bytes; an independent review approved it at its second round. On 17 December 2026 (D526) a recorder of the triangulated membrane model joined it, written in Python with no JAX: it writes checked packages of revision 2.0 (schema version 3.0.0) using capabilities the contract already has, sheet geometry, quantities on surfaces and quantities of entities, which D526 and the design note both name; the contract did not change. D526 records its packages checked both by the contract's validator in Python and by the contract's reader in Node. On 18 December 2026 (D529) a host-only bridge for the volume–surface exchange joined it, in Python with no JAX: it makes the operator's graph of patches and edges from an oriented triangulated surface, with smoothed dual areas and conductances that are never negative, and exports packages of Spatial Replay v2 at formats @3 that state the exchange's own provenance; neither the membrane's recorder nor the contract changed. D529 records its packages, static and moving, checked by the contract's validator in Python, by the viewer's packager and by the contract's reader in Node.",
    "facts": [
     [
      "Files",
@@ -25504,7 +25524,7 @@
     ],
     [
      "Lines of Python",
-     "19,685"
+     "20,353"
     ]
    ],
    "sources": [
@@ -25601,7 +25621,7 @@
     "src/cells/records/spatial_replay_validate.py",
     "src/cells/records/volume_surface_replay.py"
    ],
-   "weight": 19685
+   "weight": 20353
   },
   {
    "id": "exec.relations",
@@ -26128,7 +26148,7 @@
     ],
     [
      "Lines of Python",
-     "8,815"
+     "9,071"
     ]
    ],
    "sources": [
@@ -26256,7 +26276,7 @@
    "files": [
     "src/cells/execution/live_session.py"
    ],
-   "weight": 8815
+   "weight": 9071
   },
   {
    "id": "exec.observers",
@@ -27532,7 +27552,7 @@
     ],
     [
      "Lines of Python",
-     "565"
+     "778"
     ]
    ],
    "sources": [
@@ -27548,7 +27568,7 @@
    "files": [
     "src/cells/laws/mechanics/membrane_surface.py"
    ],
-   "weight": 565
+   "weight": 778
   },
   {
    "id": "laws.topology",
@@ -30021,9 +30041,9 @@
    "kind": "component",
    "group": "models",
    "status": "guarded",
-   "as_of": "2026-12-17",
+   "as_of": "2026-12-21",
    "engine_id": "cells.model.triangulated_membrane_mechanics@1",
-   "plain": "A three-dimensional mechanical model of a membrane, which its design note calls the three-dimensional sibling of the two-dimensional apical vertex model; it came to main on 17 December 2026 (D526). A triangulated surface of fixed topology, either closed and orientable (a sphere of genus 0 or a torus of genus 1) or a periodic rectangular planar sheet, relaxes overdamped, each vertex moving against its own friction under the force of an energy: Helfrich bending, a global stretch of the area and, on a closed surface only, a term of volume and pressure (Membrane surface mechanics). The forces are that energy's gradient, by automatic differentiation. It runs on the CPU in 64-bit floats only, in reduced units, by Euler or RK4 steps within an explicit bound on the step; a request for the GPU is refused. Each accepted row closes its ledger of energy, dissipation and the work of scheduled controls within the bound the design note states (D526 calls the closure exact), and keeps its momentum, to rounding, and the discrete Gauss–Bonnet sum, 2πχ; a state that fails a check of its mesh or its step (an edge below its floor, a triangle too thin or too obtuse, a vertex normal of zero length, a closed volume that is not positive, a step beyond its bound, a rise in energy beyond rounding) is refused, never repaired. It leaves out the GPU, edge flips and every change of topology (fission, fusion, pores), stochastic undulations, physical units, and any coupling to transport or to the bioelectric model. D526 records its benchmarks against independent references: a sphere's closed-form Helfrich energy, converging as the square of the mesh spacing, to 0.61%; the Laplace–Hooke radius to 0.016%; the Clifford torus's Willmore energy to 1.09%; the small-amplitude relaxation of a periodic sheet, ω(q) = κq^4/η_surf, to 4.82%; and an independent axisymmetric continuum solver in SciPy, sharing no mesh code, which reproduces the crossover of Seifert, Berndl and Lipowsky at v* ≈ 0.652 (its own result moving by at most 3.1e-8 between 6 and 14 modes), and against which three-dimensional vesicles agree to 2.81% (prolate) and 4.63% (oblate). Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, with a scope that ends 'development scope awaiting independent review and gate', and the design note's section 6 says that it starts there awaiting an independent review by a non-builder and the engine's full gate; D526 records an audit of three rounds by an independent non-builder that approved it with no blocker open, and a full gate of the engine's source that passed. Both are shown as recorded, and no verdict is made of them here.",
+   "plain": "A three-dimensional mechanical model of a membrane, which its design note calls the three-dimensional sibling of the two-dimensional apical vertex model; it came to main on 17 December 2026 (D526). A triangulated surface of fixed topology, either closed and orientable (a sphere of genus 0 or a torus of genus 1) or a periodic rectangular planar sheet, relaxes overdamped, each vertex moving against its own friction under the force of an energy: Helfrich bending, a global stretch of the area and, on a closed surface only, a term of volume and pressure (Membrane surface mechanics). The forces are that energy's gradient, by automatic differentiation. It runs on the CPU in 64-bit floats only, in reduced units, by Euler or RK4 steps within an explicit bound on the step; a request for the GPU is refused. Each accepted row closes its ledger of energy, dissipation and the work of scheduled controls within the bound the design note states (D526 calls the closure exact), and keeps its momentum, to rounding, and the discrete Gauss–Bonnet sum, 2πχ; a state that fails a check of its mesh or its step (an edge below its floor, a triangle too thin or too obtuse, a vertex normal of zero length, a closed volume that is not positive, a step beyond its bound, a rise in energy beyond rounding) is refused, never repaired. It leaves out the GPU, edge flips and every change of topology (fission, fusion, pores), stochastic undulations, physical units, and any coupling to transport or to the bioelectric model. D526 records its benchmarks against independent references: a sphere's closed-form Helfrich energy, converging as the square of the mesh spacing, to 0.61%; the Laplace–Hooke radius to 0.016%; the Clifford torus's Willmore energy to 1.09%; the small-amplitude relaxation of a periodic sheet, ω(q) = κq^4/η_surf, to 4.82%; and an independent axisymmetric continuum solver in SciPy, sharing no mesh code, which reproduces the crossover of Seifert, Berndl and Lipowsky at v* ≈ 0.652 (its own result moving by at most 3.1e-8 between 6 and 14 modes), and against which three-dimensional vesicles agree to 2.81% (prolate) and 4.63% (oblate). Implemented and guarded: no registered protocol has passed or judged it. The engine's standing record states it as development, its record D526, with a scope, reworded on 21 December 2026 (D533), that says that it completed a review of three rounds by an independent non-builder, benchmarks against analytical and SciPy axisymmetric continuum references and the engine's full gate on main (D526), and is held at development pending hardening of the conditioning and stability of folded shapes, and external benchmarks, biological or registered; the design note's section 6 says the same of the review, the gate and the hold, with registered benchmarks. On the same day, after those words, D534 recorded the mend of an outside review's finding on folded shapes (Review Finding 3): the bound on the step now covers every term of the bending that comes through the derivatives of the vertex normals, removing an under-bound of 265 times at folded normals and one of 1.25 times on acute, high-aspect-ratio triangles that the audit's first round found, and a vertex normal shorter than 1e-8 of the summed area of its faces is refused before cancellation across folded faces destroys its direction. An independent non-builder audit of two rounds approved it, and a full gate of the engine's source passed; the record's words were not changed by it. Both are shown as recorded, and no verdict is made of them here.",
    "detail": "cells.model.triangulated_membrane_mechanics@1: overdamped 3-D Helfrich triangulated membrane.",
    "facts": [
     [
@@ -30032,7 +30052,7 @@
     ],
     [
      "Lines of Python",
-     "749"
+     "751"
     ],
     [
      "Model identifiers",
@@ -30046,6 +30066,14 @@
     }
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D534: 20 December external review wave (all 8 engine findings + Lean motor-allocation rounding) landed as 3-head stack (`5925f9107`, `e67424344`, `b580f46fe`)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D533: Non-`src/` hygiene stack — D526/D529/D532 `standing.json` wording update (`9bdc4f209` → `88aad94b1`) & verbatim Tier-3 sharding of 3 heavy files with 0-timeout 112-file `tests/tier3_record.json` (`ed711656a` → `3be33eeba`) landed, and cold `nightly/20261221` PASSED"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D526: Overdamped 3-D Helfrich triangulated membrane mechanics M1 (`cells.model.triangulated_membrane_mechanics@1`, `a52ad96ab` → `2f11675cc`) landed"
@@ -30073,7 +30101,7 @@
    "files": [
     "src/cells/models/triangulated_membrane.py"
    ],
-   "weight": 749
+   "weight": 751
   },
   {
    "id": "models.assembly",
@@ -32926,43 +32954,51 @@
    "label": "Lean proofs of the laws' properties",
    "kind": "component",
    "group": "references",
-   "as_of": "2026-12-16",
-   "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts. On 16 December 2026 (D516) its claims reached 183, with every law and operator the engine declares among those its proofs cover. The same day (D520) its registry of the engine's laws and operators came to state the engine's revision it was read at, from a tree with no changes, and its check of that registry against the engine came to compare the laws and operators by their contents, so that a commit of the Lean project's own leaves the check passing.",
+   "as_of": "2026-12-21",
+   "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts. On 16 December 2026 (D516) its claims reached 183, with every law and operator the engine then declared, 75 laws and 39 operators, among those its proofs cover. The same day (D520) its registry of the engine's laws and operators came to state the engine's revision it was read at, from a tree with no changes, and its check of that registry against the engine came to compare the laws and operators by their contents, so that a commit of the Lean project's own leaves the check passing. From 18 December 2026, when the engine's fortieth operator, the volume–surface exchange, landed (D529), that registry did not hold it, until 21 December 2026 (D535): it was then read again at the engine's revision 0abc6e761 (D534), from a tree with no changes, and all 75 laws and 40 operators are among those its proofs cover. With it came six new claims, two on the triangulated membrane model and four on the volume–surface exchange, which bring them to 189, all proved; and the numerical check of its claim on integer rotor shares at division, which had failed, was cleared on D534, so that 184 are checked and 5 failed.",
    "facts": [
     [
      "Files",
-     "599"
+     "608"
     ],
     [
      "Lines of Python",
-     "27,298"
+     "27,643"
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 98439e4b"
+     "lean/claims.json, its index, at 2409504c"
     ],
     [
      "Claims",
-     "183"
+     "189"
     ],
     [
      "In Lean",
-     "183 proved, 0 open"
+     "189 proved, 0 open"
     ],
     [
      "Numerical checks against the engine",
-     "177 checked, 6 failed, 0 open"
+     "184 checked, 5 failed, 0 open"
     ],
     [
      "Numerical checks that failed",
-     "Integer rotor shares at division; Instantaneous ideal flux slope at equilibrium; Overlapping ports preserve positive stocks and share at most one voxel volume; Finite field exchange conserves stock and releases the ideal mixing heat; Which ligand totals admit a positive binding equilibrium?; Pair-consistent catalysis preserves the heat of a reversible transfer"
+     "Instantaneous ideal flux slope at equilibrium; Overlapping ports preserve positive stocks and share at most one voxel volume; Finite field exchange conserves stock and releases the ideal mixing heat; Which ligand totals admit a positive binding equilibrium?; Pair-consistent catalysis preserves the heat of a reversible transfer"
     ],
     [
      "Paired wet-lab evidence, in its coverage page's words",
-     "Paired wet-lab evidence covers 66 of 183 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11."
+     "Paired wet-lab evidence covers 66 of 189 claims. Across 97 comparisons, two independent studies support the stated assumption in 51 and challenge it in 11."
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D535: Lean D534 membrane/division replays & 40/40 operator inventory refresh (`lean-d534-replay-20261221` `909069ecb` → `b4a6e59a7`) landed"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D529: FR-69 conservative volume↔connected-surface exchange operator (`cells.operator.volume_surface_exchange@1`, `439bdae9d` → `c664e640c`) landed"
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D520: Lean O1 registry revision provenance & content-based inventory comparison (`6d9511acf` → `4cf9106d2`) landed"
@@ -33007,7 +33043,7 @@
      "where": "Corrected 19 November 2026 from the Lean proofs project's finding"
     }
    ],
-   "weight": 27298
+   "weight": 27643
   },
   {
    "id": "val.fr_references",
@@ -33185,11 +33221,11 @@
    "facts": [
     [
      "Files",
-     "661"
+     "675"
     ],
     [
      "Lines of Python",
-     "228,167"
+     "229,789"
     ],
     [
      "Tier 1 test files",
@@ -33201,7 +33237,7 @@
     ],
     [
      "Tier 3 test files",
-     "98"
+     "112"
     ]
    ],
    "sources": [
@@ -33259,7 +33295,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 228167
+   "weight": 229789
   },
   {
    "id": "val.results_gate",
@@ -90459,12 +90495,6 @@
    "to": "laws.species_identity",
    "kind": "uses",
    "weight": 3
-  },
-  {
-   "from": "op.cells.operator.volume_surface_exchange@1",
-   "to": "models.composite",
-   "kind": "uses",
-   "weight": 1
   },
   {
    "from": "op.cells.operator.volume_surface_exchange@1",

@@ -342,6 +342,39 @@ recorder's part; and liquid routing changed. The Lean project's claims were not 
 not moved since their stamp, the commit of D520. Its rename map is the same as the first 18 December
 one's.
 
+The 21 December refresh uses clean main revision `0abc6e761e5c5a24054e8b60740b8eab1ac22fc3`, after
+D530 to D534. Its export lists 75 laws, six kinds, 40 operators and 15 active models, as before, and no
+piece was added or removed; no declaration changed, two lines moved (the division into slots made ahead
+and the volume–surface exchange), and the exchange's `status_source` moved with the record. The standing
+file states the same 23 pieces and 3 models, each at the same word as before (among the pieces 7 landed,
+6 qualified, 4 established, 4 paused and 2 development; among the models 2 qualified and 1 development),
+and D533 rewords two of them. The triangulated membrane model's scope now says that it completed a
+review, benchmarks and the engine's full gate (D526) and on what it is held at development, and its
+source is D526's heading where it was the design note's section 6. The volume–surface exchange's scope
+says the same of D529 and D532, its source is D532's heading where it was the design note's standing
+record, and it now has two records, D529's and D532's, both development, shown apart: 15 of the 26 stated
+pieces and models have several records, where 14 had. Seven engine files under `src/` changed and none
+was added or removed: the live motor control, the division into slots made ahead, the membrane's surface
+mechanics, its model and its recorder, the exchange and its bridge and exporter (D532, D534). The
+exchange's file no longer imports the composite's adapter, so the map draws 1,310 relations where it drew
+1,311; the tests' tiers hold 317, 211 and 112 files (D530, D533). The Lean project's claims were not made
+again: `lean/` has not moved since their stamp, the commit of D520. Its rename map is the same as the
+second 18 December one's.
+
+A second refresh on 21 December uses clean main revision `2409504c238c0dcc6e6c4cfdd5f1b155da246f1b`,
+after D535, a landing of the Lean project's. It was made the same day because `lean/` had moved, so that
+the claims shown, which now carry each claim's recorded result, are those of the newest record at that
+revision. Between the two revisions only `lean/`, the decisions and the progress page changed, and nothing
+under `src/`: the export and the standing file differ from the first's only in the revision they state, the
+Machines bench came out byte for byte the same, and the Laws library's list and the cards differ only in the
+revision. The Lean project's claims were made again from `lean/` at
+`909069ecbecc51e6845523deb248e0d542d42232`, the newest commit that changed it: 189 claims where there were
+183, all proved, with 184 numerical checks checked and 5 failed where 177 and 6 were; six claims are new, two
+on the triangulated membrane model, which name no piece, and four on the volume–surface exchange, and the
+check of `moving-slot-rotors` is no longer failed. The Lean inventory's own revision is now `0abc6e761`, the
+first refresh's, with 75 laws and 40 operators where it held 39. Its rename map is the same as the first
+21 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

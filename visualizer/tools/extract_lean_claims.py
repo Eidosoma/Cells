@@ -8,7 +8,9 @@ cells.visualizer.lean_claims@1, held to schema/LAWS_LIBRARY.md, "The Lean projec
     for each claim  its ID, title and topic, the IDs it names in formal.about as written, its
                     three statuses (formal, numerical, biology) as written, each of its numerical
                     comparisons with its own engine and record revisions and the laws and operators
-                    it ran, what the index holds of
+                    it ran, its recorded numerical result (numerical.result) whole and verbatim,
+                    character for character as the index holds it, or null where it holds none,
+                    what the index holds of
                     its biological evidence (the quantity, the finding, each cited work with its DOI
                     or address, its stated uncertainty and its assessment, and how many paired
                     comparisons it has), and its page's path, lean/claims/<id>.md
@@ -18,7 +20,8 @@ cells.visualizer.lean_claims@1, held to schema/LAWS_LIBRARY.md, "The Lean projec
                     at, or null where the registry records none
 
 The join to the engine's pieces is formal.about alone, by the full ID as written: never a
-comparison's list of the pieces it exercised, which cannot say which of them failed. The file
+comparison's list of the pieces it exercised, for taking part in a comparison says nothing of
+which piece gave which value (the recorded result says that, in the Lean project's words). The file
 does not read the engine's declarations: which named IDs are pieces of the manifest is decided
 by the page against its own Laws library, so the file is made again only when lean/ moves.
 
@@ -127,9 +130,11 @@ def build(index, registry, revision, pages):
             if key not in comparisons:
                 raise Refused(f"{identifier} names a comparison the index does not hold: {key}")
             entry = comparisons[key]
-            # The pieces it ran (its laws and operators, as the index lists them): a comparison that ran several does not say which failed.
+            # The pieces it ran (its laws and operators, as the index lists them): taking part is not a finding about a piece.
             ran = list(dict.fromkeys([*(entry.get("laws") or []), *(entry.get("operators") or [])]))
             compared.append({"id": key, "kind": entry.get("kind"), "engine_revision": entry.get("engine_revision"), "record_revision": entry.get("record_revision"), "pieces": ran})
+        # The recorded result, whole and as written: never stripped, shortened or put in other words.
+        result = numerical.get("result")
         claims.append({
             "id": identifier,
             "title": claim["title"],
@@ -138,6 +143,7 @@ def build(index, registry, revision, pages):
             "formal": formal["status"],
             "numerical": numerical["status"],
             "comparisons": compared,
+            "result": result if isinstance(result, str) and result else None,
             "biology": biology_of(claim["biology"]),
             "page": page,
         })

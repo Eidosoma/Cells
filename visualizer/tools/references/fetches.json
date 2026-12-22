@@ -78,11 +78,11 @@
   },
   {
    "id": "laws-proofs",
-   "says": "A declared piece's card in the Laws library, by its address: the Lean project's claims (laws/claims.json, made by tools/extract_lean_claims.py from lean/claims.json), read once, the first time a card of the library asks for them, and nothing else. On 16 December 2026, with the index read at a9e8ef78 (183 claims), the file was 322,221 bytes (89,776 compressed with gzip), and the bound was set a tenth above it; the same day each comparison gained the pieces it ran (the laws and operators the index lists for it), so that a failure over several pieces can be said so, and the file measured 357,058 bytes (92,629 with gzip, 71,556 with brotli): the bound was set again a tenth above that measure.",
+   "says": "A declared piece's card in the Laws library, by its address: the Lean project's claims (laws/claims.json, made by tools/extract_lean_claims.py from lean/claims.json), read once, the first time a card of the library asks for them, and nothing else. On 16 December 2026, with the index read at a9e8ef78 (183 claims), the file was 322,221 bytes (89,776 compressed with gzip), and the bound was set a tenth above it; the same day each comparison gained the pieces it ran (the laws and operators the index lists for it), so that a failure over several pieces can be said so, and the file measured 357,058 bytes (92,629 with gzip, 71,556 with brotli): the bound was set again a tenth above that measure. On 21 December 2026, with the index read at 6d9511ac, each claim gained its recorded numerical result, whole and in the Lean project's own words (finding 10 of the review of 20 December 2026), and the file measured 427,175 bytes (119,033 with gzip, 92,003 with brotli), past that bound: the bound was set again a tenth above the measure, and no result was shortened to stay under the old one.",
    "query": "lens=laws&select=laws:cells.operator.moving_slot_division@1",
    "must": ["laws/claims.json"],
    "allowed": ["laws/claims.json"],
-   "bytes": 393000
+   "bytes": 470000
   }
  ],
  "experiments": [
