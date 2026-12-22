@@ -20,7 +20,7 @@ import * as T from "three";
 import { DRAWS, SHARP, SpatialLens } from "../src/lenses/spatial.js";
 import { sharpness } from "../src/layers/machine_motion.js";
 import { MARK, markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
-import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
+import { CARD_STYLES, SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { kindOf } from "../src/lenses/spatial_kinds.js";
@@ -2155,6 +2155,12 @@ test("a sheet's totals on the card under its own name, and a bath and a node no 
   lens.player.seek(0.375);
   const run = lens.arms[0].run;
   // On the card: the sheet's own quantities under its name, each charted as any quantity of one number of one part is.
+  // The table's lines are blocks one under another, never the rows of one grid nor a column that bends: such a table is laid
+  // out whole, all its lines measured, for one value changed (1,285 lines on a run of 256 bodies). As far apart as they were.
+  const ruleOf = (styles, selector) => [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, names]) => names.trim() === selector).map(([, , rule]) => rule).join(";");
+  const blocks = (styles) => !/display:(inline-)?(grid|flex)/.test(ruleOf(styles, ".sp-values"));
+  assert.deepEqual([blocks(CARD_STYLES), blocks(CARD_STYLES.replace(".sp-values{display:flow-root;", ".sp-values{display:grid;gap:3px;"))], [true, false], "planted: the one grid of before, found");
+  assert.deepEqual([".sp-values>*+*", ".sp-values>*+.sp-group"].map((selector) => ruleOf(CARD_STYLES, selector)), ["margin-top:3px", "margin-top:6px"]);
   const rows = lens.card.rows(), head = rows.findIndex((row) => row.group);
   assert.deepEqual([rows[head].group, rows[head + 1].track.id, rows[head + 2].track.id], ["A sheet of cells", "sheet-total", "sheet-residual"]);
   assert.ok(rows.slice(0, head).every((row) => !row.inGroup) && rows[head + 1].inGroup && rows[head + 2].inGroup);
