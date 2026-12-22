@@ -3565,6 +3565,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Lane A `strace`-scoped non-`src/` stack gate (`/mnt/workspaces/Cells/gate-viz-8d0fbaf92-20261222/out/{stack.json,stack.log,gate/gate.log}`, D358):**
   - **PASS (`done = 0`, `17.8 min` total, `LANE=A` `CPUs 0–3, 16–19`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `67562b0ec130` [tree `64aae91f423a`] landed bit-for-bit on `main` `2409504c2`):** `preflight` 0, IDs `12,344 → 12,344` (`+0`, `0` missing), pre-lock `7/7` (`104 s`, `cold 0`), `strace`-selected Tiers 1+2 **`270/270` `0 changed`** (`263` ran + `7` reused, `900 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D537: Lean D534 setup/replay docs follow-up (`lean-d534-docs-20261221` `bf81f46c3` → `b7fd693f8`) landed, and cold `nightly/20261222` passed
+
+2026-12-22.
+
+- **Lean docs follow-up (`lean-d534-docs-20261221` `bf81f46c3b3f` → `b7fd693f8`, `12` strictly `lean/`-only Markdown/JSON files, `0` files outside `lean/`, `+0` pytest IDs):**
+  - Refreshes Lean setup and replay commands (`lean/README.md`, `lean/PROGRESS.md`, `lean/COVERAGE.md`) and repairs historical evidence links across `lean/claims.json` and 8 claim pages.
+- **Qualification retry & `lean-ready.sh` (`/mnt/workspaces/Cells/lean-d534-docs-20261221/qualification-retry-20261222/qualification.result`):**
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh bf81f46c3b3fb0c028ead10bc98ff6a66f198e1c /mnt/workspaces/Cells/lean-d534-docs-20261221/qualification-retry-20261222` returned **`GO`** against `origin/main` (`404083312`): gate `done = 0`, gated head exact tip, empty patch, clean trial merge, `12` strictly `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`.
+- **Cold `nightly/20261222` (`404083312`, Lane A):** **[PASSED](/mnt/workspaces/Cells/nightly/20261222/verdict.json)** (`tiers_exit: 0`, `map_exit: 0`, `map_verdict: "passed"`, `0 changed`, `525/528` traced, fresh `scope-map.json` published).
+
+
 
 
 
