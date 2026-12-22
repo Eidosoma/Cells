@@ -18,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { CONVENTION, bindByConvention, placeOf } from "../src/bodies/binding.js";
-import { BodyModel, FAINT, PLACE_DISPLAYS, manyOf } from "../src/bodies/body_model.js";
+import { BodyModel, FAINT, PLACE_DISPLAYS, Placings, manyOf } from "../src/bodies/body_model.js";
 import { BODY_MODELS, bodyChoice, bodyChoices } from "../src/bodies/registry.js";
 import { FAR_TONE, RodBacterium } from "../src/bodies/rod_bacterium.js";
 import { SpatialLens, VIEW_KEY, viewKey } from "../src/lenses/spatial.js";
@@ -543,12 +543,13 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
 });
 
 // What an opening builds, counted and not timed: each form of cell (bodies of one length and width) once, a task each, and
-// of each of its drawings one set of the pieces' matrices and colours, however many bodies of that form are drawn whole.
-test("bodies of several lengths are built a form at a time, and each form's pieces placed once for all its bodies", async () => {
+// of each of its drawings one set of the pieces' matrices and colours, however many bodies of that form are drawn whole. And
+// what is let go gives back all it put on the graphics card, half built or whole.
+test("bodies of several lengths are built a form at a time, each form's pieces placed once for all its bodies, and let go whole", async () => {
   const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), own = bindByConvention(rod), capsule = own.body.capsule;
   // Five bodies of three lengths: two forms of two bodies, and one of one.
   const bindings = [1, 1.1, 1, 1.2, 1.1].map((times) => ({ ...own, body: { ...own.body, capsule: { ...capsule, length: capsule.length * times } } })), model = new RodBacterium({ params: choice.params, bindings });
-  const whole = () => model.layers.get("whole").groups[0];
+  const whole = () => model.layers.get("whole").groups[0], disposed = new Set(), hears = (item) => (item.addEventListener("dispose", () => disposed.add(item)), item);
   model.setLevel(0);
   const built = [];
   for (let k = 0; k < 9 && !model.buildNext(1); k += 1) built.push([model.levelId, whole().visible, model.forms.map((form) => form.wholeSets.map((set) => set.length > 0))]);
@@ -577,7 +578,20 @@ test("bodies of several lengths are built a form at a time, and each form's piec
   for (const form of model.forms.slice(0, 2)) assert.ok(sharing(form).length > 8 && sharing(form).flat().every(Boolean), "one set for the form");
   const drawn = (slot, held) => manyOf(new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 3), new T.Matrix4(), model.forms[0].wholePlacings, slot, held);
   assert.ok(drawn(1).instanceMatrix !== drawn(0).instanceMatrix, "planted: a drawing made with none before it to read, found");
+  // Let go: every instanced mesh, and every texture of placings, by its own word (three.js frees each when it hears it).
+  const meshes = [], placings = Object.values(model).filter((item) => item instanceof Placings).concat(model.forms.flatMap((form) => [form.placings, form.wholePlacings]));
+  model.root.traverse((object) => object.isInstancedMesh && meshes.push(hears(object)));
+  for (const item of placings) hears(item.texture);
   model.dispose();
+  assert.ok(meshes.length > 50 && placings.length > 8, `${meshes.length} meshes, ${placings.length} textures`);
+  assert.deepEqual([meshes.filter((item) => !disposed.has(item)).length, placings.filter((item) => !disposed.has(item.texture)).length], [0, 0], "nothing left for the browser to clear");
+  // Left half built, the same.
+  const half = new RodBacterium({ params: choice.params, bindings }), some = [];
+  half.setLevel(0);
+  half.buildNext(1);
+  half.root.traverse((object) => object.isInstancedMesh && some.push(hears(object), hears(object.geometry)));
+  half.dispose();
+  assert.ok(some.length > 50 && some.every((item) => disposed.has(item)), "a model let go with one form of three built");
 });
 
 test("many turning parts: 96 of them placed for a frame with nothing made, and a frame's cost that of the parts alone", () => {

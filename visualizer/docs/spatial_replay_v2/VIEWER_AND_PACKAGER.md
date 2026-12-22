@@ -1906,6 +1906,10 @@ viewer", a chart of the card's own under the field.
   through the box more; two over its diagonal before section 19.11), the visitor's to change on
   the card, and the legend says it is no amount and no fog the run recorded. A field whose values lie on one layer
   along any axis is not offered as a volume. Nothing is probed in a volume: its box is not among what a press meets.
+  The march blends between the grid's places by the graphics card's own filter where it can, one read of each saved row
+  for eight (`GridSource.cardBlends`, `spGridMarch`): on a card that filters 32-bit values, for `linear` nodes and for
+  cells drawn smoothly, and only where every cell of the rows drawn has a value; elsewhere the shader blends by hand. It is
+  the same blend but for the filter's rounding of the weights, and whether a place has a value is found by its cell in both.
 - **A level surface** is marched along the line of sight to the first crossing, in the fragment shader, through the
   same box: across cell faces for `cell` values and `sample_only` nodes (a walk from cell to cell, the crossing on the
   face between two cells whose values lie on either side of the level, its normal that face's), smooth only through

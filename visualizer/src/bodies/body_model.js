@@ -690,6 +690,7 @@ export class BodyModel {
     this.root.removeFromParent();
     const materials = new Set(), geometries = new Set();
     this.root.traverse((object) => {
+      if (object.isInstancedMesh) object.dispose(); // its pieces' matrices and colours on the graphics card, which are no geometry's
       if (object.geometry) geometries.add(object.geometry);
       for (const material of [].concat(object.material ?? [])) materials.add(material);
       if (object.customDepthMaterial) materials.add(object.customDepthMaterial);

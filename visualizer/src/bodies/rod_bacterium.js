@@ -2292,7 +2292,7 @@ export class RodBacterium extends BodyModel {
     for (const form of this.forms) for (const own of form.envelope?.values() ?? []) own.dispose();
     for (const form of this.forms) for (const crowd of form.crowds?.values() ?? []) (crowd.mesh.geometry.dispose(), crowd.mesh.material.dispose());
     for (const form of this.forms) for (const hair of form.hairSlots ?? []) hair?.mesh.material.dispose();
-    for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.map((form) => form.placings)]) placings?.dispose();
+    for (const placings of [this.threads, this.tubeRows, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.flatMap((form) => [form.placings, form.wholePlacings])]) placings?.dispose();
     super.dispose();
     this.motor?.dispose();
   }
