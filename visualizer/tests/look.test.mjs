@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
 import { soften, enrich, jostle, lookNumbers, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish } from "../src/core/passes.js";
+import { makeEnvironment, makeStudio } from "../src/core/environment.js";
 import { Stage } from "../src/core/stage.js";
 import { CellLens, LOOK } from "../src/lenses/cell.js";
 
@@ -737,6 +738,26 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   assert.ok(second.during.materials[0].isMeshBasicMaterial && second.during.materials[0].color.getHex() === 0, "a solid part hides the glow behind it, and gives none");
   assert.equal(second.during.materials[1], own[6], "the marked thing shines as itself");
   assert.deepEqual([solidPart, cutPart, glass, crowd, dots, hidden, bead].map((object) => object.material), own);
+});
+
+test("one studio and one plain room for each renderer, whoever asks and however often; both made again when a lost context comes back", () => {
+  // What three.js's generator asks of a renderer beside what the passes do; what it draws is kept in the log.
+  const page = () => Object.assign(recorder(), { domElement: new EventTarget(), xr: { enabled: false }, toneMapping: THREE.NoToneMapping, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, compile() {}, getRenderTarget() { return this.target; } });
+  const one = page(), other = page(), studio = makeStudio(one), room = makeEnvironment(one);
+  assert.ok(studio?.isTexture && room?.isTexture && studio !== room);
+  // Each replay package opened makes a lens of its own, which asks again. Found with the sharing taken out: each kept
+  // two textures of its own on the card (12 MB) after it was left.
+  one.log.length = 0;
+  for (let visit = 0; visit < 4; visit += 1) assert.ok(makeStudio(one) === studio && makeEnvironment(one) === room, "asked for again, the same texture");
+  assert.equal(one.log.length, 0, "and nothing more is drawn on the card for it");
+  assert.notEqual(makeStudio(other), studio, "another renderer's are its own");
+  // Each is drawn once more into the texture the views hold, and nothing of the other renderer's.
+  one.domElement.dispatchEvent(new Event("webglcontextrestored"));
+  const into = (texture) => one.log.filter((entry) => entry.target?.texture === texture).length;
+  assert.deepEqual([into(studio), into(room)], [1, 1]);
+  // They are the renderer's: no view disposes of them.
+  const lenses = path.join("src", "lenses"), views = readdirSync(path.join(ROOT, lenses), { recursive: true }).filter((name) => name.endsWith(".js"));
+  assert.deepEqual(views.filter((name) => /\b(?:studio|environment)(?:\?\.|\.)dispose/.test(read(path.join(lenses, name)))), []);
 });
 
 test("a frame with the passes: contact shade is worked out first, then laid over the picture at its strength; bloom only for what is marked", () => {

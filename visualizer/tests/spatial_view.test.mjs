@@ -24,7 +24,7 @@ import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { kindOf } from "../src/lenses/spatial_kinds.js";
-import { Stage } from "../src/core/stage.js";
+import { Stage, metBy } from "../src/core/stage.js";
 import { OrbitRig } from "../src/core/controls.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
@@ -1098,6 +1098,73 @@ function standInStage({ reducedMotion = true } = {}) {
   rig.limits = { minDistance: 1.5, maxDistance: 80, minPolar: 0.05, maxPolar: Math.PI - 0.05 };
   return { camera, rig, reducedMotion, width: 800, height: 600, insets: {}, invalidate() {} };
 }
+
+test("a pick asks no hidden thing for its triangles, nor any it passes through, and finds what asking everything finds", () => {
+  // Made-up trees of boxes on one ray, two deep: some hidden, some passed through, some hidden by their material alone
+  // (there to be pressed, never drawn), some on a layer no ray looks at, some instanced; the second root stands under a
+  // parent that may itself be hidden. What metBy finds is what three.js's own test of everything finds, less what
+  // Stage.pick drops of it, in the same order. Counted: the forms asked that a pick could not return, 0. Planted: everything
+  // asked, as before 22 December 2026, found by the same count.
+  let seed = 22;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, box = new T.BoxGeometry(1, 1, 1), drawn = new T.MeshBasicMaterial({ side: T.DoubleSide }), unseen = new T.MeshBasicMaterial({ visible: false });
+  const caster = new T.Raycaster(new T.Vector3(0.1, 0.1, 50), new T.Vector3(0, 0, -1));
+  const dropped = (object) => {
+    for (let node = object; node; node = node.parent) if (!node.visible || node.userData.unpickable) return true;
+    return false;
+  };
+  const told = (hits) => hits.map((hit) => [hit.distance, hit.object.id, hit.instanceId ?? null]);
+  let asked = [], found = 0, pressOnly = 0;
+  const own = T.Mesh.prototype.raycast, ownMany = T.InstancedMesh.prototype.raycast;
+  for (const [kind, plain] of [[T.Mesh, own], [T.InstancedMesh, ownMany]]) {
+    kind.prototype.raycast = function (...given) {
+      asked.push(this);
+      return plain.apply(this, given);
+    };
+  }
+  try {
+    const wasted = () => asked.filter((object) => object.parent && dropped(object)).length;
+    let planted = 0;
+    for (let n = 0; n < 80; n += 1) {
+      const world = new T.Scene();
+      const grow = (parent, deep) => {
+        for (let k = 0; k < 3; k += 1) {
+          const material = random() < 0.3 ? unseen : drawn, object = random() < 0.3 ? new T.InstancedMesh(box, material, 2) : new T.Mesh(box, material);
+          object.position.set(0, 0, 4 * random() - 2);
+          object.visible = random() > 0.25;
+          object.userData.unpickable = random() < 0.15;
+          if (random() < 0.1) object.layers.set(3);
+          parent.add(object);
+          if (deep) grow(object, deep - 1);
+        }
+      };
+      grow(world, 2);
+      world.updateMatrixWorld(true);
+      const roots = [world.children[0], world.children[1].children[0]];
+      asked = [];
+      const every = caster.intersectObjects(roots, true).filter((hit) => !dropped(hit.object));
+      planted += wasted();
+      asked = [];
+      const met = metBy(caster, roots);
+      assert.equal(wasted(), 0);
+      assert.deepEqual(told(met), told(every));
+      found += met.length;
+      pressOnly += met.filter((hit) => hit.object.material === unseen).length;
+    }
+    assert.ok(planted > 100, "planted: everything asked, found");
+    assert.ok(found > 100 && pressOnly > 10, JSON.stringify([found, pressOnly]));
+  } finally {
+    T.Mesh.prototype.raycast = own;
+    T.InstancedMesh.prototype.raycast = ownMany;
+  }
+  // A thing that answers a ray in its own way is told of every press, hidden or not: what it met, or that it met
+  // nothing, may be read by another (a body model's machine at a foot: rod_bacterium.js, ownRaycast).
+  const group = new T.Group(), teller = new T.Mesh(box, unseen);
+  let heard = 0;
+  teller.raycast = () => void (heard += 1);
+  group.add(teller);
+  group.visible = false;
+  assert.deepEqual([metBy(caster, [group]).length, heard], [0, 1]);
+});
 
 test("the words that the numbers are invented stand at the picture's top in the opening view, and stay there under a camera the visitor turned", async () => {
   // In the view, on a stand-in stage, the forms package opens: the view draws shape_forms@1.

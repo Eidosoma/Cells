@@ -1,18 +1,24 @@
 // Soft surroundings for reflections, so glossy parts have highlights. A lens that wants
-// them makes its own and sets it on the scene while it is active.
+// them asks for them and sets them on the scene while it is active.
+//
+// There is one studio and one plain room for each renderer, made when first asked for and
+// shared by every lens. No lens disposes of them: they are the renderer's, and go with it.
+// Until 22 December 2026 each lens made its own and disposed of the texture, which frees
+// nothing of a picture drawn on the card (its render target holds it), so that each replay
+// package opened and left kept its two, 12 MB, on the graphics card.
 //
 // A lost context takes with it what the card made. three.js sends again what it holds a copy
 // of (geometry, pictures, programs), but the prefiltered surroundings are pictures that were
 // drawn on the card, and nothing holds a copy of them: after a lost context came back, the
 // page was drawn without them, about a quarter darker and without a reflection (seen on 16
 // November 2026 through one of the graphics card's back ends, which loses a fresh browser's
-// first context once; a phone does it to a page that was put away). So each is made again
-// when the context comes back, into the same texture, which the lenses still hold.
+// first context once; a phone does it to a page that was put away). So both are made again
+// when the context comes back, into the same textures, which the lenses still hold.
 
 import * as THREE from "../three.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 
-/** The surroundings made for each renderer: [{ target, render }], to be made again after a lost context. */
+/** The surroundings made for each renderer, by their name: { target, render }, shared, and made again after a lost context. */
 const made = new WeakMap();
 let copier = null;
 
@@ -40,11 +46,14 @@ function copyInto(renderer, texture, target) {
 
 /**
  * The prefiltered picture of a scene of surroundings, as a texture; `scene` makes the scene anew
- * each time it is asked. It is remembered with its renderer and made again when a lost context
- * comes back. three.js's own listener for that was added when the renderer was made, so it has
- * run, and the context is usable, by the time this one does.
+ * each time it is asked. It is kept with its renderer under `name`: asked for again, the same
+ * texture is given, and it is made again when a lost context comes back. three.js's own listener
+ * for that was added when the renderer was made, so it has run, and the context is usable, by the
+ * time this one does.
  */
-function prefiltered(renderer, scene, sigma) {
+function prefiltered(renderer, name, scene, sigma) {
+  let kept = made.get(renderer);
+  if (kept?.has(name)) return kept.get(name).target.texture;
   const render = () => {
     const surroundings = scene();
     const generator = new THREE.PMREMGenerator(renderer);
@@ -57,11 +66,10 @@ function prefiltered(renderer, scene, sigma) {
     return target;
   };
   const target = render();
-  let list = made.get(renderer);
-  if (!list) {
-    made.set(renderer, (list = []));
+  if (!kept) {
+    made.set(renderer, (kept = new Map()));
     renderer.domElement?.addEventListener?.("webglcontextrestored", () => {
-      for (const entry of list) {
+      for (const entry of kept.values()) {
         try {
           const fresh = entry.render();
           copyInto(renderer, fresh.texture, entry.target);
@@ -72,11 +80,11 @@ function prefiltered(renderer, scene, sigma) {
       }
     });
   }
-  list.push({ target, render });
+  kept.set(name, { target, render });
   return target.texture;
 }
 
-/** A pale dome with two bright panels, prefiltered for reflections. Returns null if it cannot be made. */
+/** A pale dome with two bright panels, prefiltered for reflections: the renderer's one, shared. Returns null if it cannot be made. */
 export function makeEnvironment(renderer) {
   const surroundings = () => {
     const scene = new THREE.Scene();
@@ -97,7 +105,7 @@ export function makeEnvironment(renderer) {
     return scene;
   };
   try {
-    return prefiltered(renderer, surroundings, 0.035);
+    return prefiltered(renderer, "room", surroundings, 0.035);
   } catch (error) {
     console.warn("no environment map; continuing without reflections", error);
     return null;
@@ -109,7 +117,7 @@ export function makeEnvironment(renderer) {
  * so that glass and wet surfaces are not washed pale by it, with four large soft lights:
  * a warm key above and to one side, a cooler one opposite, one overhead, and a low one
  * behind. The lights are large and none is small and hard, so a reflection reads as
- * shine on a surface and never as a mark. Prepared once. Returns null if it cannot be made.
+ * shine on a surface and never as a mark. The renderer's one, shared. Returns null if it cannot be made.
  */
 export function makeStudio(renderer) {
   const surroundings = () => {
@@ -138,7 +146,7 @@ export function makeStudio(renderer) {
     return scene;
   };
   try {
-    return prefiltered(renderer, surroundings, 0.04);
+    return prefiltered(renderer, "studio", surroundings, 0.04);
   } catch (error) {
     console.warn("no studio to reflect; continuing with the plain surroundings", error);
     return null;

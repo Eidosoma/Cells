@@ -1037,7 +1037,5 @@ export class LawsLens {
     this.stopRestore?.();
     this.stage.glow?.(this.shine, false);
     disposeTree(this.root);
-    this.environment?.dispose?.();
-    this.studio?.dispose?.();
   }
 }

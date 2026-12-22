@@ -23,6 +23,12 @@ export function renderAtlasNav(viewer, nav) {
     const map = h("nav", { class: "atlas-map card", "aria-label": "The stack of shelves", hidden: true });
     viewer.frame.append(trail, map);
     viewer.atlasNav = { trail, map, search: null, findOpen: false };
+    // A press elsewhere puts the search's results away: one listener for the page, for whichever species' search is
+    // shown (each species' search once had its own, which kept every search box made before it).
+    viewer.shadowRoot.addEventListener("pointerdown", (event) => {
+      const search = viewer.atlasNav?.search;
+      if (search && !event.composedPath().includes(search.box)) search.close();
+    }, { signal: viewer.connection.signal });
   }
   const box = viewer.atlasNav;
   const on = Boolean(nav) && viewer.state.lens === "proteins";
@@ -213,10 +219,6 @@ function makeSearch(viewer, lens, nav) {
     if (event.key === "ArrowDown" && at >= 0) (event.preventDefault(), hits[Math.min(hits.length - 1, at + 1)].focus());
     else if (event.key === "ArrowUp" && at >= 0) (event.preventDefault(), (at === 0 ? input : hits[at - 1]).focus());
     else if (event.key === "Escape") (event.stopPropagation(), close(), input.focus());
-  });
-  // A press elsewhere puts the results away.
-  viewer.shadowRoot.addEventListener("pointerdown", (event) => {
-    if (!event.composedPath().includes(box)) close();
   });
   return { species: nav.species, box, input, results, close, fill };
 }

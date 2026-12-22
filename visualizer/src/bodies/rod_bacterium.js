@@ -2061,7 +2061,21 @@ export class RodBacterium extends BodyModel {
     };
   }
 
+  /**
+   * What the model says of itself (body_model.js, says): written once and kept, since a panel followed at the playhead asks
+   * for it at each writing, four times a second. What it is written from is fixed when the model is made (the species' file,
+   * the bindings, the forms, the sizes), but for two things that come later: the threads in their forms once the motors'
+   * turning is read (`goLive`), and what reading the machine's file gave (`takeMachine`). The words kept stand only while
+   * each of these is what it was when they were written.
+   */
   says() {
+    const kept = this.said;
+    if (kept && kept.live === this.formsLive && kept.filament === this.filament && kept.read === this.machineRead && kept.motor === this.motor) return kept.words;
+    this.said = { live: this.formsLive, filament: this.filament, read: this.machineRead, motor: this.motor, words: this.writeWords() };
+    return this.said.words;
+  }
+
+  writeWords() {
     const { params, bindings, thread, forms } = this, first = bindings[0], unit = first.unit, per = this.perMicron, file = params.species.label;
     const sourced = (keys) => {
       const names = (keys ?? []).map((key) => cite(params.sources[key])).filter(Boolean);
