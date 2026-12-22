@@ -68,7 +68,7 @@ from cells.records import relations as rel
 from cells.registry.models import get_model
 
 SUPPORTED_MODELS = frozenset((pump_v3_spec.MODEL_ID, composite_spec.MODEL_ID))
-_FIXED_DT_ALWAYS = frozenset((cfe.LAW_ID,))
+_FIXED_DT_ALWAYS = frozenset()
 _LIQUID_ROUTING_ID = "cells.operator.liquid_routing@1"
 _PN_NM_PER_N_M = 1e21
 _AXIS_BOUNDARY_RULES = ("strict", "periodic", "reflect", "clamp")
@@ -2017,8 +2017,13 @@ class LiveMotorSession:
                 self._current_port_pos = {
                     pid: pref_wps[pid][-1][2] for pid in self._port_ids
                 }
+                anchor_t = (
+                    float(self.field_step_count) * self.dt
+                    if self.field_step_count is not None
+                    else float(ckpt.time)
+                )
                 self._port_overlay = self._assemble_port_overlay(
-                    self._current_port_pos, ckpt.time
+                    self._current_port_pos, anchor_t
                 )
 
         # Reconstruct FR-65 Phase A1 live growth history & overlay.
@@ -2312,20 +2317,45 @@ class LiveMotorSession:
         return self._exchange_interval_steps
 
     @property
+    def field_step_count(self) -> int | None:
+        if not self._has_continuum_field or not hasattr(self._checkpoint.state, "field_step_count"):
+            return None
+        return int(np.asarray(self._checkpoint.state.field_step_count).reshape(-1)[0])
+
+    @property
+    def field_substep_elapsed_s(self) -> float | None:
+        if not self._has_continuum_field or not hasattr(
+            self._checkpoint.state, "field_substep_elapsed_s"
+        ):
+            return None
+        return float(np.asarray(self._checkpoint.state.field_substep_elapsed_s).reshape(-1)[0])
+
+    def _at_field_exchange_boundary(self) -> bool:
+        if not self._has_continuum_field or self._exchange_interval_steps is None:
+            return False
+        f_step = self.field_step_count
+        f_elapsed = self.field_substep_elapsed_s
+        if f_step is None or f_elapsed is None:
+            return False
+        return f_elapsed == 0.0 and (f_step % self._exchange_interval_steps) == 0
+
+    @property
     def current_port_positions(self) -> LivePortPositionSnapshot | None:
         if not self._has_continuum_field:
             return None
         if self._live_ports:
             return self._port_history[-1]
+        f_step = self.field_step_count
+        assert f_step is not None
         pos_map = {
-            pid: _eval_waypoints_at_step(self._orig_port_waypoints[pid], self.step_index, self.dt)
+            pid: _eval_waypoints_at_step(self._orig_port_waypoints[pid], f_step, self.dt)
             for pid in self._port_ids
         }
         zero_i3 = MappingProxyType({pid: (0, 0, 0) for pid in self._port_ids})
         false_b3 = MappingProxyType({pid: (False, False, False) for pid in self._port_ids})
         return LivePortPositionSnapshot(
             time=self.time,
-            step_index=self.step_index,
+            step_index=f_step,
             positions_m=MappingProxyType(pos_map),
             wrap_increments=zero_i3,
             reflection_increments=zero_i3,
@@ -2583,12 +2613,14 @@ class LiveMotorSession:
             m_pos = None
             d_pos = None
             if self._has_continuum_field and self._orig_port_waypoints:
+                snapped_t = clock_instants.on_grid(t_exact, dt)
+                field_k = int(round((t_exact if snapped_t is None else snapped_t) / dt))
                 m_pid = self._cell_to_port_id.get(ev.mother)
                 d_pid = self._cell_to_port_id.get(ev.daughter)
                 if m_pid in self._orig_port_waypoints:
-                    m_pos = _eval_waypoints_at_step(self._orig_port_waypoints[m_pid], step_i, dt)
+                    m_pos = _eval_waypoints_at_step(self._orig_port_waypoints[m_pid], field_k, dt)
                 if d_pid in self._orig_port_waypoints:
-                    d_pos = _eval_waypoints_at_step(self._orig_port_waypoints[d_pid], step_i, dt)
+                    d_pos = _eval_waypoints_at_step(self._orig_port_waypoints[d_pid], field_k, dt)
             out.append(
                 LiveDivisionEvent(
                     time=t_exact,
@@ -3832,18 +3864,22 @@ class LiveMotorSession:
                 "live_session_capability_not_enabled: live_ports is disabled or the session "
                 f"declares no {cfe.LAW_ID}"
             )
-        step = self.step_index
+        f_step = self.field_step_count
+        f_elapsed = self.field_substep_elapsed_s
+        assert f_step is not None and f_elapsed is not None
         k_exch = self._exchange_interval_steps
-        if step == 0:
+        if f_step == 0 and f_elapsed == 0.0:
             raise ConfigError(
                 "live_session_initial_port_position_immutable: initial port positions at t=0 "
                 "(step_index=0) are bound into initialise(spec); declare initial_position_m in "
-                "spec and relocate ports at exchange boundaries step_index = m * K_exch (m >= 1)"
+                "spec and relocate ports at exchange boundaries field_step_count = m * K_exch (m >= 1)"
             )
-        if step % k_exch != 0:
+        if f_elapsed != 0.0 or (f_step % k_exch) != 0:
             raise ConfigError(
                 f"live_session_mid_exchange_port_update: port positions may only be updated at "
-                f"exchange-interval boundaries step_index % {k_exch} == 0 (current step_index={step})"
+                f"exchange-interval boundaries field_step_count % {k_exch} == 0 with "
+                f"field_substep_elapsed_s == 0.0 (current field_step_count={f_step}, "
+                f"field_substep_elapsed_s={f_elapsed!r} s)"
             )
 
         mapping = self.map_port_positions(
@@ -3900,7 +3936,7 @@ class LiveMotorSession:
         )
 
         new_pos_dict = dict(mapping.positions_m)
-        new_port_overlay = self._assemble_port_overlay(new_pos_dict, self.time)
+        new_port_overlay = self._assemble_port_overlay(new_pos_dict, float(f_step) * self.dt)
 
         # Compute updated cumulative wrap/reflection counters (replacing same-step live tail
         # ONLY for ports explicitly supplied in this update; preserving omitted ports' counters).
@@ -3911,7 +3947,7 @@ class LiveMotorSession:
         )
         prev_same_live = (
             self._live_port_updates[-1]
-            if self._live_port_updates and self._live_port_updates[-1].step_index == step
+            if self._live_port_updates and self._live_port_updates[-1].step_index == f_step
             else None
         )
         wrap_inc: dict[str, tuple[int, int, int]] = {}
@@ -3956,7 +3992,7 @@ class LiveMotorSession:
                 )
         snap = LivePortPositionSnapshot(
             time=self.time,
-            step_index=step,
+            step_index=f_step,
             positions_m=mapping.positions_m,
             wrap_increments=MappingProxyType(wrap_inc),
             reflection_increments=MappingProxyType(ref_inc),
@@ -4810,10 +4846,15 @@ class LiveMotorSession:
             )
         if self._has_continuum_field and self._exchange_interval_steps is not None:
             k_exch = self._exchange_interval_steps
-            if step % k_exch != 0:
+            f_step = self.field_step_count
+            f_elapsed = self.field_substep_elapsed_s
+            assert f_step is not None and f_elapsed is not None
+            if f_step == 0 or f_elapsed != 0.0 or (f_step % k_exch) != 0:
                 raise ConfigError(
                     f"live_session_mid_exchange_division: division is only permitted at continuum "
-                    f"exchange boundaries step_index % {k_exch} == 0 (current step_index={step})"
+                    f"exchange boundaries field_step_count % {k_exch} == 0 with "
+                    f"field_substep_elapsed_s == 0.0 (current field_step_count={f_step}, "
+                    f"field_substep_elapsed_s={f_elapsed!r} s)"
                 )
 
         if self.time >= self.end_time or clock_instants.same_instant(self.time, self.end_time):
@@ -5611,11 +5652,15 @@ class LiveMotorSession:
             )
         if self._has_continuum_field and self._exchange_interval_steps is not None:
             k_exch = self._exchange_interval_steps
-            if step % k_exch != 0:
+            f_step = self.field_step_count
+            f_elapsed = self.field_substep_elapsed_s
+            assert f_step is not None and f_elapsed is not None
+            if f_step == 0 or f_elapsed != 0.0 or (f_step % k_exch) != 0:
                 raise ConfigError(
                     f"live_session_mid_exchange_division: division triggers may only be evaluated "
-                    f"at continuum exchange boundaries step_index % {k_exch} == 0 "
-                    f"(current step_index={step})"
+                    f"at continuum exchange boundaries field_step_count % {k_exch} == 0 with "
+                    f"field_substep_elapsed_s == 0.0 (current field_step_count={f_step}, "
+                    f"field_substep_elapsed_s={f_elapsed!r} s)"
                 )
 
         if self.time >= self.end_time or clock_instants.same_instant(self.time, self.end_time):
@@ -6389,7 +6434,9 @@ class LiveMotorSession:
                     break
                 sub_start = self.time
                 if self._exchange_interval_steps is not None:
-                    next_k = ((self.step_index // k_exch) + 1) * k_exch
+                    f_step = self.field_step_count
+                    assert f_step is not None
+                    next_k = ((f_step // k_exch) + 1) * k_exch
                     t_next = min(float(next_k) * dt, t_applied)
                 else:
                     while seg_cursor < len(full_seg_times) and (
@@ -6454,12 +6501,16 @@ class LiveMotorSession:
                             merged_rc["max_ratios"].get(k_r, 0.0), float(v_r)
                         )
 
-                at_boundary = (
-                    (self.step_index % k_exch) == 0
-                    if self._exchange_interval_steps is not None
-                    else clock_instants.on_grid(self.time, dt) is not None
-                )
-                if at_boundary and self.step_index > 0:
+                if self._exchange_interval_steps is not None:
+                    f_step_now = self.field_step_count
+                    at_boundary = self._at_field_exchange_boundary() and (
+                        f_step_now is not None and f_step_now > 0
+                    )
+                else:
+                    at_boundary = (
+                        clock_instants.on_grid(self.time, dt) is not None and self.step_index > 0
+                    )
+                if at_boundary:
                     if self.time < self.end_time and not clock_instants.same_instant(
                         self.time, self.end_time
                     ):
