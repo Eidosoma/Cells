@@ -914,7 +914,10 @@ beyond its rear end, each turning about the rod's long axis, each 225 nm off the
 
 **The levels of detail** are chosen by each body's own size on the screen (section 17.5). A layer is built the first time it is
 wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
-with a model, the silhouette is drawn first and the whole cell follows. For the first model:
+with a model, the silhouette is drawn first and the whole cell follows. The whole cell is built a form at a time (the
+bodies of one length and width are one form), each in a task of its own so that the page answers between them, and shown
+once, when all are built. While it is built, a body keeps the level it asked for by the same give as one drawn at it, so
+that the level at rest does not hang on how long the building took. For the first model:
 
 | Level | From | What is drawn |
 | --- | --- | --- |
@@ -1903,6 +1906,10 @@ viewer", a chart of the card's own under the field.
   through the box more; two over its diagonal before section 19.11), the visitor's to change on
   the card, and the legend says it is no amount and no fog the run recorded. A field whose values lie on one layer
   along any axis is not offered as a volume. Nothing is probed in a volume: its box is not among what a press meets.
+  The march blends between the grid's places by the graphics card's own filter where it can, one read of each saved row
+  for eight (`GridSource.cardBlends`, `spGridMarch`): on a card that filters 32-bit values, for `linear` nodes and for
+  cells drawn smoothly, and only where every cell of the rows drawn has a value; elsewhere the shader blends by hand. It is
+  the same blend but for the filter's rounding of the weights, and whether a place has a value is found by its cell in both.
 - **A level surface** is marched along the line of sight to the first crossing, in the fragment shader, through the
   same box: across cell faces for `cell` values and `sample_only` nodes (a walk from cell to cell, the crossing on the
   face between two cells whose values lie on either side of the level, its normal that face's), smooth only through

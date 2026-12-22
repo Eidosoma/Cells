@@ -19,6 +19,7 @@
 // about its own centreline is the part's recorded angle, read by the model from the frame the reader composes, and nothing
 // else turns it.
 
+import { spaced } from "../lenses/parts/geometry.js";
 import * as T from "../three.js";
 
 /** How many places along a thread's centreline in the bundle are kept: HOOK_SAMPLES + 1 along the hook, the rest along the filament. */
@@ -191,7 +192,7 @@ export class ThreadForms {
         points.push(F.clone().addScaledVector(chord, this.hook));
       }
       const curve = new T.CatmullRomCurve3([points.at(-1).clone().addScaledVector(heading, -this.hook), points.at(-1), points.at(-1).clone().addScaledVector(heading, Math.min(this.hook * 4, this.length / 8)), ...marks], false, "centripetal");
-      const dense = curve.getSpacedPoints(800);
+      const dense = spaced(curve, 800);
       // From the hook's end on (the curve's first point is a phantom before it).
       let start = 0;
       for (let k = 0; k < dense.length; k += 1) if (dense[k].distanceTo(points.at(-1)) < dense[start].distanceTo(points.at(-1))) start = k;
