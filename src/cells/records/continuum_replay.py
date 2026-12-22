@@ -3090,25 +3090,31 @@ class _RunBuilder:
         self._exch_stride_accum = []
         self._exch_stride_count = 0
 
-    def _check_step_cadence(self, step_count: int) -> bool:
+    def _check_step_cadence(self, step_count: int, elapsed_s: float = 0.0) -> bool:
         """Enforce exact exchange-boundary cadence (fail-closed on skipped boundaries).
 
-        Returns True iff ``step_count`` lands on the exact next exchange-interval boundary.
+        Returns True iff ``step_count`` lands on the exact next exchange-interval boundary
+        with ``field_substep_elapsed_s == 0.0``.
         """
+        if not math.isfinite(elapsed_s) or elapsed_s < 0.0:
+            raise RecordingRefused(
+                f"invalid field_substep_elapsed_s: expected finite non-negative float, "
+                f"got {elapsed_s!r}"
+            )
         delta = step_count - self._last_field_step
         if delta < 0:
             raise RecordingRefused(
                 f"non-monotonic field_step_count: got {step_count} < last exchange boundary "
                 f"{self._last_field_step}"
             )
-        if delta > self._parsed.k_exch:
+        if delta > self._parsed.k_exch or (delta == self._parsed.k_exch and elapsed_s > 0.0):
             raise RecordingRefused(
                 f"skipped exchange-interval boundary: field_step_count jumped from "
-                f"{self._last_field_step} to {step_count} (delta={delta} > k_exch="
-                f"{self._parsed.k_exch}); record every exchange boundary so field and "
-                f"exchange streams remain conserved"
+                f"{self._last_field_step} to {step_count} (delta={delta}, "
+                f"field_substep_elapsed_s={elapsed_s!r} s, k_exch={self._parsed.k_exch}); "
+                f"record every exchange boundary so field and exchange streams remain conserved"
             )
-        return delta == self._parsed.k_exch
+        return delta == self._parsed.k_exch and elapsed_s == 0.0
 
     def _ingest_exchange_boundary(self, time_s: float, state: Any, step_count: int) -> None:
         """Ingest one exact exchange-interval boundary into field, boundary-flux, and exchange."""
@@ -3193,10 +3199,20 @@ class _RunBuilder:
             if hasattr(state, "field_step_count")
             else 0
         )
-        if init_step < 0 or init_step % self._parsed.k_exch != 0:
+        init_elapsed = (
+            float(np.asarray(state.field_substep_elapsed_s).reshape(-1)[0])
+            if hasattr(state, "field_substep_elapsed_s")
+            else 0.0
+        )
+        if (
+            init_step < 0
+            or init_step % self._parsed.k_exch != 0
+            or not math.isfinite(init_elapsed)
+            or init_elapsed != 0.0
+        ):
             raise RecordingRefused(
                 f"record_initial() requires an exchange-interval boundary "
-                f"(field_step_count={init_step} is not a non-negative multiple of "
+                f"(field_step_count={init_step}, field_substep_elapsed_s={init_elapsed!r} s, "
                 f"k_exch={self._parsed.k_exch})"
             )
         active_c, active_ports, has_div_mask = self._extract_active_masks(state)
@@ -3560,7 +3576,12 @@ class _RunBuilder:
             if hasattr(state, "field_step_count")
             else int(segment.end_step)
         )
-        is_exch_boundary = self._check_step_cadence(step_count)
+        elapsed_s = (
+            float(np.asarray(state.field_substep_elapsed_s).reshape(-1)[0])
+            if hasattr(state, "field_substep_elapsed_s")
+            else 0.0
+        )
+        is_exch_boundary = self._check_step_cadence(step_count, elapsed_s)
 
         active_c, active_ports, has_div_mask = self._extract_active_masks(state)
         self._ingest_division_events(getattr(segment, "divisions", None))
@@ -3747,7 +3768,12 @@ class _RunBuilder:
                 if hasattr(row_state, "field_step_count")
                 else start_step + k
             )
-            is_exch_boundary = self._check_step_cadence(step_count)
+            elapsed_s = (
+                float(np.asarray(row_state.field_substep_elapsed_s).reshape(-1)[0])
+                if hasattr(row_state, "field_substep_elapsed_s")
+                else 0.0
+            )
+            is_exch_boundary = self._check_step_cadence(step_count, elapsed_s)
 
             active_c, active_ports, has_div_mask = self._extract_active_masks(row_state)
             if ctx is not None and ctx.division_events is not None:

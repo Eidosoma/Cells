@@ -90,6 +90,7 @@ STEP_ID = "adi_cn_finite_staging_exchange@1"
 TRAJECTORIES_KEY = "continuum_field_trajectories"
 
 STEP_RTOL = 1e-6
+SUBSTEP_END_RTOL = 1e-9
 VOLUME_RTOL = 1e-12
 INITIAL_STAGE_RTOL = 1e-12
 MATERIAL_FLOOR_FMOL = 1e-12
@@ -160,6 +161,7 @@ STATE_AXES = {
     "field_energy_magnitude_pJ": ["field_species"],
     "field_step_count": ["field_clock"],
     "field_half_phase": ["field_clock"],
+    "field_substep_elapsed_s": ["field_clock"],
 }
 
 INTEGER_FIELDS = ("field_anchored_voxels", "field_step_count", "field_half_phase")
@@ -245,6 +247,7 @@ RECORD_KINDS = MappingProxyType(
         "field_energy_magnitude_pJ": "cumulative",
         "field_step_count": "cumulative",
         "field_half_phase": "level",
+        "field_substep_elapsed_s": "level",
     }
 )
 
@@ -2493,6 +2496,7 @@ def _bind_base(
         "field_energy_magnitude_pJ": np.zeros(s_g, dtype=np.float64),
         "field_step_count": np.zeros(1, dtype=np.int64),
         "field_half_phase": np.zeros(1, dtype=np.int64),
+        "field_substep_elapsed_s": np.zeros(1, dtype=np.float64),
     }
 
     layout = {
@@ -2616,6 +2620,43 @@ def _gather_species_port(arr_s_o, species_rows, port_slots, *, xp):
     return arr_s_o[species_rows[:, None], port_slots[None, :]]
 
 
+def _field_tick_span_s(step_count, field_dt_s, *, xp):
+    """Exact binary64 span fl((k + 1) * dt) - fl(k * dt) of field tick `k = step_count`.
+
+    Optimization barriers under JAX prevent XLA FMA contraction so host and device compute
+    identical binary64 tick spans independent of `k`.
+    """
+    t_start = step_count.astype(xp.float64) * field_dt_s
+    t_end = (step_count + 1).astype(xp.float64) * field_dt_s
+    if xp is not np:
+        import jax
+
+        t_start = jax.lax.optimization_barrier(t_start)
+        t_end = jax.lax.optimization_barrier(t_end)
+    return t_end - t_start
+
+
+def _substep_clock_check(state, h, p, *, xp):
+    """Validate sub-step duration `2 * h` against the current fixed field tick `[k*dt, (k+1)*dt]`."""
+    step_count = state.field_step_count[0]
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    tol = SUBSTEP_END_RTOL * p.field_dt_s
+    dt_sub = 2.0 * h
+    elapsed_next = elapsed + dt_sub
+    step_ok = (
+        (step_count >= 0)
+        & xp.isfinite(h)
+        & (h > 0.0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+        & (elapsed_next <= tick_span + tol)
+    )
+    at_tick_end = elapsed_next >= (tick_span - tol)
+    return step_ok, elapsed_next, at_tick_end
+
+
 def _evaluate_port_positions_m(step_count, control, p, *, xp):
     """Evaluate exact step time and piecewise-linear port positions at `step_count`.
 
@@ -2652,14 +2693,22 @@ def apply_event(state, control, p, *, xp):
     s_total, o_cap = state.extracellular_amount_increment.shape
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])
         & (pos_m <= p.field_high_m[None, :])
     )
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -2741,7 +2790,7 @@ def apply_event(state, control, p, *, xp):
     start_ok = disjoint_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
     if _has_dilute_cap(p):
         start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, nx * ny * nz, p, xp=xp)
-    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    valid = clock_ok & xp.where(elapsed == 0.0, pos_ok, True) & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -2750,7 +2799,7 @@ def apply_event(state, control, p, *, xp):
 
 
 def _first_half(state, h, p, *, xp):
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, _, _ = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 0
     valid = step_ok & phase_ok
     nxt = state._replace(field_half_phase=xp.ones((1,), dtype=xp.int64))
@@ -2758,10 +2807,15 @@ def _first_half(state, h, p, *, xp):
     return out, xp.asarray(valid, dtype=bool)
 
 
-def _second_half_mid(state, pending, valid, *, xp):
+def _second_half_mid(state, pending, elapsed_next, at_tick_end, valid, *, xp):
     nxt = state._replace(
         field_interval_uptake_fmol=pending,
-        field_step_count=state.field_step_count + 1,
+        field_step_count=xp.where(at_tick_end, state.field_step_count + 1, state.field_step_count),
+        field_substep_elapsed_s=xp.where(
+            at_tick_end,
+            xp.zeros_like(state.field_substep_elapsed_s),
+            xp.reshape(xp.asarray(elapsed_next, dtype=xp.float64), (1,)),
+        ),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
     )
     out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
@@ -2801,6 +2855,7 @@ def _second_half_boundary(state, n_now, pending, base_valid, p, *, xp):
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
     )
     out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
@@ -2808,7 +2863,7 @@ def _second_half_boundary(state, n_now, pending, base_valid, p, *, xp):
 
 
 def _second_half(state, h, p, *, xp):
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -2820,20 +2875,20 @@ def _second_half(state, h, p, *, xp):
     now_ok = xp.all(xp.isfinite(n_now) & (n_now > 0.0))
     pending = state.field_stage_in_amount_fmol - n_now
     base_valid = step_ok & phase_ok & now_ok
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary(state, n_now, pending, base_valid, p, xp=np)
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
     return jax.lax.cond(
         at_end,
         lambda args: _second_half_boundary(args[0], args[1], args[2], args[3], p, xp=xp),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -2872,14 +2927,22 @@ def apply_event_overlapping(state, control, p, *, xp):
     s_total, o_cap = state.extracellular_amount_increment.shape
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])
         & (pos_m <= p.field_high_m[None, :])
     )
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -2966,7 +3029,7 @@ def apply_event_overlapping(state, control, p, *, xp):
     start_ok = sigma_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
     if _has_dilute_cap(p):
         start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, n_vox, p, xp=xp)
-    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    valid = clock_ok & xp.where(elapsed == 0.0, pos_ok, True) & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -3018,6 +3081,7 @@ def _second_half_boundary_overlapping(state, n_now, pending, base_valid, p, *, x
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         field_volume_gauge_energy_pJ=state.field_volume_gauge_energy_pJ + df_vol_gauge_p,
         field_last_interval_slot_debit_fmol=slot_debit,
@@ -3027,7 +3091,7 @@ def _second_half_boundary_overlapping(state, n_now, pending, base_valid, p, *, x
 
 
 def _second_half_overlapping(state, h, p, *, xp):
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -3039,20 +3103,20 @@ def _second_half_overlapping(state, h, p, *, xp):
     now_ok = xp.all(xp.isfinite(n_now) & (n_now > 0.0))
     pending = state.field_stage_in_amount_fmol - n_now
     base_valid = step_ok & phase_ok & now_ok
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary_overlapping(state, n_now, pending, base_valid, p, xp=np)
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
     return jax.lax.cond(
         at_end,
         lambda args: _second_half_boundary_overlapping(args[0], args[1], args[2], args[3], p, xp=xp),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -3140,6 +3204,9 @@ def own_valid(state, p, *, xp):
         xp.abs(w_sum - 1.0) <= WEIGHT_SUM_ULPS * np.finfo(float).eps
     )
     ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(state.field_step_count[0], p.field_dt_s, xp=xp)
+    ok &= xp.isfinite(elapsed) & (elapsed >= 0.0) & (elapsed < tick_span)
     if _has_dilute_cap(p):
         ok &= _dilute_volume_fraction_ok(
             state, state.field_anchored_voxels, state.field_anchored_weights, n_vox, p, xp=xp
@@ -3359,11 +3426,13 @@ class ContinuumFieldExchange(Operator):
 
         def check(steps):
             steps_arr = np.asarray(steps, dtype=np.float64)
-            off = np.flatnonzero(np.abs(steps_arr - dt) > STEP_RTOL * dt)
+            bad = (~np.isfinite(steps_arr)) | (steps_arr <= 0.0) | (steps_arr > (1.0 + STEP_RTOL) * dt)
+            off = np.flatnonzero(bad)
             if off.size:
                 raise refusal(
                     "step_size_mismatch",
-                    f"clock step {float(steps_arr[off[0]])!r} s deviates from bound dt={dt!r} s",
+                    f"clock step {float(steps_arr[off[0]])!r} s must lie in "
+                    f"(0, (1 + {STEP_RTOL:g}) * dt] for bound dt={dt!r} s",
                 )
 
         return check
@@ -3421,7 +3490,7 @@ class ContinuumFieldExchange(Operator):
         s_g = len(declaration.species)
         p_cnt = len(declaration.ports)
         k_st = _max_stencil_size(declaration)
-        return s_g * nx * ny * nz + 5 * s_g + 4 * p_cnt + 8 * s_g * p_cnt + 2 * p_cnt * k_st + 2
+        return s_g * nx * ny * nz + 5 * s_g + 4 * p_cnt + 8 * s_g * p_cnt + 2 * p_cnt * k_st + 3
 
     def fixed_working_size(self, spec):
         declaration, _ = _own_entry(spec)
@@ -4087,14 +4156,22 @@ def apply_event_buffered(state, control, p, *, xp):
     s_total, o_cap = state.extracellular_amount_increment.shape
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])
         & (pos_m <= p.field_high_m[None, :])
     )
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -4282,7 +4359,7 @@ def apply_event_buffered(state, control, p, *, xp):
     start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok & staged_pos_ok
     if _has_dilute_cap(p):
         start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, n_vox, p, xp=xp)
-    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    valid = clock_ok & xp.where(elapsed == 0.0, pos_ok, True) & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -4396,6 +4473,7 @@ def _second_half_boundary_buffered(state, n_now, pending, base_valid, p, *, xp):
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         field_volume_gauge_energy_pJ=state.field_volume_gauge_energy_pJ + df_vol_gauge_p,
         field_last_interval_slot_debit_fmol=slot_debit,
@@ -4406,7 +4484,7 @@ def _second_half_boundary_buffered(state, n_now, pending, base_valid, p, *, xp):
 
 
 def _second_half_buffered(state, h, p, *, xp):
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -4423,20 +4501,20 @@ def _second_half_buffered(state, h, p, *, xp):
     bg_ok = xp.all(xp.isfinite(n_bg) & (n_bg > 0.0))
     pending = state.field_stage_in_amount_fmol - n_now
     base_valid = step_ok & phase_ok & now_ok & bg_ok
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary_buffered(state, n_now, pending, base_valid, p, xp=np)
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
     return jax.lax.cond(
         at_end,
         lambda args: _second_half_boundary_buffered(args[0], args[1], args[2], args[3], p, xp=xp),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -5111,6 +5189,7 @@ def _second_half_boundary_phase2c(
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         **updates,
     )
@@ -5128,7 +5207,7 @@ def _second_half_phase2c(
     has_finite_reservoir: bool,
     xp,
 ):
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -5148,7 +5227,7 @@ def _second_half_phase2c(
         )
         base_valid = base_valid & xp.all(xp.isfinite(n_bg) & (n_bg > 0.0))
     pending = state.field_stage_in_amount_fmol - n_now
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
@@ -5163,7 +5242,7 @@ def _second_half_phase2c(
                 has_finite_reservoir=has_finite_reservoir,
                 xp=np,
             )
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
@@ -5180,8 +5259,8 @@ def _second_half_phase2c(
             has_finite_reservoir=has_finite_reservoir,
             xp=xp,
         ),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -5703,6 +5782,7 @@ def _bind_increment_base(
         "field_energy_magnitude_pJ": np.zeros(s_g, dtype=np.float64),
         "field_step_count": np.zeros(1, dtype=np.int64),
         "field_half_phase": np.zeros(1, dtype=np.int64),
+        "field_substep_elapsed_s": np.zeros(1, dtype=np.float64),
     }
 
     layout = {
@@ -6224,14 +6304,22 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
     ref_sp = p.field_port_reference_amount_fmol
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     pos_ok = xp.all(
         xp.isfinite(pos_m)
         & (pos_m >= p.field_low_m[None, :])
         & (pos_m <= p.field_high_m[None, :])
     )
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -6485,7 +6573,12 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
     start_ok = disjoint_ok & sigma_ok & sample_ok & prev_ok & bg_ok & restage_ok
     if _has_dilute_cap(p):
         start_ok = start_ok & _dilute_volume_fraction_ok(state, idx, w, n_vox, p, xp=xp)
-    valid = clock_ok & pos_ok & grid_ok & xp.where(at_start, start_ok, True)
+    valid = (
+        clock_ok
+        & xp.where(elapsed == 0.0, pos_ok, True)
+        & grid_ok
+        & xp.where(at_start, start_ok, True)
+    )
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -6724,6 +6817,7 @@ def _second_half_boundary_increment(
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         **updates,
     )
@@ -6741,7 +6835,7 @@ def _second_half_increment(
     has_finite_reservoir: bool,
     xp,
 ):
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = p.field_port_reference_amount_fmol
     inc_now = _gather_species_port(
@@ -6761,7 +6855,7 @@ def _second_half_increment(
         base_valid = base_valid & xp.all(cg._increment_pos_ok(ref_bg, inc_bg, xp=xp))
     # Pure increment-scale pending transfer (never forms ref_sp + inc_now subtraction)
     pending = state.field_stage_in_increment_fmol - inc_now
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
@@ -6776,7 +6870,7 @@ def _second_half_increment(
                 has_finite_reservoir=has_finite_reservoir,
                 xp=np,
             )
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
@@ -6793,8 +6887,8 @@ def _second_half_increment(
             has_finite_reservoir=has_finite_reservoir,
             xp=xp,
         ),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -6912,6 +7006,9 @@ def own_valid_increment(
         xp.abs(w_sum - 1.0) <= WEIGHT_SUM_ULPS * np.finfo(float).eps
     )
     ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(state.field_step_count[0], p.field_dt_s, xp=xp)
+    ok &= xp.isfinite(elapsed) & (elapsed >= 0.0) & (elapsed < tick_span)
 
     if base_mode in ("overlapping", "buffered"):
         sigma = state.field_stage_volume_scale
@@ -7504,7 +7601,15 @@ def apply_event_dormant(state, control, p, active_port_mask, *, xp):
     act_sp = port_act[None, :]
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     in_box = (
         xp.isfinite(pos_m)
@@ -7512,7 +7617,7 @@ def apply_event_dormant(state, control, p, active_port_mask, *, xp):
         & (pos_m <= p.field_high_m[None, :])
     )
     pos_ok = xp.all(xp.where(port_act[:, None], in_box, xp.isfinite(pos_m)))
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -7609,7 +7714,7 @@ def apply_event_dormant(state, control, p, active_port_mask, *, xp):
         start_ok = start_ok & _dilute_volume_fraction_ok(
             state, idx, w, nx * ny * nz, p, active_port_mask=port_act, xp=xp
         )
-    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    valid = clock_ok & xp.where(elapsed == 0.0, pos_ok, True) & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -7653,6 +7758,7 @@ def _second_half_boundary_dormant(state, n_now, pending, base_valid, p, active_p
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
     )
     out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
@@ -7662,7 +7768,7 @@ def _second_half_boundary_dormant(state, n_now, pending, base_valid, p, active_p
 def _second_half_dormant(state, h, p, active_port_mask, *, xp):
     port_act = xp.asarray(active_port_mask, dtype=bool)
     act_sp = port_act[None, :]
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -7674,20 +7780,20 @@ def _second_half_dormant(state, h, p, active_port_mask, *, xp):
     now_ok = xp.all(xp.where(act_sp, xp.isfinite(n_now) & (n_now > 0.0), xp.isfinite(n_now)))
     pending = xp.where(act_sp, state.field_stage_in_amount_fmol - n_now, 0.0)
     base_valid = step_ok & phase_ok & now_ok
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary_dormant(state, n_now, pending, base_valid, p, port_act, xp=np)
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
     return jax.lax.cond(
         at_end,
         lambda args: _second_half_boundary_dormant(args[0], args[1], args[2], args[3], p, port_act, xp=xp),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -7722,7 +7828,15 @@ def apply_event_overlapping_dormant(state, control, p, active_port_mask, *, xp):
     act_sp = port_act[None, :]
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     in_box = (
         xp.isfinite(pos_m)
@@ -7730,7 +7844,7 @@ def apply_event_overlapping_dormant(state, control, p, active_port_mask, *, xp):
         & (pos_m <= p.field_high_m[None, :])
     )
     pos_ok = xp.all(xp.where(port_act[:, None], in_box, xp.isfinite(pos_m)))
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -7832,7 +7946,7 @@ def apply_event_overlapping_dormant(state, control, p, active_port_mask, *, xp):
         start_ok = start_ok & _dilute_volume_fraction_ok(
             state, idx, w, n_vox, p, active_port_mask=port_act, xp=xp
         )
-    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    valid = clock_ok & xp.where(elapsed == 0.0, pos_ok, True) & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -7889,6 +8003,7 @@ def _second_half_boundary_overlapping_dormant(
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         field_volume_gauge_energy_pJ=state.field_volume_gauge_energy_pJ + df_vol_gauge_p,
         field_last_interval_slot_debit_fmol=slot_debit,
@@ -7900,7 +8015,7 @@ def _second_half_boundary_overlapping_dormant(
 def _second_half_overlapping_dormant(state, h, p, active_port_mask, *, xp):
     port_act = xp.asarray(active_port_mask, dtype=bool)
     act_sp = port_act[None, :]
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -7912,14 +8027,14 @@ def _second_half_overlapping_dormant(state, h, p, active_port_mask, *, xp):
     now_ok = xp.all(xp.where(act_sp, xp.isfinite(n_now) & (n_now > 0.0), xp.isfinite(n_now)))
     pending = xp.where(act_sp, state.field_stage_in_amount_fmol - n_now, 0.0)
     base_valid = step_ok & phase_ok & now_ok
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary_overlapping_dormant(
                 state, n_now, pending, base_valid, p, port_act, xp=np
             )
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
@@ -7928,8 +8043,8 @@ def _second_half_overlapping_dormant(state, h, p, active_port_mask, *, xp):
         lambda args: _second_half_boundary_overlapping_dormant(
             args[0], args[1], args[2], args[3], p, port_act, xp=xp
         ),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -7966,7 +8081,15 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
     act_sp = port_act[None, :]
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     in_box = (
         xp.isfinite(pos_m)
@@ -7974,7 +8097,7 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
         & (pos_m <= p.field_high_m[None, :])
     )
     pos_ok = xp.all(xp.where(port_act[:, None], in_box, xp.isfinite(pos_m)))
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -8198,7 +8321,7 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
         start_ok = start_ok & _dilute_volume_fraction_ok(
             state, idx, w, n_vox, p, active_port_mask=port_act, xp=xp
         )
-    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    valid = clock_ok & xp.where(elapsed == 0.0, pos_ok, True) & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -8326,6 +8449,7 @@ def _second_half_boundary_buffered_dormant(
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         field_volume_gauge_energy_pJ=state.field_volume_gauge_energy_pJ + df_vol_gauge_p,
         field_last_interval_slot_debit_fmol=slot_debit,
@@ -8338,7 +8462,7 @@ def _second_half_boundary_buffered_dormant(
 def _second_half_buffered_dormant(state, h, p, active_port_mask, *, xp):
     port_act = xp.asarray(active_port_mask, dtype=bool)
     act_sp = port_act[None, :]
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = _gather_species_port(
         p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -8355,14 +8479,14 @@ def _second_half_buffered_dormant(state, h, p, active_port_mask, *, xp):
     bg_ok = xp.all(xp.where(port_act, xp.isfinite(n_bg) & (n_bg > 0.0), xp.isfinite(n_bg)))
     pending = xp.where(act_sp, state.field_stage_in_amount_fmol - n_now, 0.0)
     base_valid = step_ok & phase_ok & now_ok & bg_ok
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary_buffered_dormant(
                 state, n_now, pending, base_valid, p, port_act, xp=np
             )
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
@@ -8371,8 +8495,8 @@ def _second_half_buffered_dormant(state, h, p, active_port_mask, *, xp):
         lambda args: _second_half_boundary_buffered_dormant(
             args[0], args[1], args[2], args[3], p, port_act, xp=xp
         ),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -8448,6 +8572,9 @@ def own_valid_dormant(state, p, *, xp):
         )
     )
     ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(state.field_step_count[0], p.field_dt_s, xp=xp)
+    ok &= xp.isfinite(elapsed) & (elapsed >= 0.0) & (elapsed < tick_span)
     if _has_dilute_cap(p):
         ok &= _dilute_volume_fraction_ok(
             state,
@@ -8747,7 +8874,15 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
     act_sp = port_act[None, :]
 
     step_count = state.field_step_count[0]
-    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(step_count, p.field_dt_s, xp=xp)
+    clock_ok = (
+        (state.field_half_phase[0] == 0)
+        & (step_count >= 0)
+        & xp.isfinite(elapsed)
+        & (elapsed >= 0.0)
+        & (elapsed < tick_span)
+    )
     t_k, pos_m = _evaluate_port_positions_m(step_count, control, p, xp=xp)
     in_box = (
         xp.isfinite(pos_m)
@@ -8755,7 +8890,7 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
         & (pos_m <= p.field_high_m[None, :])
     )
     pos_ok = xp.all(xp.where(port_act[:, None], in_box, xp.isfinite(pos_m)))
-    at_start = (step_count % p.field_exchange_interval_steps) == 0
+    at_start = (elapsed == 0.0) & ((step_count % p.field_exchange_interval_steps) == 0)
 
     safe_pos = xp.where(
         xp.isfinite(pos_m),
@@ -9063,7 +9198,12 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
         start_ok = start_ok & _dilute_volume_fraction_ok(
             state, idx, w, n_vox, p, active_port_mask=port_act, xp=xp
         )
-    valid = clock_ok & pos_ok & grid_ok & xp.where(at_start, start_ok, True)
+    valid = (
+        clock_ok
+        & xp.where(elapsed == 0.0, pos_ok, True)
+        & grid_ok
+        & xp.where(at_start, start_ok, True)
+    )
     apply_mask = at_start & valid
     out_state = type(state)(
         *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
@@ -9283,6 +9423,7 @@ def _second_half_boundary_increment_dormant(
         field_debited_fmol=state.field_debited_fmol + ds,
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
         field_step_count=state.field_step_count + 1,
+        field_substep_elapsed_s=xp.zeros_like(state.field_substep_elapsed_s),
         field_half_phase=xp.zeros((1,), dtype=xp.int64),
         **updates,
     )
@@ -9293,7 +9434,7 @@ def _second_half_boundary_increment_dormant(
 def _second_half_increment_dormant(state, h, p, active_port_mask, *, base_mode: str, xp):
     port_act = xp.asarray(active_port_mask, dtype=bool)
     act_sp = port_act[None, :]
-    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    step_ok, elapsed_next, at_tick_end = _substep_clock_check(state, h, p, xp=xp)
     phase_ok = state.field_half_phase[0] == 1
     ref_sp = p.field_port_reference_amount_fmol
     inc_now = _gather_species_port(
@@ -9316,14 +9457,14 @@ def _second_half_increment_dormant(state, h, p, active_port_mask, *, base_mode: 
             xp.where(port_act, cg._increment_pos_ok(ref_bg, inc_bg, xp=xp), xp.isfinite(inc_bg))
         )
     pending = xp.where(act_sp, state.field_stage_in_increment_fmol - inc_now, 0.0)
-    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+    at_end = at_tick_end & (((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0)
 
     if xp is np:
         if bool(at_end):
             return _second_half_boundary_increment_dormant(
                 state, n_now, pending, base_valid, p, port_act, base_mode=base_mode, xp=np
             )
-        return _second_half_mid(state, pending, base_valid, xp=np)
+        return _second_half_mid(state, pending, elapsed_next, at_tick_end, base_valid, xp=np)
 
     import jax
 
@@ -9332,8 +9473,8 @@ def _second_half_increment_dormant(state, h, p, active_port_mask, *, base_mode: 
         lambda args: _second_half_boundary_increment_dormant(
             args[0], args[1], args[2], args[3], p, port_act, base_mode=base_mode, xp=xp
         ),
-        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
-        (state, n_now, pending, base_valid),
+        lambda args: _second_half_mid(args[0], args[2], args[4], args[5], args[3], xp=xp),
+        (state, n_now, pending, base_valid, elapsed_next, at_tick_end),
     )
 
 
@@ -9430,6 +9571,9 @@ def own_valid_increment_dormant(state, p, *, base_mode: str, check_voxels: bool,
         )
     )
     ok &= xp.all(state.field_step_count >= 0) & xp.all(state.field_half_phase == 0)
+    elapsed = state.field_substep_elapsed_s[0]
+    tick_span = _field_tick_span_s(state.field_step_count[0], p.field_dt_s, xp=xp)
+    ok &= xp.isfinite(elapsed) & (elapsed >= 0.0) & (elapsed < tick_span)
 
     if base_mode in ("overlapping", "buffered"):
         sigma = state.field_stage_volume_scale

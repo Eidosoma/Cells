@@ -2134,6 +2134,7 @@ def apply_division_event(
         boundary_ok = (
             ((state.field_step_count[0] % p.field_exchange_interval_steps) == 0)
             & (state.field_half_phase[0] == 0)
+            & (state.field_substep_elapsed_s[0] == 0.0)
         )
     else:
         boundary_ok = xp.asarray(True)

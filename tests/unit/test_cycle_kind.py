@@ -7381,10 +7381,9 @@ def test_live_motor_session_host_contract_refusals_export_and_d148(monkeypatch):
     }
     spec_cfe = parse_spec(raw_cfe)
     sess_cfe = LiveMotorSession(spec_cfe)
-    assert sess_cfe.fixed_dt_operators == (cfe.LAW_ID,)
+    assert sess_cfe.fixed_dt_operators == ()
     assert sess_cfe._segment_times(0.002)[0] == 0.002
-    with pytest.raises(ConfigError, match="live_session_off_grid_fixed_dt_operator"):
-        sess_cfe._segment_times(0.00237)
+    assert sess_cfe._segment_times(0.00237)[0] == 0.00237
     # Active vs idle liquid_routing@1 detection.
     with monkeypatch.context() as mp:
         mp.setattr(
@@ -8039,16 +8038,23 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     assert not samp_ov.sampled_concentration_mM.flags.writeable
 
     # 4c. Timing refusals, disjoint overlap refusal, strong exception guarantee on set_controls.
+    def _sim_ckpt(ckpt, step_k: int, *, with_event_spec=None):
+        st_k = ckpt.state._replace(field_step_count=np.array([step_k], dtype=np.int64))
+        t_k = step_k * 1e-3
+        kw = {"time": t_k, "step_index": step_k, "state": st_k}
+        if with_event_spec is not None:
+            kw["event_index"] = exec_schedule.event_index(with_event_spec, t_k)
+        return dataclasses.replace(ckpt, **kw)
+
     with pytest.raises(ConfigError, match="live_session_initial_port_position_immutable"):
         sess_f2.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
     # Simulate advancing to step 1 (mid-interval for K_exch=4) -> mid-exchange refusal.
-    ckpt_s1 = dataclasses.replace(sess_f2._checkpoint, time=1e-3, step_index=1)
-    sess_f2._checkpoint = ckpt_s1
+    sess_f2._checkpoint = _sim_ckpt(sess_f2._checkpoint, 1)
     with pytest.raises(ConfigError, match="live_session_mid_exchange_port_update"):
         sess_f2.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
 
     # Simulate step 4 (valid exchange boundary) -> test invalid positions & atomic rollback!
-    sess_f2._checkpoint = dataclasses.replace(sess_f2._checkpoint, time=4e-3, step_index=4)
+    sess_f2._checkpoint = _sim_ckpt(sess_f2._checkpoint, 4)
     for bad_pos in (
         {},
         {"unknown_p": (10e-6, 15e-6, 5e-6)},
@@ -8119,7 +8125,7 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     # Phase 1 disjoint_only refuses overlapping ports fail-closed (`live_session_overlapping_ports_disjoint_mode`).
     spec_disj = parse_spec(_field_host_raw(overlap_mode=cfe.OVERLAP_DISJOINT, k_exch=4, n_ports=2))
     sess_disj = LiveMotorSession(spec_disj)
-    sess_disj._checkpoint = dataclasses.replace(sess_disj._checkpoint, time=4e-3, step_index=4)
+    sess_disj._checkpoint = _sim_ckpt(sess_disj._checkpoint, 4)
     with pytest.raises(ConfigError, match="live_session_overlapping_ports_disjoint_mode"):
         sess_disj.set_port_positions(overlap_pos)
     with pytest.raises(ConfigError, match="live_session_overlapping_ports_disjoint_mode"):
@@ -8150,18 +8156,12 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     #     loaded at step 9 -> live updates at step 12 & step 20; step 4 MUST stay 30e-6 (0.5)!
     #     Also test boundary-override at step 8 and synthetic hold is_position_change=False!
     #     (Full compiled stepping + save/load snapshot + 0-ULP replay runs in Tier 3.)
-    t_step9 = 9 * 1e-3
-    ckpt_9 = dataclasses.replace(
-        sess_presc.checkpoint,
-        time=t_step9,
-        step_index=9,
-        event_index=exec_schedule.event_index(sess_presc.spec, t_step9),
-    )
+    ckpt_9 = _sim_ckpt(sess_presc.checkpoint, 9, with_event_spec=sess_presc.spec)
     sess_res9 = LiveMotorSession(spec_presc, checkpoint=ckpt_9)
     assert sess_res9.capabilities["ports"] is True  # max wp time 0.008 <= 9*dt
-    sess_res9._checkpoint = dataclasses.replace(sess_res9._checkpoint, time=12 * 1e-3, step_index=12)
+    sess_res9._checkpoint = _sim_ckpt(sess_res9._checkpoint, 12)
     sess_res9.set_port_positions({"p0": (20e-6, 15e-6, 5e-6)})
-    sess_res9._checkpoint = dataclasses.replace(sess_res9._checkpoint, time=20 * 1e-3, step_index=20)
+    sess_res9._checkpoint = _sim_ckpt(sess_res9._checkpoint, 20)
     sess_res9.set_port_positions({"p0": (80e-6, 15e-6, 5e-6)})
     traj_exp = sess_res9.export_continuum_trajectories()
     json.dumps(traj_exp)
@@ -8204,13 +8204,7 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     assert by_step[20].is_position_change is True
 
     # Boundary-override at step 8 on prescribed prefix [(0, 10e-6), (8, 50e-6)] preserves step 4 = 30e-6!
-    t_step8 = 8 * 1e-3
-    ckpt_8 = dataclasses.replace(
-        sess_presc.checkpoint,
-        time=t_step8,
-        step_index=8,
-        event_index=exec_schedule.event_index(sess_presc.spec, t_step8),
-    )
+    ckpt_8 = _sim_ckpt(sess_presc.checkpoint, 8, with_event_spec=sess_presc.spec)
     sess_ov8 = LiveMotorSession(spec_presc, checkpoint=ckpt_8)
     sess_ov8.set_port_positions({"p0": (25e-6, 15e-6, 5e-6)})
     traj_ov8 = sess_ov8.export_continuum_trajectories()
@@ -8235,13 +8229,7 @@ def test_live_moving_field_session_host_math_propulsion_boundaries_and_refusals(
     )
     spec_presc16 = parse_spec(raw_presc16)
     sess_p16_base = LiveMotorSession(spec_presc16)
-    t_step16 = 16 * 1e-3
-    ckpt_16 = dataclasses.replace(
-        sess_p16_base.checkpoint,
-        time=t_step16,
-        step_index=16,
-        event_index=exec_schedule.event_index(sess_p16_base.spec, t_step16),
-    )
+    ckpt_16 = _sim_ckpt(sess_p16_base.checkpoint, 16, with_event_spec=sess_p16_base.spec)
     sess_ov16 = LiveMotorSession(spec_presc16, checkpoint=ckpt_16)
     sess_ov16.set_port_positions({"p0": (25e-6, 15e-6, 5e-6)})
     traj_ov16 = sess_ov16.export_continuum_trajectories()
