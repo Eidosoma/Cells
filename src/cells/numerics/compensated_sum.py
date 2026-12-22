@@ -30,6 +30,7 @@ from contextvars import ContextVar
 import numpy as np
 
 TOTAL_PAIR_KEY = "_total_pair"
+OUTSIDE_PAIR_KEY = "_outside_pair"
 
 # Pure-host flag set while an enclosing host check loop already holds np.errstate(all="ignore").
 # Never read on traced JAX paths (xp is not np).
@@ -287,4 +288,53 @@ def add_total_vector(result, vec, *, xp, sign=1):
 def finalize_total(result):
     """Drop internal compensation pair before returning a public ledger dictionary."""
     result.pop(TOTAL_PAIR_KEY, None)
+    return result
+
+
+def add_outside_pair(result, pair, *, xp, sign=1):
+    """Fold a compensated (s, c) [S, O] pair into result['outside'] with full pair chaining."""
+    _check_sign(sign)
+    if xp is np:
+        s = np.asarray(pair[0], dtype=np.float64)
+        c = np.asarray(pair[1], dtype=np.float64)
+        term = (-s, -c) if sign < 0 else (s, c)
+        if OUTSIDE_PAIR_KEY in result:
+            acc = (
+                _pair_add_np(result[OUTSIDE_PAIR_KEY], term)
+                if _HOST_ERRSTATE_IGNORED.get()
+                else pair_add(result[OUTSIDE_PAIR_KEY], term, xp=np)
+            )
+            result[OUTSIDE_PAIR_KEY] = acc
+        else:
+            base = np.asarray(result["outside"], dtype=np.float64)
+            acc = (
+                _pair_add_np((base, np.zeros_like(base)), term)
+                if _HOST_ERRSTATE_IGNORED.get()
+                else pair_add((base, np.zeros_like(base)), term, xp=np)
+            )
+        result["outside"] = acc[0] + acc[1]
+        return result["outside"]
+    s = xp.asarray(pair[0], dtype=xp.float64)
+    c = xp.asarray(pair[1], dtype=xp.float64)
+    term = (-s, -c) if sign < 0 else (s, c)
+    if OUTSIDE_PAIR_KEY in result:
+        acc = pair_add(result[OUTSIDE_PAIR_KEY], term, xp=xp)
+        result[OUTSIDE_PAIR_KEY] = acc
+    else:
+        base = xp.asarray(result["outside"], dtype=xp.float64)
+        acc = pair_add((base, xp.zeros_like(base)), term, xp=xp)
+    result["outside"] = acc[0] + acc[1]
+    return result["outside"]
+
+
+def add_outside_term(result, values, *, xp, sign=1):
+    """Fold a [S, O] outside-node array into result['outside'] with compensation."""
+    _check_sign(sign)
+    arr = xp.asarray(values, dtype=xp.float64)
+    return add_outside_pair(result, (arr, xp.zeros_like(arr)), xp=xp, sign=sign)
+
+
+def finalize_outside(result):
+    """Drop internal outside compensation pair before returning a public ledger dictionary."""
+    result.pop(OUTSIDE_PAIR_KEY, None)
     return result

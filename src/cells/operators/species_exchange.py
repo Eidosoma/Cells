@@ -111,6 +111,7 @@ from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
 from cells.models import pump_composite_adapter as adapter
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term
 from cells.numerics.species_sums import entity_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Operator, Read
@@ -759,9 +760,18 @@ class ScheduledSpeciesExchange(Operator):
         result["local"] = scatter_add(
             result["local"], (species, p.exchange_route_cell), moved, xp=xp
         )
-        result["outside"] = scatter_add(
-            result["outside"], (species, p.exchange_route_outside), -moved, xp=xp
-        )
+        if OUTSIDE_PAIR_KEY in result:
+            out_delta = scatter_add(
+                xp.zeros_like(result["outside"]),
+                (species, p.exchange_route_outside),
+                -moved,
+                xp=xp,
+            )
+            add_outside_term(result, out_delta, xp=xp)
+        else:
+            result["outside"] = scatter_add(
+                result["outside"], (species, p.exchange_route_outside), -moved, xp=xp
+            )
         result["energy"] = result["energy"] - entity_sum(row.exchange_work_pJ, axis=None, xp=xp)
         return result, {}
 

@@ -18,7 +18,13 @@ import jax.numpy as jnp
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.models import surface_tissue as tissue
 from cells.numerics import surface_field as field
-from cells.numerics.compensated_sum import TOTAL_PAIR_KEY, compensated_total_pair
+from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
+    TOTAL_PAIR_KEY,
+    compensated_total_pair,
+    pair_add,
+    two_sum,
+)
 from cells.numerics.extracellular_field import scatter
 
 # Dissipation integrals may not fall below this, nor decrease by more per row.
@@ -32,7 +38,7 @@ class CheckConstants(NamedTuple):
     energy_rtol: object  # scalar, the solver's declared energy tolerance
 
 
-def tissue_balances(state, membrane_total, p, *, keep_total_pair=False):
+def tissue_balances(state, membrane_total, p, *, keep_total_pair=False, keep_outside_pair=False):
     """surface_tissue.balances (free cytosol, no coupled store) with jax.numpy.
 
     membrane_total is the membrane transfer including pump stoichiometry, as the
@@ -46,13 +52,24 @@ def tissue_balances(state, membrane_total, p, *, keep_total_pair=False):
         + scatter(hj, di, (p.junction_sender,))
         - scatter(hj, di, (p.junction_receiver,))
     )
-    outside = (
-        do
-        - scatter(hm, do, (p.membrane_outside,))
-        + scatter(hf, do, (p.face_sender,))
-        - scatter(hf, do, (p.face_receiver,))
-        - state.reservoir_supplied
-    )
+    if keep_outside_pair:
+        o_hm = scatter(hm, do, (p.membrane_outside,))
+        o_fs = scatter(hf, do, (p.face_sender,))
+        o_fr = scatter(hf, do, (p.face_receiver,))
+        outside_pair = pair_add(
+            pair_add(two_sum(do, -o_hm, xp=jnp), two_sum(o_fs, -o_fr, xp=jnp), xp=jnp),
+            (-state.reservoir_supplied, jnp.zeros_like(do)),
+            xp=jnp,
+        )
+        outside = outside_pair[0] + outside_pair[1]
+    else:
+        outside = (
+            do
+            - scatter(hm, do, (p.membrane_outside,))
+            + scatter(hf, do, (p.face_sender,))
+            - scatter(hf, do, (p.face_receiver,))
+            - state.reservoir_supplied
+        )
     total_pair = compensated_total_pair((di, do, -state.reservoir_supplied), xp=jnp)
     total = total_pair[0] + total_pair[1]
     q, cap, dv = tissue.capacitor_change(state, p, xp=jnp)
@@ -141,6 +158,8 @@ def tissue_balances(state, membrane_total, p, *, keep_total_pair=False):
     )
     if keep_total_pair:
         result[TOTAL_PAIR_KEY] = total_pair
+    if keep_outside_pair:
+        result[OUTSIDE_PAIR_KEY] = outside_pair
     return result
 
 

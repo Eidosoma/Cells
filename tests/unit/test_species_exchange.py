@@ -5821,6 +5821,556 @@ def test_continuum_review_regressions_gaussian_dilute_cap_zero_baseline_and_equa
     assert abs(float(led10["field_grid_energy"])) <= 1e-20
 
 
+def test_continuum_compensated_restage_repeated_contact_stationary_ports_and_checkpoints(tmp_path):
+    """Compensated restaging low-part accounting across repeated port contact, stationary ports,
+    checkpoints (write_snapshot/load_snapshot, run_windowed, LiveMotorSession), nonzero Water
+    overlap flux, buffered mode, planted faults, and D148 static-absence / fail-closed guards.
+
+    Shares ONE compiled 4-cell/3-port 55,000 mM Water neutral world (~42 s cold including
+    windowed row_checks='device', disk + LiveMotorSession mid-contact checkpoints, planted-fault
+    resumes, and continuous-overlap Water flux) plus fast host rollout + jitted device_balances
+    for buffered 3-port and stationary disjoint-only cases."""
+    import copy
+    import dataclasses
+
+    import jax
+
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy, iter_windows, run_windowed
+    from cells.kinds import transporter
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.models import surface_pump_v3
+    from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY
+    from cells.records.io import load_snapshot, write_snapshot
+    from cells.registry.models import get_model
+
+    WATER_TOL = 4.75e-20
+    dx, dt, n_steps = 1e-5, 1e-3, 12
+
+    def _neutral_3port_water_raw(*, perm_during_overlap: bool = False):
+        pos0 = (0.5 * dx, 0.5 * dx, 0.5 * dx)
+        pos1 = (1.5 * dx, 0.5 * dx, 0.5 * dx)
+        pos2 = (4.5 * dx, 0.5 * dx, 0.5 * dx)
+        c_vals = [55000.0 + 1e-4 * (i + 0.5) for i in range(6)] * 2
+        waypoints = [
+            {"time": 0.0, "position_m": list(pos0)},
+            {"time": 1 * dt, "position_m": list(pos1)},
+            {"time": 2 * dt, "position_m": list(pos1)},
+            {"time": 3 * dt, "position_m": list(pos0)},
+            {"time": 4 * dt, "position_m": list(pos0)},
+            {"time": 5 * dt, "position_m": list(pos1)},
+            {"time": 6 * dt, "position_m": list(pos1)},
+            {"time": 7 * dt, "position_m": list(pos0)},
+            {"time": 8 * dt, "position_m": list(pos0)},
+            {"time": 9 * dt, "position_m": list(pos1)},
+            {"time": 10 * dt, "position_m": list(pos1)},
+            {"time": 11 * dt, "position_m": list(pos0)},
+            {"time": 12 * dt, "position_m": list(pos0)},
+        ]
+        raw = _fr84_raw(
+            c_cell=54990.0,
+            c_grid_init={"form": "explicit_array", "concentration_mM": c_vals},
+            grid_shape=(6, 2, 1),
+            spacing_m=(dx, dx, dx),
+            bc_x="neumann",
+            bc_y="neumann",
+            bc_z="neumann",
+            diffusivity=2e-9,
+            footprint="nearest",
+            k_exch=1,
+            dt=dt,
+            end=round(n_steps * dt, 10),
+            init_pos=pos0,
+            waypoints=waypoints,
+            permeability=1e-8,
+            extra_ports=[
+                {
+                    "id": "p_1",
+                    "outside_node": "port_1",
+                    "initial_position_m": pos1,
+                    "c0_mM": c_vals[1],
+                },
+                {
+                    "id": "p_2",
+                    "outside_node": "port_2",
+                    "initial_position_m": pos2,
+                    "c0_mM": c_vals[4],
+                },
+            ],
+        )
+        proto_c = raw["model"]["cells"][0]
+        for i in (1, 2):
+            c_i = copy.deepcopy(proto_c)
+            c_i["id"] = f"cell_{i}"
+            raw["model"]["cells"].append(c_i)
+            raw["model"]["membranes"][i]["inside"] = f"cell_{i}"
+            raw["model"]["membranes"][i]["permeability_m_per_s"]["S"] = 1e-8
+        # Add decoupled motor cell + reservoir bath hosting rotor_0 so the exact same compiled
+        # model drives LiveMotorSession while port_0..port_2 stay pure finite neutral ports.
+        c_mot = copy.deepcopy(proto_c)
+        c_mot["id"] = "cell_motor"
+        raw["model"]["cells"].append(c_mot)
+        o_bath = copy.deepcopy(raw["model"]["extracellular"][0])
+        o_bath["id"] = "o_bath"
+        o_bath["reservoir"] = False
+        o_bath["volume_pL"] = 100.0
+        o_bath["initial_amount_fmol"] = {
+            "Na": 145.0 * 100.0,
+            "K": 5.0 * 100.0,
+            "Cl": 150.0 * 100.0,
+            "S": 55000.0 * 100.0,
+        }
+        o_bath["fixed_charge_equivalent_fmol"] = 0.0
+        raw["model"]["extracellular"].append(o_bath)
+        m_bath = copy.deepcopy(raw["model"]["membranes"][0])
+        m_bath["id"] = "mem_bath"
+        m_bath["inside"] = "cell_motor"
+        m_bath["outside"] = "o_bath"
+        m_bath["permeability_m_per_s"] = dict.fromkeys(m_bath["permeability_m_per_s"], 0.0)
+        raw["model"]["membranes"].append(m_bath)
+        raw["experiment"]["membrane_controls"].append(
+            {"membrane_id": "mem_bath", "schedule": [{"time": 0.0, "availability": 1.0}]}
+        )
+        raw["model"]["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+        raw["model"][transporter.MODEL_KEY] = {
+            "populations": [
+                {
+                    "id": "rot_pop_0",
+                    "host": "mem_bath",
+                    "law": ion_rotary_serial.DECLARED_ID,
+                    "orientation": {"N": "a"},
+                    "capacity_fmol_s": 1e-6,
+                    "roles": {"ion": "Na"},
+                    "parameters": {
+                        "steps_per_turn": 10,
+                        "intermediate_energy_kT": 1.5,
+                        "inhibition_k_mM": 1e-3,
+                    },
+                    "held_rows": [],
+                    "one_way": True,
+                }
+            ],
+            "rotors": [
+                {
+                    "id": "rotor_0",
+                    "host": "mem_bath",
+                    "count": 10,
+                    "drag": {"value": 0.05, "per": "rad_per_s"},
+                    "turned_by": "rot_pop_0",
+                    "external_source": "load_0",
+                }
+            ],
+        }
+        raw["experiment"]["transporter_controls"] = [
+            {"transporter_id": "rot_pop_0", "schedule": [{"time": 0.0, "availability": 1.0}]}
+        ]
+        raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+            {"rotor_id": "rotor_0", "torque": [{"time": 0.0, "torque_pN_nm": -0.05}]}
+        ]
+        if not perm_during_overlap:
+            sched = [
+                {"time": 0.0, "availability": 1.0},
+                {"time": 1 * dt, "availability": 0.0},
+                {"time": 3 * dt, "availability": 1.0},
+                {"time": 5 * dt, "availability": 0.0},
+                {"time": 7 * dt, "availability": 1.0},
+                {"time": 9 * dt, "availability": 0.0},
+                {"time": 11 * dt, "availability": 1.0},
+            ]
+            # p_2 is stationary disjoint: keep mem_2 continuously active at availability=1.0.
+            for mc in raw["experiment"]["membrane_controls"][:2]:
+                mc["schedule"] = sched
+        raw["model"]["closure"] = {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": None,
+            "gauge_references": ["port_0", "port_1", "port_2", "o_bath"],
+        }
+        raw["execution"]["capacity"] = 4
+        raw["execution"]["extracellular_capacity"] = 4
+        raw["execution"]["membrane_capacity"] = 4
+        raw["execution"]["jit"] = True
+        op = raw["model"]["operators"][0]
+        op["overlap_mode"] = "volume_partitioned"
+        op["grid"]["storage_mode"] = "increment"
+        op["species"][0]["baseline_concentration_mM"] = 55000.0
+        return raw
+
+    # (A) Neutral 3-port 55,000 mM Water: moving p_0, stationary collided p_1, disjoint p_2
+    spec_n = parse_spec(_neutral_3port_water_raw(perm_during_overlap=False))
+    m_n = get_model(spec_n.model)
+    assert m_n.compensated_outside is True
+    pol_dev = WindowPolicy(window_steps=6, row_checks="device")
+    wins_n = list(iter_windows(spec_n, policy=pol_dev))
+    assert len(wins_n) == 2
+    final_n = wins_n[-1].final
+    p_n = final_n.layout
+    sp_w = list(spec_n.model.species_ids).index("S")
+    dev_bal_n = jax.jit(lambda r: m_n.device_balances(r, p_n))
+    all_rows_n = [
+        m_n.STATE_TYPE(*(np.asarray(v)[k] for v in w.history))
+        for wi, w in enumerate(wins_n)
+        for k in range(0 if wi == 0 else 1, len(w.times))
+    ]
+    assert len(all_rows_n) == n_steps + 1
+    max_sync_n = 0.0
+    max_tot_n = 0.0
+    max_out_n = np.zeros(4, dtype=np.float64)
+    max_comp_n = np.zeros(3, dtype=np.float64)
+    for row in all_rows_n:
+        bh = m_n.balances(row, p_n)
+        bd = dev_bal_n(row)
+        assert OUTSIDE_PAIR_KEY not in bh and OUTSIDE_PAIR_KEY not in bd
+        max_sync_n = max(
+            max_sync_n,
+            float(np.max(np.abs(bh["field_debit_sync"]))),
+            float(np.max(np.abs(bd["field_debit_sync"]))),
+        )
+        out_h = np.abs(np.asarray(bh["outside"])[sp_w])
+        out_d = np.abs(np.asarray(bd["outside"])[sp_w])
+        max_out_n = np.maximum(max_out_n, np.maximum(out_h, out_d))
+        max_tot_n = max(max_tot_n, abs(float(bh["total"][sp_w])), abs(float(bd["total"][sp_w])))
+        max_comp_n = np.maximum(
+            max_comp_n, np.abs(np.asarray(row.field_restage_delta_comp_fmol)[0])
+        )
+
+    assert max_sync_n < WATER_TOL, f"neutral field_debit_sync={max_sync_n}"
+    assert float(max_out_n[0]) < WATER_TOL, f"moving p_0 outside={max_out_n[0]}"
+    assert float(max_out_n[1]) < WATER_TOL, f"stationary collided p_1 outside={max_out_n[1]}"
+    assert float(max_out_n[2]) < WATER_TOL, f"stationary disjoint p_2 outside={max_out_n[2]}"
+    assert float(max_out_n[3]) < WATER_TOL, f"bath outside={max_out_n[3]}"
+    assert max_tot_n < WATER_TOL, f"neutral total={max_tot_n}"
+    # Non-vacuous: low compensation word is genuinely active on both colliding ports.
+    assert float(max_comp_n[0]) > 1e-13 and float(max_comp_n[1]) > 1e-13
+
+    # (B) Mid-contact (k=6) checkpoint persistence: disk, windowed, and LiveMotorSession
+    ckpt6 = wins_n[0].final
+    assert ckpt6.step_index == 6
+    comp6 = np.asarray(ckpt6.state.field_restage_delta_comp_fmol)[0]
+    assert abs(float(comp6[0])) > 1e-13 and abs(float(comp6[1])) > 1e-13
+    snap_dir = write_snapshot(tmp_path / "water_mid_contact", spec_n, ckpt6)
+    reloaded = load_snapshot(snap_dir).checkpoint
+    assert (
+        np.asarray(reloaded.state.field_restage_delta_comp_fmol).tobytes()
+        == np.asarray(ckpt6.state.field_restage_delta_comp_fmol).tobytes()
+    )
+    wres_resume = run_windowed(spec_n, policy=pol_dev, checkpoint=reloaded)
+    for a, b in zip(final_n.state, wres_resume.final.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    live_dir = tmp_path / "water_live_mid_contact"
+    live_kw = dict(
+        policy=pol_dev,
+        live_direction=False,
+        live_resistance=False,
+        live_drag=False,
+        live_ports=False,
+    )
+    with LiveMotorSession(spec_n, **live_kw) as sess:
+        seg_mid = sess.advance_to(round(6 * dt, 10), observe="end")
+        assert (
+            np.asarray(seg_mid.checkpoint.state.field_restage_delta_comp_fmol).tobytes()
+            == np.asarray(ckpt6.state.field_restage_delta_comp_fmol).tobytes()
+        )
+        sess.save_snapshot(live_dir)
+        seg_end = sess.advance_to(round(n_steps * dt, 10), observe="end")
+        assert sess.compile_count == 1
+        assert sess.row_checks_report["host_decided"]["failed"] == 0
+    for a, b in zip(final_n.state, seg_end.checkpoint.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    with LiveMotorSession.load_snapshot(live_dir, policy=pol_dev) as sess_r:
+        seg_r_end = sess_r.advance_to(round(n_steps * dt, 10), observe="end")
+        assert sess_r.row_checks_report["host_decided"]["failed"] == 0
+    for a, b in zip(final_n.state, seg_r_end.checkpoint.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    bal_live = m_n.balances(seg_r_end.checkpoint.state, p_n)
+    assert float(np.max(np.abs(bal_live["field_debit_sync"]))) < WATER_TOL
+    assert float(np.max(np.abs(bal_live["outside"][sp_w]))) < WATER_TOL
+    assert abs(float(bal_live["total"][sp_w])) < WATER_TOL
+
+    # Planted fault 1: zeroing field_restage_delta_comp_fmol on the mid-contact checkpoint leaves
+    # a permanent O(1e-13-1e-12 fmol) discrepancy on moving p_0 and stationary p_1 after separation.
+    st_zero_comp = ckpt6.state._replace(
+        field_restage_delta_comp_fmol=np.zeros_like(ckpt6.state.field_restage_delta_comp_fmol)
+    )
+    res_fault = run_windowed(
+        spec_n, policy=pol_dev, checkpoint=dataclasses.replace(ckpt6, state=st_zero_comp)
+    )
+    bal_fault = m_n.balances(res_fault.final.state, p_n)
+    assert float(abs(bal_fault["field_debit_sync"][0, 0])) > 1e-13
+    assert float(abs(bal_fault["field_debit_sync"][0, 1])) > 1e-13
+    assert float(abs(bal_fault["outside"][sp_w, 0])) > 1e-13
+    assert float(abs(bal_fault["outside"][sp_w, 1])) > 1e-13
+    assert abs(float(bal_fault["total"][sp_w])) > 1e-13
+
+    # Planted fault 2: NaN in field_restage_delta_comp_fmol fails domain_valid fail-closed.
+    nan_comp = np.array(ckpt6.state.field_restage_delta_comp_fmol, copy=True)
+    nan_comp[0, 0] = np.nan
+    st_nan = ckpt6.state._replace(field_restage_delta_comp_fmol=nan_comp)
+    assert not bool(m_n.operators[0].domain_valid(st_nan, p_n, True, xp=np))
+    assert not bool(m_n.domain_valid(st_nan, p_n, True, xp=np))
+
+    # (C) Nonzero Water flux DURING overlap (reuses the same compiled model, zero recompile!):
+    # field_debit_sync stays < 4.75e-20 fmol and row_checks='device' / check_values pass cleanly.
+    spec_ov = parse_spec(_neutral_3port_water_raw(perm_during_overlap=True))
+    wins_ov = list(iter_windows(spec_ov, policy=pol_dev))
+    p_ov = wins_ov[-1].final.layout
+    max_sync_ov = 0.0
+    for wi, w in enumerate(wins_ov):
+        for k in range(0 if wi == 0 else 1, len(w.times)):
+            row = m_n.STATE_TYPE(*(np.asarray(v)[k] for v in w.history))
+            bh = m_n.balances(row, p_ov)
+            max_sync_ov = max(max_sync_ov, float(np.max(np.abs(bh["field_debit_sync"]))))
+    assert max_sync_ov < WATER_TOL, f"overlap-flux field_debit_sync={max_sync_ov}"
+
+    # Standalone stationary disjoint_only 55,000 mM Water port: exact outside closure.
+    raw_disj = _fr84_raw(
+        c_cell=54999.0,
+        c_grid_init={"form": "uniform", "concentration_mM": 55000.0},
+        grid_shape=(4, 2, 1),
+        spacing_m=(dx, dx, dx),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=2e-9,
+        footprint="nearest",
+        k_exch=1,
+        dt=dt,
+        end=round(6 * dt, 10),
+        init_pos=(1.5 * dx, 0.5 * dx, 0.5 * dx),
+        permeability=1e-8,
+    )
+    raw_disj["execution"]["jit"] = False
+    raw_disj["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    raw_disj["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 55000.0
+    sp_disj = parse_spec(raw_disj)
+    m_disj = get_model(sp_disj.model)
+    op_disj = m_disj.operators[0]
+    st_d, p_d = m_disj.initial_values(sp_disj)
+    ctrls_d = control_values(sp_disj, [round(k * dt, 10) for k in range(7)])
+    sp_wd = list(sp_disj.model.species_ids).index("S")
+    dev_bal_d = jax.jit(lambda r: m_disj.device_balances(r, p_d))
+    for k in range(6):
+        ctrl = m_disj.CONTROL_TYPE(*(v[k] for v in ctrls_d))
+        st_d, ok = op_disj.event(st_d, ctrl, p_d, xp=np)
+        assert bool(ok)
+        st_d, ok = op_disj.half_step(st_d, 0.5 * dt, ctrl, p_d, xp=np)
+        assert bool(ok)
+        di = np.array(st_d.amount_increment, copy=True)
+        do = np.array(st_d.extracellular_amount_increment, copy=True)
+        hm = np.array(st_d.membrane_transferred, copy=True)
+        dw = -1.234567e-6
+        di[sp_wd, 0] += dw
+        do[sp_wd, 0] -= dw
+        hm[sp_wd, 0] -= dw
+        st_d = st_d._replace(
+            amount_increment=di, extracellular_amount_increment=do, membrane_transferred=hm
+        )
+        st_d, ok = op_disj.half_step(st_d, 0.5 * dt, ctrl, p_d, xp=np)
+        assert bool(ok) and bool(op_disj.domain_valid(st_d, p_d, True, xp=np))
+        for bal in (m_disj.balances(st_d, p_d), dev_bal_d(st_d)):
+            assert float(np.max(np.abs(bal["field_debit_sync"]))) < WATER_TOL
+            assert float(np.max(np.abs(bal["outside"][sp_wd]))) < WATER_TOL
+            assert abs(float(bal["total"][sp_wd])) < WATER_TOL
+
+    # (D) Buffered 3-port 55,000 mM Water + H/B/Cl repeated contact (host + device_balances)
+    pos0_b = [0.5 * dx, 0.5 * dx, 0.5 * dx]
+    pos1_b = [1.5 * dx, 0.5 * dx, 0.5 * dx]
+    pos2_b = [4.5 * dx, 0.5 * dx, 0.5 * dx]
+    raw_buf = _fr84_phase2b_raw(
+        n_cells=3,
+        overlap_mode="volume_partitioned",
+        grid_shape=(6, 2, 1),
+        spacing_m=(dx, dx, dx),
+        footprint_law="nearest",
+        k_exch=1,
+        dt=dt,
+        n_steps=n_steps,
+        initial_positions=[pos0_b, pos1_b, pos2_b],
+        trajectories={
+            "p_0": [
+                {"time": 0.0, "position_m": pos0_b},
+                {"time": 1 * dt, "position_m": pos1_b},
+                {"time": 2 * dt, "position_m": pos1_b},
+                {"time": 3 * dt, "position_m": pos0_b},
+                {"time": 4 * dt, "position_m": pos0_b},
+                {"time": 5 * dt, "position_m": pos1_b},
+                {"time": 6 * dt, "position_m": pos1_b},
+                {"time": 7 * dt, "position_m": pos0_b},
+                {"time": 8 * dt, "position_m": pos0_b},
+                {"time": 9 * dt, "position_m": pos1_b},
+                {"time": 10 * dt, "position_m": pos1_b},
+                {"time": 11 * dt, "position_m": pos0_b},
+                {"time": 12 * dt, "position_m": pos0_b},
+            ]
+        },
+        leak_perm=1e-7,
+    )
+    raw_buf["model"]["species"].append({"id": "Water", "valence": 0, "standard_mu_RT": 0.0})
+    for node in raw_buf["model"]["cells"]:
+        node["initial_amount_fmol"]["Water"] = 54999.0 * node["volume_pL"]
+    for node in raw_buf["model"]["extracellular"]:
+        node["initial_amount_fmol"]["Water"] = 55000.0 * node["volume_pL"]
+    for mem in raw_buf["model"]["membranes"]:
+        mem["permeability_m_per_s"]["Water"] = 1e-8
+    raw_buf["execution"]["material_balance_atol_fmol"]["Water"] = 1e-10
+    op_b_raw = raw_buf["model"]["operators"][0]
+    op_b_raw["grid"]["storage_mode"] = "increment"
+    op_b_raw["species"].append(
+        {
+            "id": "Water",
+            "diffusivity_m2_per_s": 2e-9,
+            "baseline_concentration_mM": 55000.0,
+            "initial": {"form": "uniform", "concentration_mM": 55000.0},
+            "catalogue": None,
+            "evidence": None,
+        }
+    )
+    spec_b = parse_spec(raw_buf)
+    m_b = get_model(spec_b.model)
+    op_b = m_b.operators[0]
+    st_b, p_b = m_b.initial_values(spec_b)
+    ctrls_b = control_values(spec_b, [round(k * dt, 10) for k in range(n_steps + 1)])
+    sp_wb = list(spec_b.model.species_ids).index("Water")
+    sp_hb = list(spec_b.model.species_ids).index("H")
+    g_wb = [s.identity.id for s in spec_b.model.operators[0].species].index("Water")
+    slots_b = np.asarray(p_b.field_port_outside_slots, dtype=np.int64)
+    dev_bal_b = jax.jit(lambda r: m_b.device_balances(r, p_b))
+    rows_b = [st_b]
+    for k in range(n_steps):
+        ctrl = m_b.CONTROL_TYPE(*(v[k] for v in ctrls_b))
+        st_b, ok = op_b.event(st_b, ctrl, p_b, xp=np)
+        assert bool(ok)
+        st_b, ok = op_b.half_step(st_b, 0.5 * dt, ctrl, p_b, xp=np)
+        assert bool(ok)
+        sig = np.asarray(st_b.field_stage_volume_scale)
+        di = np.array(st_b.amount_increment, copy=True)
+        do = np.array(st_b.extracellular_amount_increment, copy=True)
+        hm = np.array(st_b.membrane_transferred, copy=True)
+        for pi, sl in enumerate(slots_b):
+            if sig[pi] == 1.0:
+                dw = -1.23456789e-6 * (pi + 1)
+                dh = -1.11111e-7 * (pi + 1)
+                di[sp_wb, pi] += dw
+                do[sp_wb, sl] -= dw
+                hm[sp_wb, pi] -= dw
+                di[sp_hb, pi] += dh
+                do[sp_hb, sl] -= dh
+                hm[sp_hb, pi] -= dh
+        st_b = st_b._replace(
+            amount_increment=di, extracellular_amount_increment=do, membrane_transferred=hm
+        )
+        st_b, ok = op_b.half_step(st_b, 0.5 * dt, ctrl, p_b, xp=np)
+        assert bool(ok) and bool(op_b.domain_valid(st_b, p_b, True, xp=np))
+        rows_b.append(st_b)
+
+    max_sync_b, max_tot_b = 0.0, 0.0
+    max_out_b = np.zeros(3, dtype=np.float64)
+    max_comp_b = np.zeros(3, dtype=np.float64)
+    max_fault_b = 0.0
+    for row in rows_b:
+        bh = m_b.balances(row, p_b)
+        bd = dev_bal_b(row)
+        max_sync_b = max(
+            max_sync_b,
+            float(np.max(np.abs(bh["field_debit_sync"][g_wb]))),
+            float(np.max(np.abs(bd["field_debit_sync"][g_wb]))),
+        )
+        max_out_b = np.maximum(
+            max_out_b,
+            np.maximum(
+                np.abs(np.asarray(bh["outside"])[sp_wb]),
+                np.abs(np.asarray(bd["outside"])[sp_wb]),
+            ),
+        )
+        max_tot_b = max(max_tot_b, abs(float(bh["total"][sp_wb])), abs(float(bd["total"][sp_wb])))
+        max_comp_b = np.maximum(
+            max_comp_b, np.abs(np.asarray(row.field_restage_delta_comp_fmol)[g_wb])
+        )
+        row_zf = row._replace(
+            field_restage_delta_comp_fmol=np.zeros_like(row.field_restage_delta_comp_fmol)
+        )
+        bf = m_b.balances(row_zf, p_b)
+        max_fault_b = max(max_fault_b, float(np.max(np.abs(bf["outside"][sp_wb]))))
+
+    assert max_sync_b < WATER_TOL
+    assert all(float(max_out_b[i]) < WATER_TOL for i in range(3))
+    assert max_tot_b < WATER_TOL
+    assert float(max_comp_b[0]) > 1e-13 and float(max_comp_b[1]) > 1e-13
+    assert max_fault_b > 1e-13
+
+    # Buffered counter-ion low-part domain_valid refusal & summary folding check
+    nan_bg = np.array(st_b.field_counter_ion_restage_delta_comp_fmol, copy=True)
+    nan_bg[0] = np.nan
+    st_b_nan = st_b._replace(field_counter_ion_restage_delta_comp_fmol=nan_bg)
+    assert not bool(op_b.domain_valid(st_b_nan, p_b, True, xp=np))
+    assert not bool(m_b.domain_valid(st_b_nan, p_b, True, xp=np))
+    st_b_sum = st_b._replace(
+        field_counter_ion_restage_delta_fmol=np.array([1.0, 2.0, 3.0]),
+        field_counter_ion_restage_delta_comp_fmol=np.array([0.25, -0.5, 0.125]),
+    )
+    hist_b_sum = m_b.STATE_TYPE(*(np.asarray(v)[None] for v in st_b_sum))
+    sum_b = op_b.summary(spec_b, spec_b.model.operators[0], None, hist_b_sum)
+    assert sum_b["continuum_field_counter_ion_restage_delta_fmol"] == {
+        "p_0": 1.25,
+        "p_1": 1.5,
+        "p_2": 3.125,
+    }
+
+    # (E) D148 static-absence on non-CFE composite world + fail-closed outside-pair guard
+    spec_noncfe = parse_spec(definition())
+    m_noncfe = get_model(spec_noncfe.model)
+    assert m_noncfe.compensated_outside is False
+    st_nc, p_nc = m_noncfe.initial_values(spec_noncfe)
+    bal_nc = m_noncfe.balances(st_nc, p_nc)
+    assert OUTSIDE_PAIR_KEY not in bal_nc
+    inner_st_nc = m_noncfe.inner.inner_state(st_nc)
+    inner_p_nc = m_noncfe.inner.inner_layout(p_nc)
+    j_default = str(
+        jax.make_jaxpr(
+            lambda s: surface_pump_v3.device_balances(
+                s, inner_p_nc, structure=m_noncfe.inner.structure, keep_total_pair=True
+            )
+        )(inner_st_nc)
+    )
+    j_explicit_false = str(
+        jax.make_jaxpr(
+            lambda s: surface_pump_v3.device_balances(
+                s,
+                inner_p_nc,
+                structure=m_noncfe.inner.structure,
+                keep_total_pair=True,
+                keep_outside_pair=False,
+            )
+        )(inner_st_nc)
+    )
+    assert j_default == j_explicit_false
+    jaxpr_noncfe = str(jax.make_jaxpr(lambda s: m_noncfe.device_balances(s, p_nc))(st_nc))
+    assert "_outside_pair" not in jaxpr_noncfe
+
+    # Fail-closed guard: mutating result['outside'] without updating result['_outside_pair'] raises
+    class _BrokenOutsideOp:
+        LAW_ID = "test.broken_outside@1"
+
+        def adjust_inner(self, row, p, *, xp):
+            return row
+
+        def ledger_terms(self, result, row, p, *, xp):
+            result["outside"] = result["outside"] + 0.0
+            return result, {}
+
+    orig_ops = m_n.operators
+    try:
+        m_n.operators = (*orig_ops, _BrokenOutsideOp())
+        guard_msg = r"updated result\['outside'\] without updating result\['_outside_pair'\]"
+        with pytest.raises(RuntimeError, match=guard_msg):
+            m_n.balances(final_n.state, p_n)
+        with pytest.raises(RuntimeError, match=guard_msg):
+            m_n._host_ledgers_split(final_n.state, p_n)
+    finally:
+        m_n.operators = orig_ops
+
+
+
 
 
 

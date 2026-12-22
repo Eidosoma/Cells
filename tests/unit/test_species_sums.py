@@ -20,13 +20,17 @@ import numpy as np
 import pytest
 
 from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
     TOTAL_PAIR_KEY,
+    add_outside_pair,
+    add_outside_term,
     add_total_pair,
     add_total_term,
     add_total_vector,
     compensated_axis_pair,
     compensated_axis_sum,
     compensated_total_pair,
+    finalize_outside,
     finalize_total,
     host_errstate_ignored,
     pair_add,
@@ -225,3 +229,69 @@ def test_host_errstate_ignored_preserves_nonfinite_bitwise_with_zero_warnings():
         warnings.simplefilter("always", RuntimeWarning)
         two_sum(np.array([np.inf]), np.array([-np.inf]), xp=np)
     assert not w_after
+
+
+def test_compensated_outside_pair_helpers_host_device_and_errstate():
+    """Elementwise [S, O] outside pair helpers preserve full double-double precision across
+    catastrophic cancellation, match bitwise across host/device and host_errstate_ignored(),
+    support standalone fallback, and validate signs."""
+    big = np.array([[-27500.0, 0.0], [1e8, -55000.0]], dtype=np.float64)
+    tiny = np.array([[1.234567890123e-5, -2.5e-6], [3.3e-12, 7.7e-6]], dtype=np.float64)
+    # Accumulate big + tiny as a compensated pair, then fold (-big, 0) via add_outside_term:
+    hi, lo = two_sum(big, tiny, xp=np)
+    assert np.any(lo != 0.0)  # Non-vacuous: single float64 loses the low bits of tiny.
+    res = {"outside": hi + lo, OUTSIDE_PAIR_KEY: (hi, lo)}
+    add_outside_term(res, big, xp=np, sign=-1)
+    assert np.all(res["outside"] == tiny)
+    # Folding (-tiny, 0) closes to exact 0.0; finalize_outside removes the internal key.
+    add_outside_pair(res, (tiny, np.zeros_like(tiny)), xp=np, sign=-1)
+    assert np.all(res["outside"] == 0.0)
+    assert finalize_outside(res) is res and OUTSIDE_PAIR_KEY not in res
+
+    # Bitwise parity between NumPy host and jax.jit device:
+    def _dev_chain(a, b):
+        p = two_sum(a, b, xp=jnp)
+        d = {"outside": p[0] + p[1], OUTSIDE_PAIR_KEY: p}
+        add_outside_term(d, a, xp=jnp, sign=-1)
+        add_outside_pair(d, (b, jnp.zeros_like(b)), xp=jnp, sign=-1)
+        finalize_outside(d)
+        return d["outside"]
+
+    dev_out = jax.jit(_dev_chain)(jnp.asarray(big), jnp.asarray(tiny))
+    assert same(res["outside"], dev_out)
+
+    # Standalone fallback without OUTSIDE_PAIR_KEY and invalid sign checks:
+    plain = {"outside": np.array([[1.0, 2.0]], dtype=np.float64)}
+    add_outside_term(plain, [[0.5, -1.5]], xp=np, sign=-1)
+    assert plain["outside"].tolist() == [[0.5, 3.5]]
+    assert OUTSIDE_PAIR_KEY not in plain
+    for bad_sign in (0, 2, -2):
+        with pytest.raises(ValueError, match="sign must be 1 or -1"):
+            add_outside_term(plain, [[1.0, 1.0]], xp=np, sign=bad_sign)
+        with pytest.raises(ValueError, match="sign must be 1 or -1"):
+            add_outside_pair(plain, (np.zeros((1, 2)), np.zeros((1, 2))), xp=np, sign=bad_sign)
+
+    # host_errstate_ignored() bitwise parity with zero RuntimeWarnings on non-finite arrays:
+    bad_pair = (
+        np.array([[np.inf, np.nan, 1e308]], dtype=np.float64),
+        np.array([[-np.inf, 0.0, 1e308]], dtype=np.float64),
+    )
+
+    def _run_bad():
+        z = np.zeros((1, 3), dtype=np.float64)
+        d = {"outside": z.copy(), OUTSIDE_PAIR_KEY: (z.copy(), z.copy())}
+        add_outside_pair(d, bad_pair, xp=np)
+        add_outside_term(d, np.array([[1.0, 2.0, -1e308]]), xp=np)
+        return d["outside"], d[OUTSIDE_PAIR_KEY][0], d[OUTSIDE_PAIR_KEY][1]
+
+    with warnings.catch_warnings(record=True) as w_out:
+        warnings.simplefilter("always", RuntimeWarning)
+        out_a = _run_bad()
+    with warnings.catch_warnings(record=True) as w_in:
+        warnings.simplefilter("always", RuntimeWarning)
+        with host_errstate_ignored():
+            out_b = _run_bad()
+    assert not w_out and not w_in
+    for a, b in zip(out_a, out_b, strict=True):
+        assert a.tobytes() == b.tobytes()
+    assert not np.isfinite(out_a[0][0, 0]) and not np.isfinite(out_a[0][0, 1])

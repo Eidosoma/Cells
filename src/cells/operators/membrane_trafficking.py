@@ -112,6 +112,7 @@ from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import compartments, membrane_state
@@ -1058,7 +1059,10 @@ class ScheduledMembraneTrafficking(Operator):
             - entity_sum(row.trafficking_work_pJ, axis=None, xp=xp)
         )
         result["electrode"] = result["electrode"] - electrode
-        result["outside"] = result["outside"] - row.trafficking_carrier_fmol
+        if OUTSIDE_PAIR_KEY in result:
+            add_outside_term(result, row.trafficking_carrier_fmol, xp=xp, sign=-1)
+        else:
+            result["outside"] = result["outside"] - row.trafficking_carrier_fmol
         return result, own_ledgers(row, p, xp=xp)
 
     def magnitude_terms(self, magnitudes, row, p, *, xp):

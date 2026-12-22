@@ -73,7 +73,13 @@ from cells.laws.electrochemistry import R
 from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
-from cells.numerics.compensated_sum import add_total_term, compensated_axis_sum
+from cells.numerics.compensated_sum import (
+    add_outside_pair,
+    add_total_term,
+    compensated_axis_sum,
+    pair_add,
+    two_sum,
+)
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Change, Operator, Read, check_declarations
@@ -139,6 +145,7 @@ STATE_AXES = {
     "field_diff_dissipated_energy_pJ": ["field_species"],
     "field_stencil_dissipated_energy_pJ": ["field_port"],
     "field_restage_delta_fmol": ["field_species", "field_port"],
+    "field_restage_delta_comp_fmol": ["field_species", "field_port"],
     "field_restage_free_energy_pJ": ["field_port"],
     "field_stage_inner_energy_pJ": ["field_port"],
     "field_stage_in_amount_fmol": ["field_species", "field_port"],
@@ -223,6 +230,7 @@ RECORD_KINDS = MappingProxyType(
         "field_diff_dissipated_energy_pJ": "cumulative",
         "field_stencil_dissipated_energy_pJ": "cumulative",
         "field_restage_delta_fmol": "cumulative",
+        "field_restage_delta_comp_fmol": "cumulative",
         "field_restage_free_energy_pJ": "cumulative",
         "field_stage_inner_energy_pJ": "cumulative",
         "field_stage_in_amount_fmol": "level",
@@ -309,6 +317,7 @@ OVERLAP_ORIENTATION = MappingProxyType(
 
 BUFFERED_STATE_AXES = OVERLAP_STATE_AXES | {
     "field_counter_ion_restage_delta_fmol": ["field_port"],
+    "field_counter_ion_restage_delta_comp_fmol": ["field_port"],
     "field_max_lj_potential_V": ["field_clock"],
 }
 
@@ -349,6 +358,7 @@ BUFFERED_RECORD_KINDS = MappingProxyType(
     dict(OVERLAP_RECORD_KINDS)
     | {
         "field_counter_ion_restage_delta_fmol": "cumulative",
+        "field_counter_ion_restage_delta_comp_fmol": "cumulative",
         "field_max_lj_potential_V": "level",
     }
 )
@@ -2468,6 +2478,7 @@ def _bind_base(
         "field_diff_dissipated_energy_pJ": np.zeros(s_g, dtype=np.float64),
         "field_stencil_dissipated_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
         "field_restage_delta_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
+        "field_restage_delta_comp_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
         "field_restage_free_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
         "field_stage_inner_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
         "field_stage_in_amount_fmol": n_stage_in_0.astype(np.float64),
@@ -2698,10 +2709,17 @@ def apply_event(state, control, p, *, xp):
         0.0,
     )
     restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
-    staged_after = ref_sp + (inc_sp + dn)
+    inc_new_sp = inc_sp + dn
+    staged_after = ref_sp + inc_new_sp
     staged_pos_ok = xp.all(xp.isfinite(staged_after) & (staged_after > 0.0))
     df_restage_p = species_sum(df_restage_sp, xp=xp)
     mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+    dn_act_hi, dn_act_lo = two_sum(inc_new_sp, -inc_sp, xp=xp)
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_act_hi, dn_act_lo),
+        xp=xp,
+    )
 
     delta_ext = _scatter_species_port(
         dn, s_total, o_cap, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -2709,7 +2727,8 @@ def apply_event(state, control, p, *, xp):
 
     staged = state._replace(
         extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=n_in,
         field_sampled_concentration_mM=c_sample,
@@ -2914,10 +2933,17 @@ def apply_event_overlapping(state, control, p, *, xp):
         0.0,
     )
     restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
-    staged_after = ref_sp + (inc_sp + dn)
+    inc_new_sp = inc_sp + dn
+    staged_after = ref_sp + inc_new_sp
     staged_pos_ok = xp.all(xp.isfinite(staged_after) & (staged_after > 0.0))
     df_restage_p = species_sum(df_restage_sp, xp=xp)
     mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+    dn_act_hi, dn_act_lo = two_sum(inc_new_sp, -inc_sp, xp=xp)
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_act_hi, dn_act_lo),
+        xp=xp,
+    )
 
     delta_ext = _scatter_species_port(
         dn, s_total, o_cap, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -2925,7 +2951,8 @@ def apply_event_overlapping(state, control, p, *, xp):
 
     staged = state._replace(
         extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=safe_in,
         field_sampled_concentration_mM=c_sample,
@@ -3089,6 +3116,7 @@ def own_valid(state, p, *, xp):
     )
     for name in (
         "field_restage_delta_fmol",
+        "field_restage_delta_comp_fmol",
         "field_restage_free_energy_pJ",
         "field_stage_inner_energy_pJ",
         "field_interval_uptake_fmol",
@@ -3191,8 +3219,12 @@ class ContinuumFieldExchange(Operator):
     VIEW_FIELDS = ()
     CONFLICTS_VIEW = ("extracellular_volume", "extracellular_amount_reference", "outside_active")
     SCOPED_READS = {name: Read("fixed", "event", scoped=True) for name in CONFLICTS_VIEW}
+    COMPENSATED_OUTSIDE = True
     ENTITY_WRITES = {
-        "extracellular_amount_increment": ("field_restage_delta_fmol",),
+        "extracellular_amount_increment": (
+            "field_restage_delta_fmol",
+            "field_restage_delta_comp_fmol",
+        ),
     }
     QUANTITIES = MappingProxyType({"port_concentration_mM": ("field_port_species", "mM")})
     LEDGERS = LEDGERS
@@ -3389,7 +3421,7 @@ class ContinuumFieldExchange(Operator):
         s_g = len(declaration.species)
         p_cnt = len(declaration.ports)
         k_st = _max_stencil_size(declaration)
-        return s_g * nx * ny * nz + 5 * s_g + 4 * p_cnt + 7 * s_g * p_cnt + 2 * p_cnt * k_st + 2
+        return s_g * nx * ny * nz + 5 * s_g + 4 * p_cnt + 8 * s_g * p_cnt + 2 * p_cnt * k_st + 2
 
     def fixed_working_size(self, spec):
         declaration, _ = _own_entry(spec)
@@ -3465,7 +3497,7 @@ class ContinuumFieldExchange(Operator):
 
     def ledger_terms(self, result, row, p, *, xp):
         s_total, o_cap = row.extracellular_amount_increment.shape
-        out = _scatter_species_port(
+        out_hi = _scatter_species_port(
             -row.field_restage_delta_fmol,
             s_total,
             o_cap,
@@ -3473,8 +3505,17 @@ class ContinuumFieldExchange(Operator):
             p.field_port_outside_slots,
             xp=xp,
         )
-        result["outside"] = result["outside"] + out
-        add_total_term(result, out, xp=xp)
+        out_lo = _scatter_species_port(
+            -row.field_restage_delta_comp_fmol,
+            s_total,
+            o_cap,
+            p.field_species_rows,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        add_outside_pair(result, (out_hi, out_lo), xp=xp)
+        add_total_term(result, out_hi, xp=xp)
+        add_total_term(result, out_lo, xp=xp)
         grid_energy = _grid_energy_residual(row, p, xp=xp)
         sum_restage_f = entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)
         result["energy"] = result["energy"] - sum_restage_f + grid_energy
@@ -3493,11 +3534,14 @@ class ContinuumFieldExchange(Operator):
             p.field_port_outside_slots,
             xp=xp,
         )
-        debit_sync = (
-            row.field_debited_fmol
-            + row.field_interval_uptake_fmol
-            - (row.field_restage_delta_fmol - inc_sp)
+        net_hi, net_lo = pair_add(
+            (row.field_restage_delta_fmol, row.field_restage_delta_comp_fmol),
+            (-inc_sp, xp.zeros_like(inc_sp)),
+            xp=xp,
         )
+        du_hi, du_lo = two_sum(row.field_debited_fmol, row.field_interval_uptake_fmol, xp=xp)
+        sync_hi, sync_lo = pair_add((du_hi, du_lo), (-net_hi, -net_lo), xp=xp)
+        debit_sync = sync_hi + sync_lo
         return dict(
             field_material=material,
             field_debit_sync=debit_sync,
@@ -3511,7 +3555,7 @@ class ContinuumFieldExchange(Operator):
     def magnitude_terms(self, magnitudes, row, p, *, xp):
         s_total, o_cap = row.extracellular_amount_increment.shape
         out_abs = _scatter_species_port(
-            xp.abs(row.field_restage_delta_fmol),
+            xp.abs(row.field_restage_delta_fmol) + xp.abs(row.field_restage_delta_comp_fmol),
             s_total,
             o_cap,
             p.field_species_rows,
@@ -3553,6 +3597,7 @@ class ContinuumFieldExchange(Operator):
             xp.abs(row.field_debited_fmol)
             + xp.abs(row.field_interval_uptake_fmol)
             + xp.abs(row.field_restage_delta_fmol)
+            + xp.abs(row.field_restage_delta_comp_fmol)
             + xp.abs(inc_sp)
             + xp.abs(ref_sp)
         )
@@ -3651,7 +3696,7 @@ class OverlappingContinuumFieldExchange(ContinuumFieldExchange):
 
     def ledger_terms(self, result, row, p, *, xp):
         s_total, o_cap = row.extracellular_amount_increment.shape
-        out = _scatter_species_port(
+        out_hi = _scatter_species_port(
             -row.field_restage_delta_fmol,
             s_total,
             o_cap,
@@ -3659,8 +3704,17 @@ class OverlappingContinuumFieldExchange(ContinuumFieldExchange):
             p.field_port_outside_slots,
             xp=xp,
         )
-        result["outside"] = result["outside"] + out
-        add_total_term(result, out, xp=xp)
+        out_lo = _scatter_species_port(
+            -row.field_restage_delta_comp_fmol,
+            s_total,
+            o_cap,
+            p.field_species_rows,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        add_outside_pair(result, (out_hi, out_lo), xp=xp)
+        add_total_term(result, out_hi, xp=xp)
+        add_total_term(result, out_lo, xp=xp)
         grid_energy = _grid_energy_residual(row, p, xp=xp)
         sum_restage_f = entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)
         sum_vol_gauge = entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)
@@ -3774,6 +3828,7 @@ def bind_buffered(
         )
 
     state["field_counter_ion_restage_delta_fmol"] = np.zeros(p_cnt, dtype=np.float64)
+    state["field_counter_ion_restage_delta_comp_fmol"] = np.zeros(p_cnt, dtype=np.float64)
     state["field_max_lj_potential_V"] = np.zeros(1, dtype=np.float64)
 
     layout["field_species_valence"] = species_valence
@@ -4095,16 +4150,35 @@ def apply_event_buffered(state, control, p, *, xp):
 
     dn = safe_in - safe_prev
     restage_nonzero = dn != 0.0
+    inc_new_sp = inc_sp + dn
+    dn_act_hi, dn_act_lo = two_sum(inc_new_sp, -inc_sp, xp=xp)
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_act_hi, dn_act_lo),
+        xp=xp,
+    )
 
     # Electroneutral bulk counter-ion restaging (0.0 C net charge shift)
-    z_dn_p = species_sum(p.field_species_valence[:, None] * dn, xp=xp)
+    z_dn_p = species_sum(p.field_species_valence[:, None] * dn_act_hi, xp=xp) + species_sum(
+        p.field_species_valence[:, None] * dn_act_lo, xp=xp
+    )
     dn_bg = xp.where(z_dn_p != 0.0, -z_dn_p / p.field_counter_ion_valence, 0.0)
     ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
     inc_bg = state.extracellular_amount_increment[
         p.field_counter_ion_row, p.field_port_outside_slots
     ]
+    inc_bg_new = inc_bg + dn_bg
     n_bg_prev = ref_bg + inc_bg
-    n_bg_after = ref_bg + (inc_bg + dn_bg)
+    n_bg_after = ref_bg + inc_bg_new
+    dn_bg_hi, dn_bg_lo = two_sum(inc_bg_new, -inc_bg, xp=xp)
+    restage_bg_hi, restage_bg_lo = pair_add(
+        (
+            state.field_counter_ion_restage_delta_fmol,
+            state.field_counter_ion_restage_delta_comp_fmol,
+        ),
+        (dn_bg_hi, dn_bg_lo),
+        xp=xp,
+    )
     bg_ok = (
         xp.all(xp.isfinite(n_bg_prev) & (n_bg_prev > 0.0))
         & xp.all(xp.isfinite(dn_bg))
@@ -4171,7 +4245,7 @@ def apply_event_buffered(state, control, p, *, xp):
         & xp.all(xp.isfinite(df_restage_bg) & xp.isfinite(mag_restage_bg))
         & buf_restage_ok
     )
-    staged_after = ref_sp + (inc_sp + dn)
+    staged_after = ref_sp + inc_new_sp
     staged_pos_ok = xp.all(xp.isfinite(staged_after) & (staged_after > 0.0))
 
     df_restage_p = species_sum(df_restage_sp, xp=xp) + df_restage_bg + df_sc_tot_p
@@ -4191,8 +4265,10 @@ def apply_event_buffered(state, control, p, *, xp):
 
     staged = state._replace(
         extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
-        field_counter_ion_restage_delta_fmol=state.field_counter_ion_restage_delta_fmol + dn_bg,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
+        field_counter_ion_restage_delta_fmol=restage_bg_hi,
+        field_counter_ion_restage_delta_comp_fmol=restage_bg_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=safe_in,
         field_sampled_concentration_mM=c_sample,
@@ -4387,6 +4463,7 @@ def apply_half_step_buffered(state, h, control, p, *, xp):
 def own_valid_buffered(state, p, *, check_voxels: bool = True, xp):
     ok = own_valid_overlapping(state, p, xp=xp)
     ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_fmol))
+    ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_comp_fmol))
     n_bg = (
         p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
         + state.extracellular_amount_increment[p.field_counter_ion_row, p.field_port_outside_slots]
@@ -4488,7 +4565,9 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
     ENTITY_WRITES = {
         "extracellular_amount_increment": (
             "field_restage_delta_fmol",
+            "field_restage_delta_comp_fmol",
             "field_counter_ion_restage_delta_fmol",
+            "field_counter_ion_restage_delta_comp_fmol",
         ),
     }
     RECORD_KINDS = BUFFERED_RECORD_KINDS
@@ -4510,7 +4589,7 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
 
     def working_size(self, spec):
         declaration, _ = _own_entry(spec)
-        return super().working_size(spec) + len(declaration.ports) + 1
+        return super().working_size(spec) + 2 * len(declaration.ports) + 1
 
     def fixed_working_size(self, spec):
         declaration, _ = _own_entry(spec)
@@ -4521,7 +4600,10 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
     def summary(self, spec, declaration, schedule, history):
         base = super().summary(spec, declaration, schedule, history)
         p_ids = [pt.id for pt in declaration.ports]
-        last_bg = np.asarray(history.field_counter_ion_restage_delta_fmol)[-1]
+        last_bg = (
+            np.asarray(history.field_counter_ion_restage_delta_fmol)[-1]
+            + np.asarray(history.field_counter_ion_restage_delta_comp_fmol)[-1]
+        )
         last_lj = float(np.asarray(history.field_max_lj_potential_V)[-1, 0])
         if declaration.electrolyte is not None:
             base["continuum_field_counter_ion"] = declaration.electrolyte.counter_ion
@@ -4551,7 +4633,7 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
 
     def ledger_terms(self, result, row, p, *, xp):
         s_total, o_cap = row.extracellular_amount_increment.shape
-        out = _scatter_species_port(
+        out_hi = _scatter_species_port(
             -row.field_restage_delta_fmol,
             s_total,
             o_cap,
@@ -4566,8 +4648,24 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
             p.field_port_outside_slots,
             xp=xp,
         )
-        result["outside"] = result["outside"] + out
-        add_total_term(result, out, xp=xp)
+        out_lo = _scatter_species_port(
+            -row.field_restage_delta_comp_fmol,
+            s_total,
+            o_cap,
+            p.field_species_rows,
+            p.field_port_outside_slots,
+            xp=xp,
+        ) + _scatter_row_port(
+            -row.field_counter_ion_restage_delta_comp_fmol,
+            s_total,
+            o_cap,
+            p.field_counter_ion_row,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        add_outside_pair(result, (out_hi, out_lo), xp=xp)
+        add_total_term(result, out_hi, xp=xp)
+        add_total_term(result, out_lo, xp=xp)
         grid_energy = _grid_energy_residual_buffered(row, p, xp=xp)
         sum_restage_f = entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)
         sum_vol_gauge = entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)
@@ -4584,14 +4682,15 @@ class BufferedContinuumFieldExchange(OverlappingContinuumFieldExchange):
     def magnitude_terms(self, magnitudes, row, p, *, xp):
         s_total, o_cap = row.extracellular_amount_increment.shape
         out_abs = _scatter_species_port(
-            xp.abs(row.field_restage_delta_fmol),
+            xp.abs(row.field_restage_delta_fmol) + xp.abs(row.field_restage_delta_comp_fmol),
             s_total,
             o_cap,
             p.field_species_rows,
             p.field_port_outside_slots,
             xp=xp,
         ) + _scatter_row_port(
-            xp.abs(row.field_counter_ion_restage_delta_fmol),
+            xp.abs(row.field_counter_ion_restage_delta_fmol)
+            + xp.abs(row.field_counter_ion_restage_delta_comp_fmol),
             s_total,
             o_cap,
             p.field_counter_ion_row,
@@ -5588,6 +5687,7 @@ def _bind_increment_base(
         "field_diff_dissipated_energy_pJ": np.zeros(s_g, dtype=np.float64),
         "field_stencil_dissipated_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
         "field_restage_delta_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
+        "field_restage_delta_comp_fmol": np.zeros((s_g, p_cnt), dtype=np.float64),
         "field_restage_free_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
         "field_stage_inner_energy_pJ": np.zeros(p_cnt, dtype=np.float64),
         "field_stage_in_amount_fmol": stage_in_amount_0,
@@ -5741,6 +5841,7 @@ def bind_increment(
             )
 
         state["field_counter_ion_restage_delta_fmol"] = np.zeros(p_cnt, dtype=np.float64)
+        state["field_counter_ion_restage_delta_comp_fmol"] = np.zeros(p_cnt, dtype=np.float64)
         state["field_max_lj_potential_V"] = np.zeros(1, dtype=np.float64)
         layout["field_species_valence"] = species_valence
         layout["field_counter_ion_row"] = np.asarray(bg_row, dtype=np.int64)
@@ -6223,7 +6324,13 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
     prev_ok = xp.all(cg._increment_pos_ok(ref_sp, inc_prev, xp=xp))
     safe_inc_prev = xp.where(cg._increment_pos_ok(ref_sp, inc_prev, xp=xp), inc_prev, 0.0)
     safe_i_in = xp.where(cg._increment_pos_ok(ref_sp, i_in, xp=xp), i_in, 0.0)
-    dn = safe_i_in - safe_inc_prev
+    dn_hi, dn_lo = two_sum(safe_i_in, -safe_inc_prev, xp=xp)
+    dn = dn_hi
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_hi, dn_lo),
+        xp=xp,
+    )
     restage_nonzero = dn != 0.0
 
     df_restage_sp = xp.where(
@@ -6252,7 +6359,9 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
         extra_updates["field_stage_volume_scale"] = safe_sigma
 
     if base_mode == "buffered":
-        z_dn_p = species_sum(p.field_species_valence[:, None] * dn, xp=xp)
+        z_dn_p = species_sum(p.field_species_valence[:, None] * dn_hi, xp=xp) + species_sum(
+            p.field_species_valence[:, None] * dn_lo, xp=xp
+        )
         dn_bg = xp.where(z_dn_p != 0.0, -z_dn_p / p.field_counter_ion_valence, 0.0)
         ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
         inc_bg = state.extracellular_amount_increment[
@@ -6267,6 +6376,15 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
         safe_inc_bg = xp.where(cg._increment_pos_ok(ref_bg, inc_bg, xp=xp), inc_bg, 0.0)
         safe_inc_bg_t = xp.where(
             cg._increment_pos_ok(ref_bg, inc_bg_target, xp=xp), inc_bg_target, 0.0
+        )
+        dn_bg_hi, dn_bg_lo = two_sum(safe_inc_bg_t, -safe_inc_bg, xp=xp)
+        restage_bg_hi, restage_bg_lo = pair_add(
+            (
+                state.field_counter_ion_restage_delta_fmol,
+                state.field_counter_ion_restage_delta_comp_fmol,
+            ),
+            (dn_bg_hi, dn_bg_lo),
+            xp=xp,
         )
         bg_nz = dn_bg != 0.0
         df_restage_bg = xp.where(
@@ -6335,9 +6453,8 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
             p.field_port_outside_slots,
             xp=xp,
         )
-        extra_updates["field_counter_ion_restage_delta_fmol"] = (
-            state.field_counter_ion_restage_delta_fmol + dn_bg
-        )
+        extra_updates["field_counter_ion_restage_delta_fmol"] = restage_bg_hi
+        extra_updates["field_counter_ion_restage_delta_comp_fmol"] = restage_bg_lo
     else:
         bg_ok = xp.asarray(True)
         restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
@@ -6347,7 +6464,8 @@ def apply_event_increment(state, control, p, *, base_mode: str, xp):
     safe_stage_in_amount = xp.where(cg._increment_pos_ok(ref_sp, i_in, xp=xp), n_in_from_ref, 1.0)
     staged = state._replace(
         extracellular_amount_increment=ext_inc_new,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=safe_stage_in_amount,
         field_stage_in_increment_fmol=safe_i_in,
@@ -6752,6 +6870,7 @@ def own_valid_increment(
     )
     for name in (
         "field_restage_delta_fmol",
+        "field_restage_delta_comp_fmol",
         "field_restage_free_energy_pJ",
         "field_stage_inner_energy_pJ",
         "field_interval_uptake_fmol",
@@ -6802,6 +6921,7 @@ def own_valid_increment(
 
     if base_mode == "buffered":
         ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_fmol))
+        ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_comp_fmol))
         ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
         inc_bg = state.extracellular_amount_increment[
             p.field_counter_ion_row, p.field_port_outside_slots
@@ -7188,11 +7308,14 @@ def increment_operator(
                 p.field_port_outside_slots,
                 xp=xp,
             )
-            debit_sync = (
-                row.field_debited_fmol
-                + row.field_interval_uptake_fmol
-                - (row.field_restage_delta_fmol - inc_sp)
+            net_hi, net_lo = pair_add(
+                (row.field_restage_delta_fmol, row.field_restage_delta_comp_fmol),
+                (-inc_sp, xp.zeros_like(inc_sp)),
+                xp=xp,
             )
+            du_hi, du_lo = two_sum(row.field_debited_fmol, row.field_interval_uptake_fmol, xp=xp)
+            sync_hi, sync_lo = pair_add((du_hi, du_lo), (-net_hi, -net_lo), xp=xp)
+            debit_sync = sync_hi + sync_lo
             return dict(
                 field_material=material,
                 field_debit_sync=debit_sync,
@@ -7201,7 +7324,7 @@ def increment_operator(
 
         def ledger_terms(self, result, row, p, *, xp):
             s_total, o_cap = row.extracellular_amount_increment.shape
-            out = _scatter_species_port(
+            out_hi = _scatter_species_port(
                 -row.field_restage_delta_fmol,
                 s_total,
                 o_cap,
@@ -7209,8 +7332,16 @@ def increment_operator(
                 p.field_port_outside_slots,
                 xp=xp,
             )
+            out_lo = _scatter_species_port(
+                -row.field_restage_delta_comp_fmol,
+                s_total,
+                o_cap,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
             if base_mode == "buffered":
-                out = out + _scatter_row_port(
+                out_hi = out_hi + _scatter_row_port(
                     -row.field_counter_ion_restage_delta_fmol,
                     s_total,
                     o_cap,
@@ -7218,8 +7349,17 @@ def increment_operator(
                     p.field_port_outside_slots,
                     xp=xp,
                 )
-            result["outside"] = result["outside"] + out
-            add_total_term(result, out, xp=xp)
+                out_lo = out_lo + _scatter_row_port(
+                    -row.field_counter_ion_restage_delta_comp_fmol,
+                    s_total,
+                    o_cap,
+                    p.field_counter_ion_row,
+                    p.field_port_outside_slots,
+                    xp=xp,
+                )
+            add_outside_pair(result, (out_hi, out_lo), xp=xp)
+            add_total_term(result, out_hi, xp=xp)
+            add_total_term(result, out_lo, xp=xp)
             if base_mode == "buffered":
                 grid_energy = _grid_energy_residual_buffered_increment(row, p, xp=xp)
             else:
@@ -7254,7 +7394,9 @@ def increment_operator(
 
         def magnitude_terms(self, magnitudes, row, p, *, xp):
             s_total, o_cap = row.extracellular_amount_increment.shape
-            restage_mag = xp.abs(row.field_restage_delta_fmol)
+            restage_mag = xp.abs(row.field_restage_delta_fmol) + xp.abs(
+                row.field_restage_delta_comp_fmol
+            )
             if base_mode != "disjoint":
                 restage_mag = restage_mag + xp.abs(p.field_port_reference_amount_fmol)
             out_abs = _scatter_species_port(
@@ -7267,7 +7409,8 @@ def increment_operator(
             )
             if base_mode == "buffered":
                 out_abs = out_abs + _scatter_row_port(
-                    xp.abs(row.field_counter_ion_restage_delta_fmol),
+                    xp.abs(row.field_counter_ion_restage_delta_fmol)
+                    + xp.abs(row.field_counter_ion_restage_delta_comp_fmol),
                     s_total,
                     o_cap,
                     p.field_counter_ion_row,
@@ -7317,13 +7460,9 @@ def increment_operator(
                 xp.abs(row.field_debited_fmol)
                 + xp.abs(row.field_interval_uptake_fmol)
                 + xp.abs(row.field_restage_delta_fmol)
+                + xp.abs(row.field_restage_delta_comp_fmol)
                 + xp.abs(inc_sp)
             )
-            if base_mode != "disjoint":
-                # Overlapping Law A* intervals shift extracellular_amount_increment by
-                # (sigma_p - 1) * N_base and cancel it back on separation, so include
-                # |ref_sp| in sync_mag when overlap scaling can occur.
-                sync_mag = sync_mag + xp.abs(p.field_port_reference_amount_fmol)
             if base_mode == "buffered":
                 e_mag = _grid_energy_magnitude_buffered_increment(row, p, xp=xp)
             else:
@@ -7426,12 +7565,23 @@ def apply_event_dormant(state, control, p, active_port_mask, *, xp):
         0.0,
     )
     restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
-    staged_after = ref_sp + (inc_sp + dn)
+    inc_new_sp = inc_sp + dn
+    staged_after = ref_sp + inc_new_sp
     staged_pos_ok = xp.all(
         xp.where(act_sp, xp.isfinite(staged_after) & (staged_after > 0.0), xp.isfinite(staged_after))
     )
     df_restage_p = xp.where(port_act, species_sum(df_restage_sp, xp=xp), 0.0)
     mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+    dn_act_hi_raw, dn_act_lo_raw = two_sum(inc_new_sp, -inc_sp, xp=xp)
+    dn_act_hi = xp.where(act_sp, dn_act_hi_raw, 0.0)
+    dn_act_lo = xp.where(act_sp, dn_act_lo_raw, 0.0)
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_act_hi, dn_act_lo),
+        xp=xp,
+    )
+    restage_hi = xp.where(act_sp, restage_hi, state.field_restage_delta_fmol)
+    restage_lo = xp.where(act_sp, restage_lo, state.field_restage_delta_comp_fmol)
 
     delta_ext = _scatter_species_port(
         dn, s_total, o_cap, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -7442,7 +7592,8 @@ def apply_event_dormant(state, control, p, active_port_mask, *, xp):
 
     staged = state._replace(
         extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=xp.where(act_sp, safe_in, 0.0),
         field_sampled_concentration_mM=c_sample,
@@ -7636,12 +7787,23 @@ def apply_event_overlapping_dormant(state, control, p, active_port_mask, *, xp):
         0.0,
     )
     restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
-    staged_after = ref_sp + (inc_sp + dn)
+    inc_new_sp = inc_sp + dn
+    staged_after = ref_sp + inc_new_sp
     staged_pos_ok = xp.all(
         xp.where(act_sp, xp.isfinite(staged_after) & (staged_after > 0.0), xp.isfinite(staged_after))
     )
     df_restage_p = xp.where(port_act, species_sum(df_restage_sp, xp=xp), 0.0)
     mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+    dn_act_hi_raw, dn_act_lo_raw = two_sum(inc_new_sp, -inc_sp, xp=xp)
+    dn_act_hi = xp.where(act_sp, dn_act_hi_raw, 0.0)
+    dn_act_lo = xp.where(act_sp, dn_act_lo_raw, 0.0)
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_act_hi, dn_act_lo),
+        xp=xp,
+    )
+    restage_hi = xp.where(act_sp, restage_hi, state.field_restage_delta_fmol)
+    restage_lo = xp.where(act_sp, restage_lo, state.field_restage_delta_comp_fmol)
 
     delta_ext = _scatter_species_port(
         dn, s_total, o_cap, p.field_species_rows, p.field_port_outside_slots, xp=xp
@@ -7652,7 +7814,8 @@ def apply_event_overlapping_dormant(state, control, p, active_port_mask, *, xp):
 
     staged = state._replace(
         extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=xp.where(act_sp, safe_in, 0.0),
         field_sampled_concentration_mM=c_sample,
@@ -7879,15 +8042,44 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
 
     dn = xp.where(act_sp, safe_in - safe_prev, 0.0)
     restage_nonzero = act_sp & (dn != 0.0)
+    inc_new_sp = inc_sp + dn
+    dn_act_hi_raw, dn_act_lo_raw = two_sum(inc_new_sp, -inc_sp, xp=xp)
+    dn_act_hi = xp.where(act_sp, dn_act_hi_raw, 0.0)
+    dn_act_lo = xp.where(act_sp, dn_act_lo_raw, 0.0)
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_act_hi, dn_act_lo),
+        xp=xp,
+    )
+    restage_hi = xp.where(act_sp, restage_hi, state.field_restage_delta_fmol)
+    restage_lo = xp.where(act_sp, restage_lo, state.field_restage_delta_comp_fmol)
 
-    z_dn_p = species_sum(p.field_species_valence[:, None] * dn, xp=xp)
+    z_dn_p = species_sum(p.field_species_valence[:, None] * dn_act_hi, xp=xp) + species_sum(
+        p.field_species_valence[:, None] * dn_act_lo, xp=xp
+    )
     dn_bg = xp.where(port_act & (z_dn_p != 0.0), -z_dn_p / p.field_counter_ion_valence, 0.0)
     ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
     inc_bg = state.extracellular_amount_increment[
         p.field_counter_ion_row, p.field_port_outside_slots
     ]
+    inc_bg_new = inc_bg + dn_bg
     n_bg_prev = ref_bg + inc_bg
-    n_bg_after = ref_bg + (inc_bg + dn_bg)
+    n_bg_after = ref_bg + inc_bg_new
+    dn_bg_hi_raw, dn_bg_lo_raw = two_sum(inc_bg_new, -inc_bg, xp=xp)
+    dn_bg_hi = xp.where(port_act, dn_bg_hi_raw, 0.0)
+    dn_bg_lo = xp.where(port_act, dn_bg_lo_raw, 0.0)
+    restage_bg_hi, restage_bg_lo = pair_add(
+        (
+            state.field_counter_ion_restage_delta_fmol,
+            state.field_counter_ion_restage_delta_comp_fmol,
+        ),
+        (dn_bg_hi, dn_bg_lo),
+        xp=xp,
+    )
+    restage_bg_hi = xp.where(port_act, restage_bg_hi, state.field_counter_ion_restage_delta_fmol)
+    restage_bg_lo = xp.where(
+        port_act, restage_bg_lo, state.field_counter_ion_restage_delta_comp_fmol
+    )
     bg_ok = (
         xp.all(xp.where(port_act, xp.isfinite(n_bg_prev) & (n_bg_prev > 0.0), xp.isfinite(n_bg_prev)))
         & xp.all(xp.isfinite(dn_bg))
@@ -7959,7 +8151,7 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
         & xp.all(xp.isfinite(df_restage_bg) & xp.isfinite(mag_restage_bg))
         & buf_restage_ok
     )
-    staged_after = ref_sp + (inc_sp + dn)
+    staged_after = ref_sp + inc_new_sp
     staged_pos_ok = xp.all(
         xp.where(act_sp, xp.isfinite(staged_after) & (staged_after > 0.0), xp.isfinite(staged_after))
     )
@@ -7986,8 +8178,10 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, xp):
 
     staged = state._replace(
         extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
-        field_counter_ion_restage_delta_fmol=state.field_counter_ion_restage_delta_fmol + dn_bg,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
+        field_counter_ion_restage_delta_fmol=restage_bg_hi,
+        field_counter_ion_restage_delta_comp_fmol=restage_bg_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=xp.where(act_sp, safe_in, 0.0),
         field_sampled_concentration_mM=c_sample,
@@ -8220,6 +8414,7 @@ def own_valid_dormant(state, p, *, xp):
     )
     for name in (
         "field_restage_delta_fmol",
+        "field_restage_delta_comp_fmol",
         "field_restage_free_energy_pJ",
         "field_stage_inner_energy_pJ",
         "field_last_interval_uptake_fmol",
@@ -8282,6 +8477,7 @@ def own_valid_buffered_dormant(state, p, *, check_voxels: bool = True, xp):
     port_act = state.division_active_outside_mask[p.field_port_outside_slots] > 0
     ok = own_valid_overlapping_dormant(state, p, xp=xp)
     ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_fmol))
+    ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_comp_fmol))
     n_bg = (
         p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
         + state.extracellular_amount_increment[p.field_counter_ion_row, p.field_port_outside_slots]
@@ -8443,7 +8639,7 @@ def dormant_ports_operator(base_mode: str):
             if base_mode == "disjoint":
                 return super().ledger_terms(result, row, p, xp=xp)
             s_total, o_cap = row.extracellular_amount_increment.shape
-            out = _scatter_species_port(
+            out_hi = _scatter_species_port(
                 -row.field_restage_delta_fmol,
                 s_total,
                 o_cap,
@@ -8451,8 +8647,16 @@ def dormant_ports_operator(base_mode: str):
                 p.field_port_outside_slots,
                 xp=xp,
             )
+            out_lo = _scatter_species_port(
+                -row.field_restage_delta_comp_fmol,
+                s_total,
+                o_cap,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
             if base_mode == "buffered":
-                out = out + _scatter_row_port(
+                out_hi = out_hi + _scatter_row_port(
                     -row.field_counter_ion_restage_delta_fmol,
                     s_total,
                     o_cap,
@@ -8460,8 +8664,17 @@ def dormant_ports_operator(base_mode: str):
                     p.field_port_outside_slots,
                     xp=xp,
                 )
-            result["outside"] = result["outside"] + out
-            add_total_term(result, out, xp=xp)
+                out_lo = out_lo + _scatter_row_port(
+                    -row.field_counter_ion_restage_delta_comp_fmol,
+                    s_total,
+                    o_cap,
+                    p.field_counter_ion_row,
+                    p.field_port_outside_slots,
+                    xp=xp,
+                )
+            add_outside_pair(result, (out_hi, out_lo), xp=xp)
+            add_total_term(result, out_hi, xp=xp)
+            add_total_term(result, out_lo, xp=xp)
             if base_mode == "buffered":
                 grid_energy = _grid_energy_residual_buffered(row, p, xp=xp)
                 live_bridge, _ = _live_volume_gauge_bridge_buffered_dormant_pJ(row, p, xp=xp)
@@ -8480,7 +8693,7 @@ def dormant_ports_operator(base_mode: str):
                 return super().magnitude_terms(magnitudes, row, p, xp=xp)
             s_total, o_cap = row.extracellular_amount_increment.shape
             out_abs = _scatter_species_port(
-                xp.abs(row.field_restage_delta_fmol),
+                xp.abs(row.field_restage_delta_fmol) + xp.abs(row.field_restage_delta_comp_fmol),
                 s_total,
                 o_cap,
                 p.field_species_rows,
@@ -8489,7 +8702,8 @@ def dormant_ports_operator(base_mode: str):
             )
             if base_mode == "buffered":
                 out_abs = out_abs + _scatter_row_port(
-                    xp.abs(row.field_counter_ion_restage_delta_fmol),
+                    xp.abs(row.field_counter_ion_restage_delta_fmol)
+                    + xp.abs(row.field_counter_ion_restage_delta_comp_fmol),
                     s_total,
                     o_cap,
                     p.field_counter_ion_row,
@@ -8647,7 +8861,17 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
     )
     safe_inc_prev = xp.where(act_sp & cg._increment_pos_ok(ref_sp, inc_prev, xp=xp), inc_prev, 0.0)
     safe_i_in = xp.where(act_sp & cg._increment_pos_ok(ref_sp, i_in, xp=xp), i_in, 0.0)
-    dn = xp.where(act_sp, safe_i_in - safe_inc_prev, 0.0)
+    dn_hi_raw, dn_lo_raw = two_sum(safe_i_in, -safe_inc_prev, xp=xp)
+    dn_hi = xp.where(act_sp, dn_hi_raw, 0.0)
+    dn_lo = xp.where(act_sp, dn_lo_raw, 0.0)
+    dn = dn_hi
+    restage_hi, restage_lo = pair_add(
+        (state.field_restage_delta_fmol, state.field_restage_delta_comp_fmol),
+        (dn_hi, dn_lo),
+        xp=xp,
+    )
+    restage_hi = xp.where(act_sp, restage_hi, state.field_restage_delta_fmol)
+    restage_lo = xp.where(act_sp, restage_lo, state.field_restage_delta_comp_fmol)
     restage_nonzero = act_sp & (dn != 0.0)
 
     df_restage_sp = xp.where(
@@ -8676,7 +8900,9 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
         extra_updates["field_stage_volume_scale"] = safe_sigma
 
     if base_mode == "buffered":
-        z_dn_p = species_sum(p.field_species_valence[:, None] * dn, xp=xp)
+        z_dn_p = species_sum(p.field_species_valence[:, None] * dn_hi, xp=xp) + species_sum(
+            p.field_species_valence[:, None] * dn_lo, xp=xp
+        )
         dn_bg = xp.where(port_act & (z_dn_p != 0.0), -z_dn_p / p.field_counter_ion_valence, 0.0)
         ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
         inc_bg = state.extracellular_amount_increment[
@@ -8697,6 +8923,23 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
         safe_inc_bg = xp.where(port_act & cg._increment_pos_ok(ref_bg, inc_bg, xp=xp), inc_bg, 0.0)
         safe_inc_bg_t = xp.where(
             port_act & cg._increment_pos_ok(ref_bg, inc_bg_target, xp=xp), inc_bg_target, 0.0
+        )
+        dn_bg_hi_raw, dn_bg_lo_raw = two_sum(safe_inc_bg_t, -safe_inc_bg, xp=xp)
+        dn_bg_hi = xp.where(port_act, dn_bg_hi_raw, 0.0)
+        dn_bg_lo = xp.where(port_act, dn_bg_lo_raw, 0.0)
+        restage_bg_hi, restage_bg_lo = pair_add(
+            (
+                state.field_counter_ion_restage_delta_fmol,
+                state.field_counter_ion_restage_delta_comp_fmol,
+            ),
+            (dn_bg_hi, dn_bg_lo),
+            xp=xp,
+        )
+        restage_bg_hi = xp.where(
+            port_act, restage_bg_hi, state.field_counter_ion_restage_delta_fmol
+        )
+        restage_bg_lo = xp.where(
+            port_act, restage_bg_lo, state.field_counter_ion_restage_delta_comp_fmol
         )
         bg_nz = port_act & (dn_bg != 0.0)
         df_restage_bg = xp.where(
@@ -8779,9 +9022,8 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
             p.field_port_outside_slots,
             xp=xp,
         )
-        extra_updates["field_counter_ion_restage_delta_fmol"] = (
-            state.field_counter_ion_restage_delta_fmol + dn_bg
-        )
+        extra_updates["field_counter_ion_restage_delta_fmol"] = restage_bg_hi
+        extra_updates["field_counter_ion_restage_delta_comp_fmol"] = restage_bg_lo
     else:
         bg_ok = xp.asarray(True)
         restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
@@ -8797,7 +9039,8 @@ def apply_event_increment_dormant(state, control, p, active_port_mask, *, base_m
 
     staged = state._replace(
         extracellular_amount_increment=ext_inc_new,
-        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_delta_fmol=restage_hi,
+        field_restage_delta_comp_fmol=restage_lo,
         field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
         field_stage_in_amount_fmol=safe_stage_in_amount,
         field_stage_in_increment_fmol=xp.where(act_sp, safe_i_in, 0.0),
@@ -9137,6 +9380,7 @@ def own_valid_increment_dormant(state, p, *, base_mode: str, check_voxels: bool,
     )
     for name in (
         "field_restage_delta_fmol",
+        "field_restage_delta_comp_fmol",
         "field_restage_free_energy_pJ",
         "field_stage_inner_energy_pJ",
         "field_last_interval_uptake_fmol",
@@ -9197,6 +9441,7 @@ def own_valid_increment_dormant(state, p, *, base_mode: str, check_voxels: bool,
 
     if base_mode == "buffered":
         ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_fmol))
+        ok &= xp.all(xp.isfinite(state.field_counter_ion_restage_delta_comp_fmol))
         ref_bg = p.extracellular_amount_reference[p.field_counter_ion_row, p.field_port_outside_slots]
         inc_bg = state.extracellular_amount_increment[
             p.field_counter_ion_row, p.field_port_outside_slots
@@ -9347,7 +9592,7 @@ def dormant_increment_operator(base_mode: str):
             if base_mode == "disjoint":
                 return super().ledger_terms(result, row, p, xp=xp)
             s_total, o_cap = row.extracellular_amount_increment.shape
-            out = _scatter_species_port(
+            out_hi = _scatter_species_port(
                 -row.field_restage_delta_fmol,
                 s_total,
                 o_cap,
@@ -9355,8 +9600,16 @@ def dormant_increment_operator(base_mode: str):
                 p.field_port_outside_slots,
                 xp=xp,
             )
+            out_lo = _scatter_species_port(
+                -row.field_restage_delta_comp_fmol,
+                s_total,
+                o_cap,
+                p.field_species_rows,
+                p.field_port_outside_slots,
+                xp=xp,
+            )
             if base_mode == "buffered":
-                out = out + _scatter_row_port(
+                out_hi = out_hi + _scatter_row_port(
                     -row.field_counter_ion_restage_delta_fmol,
                     s_total,
                     o_cap,
@@ -9364,8 +9617,17 @@ def dormant_increment_operator(base_mode: str):
                     p.field_port_outside_slots,
                     xp=xp,
                 )
-            result["outside"] = result["outside"] + out
-            add_total_term(result, out, xp=xp)
+                out_lo = out_lo + _scatter_row_port(
+                    -row.field_counter_ion_restage_delta_comp_fmol,
+                    s_total,
+                    o_cap,
+                    p.field_counter_ion_row,
+                    p.field_port_outside_slots,
+                    xp=xp,
+                )
+            add_outside_pair(result, (out_hi, out_lo), xp=xp)
+            add_total_term(result, out_hi, xp=xp)
+            add_total_term(result, out_lo, xp=xp)
             if base_mode == "buffered":
                 grid_energy = _grid_energy_residual_buffered_increment(row, p, xp=xp)
                 live_bridge, _ = _live_volume_gauge_bridge_buffered_increment_dormant_pJ(
@@ -9385,8 +9647,10 @@ def dormant_increment_operator(base_mode: str):
             if base_mode == "disjoint":
                 return super().magnitude_terms(magnitudes, row, p, xp=xp)
             s_total, o_cap = row.extracellular_amount_increment.shape
-            restage_mag = xp.abs(row.field_restage_delta_fmol) + xp.abs(
-                p.field_port_reference_amount_fmol
+            restage_mag = (
+                xp.abs(row.field_restage_delta_fmol)
+                + xp.abs(row.field_restage_delta_comp_fmol)
+                + xp.abs(p.field_port_reference_amount_fmol)
             )
             out_abs = _scatter_species_port(
                 restage_mag,
@@ -9398,7 +9662,8 @@ def dormant_increment_operator(base_mode: str):
             )
             if base_mode == "buffered":
                 out_abs = out_abs + _scatter_row_port(
-                    xp.abs(row.field_counter_ion_restage_delta_fmol),
+                    xp.abs(row.field_counter_ion_restage_delta_fmol)
+                    + xp.abs(row.field_counter_ion_restage_delta_comp_fmol),
                     s_total,
                     o_cap,
                     p.field_counter_ion_row,

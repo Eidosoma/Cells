@@ -402,7 +402,9 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
         "field_stage_volume_scale": ("1", "level"),
         "field_volume_gauge_energy_pJ": ("pJ", "cumulative"),
         "field_last_interval_slot_debit_fmol": ("fmol", "level"),
+        "field_restage_delta_comp_fmol": ("fmol", "cumulative"),
         "field_counter_ion_restage_delta_fmol": ("fmol", "cumulative"),
+        "field_counter_ion_restage_delta_comp_fmol": ("fmol", "cumulative"),
         "field_max_lj_potential_V": ("V", "level"),
         "field_last_interval_plane_transfer_x_fmol": ("fmol", "level"),
         "field_last_interval_plane_transfer_y_fmol": ("fmol", "level"),
@@ -422,7 +424,9 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
     assert entry["provides"] == ["extracellular_volume"]
     assert entry["writes"]["extracellular_amount_increment"] == [
         "field_restage_delta_fmol",
+        "field_restage_delta_comp_fmol",
         "field_counter_ion_restage_delta_fmol",
+        "field_counter_ion_restage_delta_comp_fmol",
     ]
     assert {
         "field_last_interval_slot_debit_fmol",
@@ -435,7 +439,10 @@ def test_operator_manifest_variants_surface_union_without_altering_runtime():
     assert set(base_op.STATE_AXES) == set(cfe.STATE_AXES)
     assert base_op.VIEW_FIELDS == ()
     assert base_op.ENTITY_WRITES == {
-        "extracellular_amount_increment": ("field_restage_delta_fmol",)
+        "extracellular_amount_increment": (
+            "field_restage_delta_fmol",
+            "field_restage_delta_comp_fmol",
+        )
     }
     assert set(cfe.OVERLAP_OPERATOR.STATE_AXES) == set(cfe.OVERLAP_STATE_AXES)
     assert set(cfe.BUFFERED_OPERATOR.STATE_AXES) == set(cfe.BUFFERED_STATE_AXES)

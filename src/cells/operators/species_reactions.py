@@ -168,7 +168,7 @@ from cells.laws.electrochemistry import R
 from cells.laws.reactions import rapid_proton_buffer
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
-from cells.numerics.compensated_sum import add_total_term
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term, add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import ConversionStages, Operator, Read, check_declarations, reads_of
@@ -2902,7 +2902,10 @@ class LocalSpeciesReactions(Operator):
         cell = row.reaction_consumed_fmol - row.reaction_produced_fmol
         outside = row.reaction_outside_consumed_fmol - row.reaction_outside_produced_fmol
         result["local"] = result["local"] + cell
-        result["outside"] = result["outside"] + outside
+        if OUTSIDE_PAIR_KEY in result:
+            add_outside_term(result, outside, xp=xp)
+        else:
+            result["outside"] = result["outside"] + outside
         add_total_term(result, cell, xp=xp)
         add_total_term(result, outside, xp=xp)
         result["energy"] = (

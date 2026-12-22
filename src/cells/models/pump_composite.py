@@ -62,7 +62,12 @@ from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
-from cells.numerics.compensated_sum import finalize_total, host_errstate_ignored
+from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
+    finalize_outside,
+    finalize_total,
+    host_errstate_ignored,
+)
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.operators.contract import (
@@ -1715,6 +1720,9 @@ class Composition:
         if errors:
             raise ConfigError("Invalid operator composition: " + "; ".join(errors))
         self.inner, self.operators = inner, operators
+        self.compensated_outside = any(
+            getattr(op, "COMPENSATED_OUTSIDE", False) for op in operators
+        )
         self.FIELD_MAP = field_map(inner, operators)
         self.writers_of = accepted_writers(operators)
         self.observed_keys = {op.LAW_ID: {*op.observed_columns(), *op.REPLACES} for op in operators}
@@ -2963,14 +2971,34 @@ class Composition:
         adjust=False: state is already the adjusted row (a retiring composition's checks)."""
         row = self._adjusted(state, p, xp=xp) if adjust else state
         inner = self.inner.balances if xp is np else self.inner.device_balances
-        result = inner(
-            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
-        )
+        if self.compensated_outside:
+            result = inner(
+                self.inner.inner_state(row),
+                self.inner.inner_layout(p),
+                keep_total_pair=True,
+                keep_outside_pair=True,
+            )
+        else:
+            result = inner(
+                self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+            )
         extra = {}
         for op in self.operators:
+            if self.compensated_outside:
+                prev_out = result["outside"]
+                prev_pair = result[OUTSIDE_PAIR_KEY]
             result, ledgers = op.ledger_terms(result, row, p, xp=xp)
+            if self.compensated_outside and (
+                result["outside"] is not prev_out and result[OUTSIDE_PAIR_KEY] is prev_pair
+            ):
+                raise RuntimeError(
+                    f"{op.LAW_ID} updated result['outside'] without updating "
+                    f"result[{OUTSIDE_PAIR_KEY!r}]"
+                )
             extra |= ledgers
         finalize_total(result)
+        if self.compensated_outside:
+            finalize_outside(result)
         if self.owns_view_energy and self._live_closers(p):
             energy, electrode = self._view_energy_terms(row, p, xp=xp)[:2]
             result["energy"] = result["energy"] + energy
@@ -3031,14 +3059,34 @@ class Composition:
         """Host-only (xp=np) equivalent of _ledgers returning (inner_result, own_extra) so
         check_values evaluates operator own_ledgers once per row instead of three times."""
         row = self._adjusted(state, p, xp=np) if adjust else state
-        result = self.inner.balances(
-            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
-        )
+        if self.compensated_outside:
+            result = self.inner.balances(
+                self.inner.inner_state(row),
+                self.inner.inner_layout(p),
+                keep_total_pair=True,
+                keep_outside_pair=True,
+            )
+        else:
+            result = self.inner.balances(
+                self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+            )
         extra = {}
         for op in self.operators:
+            if self.compensated_outside:
+                prev_out = result["outside"]
+                prev_pair = result[OUTSIDE_PAIR_KEY]
             result, ledgers = op.ledger_terms(result, row, p, xp=np)
+            if self.compensated_outside and (
+                result["outside"] is not prev_out and result[OUTSIDE_PAIR_KEY] is prev_pair
+            ):
+                raise RuntimeError(
+                    f"{op.LAW_ID} updated result['outside'] without updating "
+                    f"result[{OUTSIDE_PAIR_KEY!r}]"
+                )
             extra |= ledgers
         finalize_total(result)
+        if self.compensated_outside:
+            finalize_outside(result)
         if self.owns_view_energy and self._live_closers(p):
             energy, electrode = self._view_energy_terms(row, p, xp=np)[:2]
             result["energy"] = result["energy"] + energy
