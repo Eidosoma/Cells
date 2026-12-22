@@ -26,6 +26,7 @@ import math
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 
+from cells.definitions.specs import ConfigError
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.registry import species_registry
 from cells.registry.kind_registry import qualified
@@ -60,12 +61,19 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
         c_ring_subunits=10,
         stoichiometry=MappingProxyType({"n_H": 10, "n_ATP": 3}),
         parameter_status="stoichiometry_only",
-        citation="Petersen J, Forster K, Turina P, Graber P (2012) PNAS 109(28):11150-11155",
+        citation=(
+            "Petersen J, Forster K, Turina P, Graber P (2012) PNAS 109(28):11150-11155; "
+            "structure PDB:2XOK Dautant A, Velours J, Giraud MF (2010) JBC 285(38):29502-29510"
+        ),
         doi="10.1073/pnas.1202799109",
         notes=(
-            "Structural c10:3 gear ratio (10 H+ per 3 ATP); kinetic prefactors are user/model "
-            "parameters. Petersen et al. (2012) measured thermodynamic H+/ATP = 2.9 +/- 0.2 in "
-            "reconstituted yeast mitochondrial proteoliposomes."
+            "Ideal tight-coupling c/3 = 10/3 gear ratio (10 H+ per 3 ATP) from the yeast "
+            "mitochondrial F1-c10 crystal structure (PDB:2XOK, doi:10.1074/jbc.M110.124529; "
+            "mitochondrial single-b peripheral stalk + gamma-delta-epsilon central shaft). "
+            "Kinetic prefactors are user/model parameters. Petersen et al. (2012) fitted "
+            "thermodynamic H+/ATP = 2.9 +/- 0.2 from ATP turnover zeros in reconstituted yeast "
+            "mitochondrial proteoliposomes; fitted ATP turnover zeros do not directly count "
+            "transported protons."
         ),
     ),
     BiologicalPreparation(
@@ -78,13 +86,17 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
         parameter_status="stoichiometry_only",
         citation=(
             "Soga N, Kimura K, Kinosita K Jr, Yoshida M, Suzuki T (2017) "
-            "PNAS 114(19):4960-4965"
+            "PNAS 114(19):4960-4965; structure PDB:6N2Y Guo H, Suzuki T, Rubinstein JL (2019) "
+            "eLife 8:e43128"
         ),
         doi="10.1073/pnas.1700801114",
         notes=(
-            "Structural c10:3 gear ratio (10 H+ per 3 ATP); kinetic prefactors are user/model "
-            "parameters. Soga et al. (2017) measured thermodynamic stall equilibrium across "
-            "membrane potential and pH consistent with 3.3 +/- 0.1 H+/ATP."
+            "Ideal tight-coupling c/3 = 10/3 gear ratio (10 H+ per 3 ATP) from the Bacillus PS3 "
+            "TF0F1 cryo-EM structure (PDB:6N2Y, doi:10.7554/eLife.43128; bacterial b_2-delta "
+            "peripheral stalk + gamma-epsilon central shaft). Kinetic prefactors are user/model "
+            "parameters. Soga et al. (2017) fitted thermodynamic H+/ATP = 3.3 +/- 0.1 from ATP "
+            "turnover zeros across membrane potential and pH; fitted ATP turnover zeros do not "
+            "directly count transported protons."
         ),
     ),
     BiologicalPreparation(
@@ -97,12 +109,16 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
         parameter_status="stoichiometry_only",
         citation=(
             "Watt IN, Montgomery MG, Runswick MJ, Leslie AGW, Walker JE (2010) "
-            "PNAS 107(39):16823-16827"
+            "PNAS 107(39):16823-16827 (structure PDB:2XND)"
         ),
         doi="10.1073/pnas.1011099107",
         notes=(
-            "Structural c8:3 gear ratio (8 H+ per 3 ATP) from the bovine mitochondrial F1-c8 "
-            "crystal structure; kinetic prefactors are user/model parameters."
+            "Ideal tight-coupling c/3 = 8/3 gear ratio (8 H+ per 3 ATP) from the bovine "
+            "mitochondrial F1-c8 crystal structure (PDB:2XND, doi:10.1073/pnas.1011099107; "
+            "mitochondrial single-b peripheral stalk + gamma-delta-epsilon central shaft). "
+            "Ideal c/3 assumes tight coupling without proton slip; structural ring counts alone "
+            "do not measure paired proton flux under load, and kinetic prefactors are user/model "
+            "parameters."
         ),
     ),
     BiologicalPreparation(
@@ -113,12 +129,20 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
         c_ring_subunits=14,
         stoichiometry=MappingProxyType({"n_H": 14, "n_ATP": 3}),
         parameter_status="stoichiometry_only",
-        citation="Steigmiller S, Turina P, Graber P (2008) PNAS 105(10):3745-3750",
+        citation=(
+            "Steigmiller S, Turina P, Graber P (2008) PNAS 105(10):3745-3750; "
+            "structure PDB:2W5J Vollmar M, Schlieper D, Winn M, Buchner C, Groth G (2009) "
+            "JBC 284(27):18228-18235"
+        ),
         doi="10.1073/pnas.0708356105",
         notes=(
-            "Structural c14:3 gear ratio (14 H+ per 3 ATP); kinetic prefactors are user/model "
-            "parameters. Steigmiller et al. (2008) measured thermodynamic H+/ATP = 4.0 +/- 0.2 "
-            "in reconstituted chloroplast F0F1 proteoliposomes."
+            "Ideal tight-coupling c/3 = 14/3 gear ratio (14 H+ per 3 ATP) from the spinach "
+            "chloroplast c14-ring crystal structure (PDB:2W5J, doi:10.1074/jbc.M109.006916; "
+            "chloroplast bb'-delta peripheral stalk + gamma-epsilon central shaft). Kinetic "
+            "prefactors are user/model parameters. Steigmiller et al. (2008) fitted "
+            "thermodynamic H+/ATP = 4.0 +/- 0.2 from ATP turnover zeros in reconstituted "
+            "chloroplast F0F1 proteoliposomes; fitted ATP turnover zeros do not directly count "
+            "transported protons."
         ),
     ),
 )
@@ -131,9 +155,14 @@ IDENTITY = BiologicalIdentity(
     go_complex_id="GO:0045259",
     subunit_architecture=MappingProxyType(
         {
-            "f0_membrane_sector": "c_n ring + a + b_2 peripheral stalk",
+            "f0_membrane_sector": (
+                "c_n proton-translocating rotor ring + a proton-channel stator + "
+                "peripheral stator stalk (bacterial b_2 delta; chloroplast bb' delta; "
+                "mitochondrial single b with accessory stalk subunits)"
+            ),
             "f1_catalytic_sector": (
-                "alpha_3 beta_3 catalytic crown + gamma delta epsilon central stalk"
+                "alpha_3 beta_3 catalytic crown + central rotor shaft "
+                "(bacterial/chloroplast gamma epsilon; mitochondrial gamma delta epsilon)"
             ),
         }
     ),
@@ -143,27 +172,37 @@ IDENTITY = BiologicalIdentity(
 
 def _exact_int(value: object, name: str, *, low: int, high: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{name} must be an exact integer, got {value!r}")
+        raise ConfigError(f"{name} must be an exact integer, got {value!r}")
     if not (low <= value <= high):
-        raise ValueError(f"{name} must be an integer in [{low}, {high}], got {value}")
+        raise ConfigError(f"{name} must be an integer in [{low}, {high}], got {value}")
     return value
 
 
 def _positive_finite(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a positive finite number, got {value!r}")
+        raise ConfigError(f"{name} must be a positive finite number, got {value!r}")
     out = float(value)
     if not (math.isfinite(out) and out > 0.0):
-        raise ValueError(f"{name} must be a positive finite number, got {value!r}")
+        raise ConfigError(f"{name} must be a positive finite number, got {value!r}")
     return out
 
 
 def _finite(value: object, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} must be a finite number, got {value!r}")
+        raise ConfigError(f"{name} must be a finite number, got {value!r}")
     out = float(value)
     if not math.isfinite(out):
-        raise ValueError(f"{name} must be a finite number, got {value!r}")
+        raise ConfigError(f"{name} must be a finite number, got {value!r}")
+    return out
+
+
+def _finite_fsum(values: Sequence[float], label: str) -> float:
+    try:
+        out = math.fsum(values)
+    except OverflowError as exc:
+        raise ConfigError(f"{label} overflowed float64 range") from exc
+    if not math.isfinite(out):
+        raise ConfigError(f"{label} is non-finite: {out!r}")
     return out
 
 
@@ -172,11 +211,11 @@ def _ph_to_mM(value: object, name: str) -> float:
     try:
         conc_mM = _PH_REFERENCE_MM * (10.0 ** (-ph))
     except OverflowError as exc:
-        raise ValueError(
+        raise ConfigError(
             f"{name}={ph!r} overflows concentration range (must yield 1e-300 <= c_mM <= 1e300)"
         ) from exc
     if not (math.isfinite(conc_mM) and 1.0e-300 <= conc_mM <= 1.0e300):
-        raise ValueError(
+        raise ConfigError(
             f"{name}={ph!r} produces out-of-range concentration {conc_mM!r} mM "
             "(must be in [1e-300, 1e300])"
         )
@@ -185,13 +224,13 @@ def _ph_to_mM(value: object, name: str) -> float:
 
 def _bool_flag(value: object, name: str) -> bool:
     if not isinstance(value, bool):
-        raise ValueError(f"{name} must be a bool, got {value!r}")
+        raise ConfigError(f"{name} must be a bool, got {value!r}")
     return value
 
 
 def _nonempty_name(value: object, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be a non-empty string, got {value!r}")
+        raise ConfigError(f"{name} must be a non-empty string, got {value!r}")
     return value
 
 
@@ -199,7 +238,7 @@ def get_preparation(preparation_id: str) -> BiologicalPreparation:
     """Return the cited `BiologicalPreparation` for `preparation_id`, failing closed if unknown."""
     if not isinstance(preparation_id, str) or preparation_id not in _PREPARATIONS_BY_ID:
         available = ", ".join(sorted(_PREPARATIONS_BY_ID))
-        raise ValueError(
+        raise ConfigError(
             f"Unknown ATP synthase preparation {preparation_id!r}; available: {available}"
         )
     return _PREPARATIONS_BY_ID[preparation_id]
@@ -221,7 +260,7 @@ def default_standard_potentials(
     c0 = _positive_finite(standard_concentration_mM, "standard_concentration_mM")
     if potential_set not in species_registry.POTENTIAL_SETS:
         available = ", ".join(sorted(species_registry.POTENTIAL_SETS))
-        raise ValueError(f"Unknown potential set {potential_set!r}; available: {available}")
+        raise ConfigError(f"Unknown potential set {potential_set!r}; available: {available}")
     values = species_registry.potential_set_values(
         potential_set, temperature_K=temp, standard_concentration_mM=c0
     )
@@ -246,11 +285,11 @@ def _resolve_potentials(
             standard_concentration_mM=standard_concentration_mM,
         )
     if not isinstance(potentials, Mapping):
-        raise ValueError(f"potentials must be a mapping, got {potentials!r}")
+        raise ConfigError(f"potentials must be a mapping, got {potentials!r}")
     required = ("ATP", "ADP", "Pi", "H")
     missing = [key for key in required if key not in potentials]
     if missing:
-        raise ValueError(f"potentials missing required species: {', '.join(missing)}")
+        raise ConfigError(f"potentials missing required species: {', '.join(missing)}")
     out = {key: _finite(potentials[key], f"potentials[{key!r}]") for key in required}
     out["Water"] = (
         0.0
@@ -269,27 +308,76 @@ def _reaction_affinity_at_zero_vm(
     pi_mM: float,
     h_n_mM: float,
     water_p_mM: float | None,
+    explicit_water: bool,
     temperature_K: float,
     standard_concentration_mM: float,
     potentials: Mapping[str, float] | None,
 ) -> tuple[float, float, int, int]:
     """Compute chemical reaction term X_rxn (dimensionless, excluding proton-gradient and voltage
-    terms) for `n_ATP ADP(N) + n_ATP Pi(N) + n_ATP H(N) <-> n_ATP ATP(N) + n_ATP Water(P)`."""
+    terms) for Frame-B ATP synthesis using signed sums of logarithms.
+
+    When `explicit_water=True` (matching `MULTI_ATP_LAW_ID`), evaluates
+    `n_ATP ADP(N) + n_ATP Pi(N) + n_ATP H(N) <-> n_ATP ATP(N) + n_ATP Water(P)` with
+    `water_p_mM` (defaulting to `standard_concentration_mM` for unit activity) and `mu["Water"]`.
+    When `explicit_water=False` (matching implicit-water `SINGLE_ATP_LAW_ID`), omits `mu["Water"]`
+    and `ln(water / c0)` and refuses an incompatible non-unit `water_p_mM`.
+    """
     nh = _exact_int(n_H, "n_H", low=1, high=24)
     natp = _exact_int(n_ATP, "n_ATP", low=1, high=6)
+    use_water = _bool_flag(explicit_water, "explicit_water")
     temp = _positive_finite(temperature_K, "temperature_K")
     c0 = _positive_finite(standard_concentration_mM, "standard_concentration_mM")
     atp = _positive_finite(atp_mM, "atp_mM")
     adp = _positive_finite(adp_mM, "adp_mM")
     pi = _positive_finite(pi_mM, "pi_mM")
     h_n = _positive_finite(h_n_mM, "h_n_mM")
-    water = c0 if water_p_mM is None else _positive_finite(water_p_mM, "water_p_mM")
     mu = _resolve_potentials(
         potentials, temperature_K=temp, standard_concentration_mM=c0
     )
-    dmu_rxn = mu["ATP"] + mu["Water"] - mu["ADP"] - mu["Pi"] - mu["H"]
-    ln_q_rxn = math.log((atp / c0) * (water / c0) / ((adp / c0) * (pi / c0) * (h_n / c0)))
-    x_rxn = natp * (dmu_rxn + ln_q_rxn)
+    log_c0 = math.log(c0)
+    if use_water:
+        water = c0 if water_p_mM is None else _positive_finite(water_p_mM, "water_p_mM")
+        dmu_rxn = _finite_fsum(
+            (mu["ATP"], mu["Water"], -mu["ADP"], -mu["Pi"], -mu["H"]),
+            "standard reaction chemical potential",
+        )
+        ln_q_rxn = _finite_fsum(
+            (
+                math.log(atp),
+                math.log(water),
+                -math.log(adp),
+                -math.log(pi),
+                -math.log(h_n),
+                log_c0,
+            ),
+            "reaction log quotient",
+        )
+    else:
+        if water_p_mM is not None:
+            given_w = _positive_finite(water_p_mM, "water_p_mM")
+            if given_w != c0:
+                raise ConfigError(
+                    f"explicit_water=False uses implicit unit-activity water "
+                    f"(c_Water == standard_concentration_mM={c0!r}), got water_p_mM={given_w!r}"
+                )
+        dmu_rxn = _finite_fsum(
+            (mu["ATP"], -mu["ADP"], -mu["Pi"], -mu["H"]),
+            "standard reaction chemical potential",
+        )
+        ln_q_rxn = _finite_fsum(
+            (
+                math.log(atp),
+                -math.log(adp),
+                -math.log(pi),
+                -math.log(h_n),
+                log_c0,
+                log_c0,
+            ),
+            "reaction log quotient",
+        )
+    x_rxn = natp * _finite_fsum((dmu_rxn, ln_q_rxn), "reaction affinity")
+    if not math.isfinite(x_rxn):
+        raise ConfigError(f"Computed reaction affinity is non-finite: {x_rxn!r}")
     return x_rxn, temp, nh, natp
 
 
@@ -303,6 +391,7 @@ def thermodynamic_stall_potential_V(
     h_n_mM: float,
     h_p_mM: float,
     water_p_mM: float | None = None,
+    explicit_water: bool = True,
     temperature_K: float = 310.0,
     standard_concentration_mM: float = 1000.0,
     potentials: Mapping[str, float] | None = None,
@@ -310,8 +399,12 @@ def thermodynamic_stall_potential_V(
     """Exact zero-flux membrane potential V_m = phi_N - phi_P (V) where X = Delta G / RT = 0.
 
     Uses standard chemical potentials from `cells.registry.species_registry` (or explicit
-    `potentials`) with zero free parameters; `water_p_mM` defaults to `standard_concentration_mM`
-    for unit water activity.
+    `potentials`) with zero free parameters. When `explicit_water=True` (default, matching
+    `MULTI_ATP_LAW_ID`), includes explicit water with `water_p_mM` defaulting to
+    `standard_concentration_mM` for unit water activity. Set `explicit_water=False` to match
+    the implicit unit-activity water convention of `SINGLE_ATP_LAW_ID` (omitting `mu["Water"]`
+    and `ln(water / c0)`). Evaluates signed sums of logarithms without intermediate concentration
+    products or ratios, failing closed with `ConfigError` on invalid or non-finite values.
     """
     h_p = _positive_finite(h_p_mM, "h_p_mM")
     h_n = _positive_finite(h_n_mM, "h_n_mM")
@@ -323,12 +416,19 @@ def thermodynamic_stall_potential_V(
         pi_mM=pi_mM,
         h_n_mM=h_n,
         water_p_mM=water_p_mM,
+        explicit_water=explicit_water,
         temperature_K=temperature_K,
         standard_concentration_mM=standard_concentration_mM,
         potentials=potentials,
     )
-    x_chem = x_rxn + nh * math.log(h_n / h_p)
-    return -(R * temp / (nh * F)) * x_chem
+    x_chem = _finite_fsum(
+        (x_rxn, nh * math.log(h_n), -nh * math.log(h_p)),
+        "chemical affinity",
+    )
+    v_stall = -(R * temp / (nh * F)) * x_chem
+    if not math.isfinite(v_stall):
+        raise ConfigError(f"Computed stall potential is non-finite: {v_stall!r}")
+    return 0.0 if v_stall == 0.0 else v_stall
 
 
 def thermodynamic_stall_delta_ph(
@@ -340,6 +440,7 @@ def thermodynamic_stall_delta_ph(
     pi_mM: float,
     vm_V: float = 0.0,
     water_p_mM: float | None = None,
+    explicit_water: bool = True,
     temperature_K: float = 310.0,
     standard_concentration_mM: float = 1000.0,
     potentials: Mapping[str, float] | None = None,
@@ -350,12 +451,16 @@ def thermodynamic_stall_delta_ph(
 
     Because Frame-B ATP synthesis consumes `n_ATP` scalar protons at the catalytic N face, the
     catalytic-side proton activity is set by `h_n_mM` when provided, else `1000 * 10**(-ph_n)`
-    (default `ph_n=7.0`). Passing both `ph_n` and `h_n_mM` raises `ValueError`. `water_p_mM`
-    defaults to `standard_concentration_mM` for unit activity.
+    (default `ph_n=7.0`). Passing both `ph_n` and `h_n_mM` raises `ConfigError`. When
+    `explicit_water=True` (default, matching `MULTI_ATP_LAW_ID`), includes explicit water with
+    `water_p_mM` defaulting to `standard_concentration_mM` for unit activity; set
+    `explicit_water=False` to match implicit-water `SINGLE_ATP_LAW_ID` (omitting `mu["Water"]`
+    and `ln(water / c0)`). Evaluates signed sums of logarithms and fails closed with `ConfigError`
+    on invalid or non-finite outputs.
     """
     vm = _finite(vm_V, "vm_V")
     if ph_n is not None and h_n_mM is not None:
-        raise ValueError("Pass either ph_n or h_n_mM, not both")
+        raise ConfigError("Pass either ph_n or h_n_mM, not both")
     if h_n_mM is not None:
         resolved_h_n = _positive_finite(h_n_mM, "h_n_mM")
     else:
@@ -368,12 +473,18 @@ def thermodynamic_stall_delta_ph(
         pi_mM=pi_mM,
         h_n_mM=resolved_h_n,
         water_p_mM=water_p_mM,
+        explicit_water=explicit_water,
         temperature_K=temperature_K,
         standard_concentration_mM=standard_concentration_mM,
         potentials=potentials,
     )
     psi = F * vm / (R * temp)
-    return (x_rxn + nh * psi) / (nh * _LN10)
+    if not math.isfinite(psi):
+        raise ConfigError(f"Computed dimensionless voltage is non-finite: {psi!r}")
+    dph = _finite_fsum((x_rxn, nh * psi), "stall delta-pH numerator") / (nh * _LN10)
+    if not math.isfinite(dph):
+        raise ConfigError(f"Computed stall delta-pH is non-finite: {dph!r}")
+    return 0.0 if dph == 0.0 else dph
 
 
 def build_atp_synthase_transporter(
@@ -405,7 +516,7 @@ def build_atp_synthase_transporter(
     pop_id = _nonempty_name(population_id, "population_id")
     host_id = _nonempty_name(host, "host")
     if n_end not in ("a", "b"):
-        raise ValueError(f"n_end must be 'a' or 'b', got {n_end!r}")
+        raise ConfigError(f"n_end must be 'a' or 'b', got {n_end!r}")
     one_way_flag = _bool_flag(one_way, "one_way")
     held_water_flag = _bool_flag(held_water, "held_water")
     k_rate = _positive_finite(rate_constant, "rate_constant")
@@ -420,7 +531,7 @@ def build_atp_synthase_transporter(
         law_mode = "single_atp"
         law_id = SINGLE_ATP_LAW_ID
     else:
-        raise ValueError(
+        raise ConfigError(
             f"Unknown ATP synthase law {law!r}; choose 'multi_atp' ({MULTI_ATP_LAW_ID}) or "
             f"'single_atp' ({SINGLE_ATP_LAW_ID})"
         )
@@ -432,13 +543,13 @@ def build_atp_synthase_transporter(
         if n_H is not None:
             given_nh = _exact_int(n_H, "n_H", low=1, high=24)
             if given_nh != prep_nh:
-                raise ValueError(
+                raise ConfigError(
                     f"Conflicting preparation {preparation!r} (n_H={prep_nh}) and n_H={given_nh}"
                 )
         if n_ATP is not None:
             given_natp = _exact_int(n_ATP, "n_ATP", low=1, high=6)
             if given_natp != prep_natp:
-                raise ValueError(
+                raise ConfigError(
                     f"Conflicting preparation {preparation!r} (n_ATP={prep_natp}) and "
                     f"n_ATP={given_natp}"
                 )
@@ -461,9 +572,15 @@ def build_atp_synthase_transporter(
         }
         held_rows = [["Water", "P"]] if held_water_flag else []
     else:
+        if not held_water_flag:
+            raise ConfigError(
+                f"Single-ATP law {SINGLE_ATP_LAW_ID} uses implicit unit-activity water and "
+                f"cannot run with held_water=False; use law='multi_atp' ({MULTI_ATP_LAW_ID}) "
+                "for explicit mutable water"
+            )
         natp = _exact_int(resolved_natp, "n_ATP", low=1, high=6)
         if natp != 1:
-            raise ValueError(
+            raise ConfigError(
                 f"Single-ATP law {SINGLE_ATP_LAW_ID} requires n_ATP=1, got n_ATP={natp}"
             )
         nh = _exact_int(resolved_nh, "n_H", low=1, high=8)
@@ -481,21 +598,28 @@ def build_atp_synthase_transporter(
         resolved_roles = dict(default_roles)
     else:
         if not isinstance(roles, Mapping):
-            raise ValueError(f"roles must be a mapping, got {roles!r}")
+            raise ConfigError(f"roles must be a mapping, got {roles!r}")
         unknown = sorted(set(roles) - set(default_roles))
         if unknown:
-            raise ValueError(f"Unknown role key(s) for {law_id}: {', '.join(unknown)}")
+            raise ConfigError(f"Unknown role key(s) for {law_id}: {', '.join(unknown)}")
         resolved_roles = {
             **default_roles,
             **{k: _nonempty_name(v, f"roles[{k!r}]") for k, v in roles.items()},
         }
+
+    capacity_fmol_s = k_rate * abund
+    if not (math.isfinite(capacity_fmol_s) and capacity_fmol_s > 0.0):
+        raise ConfigError(
+            "rate_constant * abundance must be positive and finite, "
+            f"got {capacity_fmol_s!r} (rate_constant={k_rate!r}, abundance={abund!r})"
+        )
 
     return {
         "id": pop_id,
         "host": host_id,
         "law": law_id,
         "orientation": {"N": n_end},
-        "capacity_fmol_s": k_rate * abund,
+        "capacity_fmol_s": capacity_fmol_s,
         "roles": resolved_roles,
         "parameters": parameters,
         "held_rows": held_rows,
@@ -518,14 +642,14 @@ def _resolve_proton_buffer_config(
             "buffer_outside": False,
         }
     if not isinstance(proton_buffer, Mapping):
-        raise ValueError(f"proton_buffer must be a bool or mapping, got {proton_buffer!r}")
+        raise ConfigError(f"proton_buffer must be a bool or mapping, got {proton_buffer!r}")
     allowed = {"species_id", "pK", "cell_mM", "outside_mM", "k_on_per_mM_s", "buffer_outside"}
     unknown = sorted(set(proton_buffer) - allowed)
     if unknown:
-        raise ValueError(f"Unknown proton_buffer key(s): {', '.join(unknown)}")
+        raise ConfigError(f"Unknown proton_buffer key(s): {', '.join(unknown)}")
     species_id = _nonempty_name(proton_buffer.get("species_id", "B"), "proton_buffer.species_id")
     if species_id in ("ATP", "ADP", "Pi", "H", "Water"):
-        raise ValueError(
+        raise ConfigError(
             f"proton_buffer.species_id must not collide with core species: {species_id!r}"
         )
     pk_val = _finite(proton_buffer.get("pK", 7.2), "proton_buffer.pK")
@@ -603,7 +727,9 @@ def build_atp_synthase_vesicle_definition(
     trap_flag = _bool_flag(trapezoid_heat, "trapezoid_heat")
     jit_flag = _bool_flag(jit, "jit")
     if operators and not comp_flag:
-        raise ValueError("operators require composite=True (cells.model.resolved_pump_composite@1)")
+        raise ConfigError(
+            "operators require composite=True (cells.model.resolved_pump_composite@1)"
+        )
 
     temp = _positive_finite(temperature_K, "temperature_K")
     c0 = _positive_finite(standard_concentration_mM, "standard_concentration_mM")
@@ -619,9 +745,9 @@ def build_atp_synthase_vesicle_definition(
     t_end = _positive_finite(end_time, "end_time")
 
     if ph_n is not None and h_n_mM is not None:
-        raise ValueError("Pass either ph_n or h_n_mM, not both")
+        raise ConfigError("Pass either ph_n or h_n_mM, not both")
     if ph_p is not None and h_p_mM is not None:
-        raise ValueError("Pass either ph_p or h_p_mM, not both")
+        raise ConfigError("Pass either ph_p or h_p_mM, not both")
     if h_n_mM is not None:
         h_n = _positive_finite(h_n_mM, "h_n_mM")
     else:
@@ -669,6 +795,31 @@ def build_atp_synthase_vesicle_definition(
         valences["Water"] = 0
         cell_conc["Water"] = w_n
         out_conc["Water"] = w_p
+    else:
+        if water_p_mM is not None:
+            given_wp = _positive_finite(water_p_mM, "water_p_mM")
+            if given_wp != c0:
+                raise ConfigError(
+                    f"Single-ATP law {SINGLE_ATP_LAW_ID} uses implicit unit-activity water "
+                    f"(c_Water == standard_concentration_mM={c0!r}) and cannot represent "
+                    f"water_p_mM={given_wp!r}; use law='multi_atp' ({MULTI_ATP_LAW_ID}) for "
+                    "explicit water"
+                )
+        if water_n_mM is not None:
+            given_wn = _positive_finite(water_n_mM, "water_n_mM")
+            if given_wn != c0:
+                raise ConfigError(
+                    f"Single-ATP law {SINGLE_ATP_LAW_ID} uses implicit unit-activity water "
+                    f"(c_Water == standard_concentration_mM={c0!r}) and cannot represent "
+                    f"water_n_mM={given_wn!r}; use law='multi_atp' ({MULTI_ATP_LAW_ID}) for "
+                    "explicit water"
+                )
+        if potentials is not None and "Water" in potentials and mu["Water"] != 0.0:
+            raise ConfigError(
+                f"Single-ATP law {SINGLE_ATP_LAW_ID} uses implicit water (standard_mu_RT=0.0) "
+                f"and cannot represent potentials['Water']={mu['Water']!r}; use law='multi_atp' "
+                f"({MULTI_ATP_LAW_ID}) for explicit water"
+            )
 
     stage_reads: list[dict[str, object]] | None = None
     if buf_cfg is not None:
@@ -678,8 +829,8 @@ def build_atp_synthase_vesicle_definition(
         b_out = float(buf_cfg["outside_mM"])
         k_on = float(buf_cfg["k_on_per_mM_s"])
         buf_out = bool(buf_cfg["buffer_outside"])
-        # K_mM = c0 * exp(mu_HB - mu_B - mu_H) with mu_B = 0 => mu_HB = mu_H + ln(K_mM / c0).
-        mu_hb = mu["H"] + math.log(k_mM / c0)
+        # K_mM = c0 * exp(mu_HB - mu_B - mu_H) with mu_B = 0 => mu_HB = mu_H + ln(K_mM) - ln(c0).
+        mu_hb = _finite_fsum((mu["H"], math.log(k_mM), -math.log(c0)), "proton buffer mu_HB")
         species_defs.append(
             {
                 "id": b_id,
@@ -947,7 +1098,8 @@ MACHINE = MachineDeclaration(
         (
             "aggregate reversible cycle flux without explicit mechanical rotor angle or shaft "
             "inertia",
-            "tight integer coupling with no uncoupled proton slip mode",
+            "ideal c/3 tight integer coupling with no uncoupled proton slip mode; fitted ATP "
+            "turnover zeros do not directly count transported protons",
             "kinetic prefactors are general detailed-balance forms, not calibrated enzyme "
             "elementary rate constants",
         ),
@@ -960,16 +1112,29 @@ MACHINE = MachineDeclaration(
                 doi="10.1073/pnas.1202799109",
             ),
             CitedWork(
+                ("Dautant A", "Velours J", "Giraud MF"),
+                2010,
+                "Crystal structure of the Mg.ADP-inhibited state of the yeast F1c10-ATP synthase "
+                "(PDB:2XOK)",
+                doi="10.1074/jbc.M110.124529",
+            ),
+            CitedWork(
                 ("Soga N", "Kimura K", "Kinosita K Jr", "Yoshida M", "Suzuki T"),
                 2017,
                 "Perfect chemomechanical coupling of FoF1-ATP synthase",
                 doi="10.1073/pnas.1700801114",
             ),
             CitedWork(
+                ("Guo H", "Suzuki T", "Rubinstein JL"),
+                2019,
+                "Structure of a bacterial ATP synthase (PDB:6N2Y)",
+                doi="10.7554/eLife.43128",
+            ),
+            CitedWork(
                 ("Watt IN", "Montgomery MG", "Runswick MJ", "Leslie AGW", "Walker JE"),
                 2010,
                 "Bioenergetic cost of making an adenosine triphosphate molecule in animal "
-                "mitochondria",
+                "mitochondria (PDB:2XND)",
                 doi="10.1073/pnas.1011099107",
             ),
             CitedWork(
@@ -978,6 +1143,13 @@ MACHINE = MachineDeclaration(
                 "The thermodynamic H+/ATP ratios of the H+-ATPsynthases from chloroplasts and "
                 "Escherichia coli",
                 doi="10.1073/pnas.0708356105",
+            ),
+            CitedWork(
+                ("Vollmar M", "Schlieper D", "Winn M", "Buchner C", "Groth G"),
+                2009,
+                "Structure of the c14 rotor ring of the proton translocating chloroplast ATP "
+                "synthase (PDB:2W5J)",
+                doi="10.1074/jbc.M109.006916",
             ),
         ),
     ),

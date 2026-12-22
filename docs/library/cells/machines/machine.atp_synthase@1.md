@@ -105,34 +105,42 @@ Provenance: `cited` (taken from a cited source).
 - **Source, as declared:** aggregate Frame-B proton-coupled F0F1 ATP synthase declaration binding structural c-ring integer stoichiometries to reversible detailed-balance cycle laws
 - **Place:** docs/O2_DECLARED_MACHINES_DESIGN.md; docs/MOLECULAR_MACHINES_DESIGN.md §4-5; docs/MULTI_ATP_SYNTHASE_DESIGN.md §3
 - **Licence of the numbers:** stoichiometry_only: only integer c-ring and catalytic stoichiometries are taken from cited structural/experimental papers; kinetic prefactors are declared user/model parameters and standard potentials come from species_registry
-- **Departures:** aggregate reversible cycle flux without explicit mechanical rotor angle or shaft inertia; tight integer coupling with no uncoupled proton slip mode; kinetic prefactors are general detailed-balance forms, not calibrated enzyme elementary rate constants
+- **Departures:** aggregate reversible cycle flux without explicit mechanical rotor angle or shaft inertia; ideal c/3 tight integer coupling with no uncoupled proton slip mode; fitted ATP turnover zeros do not directly count transported protons; kinetic prefactors are general detailed-balance forms, not calibrated enzyme elementary rate constants
 - **Work:** Petersen J, Forster K, Turina P and Graber P (2012). Comparison of the H+/ATP ratios of the H+-ATP synthases from yeast and from chloroplast. doi:10.1073/pnas.1202799109
+- **Work:** Dautant A, Velours J and Giraud MF (2010). Crystal structure of the Mg.ADP-inhibited state of the yeast F1c10-ATP synthase (PDB:2XOK). doi:10.1074/jbc.M110.124529
 - **Work:** Soga N, Kimura K, Kinosita K Jr, Yoshida M and Suzuki T (2017). Perfect chemomechanical coupling of FoF1-ATP synthase. doi:10.1073/pnas.1700801114
-- **Work:** Watt IN, Montgomery MG, Runswick MJ, Leslie AGW and Walker JE (2010). Bioenergetic cost of making an adenosine triphosphate molecule in animal mitochondria. doi:10.1073/pnas.1011099107
+- **Work:** Guo H, Suzuki T and Rubinstein JL (2019). Structure of a bacterial ATP synthase (PDB:6N2Y). doi:10.7554/eLife.43128
+- **Work:** Watt IN, Montgomery MG, Runswick MJ, Leslie AGW and Walker JE (2010). Bioenergetic cost of making an adenosine triphosphate molecule in animal mitochondria (PDB:2XND). doi:10.1073/pnas.1011099107
 - **Work:** Steigmiller S, Turina P and Graber P (2008). The thermodynamic H+/ATP ratios of the H+-ATPsynthases from chloroplasts and Escherichia coli. doi:10.1073/pnas.0708356105
+- **Work:** Vollmar M, Schlieper D, Winn M, Buchner C and Groth G (2009). Structure of the c14 rotor ring of the proton translocating chloroplast ATP synthase (PDB:2W5J). doi:10.1074/jbc.M109.006916
 
-- **Subunit architecture:** `f0_membrane_sector`: c_n ring + a + b_2 peripheral stalk; `f1_catalytic_sector`: alpha_3 beta_3 catalytic crown + gamma delta epsilon central stalk
+- **Subunit architecture:** `f0_membrane_sector`: c_n proton-translocating rotor ring + a proton-channel stator + peripheral stator stalk (bacterial b_2 delta; chloroplast bb' delta; mitochondrial single b with accessory stalk subunits); `f1_catalytic_sector`: alpha_3 beta_3 catalytic crown + central rotor shaft (bacterial/chloroplast gamma epsilon; mitochondrial gamma delta epsilon)
 
 | Preparation | Organism (Taxon) | Compartment | c-ring | Stoichiometry | Parameter status | Citation |
 | --- | --- | --- | --- | --- | --- | --- |
-| `yeast_mito_c10` | Saccharomyces cerevisiae (`4932`) | `mitochondrial_inner_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Petersen J, Forster K, Turina P, Graber P (2012) PNAS 109(28):11150-11155 (`doi:10.1073/pnas.1202799109`) |
-| `bacillus_ps3_c10` | Bacillus sp. PS3 (`2334`) | `plasma_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Soga N, Kimura K, Kinosita K Jr, Yoshida M, Suzuki T (2017) PNAS 114(19):4960-4965 (`doi:10.1073/pnas.1700801114`) |
-| `bovine_mito_c8` | Bos taurus (`9913`) | `mitochondrial_inner_membrane` | 8 | `n_ATP=3, n_H=8` | `stoichiometry_only` | Watt IN, Montgomery MG, Runswick MJ, Leslie AGW, Walker JE (2010) PNAS 107(39):16823-16827 (`doi:10.1073/pnas.1011099107`) |
-| `spinach_chloroplast_c14` | Spinacia oleracea (`3562`) | `chloroplast_thylakoid_membrane` | 14 | `n_ATP=3, n_H=14` | `stoichiometry_only` | Steigmiller S, Turina P, Graber P (2008) PNAS 105(10):3745-3750 (`doi:10.1073/pnas.0708356105`) |
+| `yeast_mito_c10` | Saccharomyces cerevisiae (`4932`) | `mitochondrial_inner_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Petersen J, Forster K, Turina P, Graber P (2012) PNAS 109(28):11150-11155; structure PDB:2XOK Dautant A, Velours J, Giraud MF (2010) JBC 285(38):29502-29510 (`doi:10.1073/pnas.1202799109`) |
+| `bacillus_ps3_c10` | Bacillus sp. PS3 (`2334`) | `plasma_membrane` | 10 | `n_ATP=3, n_H=10` | `stoichiometry_only` | Soga N, Kimura K, Kinosita K Jr, Yoshida M, Suzuki T (2017) PNAS 114(19):4960-4965; structure PDB:6N2Y Guo H, Suzuki T, Rubinstein JL (2019) eLife 8:e43128 (`doi:10.1073/pnas.1700801114`) |
+| `bovine_mito_c8` | Bos taurus (`9913`) | `mitochondrial_inner_membrane` | 8 | `n_ATP=3, n_H=8` | `stoichiometry_only` | Watt IN, Montgomery MG, Runswick MJ, Leslie AGW, Walker JE (2010) PNAS 107(39):16823-16827 (structure PDB:2XND) (`doi:10.1073/pnas.1011099107`) |
+| `spinach_chloroplast_c14` | Spinacia oleracea (`3562`) | `chloroplast_thylakoid_membrane` | 14 | `n_ATP=3, n_H=14` | `stoichiometry_only` | Steigmiller S, Turina P, Graber P (2008) PNAS 105(10):3745-3750; structure PDB:2W5J Vollmar M, Schlieper D, Winn M, Buchner C, Groth G (2009) JBC 284(27):18228-18235 (`doi:10.1073/pnas.0708356105`) |
 
 <!-- /generated -->
 
-- **Yeast mitochondrial $c_{10}$ (`relayed`):** Petersen et al. (2012) PNAS 109(28):11150–11155,
-  relayed from [the molecular machines design](../../../MOLECULAR_MACHINES_DESIGN.md) and
-  [the mitochondria design](../../../MITOCHONDRIA_DESIGN.md) (`stoichiometry_only`).
-- **Bacillus sp. PS3 $c_{10}$ (`relayed`):** Soga et al. (2017) PNAS 114(19):4960–4965, relayed
-  for the structural $10:3$ gear ratio and stall-shift benchmark (`stoichiometry_only`).
-- **Bovine mitochondrial $c_8$ (`relayed`):** Watt et al. (2010) PNAS 107(39):16823–16827,
-  relayed from [the molecular machines design](../../../MOLECULAR_MACHINES_DESIGN.md)
-  (`stoichiometry_only`).
-- **Spinach chloroplast $c_{14}$ (`relayed`):** Steigmiller et al. (2008) PNAS 105(10):3745–3750,
-  relayed from [the molecular machines design](../../../MOLECULAR_MACHINES_DESIGN.md)
-  (`stoichiometry_only`).
+- **Yeast mitochondrial $c_{10}$ (`relayed`):** Petersen et al. (2012) PNAS 109(28):11150–11155
+  and `PDB:2XOK` (Dautant et al. 2010), relayed from
+  [the molecular machines design](../../../MOLECULAR_MACHINES_DESIGN.md) and
+  [the mitochondria design](../../../MITOCHONDRIA_DESIGN.md) (`stoichiometry_only`; ideal $c/3$
+  assumes tight coupling, and fitted ATP turnover zeros do not count transported protons).
+- **Bacillus sp. PS3 $c_{10}$ (`relayed`):** Soga et al. (2017) PNAS 114(19):4960–4965 and
+  `PDB:6N2Y` (Guo, Suzuki, and Rubinstein 2019), relayed for the structural $10:3$ gear ratio
+  and stall-shift benchmark (`stoichiometry_only`; bacterial $b_2\delta$/$\gamma\varepsilon$).
+- **Bovine mitochondrial $c_8$ (`relayed`):** Watt et al. (2010) PNAS 107(39):16823–16827
+  (`PDB:2XND`), relayed from [the molecular machines design](../../../MOLECULAR_MACHINES_DESIGN.md)
+  (`stoichiometry_only`; mitochondrial single-$b$ peripheral stalk and $\gamma\delta\varepsilon$
+  shaft).
+- **Spinach chloroplast $c_{14}$ (`relayed`):** Steigmiller et al. (2008) PNAS 105(10):3745–3750
+  and `PDB:2W5J` (Vollmar et al. 2009), relayed from
+  [the molecular machines design](../../../MOLECULAR_MACHINES_DESIGN.md) (`stoichiometry_only`;
+  chloroplast $bb'\delta$/$\gamma\varepsilon$).
 
 ## How it is checked
 
