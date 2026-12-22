@@ -93,4 +93,4 @@ The operator acts as a Strang-split half-step (`SPLIT = True`, `RK4 = "split"`, 
 
 ## Standing Record
 
-`cells.operator.volume_surface_exchange@1` holds standing `development` in `docs/library/standing.json` for its v1 CPU FP64 fixed-geometry neutral-species scope (completed 2-round independent non-builder reviews and full Lane B `src/` gates in D529 `c664e640c` and D532 `f96678d8d`; retained at `development` pending mesh-pinch/input/extreme-scale hardening and registered benchmarks).
+`cells.operator.volume_surface_exchange@1` holds standing `landed` in `docs/library/standing.json` for its v1 CPU FP64 fixed-geometry neutral-species scope (completed 2-round independent non-builder reviews and full Lane B `src/` gates in D529 `c664e640c`, D532 `f96678d8d`, and D534 `b580f46fe` covering pinched-vertex manifold refusal, strict species-key validation, authentic replay provenance/categorical tracks, and `frexp`/`ldexp` FTZ-safe 0-ULP SSP extreme-scale hardening; leaves out GPU execution, charged electrostatics, dynamic volume/area coupling, non-Delaunay negative-conductance meshes, and pre-registered biological comparisons).

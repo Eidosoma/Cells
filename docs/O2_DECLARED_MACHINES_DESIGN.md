@@ -1,7 +1,7 @@
 # Declared Runnable Molecular Machines (O2): Design Note
 
 Date: 2026-12-21 (UTC)
-Status: **Built for O2 verification and independent review**
+Status: **Landed on main (D538 `a4d36358a`, Lean review fixes D539 `032b84836`); no pre-registered biological comparison yet**
 Engine models exercised: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (CPU float64, zero traced JAX kernel edits).
 
 ---
