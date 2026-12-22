@@ -1,6 +1,8 @@
 # Cells proofs
 
-Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, tested engine code and biological measurements. [Current law and operator coverage](COVERAGE.md) · [Failing numerical checks](COVERAGE.md#failing-numerical-checks) · [Latest comparisons and engine findings](PROGRESS.md)
+Browse the [law and operator catalog](COVERAGE.md) by topic. Each claim lists its assumptions, Lean proofs, numerical checks and available biological evidence.
+
+[Failing numerical checks](COVERAGE.md#failing-numerical-checks) · [Latest comparisons](PROGRESS.md) · [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) · [Build](#build) · [CPU replays](#cpu-comparisons) · [Maintain the register](#maintaining-the-claims)
 
 ## Proof index
 
@@ -22,7 +24,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
-Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+Each category opens its detailed claim table on GitHub. The [registry export](registry.json) identifies the engine revision used for the law and operator counts. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Numerical results span several engine revisions. Each applies to the cases and revision in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
 On [D534](PROGRESS.md#d534-membrane), all 76 membrane cases pass. The two [power and heat failures on D530](PROGRESS.md#fr69-limits) and the [integer rotor allocation failure on D513](PROGRESS.md#d513-rotor-products) now have passing replays. The [division comparison](PROGRESS.md#d534-division) checks both slots in 16 events and tests 6,607 products in each of five execution modes.
 
@@ -216,7 +218,7 @@ For new physics claims, look first for a compatible public theorem with matching
 
 The single-site binding proof derives the Langmuir formula locally. For several forms and ligands, Physlib’s finite canonical ensemble gives each Cells form fraction at fixed free ligand activities. The binding claim also records how a magnesium–ATP affinity measured in one preparation performed in another. The face-power check imports the ATOMS Lab dimensional algebra. [One-site binding](claims/single-site-binding.md) · [Finite binding and ATP measurements](claims/binding-form-ensemble.md) · [Face-power example](claims/extracellular-face-dissipation.md)
 
-The cleft-fill and wash proofs share the same ideal mixing term. Their default proof uses Mathlib’s logarithm bounds. An optional check identifies that term with Mathlib’s relative-entropy function. A second optional check imports Physlib’s two-state ensemble and recovers the equilibrium open probability of a junction gate when the fitted gate coordinate equals the dimensionless energy gap. [Cleft heat](claims/cleft-mixing-heat.md) · [Wash heat](claims/compartment-wash.md) · [Gate specialization](checks/physlib/JunctionEquilibrium.lean)
+The [volume–surface exchange proof](claims/volume-surface-step.md) uses convexity of Mathlib’s relative-entropy function `klFun` to bound the free energy of a redistribution. The cleft-fill and wash proofs use logarithm bounds on the same ideal mixing term. An optional check identifies their formula with `klFun`. A second optional check imports Physlib’s two-state ensemble and recovers the equilibrium open probability of a junction gate when the fitted gate coordinate equals the dimensionless energy gap. [Cleft heat](claims/cleft-mixing-heat.md) · [Wash heat](claims/compartment-wash.md) · [Gate specialization](checks/physlib/JunctionEquilibrium.lean)
 
 Two monotonicity proofs from `grn-lean` also apply directly to the scalar Hill factors in Cells. The optional check compiles the pinned definition and both upstream proofs, verifies the equivalence with our log-space evaluation, and shows that basal channel availability preserves the activating and inhibiting dose responses. The chemistry review records which reaction-network results apply to the closed enzyme fixture. [Hill specialization](checks/hill/Response.lean) · [Regulated channel proof](claims/regulated-state-response.md) · [Chemistry libraries tested against Cells](ENGINE_LAW_VERIFICATION.md#chemistry-libraries-tested-against-cells)
 
@@ -237,23 +239,16 @@ fi
 export PATH="$PWD/.lake/bootstrap/lean-4.19.0-linux/bin:$PATH"
 ```
 
-On the first build, fetch the compiled dependencies for the imported modules. Subsequent edits normally need only `lake build`.
+On the first build, collect the Mathlib modules imported by the default proofs. The cache command also fetches their dependencies. Run this again after adding imports. For edits using the same dependencies, run `lake build`.
 
 ```bash
-lake exe cache get Mathlib.Data.Complex.Exponential \
-  Mathlib.Probability.ProbabilityMassFunction.Binomial \
-  Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Algebra.Order.BigOperators.Group.Finset \
-  Mathlib.Analysis.Calculus.Deriv.Add Mathlib.Analysis.Calculus.Deriv.Inv \
-  Mathlib.Data.Nat.Factorial.Basic Mathlib.Data.Matrix.Mul Mathlib.Tactic.Positivity \
-  Mathlib.Analysis.Calculus.Deriv.MeanValue Mathlib.Analysis.Calculus.Deriv.Pow \
-  Mathlib.Analysis.SpecialFunctions.ExpDeriv \
-  Mathlib.Algebra.BigOperators.Fin Mathlib.Algebra.BigOperators.Field Mathlib.Data.List.Rotate \
-  Mathlib.Algebra.Order.BigOperators.GroupWithZero.List \
-  Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring \
-  Mathlib.Algebra.BigOperators.Group.Finset.Piecewise \
-  Mathlib.Algebra.BigOperators.Group.Finset.Sigma \
-  Mathlib.Algebra.BigOperators.Ring.Finset Mathlib.Data.Real.Basic Mathlib.Tactic.DeriveFintype
-lake build
+(
+  set -eo pipefail
+  find CellsProofs.lean CellsProofs -name '*.lean' -exec \
+    awk '$1 == "import" && $2 ~ /^Mathlib\./ {print $2}' {} + |
+    sort -u | xargs -r lake exe cache get
+  lake build
+)
 ```
 
 To check the ATOMS Lab dimensional algebra on the Cells toolchain, run the following from `lean/`. The first run downloads two source modules and their license from a pinned revision and fetches the compiled matrix-rank dependency if needed. Later runs can use the local cache. The check covers face power, electrode work and the Faraday conversion from molar flux to current. [Optional proofs](checks/units/FacePower.lean) · [Pinned source and compatibility edit](checks/units/check.sh)
@@ -262,10 +257,9 @@ To check the ATOMS Lab dimensional algebra on the Cells toolchain, run the follo
 bash checks/units/check.sh
 ```
 
-For the relative-entropy comparison, the first command fetches the additional compiled Mathlib modules on the Cells pin. The second checks that the mixing term is nonnegative and vanishes exactly at a concentration ratio of one. [Optional proof](checks/mixing/KLFun.lean)
+After building the default proofs, check that the cleft and wash mixing term is nonnegative and vanishes exactly at a concentration ratio of one. [Optional proof](checks/mixing/KLFun.lean)
 
 ```bash
-lake exe cache get Mathlib.InformationTheory.KullbackLeibler.KLFun
 lake env lean -DwarningAsError=true checks/mixing/KLFun.lean
 ```
 
@@ -317,15 +311,18 @@ cells_python=${CELLS_PYTHON:-python}
 
 ### Replaying the D534 checks
 
-The [membrane checks](PROGRESS.md#d534-membrane) cover unequal patches, nearly empty and empty receivers, and closed mesh geometry. The [division checks](PROGRESS.md#d534-division) cover split charges and work, rotor quotas and the same cutoff decisions in compiled windows and live sessions. The last two commands take several minutes. For the earlier D513 arithmetic experiment use its [original driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py). The current `precision` command calls the floor helper introduced in D534.
+The [membrane checks](PROGRESS.md#d534-membrane) cover unequal patches, nearly empty and empty receivers, and closed mesh geometry. The [division checks](PROGRESS.md#d534-division) cover split charges and work, rotor quotas and the same cutoff decisions in compiled windows and live sessions. The `windows` and `live` sections each take several minutes. The command stops at the first failed section and returns its exit status. For the earlier D513 arithmetic experiment use its [original driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py). The current `precision` command calls the floor helper introduced in D534.
 
 ```bash
-for section in exchange limits geometry; do
-    "$cells_python" -B checks/membrane_surface.py "$section" || break
-done
-for section in paired rotors precision windows live; do
-    "$cells_python" -B checks/moving_slot_division.py "$section" || break
-done
+(
+  set -e
+  for section in exchange limits geometry; do
+    "$cells_python" -B checks/membrane_surface.py "$section"
+  done
+  for section in paired rotors precision windows live; do
+    "$cells_python" -B checks/moving_slot_division.py "$section"
+  done
+)
 ```
 
 ### Replaying the D508 checks

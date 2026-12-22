@@ -3565,6 +3565,50 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Lane A `strace`-scoped non-`src/` stack gate (`/mnt/workspaces/Cells/gate-viz-8d0fbaf92-20261222/out/{stack.json,stack.log,gate/gate.log}`, D358):**
   - **PASS (`done = 0`, `17.8 min` total, `LANE=A` `CPUs 0–3, 16–19`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `67562b0ec130` [tree `64aae91f423a`] landed bit-for-bit on `main` `2409504c2`):** `preflight` 0, IDs `12,344 → 12,344` (`+0`, `0` missing), pre-lock `7/7` (`104 s`, `cold 0`), `strace`-selected Tiers 1+2 **`270/270` `0 changed`** (`263` ran + `7` reused, `900 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D537: Lean D534 setup/replay docs follow-up (`lean-d534-docs-20261221` `bf81f46c3` → `b7fd693f8`) landed, and cold `nightly/20261222` passed
+
+2026-12-22.
+
+- **Lean docs follow-up (`lean-d534-docs-20261221` `bf81f46c3b3f` → `b7fd693f8`, `12` strictly `lean/`-only Markdown/JSON files, `0` files outside `lean/`, `+0` pytest IDs):**
+  - Refreshes Lean setup and replay commands (`lean/README.md`, `lean/PROGRESS.md`, `lean/COVERAGE.md`) and repairs historical evidence links across `lean/claims.json` and 8 claim pages.
+- **Qualification retry & `lean-ready.sh` (`/mnt/workspaces/Cells/lean-d534-docs-20261221/qualification-retry-20261222/qualification.result`):**
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh bf81f46c3b3fb0c028ead10bc98ff6a66f198e1c /mnt/workspaces/Cells/lean-d534-docs-20261221/qualification-retry-20261222` returned **`GO`** against `origin/main` (`404083312`): gate `done = 0`, gated head exact tip, empty patch, clean trial merge, `12` strictly `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`.
+- **Cold `nightly/20261222` (`404083312`, Lane A):** **[PASSED](/mnt/workspaces/Cells/nightly/20261222/verdict.json)** (`tiers_exit: 0`, `map_exit: 0`, `map_verdict: "passed"`, `0 changed`, `525/528` traced, fresh `scope-map.json` published).
+
+## D538: O2 first declared runnable molecular machine (`cells.machine.atp_synthase@1`, `bf2240829` → `a4d36358a`) and `visualizer` heads 20+21 (`0e103a4d3` → `914b2ece6`) landed
+
+2026-12-22.
+
+- **Head 1 — O2 declared runnable molecular machine (`o2-atp-synthase-machine` `bf2240829719` → `a4d36358a20c`, `17` files, `+1` test file `tests/unit/test_atp_synthase_machine.py` [cold measured `67.79 s`, Tier 2], `+3` pytest IDs):**
+  - Introduces the neutral O2 machine registry (`src/cells/registry/machines.py`: `MachineRegistry`, `MachineDeclaration`, `BoundPiece`, `BiologicalIdentity`, `BiologicalPreparation` with optional `c_ring_subunits`, positive-only stoichiometry, and mandatory callable `build_transporter` + `build_world_definition` structurally refusing illustration-only entries) and `docs/O2_DECLARED_MACHINES_DESIGN.md` (scaling cost: `4` hand-edited files for the next machine, `0` registry/manifest/page-tool edits).
+  - Adds the first declared runnable molecular machine `cells.machine.atp_synthase@1` (`src/cells/machines/atp_synthase.py`, `EC 7.1.2.2`, `GO:0045259`) with 4 `stoichiometry_only` biological reference preparations (`yeast_mito_c10` taxon `4932`, `bacillus_ps3_c10` taxon `2334`, `bovine_mito_c8` taxon `9913`, `spinach_chloroplast_c14` taxon `3562`), aligned `1000.0 mM` defaults across thermodynamic stall-potential / $\Delta\mathrm{pH}$ helpers and vesicle builders, runnable in both `resolved_pump_tissue@3` and `resolved_pump_composite@1` with compiled device/host restart parity.
+  - Emits companion `cells.machines_manifest@1` via `python -m cells declarations --machines-out` alongside `--out` and `--standing-out` (`docs/library/DECLARATIONS_FORMAT.md`), leaving `cells.declarations@3` (`121` pieces, `15` models) and `cells.standing_manifest@1` backwards-compatible, adds `machines` standing record (`docs/library/standing.json`) and auto-generated library page (`docs/library/cells/machines/machine.atp_synthase@1.md`, `scripts/library_pages.py --check` `0` findings over `26` pages).
+  - **2-round independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/o2-atp-synthase-audit-20261221/REVIEW.md)):** **`APPROVE`** (`0` open blockers/nits, `104/104` adversarial probes, `27/27` immutable frozen-snapshot tests, read-only `visualizer/tools/extract_laws.py` `0` errors/warnings, Lean `--live-registry` `75` laws / `40` operators, `ruff 0`, privacy `0/0/0/0`).
+  - **D224 test-cost note:** `+3` pytest IDs (`tests/unit/test_atp_synthase_machine.py` `+2`, cold 1-file measured `67.79 s`, Tier 2, `/mnt/workspaces/Cells/o2-atp-synthase-measure-20261221/measure/measured.json`; `tests/unit/test_declarations.py` `+1`; `0` removed IDs).
+- **Head 2 — `visualizer` heads 20+21 (`origin/visualizer` `0e103a4d351b` → `914b2ece6b27`, `52` files strictly under `visualizer/`, `0` `src/` files, `0` watched parity files, `+0` pytest IDs):**
+  - Head 20 (`80d60c39c`): content-addressed `/r/store/<hash>/<name>` release store (`stage_site.mjs`), small page shell (`59 KB` / `15 KB` gzipped vs `6.9 MB`), `cells.visualizer.files@1` block (`files.js`), and browser-side public replay keep (`spatial_keep.js`, capped at `768 MiB` / half quota, digest-verified, About panel forget button).
+  - Head 21 (`0e103a4d3`): fixes two drawing/UI faults (shared renderer reflection studio eliminating `12 MB`/open GPU memory leak in `environment.js`; single protein-search listener in `atlas_nav.js`), skips hidden picking triangles (`stage.js`), uses hardware 32-bit volume filtering where supported (`spatial_field_grid.js`), reduces replay panel layout/style thrashing (`styles.js`, `spatial_card.js`, body-model text cache), omits press-only forms from draw, and removes unused `src/standalone/laws-options/`.
+  - Viewer checks at `e49a0338d` (note-only commit above): Node `1,233` passed / `0` failed / `1` not run; browser `129/129` (`3,681/3,681`); staged site check `272/272`; privacy scan `0/0/0/0`.
+- **2-head Lane B full `src/` stack gate (`/mnt/workspaces/Cells/stack-o2-viz2021-b-20261222/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `29.5 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commits `a4d36358a20c` [tree `e177657a1d02`] and `914b2ece6b27` [tree `257153a067af`] landed bit-for-bit on `main` `9fc4cb1b9`):** `preflight` 0, `ruff` 0 (`11` `.py` files), IDs `12,344 → 12,347` (`+3` exact additions, `0` missing), pre-lock `11/11` (`174 s`, `cold 0`), `crossrev` **`11/11` identical** (`149 s`, `cold 0`), full Tiers 1+2 **`529/529` `0 changed`** (`518` ran + `11` reused, `1,276 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `167 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+## D539: Lean independent review fixes for `cells.machine.atp_synthase@1` (`o2-lean-review-fixes` `4cdfd6913` → `032b84836`) landed
+
+2026-12-22.
+
+- **O2 Lean review fixes (`o2-lean-review-fixes` `4cdfd691312c` → `032b8483601a`, `3` files `src/cells/machines/atp_synthase.py`, `docs/library/cells/machines/machine.atp_synthase@1.md`, `tests/unit/test_atp_synthase_machine.py`; `0` new test files, `+0` pytest IDs, `0` kernel edits):**
+  - Resolves all 4 findings from Lean's independent review of O2 (`/mnt/workspaces/Cells/lean-o2-machine-20261222/REPORT.md`):
+    1. **Implicit water:** adds law-aware `explicit_water: bool = True` to `thermodynamic_stall_potential_V` and `thermodynamic_stall_delta_ph` (`explicit_water=False` omits `mu["Water"]` and `ln(water / c0)` for `SINGLE_ATP_LAW_ID` and refuses non-unit `water_p_mM`), and refuses incompatible explicit water inputs (`water_p_mM`/`water_n_mM != c0`, `held_water=False`, non-zero `potentials["Water"]`) on `SINGLE_ATP_LAW_ID` builders with `ConfigError`.
+    2. **Signed log-sum stall arithmetic & finite-output guards:** replaces intermediate concentration products/ratios with `_finite_fsum` signed log sums across reaction quotients, proton gradients, and buffer `mu_hb` (exact `0.0` for balanced loads across `1e-300..float_max`, exact `-18.7607463 V` / `+17.8380867 V` across extreme proton gradients, fail-closed `ConfigError` on non-finite outputs).
+    3. **Positive finite capacity product:** validates `capacity_fmol_s = rate_constant * abundance` is finite and strictly `> 0.0` before returning the population (refusing `1e-200 * 1e-200 -> 0.0` and `1e200 * 1e200 -> inf`).
+    4. **Biological metadata & primary structural citations:** replaces mixed organism stalk labels with conserved F-type functional roles noting bacterial (`b₂δ`/`γε`), chloroplast (`bb'δ`/`γε`), and mitochondrial (single `b` / `γδε`) lineage differences, cites primary structures (`PDB:2XOK`, `PDB:6N2Y`, `PDB:2XND`, `PDB:2W5J`) alongside turnover studies with tight-coupling `c/3` caveats, and regenerates `docs/library/cells/machines/machine.atp_synthase@1.md` (`scripts/library_pages.py --check` `0 findings over 26 pages`).
+  - **Independent non-builder audit ([REVIEW.md](/mnt/workspaces/Cells/o2-lean-review-audit-20261222/REVIEW.md)):** **`APPROVE`** (`0` blockers; Lean's exact reproducer driver passed **`30/30` ordinary** and **`11/11` `--limits`** with exit `0`, `41/41` standalone edge probes, `27/27` immutable frozen-snapshot tests, `ruff 0`, privacy `0/0/0/0`).
+- **Lane B full `src/` restack gate (`/mnt/workspaces/Cells/stack-change1-o2fix-20261222/out/restack/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `24.0 min` total, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, exact gated trial commit `032b8483601a` [tree `912bbc77beeb`] landed bit-for-bit on `main` `3b504652f`):** `preflight` 0, `ruff` 0 (`2` `.py` files), IDs `12,347 → 12,347` (`+0`, `0` missing), pre-lock `8/8` (`65 s`, `cold 0`), `crossrev` **`11/11` identical** (`109 s`, `cold 0`), full Tiers 1+2 **`529/529` `0 changed`** (`521` ran + `8` reused, `1,102 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `166 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
+
+
 
 
 

@@ -3197,7 +3197,7 @@
         "Seven-cycle public host fixture": "tests/unit/test_mito_cycle_laws.py#L85-L144",
         "Public engine runner": "src/cells/execution/runner.py",
         "Signed N and P ledger contributions": "src/cells/kinds/transporter.py#L844",
-        "Generic passive open-circuit face component": "src/cells/numerics/extracellular_field.py#L78-L139",
+        "Generic passive open-circuit face component": "src/cells/numerics/extracellular_field.py#L78-L132",
         "Charge and thermal constants": "src/cells/laws/electrochemistry.py",
         "Per-form outer face outstanding in the mitochondrial comparison": "validation/mitochondria/component_comparison.py#L35-L41"
       },
@@ -3308,7 +3308,7 @@
       "record_revision": "36f778812782bc352a9fe3666c579b85bc87ca28",
       "sources": {
         "Per-producer counters and replacement balance": "docs/TEMPLATED_POLYMERISATION_LAWS.md#L1483-L1515",
-        "Division of the event reports between the two owners": "docs/TEMPLATED_POLYMERISATION_LAWS.md#L1773-L1787",
+        "Division of the event reports between the two owners": "docs/TEMPLATED_POLYMERISATION_LAWS.md#L1773-L1786",
         "Cells writes the numerical state and clock to its checkpoint": "src/cells/records/io.py#L86",
         "Reference copy-to-fmol conversion": "validation/gene_regulation/sheet_check.py#L96"
       },
@@ -4057,7 +4057,7 @@
       "engine_revision": "587ba7873ac7c3112c00639687d7d86ee186c6fd",
       "record_revision": "a86c914fa3e0021c8b5c6335f8c402cf264c80ba",
       "sources": {
-        "Stand-in geometry and initial stocks": "validation/tissue/wash_schedule_fixtures.py#L55-L88",
+        "Stand-in geometry and initial stocks": "validation/tissue/wash_schedule_fixtures.py#L55-L83",
         "Gross collection and refill": "src/cells/operators/wash_schedule.py#L420-L501",
         "Binding and release rates on main": "src/cells/operators/site_occupancy.py#L901-L906",
         "Scheduled controls at the event": "src/cells/definitions/pump_composite_spec.py#L258-L280",
@@ -4117,7 +4117,7 @@
         "Surface binding rate and sign convention": "src/cells/operators/site_occupancy.py#L927-L932",
         "Scheduled controls at the event": "src/cells/definitions/pump_composite_spec.py#L258-L280",
         "Accepted history and checkpoint": "src/cells/execution/runner.py",
-        "Node and stand-in well fixtures": "validation/tissue/wash_schedule_fixtures.py#L56-L115",
+        "Node and stand-in well fixtures": "validation/tissue/wash_schedule_fixtures.py#L56-L93",
         "Well geometry and initial free tracer": "validation/tissue/secreted_species_fixtures.py",
         "Node versus stand-in regression": "tests/unit/test_wash_schedule_runs.py#L61-L93"
       },
@@ -4287,9 +4287,9 @@
       "sources": {
         "Ion sample and refill": "src/cells/operators/wash_schedule.py#L421-L436",
         "Cumulative ion counters": "src/cells/operators/wash_schedule.py#L478-L491",
-        "Finite well and wash definition": "validation/tissue/wash_schedule_fixtures.py#L35-L90",
+        "Finite well and wash definition": "validation/tissue/wash_schedule_fixtures.py#L30-L83",
         "Public runner": "src/cells/execution/runner.py#L384",
-        "Public unchanged-ion regression": "tests/unit/test_wash_schedule_runs.py#L62-L92"
+        "Public unchanged-ion regression": "tests/unit/test_wash_schedule_runs.py#L62-L90"
       },
       "record_inputs": {
         "Exact wash identity": "lean/CellsProofs/Tissue/CompartmentWash.lean"
@@ -14244,7 +14244,7 @@
             ],
             "uncertainty": "Three repeat experiments per setting. The registered typical tolerance was about 0.25 in log rate. The six fit rows had χ² = 98.6 on four degrees of freedom.",
             "assessment": "Five of five held-out rates passed. Two were below the viscosity calibration range. Individual areas and reversible openings were unresolved.",
-            "report": "docs/DECISIONS.md#d298-the-vesicle-rupture-blind-test-passes-set-1-five-of-five-set-2-five-of-five-one-sided-weak"
+            "report": "docs/history/DECISIONS_D001_D400.md#d298-the-vesicle-rupture-blind-test-passes-set-1-five-of-five-set-2-five-of-five-one-sided-weak"
           },
           {
             "dataset_id": "olbrich2000_tension_ramp",
@@ -16445,7 +16445,7 @@
             "context": "Wild-type human Kv1.5 in Ltk− cells, whole-cell clamp, 4 mM extracellular K, 21–23 °C. The tail voltage changed from −40 to −30 mV between pH conditions.",
             "role": "descriptive",
             "uncertainty": "Mean ± SEM. Midpoint groups included 38 control and 27 acidic recordings. Tail voltages differed by 10 mV between conditions.",
-            "assessment": "At pH 7.4 and 6.5 the midpoint was −14.2 ± 2.1 and +3.1 ± 0.7 mV. The dominant activation time constant at +60 mV also increased from 2.10 ± 0.20 to 4.23 ± 0.30 ms. Separately normalized curves leave the absolute conductance scale open. The fast and slow tail-decay components are separate published readouts available for a future comparison. [FR-63 source audit](../PROGRESS.md#fr63-holdout-audit)",
+            "assessment": "At pH 7.4 and 6.5 the midpoint was −14.2 ± 2.1 and +3.1 ± 0.7 mV. The dominant activation time constant at +60 mV also increased from 2.10 ± 0.20 to 4.23 ± 0.30 ms. Separately normalized curves leave the absolute conductance scale open. The fast and slow tail-decay components are separate published readouts available for a future comparison. [FR-63 source audit](https://github.com/Eidosoma/Cells/blob/a5c5593df67edde4e0b8c96bff88cbb59d4845df/lean/PROGRESS.md#fr63-holdout-audit)",
             "report": "lean/PROGRESS.md#paired-calibration-and-leaflet-packing"
           },
           {
