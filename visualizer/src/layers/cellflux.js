@@ -272,21 +272,10 @@ export class CellFlux {
     const experiment = catalogue.experimentOf(entry);
     const about = { title: experiment.label || null, status: statusWords(experiment), plain: experiment.plain || null, record: experiment.outcome?.text || null, catalogue: entry };
     (async () => {
-      // A load the network gave up on (it was cancelled, or the connection failed) is asked for again, twice, a moment apart.
-      const again = async (load) => {
-        for (let attempt = 1; ; attempt++) {
-          try {
-            return await load();
-          } catch (error) {
-            if (attempt >= 3 || !(error instanceof TypeError)) throw error;
-            await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
-          }
-        }
-      };
-      const run = await again(() => loadRun(entry));
+      const run = await loadRun(entry);
       // The records the loop reads come in files of their own beside the run's: fetched first, so that the loop is read once.
       const first = readLoop(run, species);
-      if (first.ok) for (const part of loopStreams(first.loop).needs) await again(() => loadPart(run, part));
+      if (first.ok) for (const part of loopStreams(first.loop).needs) await loadPart(run, part);
       this.fetches.delete(key);
       const answer = this.setLoop(species, run, about, key);
       if (!answer.ok) throw new Error(answer.why);

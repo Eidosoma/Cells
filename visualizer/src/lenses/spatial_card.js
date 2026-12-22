@@ -998,7 +998,8 @@ export class SpatialCard {
   }
 
   /**
-   * The values at the playhead: one row for each track any arm records (`rows`), one column for each arm, a context
+   * The values at the playhead: one row for each track any arm records (`rows`; blocks one under another, not one grid,
+   * which would lay all its rows out again for one value changed), one column for each arm, a context
    * entity's under its own name. Its cells are kept, and filled by `readout`. A quantity's members are named by their
    * labels, the one chosen first; a list cut short there has every member under the row, shown when opened.
    */
@@ -1441,7 +1442,8 @@ export const CARD_STYLES = `
 .sp-failed{margin:0;line-height:1.4}
 .sp-problems{margin:0;padding-left:16px;display:grid;gap:4px;overflow-wrap:anywhere}
 .sp-problems code{font-size:11px}
-.sp-values{display:grid;gap:3px;font-variant-numeric:tabular-nums}
+.sp-values{display:flow-root;font-variant-numeric:tabular-nums}
+.sp-values>*+*{margin-top:3px}.sp-values>*+.sp-group{margin-top:6px}.sp-values>.sp-all-members{display:flow-root}
 .sp-row{display:grid;grid-template-columns:minmax(0,1.2fr) repeat(var(--sp-arms,1),minmax(0,1fr));gap:6px;align-items:baseline}
 .sp-row strong{text-align:right;font-weight:600}
 .sp-head span{font-size:11px;font-weight:650;text-align:right;color:var(--muted)}

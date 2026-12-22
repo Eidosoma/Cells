@@ -18,6 +18,28 @@ export function decodeBase64(text) {
   return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 }
 
+/** How long to wait before a file that got no answer is asked for again, in milliseconds: once after each. */
+const WAITS = [400, 1500];
+
+/**
+ * A file of a run, as parsed JSON. A request that gets no answer at all, or whose answer breaks off (a connection just
+ * closed, a network that blinked: fetch throws a TypeError), is made again after each of WAITS before the page gives it up,
+ * as src/lenses/protein_shelves.js asks for the other files beside the page (loadBeside). An answer is taken at its word,
+ * "not there" included: `refused` gives the error for it.
+ */
+async function askedFor(address, fetcher, refused) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetcher(address);
+      if (!response.ok) throw refused(response.status);
+      return await response.json();
+    } catch (error) {
+      if (attempt >= WAITS.length || !(error instanceof TypeError)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, WAITS[attempt]));
+    }
+  }
+}
+
 /** A run file (parsed JSON) as a Run. Throws with the first problems found if it breaks the contract. */
 export function openReplay(file, entry = null) {
   const problems = validateReplay(file);
@@ -42,9 +64,7 @@ export async function loadRun(entry, { root = globalThis.document, fetcher = glo
   } else {
     if (!entry.file) throw new Error("the catalogue gives no file for this run");
     if (typeof fetcher !== "function") throw new Error("this page cannot fetch the run");
-    const response = await fetcher(addressOf(entry.file, readFiles(root)));
-    if (!response.ok) throw new Error(`${entry.file} answered ${response.status}`);
-    file = await response.json();
+    file = await askedFor(addressOf(entry.file, readFiles(root)), fetcher, (status) => new Error(`${entry.file} answered ${status}`));
   }
   const run = openReplay(file, entry);
   if (run.id !== entry.id) throw new Error(`the file holds run ${run.id}, not ${entry.id}`);
@@ -89,8 +109,8 @@ export async function loadPart(run, partId, { root = globalThis.document, fetche
       }
     } catch (error) {
       if (!inline) fetched.get(run)?.delete(name); // a file whose part could not be taken in is fetched again when asked for again
-      // The error names the file and the part and stays of its own kind: a load the network gave up on (a TypeError, as
-      // fetch throws it) is still one, so that whoever asks again for such a load can tell it (src/layers/cellflux.js).
+      // The error names the file and the part and stays of its own kind: a load the network gave up on, asked for again and
+      // given up (askedFor), is still a TypeError, as fetch throws it.
       const said = `${where}${/^answered /.test(error.message) ? " " : ": "}${error.message}`;
       throw error instanceof TypeError ? new TypeError(said, { cause: error }) : new Error(said, { cause: error });
     }
@@ -114,9 +134,7 @@ async function fetchedPart(run, partId, name, fetcher, root) {
   if (!files.has(name)) {
     if (typeof fetcher !== "function") throw new Error("this page cannot fetch the run's records");
     const promise = (async () => {
-      const response = await fetcher(addressOf(name, readFiles(root)));
-      if (!response.ok) throw new Error(`answered ${response.status}`);
-      const file = await response.json();
+      const file = await askedFor(addressOf(name, readFiles(root)), fetcher, (status) => new Error(`answered ${status}`));
       const several = file?.format === PARTS_FORMAT;
       const problems = several ? validateParts(file, run.id) : validatePart(file, run.id, partId);
       if (problems.length) throw new Error(problems[0]);

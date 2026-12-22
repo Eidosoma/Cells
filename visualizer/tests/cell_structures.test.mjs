@@ -18,6 +18,7 @@ import { CellLens } from "../src/lenses/cell.js";
 import { Part } from "../src/lenses/cell_dress.js";
 import { organelleModels } from "../src/lenses/machines_shelf.js";
 import { Stage } from "../src/core/stage.js";
+import { spaced, tube, tubes } from "../src/lenses/parts/geometry.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const json = (file) => JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));
@@ -248,6 +249,47 @@ test("a free chromosome's panel says what was drawn: the thread's width and leng
   }
   const { handles } = built("human", "schematic");
   assert.equal(handles.structures.chromatin, undefined, "a cell with a nucleus: its chromatin is the nucleus's, and says nothing of a free thread");
+});
+
+// A string's thread and the chromosome are written straight into numbers (parts/geometry.js, `tube`), so that a cell with
+// some hundred strings is built in a fraction of the time (a replay's many bodies are many such cells): the picture is the
+// same because the numbers are, bit for bit, and the work is counted in the points a path is asked for, never timed.
+test("a tube written straight into numbers is three.js's own to the bit, open and closed, and a bacterium's strings and chromosome ask no path for a point", () => {
+  const bits = (array) => [array.constructor.name, Buffer.from(array.buffer, array.byteOffset, array.byteLength).toString("base64")];
+  const numbers = (geometry) => [geometry.index.array, geometry.attributes.position.array, geometry.attributes.normal.array, geometry.attributes.uv.array].map(bits);
+  const helix = (turn) => Array.from({ length: 7 }, (_, k) => new THREE.Vector3(3 + Math.cos(k * 1.05 + turn), k * 0.9 - 2, Math.sin(k * 1.05 + turn)));
+  for (const [points, closed, type, segments, radius, around] of [[helix(0), false, "centripetal", 42, 0.16, 5], [helix(2), false, "chordal", 13, 0.3, 3], [helix(4), true, "catmullrom", 97, 0.075, 5], [helix(0).map((point) => point.setX(0).setZ(0)), false, "centripetal", 9, 0.2, 6]]) {
+    const path = () => new THREE.CatmullRomCurve3(points, closed, type, 0.5), made = tube(path(), segments, radius, around, closed), own = new THREE.TubeGeometry(path(), segments, radius, around, closed);
+    assert.deepEqual(numbers(made), numbers(own), `${type}, ${closed ? "closed" : "open"}`);
+    assert.deepEqual([made.type, { ...made.parameters, path: null }], [own.type, { ...own.parameters, path: null }]);
+    assert.deepEqual(spaced(path(), 80), path().getSpacedPoints(80), "and points evenly spaced along it (a thread's centreline, thread_forms.js)");
+    // Planted: a tube of a hair more, found.
+    assert.notDeepEqual(numbers(tube(path(), segments, radius * (1 + 1e-6), around, closed)), numbers(own), "planted: a wider tube, found");
+  }
+  // Many in one shape, one after another, each with its own faces.
+  const strings = [0, 1, 2].map((turn) => ({ path: new THREE.CatmullRomCurve3(helix(turn)), segments: 42, radius: 0.16 })), all = tubes(strings, 5), one = 43 * 6;
+  strings.forEach((string, k) => {
+    const own = tube(string.path, 42, 0.16, 5);
+    assert.deepEqual(bits(all.attributes.position.array.slice(3 * one * k, 3 * one * (k + 1))), bits(own.attributes.position.array));
+    assert.deepEqual([...all.index.array.slice(1260 * k, 1260 * (k + 1))], [...own.index.array].map((vertex) => vertex + one * k));
+  });
+  // What a bacterium asks its paths for while it is built: 41,700 points before, near all of them for its strings and its chromosome.
+  const curve = THREE.CatmullRomCurve3.prototype, asked = curve.getPoint, count = (work) => {
+    let points = 0;
+    curve.getPoint = function (...given) {
+      points += 1;
+      return asked.apply(this, given);
+    };
+    try {
+      work();
+    } finally {
+      curve.getPoint = asked;
+    }
+    return points;
+  };
+  const points = count(() => built("ecoli", "real"));
+  assert.ok(points > 0 && points < 2000, `${points}: the chromosome's length, for its panel's words, and its few flagella (cell_scenery.js), and no string's`);
+  assert.ok(count(() => new THREE.TubeGeometry(strings[0].path, 42, 0.16, 5)) > 300, "planted: one string made by three.js's own, counted");
 });
 
 // ------------------------------------------------------------------ where the Golgi stands (the user, 17 November 2026: option B)

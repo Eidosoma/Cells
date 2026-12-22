@@ -61,7 +61,7 @@ import { APPENDAGES, FOOT_GLASS, MOST, THREAD_GLASS, footDrum, middle, threadPoi
 import { buildStructures } from "../lenses/cell_structures.js";
 import { cite } from "../lenses/machine_parts.js";
 import { ROLES, roleColour } from "../lenses/machine_view.js";
-import { dots, fan, instanced, seeded } from "../lenses/parts/geometry.js";
+import { dots, fan, instanced, seeded, tube } from "../lenses/parts/geometry.js";
 import { membraneShell, outerShell, shellSolid, shellsOf } from "../lenses/parts/shells.js";
 import { BLANK, finishMaterial, ringSpacing, setTheme } from "../lenses/spatial_finish.js";
 import { BodyModel, FAINT, MOST_BEADS, Placings, composeInto, manyOf, multiplyInto, noRaycast, placed, pressable } from "./body_model.js";
@@ -640,11 +640,12 @@ export class RodBacterium extends BodyModel {
   }
 
   buildLayer(name) {
+    if (name === "whole") return this.buildWhole(); // in pieces, a form of cell each
     if (name === "silhouette") this.buildSilhouette();
-    else if (name === "whole") this.buildWhole();
     else if (name === "lines") this.buildLines();
     else if (name === "tubes") this.buildTubes();
     else if (name === "motors") this.buildMotors();
+    return null;
   }
 
   /** A group that draws the cell under the envelope in a layer: drawn under the skin while a quantity colours it, tinted. */
@@ -679,8 +680,10 @@ export class RodBacterium extends BodyModel {
       // What draws nothing (a form a press in the Scope view finds the chromatin by, no colour and no depth) is not drawn:
       // nothing presses it here, and it was a draw a body for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
       if ([].concat(object.material ?? []).every((material) => material.colorWrite === false && material.depthWrite === false)) return;
-      const many = manyOf(object, object.matrixWorld, slot === null ? form.placings : form.wholePlacings, slot);
+      // (Every slot's drawing of an object reads the pieces' matrices and colours the first made.)
+      const drawn = slot === null ? null : (form.drawn ??= new Map()), many = manyOf(object, object.matrixWorld, slot === null ? form.placings : form.wholePlacings, slot, drawn?.get(object));
       if (!many) return;
+      if (drawn && !drawn.has(object)) drawn.set(object, many);
       group.add(many);
       if (slot === null) return;
       many.userData.base = many.visible; // shown with its slot, where it is shown at all
@@ -723,11 +726,13 @@ export class RodBacterium extends BodyModel {
       const v = new T.Vector3().fromBufferAttribute(p, i);
       if (!corners.some((c) => c.distanceToSquared(v) < 1e-18)) corners.push(v);
     }
-    const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]], n = corners.length;
+    const n = corners.length;
     const position = new Float32Array(3 * n * pieces), color = new Float32Array(3 * n * pieces), index = new Uint32Array(12 * pieces);
     const m = new T.Matrix4(), own = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(1, 1, 1), middle = new T.Vector3();
     for (const corner of corners) middle.add(corner);
     middle.divideScalar(n);
+    // Each face wound outwards, as the form's own were: the same for every piece.
+    const faces = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]].flatMap(([a, b, d]) => (corners[b].clone().sub(corners[a]).cross(corners[d].clone().sub(corners[a])).dot(corners[a].clone().sub(middle)) > 0 ? [a, b, d] : [a, d, b]));
     for (let k = 0; k < pieces; k += 1) {
       object.getMatrixAt(k, own);
       m.multiplyMatrices(local, own);
@@ -736,12 +741,7 @@ export class RodBacterium extends BodyModel {
         v.copy(corners[i]).applyMatrix4(m).toArray(position, 3 * (k * n + i));
         c.toArray(color, 3 * (k * n + i));
       }
-      // Each face wound outwards, as the form's own were.
-      for (let f = 0; f < 4; f += 1) {
-        const [a, b, d] = faces[f], ab = corners[b].clone().sub(corners[a]), ad = corners[d].clone().sub(corners[a]), out = corners[a].clone().sub(middle);
-        const outward = ab.cross(ad).dot(out) > 0;
-        index.set(outward ? [k * n + a, k * n + b, k * n + d] : [k * n + a, k * n + d, k * n + b], 12 * k + 3 * f);
-      }
+      for (let f = 0; f < 12; f += 1) index[12 * k + f] = k * n + faces[f];
     }
     const geometry = new T.InstancedBufferGeometry();
     geometry.setIndex(new T.BufferAttribute(index, 1));
@@ -848,7 +848,7 @@ export class RodBacterium extends BodyModel {
       } else if (object.isMesh && g.type === "TubeGeometry" && triangles > 4000) {
         const q = g.parameters, across = (2 * q.radius * scale) / cell;
         kinds = [
-          { geometry: new T.TubeGeometry(q.path, Math.max(16, Math.round(q.tubularSegments / 4)), q.radius, 3, q.closed), from: 0, lod: "whole" },
+          { geometry: tube(q.path, Math.max(16, Math.round(q.tubularSegments / 4)), q.radius, 3, q.closed), from: 0, lod: "whole" },
           { geometry: null, from: DETAIL.tube / across, lod: "near" },
         ];
       } else if (object.isMesh && triangles > 20000) {
@@ -1202,8 +1202,11 @@ export class RodBacterium extends BodyModel {
     return this.params.flagellum.base ? this.foot.through - this.foot.sunk : 0;
   }
 
-  /** Nearer: the whole cell of each form as the Scope view draws it to scale, uncut, and a drum at the foot of each thread. */
-  buildWhole() {
+  /**
+   * Nearer: the whole cell of each form as the Scope view draws it to scale, uncut, and a drum at the foot of each thread.
+   * In pieces, a form each (BodyModel.buildNext): bodies of many lengths are many forms, and all of them at once held the page.
+   */
+  *buildWhole() {
     const { params } = this, group = this.innerOf("whole");
     for (const form of this.forms) {
       const { layout } = form, { frame, parts } = layout;
@@ -1231,6 +1234,7 @@ export class RodBacterium extends BodyModel {
       form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices) and their strength (hairOf)
       for (let slot = 0; slot < form.slots.length; slot += 1) this.drawMany(form, zone, group, slot);
       form.hairs = this.hairSegments(form, hairs);
+      yield;
     }
     // The foot of each thread on its mount, where the species' file names a machine there: the Scope view's plain drum.
     if (params.flagellum.base) {
@@ -2288,7 +2292,7 @@ export class RodBacterium extends BodyModel {
     for (const form of this.forms) for (const own of form.envelope?.values() ?? []) own.dispose();
     for (const form of this.forms) for (const crowd of form.crowds?.values() ?? []) (crowd.mesh.geometry.dispose(), crowd.mesh.material.dispose());
     for (const form of this.forms) for (const hair of form.hairSlots ?? []) hair?.mesh.material.dispose();
-    for (const placings of [this.threads, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.map((form) => form.placings)]) placings?.dispose();
+    for (const placings of [this.threads, this.tubeRows, this.footings, this.motorTurns, this.motorFeet, this.sheathRows, ...this.forms.flatMap((form) => [form.placings, form.wholePlacings])]) placings?.dispose();
     super.dispose();
     this.motor?.dispose();
   }
