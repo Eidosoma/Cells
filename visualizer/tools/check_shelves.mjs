@@ -1069,6 +1069,29 @@ try {
     await press("#atlas-find", 300);
     found = await typeIn("AHA1");
     check("thale cress: AHA1 finds the proton pump AHA1 first", /^Proteins · \d+: AHA1 · ATPase 1, plasma membrane-type \(Cell membrane · /.test(found[0] || ""), JSON.stringify(found));
+    // One listener for a press elsewhere, however many species' searches were made: two species with shelves, there and
+    // back twice. Planted: one more, as each search once added for itself and never took away.
+    const pressed = async () => {
+      const { result } = await page("Runtime.evaluate", { expression: `${V}.shadowRoot` });
+      return (await page("DOMDebugger.getEventListeners", { objectId: result.objectId })).listeners.filter((one) => one.type === "pointerdown").length;
+    };
+    const away = () => evaluate(`${V}.shadowRoot.querySelector(".atlas-results").hidden`), heard = [await pressed()], shown = [await away()];
+    for (const id of ["human", "thalecress", "human", "thalecress"]) {
+      await pickSpecies(id);
+      await until((now) => now.species === id && Boolean(now.map));
+      heard.push(await pressed());
+    }
+    check("the page listens for a press elsewhere as often after four changes of species as before", heard[0] > 0 && heard.every((count) => count === heard[0]), JSON.stringify(heard));
+    await evaluate(`(${V}.shadowRoot.addEventListener("pointerdown", () => {}), true)`);
+    check("planted: a listener a search left behind is counted", (await pressed()) === heard[0] + 1);
+    await still();
+    await press("#atlas-find", 300);
+    found = await typeIn("AHA1");
+    shown.push(await away());
+    await press(".species-pick", 300);
+    shown.push(await away());
+    await press(".species-pick", 300);
+    check("the search made last still puts its results away at a press elsewhere", /AHA1/.test(found[0] || "") && JSON.stringify(shown) === "[false,false,true]", JSON.stringify([found, shown]));
     // A phone: the search opens from the trail's "Find".
     await size(400, 780);
     await open("lens=proteins&species=human&show=own");

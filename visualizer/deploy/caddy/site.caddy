@@ -28,7 +28,9 @@ header {
 	-Server
 }
 
-# A release is written once and never changes: a year, immutable, and not listed by search engines (the root is).
+# A release is written once and never changes: a year, immutable, and not listed by search engines (the root is). The
+# store the releases share (r/store/, docs/HOSTING_AND_API.md, section 12) is under /r/ too and needs no line of its own:
+# each object stands at an address made of its content and is written once, never changed.
 @release path /r/*
 header @release {
 	Cache-Control "public, max-age=31536000, immutable"
@@ -116,7 +118,8 @@ route {
 		respond 404
 	}
 	# The release's .br and .gz copies where the request accepts them; index.html for a folder, whatever the query string.
-	# A release's replay packages (r/<id>/packages/) are served so too, their binary resources by their copies alone.
+	# The store's objects (r/store/<hash>/…: each file a page fetches, the replay packages, three.js, the fonts, the page's
+	# script and scene) are served so too, their copies beside their files, a package's binary resources by their copies alone.
 	file_server {
 		precompressed br gzip
 	}

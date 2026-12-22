@@ -102,7 +102,6 @@ export class HaloferaxLens {
   dispose() {
     this.root.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
     this.stopLook?.();
-    this.studio?.dispose();
     disposeTree(this.root);
   }
   levels() { return this.entry.levels.map((level) => ({ ...level, active: level.id === this.level })); }

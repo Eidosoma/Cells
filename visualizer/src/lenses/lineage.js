@@ -1194,7 +1194,5 @@ export class LineageLens {
     this.water.dispose();
     for (const material of Object.values(this.lipid)) material.dispose();
     disposeTree(this.root);
-    this.environment?.dispose?.();
-    this.studio?.dispose?.();
   }
 }

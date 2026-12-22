@@ -1408,6 +1408,5 @@ export class ProteinLens {
       dim.dispose();
     }
     this.markMaterial.dispose();
-    this.environment?.dispose();
   }
 }

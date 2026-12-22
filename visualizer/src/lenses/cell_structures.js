@@ -407,9 +407,9 @@ function nucleus(env, random, chromatinPart) {
   const cut = env.instanced(speck, chromatin.material({ hue: "bioNucleus", shade: -0.5, roughness: 0.6 }), specks);
   cut.renderOrder = 5;
   chromatin.add(cut);
-  // What a click on the cut faces reaches: the chromatin within.
+  // What a click on the cut faces reaches: the chromatin within. Left out of every frame (a material not visible), met by a press.
   // Drawn on both sides: a click that comes in through the wedge meets its far side.
-  const within = new THREE.Mesh(new THREE.SphereGeometry(core * 0.96, 24, 16), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+  const within = new THREE.Mesh(new THREE.SphereGeometry(core * 0.96, 24, 16), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, visible: false }));
   within.position.copy(c);
   within.userData.pickFilter = notOpened;
   chromatin.add(within);

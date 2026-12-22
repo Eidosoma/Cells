@@ -24,7 +24,7 @@ import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { kindOf } from "../src/lenses/spatial_kinds.js";
-import { Stage } from "../src/core/stage.js";
+import { Stage, metBy } from "../src/core/stage.js";
 import { OrbitRig } from "../src/core/controls.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
@@ -1098,6 +1098,73 @@ function standInStage({ reducedMotion = true } = {}) {
   rig.limits = { minDistance: 1.5, maxDistance: 80, minPolar: 0.05, maxPolar: Math.PI - 0.05 };
   return { camera, rig, reducedMotion, width: 800, height: 600, insets: {}, invalidate() {} };
 }
+
+test("a pick asks no hidden thing for its triangles, nor any it passes through, and finds what asking everything finds", () => {
+  // Made-up trees of boxes on one ray, two deep: some hidden, some passed through, some hidden by their material alone
+  // (there to be pressed, never drawn), some on a layer no ray looks at, some instanced; the second root stands under a
+  // parent that may itself be hidden. What metBy finds is what three.js's own test of everything finds, less what
+  // Stage.pick drops of it, in the same order. Counted: the forms asked that a pick could not return, 0. Planted: everything
+  // asked, as before 22 December 2026, found by the same count.
+  let seed = 22;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, box = new T.BoxGeometry(1, 1, 1), drawn = new T.MeshBasicMaterial({ side: T.DoubleSide }), unseen = new T.MeshBasicMaterial({ visible: false });
+  const caster = new T.Raycaster(new T.Vector3(0.1, 0.1, 50), new T.Vector3(0, 0, -1));
+  const dropped = (object) => {
+    for (let node = object; node; node = node.parent) if (!node.visible || node.userData.unpickable) return true;
+    return false;
+  };
+  const told = (hits) => hits.map((hit) => [hit.distance, hit.object.id, hit.instanceId ?? null]);
+  let asked = [], found = 0, pressOnly = 0;
+  const own = T.Mesh.prototype.raycast, ownMany = T.InstancedMesh.prototype.raycast;
+  for (const [kind, plain] of [[T.Mesh, own], [T.InstancedMesh, ownMany]]) {
+    kind.prototype.raycast = function (...given) {
+      asked.push(this);
+      return plain.apply(this, given);
+    };
+  }
+  try {
+    const wasted = () => asked.filter((object) => object.parent && dropped(object)).length;
+    let planted = 0;
+    for (let n = 0; n < 80; n += 1) {
+      const world = new T.Scene();
+      const grow = (parent, deep) => {
+        for (let k = 0; k < 3; k += 1) {
+          const material = random() < 0.3 ? unseen : drawn, object = random() < 0.3 ? new T.InstancedMesh(box, material, 2) : new T.Mesh(box, material);
+          object.position.set(0, 0, 4 * random() - 2);
+          object.visible = random() > 0.25;
+          object.userData.unpickable = random() < 0.15;
+          if (random() < 0.1) object.layers.set(3);
+          parent.add(object);
+          if (deep) grow(object, deep - 1);
+        }
+      };
+      grow(world, 2);
+      world.updateMatrixWorld(true);
+      const roots = [world.children[0], world.children[1].children[0]];
+      asked = [];
+      const every = caster.intersectObjects(roots, true).filter((hit) => !dropped(hit.object));
+      planted += wasted();
+      asked = [];
+      const met = metBy(caster, roots);
+      assert.equal(wasted(), 0);
+      assert.deepEqual(told(met), told(every));
+      found += met.length;
+      pressOnly += met.filter((hit) => hit.object.material === unseen).length;
+    }
+    assert.ok(planted > 100, "planted: everything asked, found");
+    assert.ok(found > 100 && pressOnly > 10, JSON.stringify([found, pressOnly]));
+  } finally {
+    T.Mesh.prototype.raycast = own;
+    T.InstancedMesh.prototype.raycast = ownMany;
+  }
+  // A thing that answers a ray in its own way is told of every press, hidden or not: what it met, or that it met
+  // nothing, may be read by another (a body model's machine at a foot: rod_bacterium.js, ownRaycast).
+  const group = new T.Group(), teller = new T.Mesh(box, unseen);
+  let heard = 0;
+  teller.raycast = () => void (heard += 1);
+  group.add(teller);
+  group.visible = false;
+  assert.deepEqual([metBy(caster, [group]).length, heard], [0, 1]);
+});
 
 test("the words that the numbers are invented stand at the picture's top in the opening view, and stay there under a camera the visitor turned", async () => {
   // In the view, on a stand-in stage, the forms package opens: the view draws shape_forms@1.
@@ -2726,9 +2793,17 @@ const NEVER = {
     }
     return found;
   },
-  /** No page passes a keep: the resolvers the page makes (src/ui/viewer.js: the package's, the unlisted page's) give none. */
+  /**
+   * No page passes a keep but a site's public page (the nineteenth head's rule): of the resolvers the page makes
+   * (src/ui/viewer.js), the unlisted page's gives none, and the one package's resolver that gives one (pagePackage) gives the
+   * keep `keepFor` makes, which is null on every page but a site's public one. What that keep keeps, and that the unlisted and
+   * local pages keep nothing, is held by what is fetched in tests/spatial_keep.test.mjs.
+   */
   keepPassed(source) {
-    return [...source.matchAll(/httpResolver\(([^;]*?)\)/g)].filter(([, args]) => /\bkeep\b/.test(args)).map(([call]) => call.slice(0, 120));
+    const passed = [...source.matchAll(/httpResolver\(([^;]*?)\)/g)].filter(([, args]) => /\bkeep\b/.test(args) && args !== "at, { fetch: fetches.fetch, keep }").map(([call]) => call.slice(0, 120));
+    if (!/, keep = this\.keepFor\(folder\);/.test(source)) passed.push("pagePackage's keep is not keepFor's");
+    if (!/\n  keepFor\(folder\) \{\n    if \(this\.pageKind\(\) !== "public"\) return null;\n/.test(source)) passed.push("keepFor gives a keep on a page that is not a site's public page");
+    return passed;
   },
   /** A refused case is never a run: no arm, and no valued mark of a sweep, is a refused pick. */
   refusedAsRun(lens, marks = []) {
@@ -3301,6 +3376,57 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.equal(blendedAt(), 0, "planted: the mosaic drawn, found");
     smooth.modeFor = smooth.keptMode;
     delete smooth.keptMode;
+  }
+  // Who blends the values the volume's march meets (GridSource.cardBlends): the shader by hand, or the graphics card's own
+  // filter, one read for eight. The card only where the renderer met filters 32-bit values, the way drawn blends and every
+  // cell of the rows drawn has a value; the texture's filter and the shader's way change together, asked once for each
+  // renderer and again after a lost context is restored. Planted: a row's missing values not looked for, found.
+  {
+    const run = lens.arms[0].run, source = lens.arms[0].scene.field.source, u = source.uniforms, asked = [];
+    const linear = 1006, nearest = 1003, filterOf = () => source.textures[source.slotA].texture.magFilter;
+    const extensions = (has) => ({ has: (name) => (asked.push(name), has) }), able = { extensions: extensions(true) };
+    const now = () => [u.uSpGridCard.value, filterOf()], reread = () => ((source.key = null), source.textures.forEach((held) => held && (held.rowKey = null)), lens.show(true), now());
+    assert.deepEqual(now(), [0, nearest], "no renderer met: blended by hand");
+    source.meet({ extensions: extensions(false) });
+    assert.deepEqual([...now(), ...reread()], [0, nearest, 0, nearest], "a card that does not filter 32-bit values: by hand");
+    const sent = source.textures[source.slotA].texture.version;
+    source.meet(able);
+    source.meet(able);
+    assert.deepEqual([...now(), source.textures[source.slotA].texture.version - sent, asked], [0, linear, 1, ["OES_texture_float_linear", "OES_texture_float_linear"]], "cells with no value: by hand still, the filter given with its values once, and each renderer asked once");
+    source.allGiven = () => true;
+    assert.equal(reread()[0], 1, "planted: a row's missing values not looked for, found");
+    delete source.allGiven;
+    assert.equal(reread()[0], 0);
+    // Every cell given a value (the mask kept, nothing missing under it): the card's, but in the ways that blend nothing.
+    const fieldRow = run.fieldRow;
+    run.fieldRow = (id, segment, row, more) => fieldRow.call(run, id, segment, row, { ...more, none: 0 });
+    assert.deepEqual(reread(), [1, linear], "every cell with a value: the card's");
+    const ways = Object.fromEntries(Object.entries(MODES).map(([name, mode]) => ((u.uSpGridMode.value = mode), [name, source.cardBlends()])));
+    assert.deepEqual(ways, { cell: false, nearest: false, linear: true, smooth: true });
+    source.smooth = false;
+    lens.show(true);
+    assert.equal(u.uSpGridCard.value, 0, "each cell its own value: nothing blended");
+    source.smooth = true;
+    lens.show(true);
+    // Between two saved times both rows count; a context lost and restored gives the renderer new extensions: asked again.
+    u.uSpGridTwo.value = 1;
+    source.slotB = 1 - source.slotA;
+    source.textures[source.slotB] = { ...source.textures[source.slotA], whole: false };
+    assert.equal(source.cardBlends(), false, "the later row with a missing value: by hand");
+    source.textures[source.slotB] = null;
+    source.slotB = source.slotA;
+    u.uSpGridTwo.value = 0;
+    able.extensions = extensions(false);
+    source.meet(able);
+    assert.deepEqual(now(), [0, nearest], "a restored context that no longer filters: by hand, at once");
+    able.extensions = extensions(true);
+    source.meet(able);
+    assert.deepEqual(now(), [1, linear]);
+    source.forget();
+    assert.equal(u.uSpGridCard.value, 0, "no row held: nothing for the card to blend");
+    run.fieldRow = fieldRow;
+    source.meet(null);
+    assert.deepEqual(reread(), [0, nearest], "as before any renderer was met");
   }
   // The line under the field's scale (VIEWER_AND_PACKAGER.md, section 19.12): what the picture is of while it is not the
   // time shown's, said in view; nothing once it is. Each state of the source, as the page reads it.
@@ -4733,7 +4859,7 @@ test("a frame's touch of the reader: asked again only where the chunks about the
 // only where the spans change, memberAliveIn), no run.alive asked of a member while placing (planted: a birth a step
 // late; a member's row kept across a change of the table in force), and the members' trails in one read, each its own
 // (planted: two members' places swapped). About a second (1.1 s with the members, on two loaded processors).
-test("the reader's calls the view takes: lives by their spans, members' by their population's, every trail in one read and each its own, the evidence read later and said so, and no keep passed (planted: a death and a member's birth a step late, a member's row kept across tables, two trails swapped, sound said too soon, a keep)", async () => {
+test("the reader's calls the view takes: lives by their spans, members' by their population's, every trail in one read and each its own, the evidence read later and said so, and no keep passed but the public page's (planted: a death and a member's birth a step late, a member's row kept across tables, two trails swapped, sound said too soon, a keep on the unlisted page, a keep given on every page)", async () => {
   // Lives: the fixture lives, each entity at every saved time of its run, at each birth and death and just before.
   const lens = await viewOf(path.join(packages, "lives"));
   const arm = lens.arms[0], run = arm.run, scene = arm.scene;
@@ -4922,11 +5048,15 @@ test("the reader's calls the view takes: lives by their spans, members' by their
   shaft.stage = null;
   shaft.dispose();
 
-  // No page passes a keep: the page's own resolvers (src/ui/viewer.js) give none; planted, one that does is found.
+  // No page passes a keep but a site's public page: the unlisted page's resolver (src/ui/viewer.js) gives none, and the
+  // public page's package is given `keepFor`'s keep alone; planted, each that does otherwise is found (a keep on the unlisted
+  // page's resolver, a keep given in pagePackage on every page, and keepFor's own word of the public page taken out).
   const viewer = readFileSync(path.join(ROOT, "src", "ui", "viewer.js"), "utf8");
   assert.ok([...viewer.matchAll(/httpResolver\(/g)].length >= 2);
   assert.deepEqual(NEVER.keepPassed(viewer), []);
   assert.equal(NEVER.keepPassed(viewer.replace("httpResolver(base, { fetch: fetches.fetch })", 'httpResolver(base, { fetch: fetches.fetch, keep: cacheKeep("cells-packages") })')).length, 1);
+  assert.equal(NEVER.keepPassed(viewer.replace(", keep = this.keepFor(folder);", ', keep = packageKeep("0".repeat(32));')).length, 1);
+  assert.equal(NEVER.keepPassed(viewer.replace('    if (this.pageKind() !== "public") return null;\n    const entry = entryOf(folder, this.files);', "    const entry = entryOf(folder, this.files);")).length, 1);
 });
 
 // 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is

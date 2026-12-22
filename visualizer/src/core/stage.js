@@ -363,7 +363,7 @@ export class Stage {
     const rect = this.canvas.getBoundingClientRect();
     this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hits = this.raycaster.intersectObjects(roots, true);
+    const hits = metBy(this.raycaster, roots);
     let sketch = null;
     for (const hit of hits) {
       // pickFilter lets a shape ignore hits on parts of it that are clipped away.
@@ -377,7 +377,7 @@ export class Stage {
         // One mesh may hold many parts: its pick is then a function of what was hit.
         if (id === null && node.userData.pick) id = typeof node.userData.pick === "function" ? node.userData.pick(hit) : node.userData.pick;
       }
-      if (!shown || passThrough) continue; // hidden things and illustrations do not stop a click
+      if (!shown || passThrough) continue; // hidden things and illustrations do not stop a click (metBy asks few of them)
       if (blocker) break; // a solid surface such as a plate does
       if (!id) continue;
       if (seeThrough) {
@@ -416,6 +416,32 @@ export class Stage {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
+}
+
+/** Whether a pick passes through this object whatever a ray meets of it, and with it through all it holds. */
+const passed = (object) => !object.visible || Boolean(object.userData.unpickable);
+
+/**
+ * What a ray meets of the roots and all they hold, nearest first: three.js's own Raycaster.intersectObjects, but that a
+ * thing hidden or passed through, itself or by what holds it, is not asked by three.js's own test, which looks at every
+ * triangle of a form near the ray and at every copy of an instanced one. Stage.pick drops every such hit, so its answer
+ * is the same. A thing that answers a ray in its own way (a `raycast` of its own) is asked wherever it stands, since it
+ * may keep what it met, or that it met nothing, for another (src/bodies/rod_bacterium.js, ownRaycast). `visible` is the
+ * object's: a press-only form is hidden by its material alone, and is asked.
+ */
+export function metBy(raycaster, roots) {
+  const hits = [];
+  const ask = (object, through) => {
+    through = through || passed(object);
+    if ((!through || Object.hasOwn(object, "raycast")) && object.layers.test(raycaster.layers) && object.raycast(raycaster, hits) === false) return;
+    for (const child of object.children) ask(child, through);
+  };
+  for (const root of roots) {
+    let through = false;
+    for (let node = root.parent; node; node = node.parent) through = through || passed(node);
+    ask(root, through);
+  }
+  return hits.sort((a, b) => a.distance - b.distance);
 }
 
 /** Free the GPU resources of a lens's objects. */

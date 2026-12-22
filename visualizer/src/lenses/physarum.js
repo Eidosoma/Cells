@@ -140,7 +140,6 @@ export class PhysarumLens {
     }
     const held = new Set();
     this.stopLook?.();
-    this.studio?.dispose();
     this.root.traverse(object => {
       if (object.isInstancedMesh) object.dispose();
       if (object.geometry) held.add(object.geometry);

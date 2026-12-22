@@ -24,7 +24,10 @@
 //                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
 //                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
 //                two rows blended by the weight. No value (the look of no value) where the grid gives none at either
-//                row, outside the grid, or where `present` or the mask is 0.
+//                row, outside the grid, or where `present` or the mask is 0. It reads each cell by its index. The volume's
+//                march alone may let the graphics card's own filter do the blending (spGridMarch: one read for eight),
+//                where GridSource.cardBlends finds it exact but for the filter's rounding of the weights: a card that
+//                filters 32-bit values, a grid drawn blended, and a value in every cell of the rows drawn.
 //   march        the level surface's march along the line of sight to the first crossing, on the card (LEVEL_MARCH) and
 //                on the processor for a probe (marchLevel), by one rule: across cell faces for cells and `sample_only`
 //                nodes, smooth through `linear` nodes only.
@@ -87,6 +90,7 @@ uniform ivec3 uSpGridFrom;
 uniform int uSpGridMode;
 uniform float uSpGridU;
 uniform int uSpGridTwo;
+uniform int uSpGridCard;
 float spGridAt(ivec3 c, out bool ok) {
   ivec3 k = c - uSpGridFrom;
   if (any(lessThan(k, ivec3(0))) || any(greaterThanEqual(k, uSpGridSize))) { ok = false; return 0.0; }
@@ -141,6 +145,27 @@ float spGrid(vec3 p, out bool ok) {
   }
   ok = true;
   return v;
+}
+// The value at a place of the march (VOLUME_FRAGMENT): spGrid's, or, where the card may blend (uSpGridCard,
+// GridSource.cardBlends), the same blend by the card's own filter, one read of each row for eight. Whether a place has a
+// value is found as spGrid finds it, by the cell the place is in, never by the texture's own 0 to 1: a ray's first step
+// often lies on the box's face itself, where the two round apart, and a step more or less is seen in the picture. A
+// value stands at the middle of its place in the texture: a cell's where the cell's middle is, a node's half a place in.
+float spGridMarch(vec3 p, out bool ok) {
+  if (uSpGridCard == 0) return spGrid(p, ok);
+  vec3 g = (p - uSpGridLow) / uSpGridStep;
+  if (uSpGridMode == 2) {
+    ivec3 last = uSpGridFrom + uSpGridSize - 1;
+    ok = !(any(lessThan(g, vec3(uSpGridFrom) - 1.0e-4)) || any(greaterThan(g, vec3(last) + 1.0e-4)));
+    g += 0.5;
+  } else {
+    ivec3 k = ivec3(floor(g)) - uSpGridFrom;
+    ok = !(any(lessThan(k, ivec3(0))) || any(greaterThanEqual(k, uSpGridSize)));
+  }
+  if (!ok) return 0.0;
+  vec3 at = (g - vec3(uSpGridFrom)) / vec3(uSpGridSize);
+  float a = textureLod(uSpGridA, at, 0.0).r;
+  return uSpGridTwo == 0 ? a : mix(a, textureLod(uSpGridB, at, 0.0).r, uSpGridU);
 }`;
 
 /**
@@ -182,7 +207,11 @@ export class GridSource {
       uSpGridMode: { value: 0 },
       uSpGridU: { value: 0 },
       uSpGridTwo: { value: 0 },
+      uSpGridCard: { value: 0 }, // 1: the volume's march lets the card blend (cardBlends)
     };
+    this.asked32 = null; // the renderer's extensions the card was last asked by (meet); null: no renderer met yet
+    this.filters32 = false; // whether that card filters 32-bit values itself
+    this.unmasked = new Map(); // a level of a segment -> whether its rows have no mask at all, so a value in every cell
     this.empty = blank3D();
     this.uniforms.uSpGridA.value = this.uniforms.uSpGridB.value = this.empty;
     this.levels = Math.max(1, this.levelList.length);
@@ -192,6 +221,46 @@ export class GridSource {
   /** The shader's way between a grid's places: a grid of cells drawn smoothly between their middles where `smooth` (the view's own), else as the grid says. */
   modeFor(grid) {
     return grid.values_at === "cell" && this.smooth ? MODES.smooth : modeOf(grid);
+  }
+
+  /**
+   * The renderer a box of the grid is about to be drawn by (spatial_field.js, MarchedBox): whether its card filters 32-bit
+   * values itself (OES_texture_float_linear), asked once for each renderer, and again after a lost context is restored
+   * (three.js then gives the renderer new extensions). The rows' textures and the shader's way change here together, before
+   * the draw that asks. Until a renderer is met, the shader blends by hand.
+   */
+  meet(renderer) {
+    const extensions = renderer?.extensions ?? null;
+    if (extensions === this.asked32) return;
+    this.asked32 = extensions;
+    this.filters32 = extensions?.has?.("OES_texture_float_linear") === true;
+    for (const held of this.textures) if (held) this.filterOf(held.texture);
+    this.uniforms.uSpGridCard.value = this.cardBlends() ? 1 : 0;
+  }
+
+  /** A row's texture given the filter its card can do; every read but the march's is by a cell's index, whatever the filter. */
+  filterOf(texture) {
+    const filter = this.filters32 ? T.LinearFilter : T.NearestFilter;
+    if (texture.magFilter === filter) return;
+    texture.minFilter = texture.magFilter = filter;
+    if (texture.version > 0) texture.needsUpdate = true; // on the card already: a filter is given with its values
+  }
+
+  /**
+   * Whether the volume's march lets the card blend (spGridMarch), or blends by hand as every other drawing does: only on a
+   * card that filters 32-bit values, only in a way that blends (`linear` nodes, cells drawn smoothly), and only where every
+   * cell of the rows drawn has a value, since the filter would lend a missing value's stand-in to its neighbours.
+   */
+  cardBlends() {
+    const u = this.uniforms, mode = u.uSpGridMode.value;
+    if (!this.filters32 || (mode !== MODES.linear && mode !== MODES.smooth)) return false;
+    return Boolean(this.textures[this.slotA]?.whole && (!u.uSpGridTwo.value || this.textures[this.slotB]?.whole));
+  }
+
+  /** The way between the grid's places as chosen now (modeFor), and with it whether the card may blend in the march. */
+  setWay(grid) {
+    this.uniforms.uSpGridMode.value = this.modeFor(grid);
+    this.uniforms.uSpGridCard.value = this.cardBlends() ? 1 : 0;
   }
 
   /** The factor of each level, finest first (the reader's `fieldLevels`). */
@@ -430,7 +499,7 @@ export class GridSource {
       this.useRows(wanted);
     }
     u.uSpGridU.value = uniformsU(wanted);
-    u.uSpGridMode.value = this.modeFor(wanted.grid); // the way between cells as chosen now (one number)
+    this.setWay(wanted.grid); // the way between cells as chosen now (two numbers)
     this.factor = wanted.factor;
     // What the picture shows, written in place: nothing is made at a frame.
     const state = this.drawnState ?? (this.drawnState = { status: "drawn" });
@@ -475,8 +544,8 @@ export class GridSource {
     u.uSpGridStep.value.set(step[0], step[1], step[2]);
     u.uSpGridSize.value.set(first.size[0], first.size[1], first.size[2]);
     u.uSpGridFrom.value.set(first.low[0], first.low[1], first.low[2]);
-    u.uSpGridMode.value = this.modeFor(grid);
     u.uSpGridTwo.value = two ? 1 : 0;
+    this.setWay(grid);
     this.key = wanted.key;
     this.factor = wanted.factor;
     this.box = { size: first.size, low: first.low };
@@ -621,6 +690,7 @@ export class GridSource {
     const u = this.uniforms;
     u.uSpGridA.value = u.uSpGridB.value = this.empty;
     u.uSpGridTwo.value = 0;
+    u.uSpGridCard.value = 0;
     u.uSpGridSize.value.set(0, 0, 0);
     this.key = null;
     this.drawnAt = null;
@@ -646,19 +716,35 @@ export class GridSource {
       const data = new Float32Array(Math.max(1, count)), texture = new T.Data3DTexture(data, Math.max(1, nx), Math.max(1, ny), Math.max(1, nz));
       texture.format = T.RedFormat;
       texture.type = T.FloatType;
-      texture.minFilter = texture.magFilter = T.NearestFilter;
+      this.filterOf(texture);
       texture.unpackAlignment = 1;
       texture.generateMipmaps = false;
       this.textures[slot] = held = { texture, data, count, nx, ny };
     }
     held.rowKey = null;
+    held.whole = false;
     const found = this.run.fieldRow(this.field.field_id, wanted.segment, row, { level: wanted.level, box: wanted.box, member: this.member, into: held.data, none: NONE });
     if (found.status !== "read") return found;
     held.texture.needsUpdate = true;
     held.rowKey = rowKey;
     held.size = found.size;
     held.low = found.low;
+    held.whole = !wanted.box && this.allGiven(wanted, row, held.data);
     return found;
+  }
+
+  /**
+   * Whether every cell of a row written for the whole grid has a value (cardBlends): at once where the reader keeps no mask
+   * for the rows of its level (fieldRowView, asked once for each level of a segment), else looked for in the row itself.
+   */
+  allGiven(wanted, row, data) {
+    const level = `${wanted.segment}|${wanted.level}`;
+    if (!this.unmasked.has(level)) {
+      const view = this.run.fieldRowView?.(this.field.field_id, wanted.segment, row, { level: wanted.level, member: this.member });
+      if (view?.status !== "read") return everyGiven(data);
+      this.unmasked.set(level, !view.validity && !view.present);
+    }
+    return this.unmasked.get(level) || everyGiven(data);
   }
 
   /** The value the card draws at a place of the field's frame, worked out here by the same rule from the same 32-bit numbers: for a check and the probe's march. */
@@ -689,6 +775,12 @@ export class GridSource {
     // The store's budget back to the reader's own while no field is shown.
     this.run.releaseField?.(this.field.field_id);
   }
+}
+
+/** Whether no value of a row is the stand-in for one that is missing (NONE). */
+function everyGiven(data) {
+  for (let n = 0; n < data.length; n += 1) if (data[n] < -1e38) return false;
+  return true;
 }
 
 const uniformsU = (wanted) => (wanted.how === "interpolated" ? wanted.u : 0);
@@ -915,14 +1007,14 @@ void main() {
       continue;
     }
     bool ok;
-    float v = spGrid(p, ok);
+    float v = spGridMarch(p, ok);
     if (!ok) continue;
     float level = spLevel(v), a = 1.0 - exp(-opacity * (uSpPower > 0.0 ? pow(level, uSpPower) : 1.0) * dt);
     if (a < 1.0e-5) continue;
     vec3 c = spRamp(v);
     if (uSpLit > 0.0) {
       bool lit;
-      float toward = spGrid(p + uSpLight * h, lit);
+      float toward = spGridMarch(p + uSpLight * h, lit);
       if (lit) {
         float side = clamp(uSpLit * (level - spLevel(toward)) * 3.0, -1.0, 1.0);
         c = side > 0.0 ? mix(c, vec3(1.0), 0.3 * side) : mix(c, c * c, -0.6 * side);

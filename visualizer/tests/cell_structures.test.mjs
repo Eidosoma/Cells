@@ -15,6 +15,9 @@ import { buildCell } from "../src/lenses/cell_parts.js";
 import { structureAbsence, structureDoors, organelles } from "../src/lenses/cell_structures.js";
 import { makeLayout, enlargementOf } from "../src/lenses/cell_layout.js";
 import { CellLens } from "../src/lenses/cell.js";
+import { Part } from "../src/lenses/cell_dress.js";
+import { organelleModels } from "../src/lenses/machines_shelf.js";
+import { Stage } from "../src/core/stage.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const json = (file) => JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));
@@ -88,7 +91,7 @@ function stand(known) {
       material: (options = {}) => keep(options)(new THREE.MeshStandardMaterial()),
       points: (options = {}) => keep(options)(new THREE.PointsMaterial()),
       lineMaterial: (options = {}) => keep(options)(new THREE.LineBasicMaterial()),
-      proxyMaterial: () => new THREE.MeshBasicMaterial(),
+      proxyMaterial: Part.prototype.proxyMaterial, // the lens's own
       add: (...objects) => made.objects.push(...objects),
     });
     if (!parts.has(name)) parts.set(name, []);
@@ -151,6 +154,56 @@ test("each structure is drawn whole, in its own colour, and says what the pictur
     for (const name of ["nucleus", "golgi", "vesicles", "ribosomes"]) assert.ok(handles.structures[name]?.[0]?.[1].includes("the picture's choice"), `${mode}: ${name} says what the picture chose`);
     assert.ok(handles.probes.chromatin, "a place where a click reaches the chromatin");
   }
+});
+
+test("a form there only to be pressed is left out of every frame, and the page's own pick finds it", () => {
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  const stage = { canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) }, pointer: new THREE.Vector2(), raycaster: new THREE.Raycaster(), camera };
+  /** A press at each of some points of a form, from just outside it, until one finds it. */
+  const pressed = (object, root) => {
+    root.updateMatrixWorld(true);
+    const at = object.geometry.attributes.position, index = object.geometry.index, corner = (n) => new THREE.Vector3().fromBufferAttribute(at, index ? index.getX(n) : n);
+    const place = object.matrixWorld.clone(), count = (index ? index.count : at.count) / 3;
+    if (object.isInstancedMesh) place.multiply(new THREE.Matrix4().fromArray(object.instanceMatrix.array, 0));
+    for (let k = 0; k < count; k += Math.ceil(count / 60)) {
+      const [a, b, c] = [0, 1, 2].map((one) => corner(3 * k + one).applyMatrix4(place)), out = b.clone().sub(a).cross(c.clone().sub(a)).normalize(), middle = a.clone().add(b).add(c).divideScalar(3);
+      camera.position.copy(middle).addScaledVector(out, 0.05);
+      camera.lookAt(middle);
+      camera.updateMatrixWorld(true);
+      if (Stage.prototype.pick.call(stage, 50, 50, [root])?.object === object) return true;
+    }
+    return false;
+  };
+  /** Every form of some objects that draws nothing: how many a frame would still pay for, and how many a press misses. */
+  const unseen = (objects) => {
+    const found = [];
+    for (const object of objects) object.traverse((one) => one.isMesh && one.material.colorWrite === false && found.push([one, object]));
+    return { all: found.length, paid: found.filter(([one]) => one.material.visible).length, missed: found.filter(([one, object]) => !pressed(one, object)).length };
+  };
+  const known = ["nucleus", "chromatin", "golgi", "genome", "machine", "rotor", "membrane"], seen = {};
+  for (const [id, mode] of [["human", "schematic"], ["human", "real"], ["syn3a", "real"], ["ecoli", "schematic"], ["ecoli", "real"]]) {
+    for (const [name, parts] of built(id, mode, known).parts) {
+      const objects = parts.flatMap((part) => part.objects);
+      for (const object of objects) object.userData.pick = name;
+      const { all, ...faults } = unseen(objects);
+      assert.deepEqual(faults, { paid: 0, missed: 0 }, `${id}, ${mode}: ${name}`);
+      if (all) seen[name] = (seen[name] || 0) + all;
+    }
+  }
+  console.log(`# forms only pressed: ${JSON.stringify(seen)}`);
+  assert.ok(seen.chromatin && seen.golgi && seen.genome && seen.machine, JSON.stringify(seen));
+  // The Golgi apparatus on the Machines view's shelf, by the shelf's own material.
+  const file = species("human"), shape = file.levels.find((level) => level.id === "cell").shape;
+  const { root } = organelleModels({ shape, parts: file.cell.parts, has: () => true, neighbours: true, notes: [] }, ["golgi-apparatus"]).get("golgi-apparatus");
+  root.userData.pick = "golgi";
+  assert.deepEqual(unseen([root]), { all: 1, paid: 0, missed: 0 });
+  // Planted: the material as it was, paid for in every frame; and the form hidden itself, which no press finds.
+  const golgi = [];
+  root.traverse((one) => one.material?.colorWrite === false && golgi.push(one));
+  golgi[0].material.visible = true;
+  assert.equal(unseen([root]).paid, 1, "planted: a form that draws nothing drawn all the same, found");
+  golgi[0].visible = false;
+  assert.equal(unseen([root]).missed, 1, "planted: hidden as a thing, not by its material, found");
 });
 
 test("a cell without a nucleus: its chromosome carries the circuits, and its ribosomes are the file's count", () => {

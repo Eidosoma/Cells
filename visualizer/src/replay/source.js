@@ -1,7 +1,10 @@
 // Getting one run into the page, as schema/RUN_VIEW.md fixes it ("Packaged for the
-// viewer"): the run is inline in the page, or it is fetched from beside the page.
+// viewer"): the run is inline in the page, or it is fetched from beside the page. A file
+// fetched is asked for at the address the page's files block gives its path (src/core/files.js),
+// which is the path itself on a page with no block; it is named by its path all the same.
 
 import { Run, validateReplay, validatePart, validateParts, PARTS_FORMAT } from "./run.js";
+import { addressOf, readFiles } from "../core/files.js";
 
 /** Base64 text to bytes, in a browser or in Node. */
 export function decodeBase64(text) {
@@ -39,7 +42,7 @@ export async function loadRun(entry, { root = globalThis.document, fetcher = glo
   } else {
     if (!entry.file) throw new Error("the catalogue gives no file for this run");
     if (typeof fetcher !== "function") throw new Error("this page cannot fetch the run");
-    const response = await fetcher(entry.file);
+    const response = await fetcher(addressOf(entry.file, readFiles(root)));
     if (!response.ok) throw new Error(`${entry.file} answered ${response.status}`);
     file = await response.json();
   }
@@ -80,7 +83,7 @@ export async function loadPart(run, partId, { root = globalThis.document, fetche
         if (problems.length) throw new Error(problems[0]);
         run.attach(partId, decodeBase64(file.payload.data));
       } else {
-        const { arrays, done } = await fetchedPart(run, partId, name, fetcher);
+        const { arrays, done } = await fetchedPart(run, partId, name, fetcher, root);
         run.attach(partId, arrays);
         done();
       }
@@ -102,15 +105,16 @@ export async function loadPart(run, partId, { root = globalThis.document, fetche
 
 /**
  * The arrays of one part from the file `name`, fetched once for the run whatever else of it is asked for, and `done`, which
- * lets them go once the run has taken them in (and the file, once all its parts are in).
+ * lets them go once the run has taken them in (and the file, once all its parts are in). It is asked for at the address the
+ * files block of `root`'s page gives `name`.
  */
-async function fetchedPart(run, partId, name, fetcher) {
+async function fetchedPart(run, partId, name, fetcher, root) {
   if (!fetched.has(run)) fetched.set(run, new Map());
   const files = fetched.get(run);
   if (!files.has(name)) {
     if (typeof fetcher !== "function") throw new Error("this page cannot fetch the run's records");
     const promise = (async () => {
-      const response = await fetcher(name);
+      const response = await fetcher(addressOf(name, readFiles(root)));
       if (!response.ok) throw new Error(`answered ${response.status}`);
       const file = await response.json();
       const several = file?.format === PARTS_FORMAT;

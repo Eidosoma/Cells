@@ -1,4 +1,4 @@
-// The site's release of the viewer (tools/stage_site.mjs; docs/HOSTING_AND_API.md, sections 9 and 10), on a made-up
+// The site's release of the viewer (tools/stage_site.mjs; docs/HOSTING_AND_API.md, sections 9, 10 and 12), on a made-up
 // staged folder of a few small files and a page that names the two outside addresses the real page names: the page
 // inside a release is the staged page but for the declared insertions and rewrites, each counted; every other file is
 // the same bytes; release.json lists exactly what stands; a release is written once; the pointer step copies root.html
@@ -18,14 +18,19 @@
 // on each case that reaches them), and some 6 more for the package a maker makes and the release that does not list it
 // (11 s for the packages' test at a load of 50). And the caches a staging keeps: packages kept by every file they were
 // made from (a maker and a source package made, kept, and made again after each of three changes: about 5 s), and
-// compressed copies kept by their file's bytes (three more stagings of the small release: under a second).
+// compressed copies kept by their file's bytes (three more stagings of the small release: under a second). And the site's
+// store (section 12): each file the page fetches, the packages, three.js, the fonts and the page's script and scene, each at
+// the address its content gives, named by the files block or by the page; one tree staged twice shares every object and the
+// second writes none; a changed file has a new address and the object before stands; an address taken by other bytes is
+// refused and never written over; store is no release's id; the retention leaves the store; and a release held to its
+// list finds a store object of it changed, gone or more than listed (planted). About 3 seconds more, no browser.
 //
 //   node --test tests/stage_site.test.mjs
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,8 +38,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
-import { COVER_WAIT, DESCRIPTION, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, TITLE, UNLISTED_POINTER, inlineScripts, jpegSize, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, structuredData, verifyRelease } from "../tools/stage_site.mjs";
+import { COVER_WAIT, DESCRIPTION, FILES_FORMAT, SCENE_NAME, SCRIPT_NAME, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, STORE_ADDRESS, TITLE, UNLISTED_POINTER, filesBlock, folderListing, inlineScripts, jpegSize, keyRefusal, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, storeAddress, storeReport, structuredData, verifyRelease } from "../tools/stage_site.mjs";
 import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
+import { filesBlock as pageFilesBlock } from "../src/core/files.js";
 import { checkUnlisted, newUnlisted, rootRefusal } from "../tools/unlisted_experiment.mjs";
 import { LIST_FORMAT, makeSitePackages, readPackageList } from "../tools/lib/site_packages.mjs";
 import { listedPackages } from "../src/ui/landing.js";
@@ -47,7 +53,27 @@ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const FONTS_LINK = readFileSync(path.join(ROOT, "src", "page.html"), "utf8").split("\n").find((line) => line.includes("fonts.googleapis.com"));
 // The page's own sheet (src/page.css), its first style: the site's first paint takes its colours from it.
 const PAGE_CSS = readFileSync(path.join(ROOT, "src", "page.css"), "utf8");
-const LOCAL_THREE = "./vendor/three/0.170.0/three.module.min.js";
+// The stand-in for three.js the tests stage (setUp), and where the store holds it: a file object, by its bytes.
+const THREE_BYTES = "export const Vector3 = 1;\n";
+const hashOf = (bytes) => sha(bytes).slice(0, 32);
+const THREE_AT = storeAddress(hashOf(THREE_BYTES), "three.module.min.js");
+// The fonts (the tracked vendor/fonts/): a folder object, by its listing; its sheet's address in the store.
+const fontsListing = () => folderListing(Object.entries(snapshotSync(path.join(ROOT, "vendor", "fonts"))).map(([name, digest]) => ({ path: name, sha256: digest })));
+const FONTS_AT = () => storeAddress(hashOf(fontsListing()), "fonts", true);
+/** A store object's file on disk, from its address (/r/store/<hash>/<name>[/<path>]). */
+const inStore = (site, address) => path.join(site, ...address.split("/").filter(Boolean));
+/** Every file under a folder, with its hash, at once (for the fonts' listing). */
+function snapshotSync(folder, prefix = "") {
+  const found = {};
+  for (const entry of readdirSync(path.join(folder, prefix), { withFileTypes: true })) {
+    const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) Object.assign(found, snapshotSync(folder, name));
+    else found[name] = sha(readFileSync(path.join(folder, name)));
+  }
+  return found;
+}
+/** The store object a release lists under `key`. */
+const objectOf = (record, key) => record.store.objects.find((object) => object.key === key);
 // The tracked About words, which a staged page's scene must carry, and a scene that carries them with the map's own record.
 const ABOUT = JSON.parse(readFileSync(path.join(ROOT, "data", "site", "about.json"), "utf8"));
 const REVISION = "abc12345".repeat(5);
@@ -88,7 +114,7 @@ async function setUp({ page = PAGE(), beside = BESIDE, version = "0.170.0" } = {
   const three = path.join(folder, "three");
   await mkdir(path.join(three, "build"), { recursive: true });
   await writeFile(path.join(three, "package.json"), JSON.stringify({ name: "three", version }));
-  await writeFile(path.join(three, "build", "three.module.min.js"), "export const Vector3 = 1;\n");
+  await writeFile(path.join(three, "build", "three.module.min.js"), THREE_BYTES);
   await writeFile(path.join(three, "LICENSE"), "The MIT License\n");
   return { folder, staged, three, site: path.join(folder, "site") };
 }
@@ -105,7 +131,7 @@ async function snapshot(folder, prefix = "") {
   return found;
 }
 
-test("a release holds the staged page but for the declared insertions and the two counted rewrites, and every other file as it was", async () => {
+test("a release holds the staged page but for the declared insertions and the two counted rewrites, its script and scene as file objects of the store that it names, and every other file as it was", async () => {
   const { folder, staged, three, site } = await setUp();
   try {
     const before = await snapshot(staged);
@@ -115,13 +141,36 @@ test("a release holds the staged page but for the declared insertions and the tw
     const index = await readFile(path.join(release, "index.html"), "utf8");
     // Two rewrites, each counted: three.js's address as often as the module imports it, the fonts' link once.
     assert.equal(page.split(THREE_CDN).length - 1, 2);
-    const body = page.replaceAll(THREE_CDN, LOCAL_THREE).replace(FONTS_LINK, '<link rel="stylesheet" href="vendor/fonts/fonts.css">');
+    // The two rewrites write the store's addresses (a module's import and a sheet's link are the page's own, and no files
+    // block reaches them): three.js's file object, and the sheet in the fonts' folder object.
+    const body = page.replaceAll(THREE_CDN, THREE_AT).replace(FONTS_LINK, `<link rel="stylesheet" href="${FONTS_AT()}fonts.css">`);
     const words = pageWords(page), share = await sharePicture();
-    const head = siteHead("v1", words, { share }), text = siteText("v1", words);
-    assert.equal(index, wrap(body, { lang: "en", head, before: `${text}\n${siteCover(words)}` }), "the page is wrapped as the artifact host wraps it, with lang, the site's head, the text without script and the cover ahead of it, and nothing else");
+    // The files block: each file the page fetches beside it, by the path it asks for it at, with its object's hash.
+    const block = Object.fromEntries(Object.entries(BESIDE).map(([name, content]) => [name, hashOf(Buffer.from(content))]));
+    const head = siteHead("v1", words, { share, files: block }), text = siteText("v1", words);
+    // The page a shell: its module script, as the rewrites leave it, a file object named by <script type="module" src>; its
+    // scene, as staged, a file object named by the viewer's element's src (the viewer fetches it where its element holds no
+    // scene); nothing else of the page changed. Put back, they give the whole page as it was wrapped before the store.
+    const [moduleWhole, moduleCode] = /<script type="module">([\s\S]*?)<\/script>/.exec(body);
+    const scriptAt = storeAddress(hashOf(moduleCode), SCRIPT_NAME), sceneAt = storeAddress(hashOf(SCENE()), SCENE_NAME);
+    assert.deepEqual([scriptAt, sceneAt].map((address) => address.split("/").pop()), ["viewer.js", "scene.json"]);
+    const shell = body.replace(moduleWhole, `<script type="module" src="${scriptAt}"></script>`).replace('<cells-viewer id="cells-viewer">', `<cells-viewer id="cells-viewer" src="${sceneAt}">`).replace(`<script type="application/json">${SCENE()}</script>`, "");
+    assert.equal(index, wrap(shell, { lang: "en", head, before: `${text}\n${siteCover(words)}` }), "the page is wrapped as the artifact host wraps it, with lang, the site's head, the text without script and the cover ahead of it, its script and scene named at their addresses, and nothing else");
+    assert.equal(await readFile(inStore(site, scriptAt), "utf8"), moduleCode, "the script, the page's own module as the rewrites leave it");
+    assert.equal(await readFile(inStore(site, sceneAt), "utf8"), SCENE(), "the scene, the page's own JSON block as staged");
+    assert.equal(index.replace(`<script type="module" src="${scriptAt}"></script>`, moduleWhole).replace(` src="${sceneAt}">`, `>`).replace('<p class="boot" id="cells-boot">Loading…</p>\n  \n', `<p class="boot" id="cells-boot">Loading…</p>\n  <script type="application/json">${SCENE()}</script>\n`), wrap(body, { lang: "en", head, before: `${text}\n${siteCover(words)}` }));
+    assert.ok(!/<script type="module">|<script type="application\/json">\{"format":"cells\.visualizer\.scene/.test(index), "no inline module and no scene left in the page");
+    assert.deepEqual(record.store.objects.filter((object) => object.role).map((object) => [object.role, object.key, object.address, object.format]), [["the page's module script", null, scriptAt, null], ["the page's scene", null, sceneAt, "cells.visualizer.scene@1"]]);
+    assert.deepEqual([record.shell.script, record.shell.scene, record.shell.pages["index.html"]], [scriptAt, sceneAt, Buffer.byteLength(index)]);
     // The head, in its order: the title, the description, the site's address as canonical, a link's preview (its picture the
-    // release's own, 1200 by 630, no words over it), the structured data, the text's style, the host profile.
-    assert.deepEqual([...head.matchAll(/<(title|meta|link|script|style)\b([^>]*)>/g)].map((match) => (/(?:name|property|rel|type)="([^"]+)"/.exec(match[2])?.[1] || match[1])), ["title", "description", "canonical", "og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image", "og:image:type", "og:image:width", "og:image:height", "og:image:alt", "twitter:card", "application/ld+json", "style", "style", "application/json"]);
+    // release's own, 1200 by 630, no words over it), the structured data, the text's style, the host profile, the files block.
+    assert.deepEqual([...head.matchAll(/<(title|meta|link|script|style)\b([^>]*)>/g)].map((match) => (/(?:name|property|rel|type)="([^"]+)"/.exec(match[2])?.[1] || match[1])), ["title", "description", "canonical", "og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image", "og:image:type", "og:image:width", "og:image:height", "og:image:alt", "twitter:card", "application/ld+json", "style", "style", "application/json", "application/json"]);
+    // The files block, directly after the host profile and outside the viewer's element (whose first JSON block is its scene).
+    const blockText = `<script type="application/json" id="cells-files">${JSON.stringify({ format: FILES_FORMAT, store: "/r/store/", files: Object.fromEntries(Object.entries(block).sort(([a], [b]) => (a < b ? -1 : 1))) })}</script>`;
+    assert.equal(filesBlock(block), blockText);
+    assert.ok(head.endsWith(`</script>${blockText}`) && /id="cells-host">[^<]*<\/script><script type="application\/json" id="cells-files">/.test(head), "the block directly after the host profile");
+    assert.ok(index.indexOf(blockText) < index.indexOf("</head>") && index.split('id="cells-files"').length === 2, "once, in the head");
+    assert.ok(Object.values(JSON.parse(/id="cells-files">([^<]*)</.exec(index)[1]).files).every((hash) => /^[0-9a-f]{32}$/.test(hash)));
     assert.ok(head.startsWith(`<title>${TITLE}</title><meta name="description" content="${DESCRIPTION}"><link rel="canonical" href="${SITE}">`));
     for (const [name, value] of [["og:url", SITE], ["og:image", `${SITE}r/v1/${SHARE}`], ["og:image:width", "1200"], ["og:image:height", "630"], ["og:title", TITLE], ["twitter:card", "summary_large_image"]]) assert.ok(head.includes(`="${name}" content="${value}"`), name);
     assert.ok(!/twitter:(site|creator)/.test(head), "no account is named");
@@ -161,39 +210,59 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.ok(!/#[0-9a-f]{3,8}(?![0-9a-f])/i.test(style.replace(/--site-[a-z]+:#[0-9a-f]{6}(33)?/g, "")), "no colour but the page's own");
     assert.equal(NOSCRIPT_STYLE, "#cells-text{visibility:visible;animation:none}#cells-cover{display:none}");
     assert.ok(PAGE_CSS.includes(':root:not([data-theme="light"]) {\n    --bg: #0b151e;') && PAGE_CSS.includes(':root[data-theme="dark"] {\n  --bg: #0b151e;'), "the page's sheet has the dark values under both rules, as the site's style does");
-    assert.deepEqual(inlineScripts(index), inlineScripts(body), "the site adds no script that runs (the content policy's hashes are the page's own)");
-    assert.equal(index.split(LOCAL_THREE).length - 1, 2);
-    assert.ok(!/cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/.test(index), "no address of the two other parties is left");
-    assert.deepEqual(record.rewrites.map((item) => [item.what, item.count, item.to]), [["three.js", 2, LOCAL_THREE], ["fonts", 1, "vendor/fonts/fonts.css"]]);
+    assert.deepEqual(inlineScripts(index), inlineScripts(body).filter((script) => script.type === "classic"), "the site adds no script that runs (the content policy's hashes are the page's own); its module runs from its address in the store, which script-src 'self' allows");
+    assert.ok(sitePolicy().includes("script-src 'self'") && sitePolicy({ unlisted: true }).includes("script-src 'self'"));
+    assert.equal(moduleCode.split(THREE_AT).length - 1, 2, "the script imports three.js at its address in the store");
+    assert.ok(!index.includes(THREE_AT), "the shell imports nothing");
+    assert.ok(!/cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|\.\/vendor\//.test(index), "no address of the two other parties is left, nor of a release's own vendor/");
+    assert.deepEqual(record.rewrites.map((item) => [item.what, item.count, item.to]), [["three.js", 2, THREE_AT], ["fonts", 1, `${FONTS_AT()}fonts.css`]]);
     const root = await readFile(path.join(release, "root.html"), "utf8");
     assert.ok(!index.includes(PLAUSIBLE_SCRIPT), "the staged preview leaves out analytics");
     assert.equal(root.split(PLAUSIBLE_SCRIPT).length - 1, 1, "the live page loads the shared tracker once");
     const rootWithoutTracker = root.replace(/<script async src="https:\/\/plausible\.io\/[^"]+"><\/script>\n<script>window\.plausible = [\s\S]*?plausible\.init\(\);<\/script>/, "");
     assert.equal(rootWithoutTracker, index.replace(`<title>${TITLE}`, `<base href="/r/v1/"><title>${TITLE}`));
-    // Every other file of the staged folder, the same bytes at the same path; the staging's own list left out.
-    for (const [name, content] of Object.entries(BESIDE)) assert.deepEqual(await readFile(path.join(release, name)), Buffer.from(content), name);
-    assert.ok(!existsSync(path.join(release, "upload-1.json")));
-    assert.equal(await readFile(path.join(release, "vendor/three/0.170.0/three.module.min.js"), "utf8"), "export const Vector3 = 1;\n");
-    assert.ok(existsSync(path.join(release, "vendor/three/0.170.0/LICENSE")));
-    for (const name of ["fonts.css", "inter/Inter-Regular.woff2", "inter/LICENSE.txt", "space-grotesk/SpaceGrotesk-Variable.woff2", "space-grotesk/OFL.txt"]) {
-      assert.deepEqual(await readFile(path.join(release, "vendor/fonts", name)), await readFile(path.join(ROOT, "vendor/fonts", name)), name);
+    // Every other file of the staged folder, the same bytes, as a file object of the store at the address the block gives
+    // (store, its hash, its own last segment), and no longer in the release's folder; the staging's own list left out.
+    for (const [name, content] of Object.entries(BESIDE)) {
+      const address = `${STORE_ADDRESS}${block[name]}/${path.posix.basename(name)}`;
+      assert.equal(objectOf(record, name).address, address, name);
+      assert.deepEqual(await readFile(inStore(site, address)), Buffer.from(content), name);
+      assert.ok(!existsSync(path.join(release, name)), `${name} is no longer in the release's folder`);
     }
-    // release.json lists exactly the files that stand there, with their bytes, hashes and formats.
+    assert.ok(!existsSync(path.join(release, "upload-1.json")) && !existsSync(path.join(release, "vendor")));
+    // three.js and its licence, file objects; the fonts, one folder object (its sheet names its files relatively), whole.
+    assert.equal(await readFile(inStore(site, THREE_AT), "utf8"), THREE_BYTES);
+    assert.equal(objectOf(record, "vendor/three/0.170.0/three.module.min.js").address, THREE_AT);
+    assert.equal(await readFile(inStore(site, objectOf(record, "vendor/three/0.170.0/LICENSE").address), "utf8"), "The MIT License\n");
+    assert.equal(objectOf(record, "vendor/fonts/").address, FONTS_AT());
+    assert.deepEqual(await snapshot(inStore(site, FONTS_AT())), snapshotSync(path.join(ROOT, "vendor", "fonts")), "the fonts' folder, whole, nothing renamed");
+    // The store holds exactly the objects the release lists, each at its address; every object's bytes are its files' own.
+    const objects = record.store.objects;
+    assert.deepEqual(Object.keys(await snapshot(path.join(site, "r", "store"))).sort(), objects.flatMap((object) => (object.kind === "file" ? [object.address] : object.files.map((file) => `${object.address}${file.path}`))).map((address) => address.slice("/r/store/".length)).sort());
+    assert.ok(objects.every((object) => object.written === true), "a store that held nothing: every object written by this staging");
+    // release.json lists exactly the files that stand in the release's folder, with their bytes, hashes and formats, and
+    // every store object the release uses, by its key, with its address, bytes, SHA-256 and format.
     const stands = await snapshot(release);
     delete stands["release.json"];
     const listed = JSON.parse(await readFile(path.join(release, "release.json"), "utf8"));
     assert.equal(listed.format, "cells.visualizer.release@1");
     assert.deepEqual(Object.fromEntries(listed.files.map((file) => [file.path, file.sha256])), stands);
+    assert.deepEqual(Object.keys(stands).sort(), ["index.html", "llms.txt", "robots.txt", "root.html", "share.jpg", "sitemap.xml", "unlisted.html"], "the release's own folder: its pages, its picture, its root files");
     for (const file of listed.files) assert.equal(file.bytes, (await readFile(path.join(release, file.path))).length, file.path);
-    assert.equal(listed.files.find((file) => file.path === "runs/sheet--a.json").format, "cells.visualizer.replay@1");
-    assert.equal(listed.files.find((file) => file.path === "shapes/pack-animals-ions.json").format, "cells.visualizer.machine-shapes@1", "a pack of the shapes, listed by its format");
+    assert.deepEqual(listed.store.objects.filter((object) => !object.role).map((object) => object.key).sort(), ["vendor/fonts/", "vendor/three/0.170.0/LICENSE", "vendor/three/0.170.0/three.module.min.js", ...Object.keys(BESIDE)].sort());
+    for (const [name, content] of Object.entries(BESIDE)) assert.deepEqual([objectOf(listed, name).bytes, objectOf(listed, name).sha256], [Buffer.byteLength(content), sha(Buffer.from(content))], name);
+    assert.equal(objectOf(listed, "runs/sheet--a.json").format, "cells.visualizer.replay@1");
+    assert.equal(objectOf(listed, "shapes/pack-animals-ions.json").format, "cells.visualizer.machine-shapes@1", "a pack of the shapes, listed by its format");
     assert.equal(listed.files.find((file) => file.path === "index.html").format, null);
+    assert.equal(objectOf(listed, "vendor/fonts/").listing_sha256, sha(fontsListing()), "the fonts' folder object by its listing");
+    assert.deepEqual([listed.block.format, listed.block.store, listed.block.keys, listed.block.unlisted_keys], [FILES_FORMAT, "/r/store/", Object.keys(BESIDE).length, Object.keys(BESIDE).length]);
+    assert.deepEqual(await verifyRelease(release), []);
     assert.deepEqual([listed.release, listed.date, listed.staged.folder, listed.engine.revision], ["v1", "2026-11-19", "publish-v1", "abc12345"]);
     assert.equal(listed.staged.page.sha256, sha(Buffer.from(page)));
     assert.ok(listed.viewer.commit === null || /^[0-9a-f]{40}$/.test(listed.viewer.commit));
     assert.match(listed.viewer.note, /where the site's staging ran; the page was built where its staged folder was made/, "the commit is the staging's, and the record says so");
     assert.deepEqual(listed.inline_scripts, inlineScripts(root), "the live page sets the manifest's inline-script hashes");
-    assert.deepEqual(listed.inline_scripts.map((script) => script.type), ["classic", "classic", "module"], "the tracker download and JSON blocks are excluded");
+    assert.deepEqual(listed.inline_scripts.map((script) => script.type), ["classic", "classic"], "the tracker download, the module (a file of the store) and JSON blocks are excluded");
     // The share picture, the tracked one; the site's root files, made from the page's words and this release.
     assert.deepEqual(await readFile(path.join(release, SHARE)), await readFile(path.join(ROOT, "data", "site", "share.jpg")));
     assert.deepEqual(jpegSize(await readFile(path.join(release, SHARE))), { width: 1200, height: 630 });
@@ -205,7 +274,10 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.equal(await readFile(path.join(release, "sitemap.xml"), "utf8"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITE}</loc><lastmod>2026-11-19</lastmod></url>\n</urlset>\n`);
     const llms = await readFile(path.join(release, "llms.txt"), "utf8");
     assert.ok(llms.startsWith(`# Cells\n\n> ${DESCRIPTION}\n`));
-    for (const line of [`- [Scope](${SITE}?lens=cell): `, `[release.json](${SITE}r/v1/release.json)`, `[cards.json](${SITE}r/v1/cards.json)`, `Each card whole (its standing's sources, the record's items, the rows' references) is in [cards.details.json](${SITE}r/v1/cards.details.json).`, "- FR-1: a closed compartment. Level: Registered pass or judgement. Verdict: passed, 44 of 44 judged criteria, 18 Nov 2026.", `- cells.visualizer.replay@1: [runs/sheet--a.json](${SITE}r/v1/runs/sheet--a.json)`, "- [EXPERIMENT_CARDS.md](https://github.com/Eidosoma/Cells/blob/visualizer/visualizer/schema/EXPERIMENT_CARDS.md)", "- [Source code](https://github.com/Eidosoma/Cells), under the MIT licence", `\n${ABOUT.credit.text}\n`]) assert.ok(llms.includes(line), line);
+    // Each file named at its address as it now is: the release's own in its folder, the store's in the store.
+    const at = (name) => `${SITE}${objectOf(listed, name).address.slice(1)}`;
+    for (const line of [`- [Scope](${SITE}?lens=cell): `, `[release.json](${SITE}r/v1/release.json)`, `[cards.json](${at("cards.json")})`, `Each card whole (its standing's sources, the record's items, the rows' references) is in [cards.details.json](${at("cards.details.json")}).`, "- FR-1: a closed compartment. Level: Registered pass or judgement. Verdict: passed, 44 of 44 judged criteria, 18 Nov 2026.", `- cells.visualizer.replay@1: [runs/sheet--a.json](${at("runs/sheet--a.json")})`, `in the site's store (${SITE}r/store/) each at its address there`, "- [EXPERIMENT_CARDS.md](https://github.com/Eidosoma/Cells/blob/visualizer/visualizer/schema/EXPERIMENT_CARDS.md)", "- [Source code](https://github.com/Eidosoma/Cells), under the MIT licence", `\n${ABOUT.credit.text}\n`]) assert.ok(llms.includes(line), line);
+    assert.ok(!/r\/v1\/(?:cards|runs|shapes|stills|proteins|laws|vendor)/.test(llms), "no file of the store is named at an address in the release's folder");
     // The staged folder is only read, and no path of the machine stands in any file written.
     assert.deepEqual(await snapshot(staged), before);
     const places = [folder, ROOT, os.homedir(), "/home/", "/mnt/", "/Users/"];
@@ -257,11 +329,12 @@ test("the pointer step checks the release, copies its root.html over the pointer
     assert.equal(after["index.html"], after["r/v2/root.html"]);
     for (const kind of ["br", "gz"]) assert.equal(after[`index.html.${kind}`], after[`r/v2/root.html.${kind}`], `the pointer's ${kind} copy is the release's`);
     for (const name of ROOT_FILES) assert.equal(after[name], after[`r/v2/${name}`], `the root's ${name} is the release's`);
-    // A release whose files no longer match its release.json does not get the pointer.
-    const touched = path.join(site, "r", "v1", "cards.json");
+    // A release whose files no longer match its release.json does not get the pointer (one of its own files here; a store
+    // object of it, in the store's own test below).
+    const touched = path.join(site, "r", "v1", "llms.txt");
     await chmod(touched, 0o644);
-    await writeFile(touched, '{"format":"cells.visualizer.experiment_cards@1","cards":["changed"]}');
-    await assert.rejects(movePointerTo({ site, id: "v1", log: quiet }), /no longer matches its release\.json.*cards\.json/);
+    await writeFile(touched, "# Cells, changed\n");
+    await assert.rejects(movePointerTo({ site, id: "v1", log: quiet }), /no longer matches its release\.json.*llms\.txt/);
     assert.equal((await snapshot(site))["index.html"], after["index.html"]);
     assert.equal((await snapshot(site))["index.html.br"], after["index.html.br"]);
     // Back to a release staged without compressed copies: the copies beside the pointer are the other release's, and go.
@@ -271,10 +344,12 @@ test("the pointer step checks the release, copies its root.html over the pointer
     assert.equal(back["index.html"], back["r/v3/root.html"]);
     assert.ok(!("index.html.br" in back) && !("index.html.gz" in back), "no compressed copy of another release's page is left beside the pointer");
     for (const name of ROOT_FILES) assert.equal(back[name], back[`r/v3/${name}`]);
-    // A release staged before the root files (an older one) still releases: the root then holds none of another release's.
+    // A release staged before the root files (an older one, and before the store: its files in its own folder, its
+    // release.json naming no store) still releases: the root then holds none of another release's.
     const old = path.join(site, "r", "v0");
     await mkdir(old);
-    for (const name of ["root.html", "index.html", "cards.json"]) await writeFile(path.join(old, name), await readFile(path.join(site, "r", "v3", name)));
+    for (const name of ["root.html", "index.html"]) await writeFile(path.join(old, name), await readFile(path.join(site, "r", "v3", name)));
+    await writeFile(path.join(old, "cards.json"), BESIDE["cards.json"]);
     const files = [];
     for (const name of ["root.html", "index.html", "cards.json"]) {
       const bytes = await readFile(path.join(old, name));
@@ -329,6 +404,11 @@ test("a page, a folder or node_modules other than expected stops the staging, an
     // A page whose sheet gives no dark theme, or which says nothing while it loads: the cover has no colours or words of its own.
     [{ page: PAGE().replace(':root[data-theme="dark"] {', ":root.dark {") }, /gives no dark --bg, dark --fg, dark --muted, dark --accent/],
     [{ page: PAGE().replace('<p class="boot" id="cells-boot">Loading…</p>', "") }, /says nothing while it loads/],
+    // A page the shell cannot be made from (section 12): two module scripts, a viewer's element with no scene in it or one
+    // that already names a scene by its address.
+    [{ page: `${PAGE()}<script type="module">\nconsole.log(1);\n</script>\n` }, /the page holds 2 module scripts: one is what the site's staging writes to the store as viewer\.js/],
+    [{ page: PAGE().replace('<cells-viewer id="cells-viewer">', '<cells-viewer id="cells-viewer" src="scene.json">') }, /already names a scene by its address \(src\)/],
+    [{ page: PAGE().replace('<cells-viewer id="cells-viewer">', '<cells-viewer id="cells-viewer">\n  <script type="application/json">{}</script>') }, /the page's viewer's element holds 2 JSON blocks: one, its scene, is what the site's staging writes to the store as scene\.json/],
   ];
   for (const [given, refusal] of cases) {
     const { folder, staged, three, site } = await setUp(given);
@@ -347,7 +427,7 @@ test("a page, a folder or node_modules other than expected stops the staging, an
       const list = path.join(folder, "cells-architecture.files.json");
       await writeFile(list, JSON.stringify(Object.fromEntries(Object.keys(BESIDE).map((name) => [name, `out/${name}`]))));
       const { record } = await stageRelease({ staged, site, id: "v1", three, log: quiet, files: list });
-      assert.ok(record.files.some((file) => file.path === "shapes/pack-animals-ions.json"), "the pack is staged by the export's list");
+      assert.ok(record.store.objects.some((object) => object.key === "shapes/pack-animals-ions.json"), "the pack is staged by the export's list");
       await writeFile(list, JSON.stringify(Object.fromEntries(Object.keys(BESIDE).filter((name) => !name.startsWith("shapes/")).map((name) => [name, `out/${name}`]))));
       const before = await snapshot(site);
       await assert.rejects(stageRelease({ staged, site, id: "v2", three, log: quiet, files: list }), /the staged folder is not the export's list: 1 more \(shapes\/pack-animals-ions\.json\)/);
@@ -372,54 +452,214 @@ test("a page, a folder or node_modules other than expected stops the staging, an
   }
 });
 
-test("compressed copies unpack to their files, and the retention lists what lies beyond the newest, never the pointer's release", async () => {
+test("compressed copies unpack to their files, kept copies are the same bytes as made ones, and the retention lists what lies beyond the newest, never the pointer's release, and never the store", async () => {
   const { folder, staged, three, site } = await setUp();
   try {
     const { record } = await stageRelease({ staged, site, id: "v1", date: "2026-11-01", three, log: quiet, compress: true });
     const release = path.join(site, "r", "v1");
     const copies = record.files.filter((file) => file.br || file.gz);
     assert.ok(copies.some((file) => file.path === "index.html") && !copies.some((file) => /\.(jpg|woff2)$/.test(file.path)), "HTML, JSON, JavaScript and CSS, not pictures or fonts");
-    assert.ok(copies.some((file) => file.path === "shapes/pack-animals-ions.json"), "a pack of the shapes has its copies");
     for (const file of copies) {
       const raw = await readFile(path.join(release, file.path));
       if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(release, `${file.path}.br`))), raw, file.path);
       if (file.gz) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(release, `${file.path}.gz`))), raw, file.path);
     }
-    // Kept copies (--compress-cache): staged twice from a cache of them, then once with one byte of a file changed. Each
-    // file's copies are the same bytes as a staging without the cache makes of the same file; the second staging takes
-    // from the cache every copy of a file whose bytes it compressed before; the changed file is compressed anew.
-    const cache = path.join(folder, "compressed"), said = [];
-    const counted = (lines) => lines.map((line) => /; (\d+) files' copies kept from an earlier staging, (\d+) compressed\)/.exec(line)).filter(Boolean).map((match) => [Number(match[1]), Number(match[2])]).at(-1);
-    const copiesOf = async (id, files) => Object.fromEntries(await Promise.all(files.filter((file) => file.br || file.gz).map(async (file) => [file.path, [file.sha256, file.br ? sha(await readFile(path.join(site, "r", id, `${file.path}.br`))) : null, file.gz ? sha(await readFile(path.join(site, "r", id, `${file.path}.gz`))) : null]])));
-    const plain = Object.fromEntries(Object.values(await copiesOf("v1", record.files)).map(([raw, br, gz]) => [raw, [br, gz]]));
-    const sameAsPlain = (copies) => Object.values(copies).filter(([raw]) => plain[raw]).every(([raw, br, gz]) => plain[raw][0] === br && plain[raw][1] === gz);
-    const first = await stageRelease({ staged, site, id: "k1", date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
-    const cold = counted(said);
-    const second = await stageRelease({ staged, site, id: "k2", date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
-    const warm = counted(said);
+    // The store's objects have theirs, beside each file (a folder object's inside it, beside its file): a pack of the shapes
+    // and the fonts' sheet; not a picture or a font.
+    const storeFiles = (one) => one.store.objects.flatMap((object) => (object.kind === "file" ? [object] : object.files.map((file) => ({ ...file, address: `${object.address}${file.path}` }))));
+    const storeCopies = storeFiles(record).filter((file) => file.br || file.gz);
+    assert.ok(objectOf(record, "shapes/pack-animals-ions.json").br && objectOf(record, "vendor/fonts/").files.some((file) => file.path === "fonts.css" && file.br), "a pack of the shapes and the fonts' sheet have their copies");
+    assert.ok(!storeCopies.some((file) => /\.(jpg|woff2)$/.test(file.address)), "not pictures or fonts");
+    for (const file of storeCopies) {
+      const raw = await readFile(inStore(site, file.address));
+      if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(`${inStore(site, file.address)}.br`)), raw, file.address);
+      if (file.gz) assert.deepEqual(zlib.gunzipSync(await readFile(`${inStore(site, file.address)}.gz`)), raw, file.address);
+    }
+    // Kept copies (--compress-cache): three stagings, each into a site of its own (an object that stands in a store is never
+    // written again, so never compressed again either), from one cache of copies: twice, then once with one byte of a file
+    // changed. Each file's copies are the same bytes as a staging without the cache makes of the same file; the second
+    // staging takes from the cache every copy of a file whose bytes it compressed before (the store's objects; the release's
+    // own pages name its id, so they are new bytes each time); the changed file is compressed anew, and only it.
+    const cache = path.join(folder, "compressed");
+    const counted = (lines) => lines.map((line) => /; (\d+) files' copies kept from an earlier staging, (\d+) compressed/.exec(line)).filter(Boolean).reduce(([kept, made], match) => [kept + Number(match[1]), made + Number(match[2])], [0, 0]);
+    const copiesOf = async (one, at) => {
+      const rows = [];
+      for (const file of one.files.filter((item) => item.br || item.gz)) rows.push([file.sha256, ...(await Promise.all(["br", "gz"].map(async (kind) => (file[kind] ? sha(await readFile(path.join(at, "r", one.release, `${file.path}.${kind}`))) : null))))]);
+      for (const file of storeFiles(one).filter((item) => item.br || item.gz)) rows.push([file.sha256, ...(await Promise.all(["br", "gz"].map(async (kind) => (file[kind] ? sha(await readFile(`${inStore(at, file.address)}.${kind}`)) : null))))]);
+      return rows;
+    };
+    const plain = Object.fromEntries((await copiesOf(record, site)).map(([raw, br, gz]) => [raw, [br, gz]]));
+    const sameAsPlain = (rows) => rows.filter(([raw]) => plain[raw]).length > 0 && rows.filter(([raw]) => plain[raw]).every(([raw, br, gz]) => plain[raw][0] === br && plain[raw][1] === gz);
+    const stagedInto = async (id) => {
+      const said = [], into = path.join(folder, `site-${id}`);
+      const result = await stageRelease({ staged, site: into, id, date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
+      return { ...result, counts: counted(said), at: into };
+    };
+    const first = await stagedInto("k1");
+    const second = await stagedInto("k2");
+    const [cold, warm] = [first.counts, second.counts];
     assert.equal(cold[0], 0, "a cache that holds nothing keeps nothing");
     assert.ok(warm[0] > 0 && warm[0] + warm[1] === cold[0] + cold[1] && warm[1] < cold[1], `the second staging takes from the cache what it compressed before (cold ${cold}, warm ${warm})`);
-    for (const one of [first.record, second.record]) assert.ok(sameAsPlain(await copiesOf(one.release, one.files)), `${one.release}: the same copies as without the cache`);
+    for (const one of [first, second]) assert.ok(sameAsPlain(await copiesOf(one.record, one.at)), `${one.record.release}: the same copies as without the cache`);
     const changedName = (await readdir(staged)).find((name) => name.endsWith(".json") && !name.startsWith("upload-"));
     await writeFile(path.join(staged, changedName), `${await readFile(path.join(staged, changedName), "utf8")} `);
-    const third = await stageRelease({ staged, site, id: "k3", date: "2026-11-01", three, log: (line) => said.push(line), compress: true, compressCache: cache });
-    const changed = counted(said);
-    assert.equal(changed[1], warm[1] + 1, `the file with a changed byte (${changedName}) is compressed anew, and only it (warm ${warm}, changed ${changed})`);
-    const file = third.record.files.find((one) => one.path === changedName);
+    const third = await stagedInto("k3");
+    assert.equal(third.counts[1], warm[1] + 1, `the file with a changed byte (${changedName}) is compressed anew, and only it (warm ${warm}, changed ${third.counts})`);
+    const file = objectOf(third.record, changedName);
     assert.ok(file && (file.br || file.gz), changedName);
-    const raw = await readFile(path.join(site, "r", "k3", changedName));
-    if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(site, "r", "k3", `${changedName}.br`))), raw, changedName);
-    if (file.gz) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(site, "r", "k3", `${changedName}.gz`))), raw, changedName);
-    for (const id of ["k1", "k2", "k3"]) await rm(path.join(site, "r", id), { recursive: true, force: true });
+    const raw = await readFile(inStore(third.at, file.address));
+    if (file.br) assert.deepEqual(zlib.brotliDecompressSync(await readFile(`${inStore(third.at, file.address)}.br`)), raw, changedName);
+    if (file.gz) assert.deepEqual(zlib.gunzipSync(await readFile(`${inStore(third.at, file.address)}.gz`)), raw, changedName);
+    // The retention, in the first site: the releases beyond the newest, never the pointer's; the store is no release, and
+    // nothing of it is counted or removed.
     for (const [id, date] of [["v2", "2026-11-02"], ["v3", "2026-11-03"], ["v10", "2026-11-03"]]) await stageRelease({ staged, site, id, date, three, log: quiet });
     await movePointerTo({ site, id: "v1", log: quiet });
-    assert.deepEqual(await retain({ site, keep: 2, log: quiet }), { kept: ["v10", "v3"], beyond: ["v2"] });
+    const store = path.join(site, "r", "store"), storeBefore = await snapshot(store), said = [];
+    assert.deepEqual(await retain({ site, keep: 2, log: (line) => said.push(line) }), { kept: ["v10", "v3"], beyond: ["v2"] });
     assert.ok(existsSync(path.join(site, "r", "v2")), "listed, not removed");
+    assert.ok(said.some((line) => /the store \(r\/store\/\) is no release: not counted, and nothing of it is removed/.test(line)) && !said.some((line) => /\bstore \(/.test(line) && /beyond|kept:/.test(line)), said.join(" | "));
     await retain({ site, keep: 2, remove: true, log: quiet });
-    assert.deepEqual((await readdir(path.join(site, "r"))).sort(), ["v1", "v10", "v3"]);
+    assert.deepEqual((await readdir(path.join(site, "r"))).sort(), ["store", "v1", "v10", "v3"]);
+    assert.deepEqual(await snapshot(store), storeBefore, "--retain --remove leaves the store as it was, the removed release's objects with it");
+    for (const id of ["v1", "v3", "v10"]) assert.deepEqual(await verifyRelease(path.join(site, "r", id)), [], id);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test("the store: a file staged twice has one address and is written once; a changed file has a new address and the object before stands as it was; what no release names is listed and never removed", async () => {
+  const { folder, staged, three, site } = await setUp();
+  try {
+    const store = path.join(site, "r", "store");
+    const first = await stageRelease({ staged, site, id: "a", date: "2026-12-21", three, log: quiet, compress: true });
+    const afterFirst = await snapshot(store), said = [];
+    const second = await stageRelease({ staged, site, id: "b", date: "2026-12-21", three, log: (line) => said.push(line), compress: true });
+    // One tree staged twice: every object at the same address; the second staging wrote none, and the store is as the first left it.
+    const addresses = (one) => one.record.store.objects.map((object) => [object.key, object.address]);
+    assert.deepEqual(addresses(second), addresses(first));
+    assert.deepEqual([first.store.written.length, first.store.standing.length], [new Set(first.record.store.objects.map((object) => object.address)).size, 0]);
+    assert.deepEqual([second.store.written, second.store.standing.length], [[], first.store.written.length]);
+    assert.ok(first.record.store.objects.every((object) => object.written) && second.record.store.objects.every((object) => object.written === false));
+    assert.deepEqual(await snapshot(store), afterFirst, "the second staging wrote nothing into the store");
+    assert.ok(said.some((line) => /: \d+ objects the release uses .*; 0 written now \(0 files, 0\.00 MB, with their compressed copies\), \d+ standing already, each held to its bytes/.test(line)), said.join(" | "));
+    assert.deepEqual(second.record.totals.store.written, { objects: 0, files: 0, bytes: 0 });
+    // One file changed: a new address for it alone, written; the object before untouched; each release as its list has it.
+    const key = "runs/sheet--a.json";
+    await writeFile(path.join(staged, key), '{"format":"cells.visualizer.replay@1","run":"sheet--a","changed":true}');
+    const third = await stageRelease({ staged, site, id: "c", date: "2026-12-21", three, log: quiet, compress: true });
+    const before = objectOf(first.record, key), after = objectOf(third.record, key);
+    assert.notEqual(after.address, before.address);
+    assert.deepEqual(third.store.written, [after.address], "the changed file's object alone is written");
+    const now = await snapshot(store);
+    for (const [name, digest] of Object.entries(afterFirst)) assert.equal(now[name], digest, `${name} stands as it was`);
+    for (const id of ["a", "b", "c"]) assert.deepEqual(await verifyRelease(path.join(site, "r", id)), [], id);
+    // What no release standing in r/ names, once a and b are gone: listed, and nothing removed.
+    for (const id of ["a", "b"]) await rm(path.join(site, "r", id), { recursive: true, force: true });
+    const report = await storeReport({ site, log: quiet });
+    assert.deepEqual(report.unnamed.map((object) => object.address), [before.address]);
+    assert.ok(report.objects.length === new Set(third.record.store.objects.map((object) => object.address)).size + 1 && !report.left.length);
+    assert.deepEqual(await snapshot(store), now, "the listing removes nothing");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("the store: an address that stands with other bytes is refused and never written over; store is no release's id; a release held to its list fails where a store object of it is changed or gone", async () => {
+  // Planted in the store after a first staging, each refused by the next staging before anything is written.
+  const plant = async (file, bytes) => {
+    await chmod(file, 0o644).catch(() => {});
+    await writeFile(file, bytes);
+  };
+  const cases = [
+    ["a file object with other bytes", (site, record) => plant(inStore(site, objectOf(record, "cards.json").address), '{"format":"cells.visualizer.experiment_cards@2","cards":[]}'), /\/r\/store\/[0-9a-f]{32}\/cards\.json stands in the store with other bytes than cards\.json: an object is written once and never changed, and an address taken by other bytes is refused, never written over/],
+    ["a file of a folder object with other bytes", (site, record) => plant(path.join(inStore(site, objectOf(record, "vendor/fonts/").address), "fonts.css"), "/* changed */"), /\/fonts\/ stands in the store with other bytes in fonts\.css than vendor\/fonts\/fonts\.css/],
+    ["a file more in a folder object", (site, record) => writeFile(path.join(inStore(site, objectOf(record, "vendor/fonts/").address), "notes.txt"), "x"), /\/fonts\/ stands in the store with notes\.txt, which is no file of vendor\/fonts\//],
+    ["a compressed copy that unpacks to other bytes", (site, record) => plant(`${inStore(site, objectOf(record, "shapes/pack-animals-ions.json").address)}.br`, zlib.brotliCompressSync("{}")), /pack-animals-ions\.json\.br stands in the store beside \/r\/store\/[0-9a-f]{32}\/pack-animals-ions\.json and does not unpack to its bytes/],
+  ];
+  for (const [name, change, refusal] of cases) {
+    const { folder, staged, three, site } = await setUp();
+    try {
+      const { record } = await stageRelease({ staged, site, id: "v1", three, log: quiet, compress: true });
+      await change(site, record);
+      const before = await snapshot(site);
+      await assert.rejects(stageRelease({ staged, site, id: "v2", three, log: quiet, compress: true }), refusal, name);
+      assert.deepEqual(await snapshot(site), before, `nothing written, nothing written over (${name})`);
+      assert.ok((await verifyRelease(path.join(site, "r", "v1"))).length > 0, `the release before finds it too (${name})`);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+  const { folder, staged, three, site } = await setUp();
+  try {
+    const { record } = await stageRelease({ staged, site, id: "v1", three, log: quiet, compress: true });
+    const release = path.join(site, "r", "v1");
+    // store is never a release's id, nor a pointer's.
+    await assert.rejects(stageRelease({ staged, site, id: "store", three, log: quiet }), /store is the name of the site's store \(r\/store\/, shared by the releases\), never a release's id/);
+    const cli = spawnSync(process.execPath, [path.join(ROOT, "tools", "stage_site.mjs"), "--staged", staged, "--site", site, "--id", "store", "--three", three, "--no-packages"], { encoding: "utf8" });
+    assert.equal(cli.status, 1);
+    assert.match(cli.stderr, /^refused: store is the name of the site's store/);
+    await assert.rejects(movePointerTo({ site, id: "store", log: quiet }), /store is the site's store, not a release/);
+    await assert.rejects(moveUnlistedTo({ site, id: "store", log: quiet }), /store is the site's store, not a release/);
+    // Planted after staging, each found by the release's own check (verifyRelease, and --verify) and by the pointer's step;
+    // each undone before the next.
+    assert.deepEqual(await verifyRelease(release), []);
+    const fileAt = objectOf(record, "cards.json").address, fonts = objectOf(record, "vendor/fonts/").address, still = objectOf(record, "stills/sheet.jpg").address, pack = objectOf(record, "shapes/pack-animals-ions.json").address;
+    assert.ok(!objectOf(record, "stills/sheet.jpg").br && objectOf(record, "shapes/pack-animals-ions.json").br);
+    const undo = async (file) => {
+      const bytes = await readFile(file).catch(() => null);
+      return async () => {
+        await rm(file, { force: true });
+        if (bytes) await writeFile(file, bytes);
+      };
+    };
+    const plants = [
+      ["a file object changed", inStore(site, fileAt), (file) => plant(file, "{}"), `${fileAt} is not the file its release.json lists`],
+      ["a file object gone", inStore(site, fileAt), (file) => rm(file), `${fileAt} is listed and not there`],
+      ["a file of a folder object changed", path.join(inStore(site, fonts), "fonts.css"), (file) => plant(file, "/* changed */"), `${fonts}fonts.css is not the file its release.json lists`],
+      ["a file more in a folder object", path.join(inStore(site, fonts), "notes.txt"), (file) => writeFile(file, "x"), `${fonts}notes.txt stands in the store's object and its release.json does not list it`],
+      ["a compressed copy beside a file object that its list does not name", `${inStore(site, still)}.br`, (file) => writeFile(file, zlib.brotliCompressSync(Buffer.alloc(10))), `${still}.br stands beside the store's object and its release.json does not list it`],
+      ["a listed compressed copy changed", `${inStore(site, pack)}.br`, (file) => plant(file, zlib.brotliCompressSync("{}")), `${pack}.br is not the file its release.json lists`],
+      ["release.json naming an address that is not its object's content", path.join(release, "release.json"), async (file) => plant(file, (await readFile(file, "utf8")).replace(fileAt, `${STORE_ADDRESS}${"0".repeat(32)}/cards.json`)), `${STORE_ADDRESS}${"0".repeat(32)}/cards.json is not the address of what release.json lists there (its hash is not its bytes')`],
+    ];
+    for (const [name, file, change, found] of plants) {
+      const back = await undo(file);
+      await change(file);
+      const problems = await verifyRelease(release);
+      assert.ok(problems.includes(found), `${name}: ${problems.join("; ")}`);
+      await assert.rejects(movePointerTo({ site, id: "v1", log: quiet }), /no longer matches its release\.json/, name);
+      if (name === "a file object changed") {
+        const verify = spawnSync(process.execPath, [path.join(ROOT, "tools", "stage_site.mjs"), "--site", site, "--id", "v1", "--verify"], { encoding: "utf8" });
+        assert.ok(verify.status === 1 && verify.stdout.includes(found), verify.stdout);
+      }
+      await back();
+      assert.deepEqual(await verifyRelease(release), [], `${name}, undone`);
+    }
+    const verify = spawnSync(process.execPath, [path.join(ROOT, "tools", "stage_site.mjs"), "--site", site, "--id", "v1", "--verify"], { encoding: "utf8" });
+    assert.ok(verify.status === 0 && /held to its release\.json: as listed/.test(verify.stdout), verify.stdout);
+    assert.ok(!existsSync(path.join(site, "index.html")), "the pointer never moved");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("the store's words: a key of the files block in its one form, and a folder object's listing, as sha256sum lists its files", () => {
+  for (const key of ["runs/a.json", "packages/demo-patch/", "proteins/worm/names.json", "cards.json"]) assert.equal(keyRefusal(key), null, key);
+  for (const [key, words] of [["./runs/a.json", /begins with \.\//], ["/runs/a.json", /begins with \//], ["runs/../a.json", /segment \. or \.\./], ["runs/./a.json", /segment \. or \.\./], ["runs//a.json", /empty segment/], ["packages/demo//", /empty segment/], ["runs/a.json?x=1", /query or a fragment/], ["runs/a.json#x", /query or a fragment/], ["", /no path/], ["runs\\a.json", /backslash/], ["runs/a b.json", /segment "a b\.json", with a character other than/], ["runs/a%20b.json", /segment "a%20b\.json"/], ["runs/a:b.json", /segment "a:b\.json"/], ["runs/é.json", /segment "é\.json"/]]) assert.match(keyRefusal(key) ?? "", words, key);
+  // The staging writes a key exactly when the page reads it (src/core/files.js, its own reader of the block): a key the
+  // staging wrote and the page refused would turn the whole block off. Each printable ASCII character, a few others, and
+  // each form of a path, inside a segment, as a segment, and alone.
+  const probes = ["runs/a.json", "packages/demo-patch/", ".", "..", "./a", "/a", "a/", "a//", "a/./b", "a/../b", "a//b", "", "..a", "a..", ".a/", "a.b./"];
+  for (const character of [...Array.from({ length: 0x7f - 0x20 }, (_, n) => String.fromCharCode(0x20 + n)), "\t", "\n", "\u00a0", "é", "\u2215", "\ufeff"]) probes.push(`runs/a${character}b.json`, `${character}`, `${character}/`, `x/${character}`);
+  for (const key of probes) {
+    const read = pageFilesBlock(JSON.stringify({ format: FILES_FORMAT, store: STORE_ADDRESS, files: { [key]: "0".repeat(32) } }));
+    assert.equal(keyRefusal(key) === null, read.problem === null && read.files?.get(key) === "0".repeat(32), `the key ${JSON.stringify(key)}: the staging ${keyRefusal(key) === null ? "writes" : "refuses"} it, the page ${read.problem === null ? "reads" : `refuses it (${read.problem})`}`);
+  }
+  const one = "1".repeat(64), two = "2".repeat(64), three = "3".repeat(64);
+  // In the order of the paths' UTF-8 bytes: "B" before "a", and "a.b" before "a/b" ("." is 0x2e, "/" 0x2f).
+  assert.equal(folderListing([{ path: "a/b", sha256: one }, { path: "a.b", sha256: two }, { path: "B", sha256: three }]), `${three}  B\n${two}  a.b\n${one}  a/b\n`);
+  // The fonts' folder object's hash, as sha256sum gives it from inside the folder (where the tool is there to ask).
+  const listed = spawnSync("sh", ["-c", "find . -type f ! -name '*.br' ! -name '*.gz' | sed 's|^\\./||' | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-32"], { cwd: path.join(ROOT, "vendor", "fonts"), encoding: "utf8" });
+  if (listed.status === 0) assert.equal(listed.stdout.trim(), hashOf(fontsListing()));
 });
 
 test("the host profile: no block gives the artifact's defaults, a release's block is read, and a broken one gives the defaults", () => {
@@ -457,20 +697,28 @@ test("a release carries exactly the site's list's packages, each the packager's 
     await assert.rejects(makeSitePackages({ list: readPackageList(listFile), out: made, log: quiet }), /made is not empty/);
     const { record } = await stageRelease({ staged, site, id: "v1", three, log: quiet, compress: true, packages: made, packageList: listFile });
     const release = path.join(site, "r", "v1");
-    // Its files, the same bytes at packages/<id>/ (each JSON document with its compressed copies beside it), and nothing else.
-    const own = await snapshot(path.join(made, "shaft")), carried = await snapshot(path.join(release, "packages", "shaft"));
+    // A folder object of the store, by its key packages/<id>/: its files the same bytes, nothing inside it renamed (each JSON
+    // document with its compressed copies beside it), and nothing else; at the address its listing gives, which the files
+    // block names.
+    const object = objectOf(record, "packages/shaft/");
+    const own = await snapshot(path.join(made, "shaft")), carried = await snapshot(inStore(site, object.address));
     assert.deepEqual(Object.fromEntries(Object.entries(carried).filter(([name]) => !/\.(?:br|gz)$/.test(name))), own);
+    assert.equal(object.address, storeAddress(hashOf(folderListing(Object.entries(own).map(([name, digest]) => ({ path: name, sha256: digest })))), "shaft", true));
     // Each JSON document and each binary resource with its compressed copies beside it, where smaller, each unpacking to its file.
     for (const name of Object.keys(own).filter((file) => /\.(?:json|bin)$/.test(file))) {
-      const raw = await readFile(path.join(release, "packages", "shaft", name));
-      if (carried[`${name}.br`]) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(release, "packages", "shaft", `${name}.br`))), raw, name);
-      if (carried[`${name}.gz`]) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(release, "packages", "shaft", `${name}.gz`))), raw, name);
+      const raw = await readFile(path.join(inStore(site, object.address), name));
+      if (carried[`${name}.br`]) assert.deepEqual(zlib.brotliDecompressSync(await readFile(path.join(inStore(site, object.address), `${name}.br`))), raw, name);
+      if (carried[`${name}.gz`]) assert.deepEqual(zlib.gunzipSync(await readFile(path.join(inStore(site, object.address), `${name}.gz`))), raw, name);
     }
     assert.ok(Object.keys(own).some((name) => name.endsWith(".bin") && carried[`${name}.br`]), "a binary resource has its copy too");
-    assert.deepEqual((await readdir(path.join(release, "packages"))).sort(), ["index.json", "index.json.br", "index.json.gz", "shaft"]);
-    // Their list, as the local server lists a folder of packages, and the host profile that names their folder.
+    // The list the page reads stays in the release (it names no store object), the package's folder does not.
+    assert.deepEqual((await readdir(path.join(release, "packages"))).sort(), ["index.json", "index.json.br", "index.json.gz"]);
+    for (const page of ["index.html", "root.html"]) assert.equal(JSON.parse(/id="cells-files">([^<]*)</.exec(await readFile(path.join(release, page), "utf8"))[1]).files["packages/shaft/"], object.address.split("/")[3], `${page}: the block names the package`);
+    assert.ok(!(await readFile(path.join(release, "unlisted.html"), "utf8")).includes('"packages/'), "the unlisted page's block names no package");
+    // Their list, as the local server lists a folder of packages (the folder as it stands in the store), and the host profile
+    // that names their folder.
     const index = JSON.parse(await readFile(path.join(release, "packages", "index.json"), "utf8"));
-    assert.deepEqual(index, { packages: await listPackages(path.join(release, "packages")) });
+    assert.deepEqual(index, { packages: await listPackages(path.dirname(inStore(site, object.address))) });
     assert.deepEqual(index.packages.map((item) => [item.id, item.level]), [["shaft", "play"]]);
     for (const page of ["index.html", "root.html"]) {
       const profile = JSON.parse(/<script type="application\/json" id="cells-host">([\s\S]*?)<\/script>/.exec(await readFile(path.join(release, page), "utf8"))[1]);
@@ -480,10 +728,10 @@ test("a release carries exactly the site's list's packages, each the packager's 
     // What release.json says of them, and that every file of them is one of its files, with its bytes and SHA-256.
     assert.deepEqual([record.packages.list.format, record.packages.cap_bytes, record.packages.release_cap_bytes, record.packages.index], [LIST_FORMAT, 256 * 1024 * 1024, 1024 * 1024 * 1024, "packages/index.json"]);
     assert.deepEqual(record.packages.carried.map((pack) => [pack.id, pack.level, pack.visibility, pack.files]), [["shaft", "play", "public", Object.keys(own).length]]);
-    for (const name of Object.keys(own)) assert.ok(record.files.some((file) => file.path === `packages/shaft/${name}` && file.sha256 === own[name]), name);
+    for (const name of Object.keys(own)) assert.ok(object.files.some((file) => file.path === name && file.sha256 === own[name]), name);
     assert.deepEqual(await verifyRelease(release), []);
     const llms = await readFile(path.join(release, "llms.txt"), "utf8");
-    assert.ok(llms.includes("## Replay packages") && llms.includes(`(${packageAddress("shaft")})`) && llms.includes(`[packages/shaft/experiment_package.json](${SITE}r/v1/packages/shaft/experiment_package.json)`), "llms.txt says each package, as it says the cards");
+    assert.ok(llms.includes("## Replay packages") && llms.includes(`(${packageAddress("shaft")})`) && llms.includes(`[packages/shaft/experiment_package.json](${SITE}${object.address.slice(1)}experiment_package.json)`) && !llms.includes(`${SITE}r/v1/packages/shaft/`), "llms.txt says each package, as it says the cards, at its address in the store");
     // A release staged with none says so, and its pages name no packages.
     const { record: none } = await stageRelease({ staged, site, id: "v2", three, log: quiet });
     assert.deepEqual([none.packages, none.host.packages, existsSync(path.join(site, "r", "v2", "packages"))], [null, undefined, false]);
@@ -572,21 +820,24 @@ test("a release carries exactly the site's list's packages, each the packager's 
     const { record: linked } = await stageRelease({ staged, site, id: "v3", three, log: quiet, packages: both, packageList: linkList });
     const r3 = path.join(site, "r", "v3");
     assert.deepEqual(await verifyRelease(r3), []);
-    const madeOwn = await snapshot(path.join(both, "made"));
-    assert.deepEqual(await snapshot(path.join(r3, "packages", "made")), madeOwn);
-    for (const [name, digest] of Object.entries(madeOwn)) assert.ok(linked.files.some((file) => file.path === `packages/made/${name}` && file.sha256 === digest), name);
+    const madeOwn = await snapshot(path.join(both, "made")), madeObject = objectOf(linked, "packages/made/");
+    assert.deepEqual(await snapshot(inStore(site, madeObject.address)), madeOwn);
+    for (const [name, digest] of Object.entries(madeOwn)) assert.ok(madeObject.files.some((file) => file.path === name && file.sha256 === digest), name);
+    assert.equal(objectOf(linked, "packages/shaft/").address, object.address, "the same package staged again: the same object");
     assert.deepEqual(linked.packages.carried.map((pack) => [pack.id, pack.listed, pack.from]), [["shaft", true, { fixture: "driven-shaft" }], ["made", false, { maker: "tools/make_one.py" }]]);
     assert.ok(/carries and does not list/.test(linked.packages.listed) && /no secret/.test(linked.packages.listed));
     // The list the page reads: the local server's own function, told which are not listed; and the landing leaves it out.
     const listedIndex = JSON.parse(await readFile(path.join(r3, "packages", "index.json"), "utf8"));
-    assert.deepEqual(listedIndex, { packages: await listPackages(path.join(r3, "packages"), { notListed: ["made"] }) });
+    assert.deepEqual(listedIndex, { packages: await listPackages(both, { notListed: ["made"] }) });
     assert.deepEqual(listedIndex.packages.map((item) => [item.id, item.listed ?? true]), [["made", false], ["shaft", true]]);
     assert.deepEqual(listedPackages(listedIndex.packages).map((item) => item.id), ["shaft"], "the landing lists the listed one alone");
-    assert.deepEqual(await listPackages(path.join(r3, "packages")), listedIndex.packages.map(({ listed, ...item }) => item), "the local server's list as it was: every package, none said not listed");
-    // Named nowhere a visitor or a reader is led: not in llms.txt (neither its address, its folder nor its title), nor in
-    // the sitemap; the listed one is, as before.
+    assert.deepEqual(await listPackages(both), listedIndex.packages.map(({ listed, ...item }) => item), "the local server's list as it was: every package, none said not listed");
+    // Named nowhere a visitor or a reader is led: not in llms.txt (neither its address, its folder, its address in the store
+    // nor its title), nor in the sitemap; the listed one is, as before. The pages' files block names it, as the list the
+    // page reads does (it plays by its address); the unlisted page's names no package.
     const madeTitle = JSON.parse(await readFile(path.join(both, "made", "experiment_package.json"), "utf8")).experiment.title;
-    const leadsTo = (text, id, title) => text.includes(packageAddress(id)) || text.includes(`package=${id}`) || text.includes(`packages/${id}/`) || text.includes(title);
+    const leadsTo = (text, id, title) => text.includes(packageAddress(id)) || text.includes(`package=${id}`) || text.includes(`packages/${id}/`) || text.includes(objectOf(linked, `packages/${id}/`).address) || text.includes(title);
+    assert.ok((await readFile(path.join(r3, "index.html"), "utf8")).includes('"packages/made/"') && !(await readFile(path.join(r3, "unlisted.html"), "utf8")).includes('"packages/'));
     const llmsLinked = await readFile(path.join(r3, "llms.txt"), "utf8"), sitemapLinked = await readFile(path.join(r3, "sitemap.xml"), "utf8");
     assert.ok(!leadsTo(llmsLinked, "made", madeTitle) && !leadsTo(sitemapLinked, "made", madeTitle), "a package not listed is named in neither llms.txt nor the sitemap");
     assert.ok(llmsLinked.includes(`(${packageAddress("shaft")})`) && /The files of a package it carries and does not list are left out here/.test(llmsLinked));
@@ -594,6 +845,7 @@ test("a release carries exactly the site's list's packages, each the packager's 
     // its mark taken out of the list the page reads (the landing would then list it).
     assert.ok(leadsTo(`${llmsLinked}\n- [${madeTitle}](${packageAddress("made")}).\n`, "made", madeTitle), "a planted line of it in llms.txt is found");
     assert.ok(leadsTo(sitemapLinked.replace("</urlset>", `  <url><loc>${packageAddress("made")}</loc></url>\n</urlset>`), "made", madeTitle), "its planted address in the sitemap is found");
+    assert.ok(leadsTo(`${llmsLinked}\n- [a package](${SITE}${madeObject.address.slice(1)}experiment_package.json).\n`, "made", "no such title"), "a planted line of its address in the store is found");
     assert.deepEqual(listedPackages(listedIndex.packages.map(({ listed, ...item }) => item)).map((item) => item.id), ["made", "shaft"], "its mark taken out, the landing would list it");
   } finally {
     await rm(folder, { recursive: true, force: true });
@@ -662,7 +914,8 @@ test("an unlisted experiment: each release writes its page (no analytics, not to
     const release = path.join(site, "r", "v1");
     const page = await readFile(path.join(release, "unlisted.html"), "utf8"), index = await readFile(path.join(release, "index.html"), "utf8");
     const words = pageWords(await readFile(path.join(staged, "cells-architecture.html"), "utf8"));
-    assert.ok(page.includes(unlistedHead("v1", words)), "its head, as the staging writes it");
+    const files = Object.fromEntries(Object.keys(BESIDE).map((name) => [name, objectOf(record, name).address.split("/")[3]]));
+    assert.ok(page.includes(unlistedHead("v1", words, { files })), "its head, as the staging writes it, its files block the page's own files");
     assert.equal(page.slice(page.indexOf("</head>")), index.slice(index.indexOf("</head>")), "the same page after its head");
     for (const part of ['<base href="/r/v1/">', '<meta name="robots" content="noindex, nofollow">', '<meta name="referrer" content="no-referrer">']) assert.ok(page.includes(part), part);
     assert.ok(!page.includes(PLAUSIBLE_SCRIPT) && !page.includes("plausible.io") && !/rel="canonical"|og:|ld\+json/.test(page.slice(0, page.indexOf("</head>"))), "no analytics, no canonical address, no link preview");

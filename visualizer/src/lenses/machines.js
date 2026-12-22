@@ -2124,7 +2124,7 @@ export class MachinesLens {
   cost() {
     let draws = 0, triangles = 0;
     this.root.traverseVisible((object) => {
-      if (!(object.isMesh || object.isLine || object.isPoints)) return;
+      if (!(object.isMesh || object.isLine || object.isPoints) || object.material.visible === false) return; // one there only to be pressed is not drawn
       const instances = object.isInstancedMesh ? object.count : 1;
       if (instances === 0) return;
       draws += 1;
@@ -2139,7 +2139,5 @@ export class MachinesLens {
     this.stopLook?.();
     this.stopRestore?.();
     disposeTree(this.root);
-    this.environment?.dispose?.();
-    this.studio?.dispose?.();
   }
 }
