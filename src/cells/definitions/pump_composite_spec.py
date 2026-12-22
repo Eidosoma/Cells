@@ -189,9 +189,18 @@ def operator_for(model, law):
                 if continuum_field_exchange.uses_overlapping_staging(model)
                 else "disjoint"
             )
+            box_span = continuum_field_exchange.physical_box_span_xyz(model)
             if continuum_field_exchange.increment_variant_key(model) is not None:
-                return continuum_field_exchange.dormant_increment_operator(base_mode)
-            return continuum_field_exchange.dormant_ports_operator(base_mode)
+                return (
+                    continuum_field_exchange.dormant_increment_operator(base_mode, box_span)
+                    if box_span is not None
+                    else continuum_field_exchange.dormant_increment_operator(base_mode)
+                )
+            return (
+                continuum_field_exchange.dormant_ports_operator(base_mode, box_span)
+                if box_span is not None
+                else continuum_field_exchange.dormant_ports_operator(base_mode)
+            )
         inc = continuum_field_exchange.increment_variant_key(model)
         if inc is not None:
             return continuum_field_exchange.increment_operator(*inc)

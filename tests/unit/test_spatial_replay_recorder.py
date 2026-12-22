@@ -4650,3 +4650,186 @@ console.log(JSON.stringify({{
     assert "validity" not in tracks_plain["cell-position"][0]["arrays"]
     assert "validity" not in tracks_plain["sampled-pH"][0]["arrays"]
 
+
+def test_phase1_box_slot_debit_reconstruction_at_rho_8(tmp_path):
+    """Change 3: Phase 1 slot-debit reconstruction for a 2 um box contact on a 1 um mesh (rho=8)
+    matches continuum_grid.unstage_ports to 0 ULP across both uptake and secretion gradients, and
+    ContinuumReplayRecorder exports exact per-voxel debits when parsing footprint.law == 'box'."""
+    from types import SimpleNamespace
+
+    from cells.numerics import continuum_grid as cg
+    from cells.records import continuum_replay as crep
+    from cells.records import spatial_replay as srec
+
+    shape = (6, 4, 4)
+    nx, ny, nz = shape
+    dx = np.full(3, 1e-6, dtype=np.float64)
+    low = np.zeros(3, dtype=np.float64)
+    per = np.zeros(3, dtype=bool)
+    v_vox = 1e-3  # 1 um^3 in pL
+    v_contact = 8e-3  # 2 um^3 in pL
+    rho = np.array([v_contact / v_vox], dtype=np.float64)
+
+    xs = np.linspace(0.5, 4.5, nx)
+    ys = np.linspace(1.0, 2.5, ny)
+    zs = np.linspace(1.0, 2.0, nz)
+    c_grid = (xs[None, None, :] * ys[None, :, None] * zs[:, None, None]).astype(np.float64)
+    grid_prev = (c_grid * v_vox)[None, ...]  # [1, Nz, Ny, Nx]
+
+    pos = np.array([[2.5e-6, 2.0e-6, 2.0e-6]], dtype=np.float64)
+    idx, w = cg.compute_stencils(
+        pos,
+        low,
+        dx,
+        shape,
+        per,
+        np.array([cg.FOOTPRINT_BOX], dtype=np.int64),
+        np.ones(1),
+        27,
+        box_sizes_m=np.full((1, 3), 2e-6),
+        box_span_xyz=(3, 3, 3),
+        xp=np,
+    )
+    n_in = cg.sample_ports(grid_prev, idx, w, volume_ratios=rho, xp=np)
+
+    # Verify both uptake (dS > 0) and secretion (dS < 0) match unstage_ports to 0 ULP!
+    for frac in (0.4, 2.2):
+        n_out = n_in * frac
+        ds = n_in - n_out
+        g_after, _, _, _, ok = cg.unstage_ports(
+            grid_prev, idx, w, n_in, n_out, v_vox, 310.0, volume_ratios=rho, xp=np
+        )
+        assert bool(ok)
+        sd_rho = crep._reconstruct_phase1_slot_debit(
+            grid_prev, idx, w, n_in, ds, volume_ratios=rho
+        )
+        sd_auto = crep._reconstruct_phase1_slot_debit(grid_prev, idx, w, n_in, ds)
+        assert np.allclose(sd_rho, sd_auto, rtol=1e-14, atol=1e-15)
+        assert np.allclose(np.sum(sd_rho, axis=2), ds, rtol=1e-14, atol=1e-15)
+        # Reconstruct exact voxel grid delta from sd_rho and compare to unstage_ports
+        g_check = grid_prev.copy().reshape((1, -1))
+        np.add.at(g_check, (np.zeros((1, 1, 1), dtype=np.int64), idx[None, :, :]), -sd_rho)
+        assert np.array_equal(g_check.reshape(grid_prev.shape), g_after)
+
+    # End-to-end host-only ContinuumReplayRecorder check on Phase 1 box spec (rho=8)
+    n_out_up = n_in * 0.6
+    ds_up = n_in - n_out_up
+    g_next, _, _, _, ok_up = cg.unstage_ports(
+        grid_prev, idx, w, n_in, n_out_up, v_vox, 310.0, volume_ratios=rho, xp=np
+    )
+    assert bool(ok_up)
+    sd_expected = crep._reconstruct_phase1_slot_debit(
+        grid_prev, idx, w, n_in, ds_up, volume_ratios=rho
+    )
+    spec_box = {
+        "schema_version": 1,
+        "model": {
+            "id": "cells.model.resolved_pump_composite@1",
+            "inner_model": "cells.model.resolved_pump_tissue@3",
+            "temperature_K": 310.0,
+            "species": [{"id": "S", "valence": 0, "standard_mu_RT": 0.0}],
+            "cells": [{"id": "cell_0", "volume_pL": 0.001, "initial_amount_fmol": {"S": 0.001}}],
+            "extracellular": [
+                {
+                    "id": "port_0",
+                    "volume_pL": v_contact,
+                    "initial_amount_fmol": {"S": float(n_in[0, 0])},
+                    "reservoir": False,
+                }
+            ],
+            "membranes": [{"id": "mem_0", "inside": "cell_0", "outside": "port_0"}],
+            "operators": [
+                {
+                    "law": "cells.operator.continuum_field_exchange@1",
+                    "overlap_mode": "disjoint_only",
+                    "grid": {
+                        "shape": list(shape),
+                        "low_m": [0.0, 0.0, 0.0],
+                        "spacing_m": [1e-6, 1e-6, 1e-6],
+                        "boundaries": {
+                            k: {"kind": "neumann"}
+                            for k in ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high")
+                        },
+                    },
+                    "species": [{"id": "S", "diffusivity_m2_per_s": 0.0}],
+                    "ports": [
+                        {
+                            "id": "p0",
+                            "outside_node": "port_0",
+                            "footprint": {"law": "box", "size_m": 2e-6},
+                            "exchange_interval_steps": 1,
+                            "initial_position_m": [2.5e-6, 2.0e-6, 2.0e-6],
+                        }
+                    ],
+                }
+            ],
+        },
+        "experiment": {"end_time": 1e-3, "continuum_field_trajectories": {}},
+        "execution": {"dt": 1e-3, "solver": "imex", "precision": "float64", "backend": "cpu", "jit": False},
+    }
+    meta = crep.ContinuumPackageMetadata(
+        experiment={
+            "id": "box-rho8-phase1",
+            "title": "Box rho=8 Phase 1 slot debit",
+            "question": "Does Phase 1 slot debit reconstruct box contacts at rho=8?",
+            "description": "Host-only Phase 1 box contact slot debit check.",
+            "status": "Synthetic unit test fixture: not judged",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": "cell_0", "label": "Cell 0", "taxon": 83333}],
+        provenance={"says": "Written by tests/unit/test_spatial_replay_recorder.py."},
+        visibility="public",
+        licence="MIT",
+        created_utc="2026-12-22T00:00:00Z",
+        source=srec.producer_source("Box rho=8 test", "1.0", clean=True),
+    )
+    opts = crep.ContinuumReplayOptions(
+        run_id="box-rho8",
+        run_label="Box rho=8",
+        include_exchange=True,
+        include_intracellular_species=("S",),
+        primary_field_species="S",
+    )
+    st0 = SimpleNamespace(
+        field_amount_fmol=grid_prev,
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_stage_in_amount_fmol=n_in,
+        field_sampled_concentration_mM=n_in / v_contact,
+        field_last_interval_uptake_fmol=np.zeros_like(ds_up),
+        field_step_count=np.array([0], dtype=np.int64),
+        amount_increment=np.zeros((1, 1), dtype=np.float64),
+    )
+    st1 = SimpleNamespace(
+        field_amount_fmol=g_next,
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_stage_in_amount_fmol=n_in,
+        field_sampled_concentration_mM=n_in / v_contact,
+        field_last_interval_uptake_fmol=ds_up,
+        field_step_count=np.array([1], dtype=np.int64),
+        amount_increment=np.array([[float(ds_up[0, 0])]], dtype=np.float64),
+    )
+    pkg = tmp_path / "box-rho8-pkg"
+    with crep.ContinuumReplayRecorder(pkg, spec_box, metadata=meta, options=opts) as rec:
+        rec.record_initial(0.0, st0)
+        rec.record_live_segment(
+            SimpleNamespace(
+                end_time=1e-3,
+                end_step=1,
+                checkpoint=SimpleNamespace(state=st1),
+                propulsion=None,
+                observations=None,
+                field_readout=None,
+                port_positions=None,
+            )
+        )
+        rep = rec.finalize()
+    assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+    assert V.check(pkg)["problems"] == []
+    tracks, _ = entries(pkg, "box-rho8")
+    exch_amt = stored(pkg, tracks["exchange-S"][0]["arrays"]["amount"], "box-rho8")
+    assert np.allclose(exch_amt[-1, 0], sd_expected[0, 0], rtol=1e-14, atol=1e-15)
+    assert np.isclose(float(np.sum(exch_amt[-1, 0])), float(ds_up[0, 0]), rtol=1e-14, atol=1e-15)
+
+

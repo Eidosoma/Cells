@@ -3855,6 +3855,32 @@ class LiveMotorSession:
         shape_xyz = tuple(int(v) for v in self._field_decl.grid.shape)
         n_vox = shape_xyz[0] * shape_xyz[1] * shape_xyz[2]
         k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
+        box_span = cfe._declaration_box_span_xyz(self._field_decl)
+        box_sizes = cfe._port_box_sizes(p)
+        rho = cfe._port_volume_ratios(p)
+        if cfe._has_port_volumes(p):
+            lo_b, hi_b = cfe._port_pos_bounds_m(p, xp=np)
+            in_box = (
+                np.isfinite(mapping.positions_array_m)
+                & (mapping.positions_array_m >= lo_b)
+                & (mapping.positions_array_m <= hi_b)
+            )
+            if self._has_moving_slot_division:
+                port_act_chk = (
+                    self._effective_active_port_mask()
+                    if active_port_mask is None
+                    else np.asarray(active_port_mask, dtype=bool)
+                )
+                bounds_ok = bool(
+                    np.all(np.where(port_act_chk[:, None], in_box, np.isfinite(mapping.positions_array_m)))
+                )
+            else:
+                bounds_ok = bool(np.all(in_box))
+            if not bounds_ok:
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate live port positions violate "
+                    "non-periodic physical box footprint wall margin"
+                )
         idx, w = cg.compute_stencils(
             mapping.positions_array_m,
             p.field_low_m,
@@ -3864,6 +3890,8 @@ class LiveMotorSession:
             p.field_port_footprint_kind,
             p.field_port_gaussian_sigma_m,
             k_st,
+            box_sizes_m=box_sizes,
+            box_span_xyz=box_span,
             xp=np,
         )
         if self._has_moving_slot_division:
@@ -3885,7 +3913,7 @@ class LiveMotorSession:
                     "produce overlapping active stencils in overlap_mode='disjoint_only'"
                 )
         else:
-            sigma, _ = cg.compute_overlap_partitions(idx_chk, w_chk, n_vox, xp=np)
+            sigma, _ = cg.compute_overlap_partitions(idx_chk, w_chk, n_vox, volume_ratios=rho, xp=np)
             if not bool(np.all(np.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))):
                 raise ConfigError(
                     "live_session_invalid_port_position: candidate live port positions produced "
@@ -5024,6 +5052,8 @@ class LiveMotorSession:
             shape_xyz = tuple(int(v) for v in self._field_decl.grid.shape)
             n_vox = shape_xyz[0] * shape_xyz[1] * shape_xyz[2]
             k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
+            box_span = cfe._declaration_box_span_xyz(self._field_decl)
+            box_sizes = cfe._port_box_sizes(p_h)
             idx_cur, w_cur = cg.compute_stencils(
                 cur_pos_arr,
                 p_h.field_low_m,
@@ -5033,6 +5063,8 @@ class LiveMotorSession:
                 p_h.field_port_footprint_kind,
                 p_h.field_port_gaussian_sigma_m,
                 k_st,
+                box_sizes_m=box_sizes,
+                box_span_xyz=box_span,
                 xp=np,
             )
             cand_port_mask = self._active_port_mask_for_cells(cand_active_cells)
@@ -7283,6 +7315,30 @@ class LiveMotorSession:
         n_vox = nz * ny * nx
         k_st = int(self._checkpoint.state.field_anchored_voxels.shape[1])
 
+        box_span = cfe._declaration_box_span_xyz(self._field_decl)
+        box_sizes = cfe._port_box_sizes(p)
+        rho = cfe._port_volume_ratios(p)
+        v_port = cfe._port_volumes(p)
+        has_dormant_mask = self._has_moving_slot_division
+        port_act = self._effective_active_port_mask() if has_dormant_mask else None
+        if cfe._has_port_volumes(p):
+            lo_b, hi_b = cfe._port_pos_bounds_m(p, xp=np)
+            in_box = (
+                np.isfinite(mapping.positions_array_m)
+                & (mapping.positions_array_m >= lo_b)
+                & (mapping.positions_array_m <= hi_b)
+            )
+            bounds_ok = (
+                bool(np.all(np.where(port_act[:, None], in_box, np.isfinite(mapping.positions_array_m))))
+                if (has_dormant_mask and port_act is not None)
+                else bool(np.all(in_box))
+            )
+            if not bounds_ok:
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate positions violate "
+                    "non-periodic physical box footprint wall margin"
+                )
+
         idx, w = cg.compute_stencils(
             mapping.positions_array_m,
             p.field_low_m,
@@ -7292,10 +7348,10 @@ class LiveMotorSession:
             p.field_port_footprint_kind,
             p.field_port_gaussian_sigma_m,
             k_st,
+            box_sizes_m=box_sizes,
+            box_span_xyz=box_span,
             xp=np,
         )
-        has_dormant_mask = self._has_moving_slot_division
-        port_act = self._effective_active_port_mask() if has_dormant_mask else None
         if has_dormant_mask and port_act is not None:
             idx = np.where(port_act[:, None], idx, 0)
             w = np.where(port_act[:, None], w, 0.0)
@@ -7308,7 +7364,7 @@ class LiveMotorSession:
                     "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
                     "in overlap_mode='disjoint_only'"
                 )
-            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
+            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, volume_ratios=rho, xp=np)
             if not bool(np.all(np.isfinite(sigma_raw) & (sigma_raw > 0.0) & (sigma_raw <= 1.0))):
                 raise ConfigError(
                     "live_session_invalid_port_position: candidate positions produced non-finite "
@@ -7317,12 +7373,12 @@ class LiveMotorSession:
             sigma = np.asarray(sigma_raw, dtype=np.float64)
             if is_increment:
                 n_in, delta_samp = cg.sample_ports_partitioned_increment(
-                    d_grid, n_base, idx, w, sigma, xp=np
+                    d_grid, n_base, idx, w, sigma, volume_ratios=rho, xp=np
                 )
                 c_tot_in = (n_base[:, None] + delta_samp) / p.field_voxel_volume_pL
             else:
-                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
-                c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, volume_ratios=rho, xp=np)
+                c_tot_in = n_in / (sigma[None, :] * v_port)
             if act_sp is not None:
                 n_in = np.where(act_sp, n_in, 0.0)
                 c_tot_in = np.where(act_sp, c_tot_in, 0.0)
@@ -7387,17 +7443,18 @@ class LiveMotorSession:
             sigma = np.ones((len(self._port_ids),), dtype=np.float64)
             if is_increment:
                 delta_samp = cg.sample_ports_increment(d_grid, idx, w, xp=np)
-                n_in = n_base[:, None] + delta_samp
-                c_sample = n_in / p.field_voxel_volume_pL
+                n_in_vox = n_base[:, None] + delta_samp
+                n_in = n_in_vox if rho is None else (rho[None, :] * n_in_vox)
+                c_sample = n_in_vox / p.field_voxel_volume_pL
             else:
-                n_in = cg.sample_ports(grid, idx, w, xp=np)
-                c_sample = n_in / p.field_voxel_volume_pL
+                n_in = cg.sample_ports(grid, idx, w, volume_ratios=rho, xp=np)
+                c_sample = n_in / v_port
             if act_sp is not None:
                 n_in = np.where(act_sp, n_in, 0.0)
                 c_sample = np.where(act_sp, c_sample, 0.0)
         else:
             # Exact arithmetic of continuum_field_exchange.py:1756-1765 (Adviser Amendment 2).
-            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
+            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, volume_ratios=rho, xp=np)
             if not bool(np.all(np.isfinite(sigma_raw) & (sigma_raw > 0.0) & (sigma_raw <= 1.0))):
                 raise ConfigError(
                     "live_session_invalid_port_position: candidate positions produced non-finite "
@@ -7406,12 +7463,12 @@ class LiveMotorSession:
             sigma = np.asarray(sigma_raw, dtype=np.float64)
             if is_increment:
                 n_in, delta_samp = cg.sample_ports_partitioned_increment(
-                    d_grid, n_base, idx, w, sigma, xp=np
+                    d_grid, n_base, idx, w, sigma, volume_ratios=rho, xp=np
                 )
                 c_sample = (n_base[:, None] + delta_samp) / p.field_voxel_volume_pL
             else:
-                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
-                c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+                n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, volume_ratios=rho, xp=np)
+                c_sample = n_in / (sigma[None, :] * v_port)
             if act_sp is not None:
                 n_in = np.where(act_sp, n_in, 0.0)
                 c_sample = np.where(act_sp, c_sample, 0.0)
