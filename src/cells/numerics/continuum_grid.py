@@ -57,10 +57,13 @@ FACE_FLUX_READOUTS = (FACE_FLUX_NONE, FACE_FLUX_AXIS_TOTALS, FACE_FLUX_FULL_FACE
 FOOTPRINT_NEAREST = 0
 FOOTPRINT_TRILINEAR = 1
 FOOTPRINT_GAUSSIAN = 2
+FOOTPRINT_BOX = 3
+MAX_BOX_STENCIL_SIZE = 512
 FOOTPRINT_NAMES = {
     "nearest": FOOTPRINT_NEAREST,
     "trilinear": FOOTPRINT_TRILINEAR,
     "gaussian_3x3x3": FOOTPRINT_GAUSSIAN,
+    "box": FOOTPRINT_BOX,
 }
 FOOTPRINT_CODE_TO_NAME = {v: k for k, v in FOOTPRINT_NAMES.items()}
 FOOTPRINT_SIZES = {
@@ -1925,6 +1928,97 @@ def _gaussian_3x3x3_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, sigmas
     return indices, w_norm
 
 
+def _merge_1d_axis_stencils(idx_d, ov_d, *, xp):
+    """Merge duplicate 1D voxel indices along one axis (static shape [P, M_d]) in O(P * M_d^2)
+    and normalize positive overlaps to sum to 1 (returning 0 weights for zero-overlap rows such
+    as non-box ports in mixed-footprint worlds).
+    """
+    m_d = idx_d.shape[1]
+    if m_d == 1:
+        ok = xp.isfinite(ov_d) & (ov_d > 0.0)
+        return idx_d, xp.where(ok, 1.0, 0.0)
+    eq = idx_d[:, :, None] == idx_d[:, None, :]
+    lower_mask = xp.tril(xp.ones((m_d, m_d), dtype=bool), k=-1)[None, :, :]
+    is_first = ~xp.any(eq & lower_mask, axis=2)  # [P, M_d]
+    summed = xp.sum(xp.where(eq, ov_d[:, None, :], 0.0), axis=2)
+    ov_merged = xp.where(is_first, summed, 0.0)
+    tot = xp.sum(ov_merged, axis=1, keepdims=True)
+    row_ok = xp.isfinite(tot) & (tot > 0.0)
+    safe_tot = xp.where(row_ok, tot, 1.0)
+    w_d = xp.where(row_ok, ov_merged / safe_tot, 0.0)
+    return idx_d, w_d
+
+
+def _box_overlap_stencils(
+    pos_m,
+    low_m,
+    dx_m,
+    shape_xyz: tuple[int, int, int],
+    periodic_xyz,
+    box_sizes_m,
+    box_span_xyz: tuple[int, int, int],
+    *,
+    xp,
+):
+    """Exact Cartesian voxel-overlap stencils [P, Mx*My*Mz] for axis-aligned box footprints.
+
+    Pre-merges duplicate wrapped indices along each 1D axis in O(P * M_d^2) before forming
+    the 3D Cartesian product, guaranteeing every active slot (weights > 0) names a unique
+    flat voxel index, and applies compensated proportional 3D normalization so large-rho
+    boxes preserve both |sum(w) - 1| <= 2 ULPs and f_occ = rho * w <= 1 + 2 ULPs.
+    """
+    nx, ny, nz = shape_xyz
+    mx, my, mz = box_span_xyz
+    p_cnt = pos_m.shape[0]
+
+    pos_ok = xp.all(xp.isfinite(pos_m), axis=1)
+    size_ok = xp.all(xp.isfinite(box_sizes_m) & (box_sizes_m > 0.0), axis=1)
+    safe_pos = xp.where(xp.isfinite(pos_m), pos_m, low_m[None, :])
+    safe_size = xp.where(xp.isfinite(box_sizes_m) & (box_sizes_m > 0.0), box_sizes_m, 0.0)
+
+    axis_indices = []
+    axis_weights = []
+    axis_ok = pos_ok & size_ok
+    for d, (n_dim, m_d) in enumerate(zip(shape_xyz, box_span_xyz, strict=True)):
+        u_c = (safe_pos[:, d] - low_m[d]) / dx_m[d]
+        h_d = 0.5 * safe_size[:, d] / dx_m[d]
+        u_a = u_c - h_d
+        u_b = u_c + h_d
+        i0 = xp.floor(u_a).astype(xp.int64)
+        raw_i = i0[:, None] + xp.arange(m_d, dtype=xp.int64)[None, :]
+        raw_f = raw_i.astype(xp.float64)
+        ov = xp.maximum(
+            0.0, xp.minimum(u_b[:, None], raw_f + 1.0) - xp.maximum(u_a[:, None], raw_f)
+        )
+        is_per = periodic_xyz[d]
+        in_b = (raw_i >= 0) & (raw_i < n_dim)
+        ov = xp.where(is_per, ov, xp.where(in_b, ov, 0.0))
+        idx_d = xp.where(is_per, xp.mod(raw_i, n_dim), xp.clip(raw_i, 0, n_dim - 1))
+        idx_m, w_d = _merge_1d_axis_stencils(idx_d, ov, xp=xp)
+        axis_ok = axis_ok & (xp.sum(ov, axis=1) > 0.0) & xp.all(xp.isfinite(w_d), axis=1)
+        axis_indices.append(idx_m)
+        axis_weights.append(w_d)
+
+    ix, iy, iz = axis_indices
+    wx, wy, wz = axis_weights
+    k_box = mz * my * mx
+    flat_idx = (
+        ix[:, None, None, :] + nx * (iy[:, None, :, None] + ny * iz[:, :, None, None])
+    ).reshape((p_cnt, k_box))
+    w_3d = (wz[:, :, None, None] * wy[:, None, :, None] * wx[:, None, None, :]).reshape(
+        (p_cnt, k_box)
+    )
+
+    if k_box == 1:
+        w_norm = xp.where(axis_ok[:, None], xp.ones((p_cnt, 1), dtype=xp.float64), xp.nan)
+    else:
+        s_3d = compensated_axis_sum(w_3d, axis=1, xp=xp)[:, None]
+        s3_ok = xp.isfinite(s_3d) & (s_3d > 0.0)
+        safe_s3 = xp.where(s3_ok, s_3d, 1.0)
+        w_norm = xp.where(axis_ok[:, None] & s3_ok, w_3d / safe_s3, xp.nan)
+    return flat_idx, w_norm
+
+
 def _pad_stencil(indices, weights, target_k: int, *, xp):
     k = indices.shape[1]
     if k == target_k:
@@ -1946,26 +2040,63 @@ def compute_stencils(
     gaussian_sigmas_m,
     k_st: int,
     *,
+    box_sizes_m=None,
+    box_span_xyz: tuple[int, int, int] | None = None,
     xp,
 ):
     """Compute merged, pivot-normalized footprint stencils [P, k_st] for all ports."""
     idx_n, w_n = _nearest_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, xp=xp)
-    if k_st == 1:
-        return idx_n, w_n
+    if box_span_xyz is None:
+        if k_st == 1:
+            return idx_n, w_n
 
+        idx_n_p, w_n_p = _pad_stencil(idx_n, w_n, k_st, xp=xp)
+        idx_t, w_t = _trilinear_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, xp=xp)
+        idx_t_p, w_t_p = _pad_stencil(idx_t, w_t, k_st, xp=xp)
+        is_nearest = (footprint_kinds == FOOTPRINT_NEAREST)[:, None]
+        if k_st == 8:
+            return xp.where(is_nearest, idx_n_p, idx_t_p), xp.where(is_nearest, w_n_p, w_t_p)
+
+        idx_g, w_g = _gaussian_3x3x3_stencils(
+            pos_m, low_m, dx_m, shape_xyz, periodic_xyz, gaussian_sigmas_m, xp=xp
+        )
+        is_trilin = (footprint_kinds == FOOTPRINT_TRILINEAR)[:, None]
+        idx = xp.where(is_nearest, idx_n_p, xp.where(is_trilin, idx_t_p, idx_g))
+        w = xp.where(is_nearest, w_n_p, xp.where(is_trilin, w_t_p, w_g))
+        return idx, w
+
+    idx_b, w_b = _box_overlap_stencils(
+        pos_m, low_m, dx_m, shape_xyz, periodic_xyz, box_sizes_m, box_span_xyz, xp=xp
+    )
+    idx_b_p, w_b_p = _pad_stencil(idx_b, w_b, k_st, xp=xp)
     idx_n_p, w_n_p = _pad_stencil(idx_n, w_n, k_st, xp=xp)
+    is_box = (footprint_kinds == FOOTPRINT_BOX)[:, None]
+    if k_st < 8:
+        return xp.where(is_box, idx_b_p, idx_n_p), xp.where(is_box, w_b_p, w_n_p)
+
     idx_t, w_t = _trilinear_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, xp=xp)
     idx_t_p, w_t_p = _pad_stencil(idx_t, w_t, k_st, xp=xp)
     is_nearest = (footprint_kinds == FOOTPRINT_NEAREST)[:, None]
-    if k_st == 8:
-        return xp.where(is_nearest, idx_n_p, idx_t_p), xp.where(is_nearest, w_n_p, w_t_p)
+    if k_st < 27:
+        idx = xp.where(is_box, idx_b_p, xp.where(is_nearest, idx_n_p, idx_t_p))
+        w = xp.where(is_box, w_b_p, xp.where(is_nearest, w_n_p, w_t_p))
+        return idx, w
 
     idx_g, w_g = _gaussian_3x3x3_stencils(
         pos_m, low_m, dx_m, shape_xyz, periodic_xyz, gaussian_sigmas_m, xp=xp
     )
+    idx_g_p, w_g_p = _pad_stencil(idx_g, w_g, k_st, xp=xp)
     is_trilin = (footprint_kinds == FOOTPRINT_TRILINEAR)[:, None]
-    idx = xp.where(is_nearest, idx_n_p, xp.where(is_trilin, idx_t_p, idx_g))
-    w = xp.where(is_nearest, w_n_p, xp.where(is_trilin, w_t_p, w_g))
+    idx = xp.where(
+        is_box,
+        idx_b_p,
+        xp.where(is_nearest, idx_n_p, xp.where(is_trilin, idx_t_p, idx_g_p)),
+    )
+    w = xp.where(
+        is_box,
+        w_b_p,
+        xp.where(is_nearest, w_n_p, xp.where(is_trilin, w_t_p, w_g_p)),
+    )
     return idx, w
 
 
@@ -1981,12 +2112,15 @@ def footprints_overlap(indices, weights, *, xp):
     return xp.any(diff_port & both_active & same_vox)
 
 
-def sample_ports(grid, indices, weights, *, xp):
+def sample_ports(grid, indices, weights, *, volume_ratios=None, xp):
     """Sample footprint stocks n_stage_in [S_g, P] directly from raw grid [S_g, Nz, Ny, Nx]."""
     s_g = grid.shape[0]
     flat = grid.reshape((s_g, -1))  # [S_g, V]
     gathered = flat[:, indices]  # [S_g, P, K]
-    return xp.sum(weights[None, :, :] * gathered, axis=2)
+    raw = xp.sum(weights[None, :, :] * gathered, axis=2)
+    if volume_ratios is None:
+        return raw
+    return volume_ratios[None, :] * raw
 
 
 # ------------------------------------------------------------------ Theorem 3 finite-debit unstaging
@@ -2002,6 +2136,7 @@ def unstage_ports(
     temperature_K,
     *,
     active_port_mask=None,
+    volume_ratios=None,
     xp,
 ):
     """Unstage signed net transfers dS = n_stage_in - n_stage_out onto anchored footprint voxels
@@ -2056,22 +2191,37 @@ def unstage_ports(
         )
         safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
 
+    if volume_ratios is None:
+        rho_ok = xp.asarray(True)
+        f_occ = w
+        f_ok = xp.asarray(True)
+        v_stage = voxel_volume_pL
+    else:
+        rho = xp.asarray(volume_ratios, dtype=xp.float64)
+        rho_ok = xp.all(xp.isfinite(rho) & (rho > 0.0))
+        safe_rho = xp.where(xp.isfinite(rho) & (rho > 0.0), rho, 1.0)
+        f_occ = safe_rho[None, :, None] * w
+        f_ok = xp.all(
+            xp.isfinite(f_occ) & (f_occ <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+        )
+        v_stage = safe_rho[None, :] * voxel_volume_pL
+
     # Exact staging-node inner free-energy change F_o(n_out) - F_o(n_in)
     df_stage_sp = xp.where(
         nonzero,
-        ideal_dF_endpoints_pJ(safe_in, safe_out, voxel_volume_pL, temperature_K, xp=xp),
+        ideal_dF_endpoints_pJ(safe_in, safe_out, v_stage, temperature_K, xp=xp),
         0.0,
     )
     mag_stage_chem_sp = xp.where(
         nonzero,
-        ideal_dF_endpoints_magnitude_pJ(safe_in, safe_out, voxel_volume_pL, temperature_K, xp=xp),
+        ideal_dF_endpoints_magnitude_pJ(safe_in, safe_out, v_stage, temperature_K, xp=xp),
         0.0,
     )
 
     # -------------------- Uptake branch (dS > 0) --------------------
     ds_up = xp.where(is_up & xp.isfinite(ds), ds, 0.0)  # [S_g, P]
     gamma = xp.where(is_up, safe_out / safe_in, 1.0)  # [S_g, P]
-    alpha = xp.where(active_w, w * safe_n0 / safe_in[:, :, None], 0.0)  # [S_g, P, K]
+    alpha = xp.where(active_w, f_occ * safe_n0 / safe_in[:, :, None], 0.0)  # [S_g, P, K]
     piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
     is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
     debit_raw = alpha * ds_up[:, :, None]
@@ -2083,28 +2233,44 @@ def unstage_ports(
     safe_n0_up = xp.where(is_up[:, :, None] & active_w, safe_n0, 1.0)
     safe_n1_up = xp.where(is_up[:, :, None] & active_w & xp.isfinite(n1_up) & (n1_up > 0.0), n1_up, 1.0)
 
+    rho_n0_up = safe_n0_up if volume_ratios is None else (safe_rho[None, :, None] * safe_n0_up)
     q_pre_up = (
         rt
         * ds_up
         * xp.sum(
-            xp.where(active_w, w * phi_ratio(safe_n0_up, xp.where(is_up, safe_in, 1.0)[:, :, None], xp=xp), 0.0),
+            xp.where(active_w, w * phi_ratio(rho_n0_up, xp.where(is_up, safe_in, 1.0)[:, :, None], xp=xp), 0.0),
             axis=2,
         )
     )
     gamma_n0 = gamma[:, :, None] * safe_n0_up
     phi_gamma = xp.where(gamma_n0 > 0.0, phi_ratio(gamma_n0, safe_n1_up, xp=xp), 1.0)
-    q_ret_up = rt * xp.sum(
-        xp.where(
-            active_w,
-            safe_n1_up
-            * (
-                (1.0 - w) * phi_ratio(safe_n0_up, safe_n1_up, xp=xp)
-                + w * phi_gamma
+    if volume_ratios is None:
+        q_ret_up = rt * xp.sum(
+            xp.where(
+                active_w,
+                safe_n1_up
+                * (
+                    (1.0 - w) * phi_ratio(safe_n0_up, safe_n1_up, xp=xp)
+                    + w * phi_gamma
+                ),
+                0.0,
             ),
-            0.0,
-        ),
-        axis=2,
-    )
+            axis=2,
+        )
+    else:
+        one_minus_f = xp.maximum(0.0, 1.0 - f_occ)
+        q_ret_up = rt * xp.sum(
+            xp.where(
+                active_w,
+                safe_n1_up
+                * (
+                    one_minus_f * phi_ratio(safe_n0_up, safe_n1_up, xp=xp)
+                    + f_occ * phi_gamma
+                ),
+                0.0,
+            ),
+            axis=2,
+        )
 
     # -------------------- Secretion branch (dS < 0, M = -dS > 0) --------------------
     m_sec = xp.where(is_sec & xp.isfinite(ds), -ds, 0.0)  # [S_g, P]
@@ -2123,30 +2289,49 @@ def unstage_ports(
     safe_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_n0, 1.0)
     safe_n1_sec = xp.where(is_sec[:, :, None] & active_w & xp.isfinite(n1_sec) & (n1_sec > 0.0), n1_sec, 1.0)
 
+    rho_n0_sec = safe_n0_sec if volume_ratios is None else (safe_rho[None, :, None] * safe_n0_sec)
     q_pre_sec = (
         rt
         * safe_in_sec
         * xp.sum(
             xp.where(
                 active_w,
-                w * secretion_jensen_f(safe_n0_sec / safe_in_sec[:, :, None], eta[:, :, None], xp=xp),
+                w * secretion_jensen_f(rho_n0_sec / safe_in_sec[:, :, None], eta[:, :, None], xp=xp),
                 0.0,
             ),
             axis=2,
         )
     )
-    q_ret_sec = rt * xp.sum(
-        xp.where(
-            active_w,
-            safe_n1_sec
-            * (
-                (1.0 - w) * phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp)
-                + w * phi_ratio(safe_n0_sec + m_sec[:, :, None], safe_n1_sec, xp=xp)
+    if volume_ratios is None:
+        sec_div_ok = xp.asarray(True)
+        q_ret_sec = rt * xp.sum(
+            xp.where(
+                active_w,
+                safe_n1_sec
+                * (
+                    (1.0 - w) * phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp)
+                    + w * phi_ratio(safe_n0_sec + m_sec[:, :, None], safe_n1_sec, xp=xp)
+                ),
+                0.0,
             ),
-            0.0,
-        ),
-        axis=2,
-    )
+            axis=2,
+        )
+    else:
+        sec_div_ok = xp.all(xp.where(is_sec, m_sec < safe_rho[None, :] * 1e300, True))
+        safe_m_sec_div = xp.where(is_sec & (m_sec < safe_rho[None, :] * 1e300), m_sec, 0.0)
+        tilde_n_sec = safe_n0_sec + (safe_m_sec_div / safe_rho[None, :])[:, :, None]
+        q_ret_sec = rt * xp.sum(
+            xp.where(
+                active_w,
+                safe_n1_sec
+                * (
+                    one_minus_f * phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp)
+                    + f_occ * phi_ratio(tilde_n_sec, safe_n1_sec, xp=xp)
+                ),
+                0.0,
+            ),
+            axis=2,
+        )
 
     # -------------------- Combine branches with exact zero-uptake gate --------------------
     delta_n = xp.where(is_up[:, :, None], -debit, xp.where(is_sec[:, :, None], credit, 0.0))
@@ -2174,6 +2359,8 @@ def unstage_ports(
     heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
     df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
     ok = in_ok & out_ok & n0_ok & up_pos_ok & sec_pos_ok & grid_ok & heat_ok & df_ok
+    if volume_ratios is not None:
+        ok = ok & rho_ok & f_ok & sec_div_ok
     grid_out = xp.where(ok, grid_new, grid)
     return grid_out, q_stencil_p, df_stage_p, mag_stage_s, ok
 
@@ -2276,40 +2463,55 @@ def _n_dst_phi_delta(n_src, n_dst, dm, *, xp):
     return xp.where(valid, xp.where(huge, val_huge, val_mid), 0.0)
 
 
-def compute_overlap_partitions(indices, weights, n_voxels: int, *, xp):
-    """Compute O(V + PK log(PK)) order-invariant voxel overlap sums W_v and per-port scalar
-    volume-partition factors sigma_p = (max_{k: w_{p,k} > 0} max(1.0, W_{v_{p,k}}))^{-1} in [1/P, 1].
+def compute_overlap_partitions(indices, weights, n_voxels: int, *, volume_ratios=None, xp):
+    """Compute O(V + PK log(PK)) order-invariant voxel overlap sums W_v (or voxel occupancy
+    demands D_v = sum_{p,k: v} rho_p w_{p,k} when `volume_ratios` is given) and per-port scalar
+    volume-partition factors sigma_p = (max_{k: f_{p,k} > 0} max(1.0, D_{v_{p,k}}))^{-1} in (0, 1].
 
-    Guarantees W_tilde_v = sum_p sigma_p w_{p,v} <= min(1, W_v) <= 1 unconditionally
+    Guarantees sum_{p,k: v} sigma_p * (rho_p * w_{p,k}) <= 1 unconditionally
     (docs/MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md §2.3 Lemma 1) without O(P^2 K^2) tensors, and
-    accumulates W_v in canonical sorted order for 0-ULP bitwise permutation invariance across all
+    accumulates D_v in canonical sorted order for 0-ULP bitwise permutation invariance across all
     P! port declaration orders.
 
     `indices`, `weights`: [P, K]; `n_voxels`: total flat voxel count V = Nx * Ny * Nz.
-    Returns (sigma [P], w_vox [V]).
+    Returns (sigma [P], d_vox [V]).
     """
     idx_ok = xp.all((indices >= 0) & (indices < n_voxels))
     w_ok = xp.all(xp.isfinite(weights) & (weights >= 0.0))
     safe_idx = xp.where((indices >= 0) & (indices < n_voxels), indices, 0)
     safe_w = xp.where(xp.isfinite(weights) & (weights >= 0.0), weights, 0.0)
 
-    w_vox = _canonical_scatter_add_1d(n_voxels, safe_idx.reshape(-1), safe_w.reshape(-1), xp=xp)
+    if volume_ratios is None:
+        w_vox = _canonical_scatter_add_1d(n_voxels, safe_idx.reshape(-1), safe_w.reshape(-1), xp=xp)
+        active = safe_w > 0.0
+        w_gathered = w_vox[safe_idx]  # [P, K]
+        denom = xp.max(xp.where(active, xp.maximum(1.0, w_gathered), 1.0), axis=1)  # [P]
+        valid = idx_ok & w_ok & xp.all(xp.isfinite(denom) & (denom >= 1.0))
+        sigma = xp.where(valid, 1.0 / denom, xp.nan)
+        return sigma, w_vox
 
-    active = safe_w > 0.0
-    w_gathered = w_vox[safe_idx]  # [P, K]
-    denom = xp.max(xp.where(active, xp.maximum(1.0, w_gathered), 1.0), axis=1)  # [P]
-    valid = idx_ok & w_ok & xp.all(xp.isfinite(denom) & (denom >= 1.0))
+    rho = xp.asarray(volume_ratios, dtype=xp.float64)
+    rho_ok = xp.all(xp.isfinite(rho) & (rho > 0.0))
+    safe_rho = xp.where(xp.isfinite(rho) & (rho > 0.0), rho, 1.0)
+    occ = safe_rho[:, None] * safe_w  # [P, K]
+    d_vox = _canonical_scatter_add_1d(n_voxels, safe_idx.reshape(-1), occ.reshape(-1), xp=xp)
+    active = occ > 0.0
+    d_gathered = d_vox[safe_idx]  # [P, K]
+    denom = xp.max(xp.where(active, xp.maximum(1.0, d_gathered), 1.0), axis=1)  # [P]
+    valid = idx_ok & w_ok & rho_ok & xp.all(xp.isfinite(denom) & (denom >= 1.0))
     sigma = xp.where(valid, 1.0 / denom, xp.nan)
-    return sigma, w_vox
+    return sigma, d_vox
 
 
-def sample_ports_partitioned(grid, indices, weights, sigma, *, xp):
+def sample_ports_partitioned(grid, indices, weights, sigma, *, volume_ratios=None, xp):
     """Sample Law A* volume-partitioned footprint stocks n_stage_in [S_g, P] directly from
     raw grid [S_g, Nz, Ny, Nx]:
 
-        n_{s,o_p}^{in} = sigma_p * sum_k w_{p,k} * N_{s,v_{p,k}} = (sigma_p * V_vox) * C_{s,p}^{sample}.
+        n_{s,o_p}^{in} = (sigma_p * rho_p) * sum_k w_{p,k} * N_{s,v_{p,k}} = (sigma_p * V_{0,p}) * C_{s,p}^{sample}.
     """
-    return sigma[None, :] * sample_ports(grid, indices, weights, xp=xp)
+    if volume_ratios is None:
+        return sigma[None, :] * sample_ports(grid, indices, weights, xp=xp)
+    return (sigma * volume_ratios)[None, :] * sample_ports(grid, indices, weights, xp=xp)
 
 
 def unstage_ports_overlapping(
@@ -2323,6 +2525,7 @@ def unstage_ports_overlapping(
     temperature_K,
     *,
     active_port_mask=None,
+    volume_ratios=None,
     xp,
 ):
     """Simultaneous 0-ULP permutation-invariant multi-port unstaging under Law A*
@@ -2373,6 +2576,15 @@ def unstage_ports_overlapping(
             act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
         )
 
+    if volume_ratios is None:
+        rho_ok = xp.asarray(True)
+        s_scale = safe_sigma
+    else:
+        rho = xp.asarray(volume_ratios, dtype=xp.float64)
+        rho_ok = xp.all(xp.isfinite(rho) & (rho > 0.0))
+        safe_rho = xp.where(xp.isfinite(rho) & (rho > 0.0), rho, 1.0)
+        s_scale = safe_sigma * safe_rho
+
     flat = grid.reshape((s_g, n_vox))
     safe_flat = xp.where(xp.isfinite(flat) & (flat > 0.0), flat, 1.0)
     n0 = flat[:, safe_idx]  # [S_g, P, K]
@@ -2381,15 +2593,15 @@ def unstage_ports_overlapping(
 
     w = safe_w[None, :, :]  # [1, P, K]
     active_w = w > 0.0
-    w_tilde = safe_sigma[None, :, None] * w  # [1, P, K]
-    v_eff = safe_sigma[None, :] * voxel_volume_pL  # [1, P]
+    w_tilde = s_scale[None, :, None] * w  # [1, P, K]
+    v_eff = s_scale[None, :] * voxel_volume_pL  # [1, P]
 
     ds = safe_in - safe_out  # [S_g, P], > 0 uptake, < 0 secretion
     nonzero = ds != 0.0
     is_up = ds > 0.0
     is_sec = ds < 0.0
 
-    # Exact staging-node inner free-energy change at effective volume V_{o_p}^{eff} = sigma_p V_vox
+    # Exact staging-node inner free-energy change at effective volume V_{o_p}^{eff} = sigma_p V_{0,p}
     df_stage_sp = xp.where(
         nonzero,
         ideal_dF_endpoints_pJ(safe_in, safe_out, v_eff, temperature_K, xp=xp),
@@ -2406,7 +2618,7 @@ def unstage_ports_overlapping(
     safe_in_up = xp.where(is_up, safe_in, 1.0)
     safe_out_up = xp.where(is_up, safe_out, 1.0)
     gamma = safe_out_up / safe_in_up  # [S_g, P], strictly in (0, 1] without secretion overflow
-    # alpha_{s,p,k} = (sigma_p * w_{p,k} * N_{s,v_{p,k}}) / n_{s,o_p}^{in}
+    # alpha_{s,p,k} = (s_p * w_{p,k} * N_{s,v_{p,k}}) / n_{s,o_p}^{in}
     alpha = xp.where(is_up[:, :, None] & active_w, w_tilde * safe_n0, 0.0) / safe_in_up[:, :, None]
     piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
     is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
@@ -2415,8 +2627,8 @@ def unstage_ports_overlapping(
     debit = xp.where(is_piv_up, ds_up[:, :, None] - other_debit, debit_raw)
     debit = xp.where(active_w, debit, 0.0)
 
-    # C_k / C_p^{sample} = (sigma_p * N_k) / n_in (avoids dividing n_in by sigma_p)
-    sig_n0_up = xp.where(is_up[:, :, None] & active_w, safe_sigma[None, :, None] * safe_n0, 1.0)
+    # C_k / C_p^{sample} = (s_p * N_k) / n_in (avoids dividing n_in by s_p)
+    sig_n0_up = xp.where(is_up[:, :, None] & active_w, s_scale[None, :, None] * safe_n0, 1.0)
     q_pre_up = (
         rt
         * ds_up
@@ -2443,7 +2655,7 @@ def unstage_ports_overlapping(
     credit = xp.where(is_piv_sec, m_sec[:, :, None] - other_credit, credit_raw)
     credit = xp.where(active_w, credit, 0.0)
 
-    sig_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_sigma[None, :, None] * safe_n0, 1.0)
+    sig_n0_sec = xp.where(is_sec[:, :, None] & active_w, s_scale[None, :, None] * safe_n0, 1.0)
     # Mask BOTH numerator and denominator before dividing so padded/inactive slots and huge_eta
     # entries never trigger overflow warnings even at subnormal n_in (~1e-308).
     mask_sec_norm = is_sec[:, :, None] & (~huge_eta[:, :, None]) & active_w
@@ -2493,9 +2705,9 @@ def unstage_ports_overlapping(
         xp.where(is_sec[:, :, None] & active_w, w * term_sec, 0.0),
         axis=2,
     )
-    sec_div_ok = xp.all(xp.where(is_sec, m_sec < safe_sigma[None, :] * 1e300, True))
-    safe_m_sec_div = xp.where(is_sec & (m_sec < safe_sigma[None, :] * 1e300), m_sec, 0.0)
-    tilde_n_sec = safe_n0 + (safe_m_sec_div / safe_sigma[None, :])[:, :, None]  # [S_g, P, K]
+    sec_div_ok = xp.all(xp.where(is_sec, m_sec < s_scale[None, :] * 1e300, True))
+    safe_m_sec_div = xp.where(is_sec & (m_sec < s_scale[None, :] * 1e300), m_sec, 0.0)
+    tilde_n_sec = safe_n0 + (safe_m_sec_div / s_scale[None, :])[:, :, None]  # [S_g, P, K]
 
     # -------------------- Combine per-port slot debits (positive = from_field) --------------------
     slot_debit = xp.where(
@@ -2622,6 +2834,8 @@ def unstage_ports_overlapping(
         & df_ok
         & debit_ok
     )
+    if volume_ratios is not None:
+        ok = ok & rho_ok
     grid_out = xp.where(ok, grid_new, grid)
     slot_debit_out = xp.where(ok, slot_debit, 0.0)
     return grid_out, q_stencil_p, df_stage_p, mag_stage_s, slot_debit_out, ok
@@ -3477,6 +3691,7 @@ def unstage_ports_buffered(
     bp: BufferedClosureParams,
     *,
     active_port_mask=None,
+    volume_ratios=None,
     xp,
 ):
     """Exact Fractional-Volume Well-Mixed Return for Phase 2b buffered/mixed continuum grids
@@ -3504,6 +3719,7 @@ def unstage_ports_buffered(
             voxel_volume_pL,
             temperature_K,
             active_port_mask=active_port_mask,
+            volume_ratios=volume_ratios,
             xp=xp,
         )
 
@@ -3548,9 +3764,18 @@ def unstage_ports_buffered(
             act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
         )
 
+    if volume_ratios is None:
+        rho_ok = xp.asarray(True)
+        s_scale = safe_sigma
+    else:
+        rho = xp.asarray(volume_ratios, dtype=xp.float64)
+        rho_ok = xp.all(xp.isfinite(rho) & (rho > 0.0))
+        safe_rho = xp.where(xp.isfinite(rho) & (rho > 0.0), rho, 1.0)
+        s_scale = safe_sigma * safe_rho
+
     active_w_pk = safe_w > 0.0  # [P, K]
-    w_tilde_pk = safe_sigma[:, None] * safe_w  # [P, K]
-    v_eff = safe_sigma * voxel_volume_pL  # [P]
+    w_tilde_pk = s_scale[:, None] * safe_w  # [P, K]
+    v_eff = s_scale * voxel_volume_pL  # [P]
 
     # -------------------- 1. Buffered closure species --------------------
     flat_all = grid.reshape((s_g, n_vox))
@@ -3632,7 +3857,7 @@ def unstage_ports_buffered(
 
     # Exact pivot-reconciled fractional-volume slot debits d_{r,p,k} (positive = from_field)
     n0_buf_pk = flat_buf[:, safe_idx]  # [S_buf, P, K]
-    tilde_n_out = n_out_buf / safe_sigma[None, :]  # [S_buf, P]
+    tilde_n_out = n_out_buf / s_scale[None, :]  # [S_buf, P]
     debit_raw = xp.where(
         port_buf_active[None, :, None] & active_w_pk[None, :, :],
         w_tilde_pk[None, :, :] * (n0_buf_pk - tilde_n_out[:, :, None]),
@@ -3745,6 +3970,7 @@ def unstage_ports_buffered(
             voxel_volume_pL,
             temperature_K,
             active_port_mask=active_port_mask,
+            volume_ratios=volume_ratios,
             xp=xp,
         )
         flat_new_all = _place_rows(
@@ -3776,6 +4002,8 @@ def unstage_ports_buffered(
         & xp.all(xp.isfinite(grid_new) & (grid_new > 0.0))
         & ok_unheld
     )
+    if volume_ratios is not None:
+        ok = ok & rho_ok
     grid_out = xp.where(ok, grid_new, grid)
     slot_debit_out = xp.where(ok, slot_debit_all, 0.0)
     return grid_out, q_stencil_p, df_stage_p, mag_stage_s, slot_debit_out, ok
@@ -6671,22 +6899,25 @@ def sample_ports_increment(d_grid, indices, weights, *, xp):
     return xp.sum(weights[None, :, :] * gathered, axis=2)
 
 
-def sample_ports_partitioned_increment(d_grid, n_base, indices, weights, sigma, *, xp):
+def sample_ports_partitioned_increment(
+    d_grid, n_base, indices, weights, sigma, *, volume_ratios=None, xp
+):
     """Sample Law A* volume-partitioned footprint stocks directly from increment grid `d_grid`:
         delta_samp = sum_k w_{p,k} * d_{s,v_{p,k}},
-        n_in = sigma_p * n_base + sigma_p * delta_samp.
+        n_in = (sigma_p * rho_p) * n_base + (sigma_p * rho_p) * delta_samp.
 
-    Inserts `jax.lax.optimization_barrier` on `sigma * n_base` in JAX mode to prevent XLA LLVM
+    Inserts `jax.lax.optimization_barrier` on `scale * n_base` in JAX mode to prevent XLA LLVM
     FMA contraction from breaking host-vs-device bitwise parity.
     Returns `(n_in [S_g, P], delta_samp [S_g, P])`.
     """
     delta_samp = sample_ports_increment(d_grid, indices, weights, xp=xp)
-    sig_nb = sigma[None, :] * n_base[:, None]
+    scale = sigma if volume_ratios is None else (sigma * volume_ratios)
+    sig_nb = scale[None, :] * n_base[:, None]
     if xp is not np:
         import jax
 
         sig_nb = jax.lax.optimization_barrier(sig_nb)
-    n_in = sig_nb + sigma[None, :] * delta_samp
+    n_in = sig_nb + scale[None, :] * delta_samp
     return n_in, delta_samp
 
 
@@ -6702,6 +6933,7 @@ def unstage_ports_overlapping_increment(
     temperature_K,
     *,
     active_port_mask=None,
+    volume_ratios=None,
     xp,
 ):
     """Simultaneous 0-ULP permutation-invariant multi-port unstaging under Law A* in exact
@@ -6764,6 +6996,15 @@ def unstage_ports_overlapping_increment(
             act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
         )
 
+    if volume_ratios is None:
+        rho_ok = xp.asarray(True)
+        s_scale = safe_sigma
+    else:
+        rho = xp.asarray(volume_ratios, dtype=xp.float64)
+        rho_ok = xp.all(xp.isfinite(rho) & (rho > 0.0))
+        safe_rho = xp.where(xp.isfinite(rho) & (rho > 0.0), rho, 1.0)
+        s_scale = safe_sigma * safe_rho
+
     flat_d = d_grid.reshape((s_g, n_vox))
     flat_pos = _increment_pos_ok(nb_2d, flat_d, xp=xp)
     safe_flat_d = xp.where(flat_pos, flat_d, 0.0)
@@ -6777,8 +7018,8 @@ def unstage_ports_overlapping_increment(
 
     w = safe_w[None, :, :]  # [1, P, K]
     active_w = w > 0.0
-    w_tilde = safe_sigma[None, :, None] * w  # [1, P, K]
-    v_eff = safe_sigma[None, :] * voxel_volume_pL  # [1, P]
+    w_tilde = s_scale[None, :, None] * w  # [1, P, K]
+    v_eff = s_scale[None, :] * voxel_volume_pL  # [1, P]
 
     d_samp = xp.sum(w * d0, axis=2)  # [S_g, P]
     samp_pos = _increment_pos_ok(nb_2d, d_samp, xp=xp)
@@ -6881,7 +7122,7 @@ def unstage_ports_overlapping_increment(
     e_sec_num = xp.where(mask_sec_norm & (~huge_u_sec), d0 - safe_d_samp[:, :, None], 0.0)
     e_sec_den = xp.where(mask_sec_norm & (~huge_u_sec), safe_n_samp_sec[:, :, None], 1.0)
     e_sec_normal = e_sec_num / e_sec_den
-    sig_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_sigma[None, :, None] * safe_n0, 1.0)
+    sig_n0_sec = xp.where(is_sec[:, :, None] & active_w, s_scale[None, :, None] * safe_n0, 1.0)
     tiny_u_sec = mask_sec_norm & (
         (u_sec_normal <= 0.0)
         | (
@@ -6906,7 +7147,7 @@ def unstage_ports_overlapping_increment(
     mask_sec_w = is_sec[:, :, None] & active_w
     mask_sec_huge_u = mask_sec_w & (~huge_eta[:, :, None]) & huge_u_sec
     mask_sec_huge = mask_sec_w & huge_eta[:, :, None]
-    dm_sec_sig_raw = safe_sigma[None, :, None] * (d0 - safe_d_samp[:, :, None])
+    dm_sec_sig_raw = s_scale[None, :, None] * (d0 - safe_d_samp[:, :, None])
     dm_sec_huge_u = xp.where(mask_sec_huge_u, dm_sec_sig_raw, 0.0)
     dm_sec_huge = xp.where(mask_sec_huge, dm_sec_sig_raw, 0.0)
     safe_out_sec = xp.where(is_sec, safe_out, 1.0)[:, :, None]
@@ -6940,9 +7181,9 @@ def unstage_ports_overlapping_increment(
         xp.where(is_sec[:, :, None] & active_w, w * term_sec, 0.0),
         axis=2,
     )
-    sec_div_ok = xp.all(xp.where(is_sec, m_sec < safe_sigma[None, :] * 1e300, True))
-    safe_m_sec_div = xp.where(is_sec & (m_sec < safe_sigma[None, :] * 1e300), m_sec, 0.0)
-    tilde_d_sec = d0 + (safe_m_sec_div / safe_sigma[None, :])[:, :, None]
+    sec_div_ok = xp.all(xp.where(is_sec, m_sec < s_scale[None, :] * 1e300, True))
+    safe_m_sec_div = xp.where(is_sec & (m_sec < s_scale[None, :] * 1e300), m_sec, 0.0)
+    tilde_d_sec = d0 + (safe_m_sec_div / s_scale[None, :])[:, :, None]
     tilde_n_sec = nb_3d + tilde_d_sec
 
     # -------------------- Combine per-port slot debits (positive = from_field) --------------------
@@ -7085,6 +7326,8 @@ def unstage_ports_overlapping_increment(
         & df_ok
         & debit_ok
     )
+    if volume_ratios is not None:
+        ok = ok & rho_ok
     d_grid_out = xp.where(ok, d_grid_new, d_grid)
     slot_debit_out = xp.where(ok, slot_debit, 0.0)
     return d_grid_out, q_stencil_p, df_stage_p, mag_stage_s, slot_debit_out, ok
@@ -7101,6 +7344,7 @@ def unstage_ports_increment(
     temperature_K,
     *,
     active_port_mask=None,
+    volume_ratios=None,
     xp,
 ):
     """Increment-form disjoint multi-voxel unstaging (Phase 1 / disjoint_only).
@@ -7118,6 +7362,7 @@ def unstage_ports_increment(
         voxel_volume_pL,
         temperature_K,
         active_port_mask=active_port_mask,
+        volume_ratios=volume_ratios,
         xp=xp,
     )
     return d_out, q_p, df_p, mag_s, ok
@@ -7520,6 +7765,7 @@ def unstage_ports_buffered_increment(
     bp: BufferedClosureParams,
     *,
     active_port_mask=None,
+    volume_ratios=None,
     xp,
 ):
     """Exact Fractional-Volume Well-Mixed Return for Phase 2b buffered/mixed continuum grids in
@@ -7542,6 +7788,7 @@ def unstage_ports_buffered_increment(
             voxel_volume_pL,
             temperature_K,
             active_port_mask=active_port_mask,
+            volume_ratios=volume_ratios,
             xp=xp,
         )
 
@@ -7597,9 +7844,18 @@ def unstage_ports_buffered_increment(
             act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
         )
 
+    if volume_ratios is None:
+        rho_ok = xp.asarray(True)
+        s_scale = safe_sigma
+    else:
+        rho = xp.asarray(volume_ratios, dtype=xp.float64)
+        rho_ok = xp.all(xp.isfinite(rho) & (rho > 0.0))
+        safe_rho = xp.where(xp.isfinite(rho) & (rho > 0.0), rho, 1.0)
+        s_scale = safe_sigma * safe_rho
+
     active_w_pk = safe_w > 0.0
-    w_tilde_pk = safe_sigma[:, None] * safe_w
-    v_eff = safe_sigma * voxel_volume_pL
+    w_tilde_pk = s_scale[:, None] * safe_w
+    v_eff = s_scale * voxel_volume_pL
 
     # -------------------- 1. Buffered closure species --------------------
     flat_d_all = d_grid.reshape((s_g, n_vox))
@@ -7803,6 +8059,7 @@ def unstage_ports_buffered_increment(
             voxel_volume_pL,
             temperature_K,
             active_port_mask=active_port_mask,
+            volume_ratios=volume_ratios,
             xp=xp,
         )
         flat_d_new_all = _place_rows(
@@ -7835,6 +8092,8 @@ def unstage_ports_buffered_increment(
         & xp.all(_increment_pos_ok(nb_4d, d_grid_new, xp=xp))
         & ok_unheld
     )
+    if volume_ratios is not None:
+        ok = ok & rho_ok
     d_grid_out = xp.where(ok, d_grid_new, d_grid)
     slot_debit_out = xp.where(ok, slot_debit_all, 0.0)
     return d_grid_out, q_stencil_p, df_stage_p, mag_stage_s, slot_debit_out, ok

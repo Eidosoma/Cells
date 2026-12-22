@@ -4650,3 +4650,367 @@ console.log(JSON.stringify({{
     assert "validity" not in tracks_plain["cell-position"][0]["arrays"]
     assert "validity" not in tracks_plain["sampled-pH"][0]["arrays"]
 
+
+def test_phase1_box_slot_debit_reconstruction_at_rho_8(tmp_path):
+    """Change 3: Phase 1 slot-debit reconstruction for a 2 um box contact on a 1 um mesh (rho=8)
+    matches continuum_grid.unstage_ports to 0 ULP across both uptake and secretion gradients, and
+    ContinuumReplayRecorder exports exact per-voxel debits when parsing footprint.law == 'box'."""
+    from types import SimpleNamespace
+
+    from cells.numerics import continuum_grid as cg
+    from cells.records import continuum_replay as crep
+    from cells.records import spatial_replay as srec
+
+    shape = (6, 4, 4)
+    nx, ny, nz = shape
+    dx = np.full(3, 1e-6, dtype=np.float64)
+    low = np.zeros(3, dtype=np.float64)
+    per = np.zeros(3, dtype=bool)
+    v_vox = 1e-3  # 1 um^3 in pL
+    v_contact = 8e-3  # 2 um^3 in pL
+    rho = np.array([v_contact / v_vox], dtype=np.float64)
+
+    xs = np.linspace(0.5, 4.5, nx)
+    ys = np.linspace(1.0, 2.5, ny)
+    zs = np.linspace(1.0, 2.0, nz)
+    c_grid = (xs[None, None, :] * ys[None, :, None] * zs[:, None, None]).astype(np.float64)
+    grid_prev = (c_grid * v_vox)[None, ...]  # [1, Nz, Ny, Nx]
+
+    pos = np.array([[2.5e-6, 2.0e-6, 2.0e-6]], dtype=np.float64)
+    idx, w = cg.compute_stencils(
+        pos,
+        low,
+        dx,
+        shape,
+        per,
+        np.array([cg.FOOTPRINT_BOX], dtype=np.int64),
+        np.ones(1),
+        27,
+        box_sizes_m=np.full((1, 3), 2e-6),
+        box_span_xyz=(3, 3, 3),
+        xp=np,
+    )
+    n_in = cg.sample_ports(grid_prev, idx, w, volume_ratios=rho, xp=np)
+
+    # Verify both uptake (dS > 0) and secretion (dS < 0) match unstage_ports to 0 ULP!
+    for frac in (0.4, 2.2):
+        n_out = n_in * frac
+        ds = n_in - n_out
+        g_after, _, _, _, ok = cg.unstage_ports(
+            grid_prev, idx, w, n_in, n_out, v_vox, 310.0, volume_ratios=rho, xp=np
+        )
+        assert bool(ok)
+        sd_rho = crep._reconstruct_phase1_slot_debit(
+            grid_prev, idx, w, n_in, ds, volume_ratios=rho
+        )
+        sd_auto = crep._reconstruct_phase1_slot_debit(grid_prev, idx, w, n_in, ds)
+        assert np.allclose(sd_rho, sd_auto, rtol=1e-14, atol=1e-15)
+        assert np.allclose(np.sum(sd_rho, axis=2), ds, rtol=1e-14, atol=1e-15)
+        # Reconstruct exact voxel grid delta from sd_rho and compare to unstage_ports
+        g_check = grid_prev.copy().reshape((1, -1))
+        np.add.at(g_check, (np.zeros((1, 1, 1), dtype=np.int64), idx[None, :, :]), -sd_rho)
+        assert np.array_equal(g_check.reshape(grid_prev.shape), g_after)
+
+    # End-to-end host-only ContinuumReplayRecorder check on Phase 1 box spec (rho=8)
+    n_out_up = n_in * 0.6
+    ds_up = n_in - n_out_up
+    g_next, _, _, _, ok_up = cg.unstage_ports(
+        grid_prev, idx, w, n_in, n_out_up, v_vox, 310.0, volume_ratios=rho, xp=np
+    )
+    assert bool(ok_up)
+    sd_expected = crep._reconstruct_phase1_slot_debit(
+        grid_prev, idx, w, n_in, ds_up, volume_ratios=rho
+    )
+    spec_box = {
+        "schema_version": 1,
+        "model": {
+            "id": "cells.model.resolved_pump_composite@1",
+            "inner_model": "cells.model.resolved_pump_tissue@3",
+            "temperature_K": 310.0,
+            "species": [{"id": "S", "valence": 0, "standard_mu_RT": 0.0}],
+            "cells": [{"id": "cell_0", "volume_pL": 0.001, "initial_amount_fmol": {"S": 0.001}}],
+            "extracellular": [
+                {
+                    "id": "port_0",
+                    "volume_pL": v_contact,
+                    "initial_amount_fmol": {"S": float(n_in[0, 0])},
+                    "reservoir": False,
+                }
+            ],
+            "membranes": [{"id": "mem_0", "inside": "cell_0", "outside": "port_0"}],
+            "operators": [
+                {
+                    "law": "cells.operator.continuum_field_exchange@1",
+                    "overlap_mode": "disjoint_only",
+                    "grid": {
+                        "shape": list(shape),
+                        "low_m": [0.0, 0.0, 0.0],
+                        "spacing_m": [1e-6, 1e-6, 1e-6],
+                        "boundaries": {
+                            k: {"kind": "neumann"}
+                            for k in ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high")
+                        },
+                    },
+                    "species": [{"id": "S", "diffusivity_m2_per_s": 0.0}],
+                    "ports": [
+                        {
+                            "id": "p0",
+                            "outside_node": "port_0",
+                            "footprint": {"law": "box", "size_m": 2e-6},
+                            "exchange_interval_steps": 1,
+                            "initial_position_m": [2.5e-6, 2.0e-6, 2.0e-6],
+                        }
+                    ],
+                }
+            ],
+        },
+        "experiment": {"end_time": 1e-3, "continuum_field_trajectories": {}},
+        "execution": {"dt": 1e-3, "solver": "imex", "precision": "float64", "backend": "cpu", "jit": False},
+    }
+    meta = crep.ContinuumPackageMetadata(
+        experiment={
+            "id": "box-rho8-phase1",
+            "title": "Box rho=8 Phase 1 slot debit",
+            "question": "Does Phase 1 slot debit reconstruct box contacts at rho=8?",
+            "description": "Host-only Phase 1 box contact slot debit check.",
+            "status": "Synthetic unit test fixture: not judged",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": "cell_0", "label": "Cell 0", "taxon": 83333}],
+        provenance={"says": "Written by tests/unit/test_spatial_replay_recorder.py."},
+        visibility="public",
+        licence="MIT",
+        created_utc="2026-12-22T00:00:00Z",
+        source=srec.producer_source("Box rho=8 test", "1.0", clean=True),
+    )
+    opts = crep.ContinuumReplayOptions(
+        run_id="box-rho8",
+        run_label="Box rho=8",
+        include_exchange=True,
+        include_intracellular_species=("S",),
+        primary_field_species="S",
+    )
+    st0 = SimpleNamespace(
+        field_amount_fmol=grid_prev,
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_stage_in_amount_fmol=n_in,
+        field_sampled_concentration_mM=n_in / v_contact,
+        field_last_interval_uptake_fmol=np.zeros_like(ds_up),
+        field_step_count=np.array([0], dtype=np.int64),
+        amount_increment=np.zeros((1, 1), dtype=np.float64),
+    )
+    st1 = SimpleNamespace(
+        field_amount_fmol=g_next,
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_stage_in_amount_fmol=n_in,
+        field_sampled_concentration_mM=n_in / v_contact,
+        field_last_interval_uptake_fmol=ds_up,
+        field_step_count=np.array([1], dtype=np.int64),
+        amount_increment=np.array([[float(ds_up[0, 0])]], dtype=np.float64),
+    )
+    pkg = tmp_path / "box-rho8-pkg"
+    with crep.ContinuumReplayRecorder(pkg, spec_box, metadata=meta, options=opts) as rec:
+        rec.record_initial(0.0, st0)
+        rec.record_live_segment(
+            SimpleNamespace(
+                end_time=1e-3,
+                end_step=1,
+                checkpoint=SimpleNamespace(state=st1),
+                propulsion=None,
+                observations=None,
+                field_readout=None,
+                port_positions=None,
+            )
+        )
+        rep = rec.finalize()
+    assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
+    assert V.check(pkg)["problems"] == []
+    tracks, _ = entries(pkg, "box-rho8")
+    exch_amt = stored(pkg, tracks["exchange-S"][0]["arrays"]["amount"], "box-rho8")
+    assert np.allclose(exch_amt[-1, 0], sd_expected[0, 0], rtol=1e-14, atol=1e-15)
+    assert np.isclose(float(np.sum(exch_amt[-1, 0])), float(ds_up[0, 0]), rtol=1e-14, atol=1e-15)
+
+    # Nit 4: malformed non-positive box size_m fails closed in _extract_spec_info
+    import copy
+
+    for bad_sz in (0.0, [-1e-6, 2e-6, 2e-6]):
+        bad_spec = copy.deepcopy(spec_box)
+        bad_spec["model"]["operators"][0]["ports"][0]["footprint"] = {"law": "box", "size_m": bad_sz}
+        with pytest.raises(crep.RecordingRefused, match="must be strictly positive"):
+            crep._extract_spec_info(bad_spec)
+
+
+def test_continuum_replay_recorder_midstep_substep_cadence(tmp_path):
+    """Change 1: ContinuumReplayRecorder records mid-step motor-split samples on `bodies` while
+    keeping `field`/`exchange` strictly on original exchange dates, refuses starting from a
+    mid-step state, and refuses crossing an exchange boundary into a mid-step (both K_exch=1, 2)."""
+    from types import SimpleNamespace
+    from typing import NamedTuple
+
+    dt = 195.3125e-6
+    dt_q = 48.828125e-6
+    v_vox = 0.125
+    meta = _continuum_metadata()
+
+    def _spec_for(k_exch: int):
+        return {
+            "model": {
+                "id": "cells.model.resolved_pump_composite@1",
+                "inner_model": "cells.model.resolved_pump_tissue@3",
+                "standard_concentration_mM": 1000.0,
+                "species": [{"id": "S"}],
+                "cells": [{"id": "cell_0", "volume_pL": 0.002, "initial_amount_fmol": {"S": 0.004}}],
+                "extracellular": [{"id": "port_0", "volume_pL": v_vox}],
+                "membranes": [{"id": "mem_0", "inside": "cell_0", "outside": "port_0"}],
+                "operators": [
+                    {
+                        "law": "cells.operator.continuum_field_exchange@1",
+                        "grid": {
+                            "shape": [2, 2, 2],
+                            "low_m": [0.0, 0.0, 0.0],
+                            "spacing_m": [5e-6, 5e-6, 5e-6],
+                            "storage_mode": "total",
+                        },
+                        "species": [{"id": "S"}],
+                        "ports": [
+                            {
+                                "id": "p_0",
+                                "outside_node": "port_0",
+                                "exchange_interval_steps": k_exch,
+                                "initial_position_m": [2.5e-6, 2.5e-6, 2.5e-6],
+                            }
+                        ],
+                    }
+                ],
+            },
+            "experiment": {"end_time": 2.0 * dt},
+            "execution": {
+                "dt": dt,
+                "solver": "cells.solver.imex_ars222_face_electromigration@1",
+                "precision": "float64",
+                "backend": "cpu",
+                "jit": False,
+            },
+        }
+
+    def _mk_row(step_k: int, elapsed_s: float):
+        debit = np.array([[[1e-4 if (step_k > 0 and elapsed_s == 0.0) else 0.0]]], dtype=np.float64)
+        return {
+            "field_step_count": np.array([step_k], dtype=np.int64),
+            "field_substep_elapsed_s": np.array([elapsed_s], dtype=np.float64),
+            "field_amount_fmol": np.full((1, 2, 2, 2), 2.0 * v_vox, dtype=np.float64),
+            "field_sampled_concentration_mM": np.array([[2.0]], dtype=np.float64),
+            "field_anchored_voxels": np.array([[0]], dtype=np.int64),
+            "field_anchored_weights": np.array([[1.0]], dtype=np.float64),
+            "field_stage_in_amount_fmol": np.array([[2.0 * v_vox]], dtype=np.float64),
+            "field_last_interval_uptake_fmol": debit[:, :, 0],
+            "field_last_interval_slot_debit_fmol": debit,
+            "amount_increment": np.zeros((1, 1), dtype=np.float64),
+        }
+
+    # Exact split-step sequence spanning [0, 2*dt] with 48.83 us sub-steps:
+    seq = [
+        (0.0, 0, 0.0),
+        (dt_q, 0, dt_q),
+        (2.0 * dt_q, 0, 2.0 * dt_q),
+        (dt, 1, 0.0),
+        (dt + dt_q, 1, dt_q),
+        (2.0 * dt, 2, 0.0),
+    ]
+
+    for k_exch in (1, 2):
+        spec = _spec_for(k_exch)
+        opts = crep.ContinuumReplayOptions(
+            run_id=f"midstep-k{k_exch}",
+            run_label=f"Mid-step K_exch={k_exch}",
+            include_intracellular_species=("S",),
+            primary_field_species="S",
+        )
+
+        # 1. Refuses starting from a mid-step checkpoint (elapsed > 0).
+        with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+            with crep.ContinuumReplayRecorder(
+                tmp_path / f"bad-init-k{k_exch}", spec, metadata=meta, options=opts
+            ) as r_bad:
+                r_bad.record_initial(dt_q, SimpleNamespace(**_mk_row(0, dt_q)))
+
+        # 2. Live segment path: bodies records all 6 times; field/exchange stay on original dates.
+        pkg_live = tmp_path / f"pkg-live-k{k_exch}"
+        with crep.ContinuumReplayRecorder(pkg_live, spec, metadata=meta, options=opts) as r_live:
+            r_live.record_initial(0.0, SimpleNamespace(**_mk_row(0, 0.0)))
+            for seg_idx, (t_end, sk, el) in enumerate(seq[1:], start=1):
+                r_live.record_live_segment(
+                    SimpleNamespace(
+                        end_time=t_end,
+                        end_step=seg_idx,
+                        checkpoint=SimpleNamespace(state=SimpleNamespace(**_mk_row(sk, el))),
+                        propulsion=None,
+                        observations=None,
+                        field_readout=None,
+                        port_positions=None,
+                    )
+                )
+            rep_live = r_live.finalize()
+        assert [rep_live["readable"], rep_live["problems"], rep_live["notes"]] == [True, [], []]
+        assert V.check(pkg_live)["problems"] == []
+        _, view_live = entries(pkg_live, f"midstep-k{k_exch}")
+        s_map_live = {s["stream_id"]: s for s in view_live["streams"]}
+        expected_body_t = [t for t, _, _ in seq]
+        expected_field_t = [0.0, dt, 2.0 * dt] if k_exch == 1 else [0.0, 2.0 * dt]
+        assert stored(pkg_live, "bodies-time-s0", f"midstep-k{k_exch}").tolist() == expected_body_t
+        assert stored(pkg_live, "field-time-s0", f"midstep-k{k_exch}").tolist() == expected_field_t
+        assert len(s_map_live["bodies"]["segments"]) == 1
+        assert len(s_map_live["field"]["segments"]) == 1
+
+        # 3. Offline record_window path produces identical cadence and passes V.check!
+        pkg_win = tmp_path / f"pkg-win-k{k_exch}"
+        rows = [_mk_row(sk, el) for _, sk, el in seq]
+        fields = tuple(rows[0].keys())
+        Hist = NamedTuple("Hist", [(f, np.ndarray) for f in fields])
+        hist = Hist(*(np.stack([rd[f] for rd in rows], axis=0) for f in fields))
+        win = SimpleNamespace(
+            times=np.asarray(expected_body_t, dtype=np.float64),
+            history=hist,
+            observations=None,
+            start_step=0,
+        )
+        rep_win = crep.export_continuum_replay(pkg_win, spec, win, metadata=meta, options=opts)
+        assert [rep_win["readable"], rep_win["problems"], rep_win["notes"]] == [True, [], []]
+        assert V.check(pkg_win)["problems"] == []
+        assert stored(pkg_win, "bodies-time-s0", f"midstep-k{k_exch}").tolist() == expected_body_t
+        assert stored(pkg_win, "field-time-s0", f"midstep-k{k_exch}").tolist() == expected_field_t
+
+        # 4. Crossing an exchange boundary into a mid-step (delta == k_exch and elapsed > 0) refused!
+        with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+            with crep.ContinuumReplayRecorder(
+                tmp_path / f"bad-live-skip-k{k_exch}", spec, metadata=meta, options=opts
+            ) as r_skip:
+                r_skip.record_initial(0.0, SimpleNamespace(**_mk_row(0, 0.0)))
+                r_skip.record_live_segment(
+                    SimpleNamespace(
+                        end_time=float(k_exch) * dt + dt_q,
+                        end_step=1,
+                        checkpoint=SimpleNamespace(state=SimpleNamespace(**_mk_row(k_exch, dt_q))),
+                        propulsion=None,
+                        observations=None,
+                        field_readout=None,
+                        port_positions=None,
+                    )
+                )
+
+        bad_rows = [_mk_row(0, 0.0), _mk_row(k_exch, dt_q)]
+        bad_hist = Hist(*(np.stack([rd[f] for rd in bad_rows], axis=0) for f in fields))
+        bad_win = SimpleNamespace(
+            times=np.asarray([0.0, float(k_exch) * dt + dt_q], dtype=np.float64),
+            history=bad_hist,
+            observations=None,
+            start_step=0,
+        )
+        with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+            crep.export_continuum_replay(
+                tmp_path / f"bad-win-skip-k{k_exch}", spec, bad_win, metadata=meta, options=opts
+            )
+
+

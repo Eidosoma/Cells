@@ -5821,6 +5821,2174 @@ def test_continuum_review_regressions_gaussian_dilute_cap_zero_baseline_and_equa
     assert abs(float(led10["field_grid_energy"])) <= 1e-20
 
 
+def _make_box_world_raw(
+    *,
+    grid_shape=(6, 6, 6),
+    spacing_m=(2e-6, 2e-6, 2e-6),
+    box_size_m=2e-6,
+    c_cell=0.5,
+    c_grid_init=None,
+    init_pos=(5e-6, 5e-6, 5e-6),
+    bc_x="neumann",
+    bc_y="neumann",
+    bc_z="neumann",
+    diffusivity=0.0,
+    permeability=1e-7,
+    k_exch=2,
+    dt=1e-2,
+    end=4e-2,
+    overlap_mode="disjoint_only",
+    storage_mode="total",
+    waypoints=None,
+    extra_ports=None,
+    port_vol_scale=1.0,
+    port_stage_scale=1.0,
+    cell_volume_pL=0.001,
+    area_m2=1e-11,
+    cap_F=1e-13,
+    jit=False,
+):
+    """Build a physical-contact (`footprint.law == 'box'`) continuum spec where the exterior
+    staging node holds the physical contact volume V_contact = 1e15 * Lx * Ly * Lz independent
+    of mesh spacing."""
+    import math
+
+    from cells.numerics import continuum_grid as cg
+
+    size_xyz = (
+        tuple(float(v) for v in box_size_m)
+        if isinstance(box_size_m, (list, tuple))
+        else (float(box_size_m),) * 3
+    )
+    v_contact = cg.PL_PER_M3 * size_xyz[0] * size_xyz[1] * size_xyz[2]
+    v_vox = cg.PL_PER_M3 * spacing_m[0] * spacing_m[1] * spacing_m[2]
+    raw = _fr84_raw(
+        c_cell=c_cell,
+        c_grid_init=c_grid_init,
+        grid_shape=grid_shape,
+        spacing_m=spacing_m,
+        bc_x=bc_x,
+        bc_y=bc_y,
+        bc_z=bc_z,
+        diffusivity=diffusivity,
+        footprint="nearest",
+        k_exch=k_exch,
+        dt=dt,
+        end=end,
+        init_pos=init_pos,
+        waypoints=waypoints,
+        permeability=permeability,
+        extra_ports=extra_ports,
+    )
+    raw["execution"]["jit"] = jit
+    # Scale cell volume & membrane for O(um) physical box scale
+    c0 = raw["model"]["cells"][0]
+    old_vc = float(c0["volume_pL"])
+    c0["volume_pL"] = cell_volume_pL
+    c0["initial_amount_fmol"] = {k: v * (cell_volume_pL / old_vc) for k, v in c0["initial_amount_fmol"].items()}
+    c0["fixed_charge_equivalent_fmol"] *= cell_volume_pL / old_vc
+    for mem in raw["model"]["membranes"]:
+        mem["area_m2"] = area_m2
+        mem["capacitance_F"] = cap_F
+    op = raw["model"]["operators"][0]
+    op["grid"]["storage_mode"] = storage_mode
+    if overlap_mode != "disjoint_only":
+        op["overlap_mode"] = overlap_mode
+
+    # Compute exact initial box-sampled concentration for each port
+    nx, ny, nz = grid_shape
+    dx, dy, dz = spacing_m
+    init_spec = op["species"][0]["initial"]
+    if init_spec["form"] == "uniform":
+        c_grid = np.full((nz, ny, nx), float(init_spec["concentration_mM"]), dtype=np.float64)
+    elif init_spec["form"] == "linear_gradient":
+        xs = (np.arange(nx, dtype=np.float64) + 0.5) * dx
+        ys = (np.arange(ny, dtype=np.float64) + 0.5) * dy
+        zs = (np.arange(nz, dtype=np.float64) + 0.5) * dz
+        orig = init_spec.get("origin_m", [0.0, 0.0, 0.0])
+        gx, gy, gz = init_spec["gradient_mM_per_m"]
+        c_grid = (
+            (float(init_spec["base_mM"]) + gx * (xs[None, None, :] - orig[0]))
+            + gy * (ys[None, :, None] - orig[1])
+            + gz * (zs[:, None, None] - orig[2])
+        )
+    elif init_spec["form"] == "explicit_array":
+        c_grid = np.asarray(init_spec["concentration_mM"], dtype=np.float64).reshape((nz, ny, nx))
+    else:
+        c_grid = np.full((nz, ny, nx), 2.0, dtype=np.float64)
+
+    box_span = tuple(int(math.ceil(size_xyz[d] / spacing_m[d])) + 1 for d in range(3))
+    periodic = np.array(
+        [op["grid"]["boundaries"][k]["kind"] == "periodic" for k in ("x_low", "y_low", "z_low")],
+        dtype=bool,
+    )
+    ext_by_id = {e["id"]: e for e in raw["model"]["extracellular"]}
+    for p_i, pt in enumerate(op["ports"]):
+        pt["footprint"] = {
+            "law": "box",
+            "size_m": list(box_size_m) if isinstance(box_size_m, (list, tuple)) else float(box_size_m),
+        }
+        p_pos = np.asarray([pt["initial_position_m"]], dtype=np.float64)
+        idx, w = cg.compute_stencils(
+            p_pos,
+            np.zeros(3, dtype=np.float64),
+            np.asarray(spacing_m, dtype=np.float64),
+            grid_shape,
+            periodic,
+            np.asarray([cg.FOOTPRINT_BOX], dtype=np.int64),
+            np.asarray([1.0], dtype=np.float64),
+            math.prod(box_span),
+            box_sizes_m=np.asarray([size_xyz], dtype=np.float64),
+            box_span_xyz=box_span,
+            xp=np,
+        )
+        rho_arr = np.asarray([v_contact / v_vox], dtype=np.float64)
+        n_samp = float(cg.sample_ports((c_grid * v_vox)[None], idx, w, volume_ratios=rho_arr, xp=np)[0, 0])
+        c_samp = n_samp / v_contact
+        v_node = v_contact * (port_vol_scale if p_i == 0 else 1.0)
+        s_scale = port_stage_scale if p_i == 0 else 1.0
+        ext = ext_by_id[pt["outside_node"]]
+        ext["volume_pL"] = v_node
+        ext["initial_amount_fmol"] = {
+            "Na": 145.0 * v_node,
+            "K": 5.0 * v_node,
+            "Cl": 150.0 * v_node,
+            "S": c_samp * v_node * s_scale,
+        }
+    return raw
+
+
+def test_physical_contact_box_stencils_and_refusals():
+    """Change 3 Groups 1 & 2: exact 1D-premerged 3D box overlap stencils across 2 um, 1 um,
+    anisotropic, periodic-wrapped, and mixed-footprint grids (NumPy == jax.jit), declaration
+    round-trip, and fail-closed schema/volume/margin/stage-amount refusals."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+
+    # 1. 2 um cube on 2 um mesh: M=(2,2,2), K=8, rho=1, exact interior equivalence to trilinear
+    low = np.zeros(3, dtype=np.float64)
+    dx2 = np.full(3, 2e-6, dtype=np.float64)
+    per_f = np.zeros(3, dtype=bool)
+    pts_2um = np.array(
+        [
+            [3.0e-6, 3.0e-6, 3.0e-6],   # voxel center -> 1 active voxel (weight 1.0)
+            [4.0e-6, 4.0e-6, 4.0e-6],   # vertex -> 8 equal 1/8 weights
+            [2.37e-6, 3.81e-6, 4.19e-6],  # arbitrary interior point
+        ],
+        dtype=np.float64,
+    )
+    idx_box2, w_box2 = cg.compute_stencils(
+        pts_2um,
+        low,
+        dx2,
+        (4, 4, 4),
+        per_f,
+        np.full(3, cg.FOOTPRINT_BOX, dtype=np.int64),
+        np.ones(3),
+        8,
+        box_sizes_m=np.full((3, 3), 2e-6),
+        box_span_xyz=(2, 2, 2),
+        xp=np,
+    )
+    idx_tri2, w_tri2 = cg.compute_stencils(
+        pts_2um,
+        low,
+        dx2,
+        (4, 4, 4),
+        per_f,
+        np.full(3, cg.FOOTPRINT_TRILINEAR, dtype=np.int64),
+        np.ones(3),
+        8,
+        xp=np,
+    )
+    assert idx_box2.shape == (3, 8)
+    for p_i in range(3):
+        act_b = w_box2[p_i] > 0.0
+        act_t = w_tri2[p_i] > 0.0
+        map_b = {int(i): float(w) for i, w in zip(idx_box2[p_i, act_b], w_box2[p_i, act_b], strict=True)}
+        map_t = {int(i): float(w) for i, w in zip(idx_tri2[p_i, act_t], w_tri2[p_i, act_t], strict=True)}
+        assert set(map_b) == set(map_t)
+        for v_i in map_b:
+            assert np.isclose(map_b[v_i], map_t[v_i], rtol=1e-14, atol=1e-15)
+        assert len(map_b) == int(np.sum(act_b))
+        assert abs(float(np.sum(w_box2[p_i])) - 1.0) <= 4.0 * np.finfo(float).eps
+
+    # 2. 2 um cube on 1 um mesh: M=(3,3,3), K=27, rho=8
+    dx1 = np.full(3, 1e-6, dtype=np.float64)
+    pts_1um = np.array(
+        [
+            [2.0e-6, 2.0e-6, 2.0e-6],  # aligned to [1,3)^3 -> 8 voxels x 1/8 (f = 1.0)
+            [2.5e-6, 2.5e-6, 2.5e-6],  # centered at voxel (2,2,2) -> 27 voxels: 1/8, 1/16, 1/32, 1/64
+        ],
+        dtype=np.float64,
+    )
+    idx_box1, w_box1 = cg.compute_stencils(
+        pts_1um,
+        low,
+        dx1,
+        (6, 6, 6),
+        per_f,
+        np.full(2, cg.FOOTPRINT_BOX, dtype=np.int64),
+        np.ones(2),
+        27,
+        box_sizes_m=np.full((2, 3), 2e-6),
+        box_span_xyz=(3, 3, 3),
+        xp=np,
+    )
+    assert idx_box1.shape == (2, 27)
+    act0 = w_box1[0] > 0.0
+    assert int(np.sum(act0)) == 8
+    assert np.allclose(w_box1[0, act0], 1.0 / 8.0, rtol=0.0, atol=1e-15)
+    assert float(np.max(8.0 * w_box1[0])) <= 1.0 + 4.0 * np.finfo(float).eps
+    act1 = w_box1[1] > 0.0
+    assert int(np.sum(act1)) == 27
+    assert np.isclose(float(np.max(w_box1[1])), 1.0 / 8.0, rtol=0.0, atol=1e-15)
+    assert np.isclose(float(np.min(w_box1[1, act1])), 1.0 / 64.0, rtol=0.0, atol=1e-15)
+    assert float(np.max(8.0 * w_box1[1])) <= 1.0 + 4.0 * np.finfo(float).eps
+    for p_i in (0, 1):
+        act = w_box1[p_i] > 0.0
+        assert len(set(idx_box1[p_i, act].tolist())) == int(np.sum(act))
+        assert abs(float(np.sum(w_box1[p_i])) - 1.0) <= 4.0 * np.finfo(float).eps
+
+    # 3. Anisotropic box & mesh: spacing=(1, 2, 0.5) um, size=(2, 2, 1) um -> span=(3, 2, 3), K=18, rho=4
+    dx_aniso = np.array([1e-6, 2e-6, 0.5e-6], dtype=np.float64)
+    sz_aniso = np.array([[2e-6, 2e-6, 1e-6]], dtype=np.float64)
+    pos_aniso = np.array([[2.25e-6, 3.5e-6, 1.25e-6]], dtype=np.float64)
+    idx_an, w_an = cg.compute_stencils(
+        pos_aniso,
+        low,
+        dx_aniso,
+        (6, 4, 6),
+        per_f,
+        np.array([cg.FOOTPRINT_BOX], dtype=np.int64),
+        np.ones(1),
+        18,
+        box_sizes_m=sz_aniso,
+        box_span_xyz=(3, 2, 3),
+        xp=np,
+    )
+    act_an = w_an[0] > 0.0
+    assert len(set(idx_an[0, act_an].tolist())) == int(np.sum(act_an))
+    assert abs(float(np.sum(w_an[0])) - 1.0) <= 4.0 * np.finfo(float).eps
+    assert float(np.max(4.0 * w_an[0])) <= 1.0 + 4.0 * np.finfo(float).eps
+    # Analytical 1D overlaps: x=[1.25, 3.25] -> {1:0.75, 2:1.0, 3:0.25}/2; y=[2.5, 4.5] -> {1:0.75, 2:0.25}; z=[0.75, 1.75] -> {1:0.25, 2:0.5, 3:0.25}/1
+    expected_an = {}
+    for ix, wx in ((1, 0.375), (2, 0.5), (3, 0.125)):
+        for iy, wy in ((1, 0.75), (2, 0.25)):
+            for iz, wz in ((1, 0.25), (2, 0.5), (3, 0.25)):
+                expected_an[ix + 6 * (iy + 4 * iz)] = wx * wy * wz
+    got_an = {int(i): float(w) for i, w in zip(idx_an[0, act_an], w_an[0, act_an], strict=True)}
+    assert set(got_an) == set(expected_an)
+    for k_v, exp_w in expected_an.items():
+        assert np.isclose(got_an[k_v], exp_w, rtol=1e-14, atol=1e-15)
+
+    # 4. Periodic wrap-around pre-merge when M_d > N_d (N=(2,2,2), dx=1 um, L=2 um -> M=(3,3,3) wraps!)
+    idx_wrap, w_wrap = cg.compute_stencils(
+        np.array([[0.3e-6, 0.7e-6, 1.2e-6]], dtype=np.float64),
+        low,
+        dx1,
+        (2, 2, 2),
+        np.ones(3, dtype=bool),
+        np.array([cg.FOOTPRINT_BOX], dtype=np.int64),
+        np.ones(1),
+        27,
+        box_sizes_m=np.full((1, 3), 2e-6),
+        box_span_xyz=(3, 3, 3),
+        xp=np,
+    )
+    act_wrap = w_wrap[0] > 0.0
+    assert int(np.sum(act_wrap)) == 8  # every voxel in 2x2x2 appears AT MOST ONCE!
+    assert len(set(idx_wrap[0, act_wrap].tolist())) == 8
+    assert np.allclose(w_wrap[0, act_wrap], 1.0 / 8.0, rtol=1e-14, atol=1e-15)
+    assert abs(float(np.sum(w_wrap[0])) - 1.0) <= 4.0 * np.finfo(float).eps
+
+    # 5. Mixed-footprint NumPy == jax.jit parity (box + nearest + trilinear + gaussian_3x3x3)
+    mix_pos = np.array(
+        [
+            [2.3e-6, 2.7e-6, 2.5e-6],
+            [1.4e-6, 3.2e-6, 2.1e-6],
+            [3.6e-6, 2.2e-6, 3.8e-6],
+            [2.5e-6, 3.5e-6, 2.5e-6],
+        ],
+        dtype=np.float64,
+    )
+    mix_kinds = np.array(
+        [cg.FOOTPRINT_BOX, cg.FOOTPRINT_NEAREST, cg.FOOTPRINT_TRILINEAR, cg.FOOTPRINT_GAUSSIAN],
+        dtype=np.int64,
+    )
+    mix_sigmas = np.array([1.0, 1.0, 1.0, 0.75e-6], dtype=np.float64)
+    mix_boxes = np.array([[2e-6, 2e-6, 2e-6], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64)
+    idx_np, w_np = cg.compute_stencils(
+        mix_pos, low, dx1, (6, 6, 6), per_f, mix_kinds, mix_sigmas, 27,
+        box_sizes_m=mix_boxes, box_span_xyz=(3, 3, 3), xp=np,
+    )
+    j_sten = jax.jit(
+        lambda pos, kinds, sig, bsz: cg.compute_stencils(
+            pos, jnp.asarray(low), jnp.asarray(dx1), (6, 6, 6), jnp.asarray(per_f),
+            kinds, sig, 27, box_sizes_m=bsz, box_span_xyz=(3, 3, 3), xp=jnp,
+        )
+    )
+    idx_j, w_j = j_sten(jnp.asarray(mix_pos), jnp.asarray(mix_kinds), jnp.asarray(mix_sigmas), jnp.asarray(mix_boxes))
+    assert np.array_equal(idx_np, np.asarray(idx_j))
+    assert np.allclose(w_np, np.asarray(w_j), rtol=1e-14, atol=1e-15)
+
+    # 6. Declaration round-trip (isotropic scalar & anisotropic 3-list) + FootprintSpec equality
+    for size_val, expect_list in ((2e-6, False), ([2e-6, 2e-6, 1e-6], True)):
+        raw_rt = _make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=size_val, init_pos=(3e-6, 3e-6, 3e-6))
+        sp_rt = parse_spec(raw_rt)
+        decl_rt = sp_rt.model.operators[0]
+        d_rt = cfe.declaration_to_dict(decl_rt)
+        rt_size = d_rt["ports"][0]["footprint"]["size_m"]
+        assert isinstance(rt_size, list) is expect_list
+        assert sp_rt.to_dict()["model"]["operators"][0]["ports"][0]["footprint"]["size_m"] == rt_size
+    sp_iso_s = parse_spec(_make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(3e-6, 3e-6, 3e-6)))
+    sp_iso_l = parse_spec(_make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=[2e-6, 2e-6, 2e-6], init_pos=(3e-6, 3e-6, 3e-6)))
+    assert sp_iso_s.model.operators[0].ports[0].footprint == sp_iso_l.model.operators[0].ports[0].footprint
+    assert isinstance(cfe.declaration_to_dict(sp_iso_s.model.operators[0])["ports"][0]["footprint"]["size_m"], float)
+    assert isinstance(cfe.declaration_to_dict(sp_iso_l.model.operators[0])["ports"][0]["footprint"]["size_m"], list)
+
+    # 7. Fail-closed refusals (Group 2)
+    # 7a. size_m > grid extent -> INVALID_GRID
+    raw_big = _make_box_world_raw(grid_shape=(4, 4, 4), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(2e-6, 2e-6, 2e-6))
+    raw_big["model"]["operators"][0]["ports"][0]["footprint"]["size_m"] = 5e-6
+    with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+        parse_spec(raw_big)
+
+    # 7b. prod(box_span_xyz) > MAX_BOX_STENCIL_SIZE (8x8x9 = 576 > 512) -> INVALID_GRID
+    raw_span = _make_box_world_raw(grid_shape=(12, 12, 12), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(6e-6, 6e-6, 6e-6))
+    raw_span["model"]["operators"][0]["ports"][0]["footprint"]["size_m"] = [7e-6, 7e-6, 8e-6]
+    raw_span["model"]["extracellular"][0]["volume_pL"] = 1e15 * 7e-6 * 7e-6 * 8e-6
+    with pytest.raises(ConfigError, match=cfe.INVALID_GRID):
+        parse_spec(raw_span)
+
+    # 7c. node.volume_pL != V_contact (e.g., passing V_vox = 1e-3 instead of 8e-3) -> PORT_VOLUME_MISMATCH
+    raw_vmis = _make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(3e-6, 3e-6, 3e-6), port_vol_scale=0.125)
+    with pytest.raises(ConfigError, match=cfe.PORT_VOLUME_MISMATCH):
+        parse_spec(raw_vmis)
+
+    # 7d. initial_position_m within L/2 of non-periodic wall -> TRAJECTORY_OOB
+    raw_oob_init = _make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(3e-6, 3e-6, 3e-6), bc_x="neumann")
+    raw_oob_init["model"]["operators"][0]["ports"][0]["initial_position_m"] = [0.5e-6, 3e-6, 3e-6]
+    with pytest.raises(ConfigError, match=cfe.TRAJECTORY_OOB):
+        parse_spec(raw_oob_init)
+
+    # 7e. waypoint within L/2 of non-periodic wall -> TRAJECTORY_OOB (but admitted on periodic axis!)
+    raw_oob_wp = _make_box_world_raw(
+        grid_shape=(6, 6, 6),
+        spacing_m=(1e-6, 1e-6, 1e-6),
+        box_size_m=2e-6,
+        init_pos=(3e-6, 3e-6, 3e-6),
+        bc_x="neumann",
+        waypoints=[{"time": 0.0, "position_m": [3e-6, 3e-6, 3e-6]}, {"time": 2e-2, "position_m": [5.5e-6, 3e-6, 3e-6]}],
+    )
+    with pytest.raises(ConfigError, match=cfe.TRAJECTORY_OOB):
+        parse_spec(raw_oob_wp)
+    raw_per_wp = _make_box_world_raw(
+        grid_shape=(6, 6, 6),
+        spacing_m=(1e-6, 1e-6, 1e-6),
+        box_size_m=2e-6,
+        init_pos=(3e-6, 3e-6, 3e-6),
+        bc_x="periodic",
+        waypoints=[{"time": 0.0, "position_m": [3e-6, 3e-6, 3e-6]}, {"time": 2e-2, "position_m": [5.5e-6, 3e-6, 3e-6]}],
+    )
+    parse_spec(raw_per_wp)  # periodic x admits center at 5.5 um
+
+    # 7f. initial_amount_fmol != V_contact * C_sample -> INITIAL_STAGE_MISMATCH
+    raw_stmis = _make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(3e-6, 3e-6, 3e-6), port_stage_scale=0.5)
+    with pytest.raises(ConfigError, match=cfe.INITIAL_STAGE_MISMATCH):
+        sp_stmis = parse_spec(raw_stmis)
+        get_model(sp_stmis.model).initial_values(sp_stmis)
+
+
+def test_physical_contact_box_competition_and_unstaging_closure():
+    """Change 3 Group 3: Law A* generalized competition & unstaging closure across neutral and
+    buffered, total and increment (including 55,000 mM Water) kernels at rho=8 (2 um cubes on
+    1 um mesh), checking isolated cubes, boundary-sharing physically disjoint cubes (sigma=1),
+    coincident/overlapping cubes (sigma=1/D_max, 0-ULP permutation invariance), and NumPy == jax.jit."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+
+    shape = (8, 6, 6)
+    nx, ny, nz = shape
+    n_vox = nx * ny * nz
+    dx = np.full(3, 1e-6, dtype=np.float64)
+    low = np.zeros(3, dtype=np.float64)
+    per = np.zeros(3, dtype=bool)
+    v_vox = 1e-3  # 1 um^3 in pL
+    v_contact = 8e-3  # 2 um^3 in pL
+    temp = 310.0
+
+    # Steep 100x spatial gradient across the 8 um x-axis (0.1 mM -> 10.0 mM) + 55,000 mM Water row
+    xs = np.linspace(0.0, 1.0, nx)
+    ys = np.linspace(0.0, 1.0, ny)
+    zs = np.linspace(0.0, 1.0, nz)
+    grad_c = 0.1 * (100.0 ** xs[None, None, :]) * (1.0 + 0.5 * ys[None, :, None]) * (1.0 + 0.3 * zs[:, None, None])
+    water_c = 55000.0 + 1e-3 * xs[None, None, :] - 5e-4 * ys[None, :, None] + 0.0 * zs[:, None, None]
+    grid_2sp = np.stack([grad_c * v_vox, water_c * v_vox], axis=0)
+    n_base_2sp = np.array([1.0 * v_vox, 55000.0 * v_vox], dtype=np.float64)
+    d_grid_2sp = grid_2sp - n_base_2sp[:, None, None, None]
+
+    def _box_stencils(positions):
+        p_arr = np.asarray(positions, dtype=np.float64)
+        p_cnt = p_arr.shape[0]
+        return cg.compute_stencils(
+            p_arr,
+            low,
+            dx,
+            shape,
+            per,
+            np.full(p_cnt, cg.FOOTPRINT_BOX, dtype=np.int64),
+            np.ones(p_cnt),
+            27,
+            box_sizes_m=np.full((p_cnt, 3), 2e-6),
+            box_span_xyz=(3, 3, 3),
+            xp=np,
+        )
+
+    # 1. Isolated 2 um cube on 1 um mesh (aligned & half-shifted): sigma == 1, Phase 1 + 2a total/inc closure
+    for pos_iso in ([[2.0e-6, 2.0e-6, 2.0e-6]], [[2.5e-6, 2.5e-6, 2.5e-6]]):
+        idx, w = _box_stencils(pos_iso)
+        rho = np.array([8.0], dtype=np.float64)
+        sig, d_vox = cg.compute_overlap_partitions(idx, w, n_vox, volume_ratios=rho, xp=np)
+        assert np.allclose(sig, [1.0], rtol=0.0, atol=1e-15)
+        assert float(np.max(d_vox)) <= 1.0 + 4.0 * np.finfo(float).eps
+
+        n_in = cg.sample_ports(grid_2sp, idx, w, volume_ratios=rho, xp=np)
+        # Deep uptake on species 0 (90% depleted) & strong secretion on species 0 (+400%), tiny Water change
+        for frac0 in (0.10, 5.0):
+            n_out = n_in.copy()
+            n_out[0, 0] = n_in[0, 0] * frac0
+            n_out[1, 0] = n_in[1, 0] - 1e-6  # tiny 1e-6 fmol Water uptake on 440 fmol stock!
+            ds = n_in - n_out
+
+            # Phase 1 disjoint unstage_ports
+            g1, q1, df1, _, ok1 = cg.unstage_ports(grid_2sp, idx, w, n_in, n_out, v_vox, temp, volume_ratios=rho, xp=np)
+            assert bool(ok1) and float(q1[0]) >= -cg.HEAT_FLOOR_PJ
+            assert np.allclose(np.sum(g1 - grid_2sp, axis=(1, 2, 3)) + np.sum(ds, axis=1), 0.0, atol=1e-13)
+            df_grid1 = float(np.sum(cg.ideal_dF_endpoints_pJ(grid_2sp, g1, v_vox, temp, xp=np)))
+            assert abs(df_grid1 - float(df1[0]) + float(q1[0])) < 1e-12
+
+            # Phase 2a overlapping total & increment (including Water precision!)
+            g2, q2, df2, _, sd2, ok2 = cg.unstage_ports_overlapping(
+                grid_2sp, idx, w, sig, n_in, n_out, v_vox, temp, volume_ratios=rho, xp=np
+            )
+            d2, q2i, df2i, _, sd2i, ok2i = cg.unstage_ports_overlapping_increment(
+                d_grid_2sp, n_base_2sp, idx, w, sig, n_in, ds, v_vox, temp, volume_ratios=rho, xp=np
+            )
+            assert bool(ok2) and bool(ok2i)
+            assert np.allclose(g2, g1, rtol=1e-14, atol=1e-15)
+            assert np.allclose(q2, q1, rtol=1e-13, atol=1e-15)
+            assert np.allclose(df2, df1, rtol=1e-13, atol=1e-15)
+            assert np.allclose(n_base_2sp[:, None, None, None] + d2, g2, rtol=1e-14, atol=1e-14)
+            assert np.allclose(np.sum(sd2, axis=2), ds, rtol=1e-14, atol=1e-15)
+            assert np.allclose(sd2i, sd2, rtol=1e-13, atol=1e-14)
+            df_grid2i = float(
+                np.sum(cg.ideal_dF_increment_change_pJ(n_base_2sp[:, None, None, None], d_grid_2sp, d2, v_vox, temp, xp=np))
+            )
+            assert abs(df_grid2i - float(df2i[0]) + float(q2i[0])) < 1e-12
+
+            # Phase 1 increment unstage_ports_increment
+            d1i, q1i, df1i, _, ok1i = cg.unstage_ports_increment(
+                d_grid_2sp, n_base_2sp, idx, w, n_in, ds, v_vox, temp, volume_ratios=rho, xp=np
+            )
+            assert bool(ok1i) and np.allclose(d1i, d2, rtol=1e-14, atol=1e-15)
+            assert np.allclose(q1i, q2i, rtol=1e-14, atol=1e-15)
+
+    # 2. Two physically disjoint 2 um cubes sharing boundary 1 um voxels (x in [0.5,2.5] & [2.5,4.5]):
+    #    share voxel plane i_x=2 (each 0.5 um overlap -> D_v <= 1.0 -> sigma_0 == sigma_1 == 1.0!)
+    idx_sh, w_sh = _box_stencils([[1.5e-6, 2.5e-6, 2.5e-6], [3.5e-6, 2.5e-6, 2.5e-6]])
+    rho2 = np.array([8.0, 8.0], dtype=np.float64)
+    assert bool(cg.footprints_overlap(idx_sh, w_sh, xp=np))  # share voxel index i_x=2
+    sig_sh, d_sh = cg.compute_overlap_partitions(idx_sh, w_sh, n_vox, volume_ratios=rho2, xp=np)
+    assert np.allclose(sig_sh, [1.0, 1.0], rtol=0.0, atol=1e-15)
+    assert float(np.max(d_sh)) <= 1.0 + 4.0 * np.finfo(float).eps
+
+    # 3. Two & four overlapping 2 um cubes: coincident (sigma=1/2, 1/4) + partial overlap + 0-ULP permutation + jax.jit
+    idx_c2, w_c2 = _box_stencils([[2.5e-6, 2.5e-6, 2.5e-6], [2.5e-6, 2.5e-6, 2.5e-6]])
+    sig_c2, _ = cg.compute_overlap_partitions(idx_c2, w_c2, n_vox, volume_ratios=rho2, xp=np)
+    assert np.allclose(sig_c2, [0.5, 0.5], rtol=0.0, atol=1e-15)
+
+    idx_c4, w_c4 = _box_stencils([[2.5e-6, 2.5e-6, 2.5e-6]] * 4)
+    sig_c4, _ = cg.compute_overlap_partitions(idx_c4, w_c4, n_vox, volume_ratios=np.full(4, 8.0), xp=np)
+    assert np.allclose(sig_c4, np.full(4, 0.25), rtol=0.0, atol=1e-15)
+
+    # Partial overlap of 3 cubes with uptake, secretion, and mixed fluxes + 0-ULP permutation invariance
+    pos_ov = [[2.2e-6, 2.5e-6, 2.5e-6], [3.0e-6, 2.8e-6, 2.5e-6], [2.6e-6, 2.5e-6, 3.1e-6]]
+    idx_ov, w_ov = _box_stencils(pos_ov)
+    rho3 = np.full(3, 8.0, dtype=np.float64)
+    sig_ov, d_ov = cg.compute_overlap_partitions(idx_ov, w_ov, n_vox, volume_ratios=rho3, xp=np)
+    assert np.all((sig_ov > 0.0) & (sig_ov < 1.0))
+    # Verify total active occupancy fraction F_tilde_v <= 1 everywhere!
+    f_tilde = np.zeros(n_vox, dtype=np.float64)
+    for p_i in range(3):
+        np.add.at(f_tilde, idx_ov[p_i], sig_ov[p_i] * rho3[p_i] * w_ov[p_i])
+    assert float(np.max(f_tilde)) <= 1.0 + 16.0 * np.finfo(float).eps
+
+    n_in_ov = cg.sample_ports_partitioned(grid_2sp, idx_ov, w_ov, sig_ov, volume_ratios=rho3, xp=np)
+    n_out_ov = n_in_ov * np.array([[0.3, 2.4, 0.7], [1.0 - 1e-9, 1.0 + 2e-9, 1.0 - 5e-10]])
+    ds_ov = n_in_ov - n_out_ov
+    g_ov, q_ov, df_ov, _, sd_ov, ok_ov = cg.unstage_ports_overlapping(
+        grid_2sp, idx_ov, w_ov, sig_ov, n_in_ov, n_out_ov, v_vox, temp, volume_ratios=rho3, xp=np
+    )
+    assert bool(ok_ov) and np.all(q_ov >= -cg.HEAT_FLOOR_PJ)
+    assert np.allclose(np.sum(g_ov - grid_2sp, axis=(1, 2, 3)) + np.sum(ds_ov, axis=1), 0.0, atol=1e-13)
+    df_grid_ov = float(np.sum(cg.ideal_dF_endpoints_pJ(grid_2sp, g_ov, v_vox, temp, xp=np)))
+    assert abs(df_grid_ov - float(np.sum(df_ov)) + float(np.sum(q_ov))) < 1e-12
+
+    # Increment + jax.jit parity
+    j_unstage_inc = jax.jit(
+        lambda dg, nb, i_a, w_a, s_a, ni, ds_a, r_a: cg.unstage_ports_overlapping_increment(
+            dg, nb, i_a, w_a, s_a, ni, ds_a, v_vox, temp, volume_ratios=r_a, xp=jnp
+        )
+    )
+    d_ov_np, q_ov_i, df_ov_i, _, sd_ov_i, ok_ov_i = cg.unstage_ports_overlapping_increment(
+        d_grid_2sp, n_base_2sp, idx_ov, w_ov, sig_ov, n_in_ov, ds_ov, v_vox, temp, volume_ratios=rho3, xp=np
+    )
+    d_ov_j, q_ov_j, df_ov_j, _, sd_ov_j, ok_ov_j = j_unstage_inc(
+        jnp.asarray(d_grid_2sp), jnp.asarray(n_base_2sp), jnp.asarray(idx_ov), jnp.asarray(w_ov),
+        jnp.asarray(sig_ov), jnp.asarray(n_in_ov), jnp.asarray(ds_ov), jnp.asarray(rho3),
+    )
+    assert bool(ok_ov_i) and bool(ok_ov_j)
+    assert np.allclose(n_base_2sp[:, None, None, None] + d_ov_np, g_ov, rtol=1e-14, atol=1e-14)
+    assert np.allclose(d_ov_np, np.asarray(d_ov_j), rtol=1e-14, atol=1e-15)
+    assert np.allclose(q_ov_i, np.asarray(q_ov_j), rtol=1e-13, atol=1e-15)
+    assert np.allclose(df_ov_i, np.asarray(df_ov_j), rtol=1e-13, atol=1e-15)
+    df_grid_ovi = float(
+        np.sum(cg.ideal_dF_increment_change_pJ(n_base_2sp[:, None, None, None], d_grid_2sp, d_ov_np, v_vox, temp, xp=np))
+    )
+    assert abs(df_grid_ovi - float(np.sum(df_ov_i)) + float(np.sum(q_ov_i))) < 1e-12
+
+    # 0-ULP port permutation invariance on overlapping cubes!
+    perm = [2, 0, 1]
+    idx_p, w_p = idx_ov[perm], w_ov[perm]
+    sig_p, _ = cg.compute_overlap_partitions(idx_p, w_p, n_vox, volume_ratios=rho3[perm], xp=np)
+    assert np.array_equal(sig_p, sig_ov[perm])
+    g_p, q_p, df_p, _, _, ok_p = cg.unstage_ports_overlapping(
+        grid_2sp, idx_p, w_p, sig_p, n_in_ov[:, perm], n_out_ov[:, perm], v_vox, temp,
+        volume_ratios=rho3[perm], xp=np,
+    )
+    assert bool(ok_p)
+    assert np.array_equal(g_p, g_ov)
+    assert np.array_equal(q_p, q_ov[perm])
+    assert np.array_equal(df_p, df_ov[perm])
+
+    # 4. Buffered Phase 2b total & increment unstaging closure at rho=8 (isolated + overlapping, NumPy == jax.jit)
+    raw_b = _fr84_phase2b_raw(buffered_outside=True, n_cells=1, grid_shape=shape, spacing_m=(1e-6, 1e-6, 1e-6))
+    sp_b = parse_spec(raw_b)
+    _, p_b = get_model(sp_b.model).initial_values(sp_b)
+    bp = cfe._closure_params_from_layout(p_b)
+    # Build 2-species [H_tot, B_tot] grid with strong spatial gradients
+    h_free_g = 1e-4 * (1.0 + 3.0 * xs[None, None, :] + 0.5 * ys[None, :, None] + 0.0 * zs[:, None, None])
+    b_tot_g = 1.0 * (1.0 + 0.8 * xs[None, None, :] + 0.0 * ys[None, :, None] + 0.4 * zs[:, None, None])
+    k_b = float(bp.k_mM[0])
+    h_tot_g = h_free_g + b_tot_g * h_free_g / (h_free_g + k_b)
+    g_buf = np.stack([h_tot_g * v_vox, b_tot_g * v_vox], axis=0)
+    nb_buf = np.array([float(np.mean(g_buf[0])), float(np.mean(g_buf[1]))], dtype=np.float64)
+    dg_buf = g_buf - nb_buf[:, None, None, None]
+    u0_buf, _, _, ok_u0 = cg.solve_buffered_equilibrium(
+        g_buf[0:1].reshape((1, -1)) / v_vox, g_buf[1:2].reshape((1, -1)) / v_vox, bp, xp=np
+    )
+    assert bool(np.all(ok_u0))
+
+    n_in_b = cg.sample_ports_partitioned(g_buf, idx_ov, w_ov, sig_ov, volume_ratios=rho3, xp=np)
+    # Perturb H_tot (uptake on p0, secretion on p1, mild uptake on p2) keeping B_tot positive
+    n_out_b = n_in_b.copy()
+    n_out_b[0, :] *= np.array([0.85, 1.15, 0.92])
+    n_out_b[1, :] *= np.array([0.95, 1.05, 1.0])
+    ds_b = n_in_b - n_out_b
+
+    gb1, qb1, dfb1, _, sdb1, okb1 = cg.unstage_ports_buffered(
+        g_buf, idx_ov, w_ov, sig_ov, n_in_b, n_out_b, v_vox, temp, bp, volume_ratios=rho3, xp=np
+    )
+    dgb1, qbi1, dfbi1, _, sdbi1, okbi1 = cg.unstage_ports_buffered_increment(
+        dg_buf, nb_buf, idx_ov, w_ov, sig_ov, n_in_b, ds_b, v_vox, temp, bp, volume_ratios=rho3, xp=np
+    )
+    j_buf_inc = jax.jit(
+        lambda dg, nb, i_a, w_a, s_a, ni, ds_a, r_a: cg.unstage_ports_buffered_increment(
+            dg, nb, i_a, w_a, s_a, ni, ds_a, v_vox, temp, bp, volume_ratios=r_a, xp=jnp
+        )
+    )
+    dgb_j, qbi_j, dfbi_j, _, sdbi_j, okbi_j = j_buf_inc(
+        jnp.asarray(dg_buf), jnp.asarray(nb_buf), jnp.asarray(idx_ov), jnp.asarray(w_ov),
+        jnp.asarray(sig_ov), jnp.asarray(n_in_b), jnp.asarray(ds_b), jnp.asarray(rho3),
+    )
+    assert bool(okb1) and bool(okbi1) and bool(okbi_j)
+    assert np.all(qb1 >= -cg.HEAT_FLOOR_PJ)
+    assert np.allclose(np.sum(gb1 - g_buf, axis=(1, 2, 3)) + np.sum(ds_b, axis=1), 0.0, atol=1e-14)
+    assert np.allclose(nb_buf[:, None, None, None] + dgb1, gb1, rtol=1e-14, atol=1e-15)
+    assert np.allclose(dgb1, np.asarray(dgb_j), rtol=1e-14, atol=1e-15)
+    assert np.allclose(qbi1, np.asarray(qbi_j), rtol=1e-13, atol=1e-15)
+    assert np.allclose(dfbi1, np.asarray(dfbi_j), rtol=1e-13, atol=1e-15)
+    assert np.allclose(sdb1, sdbi1, rtol=1e-13, atol=1e-15)
+    df_grid_b, _, ok_dfb = cg.buffered_grid_free_energy_change_pJ(
+        g_buf, gb1, u0_buf, v_vox, temp, bp, xp=np
+    )
+    assert bool(ok_dfb)
+    assert abs(float(df_grid_b) - float(np.sum(dfb1)) + float(np.sum(qb1))) < 1e-12
+    # Volume-gauge bridge evaluates cleanly on V_contact (v_port = 8e-3 pL)
+    dpsi_t, _, ok_vt = cg.volume_gauge_bridge_diff_pJ(
+        n_in_b, n_out_b, sig_ov, np.full(3, v_contact), temp, bp, xp=np
+    )
+    dpsi_i, _, ok_vi = cg.volume_gauge_bridge_diff_increment_pJ(
+        n_in_b, ds_b, sig_ov, np.full(3, v_contact), temp, bp, xp=np
+    )
+    assert bool(np.all(ok_vt)) and bool(np.all(ok_vi))
+    assert np.allclose(dpsi_t, dpsi_i, rtol=1e-13, atol=1e-15)
+
+    # 5. Blocker-1 regression: non-dyadic (2 um on 0.75 um, rho=18.96, K=64) and large-rho
+    #    (6 um on 1.0 um, rho=216, K=343) compensated proportional normalization keeps
+    #    f_max - 1 <= 2 ULPs, isolated sigma == 1.0, and unstage_ports / unstage_ports_increment ok == True
+    eps64 = float(np.finfo(float).eps)
+    for box_l, dx_s, sh_hr, pos_hr, span_hr in (
+        (2.0e-6, 0.75e-6, (6, 6, 6), [[2.25e-6, 2.25e-6, 2.25e-6]], (4, 4, 4)),
+        (6.0e-6, 1.0e-6, (8, 8, 8), [[4.0e-6, 4.0e-6, 4.0e-6]], (7, 7, 7)),
+    ):
+        k_hr = span_hr[0] * span_hr[1] * span_hr[2]
+        n_v_hr = sh_hr[0] * sh_hr[1] * sh_hr[2]
+        v_vox_hr = cg.PL_PER_M3 * (dx_s**3)
+        rho_val = (box_l / dx_s) ** 3
+        rho_hr = np.array([rho_val], dtype=np.float64)
+        idx_hr, w_hr = cg.compute_stencils(
+            np.asarray(pos_hr, dtype=np.float64),
+            low,
+            np.full(3, dx_s, dtype=np.float64),
+            sh_hr,
+            per,
+            np.array([cg.FOOTPRINT_BOX], dtype=np.int64),
+            np.ones(1),
+            k_hr,
+            box_sizes_m=np.full((1, 3), box_l, dtype=np.float64),
+            box_span_xyz=span_hr,
+            xp=np,
+        )
+        assert abs(float(np.sum(w_hr[0])) - 1.0) <= 2.0 * eps64
+        assert float(np.max(rho_val * w_hr[0])) - 1.0 <= 2.0 * eps64
+        sig_hr, _ = cg.compute_overlap_partitions(idx_hr, w_hr, n_v_hr, volume_ratios=rho_hr, xp=np)
+        assert abs(float(sig_hr[0]) - 1.0) <= 2.0 * eps64
+        if box_l == 6.0e-6:
+            assert float(sig_hr[0]) == 1.0
+        xs_h = np.linspace(0.5, 2.5, sh_hr[0])
+        g_hr = (xs_h[None, None, :] * np.ones((sh_hr[2], sh_hr[1], 1)) * v_vox_hr)[None]
+        nb_hr = np.array([1.5 * v_vox_hr], dtype=np.float64)
+        dg_hr = g_hr - nb_hr[:, None, None, None]
+        n_in_hr = cg.sample_ports(g_hr, idx_hr, w_hr, volume_ratios=rho_hr, xp=np)
+        for fac_hr in (0.4, 2.2):
+            n_out_hr = n_in_hr * fac_hr
+            ds_hr = n_in_hr - n_out_hr
+            g_hr1, q_hr1, df_hr1, _, ok_hr1 = cg.unstage_ports(
+                g_hr, idx_hr, w_hr, n_in_hr, n_out_hr, v_vox_hr, temp, volume_ratios=rho_hr, xp=np
+            )
+            dg_hr1, q_hri, df_hri, _, ok_hri = cg.unstage_ports_increment(
+                dg_hr, nb_hr, idx_hr, w_hr, n_in_hr, ds_hr, v_vox_hr, temp, volume_ratios=rho_hr, xp=np
+            )
+            assert bool(ok_hr1) and bool(ok_hri)
+            assert np.allclose(nb_hr[:, None, None, None] + dg_hr1, g_hr1, rtol=1e-13, atol=1e-15)
+            df_g_hr = float(np.sum(cg.ideal_dF_endpoints_pJ(g_hr, g_hr1, v_vox_hr, temp, xp=np)))
+            assert abs(df_g_hr - float(df_hr1[0]) + float(q_hr1[0])) < 1e-12
+            assert np.isclose(float(q_hri[0]), float(q_hr1[0]), rtol=1e-12, atol=1e-15)
+
+
+def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
+    """Change 3 Group 4 (fast Tier-1 host + D148 verification; compiled buffered+rotor
+    run_windowed row_checks='device' + LiveMotorSession.advance_to live in Tier-3
+    test_rotary_load_restart_part7.py): one physical 2 um cube contact across 2 um and 1 um
+    meshes with the exact same single exterior node (volume_pL = 8e-3 pL), checking zero-flux
+    equilibrium, identical active uptake & secretion trajectories (total, increment, buffered
+    Phase 2b with K_exch=2), moving & overlapping 2 um cubes on 1 um mesh, dormant-port division
+    buffered total & increment at rho=8, LiveMotorSession.sample_field_at 0-ULP parity +
+    active/dormant wall-margin refusals, cell_growth dilute-cap invariance, and D148 static-absence."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.operators import continuum_field_exchange as cfe
+
+    def _run_coupled_host(spec):
+        m = get_model(spec.model)
+        st, p = m.initial_values(spec)
+        dt_h = float(spec.execution.dt)
+        n_st = round(float(spec.experiment.end_time) / dt_h)
+        times = [round(k * dt_h, 10) for k in range(n_st + 1)]
+        ctrls_all = control_values(spec, times)
+        rows = [st]
+        for k in range(n_st):
+            ctrl = m.CONTROL_TYPE(*(np.asarray(v)[k] for v in ctrls_all))
+            cur = st
+            for op in m.events:
+                if hasattr(m, "_event"):
+                    cur, ok_e = m._event(op, cur, ctrl, p, xp=np)
+                else:
+                    cur, ok_e = op.event(cur, ctrl, p, xp=np)
+                assert bool(ok_e), f"host event {k} failed"
+            for op in m.splits:
+                cur, ok_h1 = m._half_step(op, cur, 0.5 * dt_h, ctrl, p, xp=np)
+                assert bool(ok_h1), f"host half1 {k} failed"
+            moved, ok_in = m.inner.imex_step(
+                m.inner.inner_state(cur),
+                dt_h,
+                m.control_view(ctrl, cur, p, xp=np),
+                m.view(p, cur, xp=np),
+                xp=np,
+            )
+            assert bool(ok_in), f"host inner imex {k} failed"
+            cur = cur._replace(**moved._asdict())
+            for op in reversed(m.splits):
+                cur, ok_h2 = m._half_step(op, cur, 0.5 * dt_h, ctrl, p, xp=np)
+                assert bool(ok_h2), f"host half2 {k} failed"
+            st = cur
+            rows.append(st)
+        hist = m.STATE_TYPE(*(np.stack([getattr(r, f) for r in rows], axis=0) for f in m.STATE_TYPE._fields))
+        diag = m.check_values(hist, spec, steps=np.arange(len(rows)), layout=p)
+        return SimpleNamespace(history=hist, diagnostics=diag, layout=p, model=m)
+
+    # 1. Uniform-field zero-flux equilibrium: exact 0.0 drift on BOTH 2 um and 1 um meshes
+    for shape_m, dx_m in (((3, 3, 3), (2e-6, 2e-6, 2e-6)), ((6, 6, 6), (1e-6, 1e-6, 1e-6))):
+        raw_eq = _make_box_world_raw(
+            grid_shape=shape_m,
+            spacing_m=dx_m,
+            box_size_m=2e-6,
+            c_cell=2.0,
+            c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+            init_pos=(3e-6, 3e-6, 3e-6),
+            permeability=1e-6,
+            k_exch=2,
+            dt=1e-2,
+            end=4e-2,
+        )
+        res_eq = _run_coupled_host(parse_spec(raw_eq))
+        assert float(np.max(np.abs(res_eq.history.amount_increment))) == 0.0
+        assert float(np.max(np.abs(res_eq.history.field_debited_fmol))) == 0.0
+        assert float(np.max(np.abs(res_eq.history.field_stencil_dissipated_energy_pJ))) == 0.0
+
+    # 2. Uniform-field active uptake (c_cell=0.5 < 2.0) & secretion (c_cell=4.0 > 2.0) across 2 um vs 1 um
+    #    with D=0, exact same exterior node o_p (8e-3 pL), across total & increment modes!
+    for c_cell_v, ov_mode, st_mode in (
+        (0.5, "disjoint_only", "total"),
+        (4.0, "volume_partitioned", "total"),
+        (0.5, "volume_partitioned", "increment"),
+    ):
+        raw_2 = _make_box_world_raw(
+            grid_shape=(3, 3, 3),
+            spacing_m=(2e-6, 2e-6, 2e-6),
+            box_size_m=2e-6,
+            c_cell=c_cell_v,
+            c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+            init_pos=(3e-6, 3e-6, 3e-6),  # [2, 4]^3 = 1 voxel on 2 um mesh, 8 voxels on 1 um mesh
+            diffusivity=0.0,
+            permeability=5e-7,
+            k_exch=2,
+            dt=1e-2,
+            end=4e-2,
+            overlap_mode=ov_mode,
+            storage_mode=st_mode,
+        )
+        raw_1 = _make_box_world_raw(
+            grid_shape=(6, 6, 6),
+            spacing_m=(1e-6, 1e-6, 1e-6),
+            box_size_m=2e-6,
+            c_cell=c_cell_v,
+            c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+            init_pos=(3e-6, 3e-6, 3e-6),
+            diffusivity=0.0,
+            permeability=5e-7,
+            k_exch=2,
+            dt=1e-2,
+            end=4e-2,
+            overlap_mode=ov_mode,
+            storage_mode=st_mode,
+        )
+        res_2 = _run_coupled_host(parse_spec(raw_2))
+        res_1 = _run_coupled_host(parse_spec(raw_1))
+        assert np.allclose(res_1.history.amount_increment, res_2.history.amount_increment, rtol=1e-13, atol=1e-15)
+        assert np.allclose(
+            res_1.history.extracellular_amount_increment,
+            res_2.history.extracellular_amount_increment,
+            rtol=1e-13,
+            atol=1e-15,
+        )
+        assert np.allclose(
+            res_1.history.field_sampled_concentration_mM,
+            res_2.history.field_sampled_concentration_mM,
+            rtol=1e-13,
+            atol=1e-15,
+        )
+        assert np.allclose(
+            res_1.history.field_post_exchange_concentration_mM,
+            res_2.history.field_post_exchange_concentration_mM,
+            rtol=1e-13,
+            atol=1e-15,
+        )
+        assert np.allclose(res_1.history.field_debited_fmol, res_2.history.field_debited_fmol, rtol=1e-13, atol=1e-15)
+        assert float(np.max(np.abs(res_1.history.field_debited_fmol))) > 1e-7
+        assert float(np.max(np.abs(res_2.history.field_stencil_dissipated_energy_pJ))) == 0.0
+        if st_mode == "total":
+            assert float(np.max(np.abs(res_1.history.field_stencil_dissipated_energy_pJ))) == 0.0
+        else:
+            assert float(np.max(np.abs(res_1.history.field_stencil_dissipated_energy_pJ))) <= 1e-30
+        assert res_2.diagnostics["max_energy_balance_error_pJ"] < 1e-12
+        assert res_1.diagnostics["max_energy_balance_error_pJ"] < 1e-12
+        assert res_2.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+        assert res_1.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+
+    # 3. Buffered Phase 2b + rotor across 2 um vs 1 um mesh (K_exch=2 mid-interval rows, host parity)
+    def _buf_box_raw(shape_m, dx_m, *, with_rotor=False):
+        raw_b = _fr84_phase2b_raw(
+            buffered_outside=True,
+            buffered_cell=False,
+            n_cells=1,
+            overlap_mode="volume_partitioned",
+            grid_shape=shape_m,
+            spacing_m=dx_m,
+            d_h=0.0,
+            d_b=0.0,
+            leak_perm=1e-6,
+            with_rotor=with_rotor,
+            k_exch=2,
+            dt=1e-3,
+            n_steps=4,
+            initial_positions=[[3e-6, 3e-6, 3e-6]],
+        )
+        v_c = 8e-3  # 2 um cube in pL
+        v_cell_b = 1e-3
+        area_b = 1e-12
+        cap_b = 1e-14
+        v_m0 = -0.060
+        q_cell = cap_b * v_m0 / CHARGE_PER_FMOL
+        val_b = {s["id"]: s["valence"] for s in raw_b["model"]["species"]}
+        c_cell_node = raw_b["model"]["cells"][0]
+        old_vc_b = float(c_cell_node["volume_pL"])
+        c_cell_node["volume_pL"] = v_cell_b
+        c_cell_node["initial_amount_fmol"] = {k: v * (v_cell_b / old_vc_b) for k, v in c_cell_node["initial_amount_fmol"].items()}
+        c_cell_node["fixed_charge_equivalent_fmol"] = q_cell - sum(
+            val_b[s] * c_cell_node["initial_amount_fmol"][s] for s in val_b
+        )
+        c_cell_node["initial_charge_C"] = cap_b * v_m0
+        ext_b = raw_b["model"]["extracellular"][0]
+        old_ve_b = float(ext_b["volume_pL"])
+        ext_b["volume_pL"] = v_c
+        ext_b["initial_amount_fmol"] = {k: v * (v_c / old_ve_b) for k, v in ext_b["initial_amount_fmol"].items()}
+        ext_b["fixed_charge_equivalent_fmol"] = -q_cell - sum(
+            val_b[s] * ext_b["initial_amount_fmol"][s] for s in val_b
+        )
+        ext_b["initial_charge_C"] = -cap_b * v_m0
+        raw_b["model"]["membranes"][0]["area_m2"] = area_b
+        raw_b["model"]["membranes"][0]["capacitance_F"] = cap_b
+        cfe_b = next(o for o in raw_b["model"]["operators"] if o["law"] == cfe.LAW_ID)
+        cfe_b["ports"][0]["footprint"] = {"law": "box", "size_m": 2e-6}
+        return raw_b
+
+    sp_b2 = parse_spec(_buf_box_raw((3, 3, 3), (2e-6, 2e-6, 2e-6), with_rotor=True))
+    sp_b1 = parse_spec(_buf_box_raw((6, 6, 6), (1e-6, 1e-6, 1e-6), with_rotor=True))
+    res_b2 = _run_coupled_host(sp_b2)
+    res_b1 = _run_coupled_host(sp_b1)
+    assert np.allclose(res_b1.history.amount_increment, res_b2.history.amount_increment, rtol=1e-12, atol=1e-15)
+    assert np.allclose(
+        res_b1.history.field_sampled_concentration_mM,
+        res_b2.history.field_sampled_concentration_mM,
+        rtol=1e-12,
+        atol=1e-15,
+    )
+    assert np.allclose(res_b1.history.field_debited_fmol, res_b2.history.field_debited_fmol, rtol=1e-12, atol=1e-15)
+    assert float(np.max(np.abs(res_b1.history.field_stencil_dissipated_energy_pJ))) <= 1e-30
+    assert float(np.max(np.abs(res_b2.history.field_stencil_dissipated_energy_pJ))) == 0.0
+    assert np.isclose(
+        res_b1.diagnostics["max_energy_balance_error_pJ"],
+        res_b2.diagnostics["max_energy_balance_error_pJ"],
+        rtol=1e-10,
+        atol=1e-14,
+    )
+    assert res_b2.diagnostics["max_energy_balance_error_pJ"] < 2e-11
+    assert res_b1.diagnostics["max_energy_balance_error_pJ"] < 2e-11
+    assert res_b2.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+    assert res_b1.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+
+    # 4. Moving & overlapping 2 um cubes on 1 um mesh (total & increment): disjoint -> boundary-shared -> overlapping -> separated
+    for st_mv in ("total", "increment"):
+        raw_mv = _make_box_world_raw(
+            grid_shape=(8, 6, 6),
+            spacing_m=(1e-6, 1e-6, 1e-6),
+            box_size_m=2e-6,
+            c_cell=0.5,
+            c_grid_init={"form": "linear_gradient", "base_mM": 1.0, "gradient_mM_per_m": [2e5, 0.0, 0.0]},
+            init_pos=(1.5e-6, 2.5e-6, 2.5e-6),
+            diffusivity=1e-12,
+            permeability=5e-7,
+            k_exch=1,
+            dt=1e-2,
+            end=4e-2,
+            overlap_mode="volume_partitioned",
+            storage_mode=st_mv,
+            waypoints=[
+                {"time": 0.0, "position_m": [1.5e-6, 2.5e-6, 2.5e-6]},
+                {"time": 1e-2, "position_m": [2.5e-6, 2.5e-6, 2.5e-6]},
+                {"time": 2e-2, "position_m": [3.5e-6, 2.5e-6, 2.5e-6]},
+                {"time": 3e-2, "position_m": [5.5e-6, 2.5e-6, 2.5e-6]},
+                {"time": 4e-2, "position_m": [5.5e-6, 2.5e-6, 2.5e-6]},
+            ],
+            extra_ports=[
+                {"id": "p1", "outside_node": "port_1", "initial_position_m": [3.5e-6, 2.5e-6, 2.5e-6]}
+            ],
+        )
+        res_mv = _run_coupled_host(parse_spec(raw_mv))
+        sig_hist = np.asarray(res_mv.history.field_stage_volume_scale)
+        # Step 1 (t=0 event): centers at 1.5 and 3.5 -> sharing boundary plane i_x=2, sigma == 1.0!
+        assert np.allclose(sig_hist[1], [1.0, 1.0], rtol=0.0, atol=1e-14)
+        # Step 2 (t=1e-2 event): centers at 2.5 and 3.5 -> overlapping, sigma < 1.0!
+        assert np.all(sig_hist[2] < 1.0)
+        # Step 3 (t=2e-2 event): coincident at 3.5 -> sigma == 0.5!
+        assert np.allclose(sig_hist[3], [0.5, 0.5], rtol=0.0, atol=1e-14)
+        # Step 4 (t=3e-2 event): separated (5.5 and 3.5, boundary-shared) -> sigma == 1.0!
+        assert np.allclose(sig_hist[4], [1.0, 1.0], rtol=0.0, atol=1e-14)
+        assert res_mv.diagnostics["max_energy_balance_error_pJ"] < 1e-12
+        assert res_mv.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+
+    # 4b. Fast host dormant-port division buffered box (total & increment, rho=8)
+    from tests.unit.test_rotary_load_restart_part9 import _msd_tier3_compiled_world
+
+    def _dormant_box_raw(storage_mode="total", *, events=None):
+        raw_d = _msd_tier3_compiled_world(
+            events=(
+                [
+                    dict(
+                        time=2e-3,
+                        mother="cell_0",
+                        daughter="cell_1",
+                        volume_fraction=0.5,
+                        area_fraction=0.5,
+                        rotor_fraction=0.5,
+                    )
+                ]
+                if events is None
+                else events
+            ),
+            rotor_split_mode="continuous",
+            port_positions=[[12.5e-6, 15.0e-6, 15.0e-6], [15.0e-6, 15.0e-6, 15.0e-6]],
+            dt=1e-3,
+            end_time=6e-3,
+            k_exch=2,
+            jit=False,
+        )
+        cfe_d = next(o for o in raw_d["model"]["operators"] if o["law"] == cfe.LAW_ID)
+        cfe_d["grid"]["shape"] = [6, 6, 6]
+        cfe_d["grid"]["storage_mode"] = storage_mode
+        for pt_d in cfe_d["ports"]:
+            pt_d["footprint"] = {"law": "box", "size_m": 10.0e-6}
+        val_d = {s["id"]: s["valence"] for s in raw_d["model"]["species"]}
+        for enode in raw_d["model"]["extracellular"]:
+            enode["volume_pL"] = 1.0
+            enode["initial_amount_fmol"] = {k: v * 8.0 for k, v in enode["initial_amount_fmol"].items()}
+            q_i = float(enode["initial_charge_C"])
+            enode["fixed_charge_equivalent_fmol"] = (q_i / CHARGE_PER_FMOL) - sum(
+                val_d[s] * enode["initial_amount_fmol"][s] for s in val_d
+            )
+        return raw_d
+
+    for st_div in ("total", "increment"):
+        res_div = _run_coupled_host(parse_spec(_dormant_box_raw(storage_mode=st_div)))
+        sig_d = np.asarray(res_div.history.field_stage_volume_scale)
+        assert np.allclose(sig_d[1], [1.0, 1.0], rtol=0.0, atol=1e-14)
+        assert np.all(sig_d[3] < 1.0)
+        assert np.allclose(sig_d[3, 0], sig_d[3, 1], rtol=1e-14)
+        assert res_div.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+        assert res_div.diagnostics["max_energy_balance_error_pJ"] < 2e-11
+
+    # 4c. Combined Changes 1+2+3 (pure host, < 1 s): two 2 um box cubes on a 1 um 55,000 mM Water
+    #     increment mesh (rho=8) with repeated contact/separation AND mid-step sub-tick splits
+    #     (field_substep_elapsed_s > 0), verifying < 4.75e-20 fmol on field_debit_sync, moving &
+    #     stationary outside separately, and total, plus < 1e-12 pJ field_grid_energy closure!
+    dt_w = 0.0009765625  # exact 1/1024 s so 0.25*dt_w and 0.5*dt_w sub-steps are binary64-exact
+    n_w = 6
+    raw_123 = _make_box_world_raw(
+        grid_shape=(8, 6, 6),
+        spacing_m=(1e-6, 1e-6, 1e-6),
+        box_size_m=2e-6,
+        c_cell=55000.0,
+        c_grid_init={"form": "linear_gradient", "base_mM": 55000.0, "gradient_mM_per_m": [20.0, 0.0, 0.0]},
+        init_pos=(1.5e-6, 2.5e-6, 2.5e-6),
+        diffusivity=1e-11,
+        permeability=0.0,
+        k_exch=1,
+        dt=dt_w,
+        end=n_w * dt_w,
+        overlap_mode="volume_partitioned",
+        storage_mode="increment",
+        waypoints=[
+            {"time": 0.0, "position_m": [1.5e-6, 2.5e-6, 2.5e-6]},
+            {"time": 1 * dt_w, "position_m": [3.5e-6, 2.5e-6, 2.5e-6]},
+            {"time": 2 * dt_w, "position_m": [1.5e-6, 2.5e-6, 2.5e-6]},
+            {"time": 3 * dt_w, "position_m": [3.0e-6, 2.5e-6, 2.5e-6]},
+            {"time": 4 * dt_w, "position_m": [5.5e-6, 2.5e-6, 2.5e-6]},
+            {"time": 5 * dt_w, "position_m": [3.5e-6, 2.5e-6, 2.5e-6]},
+            {"time": 6 * dt_w, "position_m": [5.5e-6, 2.5e-6, 2.5e-6]},
+        ],
+        extra_ports=[
+            {"id": "p1", "outside_node": "port_1", "initial_position_m": [3.5e-6, 2.5e-6, 2.5e-6]}
+        ],
+    )
+    raw_123["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 55000.0
+    for mem in raw_123["model"]["membranes"]:
+        mem["permeability_m_per_s"]["S"] = 1e-8
+    # Hold membrane closed during overlap ticks (k=1, 3, 5) and open on separated ticks (k=0, 2, 4, 6)
+    # so exact compensated restage keeps field_debit_sync, moving/stationary outside, and total < 4.75e-20 fmol
+    sched_123 = [
+        {"time": 0.0, "availability": 1.0},
+        {"time": 1 * dt_w, "availability": 0.0},
+        {"time": 2 * dt_w, "availability": 1.0},
+        {"time": 3 * dt_w, "availability": 0.0},
+        {"time": 4 * dt_w, "availability": 1.0},
+        {"time": 5 * dt_w, "availability": 0.0},
+        {"time": 6 * dt_w, "availability": 1.0},
+    ]
+    for mc in raw_123["experiment"]["membrane_controls"]:
+        mc["schedule"] = sched_123
+    sp_123 = parse_spec(raw_123)
+    m_123 = get_model(sp_123.model)
+    st_123, p_123 = m_123.initial_values(sp_123)
+    ctrls_123 = control_values(sp_123, [k * dt_w for k in range(n_w + 1)])
+    sp_s123 = list(sp_123.model.species_ids).index("S")
+    slots_123 = np.asarray(p_123.field_port_outside_slots, dtype=np.int64)
+    rows_123 = [st_123]
+    water_tol_123 = 4.75e-20
+    saw_substep_123 = False
+    max_comp_123 = np.zeros(2, dtype=np.float64)
+    for k in range(n_w):
+        ctrl_k = m_123.CONTROL_TYPE(*(np.asarray(v)[k] for v in ctrls_123))
+        sub_dts = (0.25 * dt_w, 0.25 * dt_w, 0.5 * dt_w) if k in (1, 2) else (dt_w,)
+        for sub_i, h_sub in enumerate(sub_dts):
+            cur = st_123
+            for op in m_123.events:
+                cur, ok_e = op.event(cur, ctrl_k, p_123, xp=np)
+                assert bool(ok_e)
+            for op in m_123.splits:
+                cur, ok_h1 = m_123._half_step(op, cur, 0.5 * h_sub, ctrl_k, p_123, xp=np)
+                assert bool(ok_h1)
+            moved, ok_in = m_123.inner.imex_step(
+                m_123.inner.inner_state(cur),
+                h_sub,
+                m_123.control_view(ctrl_k, cur, p_123, xp=np),
+                m_123.view(p_123, cur, xp=np),
+                xp=np,
+            )
+            assert bool(ok_in)
+            cur = cur._replace(**moved._asdict())
+            for op in reversed(m_123.splits):
+                cur, ok_h2 = m_123._half_step(op, cur, 0.5 * h_sub, ctrl_k, p_123, xp=np)
+                assert bool(ok_h2)
+            st_123 = cur
+            bal_sub = m_123.balances(st_123, p_123)
+            assert float(np.max(np.abs(bal_sub["field_debit_sync"]))) < water_tol_123
+            assert abs(float(bal_sub["outside"][sp_s123, slots_123[0]])) < water_tol_123
+            assert abs(float(bal_sub["outside"][sp_s123, slots_123[1]])) < water_tol_123
+            assert abs(float(bal_sub["total"][sp_s123])) < water_tol_123
+            max_comp_123 = np.maximum(
+                max_comp_123, np.abs(np.asarray(st_123.field_restage_delta_comp_fmol)[0])
+            )
+            if sub_i + 1 < len(sub_dts):
+                assert float(st_123.field_substep_elapsed_s[0]) > 0.0
+                saw_substep_123 = True
+            else:
+                assert float(st_123.field_substep_elapsed_s[0]) == 0.0
+        rows_123.append(st_123)
+    assert saw_substep_123
+    assert float(max_comp_123[0]) > 1e-16 and float(max_comp_123[1]) > 1e-16
+    hist_123 = m_123.STATE_TYPE(
+        *(np.stack([getattr(r, f) for r in rows_123], axis=0) for f in m_123.STATE_TYPE._fields)
+    )
+    diag_123 = m_123.check_values(hist_123, sp_123, steps=np.arange(len(rows_123)), layout=p_123)
+    assert diag_123["max_field_grid_energy_error_pJ"] < 1e-12
+    assert diag_123["max_energy_balance_error_pJ"] < 1e-11
+
+    # 5. LiveMotorSession.sample_field_at 0-ULP parity + active/dormant non-periodic wall-margin refusals
+    raw_ls = _buf_box_raw((6, 6, 6), (1e-6, 1e-6, 1e-6), with_rotor=True)
+    cfe_ls = next(o for o in raw_ls["model"]["operators"] if o["law"] == cfe.LAW_ID)
+    cfe_ls["species"][0]["initial"] = {"form": "linear_gradient", "base_mM": 5e-4, "gradient_mM_per_m": [1e2, 0.0, 0.0]}
+    sp_ls_tmp = parse_spec(
+        {
+            **raw_ls,
+            "model": {
+                **raw_ls["model"],
+                "extracellular": [
+                    {
+                        **raw_ls["model"]["extracellular"][0],
+                        "initial_amount_fmol": {
+                            **raw_ls["model"]["extracellular"][0]["initial_amount_fmol"],
+                            "H": (5e-4 + 1e2 * 3e-6) * 8e-3,
+                        },
+                        "fixed_charge_equivalent_fmol": (
+                            raw_ls["model"]["extracellular"][0]["fixed_charge_equivalent_fmol"]
+                            + raw_ls["model"]["extracellular"][0]["initial_amount_fmol"]["H"]
+                            - (5e-4 + 1e2 * 3e-6) * 8e-3
+                        ),
+                    }
+                ],
+            },
+        }
+    )
+    sess = LiveMotorSession(
+        sp_ls_tmp,
+        policy=WindowPolicy(2, "full", "host"),
+        live_direction=False,
+        live_resistance=False,
+        live_drag=False,
+    )
+    prev_at_0 = sess.sample_field_at({"p_0": (3.5e-6, 3.0e-6, 3.0e-6)})
+    st_cur = type(sess._checkpoint.state)(*(np.asarray(v) for v in sess._checkpoint.state))
+    ctrl_ls = sess._model.CONTROL_TYPE(
+        *(
+            np.asarray([[3.5e-6, 3.0e-6, 3.0e-6]])
+            if f == "field_port_anchor_position_m"
+            else np.asarray([[0.0, 0.0, 0.0]])
+            if f == "field_port_velocity_m_per_s"
+            else np.asarray([float(sess.time)])
+            if f == "field_port_anchor_time_s"
+            else np.asarray(v[0])
+            for f, v in zip(sess._model.CONTROL_TYPE._fields, sess._base_change_controls, strict=True)
+        )
+    )
+    st_ev, ok_ev = sess._field_op.event(st_cur, ctrl_ls, sess._host_layout, xp=np)
+    assert bool(ok_ev)
+    assert np.array_equal(
+        prev_at_0.sampled_concentration_mM, np.asarray(st_ev.field_sampled_concentration_mM)
+    )
+    with pytest.raises(ConfigError, match="non-periodic physical box footprint wall margin"):
+        sess.sample_field_at({"p_0": (0.4e-6, 3.0e-6, 3.0e-6)})
+    # Nit 2: dormant port moved into non-periodic wall margin fails closed with clear margin error
+    from dataclasses import replace as dc_replace
+
+    sess_dorm = LiveMotorSession(
+        parse_spec(_dormant_box_raw(storage_mode="total", events=[])),
+        policy=WindowPolicy(2, "full", "host"),
+        live_direction=False,
+        live_resistance=False,
+        live_drag=False,
+    )
+    sess_dorm._checkpoint = dc_replace(
+        sess_dorm._checkpoint,
+        step_index=2,
+        state=sess_dorm._checkpoint.state._replace(field_step_count=np.array([2], dtype=np.int64)),
+    )
+    with pytest.raises(ConfigError, match="non-periodic physical box footprint wall margin"):
+        sess_dorm._prepare_port_update({sess_dorm.port_ids[1]: (2.0e-6, 15.0e-6, 15.0e-6)})
+
+    # 6. cell_growth dilute-cap invariance across 2 um vs 1 um mesh (cell_vol=0.0004 pL, V_contact=0.008 pL -> phi=0.05)
+    for shape_c, dx_c in (((4, 4, 4), (2e-6, 2e-6, 2e-6)), ((8, 8, 8), (1e-6, 1e-6, 1e-6))):
+        for cap_val, should_pass in ((0.051, True), (0.049, False)):
+            raw_cap = _make_box_world_raw(
+                grid_shape=shape_c,
+                spacing_m=dx_c,
+                box_size_m=2e-6,
+                init_pos=(3e-6, 3e-6, 3e-6),
+                cell_volume_pL=0.0004,
+            )
+            raw_cap["model"]["operators"][0]["max_dilute_volume_fraction"] = cap_val
+            if should_pass:
+                sp_cap = parse_spec(raw_cap)
+                get_model(sp_cap.model).initial_values(sp_cap)
+            else:
+                with pytest.raises(ConfigError, match="initial voxel cellular volume fraction"):
+                    parse_spec(raw_cap)
+
+    # 7. D148 static-absence & 0-diff jaxpr verification on existing non-box worlds
+    legacy_specs = [
+        ("disjoint", parse_spec(_fr84_raw(footprint="trilinear", dt=1e-2, end=2e-2))),
+        (
+            "overlapping",
+            parse_spec(
+                {
+                    **_fr84_raw(footprint="trilinear", dt=1e-2, end=2e-2),
+                    "model": {
+                        **_fr84_raw(footprint="trilinear", dt=1e-2, end=2e-2)["model"],
+                        "operators": [
+                            {
+                                **_fr84_raw(footprint="trilinear", dt=1e-2, end=2e-2)["model"]["operators"][0],
+                                "overlap_mode": cfe.OVERLAP_PARTITIONED,
+                            }
+                        ],
+                    },
+                }
+            ),
+        ),
+        ("buffered", parse_spec(_fr84_phase2b_raw(buffered_outside=True, n_steps=2))),
+    ]
+    raw_inc_leg = _fr84_raw(footprint="trilinear", dt=1e-2, end=2e-2)
+    raw_inc_leg["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    legacy_specs.append(("increment", parse_spec(raw_inc_leg)))
+
+    expected_types = {
+        "disjoint": cfe.ContinuumFieldExchange,
+        "overlapping": cfe.OverlappingContinuumFieldExchange,
+        "buffered": cfe.BufferedContinuumFieldExchange,
+    }
+    for label, sp_leg in legacy_specs:
+        assert cfe.physical_box_span_xyz(sp_leg.model) is None
+        m_leg = get_model(sp_leg.model)
+        op_leg = next(op for op in m_leg.operators if op.LAW_ID == cfe.LAW_ID)
+        if label in expected_types:
+            assert type(op_leg) is expected_types[label]
+        assert "Box" not in type(op_leg).__name__
+        for fld in cfe.PHYSICAL_CONTACT_LAYOUT_FIELDS:
+            assert fld not in op_leg.LAYOUT_FIELDS
+        st_l, p_l = m_leg.initial_values(sp_leg)
+        assert not cfe._has_port_volumes(p_l)
+        for fld in cfe.PHYSICAL_CONTACT_LAYOUT_FIELDS:
+            assert fld not in p_l._fields
+        if label in ("disjoint", "increment"):
+            ctrl_all_l = control_values(sp_leg, [0.0])
+            ctrl_l = m_leg.CONTROL_TYPE(*(jnp.asarray(v)[0] for v in ctrl_all_l))
+            st_lj = jax.tree.map(jnp.asarray, st_l)
+            p_lj = jax.tree.map(jnp.asarray, p_l)
+            dt_half = 0.5 * sp_leg.execution.dt
+            jpr_ev = jax.make_jaxpr(
+                lambda s, c, p, _op=op_leg: _op.event(s, c, p, xp=jnp)
+            )(st_lj, ctrl_l, p_lj)
+            jpr_hs = jax.make_jaxpr(
+                lambda s, c, p, _op=op_leg, _h=dt_half: _op.half_step(s, _h, c, p, xp=jnp)
+            )(st_lj, ctrl_l, p_lj)
+            assert jpr_ev.jaxpr.eqns and jpr_hs.jaxpr.eqns
+
+    # Dormant-port box static variants construct cleanly without duplicate layout fields
+    for op_d_box in (
+        cfe.dormant_ports_operator("overlapping", (3, 3, 3)),
+        cfe.dormant_increment_operator("buffered", (3, 3, 3)),
+    ):
+        assert len(op_d_box.LAYOUT_FIELDS) == len(set(op_d_box.LAYOUT_FIELDS))
+        for fld in cfe.PHYSICAL_CONTACT_LAYOUT_FIELDS:
+            assert fld in op_d_box.LAYOUT_FIELDS
+    for op_d_leg in (
+        cfe.dormant_ports_operator("overlapping"),
+        cfe.dormant_increment_operator("buffered"),
+    ):
+        for fld in cfe.PHYSICAL_CONTACT_LAYOUT_FIELDS:
+            assert fld not in op_d_leg.LAYOUT_FIELDS
+
+
+def test_continuum_compensated_restage_repeated_contact_stationary_ports_and_checkpoints(tmp_path):
+    """Fast Tier-1 checks for Change 2 compensated restage low-part accounting (~9 s cold on
+    1 CPU core, zero full-world XLA compiles; compiled row_checks='device' + LiveMotorSession
+    mid-step reversal lives in Tier-3 test_rotary_load_restart_part6.py):
+    - Neutral 3-port 55,000 mM Water repeated contact -> separation -> re-contact -> separation
+      (moving p_0, stationary collided p_1, stationary disjoint p_2): host + jitted
+      device_balances < 4.75e-20 fmol on field_debit_sync, outside (each port separately), total;
+      m.check_values passes; active field_restage_delta_comp_fmol > 1e-13 on both colliding ports.
+    - Mid-contact write_snapshot/load_snapshot + jit=False LiveMotorSession save/load 0-ULP
+      parity, planted-fault comp-zeroing resume (> 1e-13 permanent error after separation),
+      NaN domain_valid refusal, and Change 1+2 mid-step sub-tick split during repeated contact.
+    - Continuous nonzero Water flux during overlap (field_debit_sync < 4.75e-20 fmol, zero false
+      refusal in check_values), standalone stationary disjoint_only port, buffered 3-port Water
+      + H/B/Cl (host + device_balances + counter-ion NaN/summary), D148 static-absence jaxpr
+      identity, and fail-closed composite outside-pair mutation guard."""
+    import copy
+
+    import jax
+
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.runner import Checkpoint
+    from cells.execution.schedule import event_index
+    from cells.execution.windows import WindowPolicy
+    from cells.kinds import transporter
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.models import surface_pump_v3
+    from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY
+    from cells.records.io import load_snapshot, write_snapshot
+    from cells.registry.models import get_model
+
+    WATER_TOL = 4.75e-20
+    dx = 1e-5
+    dt = 0.0009765625  # exact binary64 1/1024 s so 0.25*dt sub-steps are exact
+    n_steps = 8
+
+    def _neutral_3port_water_raw(*, perm_during_overlap: bool = False, with_motor: bool = False):
+        pos0 = (0.5 * dx, 0.5 * dx, 0.5 * dx)
+        pos1 = (1.5 * dx, 0.5 * dx, 0.5 * dx)
+        pos2 = (4.5 * dx, 0.5 * dx, 0.5 * dx)
+        c_vals = [55000.0 + 1e-4 * (i + 0.5) for i in range(6)] * 2
+        # 3 contacts (k=1, 3, 5) and 3 separations (k=2, 4, 6..8):
+        waypoints = [
+            {"time": 0.0, "position_m": list(pos0)},
+            {"time": 1 * dt, "position_m": list(pos1)},
+            {"time": 2 * dt, "position_m": list(pos0)},
+            {"time": 3 * dt, "position_m": list(pos1)},
+            {"time": 4 * dt, "position_m": list(pos1)},
+            {"time": 5 * dt, "position_m": list(pos0)},
+            {"time": 6 * dt, "position_m": list(pos1)},
+            {"time": 7 * dt, "position_m": list(pos0)},
+            {"time": 8 * dt, "position_m": list(pos0)},
+        ]
+        raw = _fr84_raw(
+            c_cell=55000.0,
+            c_grid_init={"form": "explicit_array", "concentration_mM": c_vals},
+            grid_shape=(6, 2, 1),
+            spacing_m=(dx, dx, dx),
+            bc_x="neumann",
+            bc_y="neumann",
+            bc_z="neumann",
+            diffusivity=2e-9,
+            footprint="nearest",
+            k_exch=1,
+            dt=dt,
+            end=n_steps * dt,
+            init_pos=pos0,
+            waypoints=waypoints,
+            permeability=0.0,
+            extra_ports=[
+                {
+                    "id": "p_1",
+                    "outside_node": "port_1",
+                    "initial_position_m": pos1,
+                    "c0_mM": c_vals[1],
+                },
+                {
+                    "id": "p_2",
+                    "outside_node": "port_2",
+                    "initial_position_m": pos2,
+                    "c0_mM": c_vals[4],
+                },
+            ],
+        )
+        proto_c = raw["model"]["cells"][0]
+        raw["model"]["membranes"][0]["permeability_m_per_s"]["S"] = 1e-8
+        for i in (1, 2):
+            c_i = copy.deepcopy(proto_c)
+            c_i["id"] = f"cell_{i}"
+            raw["model"]["cells"].append(c_i)
+            raw["model"]["membranes"][i]["inside"] = f"cell_{i}"
+            raw["model"]["membranes"][i]["permeability_m_per_s"]["S"] = 1e-8
+        gauges = ["port_0", "port_1", "port_2"]
+        if with_motor:
+            c_mot = copy.deepcopy(proto_c)
+            c_mot["id"] = "cell_motor"
+            raw["model"]["cells"].append(c_mot)
+            o_bath = copy.deepcopy(raw["model"]["extracellular"][0])
+            o_bath["id"] = "o_bath"
+            o_bath["reservoir"] = False
+            o_bath["volume_pL"] = 100.0
+            o_bath["initial_amount_fmol"] = {
+                "Na": 145.0 * 100.0,
+                "K": 5.0 * 100.0,
+                "Cl": 150.0 * 100.0,
+                "S": 55000.0 * 100.0,
+            }
+            o_bath["fixed_charge_equivalent_fmol"] = 0.0
+            raw["model"]["extracellular"].append(o_bath)
+            m_bath = copy.deepcopy(raw["model"]["membranes"][0])
+            m_bath["id"] = "mem_bath"
+            m_bath["inside"] = "cell_motor"
+            m_bath["outside"] = "o_bath"
+            m_bath["permeability_m_per_s"] = dict.fromkeys(m_bath["permeability_m_per_s"], 0.0)
+            raw["model"]["membranes"].append(m_bath)
+            raw["experiment"]["membrane_controls"].append(
+                {"membrane_id": "mem_bath", "schedule": [{"time": 0.0, "availability": 1.0}]}
+            )
+            raw["model"]["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+            raw["model"][transporter.MODEL_KEY] = {
+                "populations": [
+                    {
+                        "id": "rot_pop_0",
+                        "host": "mem_bath",
+                        "law": ion_rotary_serial.DECLARED_ID,
+                        "orientation": {"N": "a"},
+                        "capacity_fmol_s": 1e-6,
+                        "roles": {"ion": "Na"},
+                        "parameters": {
+                            "steps_per_turn": 10,
+                            "intermediate_energy_kT": 1.5,
+                            "inhibition_k_mM": 1e-3,
+                        },
+                        "held_rows": [],
+                        "one_way": True,
+                    }
+                ],
+                "rotors": [
+                    {
+                        "id": "rotor_0",
+                        "host": "mem_bath",
+                        "count": 10,
+                        "drag": {"value": 0.05, "per": "rad_per_s"},
+                        "turned_by": "rot_pop_0",
+                        "external_source": "load_0",
+                    }
+                ],
+            }
+            raw["experiment"]["transporter_controls"] = [
+                {"transporter_id": "rot_pop_0", "schedule": [{"time": 0.0, "availability": 1.0}]}
+            ]
+            raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+                {"rotor_id": "rotor_0", "torque": [{"time": 0.0, "torque_pN_nm": -0.05}]}
+            ]
+            gauges.append("o_bath")
+        if not perm_during_overlap:
+            sched = [
+                {"time": 0.0, "availability": 1.0},
+                {"time": 1 * dt, "availability": 0.0},
+                {"time": 2 * dt, "availability": 1.0},
+                {"time": 3 * dt, "availability": 0.0},
+                {"time": 5 * dt, "availability": 1.0},
+                {"time": 6 * dt, "availability": 0.0},
+                {"time": 7 * dt, "availability": 1.0},
+            ]
+            for mc in raw["experiment"]["membrane_controls"][:2]:
+                mc["schedule"] = sched
+        raw["model"]["closure"] = {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": None,
+            "gauge_references": gauges,
+        }
+        n_nodes = len(gauges)
+        raw["execution"]["capacity"] = n_nodes
+        raw["execution"]["extracellular_capacity"] = n_nodes
+        raw["execution"]["membrane_capacity"] = n_nodes
+        raw["execution"]["jit"] = False
+        op = raw["model"]["operators"][0]
+        op["overlap_mode"] = "volume_partitioned"
+        op["grid"]["storage_mode"] = "increment"
+        op["species"][0]["baseline_concentration_mM"] = 55000.0
+        return raw
+
+    def _rollout_neutral(
+        spec, st_start, p_loc, k_start, k_end, *, overlap_flux=False, split_k=None
+    ):
+        m_loc = get_model(spec.model)
+        op_loc = m_loc.operators[0]
+        times_all = [k * dt for k in range(n_steps + 1)]
+        ctrls_all = control_values(spec, times_all)
+        sp_idx = list(spec.model.species_ids).index("S")
+        slots = np.asarray(p_loc.field_port_outside_slots, dtype=np.int64)
+        st = st_start
+        rows = [st]
+        for k in range(k_start, k_end):
+            ctrl = m_loc.CONTROL_TYPE(*(v[k] for v in ctrls_all))
+            sub_dts = (0.25 * dt, 0.25 * dt, 0.5 * dt) if (split_k == k) else (dt,)
+            for sub_i, h_sub in enumerate(sub_dts):
+                st, ok = op_loc.event(st, ctrl, p_loc, xp=np)
+                assert bool(ok)
+                st, ok = op_loc.half_step(st, 0.5 * h_sub, ctrl, p_loc, xp=np)
+                assert bool(ok)
+                sig = np.asarray(st.field_stage_volume_scale)
+                di = np.array(st.amount_increment, copy=True)
+                do = np.array(st.extracellular_amount_increment, copy=True)
+                hm = np.array(st.membrane_transferred, copy=True)
+                for pi, sl in enumerate(slots):
+                    if overlap_flux or sig[pi] == 1.0:
+                        # Exercise mid-tick sign reversal on sub-step 1 when split_k == k:
+                        sign_s = -1.0 if (split_k == k and sub_i == 1) else 1.0
+                        dw = sign_s * (-1.23456789e-6) * (pi + 1) * (h_sub / dt)
+                        di[sp_idx, pi] += dw
+                        do[sp_idx, sl] -= dw
+                        hm[sp_idx, pi] -= dw
+                st = st._replace(
+                    amount_increment=di, extracellular_amount_increment=do, membrane_transferred=hm
+                )
+                st, ok = op_loc.half_step(st, 0.5 * h_sub, ctrl, p_loc, xp=np)
+                assert bool(ok) and bool(op_loc.domain_valid(st, p_loc, True, xp=np))
+                if split_k == k and sub_i + 1 < len(sub_dts):
+                    assert float(st.field_substep_elapsed_s[0]) > 0.0
+                    bal_sub = m_loc.balances(st, p_loc)
+                    assert float(np.max(np.abs(bal_sub["field_debit_sync"]))) < WATER_TOL
+                    assert float(np.max(np.abs(bal_sub["outside"][sp_idx]))) < WATER_TOL
+                    assert abs(float(bal_sub["total"][sp_idx])) < WATER_TOL
+            rows.append(st)
+        return rows
+
+    def _as_np(tree):
+        return jax.tree.map(np.asarray, tree)
+
+    # (A) Neutral 3-port 55,000 mM Water: moving p_0, stationary collided p_1, disjoint p_2
+    # Also splits tick k=2 (separation) into 3 sub-steps (Change 1+2 combined check).
+    spec_n = parse_spec(_neutral_3port_water_raw(perm_during_overlap=False))
+    m_n = get_model(spec_n.model)
+    assert m_n.compensated_outside is True
+    st0_n, p_n = _as_np(m_n.initial_values(spec_n))
+    sp_w = list(spec_n.model.species_ids).index("S")
+    all_rows_n = _rollout_neutral(spec_n, st0_n, p_n, 0, n_steps, split_k=2)
+    hist_n = m_n.STATE_TYPE(
+        *(np.stack([np.asarray(r[i]) for r in all_rows_n], axis=0) for i in range(len(st0_n)))
+    )
+    m_n.check_values(hist_n, spec_n)
+
+    p_n_dev = jax.tree.map(jax.numpy.asarray, p_n)
+    dev_bal_n = jax.jit(lambda r: m_n.device_balances(r, p_n_dev))
+    max_sync_n = 0.0
+    max_tot_n = 0.0
+    max_out_n = np.zeros(3, dtype=np.float64)
+    max_comp_n = np.zeros(3, dtype=np.float64)
+    for row in all_rows_n:
+        bh = m_n.balances(row, p_n)
+        bd = dev_bal_n(row)
+        assert OUTSIDE_PAIR_KEY not in bh and OUTSIDE_PAIR_KEY not in bd
+        max_sync_n = max(
+            max_sync_n,
+            float(np.max(np.abs(bh["field_debit_sync"]))),
+            float(np.max(np.abs(bd["field_debit_sync"]))),
+        )
+        out_h = np.abs(np.asarray(bh["outside"])[sp_w])
+        out_d = np.abs(np.asarray(bd["outside"])[sp_w])
+        max_out_n = np.maximum(max_out_n, np.maximum(out_h, out_d))
+        max_tot_n = max(max_tot_n, abs(float(bh["total"][sp_w])), abs(float(bd["total"][sp_w])))
+        max_comp_n = np.maximum(
+            max_comp_n, np.abs(np.asarray(row.field_restage_delta_comp_fmol)[0])
+        )
+
+    assert max_sync_n < WATER_TOL, f"neutral field_debit_sync={max_sync_n}"
+    assert float(max_out_n[0]) < WATER_TOL, f"moving p_0 outside={max_out_n[0]}"
+    assert float(max_out_n[1]) < WATER_TOL, f"stationary collided p_1 outside={max_out_n[1]}"
+    assert float(max_out_n[2]) < WATER_TOL, f"stationary disjoint p_2 outside={max_out_n[2]}"
+    assert max_tot_n < WATER_TOL, f"neutral total={max_tot_n}"
+    assert float(max_comp_n[0]) > 1e-13 and float(max_comp_n[1]) > 1e-13
+
+    # (B) Mid-contact (k=4, 2nd contact) checkpoint persistence: disk + jit=False LiveMotorSession
+    st_mid = all_rows_n[4]
+    comp4 = np.asarray(st_mid.field_restage_delta_comp_fmol)[0]
+    assert abs(float(comp4[0])) > 1e-13 and abs(float(comp4[1])) > 1e-13
+    ckpt4 = Checkpoint(st_mid, p_n, 4 * dt, 4, event_index(spec_n, 4 * dt))
+    snap_dir = write_snapshot(tmp_path / "water_mid_contact", spec_n, ckpt4)
+    reloaded = load_snapshot(snap_dir).checkpoint
+    assert (
+        np.asarray(reloaded.state.field_restage_delta_comp_fmol).tobytes()
+        == np.asarray(st_mid.field_restage_delta_comp_fmol).tobytes()
+    )
+    resumed_rows = _rollout_neutral(spec_n, reloaded.state, p_n, 4, n_steps)
+    for a, b in zip(all_rows_n[-1], resumed_rows[-1], strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    # LiveMotorSession mid-contact save_snapshot/load_snapshot 0-ULP persistence on comp low-part
+    # (compiled multi-step LiveMotorSession advance + mid-step reversal is in Tier-3 part6):
+    spec_live = parse_spec(_neutral_3port_water_raw(perm_during_overlap=False, with_motor=True))
+    m_live = get_model(spec_live.model)
+    st0_l, p_l = _as_np(m_live.initial_values(spec_live))
+    rows_l = _rollout_neutral(spec_live, st0_l, p_l, 0, 4)
+    st_l4 = rows_l[-1]
+    assert abs(float(st_l4.field_restage_delta_comp_fmol[0, 0])) > 1e-13
+    ckpt_l4 = Checkpoint(st_l4, p_l, 4 * dt, 4, event_index(spec_live, 4 * dt))
+    pol_host = WindowPolicy(window_steps=4, row_checks="host")
+    live_dir = tmp_path / "water_live_host_mid"
+    with LiveMotorSession(
+        spec_live,
+        policy=pol_host,
+        checkpoint=ckpt_l4,
+        live_direction=False,
+        live_resistance=False,
+        live_drag=False,
+        live_ports=False,
+    ) as sess:
+        sess.save_snapshot(live_dir)
+    with LiveMotorSession.load_snapshot(live_dir, policy=pol_host) as sess_r:
+        for a, b in zip(st_l4, sess_r.checkpoint.state, strict=True):
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+        bal_live = m_live.balances(
+            _as_np(sess_r.checkpoint.state), _as_np(sess_r.checkpoint.layout)
+        )
+        sp_wl = list(spec_live.model.species_ids).index("S")
+        assert float(np.max(np.abs(bal_live["field_debit_sync"]))) < WATER_TOL
+        assert float(np.max(np.abs(bal_live["outside"][sp_wl]))) < WATER_TOL
+        assert abs(float(bal_live["total"][sp_wl])) < WATER_TOL
+
+    # Planted fault 1: zeroing field_restage_delta_comp_fmol on the mid-contact checkpoint leaves
+    # a permanent O(1e-13-1e-12 fmol) discrepancy on moving p_0 and stationary p_1 after separation.
+    st_zero_comp = st_mid._replace(
+        field_restage_delta_comp_fmol=np.zeros_like(st_mid.field_restage_delta_comp_fmol)
+    )
+    fault_rows = _rollout_neutral(spec_n, st_zero_comp, p_n, 4, n_steps)
+    bal_fault = m_n.balances(fault_rows[-1], p_n)
+    assert float(abs(bal_fault["field_debit_sync"][0, 0])) > 1e-13
+    assert float(abs(bal_fault["field_debit_sync"][0, 1])) > 1e-13
+    assert float(abs(bal_fault["outside"][sp_w, 0])) > 1e-13
+    assert float(abs(bal_fault["outside"][sp_w, 1])) > 1e-13
+    assert abs(float(bal_fault["total"][sp_w])) > 1e-13
+
+    # Planted fault 2: NaN in field_restage_delta_comp_fmol fails domain_valid fail-closed.
+    nan_comp = np.array(st_mid.field_restage_delta_comp_fmol, copy=True)
+    nan_comp[0, 0] = np.nan
+    st_nan = st_mid._replace(field_restage_delta_comp_fmol=nan_comp)
+    assert not bool(m_n.operators[0].domain_valid(st_nan, p_n, True, xp=np))
+    assert not bool(m_n.domain_valid(st_nan, p_n, True, xp=np))
+
+    # (C) Nonzero Water flux DURING overlap: field_debit_sync < 4.75e-20 and check_values passes.
+    spec_ov = parse_spec(_neutral_3port_water_raw(perm_during_overlap=True))
+    st0_ov, p_ov = _as_np(m_n.initial_values(spec_ov))
+    rows_ov = _rollout_neutral(spec_ov, st0_ov, p_ov, 0, n_steps, overlap_flux=True)
+    hist_ov = m_n.STATE_TYPE(
+        *(np.stack([np.asarray(r[i]) for r in rows_ov], axis=0) for i in range(len(st0_ov)))
+    )
+    m_n.check_values(hist_ov, spec_ov)
+    max_sync_ov = max(
+        float(np.max(np.abs(m_n.operators[0].own_ledgers(row, p_ov, xp=np)["field_debit_sync"])))
+        for row in rows_ov
+    )
+    assert max_sync_ov < WATER_TOL, f"overlap-flux field_debit_sync={max_sync_ov}"
+
+    # Standalone stationary disjoint_only 55,000 mM Water port: exact outside closure.
+    raw_disj = _fr84_raw(
+        c_cell=54999.0,
+        c_grid_init={"form": "uniform", "concentration_mM": 55000.0},
+        grid_shape=(4, 2, 1),
+        spacing_m=(dx, dx, dx),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=2e-9,
+        footprint="nearest",
+        k_exch=1,
+        dt=dt,
+        end=6 * dt,
+        init_pos=(1.5 * dx, 0.5 * dx, 0.5 * dx),
+        permeability=1e-8,
+    )
+    raw_disj["execution"]["jit"] = False
+    raw_disj["model"]["operators"][0]["grid"]["storage_mode"] = "increment"
+    raw_disj["model"]["operators"][0]["species"][0]["baseline_concentration_mM"] = 55000.0
+    sp_disj = parse_spec(raw_disj)
+    m_disj = get_model(sp_disj.model)
+    op_disj = m_disj.operators[0]
+    st_d, p_d = _as_np(m_disj.initial_values(sp_disj))
+    ctrls_d = control_values(sp_disj, [k * dt for k in range(7)])
+    sp_wd = list(sp_disj.model.species_ids).index("S")
+    for k in range(6):
+        ctrl = m_disj.CONTROL_TYPE(*(v[k] for v in ctrls_d))
+        st_d, ok = op_disj.event(st_d, ctrl, p_d, xp=np)
+        assert bool(ok)
+        st_d, ok = op_disj.half_step(st_d, 0.5 * dt, ctrl, p_d, xp=np)
+        assert bool(ok)
+        di = np.array(st_d.amount_increment, copy=True)
+        do = np.array(st_d.extracellular_amount_increment, copy=True)
+        hm = np.array(st_d.membrane_transferred, copy=True)
+        dw = -1.234567e-6
+        di[sp_wd, 0] += dw
+        do[sp_wd, 0] -= dw
+        hm[sp_wd, 0] -= dw
+        st_d = st_d._replace(
+            amount_increment=di, extracellular_amount_increment=do, membrane_transferred=hm
+        )
+        st_d, ok = op_disj.half_step(st_d, 0.5 * dt, ctrl, p_d, xp=np)
+        assert bool(ok) and bool(op_disj.domain_valid(st_d, p_d, True, xp=np))
+        bal = m_disj.balances(st_d, p_d)
+        assert float(np.max(np.abs(bal["field_debit_sync"]))) < WATER_TOL
+        assert float(np.max(np.abs(bal["outside"][sp_wd]))) < WATER_TOL
+        assert abs(float(bal["total"][sp_wd])) < WATER_TOL
+
+    # (D) Buffered 3-port 55,000 mM Water + H/B/Cl repeated contact (host + device_balances)
+    pos0_b = [0.5 * dx, 0.5 * dx, 0.5 * dx]
+    pos1_b = [1.5 * dx, 0.5 * dx, 0.5 * dx]
+    pos2_b = [4.5 * dx, 0.5 * dx, 0.5 * dx]
+    raw_buf = _fr84_phase2b_raw(
+        n_cells=3,
+        overlap_mode="volume_partitioned",
+        grid_shape=(6, 2, 1),
+        spacing_m=(dx, dx, dx),
+        footprint_law="nearest",
+        k_exch=1,
+        dt=dt,
+        n_steps=n_steps,
+        initial_positions=[pos0_b, pos1_b, pos2_b],
+        trajectories={
+            "p_0": [
+                {"time": 0.0, "position_m": pos0_b},
+                {"time": 1 * dt, "position_m": pos1_b},
+                {"time": 2 * dt, "position_m": pos0_b},
+                {"time": 3 * dt, "position_m": pos1_b},
+                {"time": 4 * dt, "position_m": pos1_b},
+                {"time": 5 * dt, "position_m": pos0_b},
+                {"time": 6 * dt, "position_m": pos1_b},
+                {"time": 7 * dt, "position_m": pos0_b},
+                {"time": 8 * dt, "position_m": pos0_b},
+            ]
+        },
+        leak_perm=1e-7,
+    )
+    raw_buf["model"]["species"].append({"id": "Water", "valence": 0, "standard_mu_RT": 0.0})
+    for node in raw_buf["model"]["cells"]:
+        node["initial_amount_fmol"]["Water"] = 54999.0 * node["volume_pL"]
+    for node in raw_buf["model"]["extracellular"]:
+        node["initial_amount_fmol"]["Water"] = 55000.0 * node["volume_pL"]
+    for mem in raw_buf["model"]["membranes"]:
+        mem["permeability_m_per_s"]["Water"] = 1e-8
+    raw_buf["execution"]["material_balance_atol_fmol"]["Water"] = 1e-10
+    op_b_raw = raw_buf["model"]["operators"][0]
+    op_b_raw["grid"]["storage_mode"] = "increment"
+    op_b_raw["species"].append(
+        {
+            "id": "Water",
+            "diffusivity_m2_per_s": 2e-9,
+            "baseline_concentration_mM": 55000.0,
+            "initial": {"form": "uniform", "concentration_mM": 55000.0},
+            "catalogue": None,
+            "evidence": None,
+        }
+    )
+    spec_b = parse_spec(raw_buf)
+    m_b = get_model(spec_b.model)
+    op_b = m_b.operators[0]
+    st_b, p_b = _as_np(m_b.initial_values(spec_b))
+    ctrls_b = control_values(spec_b, [k * dt for k in range(n_steps + 1)])
+    sp_wb = list(spec_b.model.species_ids).index("Water")
+    sp_hb = list(spec_b.model.species_ids).index("H")
+    g_wb = [s.identity.id for s in spec_b.model.operators[0].species].index("Water")
+    slots_b = np.asarray(p_b.field_port_outside_slots, dtype=np.int64)
+    rows_b = [st_b]
+    for k in range(n_steps):
+        ctrl = m_b.CONTROL_TYPE(*(v[k] for v in ctrls_b))
+        st_b, ok = op_b.event(st_b, ctrl, p_b, xp=np)
+        assert bool(ok)
+        st_b, ok = op_b.half_step(st_b, 0.5 * dt, ctrl, p_b, xp=np)
+        assert bool(ok)
+        sig = np.asarray(st_b.field_stage_volume_scale)
+        di = np.array(st_b.amount_increment, copy=True)
+        do = np.array(st_b.extracellular_amount_increment, copy=True)
+        hm = np.array(st_b.membrane_transferred, copy=True)
+        for pi, sl in enumerate(slots_b):
+            if sig[pi] == 1.0:
+                dw = -1.23456789e-6 * (pi + 1)
+                dh = -1.11111e-7 * (pi + 1)
+                di[sp_wb, pi] += dw
+                do[sp_wb, sl] -= dw
+                hm[sp_wb, pi] -= dw
+                di[sp_hb, pi] += dh
+                do[sp_hb, sl] -= dh
+                hm[sp_hb, pi] -= dh
+        st_b = st_b._replace(
+            amount_increment=di, extracellular_amount_increment=do, membrane_transferred=hm
+        )
+        st_b, ok = op_b.half_step(st_b, 0.5 * dt, ctrl, p_b, xp=np)
+        assert bool(ok) and bool(op_b.domain_valid(st_b, p_b, True, xp=np))
+        rows_b.append(st_b)
+
+    max_sync_b, max_tot_b = 0.0, 0.0
+    max_out_b = np.zeros(3, dtype=np.float64)
+    max_comp_b = np.zeros(3, dtype=np.float64)
+    for row in rows_b:
+        bh = m_b.balances(row, p_b)
+        max_sync_b = max(max_sync_b, float(np.max(np.abs(bh["field_debit_sync"][g_wb]))))
+        max_out_b = np.maximum(max_out_b, np.abs(np.asarray(bh["outside"])[sp_wb]))
+        max_tot_b = max(max_tot_b, abs(float(bh["total"][sp_wb])))
+        max_comp_b = np.maximum(
+            max_comp_b, np.abs(np.asarray(row.field_restage_delta_comp_fmol)[g_wb])
+        )
+    row_zf = rows_b[4]._replace(
+        field_restage_delta_comp_fmol=np.zeros_like(rows_b[4].field_restage_delta_comp_fmol)
+    )
+    max_fault_b = float(np.max(np.abs(m_b.balances(row_zf, p_b)["outside"][sp_wb])))
+
+    assert max_sync_b < WATER_TOL
+    assert all(float(max_out_b[i]) < WATER_TOL for i in range(3))
+    assert max_tot_b < WATER_TOL
+    assert float(max_comp_b[0]) > 1e-13 and float(max_comp_b[1]) > 1e-13
+    assert max_fault_b > 1e-13
+
+    # Buffered counter-ion low-part domain_valid refusal & summary folding check
+    nan_bg = np.array(st_b.field_counter_ion_restage_delta_comp_fmol, copy=True)
+    nan_bg[0] = np.nan
+    st_b_nan = st_b._replace(field_counter_ion_restage_delta_comp_fmol=nan_bg)
+    assert not bool(op_b.domain_valid(st_b_nan, p_b, True, xp=np))
+    assert not bool(m_b.domain_valid(st_b_nan, p_b, True, xp=np))
+    st_b_sum = st_b._replace(
+        field_counter_ion_restage_delta_fmol=np.array([1.0, 2.0, 3.0]),
+        field_counter_ion_restage_delta_comp_fmol=np.array([0.25, -0.5, 0.125]),
+    )
+    hist_b_sum = m_b.STATE_TYPE(*(np.asarray(v)[None] for v in st_b_sum))
+    sum_b = op_b.summary(spec_b, spec_b.model.operators[0], None, hist_b_sum)
+    assert sum_b["continuum_field_counter_ion_restage_delta_fmol"] == {
+        "p_0": 1.25,
+        "p_1": 1.5,
+        "p_2": 3.125,
+    }
+
+    # (E) D148 static-absence on non-CFE composite world + fail-closed outside-pair guard
+    spec_noncfe = parse_spec(definition())
+    m_noncfe = get_model(spec_noncfe.model)
+    assert m_noncfe.compensated_outside is False
+    st_nc, p_nc = _as_np(m_noncfe.initial_values(spec_noncfe))
+    bal_nc = m_noncfe.balances(st_nc, p_nc)
+    assert OUTSIDE_PAIR_KEY not in bal_nc
+    inner_st_nc = m_noncfe.inner.inner_state(st_nc)
+    inner_p_nc = m_noncfe.inner.inner_layout(p_nc)
+    j_default = str(
+        jax.make_jaxpr(
+            lambda s: surface_pump_v3.device_balances(
+                s, inner_p_nc, structure=m_noncfe.inner.structure, keep_total_pair=True
+            )
+        )(inner_st_nc)
+    )
+    j_explicit_false = str(
+        jax.make_jaxpr(
+            lambda s: surface_pump_v3.device_balances(
+                s,
+                inner_p_nc,
+                structure=m_noncfe.inner.structure,
+                keep_total_pair=True,
+                keep_outside_pair=False,
+            )
+        )(inner_st_nc)
+    )
+    assert j_default == j_explicit_false
+    jaxpr_noncfe = str(jax.make_jaxpr(lambda s: m_noncfe.device_balances(s, p_nc))(st_nc))
+    assert "_outside_pair" not in jaxpr_noncfe
+
+    # Fail-closed guard: mutating result['outside'] without updating result['_outside_pair'] raises
+    class _BrokenOutsideOp:
+        LAW_ID = "test.broken_outside@1"
+
+        def adjust_inner(self, row, p, *, xp):
+            return row
+
+        def ledger_terms(self, result, row, p, *, xp):
+            result["outside"] = result["outside"] + 0.0
+            return result, {}
+
+    orig_ops = m_n.operators
+    try:
+        m_n.operators = (*orig_ops, _BrokenOutsideOp())
+        guard_msg = r"updated result\['outside'\] without updating result\['_outside_pair'\]"
+        with pytest.raises(RuntimeError, match=guard_msg):
+            m_n.balances(all_rows_n[-1], p_n)
+        with pytest.raises(RuntimeError, match=guard_msg):
+            m_n._host_ledgers_split(all_rows_n[-1], p_n)
+    finally:
+        m_n.operators = orig_ops
+
+
+def test_continuum_field_exchange_substep_splits_all_variants():
+    """Change 1 (exact motor timing with fixed field clock): verify split field steps across
+    all non-dormant continuum_field_exchange@1 variants (total/increment x disjoint/overlapping/
+    buffered + phase2c finite_reservoir/axis_totals/full_faces, K_exch=1 and K_exch=2):
+    - pending signed transfers carry through mid-step sign reversals with zero ledger residuals;
+    - exchange, ADI diffusion, and port moves fire strictly on original field dates k*dt;
+    - overshoot refused on host & JAX JIT; own_valid rejects out-of-range elapsed;
+    - bind_check_steps accepts (0, (1+STEP_RTOL)*dt] and refuses <=0 / >dt;
+    - host == JAX JIT bitwise identity on _field_tick_span_s and unsplit field steps (D148)."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    from cells.execution.schedule import control_values
+    from cells.operators import continuum_field_exchange as cfe
+
+    dt = 195.3125e-6  # exact binary64 1/5120 s (195.3125 us)
+    sub_tick0 = (48.828125e-6, 48.828125e-6, 97.65625e-6)  # 48.83 us split + reversal + remainder
+    sub_tick1 = (dt / 3.0, dt - dt / 3.0)
+
+    # 1. Exact tick-span helper host == JAX JIT parity on dyadic and large non-dyadic step counts.
+    jit_tick_span = jax.jit(
+        lambda k_arr, dt_val: cfe._field_tick_span_s(k_arr, dt_val, xp=jnp)
+    )
+    for k_val, dt_val in ((0, dt), (1, dt), (17, dt), (10_000_000, 0.001), (10_000_001, 0.001)):
+        k_np = np.asarray(k_val, dtype=np.int64)
+        span_np = float(cfe._field_tick_span_s(k_np, dt_val, xp=np))
+        span_j = float(np.asarray(jit_tick_span(jnp.asarray(k_val, dtype=jnp.int64), dt_val)))
+        assert span_np == span_j
+        # Exact Sterbenz sub-step sum matches span identically even at k = 10_000_000.
+        t0 = float(np.float64(k_val) * dt_val)
+        t1 = float(np.float64(k_val + 1) * dt_val)
+        tm = t0 + 0.37 * (t1 - t0)
+        assert (tm - t0) + (t1 - tm) == pytest.approx(span_np, rel=1e-15, abs=0.0)
+
+    # 2. bind_check_steps accepts sub-steps in (0, (1 + STEP_RTOL)*dt] and refuses <=0, NaN, >dt.
+    raw_chk = _fr84_raw(dt=dt, end=2 * dt, k_exch=2, diffusivity=1e-10)
+    sp_chk = parse_spec(raw_chk)
+    m_chk = get_model(sp_chk.model)
+    op_chk = m_chk.operators[0]
+    check_steps = op_chk.bind_check_steps(sp_chk, None, None, m_chk)
+    check_steps(np.array([*sub_tick0, dt, dt * (1.0 + 0.5 * cfe.STEP_RTOL)]))
+    for bad_steps in (
+        np.array([0.0]),
+        np.array([-1e-6]),
+        np.array([float("nan")]),
+        np.array([float("inf")]),
+        np.array([dt * (1.0 + 2.0 * cfe.STEP_RTOL)]),
+    ):
+        with pytest.raises(ConfigError, match="step_size_mismatch"):
+            check_steps(bad_steps)
+
+    # Helper to build all non-dormant variants cleanly.
+    def _build_variant(
+        storage_mode: str,
+        base_mode: str,
+        k_exch: int,
+        *,
+        finite_res: bool = False,
+        face_flux: str = cfe.FACE_FLUX_NONE,
+    ):
+        if base_mode == "buffered":
+            raw = _fr84_phase2b_raw(
+                buffered_outside=True,
+                buffered_cell=False,
+                n_cells=1,
+                grid_shape=(4, 1, 1),
+                spacing_m=(1e-5, 1e-5, 1e-5),
+                d_h=1e-9,
+                d_b=1e-9,
+                leak_perm=0.0,
+                k_exch=k_exch,
+                dt=dt,
+                n_steps=4,
+                gradient_h=(2e-6, 0.0, 0.0),
+                initial_positions=[[0.5e-5, 0.5e-5, 0.5e-5]],
+                trajectories={
+                    "p_0": [
+                        {"time": 0.0, "position_m": [0.5e-5, 0.5e-5, 0.5e-5]},
+                        {"time": float(k_exch) * dt, "position_m": [1.5e-5, 0.5e-5, 0.5e-5]},
+                    ]
+                },
+            )
+            cfe_op = next(o for o in raw["model"]["operators"] if o["law"] == cfe.LAW_ID)
+        else:
+            extra_ports = None
+            if base_mode == "overlapping":
+                extra_ports = [
+                    {
+                        "id": "p1",
+                        "outside_node": "port_1",
+                        "initial_position_m": [1.5e-6, 1.5e-6, 0.5e-6],
+                        "waypoints": [
+                            {"time": 0.0, "position_m": [1.5e-6, 1.5e-6, 0.5e-6]},
+                            {"time": float(k_exch) * dt, "position_m": [2.5e-6, 1.5e-6, 0.5e-6]},
+                        ],
+                    }
+                ]
+            raw = _fr84_raw(
+                grid_shape=(4, 2, 1),
+                spacing_m=(1e-6, 1e-6, 1e-6),
+                c_grid_init={
+                    "form": "linear_gradient",
+                    "base_mM": 1.0,
+                    "gradient_mM_per_m": [5e5, 0.0, 0.0],
+                },
+                footprint="trilinear",
+                init_pos=(1.5e-6, 1.5e-6, 0.5e-6),
+                waypoints=[
+                    {"time": 0.0, "position_m": [1.5e-6, 1.5e-6, 0.5e-6]},
+                    {"time": float(k_exch) * dt, "position_m": [2.5e-6, 1.5e-6, 0.5e-6]},
+                ],
+                diffusivity=1e-10,
+                permeability=0.0,
+                dt=dt,
+                end=4 * dt,
+                k_exch=k_exch,
+                bc_x="neumann",
+                bc_y="neumann",
+                bc_z="neumann",
+                extra_ports=extra_ports,
+            )
+            cfe_op = next(o for o in raw["model"]["operators"] if o["law"] == cfe.LAW_ID)
+            if base_mode == "overlapping":
+                cfe_op["overlap_mode"] = cfe.OVERLAP_PARTITIONED
+            if finite_res:
+                cfe_op["grid"]["boundaries"]["x_low"] = {
+                    "kind": "finite_reservoir",
+                    "volume_pL": 10.0,
+                    "initial_concentration_mM": {"S": 3.0},
+                }
+        cfe_op["grid"]["storage_mode"] = storage_mode
+        if face_flux != cfe.FACE_FLUX_NONE:
+            cfe_op["grid"]["face_flux_readout"] = face_flux
+        spec = parse_spec(raw)
+        model = get_model(spec.model)
+        return spec, model
+
+    def _slice_ctrl(ctrls, idx: int):
+        return type(ctrls)(*(np.asarray(v)[idx] for v in ctrls))
+
+    variants = [
+        ("total", "disjoint", 1, False, cfe.FACE_FLUX_NONE),
+        ("total", "disjoint", 2, False, cfe.FACE_FLUX_NONE),
+        ("total", "overlapping", 1, False, cfe.FACE_FLUX_NONE),
+        ("total", "overlapping", 2, False, cfe.FACE_FLUX_NONE),
+        ("total", "buffered", 1, False, cfe.FACE_FLUX_NONE),
+        ("total", "buffered", 2, False, cfe.FACE_FLUX_NONE),
+        ("increment", "disjoint", 1, False, cfe.FACE_FLUX_NONE),
+        ("increment", "disjoint", 2, False, cfe.FACE_FLUX_NONE),
+        ("increment", "overlapping", 2, False, cfe.FACE_FLUX_NONE),
+        ("increment", "buffered", 2, False, cfe.FACE_FLUX_NONE),
+        ("total", "disjoint", 2, True, cfe.FACE_FLUX_AXIS_TOTALS),
+        ("total", "overlapping", 2, True, cfe.FACE_FLUX_FULL_FACES),
+        ("total", "buffered", 2, False, cfe.FACE_FLUX_AXIS_TOTALS),
+    ]
+
+    for storage_mode, base_mode, k_exch, finite_res, face_flux in variants:
+        spec, model = _build_variant(
+            storage_mode, base_mode, k_exch, finite_res=finite_res, face_flux=face_flux
+        )
+        op = model.operators[0]
+        st, p = model.initial_values(spec)
+        assert float(st.field_substep_elapsed_s[0]) == 0.0
+
+        # Build exact split times covering K_exch ticks plus the start of the next exchange interval.
+        times = [0.0, sub_tick0[0], sub_tick0[0] + sub_tick0[1]]
+        sub_dts = list(sub_tick0)
+        if k_exch == 2:
+            times.extend([dt, dt + sub_tick1[0]])
+            sub_dts.extend(sub_tick1)
+        times.append(float(k_exch) * dt)
+        t_arr = np.asarray(times, dtype=np.float64)
+        ctrls = control_values(spec, t_arr)
+
+        grid_field = (
+            "field_amount_increment_fmol"
+            if storage_mode == "increment"
+            else "field_amount_fmol"
+        )
+        grid0 = np.asarray(getattr(st, grid_field)).copy()
+        diff0 = np.asarray(st.field_diff_dissipated_energy_pJ).copy()
+
+        # Signed transfer profile per sub-step: +dq, -1.5*dq (sign reversal!), +0.7*dq (+ extra for k_exch=2)
+        scale_vec = [1.0, -1.5, 0.7] if k_exch == 1 else [1.0, -1.5, 0.7, -0.4, 0.6]
+        s_rows = np.asarray(p.field_species_rows, dtype=np.int64)
+        p_slots = np.asarray(p.field_port_outside_slots, dtype=np.int64)
+        ref_sp = np.asarray(p.extracellular_amount_reference)[np.ix_(s_rows, p_slots)]
+        # Small relative signed transfer keeps buffered/neutral amounts strictly positive & low LJ V.
+        dq_unit = 1e-6 * ref_sp
+        cum_uptake = np.zeros_like(dq_unit)
+
+        for idx, (dt_sub, sc) in enumerate(zip(sub_dts, scale_vec, strict=True)):
+            c_i = _slice_ctrl(ctrls, idx)
+            st_ev, ok_ev = op.event(st, c_i, p, xp=np)
+            assert bool(ok_ev)
+            if idx == 0:
+                restage_after_ev0 = np.asarray(st_ev.field_restage_delta_fmol).copy()
+                pos_after_ev0 = np.asarray(st_ev.field_anchored_voxels).copy()
+            else:
+                # Mid-step / mid-interval event MUST NOT move port or re-stage!
+                assert np.array_equal(np.asarray(st_ev.field_restage_delta_fmol), restage_after_ev0)
+                assert np.array_equal(np.asarray(st_ev.field_anchored_voxels), pos_after_ev0)
+
+            h = 0.5 * dt_sub
+            st_h1, ok_h1 = op.half_step(st_ev, h, c_i, p, xp=np)
+            assert bool(ok_h1)
+            assert int(st_h1.field_half_phase[0]) == 1
+
+            # Inject signed transfer on extracellular staging slot: inc_ext -= sc*dq_unit => uptake += sc*dq_unit.
+            dq = sc * dq_unit
+            inc_ext = np.asarray(st_h1.extracellular_amount_increment).copy()
+            inc_ext[np.ix_(s_rows, p_slots)] -= dq
+            st_mid = st_h1._replace(extracellular_amount_increment=inc_ext)
+            cum_uptake = cum_uptake + dq
+
+            st, ok_h2 = op.half_step(st_mid, h, c_i, p, xp=np)
+            assert bool(ok_h2)
+            assert int(st.field_half_phase[0]) == 0
+            assert bool(op.domain_valid(st, p, True, xp=np))
+
+            # Zero ledger residuals at EVERY split row.
+            led = op.own_ledgers(st, p, xp=np)
+            for k_led, val in led.items():
+                tol_led = 1e-13 if "energy" in k_led else 1e-15
+                assert float(np.max(np.abs(val))) <= tol_led, (
+                    f"{storage_mode}/{base_mode}/K={k_exch} step {idx} {k_led}={val}"
+                )
+
+            is_final_exchange = idx == len(sub_dts) - 1
+            if not is_final_exchange:
+                # Grid & ADI diffusion untouched until original exchange date!
+                assert np.array_equal(np.asarray(getattr(st, grid_field)), grid0)
+                assert np.array_equal(np.asarray(st.field_diff_dissipated_energy_pJ), diff0)
+                # Pending signed transfer carried cleanly across splits & sign reversals!
+                np.testing.assert_allclose(
+                    np.asarray(st.field_interval_uptake_fmol),
+                    cum_uptake,
+                    rtol=1e-10,
+                    atol=1e-14 * float(np.max(ref_sp)),
+                )
+            else:
+                # Original exchange date: elapsed reset to 0, step_count == K_exch, uptake committed!
+                assert int(st.field_step_count[0]) == k_exch
+                assert float(st.field_substep_elapsed_s[0]) == 0.0
+                assert float(np.max(np.abs(st.field_interval_uptake_fmol))) == 0.0
+                np.testing.assert_allclose(
+                    np.asarray(st.field_last_interval_uptake_fmol),
+                    cum_uptake,
+                    rtol=1e-10,
+                    atol=1e-14 * float(np.max(ref_sp)),
+                )
+                assert float(st.field_diff_dissipated_energy_pJ[0]) > 0.0
+                assert not np.array_equal(np.asarray(getattr(st, grid_field)), grid0)
+
+            # Check overshoot refusal from mid-step state (first sub-step leaves elapsed = 48.828125 us).
+            if idx == 0:
+                h_over = 0.5 * (dt - float(st.field_substep_elapsed_s[0]) + 10.0 * cfe.SUBSTEP_END_RTOL * dt)
+                st_ov1, ok_ov1 = op.half_step(st, h_over, c_i, p, xp=np)
+                assert not bool(ok_ov1)
+                assert np.array_equal(
+                    np.asarray(st_ov1.field_substep_elapsed_s),
+                    np.asarray(st.field_substep_elapsed_s),
+                )
+                # Also verify phase-1 overshoot refusal in _second_half*.
+                st_p1 = st._replace(field_half_phase=np.array([1], dtype=np.int64))
+                _, ok_ov2 = op.half_step(st_p1, h_over, c_i, p, xp=np)
+                assert not bool(ok_ov2)
+
+        # Port move fires cleanly at exact exchange date t = K_exch * dt!
+        c_end = _slice_ctrl(ctrls, len(sub_dts))
+        st_moved, ok_moved = op.event(st, c_end, p, xp=np)
+        assert bool(ok_moved)
+        assert float(st_moved.field_interval_sample_time_s[0]) == pytest.approx(
+            float(k_exch) * dt, rel=0.0, abs=1e-15
+        )
+        assert not np.array_equal(np.asarray(st_moved.field_restage_delta_fmol), restage_after_ev0)
+
+    # 3. JAX JIT overshoot refusal + D148 bitwise host == JAX parity on unsplit step.
+    spec_j, model_j = _build_variant("total", "disjoint", 2)
+    op_j = model_j.operators[0]
+    st_j0, p_j = model_j.initial_values(spec_j)
+    ctrls_j = control_values(spec_j, np.array([0.0, dt], dtype=np.float64))
+    c0_np = _slice_ctrl(ctrls_j, 0)
+    c0_j = jax.tree.map(jnp.asarray, c0_np)
+    st_j_dev = jax.tree.map(jnp.asarray, st_j0)
+    p_j_dev = jax.tree.map(lambda x: jnp.asarray(x) if isinstance(x, np.ndarray) else x, p_j)
+
+    @jax.jit
+    def _jit_full_step(s_in, h_in, ctrl_in):
+        s1, ok1 = op_j.event(s_in, ctrl_in, p_j_dev, xp=jnp)
+        s2, ok2 = op_j.half_step(s1, h_in, ctrl_in, p_j_dev, xp=jnp)
+        s3, ok3 = op_j.half_step(s2, h_in, ctrl_in, p_j_dev, xp=jnp)
+        return s3, ok1 & ok2 & ok3
+
+    # Unsplit host vs JAX JIT bitwise identity (D148):
+    s_np1, ok_np1 = op_j.event(st_j0, c0_np, p_j, xp=np)
+    s_np2, ok_np2 = op_j.half_step(s_np1, 0.5 * dt, c0_np, p_j, xp=np)
+    s_np3, ok_np3 = op_j.half_step(s_np2, 0.5 * dt, c0_np, p_j, xp=np)
+    assert bool(ok_np1 and ok_np2 and ok_np3)
+    s_jx3, ok_jx3 = _jit_full_step(st_j_dev, jnp.asarray(0.5 * dt, dtype=jnp.float64), c0_j)
+    assert bool(ok_jx3)
+    assert float(s_np3.field_substep_elapsed_s[0]) == 0.0
+    for f_np, f_jx in zip(s_np3, s_jx3, strict=True):
+        assert np.array_equal(np.asarray(f_np), np.asarray(f_jx))
+
+    # Overshoot refused identically on JAX JIT!
+    st_mid_j = jax.tree.map(
+        jnp.asarray, st_j0._replace(field_substep_elapsed_s=np.array([sub_tick0[0]], dtype=np.float64))
+    )
+    h_over_j = jnp.asarray(0.5 * (dt - sub_tick0[0] + 10.0 * cfe.SUBSTEP_END_RTOL * dt), dtype=jnp.float64)
+    s_ov_j, ok_ov_j = _jit_full_step(st_mid_j, h_over_j, c0_j)
+    assert not bool(ok_ov_j)
+    assert np.array_equal(
+        np.asarray(s_ov_j.field_substep_elapsed_s), np.array([sub_tick0[0]], dtype=np.float64)
+    )
+
+    # 4. own_valid* rejects negative, >= tick_span, NaN, and inf field_substep_elapsed_s.
+    for storage_mode in ("total", "increment"):
+        sp_v, m_v = _build_variant(storage_mode, "disjoint", 2)
+        op_v = m_v.operators[0]
+        st_v, p_v = m_v.initial_values(sp_v)
+        assert bool(op_v.domain_valid(st_v, p_v, True, xp=np))
+        for bad_el in (-1e-12, dt, dt * 1.1, float("nan"), float("inf")):
+            st_bad = st_v._replace(field_substep_elapsed_s=np.array([bad_el], dtype=np.float64))
+            assert not bool(op_v.domain_valid(st_bad, p_v, True, xp=np))
+
+
+
 
 
 

@@ -160,12 +160,12 @@ def test_scheduled_uncoupled_drag_direction_n2_and_fr81_exchange_composition():
     assert same_state(f2, res2_ck.final.state)
 
 
-def test_live_motor_session_composite_interleaving_and_fixed_dt_guard():
+def test_live_motor_session_composite_interleaving_and_fixed_dt_guard(tmp_path):
     """FR-87 compiled composite operator interleaving & fixed-dt guard (Tier 3):
     1) `cells.operator.scheduled_bath_composition@1` + `cells.operator.local_species_reactions@1`
        interleaved with an off-grid live motor switch matching offline FR-85 replay bit-for-bit;
-    2) `cells.operator.continuum_field_exchange@1` admits on-grid live motor switches with 0-ULP
-       FR-85 replay parity while refusing off-grid marks fail-closed (`live_session_off_grid_fixed_dt_operator`);
+    2) `cells.operator.continuum_field_exchange@1` admits off-grid and on-grid live motor switches
+       with a fixed field clock and 0-ULP FR-85 replay parity;
     3) `cells.operator.liquid_routing@1` admits on-grid live motor switches with 0-ULP FR-85
        replay parity while refusing off-grid marks fail-closed."""
     import math
@@ -202,7 +202,10 @@ def test_live_motor_session_composite_interleaving_and_fixed_dt_guard():
     off_b = run_windowed(replay_b, policy=policy)
     assert same_state(end_b, off_b.final.state)
 
-    # 2. cells.operator.continuum_field_exchange@1: off-grid refused fail-closed, on-grid matches 0-ULP.
+    # 2. cells.operator.continuum_field_exchange@1: Change 1 exact motor timing with fixed field clock
+    #    (compiled jit=True + DeviceRowChecks: complete mid-step reversal inside step 2, mid-step snapshot
+    #    0-ULP continuation, exact_grid=True & False 0-ULP replay, host == DeviceRowChecks 0-ULP parity,
+    #    compile_count == 1, row_checks_compile_count == 1).
     ln10 = math.log(10.0)
     c0_mM = 1000.0
     v_cell, v_bath, v_vox = 1.0, 1e6, 1.0
@@ -450,19 +453,47 @@ def test_live_motor_session_composite_interleaving_and_fixed_dt_guard():
             {"time": 0.008, "position_m": [30e-6, 20e-6, 5e-6]},
         ]
     }
+    snap_cfe_mid = tmp_path / "snap_cfe_mid"
     with LiveMotorSession(parse_spec(raw_cfe), policy=policy) as sess_c:
-        assert sess_c.fixed_dt_operators == (cfe.LAW_ID,)
-        with pytest.raises(ConfigError, match="live_session_off_grid_fixed_dt_operator"):
-            sess_c.advance_to(0.00237)
-        assert sess_c.time == 0.0 and sess_c.step_index == 0 and sess_c.compile_count == 0
+        assert sess_c.fixed_dt_operators == ()
+        sess_c.advance_to(0.00237, observe="end")
+        assert sess_c.field_step_count == 2
+        assert abs(float(sess_c.field_substep_elapsed_s) - 0.00037) <= 1e-15
+        sess_c.save_snapshot(snap_cfe_mid)
+        sess_c.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.10})
+        # Complete short reversal strictly inside field step 2 [0.002, 0.003]:
+        sess_c.advance_to(0.00262, observe="end")
+        assert sess_c.field_step_count == 2
+        assert abs(float(sess_c.field_substep_elapsed_s) - 0.00062) <= 1e-15
+        sess_c.set_rotor_controls(directions={"r0": 1}, drag={"r0": 0.10})
         sess_c.advance_to(0.004, observe="end")
+        assert sess_c.field_step_count == 4 and sess_c.field_substep_elapsed_s == 0.0
         sess_c.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.10})
         sess_c.advance_to(0.008, observe="end")
+        assert sess_c.field_step_count == 8 and sess_c.field_substep_elapsed_s == 0.0
         assert sess_c.compile_count == 1
+        assert sess_c.row_checks_compile_count == 1
         replay_c = sess_c.export_replay_spec(exact_grid=True)
+        replay_c_loose = sess_c.export_replay_spec(exact_grid=False)
         end_c = sess_c.checkpoint.state
     off_c = run_windowed(replay_c, policy=policy)
+    off_c_loose = run_windowed(replay_c_loose, policy=policy)
+    off_c_host = run_windowed(replay_c, policy=WindowPolicy(window_steps=16, row_checks="host"))
     assert same_state(end_c, off_c.final.state)
+    assert same_state(end_c, off_c_loose.final.state)
+    assert same_state(end_c, off_c_host.final.state)
+    with LiveMotorSession.load_snapshot(snap_cfe_mid, policy=policy) as sess_c_res:
+        assert sess_c_res.field_step_count == 2
+        assert abs(float(sess_c_res.field_substep_elapsed_s) - 0.00037) <= 1e-15
+        sess_c_res.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.10})
+        sess_c_res.advance_to(0.00262, observe="end")
+        sess_c_res.set_rotor_controls(directions={"r0": 1}, drag={"r0": 0.10})
+        sess_c_res.advance_to(0.004, observe="end")
+        sess_c_res.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.10})
+        sess_c_res.advance_to(0.008, observe="end")
+        assert sess_c_res.compile_count == 1
+        assert sess_c_res.row_checks_compile_count == 1
+        assert same_state(end_c, sess_c_res.checkpoint.state)
 
     # 3. cells.operator.liquid_routing@1: off-grid refused fail-closed, on-grid matches 0-ULP.
     raw_lr = rlr._world2_liquid_routing_and_rotor(dt=1e-3, end=0.012)

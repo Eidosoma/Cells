@@ -155,6 +155,7 @@ from cells.definitions.specs import ConfigError, _fields
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics import counter_streams as streams
 from cells.numerics import unit_cohorts as cohort_kernel
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term
 from cells.numerics.species_sums import entity_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Operator, Read
@@ -1974,7 +1975,11 @@ class IntegerUnitPopulationOperator(Operator):
         present = p.integer_route_present
         local = xp.where(present, moved, 0.0)
         result["local"] = _scatter(result["local"], (sp, cell), local, xp=xp)
-        result["outside"] = _scatter(result["outside"], (sp, node), -local, xp=xp)
+        if OUTSIDE_PAIR_KEY in result:
+            out_delta = _scatter(xp.zeros_like(result["outside"]), (sp, node), -local, xp=xp)
+            add_outside_term(result, out_delta, xp=xp)
+        else:
+            result["outside"] = _scatter(result["outside"], (sp, node), -local, xp=xp)
         result["energy"] = result["energy"] + entity_sum(
             row.integer_transfer_dissipated_energy_pJ, axis=None, xp=xp
         )

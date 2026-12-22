@@ -695,3 +695,221 @@ def test_cell_growth_general_rapid_binding_sphere_vs_decimal():
         w_gen_dec = float(dec_gen_feq(repr(2.0 * v0_sph)) - dec_gen_feq(repr(v0_sph)))
 
     assert abs(float(st_gen.growth_volume_work_pJ[0]) - w_gen_dec) <= 1e-12 * abs(w_gen_dec)
+
+
+def test_tier3_physical_contact_box_buffered_device_checks_and_live_session():
+    """Change 3 Tier-3 compiled verification (~65 s cold; single buffered+rotor XLA compile reused
+    by LiveMotorSession): physical 2 um cube contact across 2 um vs 1 um meshes (V_contact = 8e-3 pL,
+    K_exch=2 mid-interval rows, row_checks='device' with host_decided.failed == 0), plus end-to-end
+    LiveMotorSession.set_port_positions / advance_to / sample_field_at 0-ULP parity and non-periodic
+    box wall-margin refusals."""
+    import jax
+    import pytest
+
+    jax.config.update("jax_enable_x64", True)
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.definitions.specs import ConfigError
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy, run_windowed
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.registry.models import get_model
+    from tests.unit.test_species_exchange import _fr84_phase2b_raw
+
+    def _buf_box_raw(shape_m, dx_m):
+        raw_b = _fr84_phase2b_raw(
+            buffered_outside=True,
+            buffered_cell=False,
+            n_cells=1,
+            overlap_mode="volume_partitioned",
+            grid_shape=shape_m,
+            spacing_m=dx_m,
+            d_h=0.0,
+            d_b=0.0,
+            leak_perm=1e-6,
+            with_rotor=True,
+            k_exch=2,
+            dt=1e-3,
+            n_steps=4,
+            initial_positions=[[3e-6, 3e-6, 3e-6]],
+        )
+        v_c = 8e-3  # 2 um cube in pL
+        v_cell_b = 1e-3
+        area_b = 1e-12
+        cap_b = 1e-14
+        v_m0 = -0.060
+        q_cell = cap_b * v_m0 / CHARGE_PER_FMOL
+        val_b = {s["id"]: s["valence"] for s in raw_b["model"]["species"]}
+        c_cell_node = raw_b["model"]["cells"][0]
+        old_vc_b = float(c_cell_node["volume_pL"])
+        c_cell_node["volume_pL"] = v_cell_b
+        c_cell_node["initial_amount_fmol"] = {
+            k: v * (v_cell_b / old_vc_b) for k, v in c_cell_node["initial_amount_fmol"].items()
+        }
+        c_cell_node["fixed_charge_equivalent_fmol"] = q_cell - sum(
+            val_b[s] * c_cell_node["initial_amount_fmol"][s] for s in val_b
+        )
+        c_cell_node["initial_charge_C"] = cap_b * v_m0
+        ext_b = raw_b["model"]["extracellular"][0]
+        old_ve_b = float(ext_b["volume_pL"])
+        ext_b["volume_pL"] = v_c
+        ext_b["initial_amount_fmol"] = {
+            k: v * (v_c / old_ve_b) for k, v in ext_b["initial_amount_fmol"].items()
+        }
+        ext_b["fixed_charge_equivalent_fmol"] = -q_cell - sum(
+            val_b[s] * ext_b["initial_amount_fmol"][s] for s in val_b
+        )
+        ext_b["initial_charge_C"] = -cap_b * v_m0
+        raw_b["model"]["membranes"][0]["area_m2"] = area_b
+        raw_b["model"]["membranes"][0]["capacitance_F"] = cap_b
+        cfe_b = next(o for o in raw_b["model"]["operators"] if o["law"] == cfe.LAW_ID)
+        cfe_b["ports"][0]["footprint"] = {"law": "box", "size_m": 2e-6}
+        raw_b["execution"]["jit"] = True
+        return raw_b
+
+    # Host 2 um reference trajectory
+    sp_b2 = parse_spec(_buf_box_raw((3, 3, 3), (2e-6, 2e-6, 2e-6)))
+    m2 = get_model(sp_b2.model)
+    st2, p2 = m2.initial_values(sp_b2)
+    dt_h = float(sp_b2.execution.dt)
+    n_st = round(float(sp_b2.experiment.end_time) / dt_h)
+    ctrls2 = cs.control_values(sp_b2, [round(k * dt_h, 10) for k in range(n_st + 1)])
+    rows2 = [st2]
+    for k in range(n_st):
+        ctrl = m2.CONTROL_TYPE(*(np.asarray(v)[k] for v in ctrls2))
+        cur = st2
+        for op in m2.events:
+            cur, ok_e = op.event(cur, ctrl, p2, xp=np)
+            assert bool(ok_e)
+        for op in m2.splits:
+            cur, ok_h1 = m2._half_step(op, cur, 0.5 * dt_h, ctrl, p2, xp=np)
+            assert bool(ok_h1)
+        moved, ok_in = m2.inner.imex_step(
+            m2.inner.inner_state(cur),
+            dt_h,
+            m2.control_view(ctrl, cur, p2, xp=np),
+            m2.view(p2, cur, xp=np),
+            xp=np,
+        )
+        assert bool(ok_in)
+        cur = cur._replace(**moved._asdict())
+        for op in reversed(m2.splits):
+            cur, ok_h2 = m2._half_step(op, cur, 0.5 * dt_h, ctrl, p2, xp=np)
+            assert bool(ok_h2)
+        st2 = cur
+        rows2.append(st2)
+    hist2 = m2.STATE_TYPE(*(np.stack([getattr(r, f) for r in rows2], axis=0) for f in m2.STATE_TYPE._fields))
+    diag2 = m2.check_values(hist2, sp_b2, steps=np.arange(len(rows2)), layout=p2)
+
+    # Compiled 1 um mesh with row_checks='device' and K_exch=2 mid-interval checks
+    sp_b1 = parse_spec(_buf_box_raw((6, 6, 6), (1e-6, 1e-6, 1e-6)))
+    wins_b1 = []
+    rw_b1 = run_windowed(sp_b1, WindowPolicy(2, "full", "device"), sink=wins_b1.append)
+    assert rw_b1.resources["row_checks"]["host_decided"]["failed"] == 0
+    b1_rows_amt = np.concatenate(
+        [wins_b1[0].history.amount_increment, wins_b1[1].history.amount_increment[1:]], axis=0
+    )
+    b1_rows_samp = np.concatenate(
+        [
+            wins_b1[0].history.field_sampled_concentration_mM,
+            wins_b1[1].history.field_sampled_concentration_mM[1:],
+        ],
+        axis=0,
+    )
+    b1_rows_deb = np.concatenate(
+        [wins_b1[0].history.field_debited_fmol, wins_b1[1].history.field_debited_fmol[1:]], axis=0
+    )
+    b1_rows_qst = np.concatenate(
+        [
+            wins_b1[0].history.field_stencil_dissipated_energy_pJ,
+            wins_b1[1].history.field_stencil_dissipated_energy_pJ[1:],
+        ],
+        axis=0,
+    )
+    assert np.allclose(b1_rows_amt, hist2.amount_increment, rtol=1e-12, atol=1e-15)
+    assert np.allclose(b1_rows_samp, hist2.field_sampled_concentration_mM, rtol=1e-12, atol=1e-15)
+    assert np.allclose(b1_rows_deb, hist2.field_debited_fmol, rtol=1e-12, atol=1e-15)
+    assert float(np.max(np.abs(b1_rows_qst))) <= 1e-30
+    assert float(np.max(np.abs(hist2.field_stencil_dissipated_energy_pJ))) == 0.0
+    assert np.isclose(
+        rw_b1.diagnostics["max_energy_balance_error_pJ"],
+        diag2["max_energy_balance_error_pJ"],
+        rtol=1e-10,
+        atol=1e-14,
+    )
+    assert diag2["max_energy_balance_error_pJ"] < 2e-11
+    assert rw_b1.diagnostics["max_energy_balance_error_pJ"] < 2e-11
+    assert diag2["max_field_grid_energy_error_pJ"] < 1e-12
+    assert rw_b1.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+
+    # LiveMotorSession reusing the exact compiled runner above: set_port_positions + advance_to + sample_field_at
+    raw_ls = _buf_box_raw((6, 6, 6), (1e-6, 1e-6, 1e-6))
+    cfe_ls = next(o for o in raw_ls["model"]["operators"] if o["law"] == cfe.LAW_ID)
+    cfe_ls["species"][0]["initial"] = {
+        "form": "linear_gradient",
+        "base_mM": 5e-4,
+        "gradient_mM_per_m": [1e2, 0.0, 0.0],
+    }
+    sp_ls = parse_spec(
+        {
+            **raw_ls,
+            "model": {
+                **raw_ls["model"],
+                "extracellular": [
+                    {
+                        **raw_ls["model"]["extracellular"][0],
+                        "initial_amount_fmol": {
+                            **raw_ls["model"]["extracellular"][0]["initial_amount_fmol"],
+                            "H": (5e-4 + 1e2 * 3e-6) * 8e-3,
+                        },
+                        "fixed_charge_equivalent_fmol": (
+                            raw_ls["model"]["extracellular"][0]["fixed_charge_equivalent_fmol"]
+                            + raw_ls["model"]["extracellular"][0]["initial_amount_fmol"]["H"]
+                            - (5e-4 + 1e2 * 3e-6) * 8e-3
+                        ),
+                    }
+                ],
+            },
+        }
+    )
+    sess = LiveMotorSession(
+        sp_ls,
+        policy=WindowPolicy(2, "full", "device"),
+        live_direction=False,
+        live_resistance=False,
+        live_drag=False,
+    )
+    cand_pos = {"p_0": (2.5e-6, 3.0e-6, 3.0e-6)}
+    prev_samp = sess.sample_field_at(cand_pos)
+    sess.advance_to(2e-3, observe="end")
+    sess.set_port_positions(cand_pos)
+    seg_after = sess.advance_to(4e-3, observe="end")
+    assert np.allclose(
+        seg_after.field_readout.sampled_concentration_mM,
+        prev_samp.sampled_concentration_mM,
+        rtol=1e-4,
+    )
+    prev_at_4 = sess.sample_field_at({"p_0": (3.5e-6, 3.0e-6, 3.0e-6)})
+    st_cur = type(sess._checkpoint.state)(*(np.asarray(v) for v in sess._checkpoint.state))
+    ctrl_ls = sess._model.CONTROL_TYPE(
+        *(
+            np.asarray([[3.5e-6, 3.0e-6, 3.0e-6]])
+            if f == "field_port_anchor_position_m"
+            else np.asarray([[0.0, 0.0, 0.0]])
+            if f == "field_port_velocity_m_per_s"
+            else np.asarray([float(sess.time)])
+            if f == "field_port_anchor_time_s"
+            else np.asarray(v[0])
+            for f, v in zip(sess._model.CONTROL_TYPE._fields, sess._base_change_controls, strict=True)
+        )
+    )
+    st_ev, ok_ev = sess._field_op.event(st_cur, ctrl_ls, sess._host_layout, xp=np)
+    assert bool(ok_ev)
+    assert np.array_equal(
+        prev_at_4.sampled_concentration_mM, np.asarray(st_ev.field_sampled_concentration_mM)
+    )
+    with pytest.raises(ConfigError, match="non-periodic physical box footprint wall margin"):
+        sess.sample_field_at({"p_0": (0.4e-6, 3.0e-6, 3.0e-6)})
+    with pytest.raises(ConfigError, match="non-periodic physical box footprint wall margin"):
+        sess.set_port_positions({"p_0": (0.4e-6, 3.0e-6, 3.0e-6)})

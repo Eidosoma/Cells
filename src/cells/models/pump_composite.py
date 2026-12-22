@@ -62,7 +62,12 @@ from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
-from cells.numerics.compensated_sum import finalize_total, host_errstate_ignored
+from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
+    finalize_outside,
+    finalize_total,
+    host_errstate_ignored,
+)
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.operators.contract import (
@@ -148,6 +153,7 @@ def implementation(
     dormant_continuum_ports=False,
     dormant_species_reactions=False,
     moving_slot_division_variant=None,
+    continuum_field_box_span=None,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -187,6 +193,7 @@ def implementation(
         bool(dormant_continuum_ports),
         bool(dormant_species_reactions),
         moving_slot_division_variant,
+        continuum_field_box_span,
     )
 
 
@@ -206,6 +213,7 @@ def _implementation(
     dormant_continuum_ports=False,
     dormant_species_reactions=False,
     moving_slot_division_variant=None,
+    continuum_field_box_span=None,
 ):
     from cells.operators import (
         OPERATORS,
@@ -235,14 +243,33 @@ def _implementation(
         )
         if law == moving_slot_division.LAW_ID
         else (
-            continuum_field_exchange.dormant_increment_operator(continuum_field_increment[0])
+            (
+                continuum_field_exchange.dormant_increment_operator(
+                    continuum_field_increment[0], continuum_field_box_span
+                )
+                if continuum_field_box_span is not None
+                else continuum_field_exchange.dormant_increment_operator(
+                    continuum_field_increment[0]
+                )
+            )
             if continuum_field_increment is not None
-            else continuum_field_exchange.dormant_ports_operator(
-                "buffered"
-                if buffered_continuum_field
-                else "overlapping"
-                if overlapping_continuum_field
-                else "disjoint"
+            else (
+                continuum_field_exchange.dormant_ports_operator(
+                    "buffered"
+                    if buffered_continuum_field
+                    else "overlapping"
+                    if overlapping_continuum_field
+                    else "disjoint",
+                    continuum_field_box_span,
+                )
+                if continuum_field_box_span is not None
+                else continuum_field_exchange.dormant_ports_operator(
+                    "buffered"
+                    if buffered_continuum_field
+                    else "overlapping"
+                    if overlapping_continuum_field
+                    else "disjoint"
+                )
             )
         )
         if dormant_continuum_ports and law == continuum_field_exchange.LAW_ID
@@ -279,6 +306,9 @@ def model_for(spec_model):
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
     dormant_continuum = continuum_field_exchange.uses_dormant_ports(spec_model)
+    box_span_continuum = (
+        continuum_field_exchange.physical_box_span_xyz(spec_model) if dormant_continuum else None
+    )
     inc_continuum = continuum_field_exchange.increment_variant_key(spec_model)
     p2c_continuum = (
         None
@@ -308,6 +338,7 @@ def model_for(spec_model):
         dormant_continuum_ports=dormant_continuum,
         dormant_species_reactions=species_reactions.uses_dormant_outside_active(spec_model),
         moving_slot_division_variant=moving_slot_division.variant_key(spec_model),
+        continuum_field_box_span=box_span_continuum,
     )
 
 
@@ -1715,6 +1746,9 @@ class Composition:
         if errors:
             raise ConfigError("Invalid operator composition: " + "; ".join(errors))
         self.inner, self.operators = inner, operators
+        self.compensated_outside = any(
+            getattr(op, "COMPENSATED_OUTSIDE", False) for op in operators
+        )
         self.FIELD_MAP = field_map(inner, operators)
         self.writers_of = accepted_writers(operators)
         self.observed_keys = {op.LAW_ID: {*op.observed_columns(), *op.REPLACES} for op in operators}
@@ -2963,14 +2997,34 @@ class Composition:
         adjust=False: state is already the adjusted row (a retiring composition's checks)."""
         row = self._adjusted(state, p, xp=xp) if adjust else state
         inner = self.inner.balances if xp is np else self.inner.device_balances
-        result = inner(
-            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
-        )
+        if self.compensated_outside:
+            result = inner(
+                self.inner.inner_state(row),
+                self.inner.inner_layout(p),
+                keep_total_pair=True,
+                keep_outside_pair=True,
+            )
+        else:
+            result = inner(
+                self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+            )
         extra = {}
         for op in self.operators:
+            if self.compensated_outside:
+                prev_out = result["outside"]
+                prev_pair = result[OUTSIDE_PAIR_KEY]
             result, ledgers = op.ledger_terms(result, row, p, xp=xp)
+            if self.compensated_outside and (
+                result["outside"] is not prev_out and result[OUTSIDE_PAIR_KEY] is prev_pair
+            ):
+                raise RuntimeError(
+                    f"{op.LAW_ID} updated result['outside'] without updating "
+                    f"result[{OUTSIDE_PAIR_KEY!r}]"
+                )
             extra |= ledgers
         finalize_total(result)
+        if self.compensated_outside:
+            finalize_outside(result)
         if self.owns_view_energy and self._live_closers(p):
             energy, electrode = self._view_energy_terms(row, p, xp=xp)[:2]
             result["energy"] = result["energy"] + energy
@@ -3031,14 +3085,34 @@ class Composition:
         """Host-only (xp=np) equivalent of _ledgers returning (inner_result, own_extra) so
         check_values evaluates operator own_ledgers once per row instead of three times."""
         row = self._adjusted(state, p, xp=np) if adjust else state
-        result = self.inner.balances(
-            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
-        )
+        if self.compensated_outside:
+            result = self.inner.balances(
+                self.inner.inner_state(row),
+                self.inner.inner_layout(p),
+                keep_total_pair=True,
+                keep_outside_pair=True,
+            )
+        else:
+            result = self.inner.balances(
+                self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+            )
         extra = {}
         for op in self.operators:
+            if self.compensated_outside:
+                prev_out = result["outside"]
+                prev_pair = result[OUTSIDE_PAIR_KEY]
             result, ledgers = op.ledger_terms(result, row, p, xp=np)
+            if self.compensated_outside and (
+                result["outside"] is not prev_out and result[OUTSIDE_PAIR_KEY] is prev_pair
+            ):
+                raise RuntimeError(
+                    f"{op.LAW_ID} updated result['outside'] without updating "
+                    f"result[{OUTSIDE_PAIR_KEY!r}]"
+                )
             extra |= ledgers
         finalize_total(result)
+        if self.compensated_outside:
+            finalize_outside(result)
         if self.owns_view_energy and self._live_closers(p):
             energy, electrode = self._view_energy_terms(row, p, xp=np)[:2]
             result["energy"] = result["energy"] + energy

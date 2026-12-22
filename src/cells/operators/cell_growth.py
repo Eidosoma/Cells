@@ -1008,6 +1008,8 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
         dtype=np.float64,
     )
     periodic = np.array([g.boundaries[2 * d].kind == "periodic" for d in range(3)], dtype=bool)
+    box_span = cfe._declaration_box_span_xyz(field_decl)
+    box_sizes = cfe._declaration_box_sizes_m(field_decl) if box_span is not None else None
     idx, w = cg.compute_stencils(
         pos0,
         np.asarray(g.low_m, dtype=np.float64),
@@ -1017,6 +1019,8 @@ def check_dilute_volume_fraction_at_init(spec, growth_decl: CellGrowthDeclaratio
         fp_kinds,
         fp_sigmas,
         k_st,
+        box_sizes_m=box_sizes,
+        box_span_xyz=box_span,
         xp=np,
     )
     initial_port_active = cfe._initial_port_active(spec, field_decl)

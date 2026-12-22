@@ -50,7 +50,7 @@ from cells.laws.mechanics import overdamped_rotor as rotor_law
 from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
 from cells.numerics import ideal_mixing
-from cells.numerics.compensated_sum import add_total_term
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term, add_total_term
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import cell_growth, membrane_state
@@ -2134,6 +2134,7 @@ def apply_division_event(
         boundary_ok = (
             ((state.field_step_count[0] % p.field_exchange_interval_steps) == 0)
             & (state.field_half_phase[0] == 0)
+            & (state.field_substep_elapsed_s[0] == 0.0)
         )
     else:
         boundary_ok = xp.asarray(True)
@@ -2895,7 +2896,10 @@ class MovingSlotDivision(Operator):
 
     def ledger_terms(self, result, row, p, *, xp):
         result["local"] = result["local"] - row.division_moved_fmol
-        result["outside"] = result["outside"] - row.division_ext_moved_fmol
+        if OUTSIDE_PAIR_KEY in result:
+            add_outside_term(result, row.division_ext_moved_fmol, xp=xp, sign=-1)
+        else:
+            result["outside"] = result["outside"] - row.division_ext_moved_fmol
         add_total_term(result, row.division_moved_fmol, xp=xp, sign=-1)
         add_total_term(result, row.division_ext_moved_fmol, xp=xp, sign=-1)
         if "charge" in result:
