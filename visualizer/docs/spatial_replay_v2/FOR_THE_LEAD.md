@@ -3391,3 +3391,50 @@ of the words.
 - **With the card's table of values open, a longer layout of about 80 ms comes now and then** while a replay plays. Its cause
   is not found.
 - **Small things stay on the card after a visit** until the browser clears them: about 10 KB of textures.
+
+### The twenty-second head: a replay opens without holding the page, for the gate, 22 December 2026
+
+One push on main at `2f2c701ac`. The lead is asked for a gate and a merge, and for no decision. Fourteen files change beyond
+main and this note, all under `visualizer/`, and no file the gate watches. Nothing of the engine's data, the map, the
+Laws library or the contract changes: the refresh waits for the lead's word. The stack's top before the note is
+`38761d031`; the commit over it adds this note and nothing else.
+
+**What it holds.**
+
+- **A replay of many bodies no longer holds the page as it opens** (`src/lenses/parts/geometry.js`, `src/bodies/`,
+  `src/lenses/spatial_body.js`). The whole cell of every form was built in one task at each opening: 1.3 to 1.9 s for
+  demo-swimmers. Near half of it was three.js's tubes, for the strings of ribosomes, which make the path's cubic anew for each
+  point. The viewer now writes the same tubes itself, a form's copies share what they have in common, and the forms are built one
+  a task, shown together when the last is done. The longest task at an opening is now 181 to 204 ms.
+- **The card's table of values** (`src/lenses/spatial_card.js`). Whenever a run stood still, all its rows were written and the
+  whole table, one grid, was laid out again. It is now blocks one under another: 23 ms where it was 40 to 61, for a seek in a run
+  of 256 bodies.
+- **A run's file that gets no answer is asked for again** (`src/replay/source.js`), after 0.4 and 1.5 s, before its view gives
+  up. Twice in four release checks one request the network dropped left a whole view empty. The shapes and the shelves were
+  asked for so already. An answer, a missing file included, is taken at its word.
+- **All a body model puts on the graphics card is let go** as its view is left: the 80 small things a visit left for the
+  browser to clear (named in the twenty-first head's note) are none.
+
+**What a visitor could see.** Nothing but the speed. The canvas at rest is the same byte for byte at the opening view and
+five distances, in both themes, for the packages compared by their picture (demo-swimmers, demo-patch,
+coupled-bioenergetic-swimmers and bodies-in-medium). demo-full-tank and the Scope view's cells were compared by what is
+drawn: 6,112 objects, each with the same numbers. Every frame until the last form is built shows the bodies as before.
+
+**How it was checked.**
+
+- **The whole release check at `38761d031`.** The Node release set: 1,236 rows, 1,235 passed, none failed, 1 not run (it needs a
+  folder of a real run's output). The browser's release set: all 129 scenarios, 3,681 of 3,681 checks.
+- **An earlier run at `ff0d4a659`**, before the third item: 128 of 129 scenarios, every check that ran passed, and
+  `tissue-sheet` stopped where a request to the check's own server was dropped. That is what the third item mends. It
+  passed three times of three alone at that head.
+- **The tubes and the spaced points equal three.js's to the bit**, over 6,000 random paths, and in a row of the tests. Each item
+  has a row with a planted fault that fails it: all forms in one task, matrices made for every copy, three.js's tubes put back, the
+  level a body asked for not kept, the old grid, no second asking, and each thing let go left out.
+
+**What is not level, said plainly.**
+
+- **demo-swimmers' longest task is now the one after its motors are read**, and demo-full-tank's is partly the reader's own check
+  of what it holds, about 180 ms, in a file the gate watches. Neither is touched.
+- **The table still takes about 23 ms at a seek**, for some 1,280 values written at once. Leaving rows off the screen out of
+  the layout would shorten it, but the browser would guess their heights and the scroll place could move.
+- **The times are of a shared machine**, each taken in turn with the old way.
