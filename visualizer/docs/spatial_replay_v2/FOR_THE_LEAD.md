@@ -3331,3 +3331,63 @@ after a release fetched everything again under new addresses, though nearly all 
 - **Each tab keeps its own count of what is kept.** A second tab can let go of a package open in the first, which then
   fetches again; the counts agree again when a page is next loaded.
 - **What is left in the store by releases that are gone stays there** until someone removes it by hand; `--store` lists it.
+
+### The twenty-first head: two faults of the drawing mended, and less work at each frame, for the gate, 22 December 2026
+
+One push on the twentieth head. The lead is asked for a gate and a merge, and for no decision. Thirty-two files change
+beyond the twentieth head and this note, all under `visualizer/`, and no file the gate watches. Nothing of the engine's
+data, the map, the Laws library or the contract changes. The stack's top before the note is `e49a0338d`; the commit over
+it adds this note and nothing else.
+
+A review of the viewer's drawing on 21 December, which changed nothing, found two faults and several costs. This head
+mends the two faults and the costs that were small to mend. The rule of it: nothing a visitor sees changes but the speed,
+except the two things named below.
+
+**What it holds.**
+
+- **Fault: each replay package opened and left kept 12 MB on the graphics card** (`src/core/environment.js`). Every view
+  made its own surroundings for reflections and disposed of them in a way that frees nothing. There is now one of each for
+  a renderer, shared by every view, and drawn again after a lost context. Left on the card after four visits to one
+  package: 63, 75, 87 and 99 MB before, 63 MB each time now.
+- **Fault: the protein search added a listener at each change of species and removed none** (`src/ui/atlas_nav.js`). There
+  is one, for whichever search is shown.
+- **What lies under the pointer** (`src/core/stage.js`). A hidden form is no longer asked for its triangles. A pick takes
+  25 ms where it took 39 in the E. coli view, and 0.3 ms where it took 6.6 in the human one. The answer was the same at 345
+  places in each of six views.
+- **The field's volume** (`src/lenses/spatial_field_grid.js`). Each step of the march blended eight cells by hand; the card's
+  own filter now does it in one read, where the card filters 32-bit values, the grid is drawn blended and every cell drawn
+  has a value. Everywhere else the shader is the one that was, pixel for pixel. The slice, the probe, the level surface and
+  every number are read from the cells themselves, as before. The finished draw of the full tank takes 11 ms where it took 17.
+- **A replay playing beside a part's panel** (`src/ui/styles.js`, `src/lenses/spatial_card.js`). The panel's words were laid
+  out twice at each change of one of them, and each new text in the card had the browser look through the whole card again.
+  The layout of a frame takes about 1 ms where it took 4 to 6, and its style 0.2 ms where it took 3, in a run of 256 bodies.
+- **A body model's words are written once** and kept until what they are written from changes: 0.5 ms where a refresh of
+  its panel took 3.8.
+- **Forms there only to be pressed are left out of each frame.** The picture is the same to the last byte, and the draw was
+  not measurably faster.
+- **Removed**: `src/standalone/laws-options/`, 435 lines, a staged comparison of layouts that nothing named.
+
+**What a visitor could see.** The field's volume differs from the old shader's by the card's own rounding: never more than
+2 levels of 255, and by 2 at no more than 73 of 5.2 million pixels in any of 13 views. In a replay's panel shorter than its
+window, on a wide page, the faint strip that covers the scroll shade stands at the panel's foot, where it stood at the end
+of the words.
+
+**How it was checked.**
+
+- **The whole release check at `e49a0338d`.** The Node release set: 1,234 rows, 1,233 passed, none failed, 1 not run (it
+  needs a folder of a real run's output). The browser's release set: all 129 scenarios, 3,681 of 3,681 checks.
+- **Each mend has a row with a planted fault that fails it**: the sharing taken out, a second listener added, every hidden form
+  asked, the words kept past a change, the press-only forms drawn, missing values not looked for, the filter's half-cell
+  offset dropped, the panel's rule given the other way, and a line of the card put in anew.
+- `tests/cell-build/numbers.json` is written again: twelve lines say `visible=false` of the form a press on the chromatin
+  meets. No place, count or colour in it changed.
+
+**What is not level, said plainly.**
+
+- **The times are medians on a shared machine**, each taken in turn with the old way in one page. Under a higher load both
+  ways take longer, and the order stood at every load tried.
+- **A package still holds the page for one to two seconds when it opens.** Most of it is the whole-cell form of a body model
+  built from nothing at each opening, and near half of that is the strings of ribosomes. Found here, not mended.
+- **With the card's table of values open, a longer layout of about 80 ms comes now and then** while a replay plays. Its cause
+  is not found.
+- **Small things stay on the card after a visit** until the browser clears them: about 10 KB of textures.
