@@ -56,7 +56,7 @@ The endpoint was complete aspiration. The linked six-row measurement table conta
 
 Three repeat experiments per setting. The registered typical tolerance was about 0.25 in log rate. The six fit rows had χ² = 98.6 on four degrees of freedom.
 
-Five of five held-out rates passed. Two were below the viscosity calibration range. Individual areas and reversible openings were unresolved. [Dataset manifest](../../validation/vesicle_pores/predictions_registered.json) · [Measurements](../checks/data/karal2015_rupture_rates.json) · [Comparison verdict](../../docs/DECISIONS.md#d298-the-vesicle-rupture-blind-test-passes-set-1-five-of-five-set-2-five-of-five-one-sided-weak)
+Five of five held-out rates passed. Two were below the viscosity calibration range. Individual areas and reversible openings were unresolved. [Dataset manifest](../../validation/vesicle_pores/predictions_registered.json) · [Measurements](../checks/data/karal2015_rupture_rates.json) · [Comparison verdict](../../docs/history/DECISIONS_D001_D400.md#d298-the-vesicle-rupture-blind-test-passes-set-1-five-of-five-set-2-five-of-five-one-sided-weak)
 
 ### olbrich2000_tension_ramp
 

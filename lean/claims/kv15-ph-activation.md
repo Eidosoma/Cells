@@ -73,7 +73,7 @@ Wild-type human Kv1.5 in Ltk− cells, whole-cell clamp, 4 mM extracellular K, 2
 
 Mean ± SEM. Midpoint groups included 38 control and 27 acidic recordings. Tail voltages differed by 10 mV between conditions.
 
-At pH 7.4 and 6.5 the midpoint was −14.2 ± 2.1 and +3.1 ± 0.7 mV. The dominant activation time constant at +60 mV also increased from 2.10 ± 0.20 to 4.23 ± 0.30 ms. Separately normalized curves leave the absolute conductance scale open. The fast and slow tail-decay components are separate published readouts available for a future comparison. [FR-63 source audit](../PROGRESS.md#fr63-holdout-audit) [Dataset manifest](../checks/data/paired_calibration_measurements.json) · [Comparison verdict](../PROGRESS.md#paired-calibration-and-leaflet-packing)
+At pH 7.4 and 6.5 the midpoint was −14.2 ± 2.1 and +3.1 ± 0.7 mV. The dominant activation time constant at +60 mV also increased from 2.10 ± 0.20 to 4.23 ± 0.30 ms. Separately normalized curves leave the absolute conductance scale open. The fast and slow tail-decay components are separate published readouts available for a future comparison. [FR-63 source audit](https://github.com/Eidosoma/Cells/blob/a5c5593df67edde4e0b8c96bff88cbb59d4845df/lean/PROGRESS.md#fr63-holdout-audit) [Dataset manifest](../checks/data/paired_calibration_measurements.json) · [Comparison verdict](../PROGRESS.md#paired-calibration-and-leaflet-packing)
 
 ### trapani2003_kv15_high_voltage@1
 
