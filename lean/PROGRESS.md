@@ -1,5 +1,25 @@
 # Cells proof comparisons
 
+<a id="d539-atp-synthase"></a>
+
+## 22 December 2026 · ATP synthase machine on D539
+
+On [D539](https://github.com/Eidosoma/Cells/commit/51a03e6bc1122f0f16cb0cb5eea5f3422fb9e328) the [machine replay](checks/atp_synthase_machine.py) passed 30 configurations, 11 boundary controls and 11 additional water checks in 22.86 s on CPU. The original review driver also passed its 30 configurations and 11 controls unchanged in 21.87 s. All nine discrepancies from the [earlier implementation](https://github.com/Eidosoma/Cells/blob/bf22408297195c9b54f425c1f7ac2b81450d9d38/src/cells/machines/atp_synthase.py) cleared. The [two engine tests](https://github.com/Eidosoma/Cells/blob/51a03e6bc1122f0f16cb0cb5eea5f3422fb9e328/tests/unit/test_atp_synthase_machine.py) passed in 44.06 s, including composite execution and restart.
+
+The [machine declaration](../docs/library/cells/machines/machine.atp_synthase@1.md) selects existing cycle laws. We checked the species, sides, stoichiometry, held rows, charge and affinity share after building and parsing each tissue model. The four named preparations each ran with and without proton buffering under three settings spanning affinity shares 1, 3 and 8, two reference concentrations and held or finite water. Six additional cases compared the two water conventions at three protons per ATP.
+
+The reference sums the signed chemical potentials at 60-digit precision using the engine’s standard potential table. We checked the initial membrane voltage and applied the engine’s free-proton read before evaluating the ATP row at the predicted stall and 1 mV on either side. All 180 evaluations across NumPy and compiled CPU JAX agreed on the root and direction within the stated tolerances. The largest absolute voltage-helper error was 2.78 × 10⁻¹⁷ V and the largest absolute affinity error was 1.08 × 10⁻¹¹ in RT units, below the 10⁻⁹ limit. These are initial-stage comparisons. The [biological stall shifts](#synthase-gear-stall) retain their separate results.
+
+| Control | Result on D539 |
+| --- | --- |
+| Implicit water | The one-ATP builder now refuses 500 mM P-side water at a reference of 1000 mM. The explicit cycle stalls at −144.463 mV there. The implicit unit-water stall is −150.635 mV. |
+| Balanced chemical loads | Both helpers returned zero at all three equal loads of ATP, ADP, phosphate and water, including 10⁻²⁰⁰ and 10²⁰⁰ mM, with unit proton activities and zero standard potentials. |
+| Extreme proton ratios | Both voltage results were finite and within 10⁻¹² V of the signed-log prediction. These are arithmetic stress cases. |
+| Capacity | The builder refused both unrepresentable products before emitting a population. |
+| Water convention | At reference concentrations of 1 and 1000 mM, adding ln(2) to the standard water potential in RT units shifted explicit stall by −6.172 mV at fixed ΔpH or +0.10034 pH units at fixed voltage. Halving the water activity cancelled the shift. The implicit helpers ignored the extra potential. Five incompatible helper or builder inputs were refused. |
+
+All four preparation records cite the [matching structures](#synthase-clamps). The shared description now distinguishes the central and peripheral stalks by lineage. Structural counts alone supply neither a measured coupling under load nor a turnover rate.
+
 <a id="synthase-clamps"></a>
 
 ## 22 December 2026 · ATP synthase voltage, pH and structural references
