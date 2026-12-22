@@ -1964,7 +1964,8 @@ def _box_overlap_stencils(
 
     Pre-merges duplicate wrapped indices along each 1D axis in O(P * M_d^2) before forming
     the 3D Cartesian product, guaranteeing every active slot (weights > 0) names a unique
-    flat voxel index and applying exact 3D pivot-remainder normalization on argmax_k w_{p,k}.
+    flat voxel index, and applies compensated proportional 3D normalization so large-rho
+    boxes preserve both |sum(w) - 1| <= 2 ULPs and f_occ = rho * w <= 1 + 2 ULPs.
     """
     nx, ny, nz = shape_xyz
     mx, my, mz = box_span_xyz
@@ -2009,13 +2010,12 @@ def _box_overlap_stencils(
     )
 
     if k_box == 1:
-        w_norm = xp.ones((p_cnt, 1), dtype=xp.float64)
+        w_norm = xp.where(axis_ok[:, None], xp.ones((p_cnt, 1), dtype=xp.float64), xp.nan)
     else:
-        pivot = xp.argmax(w_3d, axis=1)
-        is_piv = xp.arange(k_box)[None, :] == pivot[:, None]
-        other_sum = xp.sum(xp.where(is_piv, 0.0, w_3d), axis=1, keepdims=True)
-        w_norm = xp.where(is_piv, 1.0 - other_sum, w_3d)
-    w_norm = xp.where(axis_ok[:, None], w_norm, xp.nan)
+        s_3d = compensated_axis_sum(w_3d, axis=1, xp=xp)[:, None]
+        s3_ok = xp.isfinite(s_3d) & (s_3d > 0.0)
+        safe_s3 = xp.where(s3_ok, s_3d, 1.0)
+        w_norm = xp.where(axis_ok[:, None] & s3_ok, w_3d / safe_s3, xp.nan)
     return flat_idx, w_norm
 
 

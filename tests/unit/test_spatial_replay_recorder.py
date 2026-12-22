@@ -4832,4 +4832,13 @@ def test_phase1_box_slot_debit_reconstruction_at_rho_8(tmp_path):
     assert np.allclose(exch_amt[-1, 0], sd_expected[0, 0], rtol=1e-14, atol=1e-15)
     assert np.isclose(float(np.sum(exch_amt[-1, 0])), float(ds_up[0, 0]), rtol=1e-14, atol=1e-15)
 
+    # Nit 4: malformed non-positive box size_m fails closed in _extract_spec_info
+    import copy
+
+    for bad_sz in (0.0, [-1e-6, 2e-6, 2e-6]):
+        bad_spec = copy.deepcopy(spec_box)
+        bad_spec["model"]["operators"][0]["ports"][0]["footprint"] = {"law": "box", "size_m": bad_sz}
+        with pytest.raises(crep.RecordingRefused, match="must be strictly positive"):
+            crep._extract_spec_info(bad_spec)
+
 

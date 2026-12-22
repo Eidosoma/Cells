@@ -1661,6 +1661,10 @@ def _extract_spec_info(spec: Any) -> _ParsedContinuumSpec:
             else:
                 s_val = _check_finite_real(raw_sz, f"port {pt['id']}.footprint.size_m")
                 sx = sy = sz = s_val
+            if sx <= 0.0 or sy <= 0.0 or sz <= 0.0:
+                raise RecordingRefused(
+                    f"port {pt['id']}.footprint.size_m must be strictly positive, got {(sx, sy, sz)!r}"
+                )
             port_volumes_list.append(_PL_PER_M3 * sx * sy * sz)
         else:
             port_volumes_list.append(v_vox)

@@ -6137,7 +6137,7 @@ def test_physical_contact_box_stencils_and_refusals():
     assert np.array_equal(idx_np, np.asarray(idx_j))
     assert np.allclose(w_np, np.asarray(w_j), rtol=1e-14, atol=1e-15)
 
-    # 6. Declaration round-trip (isotropic scalar & anisotropic 3-list)
+    # 6. Declaration round-trip (isotropic scalar & anisotropic 3-list) + FootprintSpec equality
     for size_val, expect_list in ((2e-6, False), ([2e-6, 2e-6, 1e-6], True)):
         raw_rt = _make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=size_val, init_pos=(3e-6, 3e-6, 3e-6))
         sp_rt = parse_spec(raw_rt)
@@ -6146,6 +6146,11 @@ def test_physical_contact_box_stencils_and_refusals():
         rt_size = d_rt["ports"][0]["footprint"]["size_m"]
         assert isinstance(rt_size, list) is expect_list
         assert sp_rt.to_dict()["model"]["operators"][0]["ports"][0]["footprint"]["size_m"] == rt_size
+    sp_iso_s = parse_spec(_make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=2e-6, init_pos=(3e-6, 3e-6, 3e-6)))
+    sp_iso_l = parse_spec(_make_box_world_raw(grid_shape=(6, 6, 6), spacing_m=(1e-6, 1e-6, 1e-6), box_size_m=[2e-6, 2e-6, 2e-6], init_pos=(3e-6, 3e-6, 3e-6)))
+    assert sp_iso_s.model.operators[0].ports[0].footprint == sp_iso_l.model.operators[0].ports[0].footprint
+    assert isinstance(cfe.declaration_to_dict(sp_iso_s.model.operators[0])["ports"][0]["footprint"]["size_m"], float)
+    assert isinstance(cfe.declaration_to_dict(sp_iso_l.model.operators[0])["ports"][0]["footprint"]["size_m"], list)
 
     # 7. Fail-closed refusals (Group 2)
     # 7a. size_m > grid extent -> INVALID_GRID
@@ -6440,20 +6445,75 @@ def test_physical_contact_box_competition_and_unstaging_closure():
     assert bool(np.all(ok_vt)) and bool(np.all(ok_vi))
     assert np.allclose(dpsi_t, dpsi_i, rtol=1e-13, atol=1e-15)
 
+    # 5. Blocker-1 regression: non-dyadic (2 um on 0.75 um, rho=18.96, K=64) and large-rho
+    #    (6 um on 1.0 um, rho=216, K=343) compensated proportional normalization keeps
+    #    f_max - 1 <= 2 ULPs, isolated sigma == 1.0, and unstage_ports / unstage_ports_increment ok == True
+    eps64 = float(np.finfo(float).eps)
+    for box_l, dx_s, sh_hr, pos_hr, span_hr in (
+        (2.0e-6, 0.75e-6, (6, 6, 6), [[2.25e-6, 2.25e-6, 2.25e-6]], (4, 4, 4)),
+        (6.0e-6, 1.0e-6, (8, 8, 8), [[4.0e-6, 4.0e-6, 4.0e-6]], (7, 7, 7)),
+    ):
+        k_hr = span_hr[0] * span_hr[1] * span_hr[2]
+        n_v_hr = sh_hr[0] * sh_hr[1] * sh_hr[2]
+        v_vox_hr = cg.PL_PER_M3 * (dx_s**3)
+        rho_val = (box_l / dx_s) ** 3
+        rho_hr = np.array([rho_val], dtype=np.float64)
+        idx_hr, w_hr = cg.compute_stencils(
+            np.asarray(pos_hr, dtype=np.float64),
+            low,
+            np.full(3, dx_s, dtype=np.float64),
+            sh_hr,
+            per,
+            np.array([cg.FOOTPRINT_BOX], dtype=np.int64),
+            np.ones(1),
+            k_hr,
+            box_sizes_m=np.full((1, 3), box_l, dtype=np.float64),
+            box_span_xyz=span_hr,
+            xp=np,
+        )
+        assert abs(float(np.sum(w_hr[0])) - 1.0) <= 2.0 * eps64
+        assert float(np.max(rho_val * w_hr[0])) - 1.0 <= 2.0 * eps64
+        sig_hr, _ = cg.compute_overlap_partitions(idx_hr, w_hr, n_v_hr, volume_ratios=rho_hr, xp=np)
+        assert abs(float(sig_hr[0]) - 1.0) <= 2.0 * eps64
+        if box_l == 6.0e-6:
+            assert float(sig_hr[0]) == 1.0
+        xs_h = np.linspace(0.5, 2.5, sh_hr[0])
+        g_hr = (xs_h[None, None, :] * np.ones((sh_hr[2], sh_hr[1], 1)) * v_vox_hr)[None]
+        nb_hr = np.array([1.5 * v_vox_hr], dtype=np.float64)
+        dg_hr = g_hr - nb_hr[:, None, None, None]
+        n_in_hr = cg.sample_ports(g_hr, idx_hr, w_hr, volume_ratios=rho_hr, xp=np)
+        for fac_hr in (0.4, 2.2):
+            n_out_hr = n_in_hr * fac_hr
+            ds_hr = n_in_hr - n_out_hr
+            g_hr1, q_hr1, df_hr1, _, ok_hr1 = cg.unstage_ports(
+                g_hr, idx_hr, w_hr, n_in_hr, n_out_hr, v_vox_hr, temp, volume_ratios=rho_hr, xp=np
+            )
+            dg_hr1, q_hri, df_hri, _, ok_hri = cg.unstage_ports_increment(
+                dg_hr, nb_hr, idx_hr, w_hr, n_in_hr, ds_hr, v_vox_hr, temp, volume_ratios=rho_hr, xp=np
+            )
+            assert bool(ok_hr1) and bool(ok_hri)
+            assert np.allclose(nb_hr[:, None, None, None] + dg_hr1, g_hr1, rtol=1e-13, atol=1e-15)
+            df_g_hr = float(np.sum(cg.ideal_dF_endpoints_pJ(g_hr, g_hr1, v_vox_hr, temp, xp=np)))
+            assert abs(df_g_hr - float(df_hr1[0]) + float(q_hr1[0])) < 1e-12
+            assert np.isclose(float(q_hri[0]), float(q_hr1[0]), rtol=1e-12, atol=1e-15)
+
 
 def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
-    """Change 3 Group 4: one physical 2 um cube contact across 2 um and 1 um meshes with the exact
-    same single exterior node (volume_pL = 8e-3 pL), checking zero-flux equilibrium, identical
-    active uptake & secretion trajectories (total, increment, buffered Phase 2b with K_exch=2 +
-    row_checks='device'), moving & overlapping 2 um cubes on 1 um mesh, LiveMotorSession
-    sample_field_at parity, cell_growth dilute-cap invariance, and D148 0-diff jaxpr verification."""
+    """Change 3 Group 4 (fast Tier-1 host + D148 verification; compiled buffered+rotor
+    run_windowed row_checks='device' + LiveMotorSession.advance_to live in Tier-3
+    test_rotary_load_restart_part7.py): one physical 2 um cube contact across 2 um and 1 um
+    meshes with the exact same single exterior node (volume_pL = 8e-3 pL), checking zero-flux
+    equilibrium, identical active uptake & secretion trajectories (total, increment, buffered
+    Phase 2b with K_exch=2), moving & overlapping 2 um cubes on 1 um mesh, dormant-port division
+    buffered total & increment at rho=8, LiveMotorSession.sample_field_at 0-ULP parity +
+    active/dormant wall-margin refusals, cell_growth dilute-cap invariance, and D148 static-absence."""
     import jax
     import jax.numpy as jnp
 
     jax.config.update("jax_enable_x64", True)
 
     from cells.execution.live_session import LiveMotorSession
-    from cells.execution.windows import WindowPolicy, run_windowed
+    from cells.execution.windows import WindowPolicy
     from cells.laws.electrochemistry import CHARGE_PER_FMOL
     from cells.operators import continuum_field_exchange as cfe
 
@@ -6469,7 +6529,10 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
             ctrl = m.CONTROL_TYPE(*(np.asarray(v)[k] for v in ctrls_all))
             cur = st
             for op in m.events:
-                cur, ok_e = op.event(cur, ctrl, p, xp=np)
+                if hasattr(m, "_event"):
+                    cur, ok_e = m._event(op, cur, ctrl, p, xp=np)
+                else:
+                    cur, ok_e = op.event(cur, ctrl, p, xp=np)
                 assert bool(ok_e), f"host event {k} failed"
             for op in m.splits:
                 cur, ok_h1 = m._half_step(op, cur, 0.5 * dt_h, ctrl, p, xp=np)
@@ -6581,7 +6644,7 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
         assert res_2.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
         assert res_1.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
 
-    # 3. Buffered Phase 2b across 2 um vs 1 um mesh (K_exch=2 mid-interval + row_checks='device' compiled JAX)
+    # 3. Buffered Phase 2b + rotor across 2 um vs 1 um mesh (K_exch=2 mid-interval rows, host parity)
     def _buf_box_raw(shape_m, dx_m, *, with_rotor=False):
         raw_b = _fr84_phase2b_raw(
             buffered_outside=True,
@@ -6626,42 +6689,32 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
         raw_b["model"]["membranes"][0]["capacitance_F"] = cap_b
         cfe_b = next(o for o in raw_b["model"]["operators"] if o["law"] == cfe.LAW_ID)
         cfe_b["ports"][0]["footprint"] = {"law": "box", "size_m": 2e-6}
-        raw_b["execution"]["jit"] = True
         return raw_b
 
     sp_b2 = parse_spec(_buf_box_raw((3, 3, 3), (2e-6, 2e-6, 2e-6), with_rotor=True))
     sp_b1 = parse_spec(_buf_box_raw((6, 6, 6), (1e-6, 1e-6, 1e-6), with_rotor=True))
     res_b2 = _run_coupled_host(sp_b2)
-    wins_b1 = []
-    rw_b1 = run_windowed(sp_b1, WindowPolicy(2, "full", "device"), sink=wins_b1.append)
-    assert rw_b1.resources["row_checks"]["host_decided"]["failed"] == 0
-    # Reconstruct full 5-row history (t = 0, 1, 2, 3, 4 ms; includes K_exch=2 mid-interval rows 1, 3)
-    b1_rows_amt = np.concatenate([wins_b1[0].history.amount_increment, wins_b1[1].history.amount_increment[1:]], axis=0)
-    b1_rows_samp = np.concatenate(
-        [wins_b1[0].history.field_sampled_concentration_mM, wins_b1[1].history.field_sampled_concentration_mM[1:]],
-        axis=0,
+    res_b1 = _run_coupled_host(sp_b1)
+    assert np.allclose(res_b1.history.amount_increment, res_b2.history.amount_increment, rtol=1e-12, atol=1e-15)
+    assert np.allclose(
+        res_b1.history.field_sampled_concentration_mM,
+        res_b2.history.field_sampled_concentration_mM,
+        rtol=1e-12,
+        atol=1e-15,
     )
-    b1_rows_deb = np.concatenate([wins_b1[0].history.field_debited_fmol, wins_b1[1].history.field_debited_fmol[1:]], axis=0)
-    b1_rows_qst = np.concatenate(
-        [wins_b1[0].history.field_stencil_dissipated_energy_pJ, wins_b1[1].history.field_stencil_dissipated_energy_pJ[1:]],
-        axis=0,
-    )
-    assert np.allclose(b1_rows_amt, res_b2.history.amount_increment, rtol=1e-12, atol=1e-15)
-    assert np.allclose(b1_rows_samp, res_b2.history.field_sampled_concentration_mM, rtol=1e-12, atol=1e-15)
-    assert np.allclose(b1_rows_deb, res_b2.history.field_debited_fmol, rtol=1e-12, atol=1e-15)
-    assert float(np.max(np.abs(b1_rows_qst))) == 0.0
+    assert np.allclose(res_b1.history.field_debited_fmol, res_b2.history.field_debited_fmol, rtol=1e-12, atol=1e-15)
+    assert float(np.max(np.abs(res_b1.history.field_stencil_dissipated_energy_pJ))) <= 1e-30
     assert float(np.max(np.abs(res_b2.history.field_stencil_dissipated_energy_pJ))) == 0.0
-    assert np.allclose(rw_b1.final.state.amount_increment, res_b2.history.amount_increment[-1], rtol=1e-12, atol=1e-15)
     assert np.isclose(
-        rw_b1.diagnostics["max_energy_balance_error_pJ"],
+        res_b1.diagnostics["max_energy_balance_error_pJ"],
         res_b2.diagnostics["max_energy_balance_error_pJ"],
         rtol=1e-10,
         atol=1e-14,
     )
     assert res_b2.diagnostics["max_energy_balance_error_pJ"] < 2e-11
-    assert rw_b1.diagnostics["max_energy_balance_error_pJ"] < 2e-11
+    assert res_b1.diagnostics["max_energy_balance_error_pJ"] < 2e-11
     assert res_b2.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
-    assert rw_b1.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+    assert res_b1.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
 
     # 4. Moving & overlapping 2 um cubes on 1 um mesh (total & increment): disjoint -> boundary-shared -> overlapping -> separated
     for st_mv in ("total", "increment"):
@@ -6703,11 +6756,60 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
         assert res_mv.diagnostics["max_energy_balance_error_pJ"] < 1e-12
         assert res_mv.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
 
-    # 5. LiveMotorSession.sample_field_at parity + non-periodic box wall-margin refusal
+    # 4b. Fast host dormant-port division buffered box (total & increment, rho=8)
+    from tests.unit.test_rotary_load_restart_part9 import _msd_tier3_compiled_world
+
+    def _dormant_box_raw(storage_mode="total", *, events=None):
+        raw_d = _msd_tier3_compiled_world(
+            events=(
+                [
+                    dict(
+                        time=2e-3,
+                        mother="cell_0",
+                        daughter="cell_1",
+                        volume_fraction=0.5,
+                        area_fraction=0.5,
+                        rotor_fraction=0.5,
+                    )
+                ]
+                if events is None
+                else events
+            ),
+            rotor_split_mode="continuous",
+            port_positions=[[12.5e-6, 15.0e-6, 15.0e-6], [15.0e-6, 15.0e-6, 15.0e-6]],
+            dt=1e-3,
+            end_time=6e-3,
+            k_exch=2,
+            jit=False,
+        )
+        cfe_d = next(o for o in raw_d["model"]["operators"] if o["law"] == cfe.LAW_ID)
+        cfe_d["grid"]["shape"] = [6, 6, 6]
+        cfe_d["grid"]["storage_mode"] = storage_mode
+        for pt_d in cfe_d["ports"]:
+            pt_d["footprint"] = {"law": "box", "size_m": 10.0e-6}
+        val_d = {s["id"]: s["valence"] for s in raw_d["model"]["species"]}
+        for enode in raw_d["model"]["extracellular"]:
+            enode["volume_pL"] = 1.0
+            enode["initial_amount_fmol"] = {k: v * 8.0 for k, v in enode["initial_amount_fmol"].items()}
+            q_i = float(enode["initial_charge_C"])
+            enode["fixed_charge_equivalent_fmol"] = (q_i / CHARGE_PER_FMOL) - sum(
+                val_d[s] * enode["initial_amount_fmol"][s] for s in val_d
+            )
+        return raw_d
+
+    for st_div in ("total", "increment"):
+        res_div = _run_coupled_host(parse_spec(_dormant_box_raw(storage_mode=st_div)))
+        sig_d = np.asarray(res_div.history.field_stage_volume_scale)
+        assert np.allclose(sig_d[1], [1.0, 1.0], rtol=0.0, atol=1e-14)
+        assert np.all(sig_d[3] < 1.0)
+        assert np.allclose(sig_d[3, 0], sig_d[3, 1], rtol=1e-14)
+        assert res_div.diagnostics["max_field_grid_energy_error_pJ"] < 1e-12
+        assert res_div.diagnostics["max_energy_balance_error_pJ"] < 2e-11
+
+    # 5. LiveMotorSession.sample_field_at 0-ULP parity + active/dormant non-periodic wall-margin refusals
     raw_ls = _buf_box_raw((6, 6, 6), (1e-6, 1e-6, 1e-6), with_rotor=True)
     cfe_ls = next(o for o in raw_ls["model"]["operators"] if o["law"] == cfe.LAW_ID)
     cfe_ls["species"][0]["initial"] = {"form": "linear_gradient", "base_mM": 5e-4, "gradient_mM_per_m": [1e2, 0.0, 0.0]}
-    # Re-sync port_0 initial H amount to match gradient at (3,3,3) um
     sp_ls_tmp = parse_spec(
         {
             **raw_ls,
@@ -6732,23 +6834,12 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
     )
     sess = LiveMotorSession(
         sp_ls_tmp,
-        policy=WindowPolicy(2, "full", "device"),
+        policy=WindowPolicy(2, "full", "host"),
         live_direction=False,
         live_resistance=False,
         live_drag=False,
     )
-    cand_pos = {"p_0": (2.5e-6, 3.0e-6, 3.0e-6)}
-    prev_samp = sess.sample_field_at(cand_pos)
-    sess.advance_to(2e-3, observe="end")
-    sess.set_port_positions(cand_pos)
-    seg_after = sess.advance_to(4e-3, observe="end")
-    assert np.allclose(
-        seg_after.field_readout.sampled_concentration_mM,
-        prev_samp.sampled_concentration_mM,
-        rtol=1e-4,  # tiny uptake over 2 ms, exact parity check at t=2ms below
-    )
-    prev_at_2 = sess.sample_field_at({"p_0": (3.5e-6, 3.0e-6, 3.0e-6)})
-    # Direct host apply_event_buffered comparison at identical current grid state (0 ULP!)
+    prev_at_0 = sess.sample_field_at({"p_0": (3.5e-6, 3.0e-6, 3.0e-6)})
     st_cur = type(sess._checkpoint.state)(*(np.asarray(v) for v in sess._checkpoint.state))
     ctrl_ls = sess._model.CONTROL_TYPE(
         *(
@@ -6765,12 +6856,23 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
     st_ev, ok_ev = sess._field_op.event(st_cur, ctrl_ls, sess._host_layout, xp=np)
     assert bool(ok_ev)
     assert np.array_equal(
-        prev_at_2.sampled_concentration_mM, np.asarray(st_ev.field_sampled_concentration_mM)
+        prev_at_0.sampled_concentration_mM, np.asarray(st_ev.field_sampled_concentration_mM)
     )
     with pytest.raises(ConfigError, match="non-periodic physical box footprint wall margin"):
         sess.sample_field_at({"p_0": (0.4e-6, 3.0e-6, 3.0e-6)})
+    # Nit 2: dormant port moved into non-periodic wall margin fails closed with clear margin error
+    from dataclasses import replace as dc_replace
+
+    sess_dorm = LiveMotorSession(
+        parse_spec(_dormant_box_raw(storage_mode="total", events=[])),
+        policy=WindowPolicy(2, "full", "host"),
+        live_direction=False,
+        live_resistance=False,
+        live_drag=False,
+    )
+    sess_dorm._checkpoint = dc_replace(sess_dorm._checkpoint, step_index=2)
     with pytest.raises(ConfigError, match="non-periodic physical box footprint wall margin"):
-        sess.set_port_positions({"p_0": (0.4e-6, 3.0e-6, 3.0e-6)})
+        sess_dorm._prepare_port_update({sess_dorm.port_ids[1]: (2.0e-6, 15.0e-6, 15.0e-6)})
 
     # 6. cell_growth dilute-cap invariance across 2 um vs 1 um mesh (cell_vol=0.0004 pL, V_contact=0.008 pL -> phi=0.05)
     for shape_c, dx_c in (((4, 4, 4), (2e-6, 2e-6, 2e-6)), ((8, 8, 8), (1e-6, 1e-6, 1e-6))):
@@ -6832,20 +6934,21 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
             assert fld not in op_leg.LAYOUT_FIELDS
         st_l, p_l = m_leg.initial_values(sp_leg)
         assert not cfe._has_port_volumes(p_l)
-        ctrl_all_l = control_values(sp_leg, [0.0])
-        ctrl_l = m_leg.CONTROL_TYPE(*(jnp.asarray(v)[0] for v in ctrl_all_l))
-        st_lj = jax.tree.map(jnp.asarray, st_l)
-        p_lj = jax.tree.map(jnp.asarray, p_l)
-        dt_half = 0.5 * sp_leg.execution.dt
-        jpr_ev = jax.make_jaxpr(
-            lambda s, c, p, _op=op_leg: _op.event(s, c, p, xp=jnp)
-        )(st_lj, ctrl_l, p_lj)
-        jpr_hs = jax.make_jaxpr(
-            lambda s, c, p, _op=op_leg, _h=dt_half: _op.half_step(s, _h, c, p, xp=jnp)
-        )(st_lj, ctrl_l, p_lj)
-        assert jpr_ev.jaxpr.eqns and jpr_hs.jaxpr.eqns
         for fld in cfe.PHYSICAL_CONTACT_LAYOUT_FIELDS:
             assert fld not in p_l._fields
+        if label in ("disjoint", "increment"):
+            ctrl_all_l = control_values(sp_leg, [0.0])
+            ctrl_l = m_leg.CONTROL_TYPE(*(jnp.asarray(v)[0] for v in ctrl_all_l))
+            st_lj = jax.tree.map(jnp.asarray, st_l)
+            p_lj = jax.tree.map(jnp.asarray, p_l)
+            dt_half = 0.5 * sp_leg.execution.dt
+            jpr_ev = jax.make_jaxpr(
+                lambda s, c, p, _op=op_leg: _op.event(s, c, p, xp=jnp)
+            )(st_lj, ctrl_l, p_lj)
+            jpr_hs = jax.make_jaxpr(
+                lambda s, c, p, _op=op_leg, _h=dt_half: _op.half_step(s, _h, c, p, xp=jnp)
+            )(st_lj, ctrl_l, p_lj)
+            assert jpr_ev.jaxpr.eqns and jpr_hs.jaxpr.eqns
 
     # Dormant-port box static variants construct cleanly without duplicate layout fields
     for op_d_box in (

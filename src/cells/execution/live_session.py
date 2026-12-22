@@ -3865,18 +3865,7 @@ class LiveMotorSession:
                 & (mapping.positions_array_m >= lo_b)
                 & (mapping.positions_array_m <= hi_b)
             )
-            if self._has_moving_slot_division:
-                port_act_chk = (
-                    self._effective_active_port_mask()
-                    if active_port_mask is None
-                    else np.asarray(active_port_mask, dtype=bool)
-                )
-                bounds_ok = bool(
-                    np.all(np.where(port_act_chk[:, None], in_box, np.isfinite(mapping.positions_array_m)))
-                )
-            else:
-                bounds_ok = bool(np.all(in_box))
-            if not bounds_ok:
+            if not bool(np.all(in_box)):
                 raise ConfigError(
                     "live_session_invalid_port_position: candidate live port positions violate "
                     "non-periodic physical box footprint wall margin"

@@ -61,7 +61,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from types import MappingProxyType
 
@@ -516,7 +516,7 @@ class FootprintSpec:
     law: str  # "nearest" | "trilinear" | "gaussian_3x3x3" | "box"
     sigma_m: float | None = None
     size_m: tuple[float, float, float] | None = None
-    anisotropic_size: bool = False
+    anisotropic_size: bool = field(default=False, compare=False)
 
     def contact_volume_pL(self, grid: GridSpec) -> float:
         if self.law == "box":
@@ -6512,16 +6512,27 @@ def apply_event_increment(state, control, p, *, base_mode: str, box_span_xyz=Non
         n_in_samp, delta_samp = cg.sample_ports_partitioned_increment(
             state.field_amount_increment_fmol, n_base, idx, w, safe_sigma, volume_ratios=rho, xp=xp
         )
-        n_base_port = n_base[:, None] if rho is None else (rho[None, :] * n_base[:, None])
-        shift_base = (safe_sigma[None, :] - 1.0) * n_base_port
-        if xp is not np:
-            import jax
+        if rho is None:
+            shift_base = (safe_sigma[None, :] - 1.0) * n_base[:, None]
+            if xp is not np:
+                import jax
 
-            shift_base = jax.lax.optimization_barrier(shift_base)
-        scale_d = safe_sigma[None, :] if rho is None else (safe_sigma * rho)[None, :]
-        delta_samp_port = delta_samp if rho is None else (rho[None, :] * delta_samp)
-        i_in_overlap = (shift_base + p.field_port_baseline_offset_fmol) + scale_d * delta_samp
-        i_in_unit = p.field_port_baseline_offset_fmol + delta_samp_port
+                shift_base = jax.lax.optimization_barrier(shift_base)
+            i_in_overlap = (
+                shift_base + p.field_port_baseline_offset_fmol
+            ) + safe_sigma[None, :] * delta_samp
+            i_in_unit = p.field_port_baseline_offset_fmol + delta_samp
+        else:
+            n_base_port = rho[None, :] * n_base[:, None]
+            shift_base = (safe_sigma[None, :] - 1.0) * n_base_port
+            if xp is not np:
+                import jax
+
+                shift_base = jax.lax.optimization_barrier(shift_base)
+            scale_d = (safe_sigma * rho)[None, :]
+            delta_samp_port = rho[None, :] * delta_samp
+            i_in_overlap = (shift_base + p.field_port_baseline_offset_fmol) + scale_d * delta_samp
+            i_in_unit = p.field_port_baseline_offset_fmol + delta_samp_port
         i_in = xp.where(safe_sigma[None, :] == 1.0, i_in_unit, i_in_overlap)
         n_in_from_ref = ref_sp + i_in
         c_tot_in = (n_base[:, None] + delta_samp) / v_vox
@@ -9058,16 +9069,27 @@ def apply_event_increment_dormant(
         n_in_samp, delta_samp = cg.sample_ports_partitioned_increment(
             state.field_amount_increment_fmol, n_base, idx, w, safe_sigma, volume_ratios=rho, xp=xp
         )
-        n_base_port = n_base[:, None] if rho is None else (rho[None, :] * n_base[:, None])
-        shift_base = (safe_sigma[None, :] - 1.0) * n_base_port
-        if xp is not np:
-            import jax
+        if rho is None:
+            shift_base = (safe_sigma[None, :] - 1.0) * n_base[:, None]
+            if xp is not np:
+                import jax
 
-            shift_base = jax.lax.optimization_barrier(shift_base)
-        scale_d = safe_sigma[None, :] if rho is None else (safe_sigma * rho)[None, :]
-        delta_samp_port = delta_samp if rho is None else (rho[None, :] * delta_samp)
-        i_in_overlap = (shift_base + p.field_port_baseline_offset_fmol) + scale_d * delta_samp
-        i_in_unit = p.field_port_baseline_offset_fmol + delta_samp_port
+                shift_base = jax.lax.optimization_barrier(shift_base)
+            i_in_overlap = (
+                shift_base + p.field_port_baseline_offset_fmol
+            ) + safe_sigma[None, :] * delta_samp
+            i_in_unit = p.field_port_baseline_offset_fmol + delta_samp
+        else:
+            n_base_port = rho[None, :] * n_base[:, None]
+            shift_base = (safe_sigma[None, :] - 1.0) * n_base_port
+            if xp is not np:
+                import jax
+
+                shift_base = jax.lax.optimization_barrier(shift_base)
+            scale_d = (safe_sigma * rho)[None, :]
+            delta_samp_port = rho[None, :] * delta_samp
+            i_in_overlap = (shift_base + p.field_port_baseline_offset_fmol) + scale_d * delta_samp
+            i_in_unit = p.field_port_baseline_offset_fmol + delta_samp_port
         i_in = xp.where(safe_sigma[None, :] == 1.0, i_in_unit, i_in_overlap)
         n_in_from_ref = ref_sp + i_in
         c_tot_in = (n_base[:, None] + delta_samp) / v_vox
