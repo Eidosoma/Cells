@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-21 UTC (post-D535).
+Last updated: 2026-12-22 UTC (post-D536).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D535; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D536; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-21 (D535)
+## Active tracks as of 2026-12-22 (D536)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,12 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `909069ecb` (`b4a6e59a7`; Lane B `done = 0`, `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (`184` numerical checked / `5` failed — `moving-slot-rotors` cleared on D534; **`75/75` standalone laws & `40/40` operators — 100% coverage** pinned cleanly to D534 `0abc6e761`, adding 6 triangulated-membrane and FR-69 volume-surface proofs & replays).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 22 December 2026
+
+- **`visualizer` head 19 (`8d0fbaf92` → `67562b0ec` — D535 refresh + 20 Dec review Findings 9 & 10) landed (D536):**
+  - `23` files strictly under `visualizer/` (`0` `src/`, `0` `src/spatial/` or watched parity files, `+0` IDs): refreshes engine/Lean views to D535 (`2409504c2`: `121` pieces, `15` models, `189` Lean claims — `184` checked / `5` failed, `40/40` operators at `0abc6e761`), fixes Finding 9 rapid backward-seek stuck-loading in view modules (`spatial_eaten.js`, `spatial_exchange.js`, `spatial_field_grid.js`), and fixes Finding 10 by carrying `numerical.result` verbatim for all `189` claims with separate engine/inventory/comparison revisions and pinned `909069ec` claim links.
+  - **[Lane A `strace`-scoped non-`src/` stack gate](/mnt/workspaces/Cells/gate-viz-8d0fbaf92-20261222/out/gate/gate.log) PASS (`done = 0`, `17.8 min`, `CHECKS=tiers`, `SELECT=auto`, exact tree `64aae91f423a`):** IDs `12,344 → 12,344`, pre-lock `7/7` (`104 s`), selected Tiers 1+2 **`270/270` `0 changed`** (`900 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 21 December 2026
 
