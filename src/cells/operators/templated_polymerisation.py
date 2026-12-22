@@ -308,7 +308,7 @@ from cells.laws.electrochemistry import R
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
-from cells.numerics.compensated_sum import add_total_term
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term, add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators import species_reactions
@@ -3536,7 +3536,10 @@ class TemplatedPolymerisation(Operator):
             node = (
                 row.poly_outside_consumed_fmol - row.poly_outside_produced_fmol
             ) @ p.poly_out_slot_hot  # fmt: skip
-            result["outside"] = result["outside"] + node
+            if OUTSIDE_PAIR_KEY in result:
+                add_outside_term(result, node, xp=xp)
+            else:
+                result["outside"] = result["outside"] + node
             add_total_term(result, node, xp=xp)
             result["energy"] = (
                 result["energy"]

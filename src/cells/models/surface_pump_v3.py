@@ -117,7 +117,14 @@ from cells.numerics import one_way_split
 from cells.numerics import surface_field as field
 from cells.numerics import surface_imex as imex
 from cells.numerics import surface_transport as surface
-from cells.numerics.compensated_sum import add_total_pair, add_total_vector, finalize_total
+from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
+    add_outside_term,
+    add_total_pair,
+    add_total_vector,
+    finalize_outside,
+    finalize_total,
+)
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.species_sums import entity_sum, species_sum
@@ -6392,10 +6399,13 @@ class StepChecks(first.StepChecks):
             raise ConfigError("Resolved junction step exceeds conservative kinetic bound")
 
 
-def balances(state, p, *, structure=None, keep_total_pair=False):
+def balances(state, p, *, structure=None, keep_total_pair=False, keep_outside_pair=False):
     total = state.membrane_transferred + channel_to_membrane(state.channel_transferred, p, xp=np)
     result = second.balances(
-        state._replace(membrane_transferred=total), p, keep_total_pair=True
+        state._replace(membrane_transferred=total),
+        p,
+        keep_total_pair=True,
+        keep_outside_pair=keep_outside_pair,
     )
     result["energy"] += entity_sum(
         species_sum(state.channel_dissipated_energy_pJ, xp=np), axis=None, xp=np
@@ -6411,6 +6421,8 @@ def balances(state, p, *, structure=None, keep_total_pair=False):
         result[EXACT_LEDGER] = result["energy"] - excess
     if not keep_total_pair:
         finalize_total(result)
+    if not keep_outside_pair:
+        finalize_outside(result)
     return result
 
 
@@ -6431,7 +6443,10 @@ def _fold_forms_ledgers(result, state, p, *, xp):
     into = scatter(rows, zero, (p.forms_face_receiver,), xp=xp) - scatter(
         rows, zero, (p.forms_face_sender,), xp=xp
     )
-    result["outside"] = result["outside"] - into
+    if OUTSIDE_PAIR_KEY in result:
+        add_outside_term(result, into, xp=xp, sign=-1)
+    else:
+        result["outside"] = result["outside"] - into
     result["energy"] = result["energy"] + entity_sum(
         state.forms_face_dissipated_energy_pJ, axis=None, xp=xp
     )
@@ -6457,7 +6472,10 @@ def _fold_kind_ledgers(result, state, p, kinds, *, xp, ledgers=()):
         if "cell" in terms:
             result["local"] = result["local"] - terms["cell"]
         if "outside" in terms:
-            result["outside"] = result["outside"] - terms["outside"]
+            if OUTSIDE_PAIR_KEY in result:
+                add_outside_term(result, terms["outside"], xp=xp, sign=-1)
+            else:
+                result["outside"] = result["outside"] - terms["outside"]
         if "produced" in terms:
             if PRODUCED_COMPENSATION_KEY in terms:
                 add_total_pair(
@@ -7324,11 +7342,14 @@ def _kind_ledger_limits(
     return flows, (*bounds, *extra)
 
 
-def device_balances(state, p, *, structure=None, keep_total_pair=False):
+def device_balances(state, p, *, structure=None, keep_total_pair=False, keep_outside_pair=False):
     """balances() with jax.numpy: the same channel terms, then @2's, in the same order."""
     total = state.membrane_transferred + channel_to_membrane(state.channel_transferred, p, xp=jnp)
     result = second.device_balances(
-        state._replace(membrane_transferred=total), p, keep_total_pair=True
+        state._replace(membrane_transferred=total),
+        p,
+        keep_total_pair=True,
+        keep_outside_pair=keep_outside_pair,
     )
     result["energy"] += entity_sum(
         species_sum(state.channel_dissipated_energy_pJ, xp=jnp), axis=None, xp=jnp
@@ -7344,6 +7365,8 @@ def device_balances(state, p, *, structure=None, keep_total_pair=False):
         result[EXACT_LEDGER] = result["energy"] - excess
     if not keep_total_pair:
         finalize_total(result)
+    if not keep_outside_pair:
+        finalize_outside(result)
     return result
 
 

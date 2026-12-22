@@ -22,7 +22,13 @@ from cells.execution.errors import NumericalError
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.numerics import surface_field as field
 from cells.numerics import surface_transport as surface
-from cells.numerics.compensated_sum import TOTAL_PAIR_KEY, compensated_total_pair
+from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
+    TOTAL_PAIR_KEY,
+    compensated_total_pair,
+    pair_add,
+    two_sum,
+)
 from cells.numerics.extracellular_field import scatter
 
 OBSERVER_ID = "resolved_tissue_accepted_grid_readouts@1"
@@ -581,7 +587,9 @@ def check_steps(spec, steps, controls):
             ) from error
 
 
-def balances(state, p, *, intracellular_energy_change_pJ=None, keep_total_pair=False):
+def balances(
+    state, p, *, intracellular_energy_change_pJ=None, keep_total_pair=False, keep_outside_pair=False
+):
     """One complete physical state; stable changes avoid subtracting bulk energies."""
     di, do = state.amount_increment, state.extracellular_amount_increment
     hm, hj, hf = state.membrane_transferred, state.junction_transferred, state.face_transferred
@@ -591,13 +599,24 @@ def balances(state, p, *, intracellular_energy_change_pJ=None, keep_total_pair=F
         + scatter(hj, di, (p.junction_sender,), xp=np)
         - scatter(hj, di, (p.junction_receiver,), xp=np)
     )
-    outside = (
-        do
-        - scatter(hm, do, (p.membrane_outside,), xp=np)
-        + scatter(hf, do, (p.face_sender,), xp=np)
-        - scatter(hf, do, (p.face_receiver,), xp=np)
-        - state.reservoir_supplied
-    )
+    if keep_outside_pair:
+        o_hm = scatter(hm, do, (p.membrane_outside,), xp=np)
+        o_fs = scatter(hf, do, (p.face_sender,), xp=np)
+        o_fr = scatter(hf, do, (p.face_receiver,), xp=np)
+        outside_pair = pair_add(
+            pair_add(two_sum(do, -o_hm, xp=np), two_sum(o_fs, -o_fr, xp=np), xp=np),
+            (-state.reservoir_supplied, np.zeros_like(do)),
+            xp=np,
+        )
+        outside = outside_pair[0] + outside_pair[1]
+    else:
+        outside = (
+            do
+            - scatter(hm, do, (p.membrane_outside,), xp=np)
+            + scatter(hf, do, (p.face_sender,), xp=np)
+            - scatter(hf, do, (p.face_receiver,), xp=np)
+            - state.reservoir_supplied
+        )
     total_pair = compensated_total_pair((di, do, -state.reservoir_supplied), xp=np)
     total = total_pair[0] + total_pair[1]
     q, cap, dv = capacitor_change(state, p, xp=np)
@@ -683,6 +702,8 @@ def balances(state, p, *, intracellular_energy_change_pJ=None, keep_total_pair=F
     )
     if keep_total_pair:
         result[TOTAL_PAIR_KEY] = total_pair
+    if keep_outside_pair:
+        result[OUTSIDE_PAIR_KEY] = outside_pair
     return result
 
 

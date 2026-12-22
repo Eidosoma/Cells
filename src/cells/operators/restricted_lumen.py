@@ -68,6 +68,7 @@ from cells.laws.electrochemistry import F, R
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.models import surface_tissue as tissue
+from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import membrane_insertion as insertion
@@ -516,7 +517,11 @@ class RestrictedCleftLumen(Operator):
         and the dilution, fill heat and fluid work in the energy ledger."""
         supplied = row.lumen_supplied_fmol
         source = scatter(supplied, supplied, (p.lumen_source,), xp=xp)
-        result["outside"] = result["outside"] - supplied + source
+        if OUTSIDE_PAIR_KEY in result:
+            add_outside_term(result, supplied, xp=xp, sign=-1)
+            add_outside_term(result, source, xp=xp)
+        else:
+            result["outside"] = result["outside"] - supplied + source
         result["energy"] = (
             result["energy"]
             + dilution(row, p, xp=xp)

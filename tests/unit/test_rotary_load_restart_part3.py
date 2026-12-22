@@ -387,16 +387,25 @@ def test_continuum_field_exchange_phase2c_gradient_chamber_full_faces_device_res
     view_ax = (tmp_path / "fr84_phase2c_ax" / "view.json").read_text()
     assert "field_last_interval_plane_transfer_x_fmol" in view_ax
 
-    # (A4) LiveMotorSession compatibility with finite_reservoir + full_faces (compile_count == 1, 0-ULP replay)
+    # (A4) LiveMotorSession compatibility with finite_reservoir + full_faces (off-grid reversal,
+    #      compile_count == 1, row_checks_compile_count == 1, 0-ULP replay)
     raw_live = copy.deepcopy(raw_ff)
     raw_live["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
     policy = WindowPolicy(window_steps=16, row_checks="device")
     with LiveMotorSession(parse_spec(raw_live), policy=policy) as sess:
-        assert sess.fixed_dt_operators == (cfe.LAW_ID,)
+        assert sess.fixed_dt_operators == ()
+        sess.advance_to(0.00225, observe="end")
+        assert sess.field_step_count == 2
+        sess.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.12})
+        sess.advance_to(0.0025, observe="end")
+        assert sess.field_step_count == 2
+        sess.set_rotor_controls(directions={"r0": 1}, drag={"r0": 0.12})
         sess.advance_to(0.004, observe="end")
+        assert sess.field_step_count == 4 and sess.field_substep_elapsed_s == 0.0
         sess.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.12})
         sess.advance_to(0.008, observe="end")
         assert sess.compile_count == 1
+        assert sess.row_checks_compile_count == 1
         replay_spec = sess.export_replay_spec(exact_grid=True)
         end_live = sess.checkpoint.state
     off_live = run_windowed(replay_spec, policy=policy)

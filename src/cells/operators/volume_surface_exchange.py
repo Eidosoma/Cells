@@ -61,6 +61,8 @@ from cells.definitions.specs import ConfigError, _fields
 from cells.laws.electrochemistry import R as R_GAS
 from cells.models import surface_pump as first
 from cells.numerics.compensated_sum import (
+    OUTSIDE_PAIR_KEY,
+    add_outside_term,
     add_total_term,
     compensated_axis_pair,
     compensated_axis_sum,
@@ -2094,7 +2096,10 @@ class VolumeSurfaceExchange(Operator):
         s_total = row.amount_increment.shape[0]
         n_p = p.vse_patch_area_um2.shape[0]
         result["local"] = result["local"] + row.vse_bulk_to_surface_cell_fmol
-        result["outside"] = result["outside"] + row.vse_bulk_to_surface_outside_fmol
+        if OUTSIDE_PAIR_KEY in result:
+            add_outside_term(result, row.vse_bulk_to_surface_outside_fmol, xp=xp)
+        else:
+            result["outside"] = result["outside"] + row.vse_bulk_to_surface_outside_fmol
         surf_full = set_rows(
             xp.zeros((s_total, n_p), dtype=xp.float64),
             p.vse_species_rows,

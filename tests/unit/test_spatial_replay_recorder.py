@@ -4842,3 +4842,175 @@ def test_phase1_box_slot_debit_reconstruction_at_rho_8(tmp_path):
             crep._extract_spec_info(bad_spec)
 
 
+def test_continuum_replay_recorder_midstep_substep_cadence(tmp_path):
+    """Change 1: ContinuumReplayRecorder records mid-step motor-split samples on `bodies` while
+    keeping `field`/`exchange` strictly on original exchange dates, refuses starting from a
+    mid-step state, and refuses crossing an exchange boundary into a mid-step (both K_exch=1, 2)."""
+    from types import SimpleNamespace
+    from typing import NamedTuple
+
+    dt = 195.3125e-6
+    dt_q = 48.828125e-6
+    v_vox = 0.125
+    meta = _continuum_metadata()
+
+    def _spec_for(k_exch: int):
+        return {
+            "model": {
+                "id": "cells.model.resolved_pump_composite@1",
+                "inner_model": "cells.model.resolved_pump_tissue@3",
+                "standard_concentration_mM": 1000.0,
+                "species": [{"id": "S"}],
+                "cells": [{"id": "cell_0", "volume_pL": 0.002, "initial_amount_fmol": {"S": 0.004}}],
+                "extracellular": [{"id": "port_0", "volume_pL": v_vox}],
+                "membranes": [{"id": "mem_0", "inside": "cell_0", "outside": "port_0"}],
+                "operators": [
+                    {
+                        "law": "cells.operator.continuum_field_exchange@1",
+                        "grid": {
+                            "shape": [2, 2, 2],
+                            "low_m": [0.0, 0.0, 0.0],
+                            "spacing_m": [5e-6, 5e-6, 5e-6],
+                            "storage_mode": "total",
+                        },
+                        "species": [{"id": "S"}],
+                        "ports": [
+                            {
+                                "id": "p_0",
+                                "outside_node": "port_0",
+                                "exchange_interval_steps": k_exch,
+                                "initial_position_m": [2.5e-6, 2.5e-6, 2.5e-6],
+                            }
+                        ],
+                    }
+                ],
+            },
+            "experiment": {"end_time": 2.0 * dt},
+            "execution": {
+                "dt": dt,
+                "solver": "cells.solver.imex_ars222_face_electromigration@1",
+                "precision": "float64",
+                "backend": "cpu",
+                "jit": False,
+            },
+        }
+
+    def _mk_row(step_k: int, elapsed_s: float):
+        debit = np.array([[[1e-4 if (step_k > 0 and elapsed_s == 0.0) else 0.0]]], dtype=np.float64)
+        return {
+            "field_step_count": np.array([step_k], dtype=np.int64),
+            "field_substep_elapsed_s": np.array([elapsed_s], dtype=np.float64),
+            "field_amount_fmol": np.full((1, 2, 2, 2), 2.0 * v_vox, dtype=np.float64),
+            "field_sampled_concentration_mM": np.array([[2.0]], dtype=np.float64),
+            "field_anchored_voxels": np.array([[0]], dtype=np.int64),
+            "field_anchored_weights": np.array([[1.0]], dtype=np.float64),
+            "field_stage_in_amount_fmol": np.array([[2.0 * v_vox]], dtype=np.float64),
+            "field_last_interval_uptake_fmol": debit[:, :, 0],
+            "field_last_interval_slot_debit_fmol": debit,
+            "amount_increment": np.zeros((1, 1), dtype=np.float64),
+        }
+
+    # Exact split-step sequence spanning [0, 2*dt] with 48.83 us sub-steps:
+    seq = [
+        (0.0, 0, 0.0),
+        (dt_q, 0, dt_q),
+        (2.0 * dt_q, 0, 2.0 * dt_q),
+        (dt, 1, 0.0),
+        (dt + dt_q, 1, dt_q),
+        (2.0 * dt, 2, 0.0),
+    ]
+
+    for k_exch in (1, 2):
+        spec = _spec_for(k_exch)
+        opts = crep.ContinuumReplayOptions(
+            run_id=f"midstep-k{k_exch}",
+            run_label=f"Mid-step K_exch={k_exch}",
+            include_intracellular_species=("S",),
+            primary_field_species="S",
+        )
+
+        # 1. Refuses starting from a mid-step checkpoint (elapsed > 0).
+        with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+            with crep.ContinuumReplayRecorder(
+                tmp_path / f"bad-init-k{k_exch}", spec, metadata=meta, options=opts
+            ) as r_bad:
+                r_bad.record_initial(dt_q, SimpleNamespace(**_mk_row(0, dt_q)))
+
+        # 2. Live segment path: bodies records all 6 times; field/exchange stay on original dates.
+        pkg_live = tmp_path / f"pkg-live-k{k_exch}"
+        with crep.ContinuumReplayRecorder(pkg_live, spec, metadata=meta, options=opts) as r_live:
+            r_live.record_initial(0.0, SimpleNamespace(**_mk_row(0, 0.0)))
+            for seg_idx, (t_end, sk, el) in enumerate(seq[1:], start=1):
+                r_live.record_live_segment(
+                    SimpleNamespace(
+                        end_time=t_end,
+                        end_step=seg_idx,
+                        checkpoint=SimpleNamespace(state=SimpleNamespace(**_mk_row(sk, el))),
+                        propulsion=None,
+                        observations=None,
+                        field_readout=None,
+                        port_positions=None,
+                    )
+                )
+            rep_live = r_live.finalize()
+        assert [rep_live["readable"], rep_live["problems"], rep_live["notes"]] == [True, [], []]
+        assert V.check(pkg_live)["problems"] == []
+        _, view_live = entries(pkg_live, f"midstep-k{k_exch}")
+        s_map_live = {s["stream_id"]: s for s in view_live["streams"]}
+        expected_body_t = [t for t, _, _ in seq]
+        expected_field_t = [0.0, dt, 2.0 * dt] if k_exch == 1 else [0.0, 2.0 * dt]
+        assert stored(pkg_live, "bodies-time-s0", f"midstep-k{k_exch}").tolist() == expected_body_t
+        assert stored(pkg_live, "field-time-s0", f"midstep-k{k_exch}").tolist() == expected_field_t
+        assert len(s_map_live["bodies"]["segments"]) == 1
+        assert len(s_map_live["field"]["segments"]) == 1
+
+        # 3. Offline record_window path produces identical cadence and passes V.check!
+        pkg_win = tmp_path / f"pkg-win-k{k_exch}"
+        rows = [_mk_row(sk, el) for _, sk, el in seq]
+        fields = tuple(rows[0].keys())
+        Hist = NamedTuple("Hist", [(f, np.ndarray) for f in fields])
+        hist = Hist(*(np.stack([rd[f] for rd in rows], axis=0) for f in fields))
+        win = SimpleNamespace(
+            times=np.asarray(expected_body_t, dtype=np.float64),
+            history=hist,
+            observations=None,
+            start_step=0,
+        )
+        rep_win = crep.export_continuum_replay(pkg_win, spec, win, metadata=meta, options=opts)
+        assert [rep_win["readable"], rep_win["problems"], rep_win["notes"]] == [True, [], []]
+        assert V.check(pkg_win)["problems"] == []
+        assert stored(pkg_win, "bodies-time-s0", f"midstep-k{k_exch}").tolist() == expected_body_t
+        assert stored(pkg_win, "field-time-s0", f"midstep-k{k_exch}").tolist() == expected_field_t
+
+        # 4. Crossing an exchange boundary into a mid-step (delta == k_exch and elapsed > 0) refused!
+        with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+            with crep.ContinuumReplayRecorder(
+                tmp_path / f"bad-live-skip-k{k_exch}", spec, metadata=meta, options=opts
+            ) as r_skip:
+                r_skip.record_initial(0.0, SimpleNamespace(**_mk_row(0, 0.0)))
+                r_skip.record_live_segment(
+                    SimpleNamespace(
+                        end_time=float(k_exch) * dt + dt_q,
+                        end_step=1,
+                        checkpoint=SimpleNamespace(state=SimpleNamespace(**_mk_row(k_exch, dt_q))),
+                        propulsion=None,
+                        observations=None,
+                        field_readout=None,
+                        port_positions=None,
+                    )
+                )
+
+        bad_rows = [_mk_row(0, 0.0), _mk_row(k_exch, dt_q)]
+        bad_hist = Hist(*(np.stack([rd[f] for rd in bad_rows], axis=0) for f in fields))
+        bad_win = SimpleNamespace(
+            times=np.asarray([0.0, float(k_exch) * dt + dt_q], dtype=np.float64),
+            history=bad_hist,
+            observations=None,
+            start_step=0,
+        )
+        with pytest.raises(crep.RecordingRefused, match="exchange-interval boundary"):
+            crep.export_continuum_replay(
+                tmp_path / f"bad-win-skip-k{k_exch}", spec, bad_win, metadata=meta, options=opts
+            )
+
+
