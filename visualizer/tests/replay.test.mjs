@@ -129,6 +129,21 @@ test("a run is found inline in the page first, then fetched from beside it", asy
 
   await assert.rejects(loadRun(entry, { root: null, fetcher: async () => ({ ok: false, status: 404 }) }), /404/);
   await assert.rejects(loadRun({ ...entry, id: "e07-v1--another--seed9" }, { root: null, fetcher }), /holds run/);
+
+  // A request that gets no answer is made again, twice at most; an answer, "not there" included, is taken at its word (22
+  // December 2026: one request the network dropped left a whole view empty).
+  const dropping = (drops, status = 200) => {
+    const counted = { asked: 0 };
+    counted.fetcher = async () => {
+      counted.asked += 1;
+      if (counted.asked <= drops) throw new TypeError("Failed to fetch");
+      return { ok: status === 200, status, json: async () => JSON.parse(text) };
+    };
+    return counted;
+  };
+  const [once, never, missing] = [dropping(1), dropping(Infinity), dropping(0, 404)], from = (counted) => loadRun(entry, { root: null, fetcher: counted.fetcher });
+  await Promise.all([from(once).then((run) => assert.equal(run.id, entry.id)), assert.rejects(from(never), /^TypeError: Failed to fetch$/), assert.rejects(from(missing), /answered 404$/)]);
+  assert.deepEqual([once.asked, never.asked, missing.asked], [2, 3, 1]);
 });
 
 test("the playhead plays at its speed, stops at the end and steps by saved records", () => {
