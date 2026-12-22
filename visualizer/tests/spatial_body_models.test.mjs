@@ -1270,8 +1270,37 @@ test("the machine at a turning part's foot: drawn from the viewer's own machine 
     const said = told.call(this);
     return { ...said, legend: said.legend.replace("Every size is that file's, none the run's", "Every size is the run's") };
   };
+  model.said = null; // the words kept are of the rule before the plant
   assert.ok(!sizesTheFiles(), "planted: the legend saying the machine's sizes are the run's is caught");
   model.motorSays = told;
+  model.said = null;
+
+  // ---- Its words written once however often a followed panel asks (four times a second while the run plays), and again
+  // when what they are written from changes: the machine's file read, the threads taking their forms. Every answer is what
+  // writing them anew gives. Planted: the words kept past the file's reading.
+  const talker = new RodBacterium({ params: CHOICE.params, bindings: contrary }), write = talker.writeWords;
+  let written = 0;
+  talker.writeWords = function () {
+    written += 1;
+    return write.call(this);
+  };
+  const asks = () => {
+    for (let n = 0; n < 8; n += 1) assert.deepEqual(talker.says(), write.call(talker));
+    return written;
+  };
+  assert.equal(asks(), 1);
+  assert.match(talker.says().machine, /is still being read\.$/);
+  const early = talker.said;
+  talker.takeMachine({ data: MACHINE });
+  assert.equal(asks(), 2);
+  assert.match(talker.says().machine, /Every size is that file's/);
+  talker.said = { ...early, read: talker.machineRead, motor: talker.motor };
+  assert.throws(asks, assert.AssertionError, "planted: words kept past the machine's file being read, found");
+  talker.said = null;
+  talker.goLive();
+  assert.equal(asks(), 3);
+  assert.equal(talker.says().threads, "Each thread's form, hook, bundle, blur: the picture's own.");
+  talker.dispose();
 
   // ---- A press, as the page's own press picks (src/core/stage.js, pick): the nearest hit that is shown, by its pick,
   // past a form that gives way (pickFilter). At body 0's rear foot (part 0), from outside its rod: a ray at the middle of
