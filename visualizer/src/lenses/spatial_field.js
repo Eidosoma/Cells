@@ -491,6 +491,7 @@ class MarchedBox {
     // for a cloud that stops at what lies in it, clip space's matrix back into the guest's frame and the drawing buffer's size.
     const eye = new T.Vector3(), inverse = new T.Matrix4();
     this.mesh.onBeforeRender = (renderer, scene, camera) => {
+      guest.source.meet(renderer); // whether its card may blend the grid's values (GridSource.meet)
       inverse.copy(this.mesh.matrixWorld).invert();
       this.uniforms.uSpEye.value.copy(eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse));
       this.uniforms.uSpToClip.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.mesh.matrixWorld);

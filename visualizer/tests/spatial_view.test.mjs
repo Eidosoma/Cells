@@ -3310,6 +3310,57 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     smooth.modeFor = smooth.keptMode;
     delete smooth.keptMode;
   }
+  // Who blends the values the volume's march meets (GridSource.cardBlends): the shader by hand, or the graphics card's own
+  // filter, one read for eight. The card only where the renderer met filters 32-bit values, the way drawn blends and every
+  // cell of the rows drawn has a value; the texture's filter and the shader's way change together, asked once for each
+  // renderer and again after a lost context is restored. Planted: a row's missing values not looked for, found.
+  {
+    const run = lens.arms[0].run, source = lens.arms[0].scene.field.source, u = source.uniforms, asked = [];
+    const linear = 1006, nearest = 1003, filterOf = () => source.textures[source.slotA].texture.magFilter;
+    const extensions = (has) => ({ has: (name) => (asked.push(name), has) }), able = { extensions: extensions(true) };
+    const now = () => [u.uSpGridCard.value, filterOf()], reread = () => ((source.key = null), source.textures.forEach((held) => held && (held.rowKey = null)), lens.show(true), now());
+    assert.deepEqual(now(), [0, nearest], "no renderer met: blended by hand");
+    source.meet({ extensions: extensions(false) });
+    assert.deepEqual([...now(), ...reread()], [0, nearest, 0, nearest], "a card that does not filter 32-bit values: by hand");
+    const sent = source.textures[source.slotA].texture.version;
+    source.meet(able);
+    source.meet(able);
+    assert.deepEqual([...now(), source.textures[source.slotA].texture.version - sent, asked], [0, linear, 1, ["OES_texture_float_linear", "OES_texture_float_linear"]], "cells with no value: by hand still, the filter given with its values once, and each renderer asked once");
+    source.allGiven = () => true;
+    assert.equal(reread()[0], 1, "planted: a row's missing values not looked for, found");
+    delete source.allGiven;
+    assert.equal(reread()[0], 0);
+    // Every cell given a value (the mask kept, nothing missing under it): the card's, but in the ways that blend nothing.
+    const fieldRow = run.fieldRow;
+    run.fieldRow = (id, segment, row, more) => fieldRow.call(run, id, segment, row, { ...more, none: 0 });
+    assert.deepEqual(reread(), [1, linear], "every cell with a value: the card's");
+    const ways = Object.fromEntries(Object.entries(MODES).map(([name, mode]) => ((u.uSpGridMode.value = mode), [name, source.cardBlends()])));
+    assert.deepEqual(ways, { cell: false, nearest: false, linear: true, smooth: true });
+    source.smooth = false;
+    lens.show(true);
+    assert.equal(u.uSpGridCard.value, 0, "each cell its own value: nothing blended");
+    source.smooth = true;
+    lens.show(true);
+    // Between two saved times both rows count; a context lost and restored gives the renderer new extensions: asked again.
+    u.uSpGridTwo.value = 1;
+    source.slotB = 1 - source.slotA;
+    source.textures[source.slotB] = { ...source.textures[source.slotA], whole: false };
+    assert.equal(source.cardBlends(), false, "the later row with a missing value: by hand");
+    source.textures[source.slotB] = null;
+    source.slotB = source.slotA;
+    u.uSpGridTwo.value = 0;
+    able.extensions = extensions(false);
+    source.meet(able);
+    assert.deepEqual(now(), [0, nearest], "a restored context that no longer filters: by hand, at once");
+    able.extensions = extensions(true);
+    source.meet(able);
+    assert.deepEqual(now(), [1, linear]);
+    source.forget();
+    assert.equal(u.uSpGridCard.value, 0, "no row held: nothing for the card to blend");
+    run.fieldRow = fieldRow;
+    source.meet(null);
+    assert.deepEqual(reread(), [0, nearest], "as before any renderer was met");
+  }
   // The line under the field's scale (VIEWER_AND_PACKAGER.md, section 19.12): what the picture is of while it is not the
   // time shown's, said in view; nothing once it is. Each state of the source, as the page reads it.
   {

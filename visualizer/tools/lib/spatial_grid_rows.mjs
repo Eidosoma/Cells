@@ -414,6 +414,37 @@ export async function gridRows(t) {
   const boiled = await twoPictures(`for (const guest of lens.fields.guests.values()) { const u = guest.drawings.get("volume")?.box.uniforms; if (u) u.uSpOpacity.value *= 1 + 0.2 * Math.random(); }`);
   check("grids: a planted fault is caught: a volume's picture changing at each picture at rest", boiled > 0, JSON.stringify({ differ: boiled }));
   await evaluate(`(() => { for (const guest of ${LENS}.fields.guests.values()) guest.drawings.get("volume")?.lay(); ${LENS}.stage.invalidate(); return true; })()`);
+  // ---- 7. The card's own filter in the volume's march (spatial_field_grid.js, spGridMarch, GridSource.cardBlends): one
+  // picture either way. Each volume drawn twice at rest, its values blended by the card's filter and then by hand as the
+  // slice's are: no pixel more than 2 levels of 255 apart, and at most one in 10,000 by 2. What is left is the filter's
+  // own: it takes each value's weight in 256 steps (measured on 22 December 2026 on thirteen views of 5.2 million pixels
+  // each: never more than 2, and by 2 at one pixel in 70,000 at most). On cells drawn smoothly at a saved time (this
+  // medium) and between two (the fixture's run that is solved from 0.5 s), and on nodes blended between. Where a cell has
+  // no value, and where each cell is drawn in its own value, the card is not asked. Planted: the half cell from a
+  // texture's edge to its first value left out.
+  const blendRead = () => evaluate(`(() => {
+    const lens = ${LENS}, stage = lens.stage, gl = stage.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const guests = [...lens.fields.guests.values()].filter((guest) => guest.drawings.get("volume")?.mesh.visible && guest.epoch?.grid), ways = guests.map((guest) => guest.source.uniforms);
+    const shot = () => { stage.draw(); stage.renderer.setRenderTarget(null); const out = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+    const apart = (a, b) => { let most = 0, two = 0, any = 0; for (let k = 0; k < a.length; k += 4) { const d = Math.max(Math.abs(a[k] - b[k]), Math.abs(a[k + 1] - b[k + 1]), Math.abs(a[k + 2] - b[k + 2])); if (d > most) most = d; if (d) any += 1; if (d > 1) two += 1; } return { most, two, any }; };
+    const filters = Boolean(gl.getExtension("OES_texture_float_linear")), card = shot(), asked = ways.map((u) => u.uSpGridCard.value);
+    for (const u of ways) u.uSpGridCard.value = 0;
+    const hand = shot();
+    for (const guest of guests) guest.drawings.get("volume").mesh.visible = false;
+    const bare = shot();
+    for (const guest of guests) guest.drawings.get("volume").mesh.visible = true;
+    ways.forEach((u, k) => (u.uSpGridCard.value = asked[k]));
+    lens.stage.invalidate();
+    return { filters, asked, mode: ways.map((u) => u.uSpGridMode.value), rows: ways.map((u) => 1 + u.uSpGridTwo.value), pixels: w * h, water: apart(hand, bare).any, ...apart(card, hand) };
+  })()`);
+  const blendHeld = (found) => found.asked.length > 0 && found.asked.every((one) => one === (found.filters ? 1 : 0)) && found.water > 2000 && found.most <= 2 && found.two <= found.pixels / 10000;
+  const blends = { cells: await blendRead() };
+  await caught(
+    "the half cell from a texture's edge to its first value left out of the card's reads",
+    async () => blendHeld(await blendRead()),
+    `(() => { for (const { box: { material } } of ${volumesOf}) { material.keptShader = material.fragmentShader; material.fragmentShader = material.fragmentShader.replace("(g - vec3(uSpGridFrom)) / vec3(uSpGridSize)", "(g - 0.5 - vec3(uSpGridFrom)) / vec3(uSpGridSize)"); material.needsUpdate = true; } ${LENS}.stage.invalidate(); return true; })()`,
+    `(() => { for (const { box: { material } } of ${volumesOf}) { material.fragmentShader = material.keptShader; delete material.keptShader; material.needsUpdate = true; } ${LENS}.stage.invalidate(); return true; })()`
+  );
   const thinRead = async () => {
     const from = await evaluate(`(() => { const v = [...${LENS}.fields.guests.values()][0].drawings.get("volume"); ${LENS}.stage.draw(); return { ...v.thin }; })()`);
     await evaluate(`(() => { const lens = ${LENS}; lens.hints?.camera?.leave?.(); lens.stage.rig.instant = true; lens.stage.rig.setView({ distance: lens.stage.rig.distance * 0.2 }); lens.stage.invalidate(); return true; })()`);
@@ -658,6 +689,17 @@ export async function gridRows(t) {
   await open(`package=${GRID_PACKAGE}&field=node-level%3Bdrawn%3Dslice%2Bvolume%3Bopacity%3D0.05%3Bfactor%3D2%3Bmember%3Dm1&time=0.25`);
   const carried = { address: await address(), state: await evaluate(`[${F}.opacity, ${F}.factor, ${F}.member, [...${F}.drawn].join("+"), ${LENS}.arms[0].scene.field.source.member, ${LENS}.arms[0].scene.field.source.factor]`) };
   check("grids: 13. a link opens on the way drawn, the level read, the volume's opacity and the member it names, and the address carries them", same(carried.state, [0.05, 2, "m1", "slice+volume", 1, 2]) && carried.address === "node-level;drawn=slice+volume;opacity=0.05;factor=2;member=m1", JSON.stringify(carried));
+
+  // The other grids of row 7's two ways: these nodes; cells between two saved times; and a grid with cells of no value,
+  // smoothly and each cell its own, where the card is never asked.
+  blends.nodes = await blendRead();
+  await open(`package=${GRID_PACKAGE}&field=level%3Bdrawn%3Dvolume%3Bopacity%3D0.05&time=0.6`, { own: true });
+  blends.between = await blendRead();
+  await open(`${SOLVED}%3Bdrawn%3Dvolume&time=0.25`, { own: true });
+  blends.holed = await blendRead();
+  await open(`package=${GRID_PACKAGE}&field=level%3Bdrawn%3Dvolume%3Bopacity%3D0.05%3Bbetween%3Dcells&time=0.6`, { own: true });
+  blends.apart = await blendRead();
+  check("grids: 7. a volume blended by the card's own filter is the picture blended by hand, to 2 levels of 255 and by 2 at one pixel in 10,000 at most, on cells at a saved time, on cells between two and on nodes; where a cell has no value, and where each cell is drawn in its own, the card is not asked", ["cells", "nodes", "between"].every((name) => blendHeld(blends[name])) && same([blends.cells.mode, blends.nodes.mode, blends.between.mode, blends.between.rows], [[3], [2], [3], [2]]) && same([blends.holed.asked, blends.holed.mode, blends.apart.asked, blends.apart.mode], [[0], [3], [0], [0]]) && blends.holed.water > 2000 && blends.apart.water > 2000, JSON.stringify(blends));
 
   // ---- 14. On a phone's window in the dark theme: the grid's controls stand in the window, and the slice is the scale's
   // colour in that theme.
