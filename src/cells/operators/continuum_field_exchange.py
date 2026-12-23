@@ -4384,6 +4384,29 @@ def bind_buffered(
     return state, layout
 
 
+def _disjoint_ok_if_enforced(enforce_disjoint, idx, w, *, xp):
+    """Check port disjointness only when `enforce_disjoint` is True, skipping the check
+    completely when overlap is permitted (`overlap_mode == 'volume_partitioned'`)."""
+    if idx.shape[0] <= 1:
+        return xp.asarray(True, dtype=bool)
+    if xp is np:
+        if not bool(enforce_disjoint):
+            return np.asarray(True, dtype=bool)
+        return ~cg.footprints_overlap(idx, w, xp=np)
+    if isinstance(enforce_disjoint, (bool, np.bool_)):
+        if not bool(enforce_disjoint):
+            return xp.asarray(True, dtype=bool)
+        return ~cg.footprints_overlap(idx, w, xp=xp)
+    import jax
+
+    return jax.lax.cond(
+        enforce_disjoint,
+        lambda args: ~cg.footprints_overlap(args[0], args[1], xp=xp),
+        lambda _: xp.asarray(True, dtype=bool),
+        (idx, w),
+    )
+
+
 def apply_event_buffered(state, control, p, *, box_span_xyz=None, xp):
     """Phase 2b start-of-step event: sample partitioned stocks, perform electroneutral bulk
     re-staging via declared unmoved monovalent counter_ion (0.0 C charge shift), book exact
@@ -4446,7 +4469,7 @@ def apply_event_buffered(state, control, p, *, box_span_xyz=None, xp):
         box_span_xyz=box_span_xyz,
         xp=xp,
     )
-    disjoint_ok = xp.where(p.field_enforce_disjoint, ~cg.footprints_overlap(idx, w, xp=xp), True)
+    disjoint_ok = _disjoint_ok_if_enforced(p.field_enforce_disjoint, idx, w, xp=xp)
     sigma, _ = cg.compute_overlap_partitions(idx, w, n_vox, volume_ratios=rho, xp=xp)
     sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
     safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
@@ -6699,7 +6722,7 @@ def apply_event_increment(state, control, p, *, base_mode: str, box_span_xyz=Non
         c_sample = xp.where(xp.isfinite(c_tot_in) & (c_tot_in > 0.0), c_tot_in, 1.0)
     else:
         disjoint_ok = (
-            xp.where(p.field_enforce_disjoint, ~cg.footprints_overlap(idx, w, xp=xp), True)
+            _disjoint_ok_if_enforced(p.field_enforce_disjoint, idx, w, xp=xp)
             if base_mode == "buffered"
             else xp.asarray(True)
         )
@@ -8555,7 +8578,7 @@ def apply_event_buffered_dormant(state, control, p, active_port_mask, *, box_spa
     )
     idx = xp.where(port_act[:, None], idx_raw, 0)
     w = xp.where(port_act[:, None], w_raw, 0.0)
-    disjoint_ok = xp.where(p.field_enforce_disjoint, ~cg.footprints_overlap(idx, w, xp=xp), True)
+    disjoint_ok = _disjoint_ok_if_enforced(p.field_enforce_disjoint, idx, w, xp=xp)
     sigma, _ = cg.compute_overlap_partitions(idx, w, n_vox, volume_ratios=rho, xp=xp)
     sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
     safe_sigma = xp.where(port_act & xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
@@ -9422,7 +9445,7 @@ def apply_event_increment_dormant(
         c_sample = xp.where(act_sp & xp.isfinite(c_tot_in) & (c_tot_in > 0.0), c_tot_in, 0.0)
     else:
         disjoint_ok = (
-            xp.where(p.field_enforce_disjoint, ~cg.footprints_overlap(idx, w, xp=xp), True)
+            _disjoint_ok_if_enforced(p.field_enforce_disjoint, idx, w, xp=xp)
             if base_mode == "buffered"
             else xp.asarray(True)
         )

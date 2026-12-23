@@ -457,7 +457,8 @@
   "/mnt/workspaces/Cells/gate-fr69-20261218/measure/measured.json",
   "/mnt/workspaces/Cells/gate-tier3-refresh-20261219/measure/measured.json",
   "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/measure/measured.json",
-  "/mnt/workspaces/Cells/o2-atp-synthase-measure-20261221/measure/measured.json"
+  "/mnt/workspaces/Cells/o2-atp-synthase-measure-20261221/measure/measured.json",
+  "/mnt/workspaces/Cells/o2-second-machine-measure-20261223/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3904,6 +3905,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/o2-atp-synthase-machine",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-21T20:53:45+00:00"
+  },
+  {
+   "git_revision": "bd041f22c11dd59041790125e295c77553a86776",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/o2-second-machine-20261223",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-23T12:03:31+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6726,6 +6734,14 @@
    {
     "file": "tests/unit/test_atp_synthase_machine.py",
     "seconds": 67.79,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_bacterial_flagellar_motor_machine.py",
+    "seconds": 115.97,
     "exit_code": 0,
     "counts": {
      "passed": 2

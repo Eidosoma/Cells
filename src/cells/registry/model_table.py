@@ -273,4 +273,7 @@ MODELS = MappingProxyType(
 # Static homes for declared runnable molecular machines (docs/O2_DECLARED_MACHINES_DESIGN.md).
 # Loaded once by registry/machines.py so the active machine registry and companion machines
 # manifest never depend on import order.
-MACHINE_HOMES = ("cells.machines.atp_synthase",)
+MACHINE_HOMES = (
+    "cells.machines.atp_synthase",
+    "cells.machines.bacterial_flagellar_motor",
+)
