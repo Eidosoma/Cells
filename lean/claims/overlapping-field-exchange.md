@@ -2,12 +2,13 @@
 
 # Overlapping ports preserve positive stocks and share at most one voxel volume
 
-At one neutral exchange boundary, each port draws the same fraction of its sampled stock and volume. All ports together draw at most the available fraction of each voxel. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.
+Each neutral port draws the same fraction of its sampled stock and contact volume. The allocation preserves its sampled concentration and cannot overdraw a voxel. With a uniform concentration and enough volume at each touched voxel, every mesh gives the same amount for the same physical box. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.
 
 ## Assumptions
 
 - A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.
-- The volume divisor of a port is the largest total weight at any voxel it touches, with a lower bound of one. Its staged input is the corresponding share of the original stock. Initial voxel stocks and stage endpoints are positive.
+- For a physical box each weight is the intersection volume divided by contact volume, including periodic images. The proof takes these weights as inputs. The positive ratio ρ is contact volume divided by voxel volume. The original one-voxel case has ρ = 1.
+- Total demand at a voxel is the sum of ρ times geometric weight over ports. Each port divides its requested amounts and volume by the largest demand where its weight is positive, with a minimum divisor of one. Initial voxel stocks and stage endpoints are positive.
 - A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic.
 
 ## Lean proof
@@ -31,16 +32,37 @@ At one neutral exchange boundary, each port draws the same fraction of its sampl
 - [CellsProofs.Tissue.OverlappingFieldExchange.exchange_conserves](../CellsProofs/Tissue/OverlappingFieldExchange.lean#L160)
 - [CellsProofs.Tissue.OverlappingFieldExchange.nearest_two_shares](../CellsProofs/Tissue/OverlappingFieldExchange.lean#L174)
 - [CellsProofs.Tissue.OverlappingFieldExchange.shared_two_endpoints](../CellsProofs/Tissue/OverlappingFieldExchange.lean#L181)
+- [CellsProofs.Tissue.BoxContact.lower_face_floor](../CellsProofs/Tissue/BoxContact.lean#L20)
+- [CellsProofs.Tissue.BoxContact.load_of_intersections](../CellsProofs/Tissue/BoxContact.lean#L34)
+- [CellsProofs.Tissue.BoxContact.scale_pos](../CellsProofs/Tissue/BoxContact.lean#L52)
+- [CellsProofs.Tissue.BoxContact.capacity](../CellsProofs/Tissue/BoxContact.lean#L56)
+- [CellsProofs.Tissue.BoxContact.staged_amount](../CellsProofs/Tissue/BoxContact.lean#L61)
+- [CellsProofs.Tissue.BoxContact.allocated_volume](../CellsProofs/Tissue/BoxContact.lean#L67)
+- [CellsProofs.Tissue.BoxContact.concentration](../CellsProofs/Tissue/BoxContact.lean#L73)
+- [CellsProofs.Tissue.BoxContact.uniform_contact](../CellsProofs/Tissue/BoxContact.lean#L79)
+- [CellsProofs.Tissue.BoxContact.secretion_credit](../CellsProofs/Tissue/BoxContact.lean#L89)
+- [CellsProofs.Tissue.BoxContact.finalStock_pos](../CellsProofs/Tissue/BoxContact.lean#L102)
+- [CellsProofs.Tissue.BoxContact.exchange_conserves](../CellsProofs/Tissue/BoxContact.lean#L111)
 
 Direct proof subject `cells.operator.continuum_field_exchange@1`
 
-Proof sources [Mathlib finite supremum bounds imported to bound every port allocation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721) · [Mathlib Equiv.sum_comp imported to reindex finite port sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658) · [Local port balance and proportional-uptake specialization](../CellsProofs/Tissue/ContinuumFieldExchange.lean)
+Proof sources [Mathlib finite supremum bounds imported to bound every port allocation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721) · [Mathlib Equiv.sum_comp imported to reindex finite port sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658) · [Local port balance and proportional-uptake specialization](../CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Mathlib Finset.sum_div specialized to the total intersection volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Field.lean#L22) · [Mathlib Finset.mul_sum specialized to the volume-scaled sample](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51) · [Mathlib Int.floor_eq_iff specialized to the lower face of a box](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Ring.lean#L69)
 
 Uses [Finite field exchange conserves stock and releases the ideal mixing heat](continuum-field-exchange.md)
 
 ## Numerical comparison
 
-**Failed.** Within each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded.
+**Failed.** On D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.
+
+Within each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Physical volume and box span](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/operators/continuum_field_exchange.py#L534) · [Box intersections and voxel indices](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/numerics/continuum_grid.py#L1952) · [Volume-weighted allocation and total-storage return](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/numerics/continuum_grid.py#L2466) · [Increment sampling and return](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/numerics/continuum_grid.py#L6902) · [Field event with total storage](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/operators/continuum_field_exchange.py#L3133) · [Field event with increment storage](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/operators/continuum_field_exchange.py#L6619) · [Two-port fixture](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/tests/unit/test_species_exchange.py#L5824) · [Physical volume and lower-face proofs](https://github.com/Eidosoma/Cells/blob/aa9684996a999e5102e58be3dcb0ec7709ae4ab8/lean/CellsProofs/Tissue/BoxContact.lean) · [Shared allocation and material balance](https://github.com/Eidosoma/Cells/blob/aa9684996a999e5102e58be3dcb0ec7709ae4ab8/lean/CellsProofs/Tissue/OverlappingFieldExchange.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/aa9684996a999e5102e58be3dcb0ec7709ae4ab8/lean/checks/box_contact.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/aa9684996a999e5102e58be3dcb0ec7709ae4ab8/lean/PROGRESS.md#d540-box-contact)
+
+[Tested engine 2f2c701acdf9](https://github.com/Eidosoma/Cells/commit/2f2c701acdf99239e70880a91f75c8ef619127bb) · [Evidence checkpoint aa9684996a99](https://github.com/Eidosoma/Cells/commit/aa9684996a999e5102e58be3dcb0ec7709ae4ab8)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

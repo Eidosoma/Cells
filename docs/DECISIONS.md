@@ -3657,6 +3657,35 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS (`done = 0`, `8.2 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `64fe3675544c` [tree `0478c841c978`] landed bit-for-bit on `main` `d2118347b`):** `preflight` 0, IDs `12,358 → 12,358` (`+0`, `0` missing), pre-lock `7/7` (`151 s`, `cold 0`), `strace`-selected Tiers 1+2 **`54/54` `0 changed`** (`47` ran + `7` reused, `341 s`, `cold 0`), privacy scan `0/0/0/0`.
 - **Cold `nightly/20261223` (`d2118347b`, Lane A):** **[PASSED](/mnt/workspaces/Cells/nightly/20261223/verdict.json)** (`tiers_exit: 0`, `map_exit: 0`, `map_verdict: "passed"`, `0 changed`, `526/529` traced, fresh `scope-map.json` published).
 
+## D543: Lean D540 operator-link refresh & box-contact proofs/reproducer (`lean-d540-box-contact-20261222` `67c8ce527` → `125a368cb`) landed
+
+2026-12-23.
+
+- **Lean D540 inventory & box-contact branch (`lean-d540-box-contact-20261222` `67c8ce527a25` → `125a368cb6a5`, `9` strictly `lean/`-only files, `+0` pytest IDs):**
+  - Includes `b0be02df4` (refreshes `lean/registry.json` & `lean/COVERAGE.md` for nine operator source links moved by D540, retaining `75/75` laws and `40/40` operators) plus `lean/CellsProofs/Tissue/BoxContact.lean`, `lean/checks/box_contact.py`, and updated `lean/claims/overlapping-field-exchange.md` / `lean/claims.json` / `lean/PROGRESS.md` / `lean/README.md`.
+  - All `80/80` NumPy-geometry allocation and return cases pass; opens an actionable compiled CPU JAX sampling finding on D540 aligned physical box contacts (`6/16` field events fail under compiled CPU JAX while `8/8` NumPy pass, linked to XLA FMA/lower-edge rounding in `src/cells/numerics/continuum_grid.py:_box_overlap_stencils`) — queued for immediate engine fix.
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 67c8ce527 /mnt/workspaces/Cells/lean-d540-box-contact-20261222/qualification origin/main` returned **`GO`** against `2b3d1fb7b`: gate `done = 0`, gated head exact tip, empty patch, clean trial merge (`9` strictly `lean/`-only files), all cited commits valid, privacy scan `0/0/0/0`.
+
+## D544: `visualizer` head 24 (`ae9052170` → `cc77dc279`, 3D PDB-measured Machines bench shapes) landed
+
+2026-12-23.
+
+- **`visualizer` head 24 (`origin/visualizer` `ae90521702a8` → `cc77dc279964`, `99` files strictly under `visualizer/`, `0` `src/` or watched parity files, `+0` pytest IDs):**
+  - Replaces flat cards on the Machines bench with 3D shapes measured from experimental PDB structures across species benches (drawn/cards: planarian `73/0`, human `76/0`, mouse `76/0`, fruit fly `73/0`, thale cress `39/5`, *M. pneumoniae* `10/1`, Syn3A `8/1`, with all 7 remaining cards stating their reasons and borrowed relative structures disclosing entry, organism, and approximation upfront without changing any Cells modelling claim or status).
+  - Viewer checks at `714ac313f` (note + main docs merge above): browser `129/129` (`3,685/3,685`), Node `1,237` passed / `0` failed / `1` not run; privacy scan `0/0/0/0`.
+- **Lane B `strace`-scoped non-`src/` stack gate (`/mnt/workspaces/Cells/gate-viz-h24-r2-20261223/out/{stack.json,stack.log,gate/gate.log}`):**
+  - First attempt (`/mnt/workspaces/Cells/gate-viz-h24-20261223/out/`) passed `53/54` and hit a transient `300 s` wall-clock timeout on unrelated `tests/unit/test_gates_gate.py` (`now: [null, {}]`, zero assertion failures, passing in `88 s` on bisect) under heavy concurrent host load.
+  - **Retry PASS (`done = 0`, `237 s` tiers / `5.7 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `cc77dc279964` [tree `4724b3cdcc87`] landed bit-for-bit on `main` `7b4eec429`):** `preflight` 0, IDs `12,358 → 12,358` (`+0`, `0` missing), pre-lock `7/7`, `strace`-selected Tiers 1+2 **`54/54` `0 changed`** (`47` ran + `7` reused, `237 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+## D545: Lean D540 split-field timing & compensated restaging proofs (`lean-field-clock-20261223` `8a2277c15` → `1ead1ea9a`) landed
+
+2026-12-23.
+
+- **Lean D540 field-clock & compensated-restaging branch (`lean-field-clock-20261223` `8a2277c1533e` → `1ead1ea9a202`, `9` strictly `lean/`-only files, `+0` pytest IDs):**
+  - Adds `lean/CellsProofs/Tissue/FieldClock.lean` (`10` new axiom-checked Lean 4.19 theorems proving split-field timing and compensated restaging invariants) and `lean/checks/field_clock.py`, updating `lean/CellsProofs.lean`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, `lean/README.md`, `lean/claims.json`, `lean/claims/field-increment.md`, and `lean/claims/moving-port-inventory.md`.
+  - Independent numerical verification: **`60/60`** split-versus-unsplit field comparisons pass across NumPy and compiled CPU JAX; exact per-port accounting confirmed across repeated contact/separation (deliberately removing compensation produces opposite $\pm 2^{-56}\text{ fmol}$ errors invisible to global conservation); 3 existing engine regression tests pass (including compiled motor reversal and checkpoint restart).
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 8a2277c1533e2d836930bcb715d44b0b846ab527 /mnt/workspaces/Cells/lean-field-clock-20261223/qualification origin/main` returned **`GO`** against `5b8692dfa`: gate `done = 0`, gated head exact tip, empty patch, clean trial merge (`9` strictly `lean/`-only files), all cited commits valid, privacy scan `0/0/0/0`.
+
 
 
 

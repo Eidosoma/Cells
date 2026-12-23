@@ -1468,6 +1468,64 @@
       "driver": "lean/checks/cav12_availability.py",
       "record": "lean/PROGRESS.md#cav12-test-current"
     },
+    "d540-field-clock": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "2b3d1fb7b14497d0dddf24c4d63466373ddd9d42",
+      "record_revision": "c6aa355d0c2cb38286b0e5d9bd0bca5660420fe3",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Scheduler exclusion band": "src/cells/execution/grid.py#L54",
+        "Field tick span and duration check": "src/cells/operators/continuum_field_exchange.py#L2820",
+        "Start of the exchange interval": "src/cells/operators/continuum_field_exchange.py#L3160",
+        "Total storage and tick completion": "src/cells/operators/continuum_field_exchange.py#L3328",
+        "Increment storage and tick completion": "src/cells/operators/continuum_field_exchange.py#L7190",
+        "Two-word addition": "src/cells/numerics/compensated_sum.py#L126",
+        "Stored change in total mode": "src/cells/operators/continuum_field_exchange.py#L3236",
+        "Stored change in increment mode": "src/cells/operators/continuum_field_exchange.py#L6772",
+        "Per-port debit residual": "src/cells/operators/continuum_field_exchange.py#L7785",
+        "Two-port fixture inputs": "tests/unit/test_species_exchange.py#L300",
+        "Compiled live reversal and restart": "tests/unit/test_rotary_load_restart_part6.py#L882"
+      },
+      "record_inputs": {
+        "Field clock and debit proofs": "lean/CellsProofs/Tissue/FieldClock.lean",
+        "Original two-port fixture": "lean/checks/moving_port_inventory.py#L53"
+      },
+      "driver": "lean/checks/field_clock.py",
+      "record": "lean/PROGRESS.md#d540-field-clock"
+    },
+    "d540-box-contact": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "2f2c701acdf99239e70880a91f75c8ef619127bb",
+      "record_revision": "aa9684996a999e5102e58be3dcb0ec7709ae4ab8",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Physical volume and box span": "src/cells/operators/continuum_field_exchange.py#L534",
+        "Box intersections and voxel indices": "src/cells/numerics/continuum_grid.py#L1952",
+        "Volume-weighted allocation and total-storage return": "src/cells/numerics/continuum_grid.py#L2466",
+        "Increment sampling and return": "src/cells/numerics/continuum_grid.py#L6902",
+        "Field event with total storage": "src/cells/operators/continuum_field_exchange.py#L3133",
+        "Field event with increment storage": "src/cells/operators/continuum_field_exchange.py#L6619",
+        "Two-port fixture": "tests/unit/test_species_exchange.py#L5824"
+      },
+      "record_inputs": {
+        "Physical volume and lower-face proofs": "lean/CellsProofs/Tissue/BoxContact.lean",
+        "Shared allocation and material balance": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+      },
+      "driver": "lean/checks/box_contact.py",
+      "record": "lean/PROGRESS.md#d540-box-contact"
+    },
     "landed-shared-voxel-return": {
       "kind": "engine",
       "models": [
@@ -9114,13 +9172,15 @@
     {
       "id": "moving-port-inventory",
       "category": "tissue-and-conservation",
-      "title": "Changing active ports at division preserves total solute",
-      "statement": "A sampled port copies stock from the field. At a boundary count cells, other finite non-port nodes and the grid. During an interval subtract pending uptake, measured as sampled minus live stock. Returning the old footprints, splitting a mother and taking fresh samples preserves the corrected inventory up to net external supply.",
+      "title": "Moving ports preserve solute through split steps and division",
+      "statement": "A sampled port copies stock from the field. At a boundary count cells, other finite non-port nodes and the grid. During an interval subtract pending uptake, measured as sampled minus live stock. Returning the old footprints, splitting a mother and taking fresh samples preserves the corrected inventory up to net external supply. Splitting a tick around a motor reversal leaves its field date fixed. The change in the two-word restaging sum recovers signed debits after subtracting the slot change, up to rounding of the low-word additions.",
       "assumptions": [
         "Track one conserved species in fmol. Inner transfer is balanced between cells and their ports. Positive uptake increases cell inventory. Any other sources or sinks must be counted separately.",
         "The old active ports use fixed normalized footprints, positive sampled stocks and the simultaneous volume partition. Diffusion changes the grid total by the declared boundary supply.",
         "Division occurs after return and diffusion. The complementary daughter shares include equal and opposite carrier corrections. New active ports start with their live stock equal to their new sample. The exact identities allow a different finite set of ports after division.",
-        "The accumulated debit identity follows one persistent slot. An inactive interval leaves its stock unchanged and books no transfer."
+        "The accumulated debit identity follows one persistent slot. An inactive interval leaves its stock unchanged and books no transfer.",
+        "Use a positive exchange stride and positive substep durations. Interior elapsed sums must be strictly below the tick span minus the end tolerance. The final sum must be within tolerance. The clock proof uses real sums with the span supplied by the caller.",
+        "Express each stored increment in a common binary unit. Each TwoSum must preserve its exact sum across both words with no overflow or loss of the residual. The debit error vanishes if both low-word additions per update are exactly representable."
       ],
       "uses": [
         "overlapping-field-exchange",
@@ -9139,20 +9199,34 @@
           "CellsProofs.Tissue.MovingPortInventory.split_and_resample": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
           "CellsProofs.Tissue.MovingPortInventory.raw_sum_change": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
           "CellsProofs.Tissue.MovingPortInventory.disjoint_activation": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
-          "CellsProofs.Tissue.MovingPortInventory.accumulated_debit": "lean/CellsProofs/Tissue/MovingPortInventory.lean"
+          "CellsProofs.Tissue.MovingPortInventory.accumulated_debit": "lean/CellsProofs/Tissue/MovingPortInventory.lean",
+          "CellsProofs.Tissue.FieldClock.event_margin": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.interior": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.no_relatch": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.complete": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.split_inventory": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.combine_error": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.exact_carry": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.debit_error": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.debit_bound": "lean/CellsProofs/Tissue/FieldClock.lean",
+          "CellsProofs.Tissue.FieldClock.lost_word": "lean/CellsProofs/Tissue/FieldClock.lean"
         },
         "sources": {
           "Imported Cells simultaneous return balance": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/OverlappingFieldExchange.lean#L160",
           "Imported Cells daughter species balance": "https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/DivisionBridge.lean#L27",
-          "Imported Mathlib Finset.sum_range_sub for the cumulative restage ledger": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L863"
+          "Imported Mathlib Finset.sum_range_sub for the cumulative restage ledger": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L863",
+          "Imported Mathlib Finset.sum_range_sub' for successive signed transfers": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L867",
+          "Imported Mathlib Finset.abs_sum_le_sum_abs for the debit error bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234",
+          "Imported Cells binary grid and TwoSum contract, specialized locally to signed restaging": "https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/lean/CellsProofs/Chemistry/GardCache.lean#L27"
         }
       },
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d540-field-clock",
           "fr84-moving-port-ledger"
         ],
-        "result": "On six prescribed transfer steps the published neutral operator closed exactly in NumPy and compiled CPU JAX. Adding pending uptake with the wrong sign gave errors of +0.25 and −0.125 fmol. In separate kernel calls with zero transfer, the physical grid stayed at 4 fmol when a second disjoint port was sampled. Counting the copies increased the apparent total from 6 to 8 fmol. The integrated division event remains untested."
+        "result": "On D542 all 60 field dates matched with split and unsplit steps at fixed net transfers. Erasing both corrections during contact produced opposite per-port debit errors of 2⁻⁵⁶ fmol with zero total error. The separate compiled live motor reversal and restart passed. On six prescribed transfer steps the published neutral operator closed exactly in NumPy and compiled CPU JAX. Adding pending uptake with the wrong sign gave errors of +0.25 and −0.125 fmol. In separate kernel calls with zero transfer, the physical grid stayed at 4 fmol when a second disjoint port was sampled. Counting the copies increased the apparent total from 6 to 8 fmol. The integrated division event remains untested."
       },
       "biology": {
         "status": "open",
@@ -9428,10 +9502,11 @@
       "id": "overlapping-field-exchange",
       "category": "tissue-and-conservation",
       "title": "Overlapping ports preserve positive stocks and share at most one voxel volume",
-      "statement": "At one neutral exchange boundary, each port draws the same fraction of its sampled stock and volume. All ports together draw at most the available fraction of each voxel. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.",
+      "statement": "Each neutral port draws the same fraction of its sampled stock and contact volume. The allocation preserves its sampled concentration and cannot overdraw a voxel. With a uniform concentration and enough volume at each touched voxel, every mesh gives the same amount for the same physical box. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.",
       "assumptions": [
         "A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.",
-        "The volume divisor of a port is the largest total weight at any voxel it touches, with a lower bound of one. Its staged input is the corresponding share of the original stock. Initial voxel stocks and stage endpoints are positive.",
+        "For a physical box each weight is the intersection volume divided by contact volume, including periodic images. The proof takes these weights as inputs. The positive ratio ρ is contact volume divided by voxel volume. The original one-voxel case has ρ = 1.",
+        "Total demand at a voxel is the sum of ρ times geometric weight over ports. Each port divides its requested amounts and volume by the largest demand where its weight is positive, with a minimum divisor of one. Initial voxel stocks and stage endpoints are positive.",
         "A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic."
       ],
       "uses": [
@@ -9459,22 +9534,37 @@
           "CellsProofs.Tissue.OverlappingFieldExchange.endpointStock_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
           "CellsProofs.Tissue.OverlappingFieldExchange.exchange_conserves": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
           "CellsProofs.Tissue.OverlappingFieldExchange.nearest_two_shares": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
-          "CellsProofs.Tissue.OverlappingFieldExchange.shared_two_endpoints": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+          "CellsProofs.Tissue.OverlappingFieldExchange.shared_two_endpoints": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.BoxContact.lower_face_floor": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.load_of_intersections": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.scale_pos": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.capacity": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.staged_amount": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.allocated_volume": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.concentration": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.uniform_contact": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.secretion_credit": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.finalStock_pos": "lean/CellsProofs/Tissue/BoxContact.lean",
+          "CellsProofs.Tissue.BoxContact.exchange_conserves": "lean/CellsProofs/Tissue/BoxContact.lean"
         },
         "sources": {
           "Mathlib finite supremum bounds imported to bound every port allocation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721",
           "Mathlib Equiv.sum_comp imported to reindex finite port sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658",
-          "Local port balance and proportional-uptake specialization": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+          "Local port balance and proportional-uptake specialization": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "Mathlib Finset.sum_div specialized to the total intersection volume": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Field.lean#L22",
+          "Mathlib Finset.mul_sum specialized to the volume-scaled sample": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51",
+          "Mathlib Int.floor_eq_iff specialized to the lower face of a box": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Ring.lean#L69"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d540-box-contact",
           "landed-shared-voxel-return",
           "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "Within each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
+        "result": "On D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",
