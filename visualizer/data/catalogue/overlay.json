@@ -23,7 +23,7 @@
     { "id": "skeleton", "label": "The cell's skeleton", "plain": "Filaments that give a cell its shape, and the tracks its motors walk along: each drawn as a stretch of its repeat." },
     { "id": "traffic", "label": "Carrying cargo", "plain": "Motors that walk along the cell's filaments, carrying cargo from place to place." },
     { "id": "unknown", "label": "Particles whose job is not known", "plain": "Large particles whose function has not been found.", "stands": "behind", "stands_why": "Decided 19 November 2026: this group's tray stands at the back of the bench, behind the tray of the law inventory's units. Its one particle, the vault, is the largest shape on a bench; in the row before that tray it stood in front of the units' small shapes at the opening view and hid them." },
-    { "id": "organelles", "label": "Organelles", "plain": "The cell's own compartments, each far larger than any machine: they stand on a shelf behind the bench, at the bench's one scale.", "stands": "shelf", "stands_why": "Asked for on 20 November 2026: the organelles stand in the Machines view as the machines do, on a shelf above the bench, drawn with the Cell view's own models at the bench's one scale, and travelled to. They are no machines: in no tray and no count of machines." }
+    { "id": "organelles", "label": "Organelles", "plain": "The cell's own compartments or, of a bacterium or an archaeon, its cell structures: they stand on a shelf behind the bench, at the bench's one scale.", "stands": "shelf", "stands_why": "Asked for on 20 November 2026: the organelles stand in the Machines view as the machines do, on a shelf above the bench, drawn with the Cell view's own models at the bench's one scale, and travelled to. They are no machines: in no tray and no count of machines." }
   ],
   "structure_benches": {
     "physarum": "data/catalogue/structures/physarum.json",
@@ -233,6 +233,26 @@
       "id": "endocytic-vesicle", "label": "Endocytic vesicle", "group": "organelles", "drawn_at": "endocytic vesicle",
       "plain": "A small vesicle or short tubule of membrane taken in from the cell's surface and marked by the protein Rab5: among the first stations of the way in (endocytosis), before the early endosome.",
       "records": []
+    },
+    {
+      "id": "nucleoid", "label": "Nucleoid", "group": "organelles", "cell_has": "its DNA, in the whole cell",
+      "plain": "The part of a bacterium's cytoplasm where its DNA lies, folded with the proteins that pack it. No membrane surrounds it.",
+      "records": []
+    },
+    {
+      "id": "flagellum", "label": "Flagellum", "group": "organelles", "cell_has": "its flagella, on the whole cell",
+      "plain": "A long thread of protein, wound as a helix, that a motor at its foot turns to push the cell along. The motor is on the bench, among the machines.",
+      "records": []
+    },
+    {
+      "id": "cell-envelope", "label": "Cell envelope", "group": "organelles", "cell_has": "its envelope, round the whole cell",
+      "plain": "What bounds the cell, layer on layer: a membrane, a wall in the space outside it, and a second membrane.",
+      "records": []
+    },
+    {
+      "id": "cell-membrane", "label": "Cell membrane", "group": "organelles", "cell_has": "its membrane, round the whole cell",
+      "plain": "The one membrane that bounds the cell: two facing layers of lipid, with proteins set in it. No wall and no second membrane lies outside it.",
+      "records": []
     }
   ],
   "species": {
@@ -245,7 +265,8 @@
       { "kind": "lon", "named": { "capability": "cap.machines", "word": "Lon" }, "size": { "measure": "ecoli-lon" } },
       { "kind": "signal-recognition-particle", "size": { "measure": "ecoli-signal-recognition-particle" } },
       { "kind": "dna-polymerase-iii", "size": { "measure": "ecoli-dna-polymerase-iii" } },
-      { "kind": "degradosome", "no_size": "No shape stands for it: of the parts of E. coli's machine that were looked for, the only one with a candidate here is enolase; RNase E, on which the others gather, has none by its family. The one piece of the machine in hand is E. coli's RNase E, so its shape would show a protein this species is not found to have (22 December 2026)." }
+      { "kind": "degradosome", "no_size": "No shape stands for it: of the parts of E. coli's machine that were looked for, the only one with a candidate here is enolase; RNase E, on which the others gather, has none by its family. The one piece of the machine in hand is E. coli's RNase E, so its shape would show a protein this species is not found to have (22 December 2026)." },
+      { "kind": "cell-membrane", "named": {"part": "membrane", "words": "one membrane and no wall"}, "illustration": "layered-envelope", "size": {"relative": "mycoplasma-membrane", "shape": "layers", "layers": [{"kind": "membrane", "label": "the membrane", "thick_nm": [5]}]} }
     ],
     "mpneumoniae": [
       { "kind": "ribosome", "named": { "capability": "cap.machines", "word": "ribosomes" }, "count": { "fact": "Ribosomes" }, "size": { "part": "ribosome" } },
@@ -258,7 +279,8 @@
       { "kind": "signal-recognition-particle", "size": { "measure": "ecoli-signal-recognition-particle" } },
       { "kind": "chaperonin", "size": { "measure": "ecoli-chaperonin" } },
       { "kind": "dna-polymerase-iii", "size": { "measure": "ecoli-dna-polymerase-iii" } },
-      { "kind": "degradosome", "no_size": "No shape stands for it: of the parts of E. coli's machine that were looked for, the only one with a candidate here is enolase; RNase E, on which the others gather, has none by its family. The one piece of the machine in hand is E. coli's RNase E, so its shape would show a protein this species is not found to have (22 December 2026)." }
+      { "kind": "degradosome", "no_size": "No shape stands for it: of the parts of E. coli's machine that were looked for, the only one with a candidate here is enolase; RNase E, on which the others gather, has none by its family. The one piece of the machine in hand is E. coli's RNase E, so its shape would show a protein this species is not found to have (22 December 2026)." },
+      { "kind": "cell-membrane", "plain": "The one membrane that bounds the cell: two facing layers of lipid, with proteins set in it. It has no wall and no second membrane outside it. At one end it is drawn out into the attachment organelle, which is on the bench, among the machines.", "named": {"part": "membrane", "words": "one membrane and no wall"}, "illustration": "layered-envelope", "size": {"fact": "Cell membrane's thickness", "shape": "layers", "layers": [{"kind": "membrane", "label": "the membrane", "thick_nm": [5]}]} }
     ],
     "ecoli": [
       { "kind": "ribosome", "named": { "capability": "cap.machines", "word": "ribosomes" }, "count": { "fact": "Ribosomes" }, "size": { "part": "ribosome" }, "proteins": { "mark": "complex", "value": "ribosome" } },
@@ -284,7 +306,10 @@
       { "kind": "degradosome", "label": "RNA degradosome (the catalytic core of RNase E)", "size": { "measure": "ecoli-degradosome" } },
       { "kind": "type-1-pilus", "label": "Type 1 pilus (a piece of its rod)", "named": { "protein": "P04128" }, "count": { "fact": "Type 1 fimbriae" }, "size": { "measure": "ecoli-type-1-pilus" } },
       { "kind": "porin", "named": { "capability": "cap.secretion", "word": "porins" }, "size": { "measure": "ecoli-porin" } },
-      { "kind": "ftsz", "label": "FtsZ (a piece of a filament)", "named": { "capability": "cap.division", "word": "FtsZ" }, "size": { "measure": "ecoli-ftsz" } }
+      { "kind": "ftsz", "label": "FtsZ (a piece of a filament)", "named": { "capability": "cap.division", "word": "FtsZ" }, "size": { "measure": "ecoli-ftsz" } },
+      { "kind": "nucleoid", "named": {"part": "nucleoid", "words": "a nucleoid, where its chromosome lies"}, "size": {"fact": "Nucleoid's size", "shape": "capsule", "across_um": [0.36], "long_um": [1.7]} },
+      { "kind": "flagellum", "named": {"part": "flagella", "words": "flagella"}, "illustration": "filament", "size": {"fact": "Flagella", "form": "normal", "shape": "helix", "thick_nm": [20, 40], "long_um": [5, 10], "what": "one thread in its normal form"} },
+      { "kind": "cell-envelope", "named": {"part": "envelope", "words": "two membranes with a wall between them"}, "illustration": "layered-envelope", "size": {"fact": "Envelope's widths", "shape": "layers", "layers": [{"kind": "membrane", "label": "the inner membrane", "thick_nm": [5.84]}, {"kind": "gap", "label": "the space up to the wall", "what_is_left_of": [20.99, 6.35, 5.34]}, {"kind": "wall", "label": "the wall", "thick_nm": [6.35]}, {"kind": "gap", "label": "the space beyond it", "thick_nm": [5.34]}, {"kind": "membrane", "label": "the outer membrane", "thick_nm": [6.87]}]} }
     ],
     "human": [
       { "kind": "ribosome", "named": { "record": "cell-structures", "word": "every cell has ribosomes" }, "size": { "measure": "animals-ribosome" } },
@@ -614,13 +639,16 @@
     }
   },
   "shelves": {
-    "note": "What the shelf's words need of each species (the viewer lane's, 23 December 2026): `whose`, how a size that is not of its own cells names it (\"not a measurement of a planarian\").",
+    "note": "What the shelf's words need of each species (the viewer lane's, 23 December 2026): `whose`, how a size that is not of its own cells names it (\"not a measurement of a planarian\"). A bacterium's shelf holds no organelles: `label` is what it is called, and `plain` says what is on it and what is not. The owner asked for the shelves of E. coli, M. pneumoniae and Syn3A.",
     "mouse": { "whose": "a mouse" },
     "planarian": { "whose": "a planarian" },
     "fruitfly": { "whose": "a fruit fly" },
     "thalecress": { "whose": "thale cress" },
     "physarum": { "whose": "Physarum" },
-    "haloferax": { "whose": "Haloferax" }
+    "haloferax": { "whose": "Haloferax" },
+    "ecoli": { "whose": "E. coli", "label": "Cell structures", "plain": "Structures of its whole cell, and none of the bench's machines: the motor at a flagellum's foot, the type 1 pilus and the chemoreceptor array are on the bench." },
+    "mpneumoniae": { "whose": "M. pneumoniae", "label": "Cell structures", "plain": "The one structure here with a measured size that is not on the bench. Its attachment organelle is on the bench, and its DNA is not drawn: it fills most of the cell and has no body of its own to draw." },
+    "syn3a": { "whose": "Syn3A", "label": "Cell structures", "plain": "The one structure here with a size in hand. Its DNA is not drawn: it spreads through the whole cell and has no body of its own to draw." }
   },
   "relatives_sizes": {
     "note": "Sizes measured in a close relative of a shelf's species, where no open paper read gives one of its own cells (the viewer lane's rule, 23 December 2026: `general_figures`). `of` names the species measured, and stands first in the panel's words.",
@@ -632,6 +660,9 @@
     } },
     "amoeba-contractile-vacuole": { "label": "Vacuole", "of": "Dictyostelium", "value": "“The average maximum area” of the contractile vacuoles of its ordinary cells, seen from one side, was 5.7 ± 0.3 µm², by light microscopy. Ours, not the paper's: a circle of that area is 2.7 µm across. A contractile vacuole takes in the cell's spare water and empties it out; a plasmodium has vacuoles of several kinds, and this is a size of one kind at its fullest", "sources": ["wight2020"], "for": {
       "physarum": "measured in Dictyostelium, a social amoeba and so another slime mould, and not a measurement of Physarum: no open paper read gives a size of its own vacuoles (looked for in Europe PMC's open-access papers on 23 December 2026)"
+    } },
+    "mycoplasma-membrane": { "label": "Cell membrane", "of": "Mycoplasma pneumoniae", "value": "“the lipid bilayer was 5 nm thick”, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle", "sources": ["kawamoto2016"], "for": {
+      "syn3a": "measured in Mycoplasma pneumoniae, another small bacterium with one membrane and no wall, and not a measurement of Syn3A: no open paper read gives a thickness of its own membrane (looked for in Europe PMC's open-access papers on 23 December 2026)"
     } }
   },
   "general_figures": {
@@ -654,6 +685,7 @@
     } }
   },
   "sources": {
+    "kawamoto2016": {"text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.", "doi": "10.1128/mBio.00243-16", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "tachikawa2023": {"text": "Tachikawa (2023) Theoretical approaches for understanding the self-organized formation of the Golgi apparatus. Development, Growth & Differentiation 65(3):161–166. Its Introduction, on most species; for the cisterna it cites Klumperman (2011). Read as Europe PMC full text PMC11520952.", "doi": "10.1111/dgd.12842", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "wight2020": {"text": "Wight, Ide and Damer (2020) Copine A regulates the size and exocytosis of contractile vacuoles and postlysosomes in Dictyostelium. FEBS Open Bio 10(6):979. Its Results, on Figures 4D and 6D. Read as Europe PMC full text PMC7262877.", "doi": "10.1002/2211-5463.12874", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "iwata2019": {"text": "Iwata and others (2019) Motor torque measurement of Halobacterium salinarum archaellar suggests a general model for ATP-driven rotary motors. Communications Biology 2:199. Its Methods, “Estimation of viscous friction”; it takes them from Kinosita and others (2016) Nature Microbiology 1:16148, on the same species. Read as Europe PMC full text PMC6534597.", "doi": "10.1038/s42003-019-0422-6", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},

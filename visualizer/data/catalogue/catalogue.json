@@ -411,7 +411,7 @@
   {
    "id": "organelles",
    "label": "Organelles",
-   "plain": "The cell's own compartments, each far larger than any machine: they stand on a shelf behind the bench, at the bench's one scale.",
+   "plain": "The cell's own compartments or, of a bacterium or an archaeon, its cell structures: they stand on a shelf behind the bench, at the bench's one scale.",
    "stands": "shelf",
    "stands_why": "Asked for on 20 November 2026: the organelles stand in the Machines view as the machines do, on a shelf above the bench, drawn with the Cell view's own models at the bench's one scale, and travelled to. They are no machines: in no tray and no count of machines."
   }
@@ -1191,6 +1191,51 @@
    "records": [],
    "species": [
     "human"
+   ]
+  },
+  {
+   "id": "nucleoid",
+   "label": "Nucleoid",
+   "group": "organelles",
+   "cell_has": "its DNA, in the whole cell",
+   "plain": "The part of a bacterium's cytoplasm where its DNA lies, folded with the proteins that pack it. No membrane surrounds it.",
+   "records": [],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "flagellum",
+   "label": "Flagellum",
+   "group": "organelles",
+   "cell_has": "its flagella, on the whole cell",
+   "plain": "A long thread of protein, wound as a helix, that a motor at its foot turns to push the cell along. The motor is on the bench, among the machines.",
+   "records": [],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "cell-envelope",
+   "label": "Cell envelope",
+   "group": "organelles",
+   "cell_has": "its envelope, round the whole cell",
+   "plain": "What bounds the cell, layer on layer: a membrane, a wall in the space outside it, and a second membrane.",
+   "records": [],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "cell-membrane",
+   "label": "Cell membrane",
+   "group": "organelles",
+   "cell_has": "its membrane, round the whole cell",
+   "plain": "The one membrane that bounds the cell: two facing layers of lipid, with proteins set in it. No wall and no second membrane lies outside it.",
+   "records": [],
+   "species": [
+    "syn3a",
+    "mpneumoniae"
    ]
   },
   {
@@ -8758,6 +8803,13 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
+  "catalogue:kawamoto2016": {
+   "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
+   "doi": "10.1128/mBio.00243-16",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "catalogue:martinezalonso2013": {
    "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
    "doi": "10.3389/fendo.2013.00041",
@@ -9688,6 +9740,16 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
+  "ecoli:berry2010": {
+   "text": "Berry J, Savva C, Holzenburg A, Young R (2010) The lambda spanin components Rz and Rz1 undergo tertiary and quaternary rearrangements upon complex formation. Protein Sci 19:1967–1977.",
+   "doi": "10.1002/pro.485",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2998730/",
+   "licence": "No open licence stated: the publisher's copyright (The Protein Society), free to read at PubMed Central; its own text states no limit on use. Its numbers alone are taken, with the citation and their place in the paper",
+   "class": "no stated terms",
+   "standing": "open paper, numbers only",
+   "where": "the legend of Figure 7: the distance between the inner and outer membranes at the mid-length of 31 cells of K-12, 25.5 ± 3.1 nm",
+   "accessed": "2026-11-17"
+  },
   "ecoli:dvoriashyna2021": {
    "text": "Dvoriashyna M, Lauga E (2021) Hydrodynamics and direction change of tumbling bacteria. PloS one 16:e0254551.",
    "doi": "10.1371/journal.pone.0254551",
@@ -9701,6 +9763,16 @@
    "licence": "CC BY",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "ecoli:matias2003": {
+   "text": "Matias VRF, Al-Amoudi A, Dubochet J, Beveridge TJ (2003) Cryo-transmission electron microscopy of frozen-hydrated sections of Escherichia coli and Pseudomonas aeruginosa. J Bacteriol 185:6112–6118.",
+   "doi": "10.1128/JB.185.20.6112-6118.2003",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC225031/",
+   "licence": "No open licence stated: the publisher's copyright (American Society for Microbiology), free to read at PubMed Central; its own text states no limit on use. Its numbers alone are taken, with the citation and their place in the paper",
+   "class": "no stated terms",
+   "standing": "open paper, numbers only",
+   "where": "Table 1, the row for E. coli K-12: the five widths, each the mean of eight measurements, made on the least deformed regions of the sections (as its methods say), and the periplasm's average compression in the sections, 32.47%",
+   "accessed": "2026-11-17"
   },
   "ecoli:mears2014": {
    "text": "Mears PJ, Koirala S, Rao CV, Golding I, Chemla YR (2014) Escherichia coli swimming is robust against variations in flagellar number. eLife 3:e01916.",
@@ -9745,6 +9817,13 @@
    "licence": "CC BY",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "ecoli:zhu2020": {
+   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.",
+   "doi": "10.1128/mBio.00143-20",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   },
   "ecoli:zhuang2025": {
    "text": "Zhuang XY, Lo CJ (2025) Decoding Bacterial Motility: From Swimming States to Patterns and Chemotactic Strategies. Biomolecules 15:170.",
@@ -10376,6 +10455,13 @@
    "class": "permissive",
    "accessed": "2026-11-15"
   },
+  "mpneumoniae:kawamoto2016": {
+   "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
+   "doi": "10.1128/mBio.00243-16",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "mpneumoniae:nakane2015": {
    "text": "Nakane and others (2015) Systematic Structural Analyses of Attachment Organelle in Mycoplasma pneumoniae. PLoS Pathog 11:e1005299.",
    "doi": "10.1371/journal.ppat.1005299",
@@ -10773,15 +10859,24 @@
  "benches": {
   "syn3a": {
    "file": "catalogue/syn3a.json",
-   "machines": 9
+   "machines": 9,
+   "organelles": 1,
+   "shelf_label": "Cell structures",
+   "shelf_plain": "The one structure here with a size in hand. Its DNA is not drawn: it spreads through the whole cell and has no body of its own to draw."
   },
   "mpneumoniae": {
    "file": "catalogue/mpneumoniae.json",
-   "machines": 11
+   "machines": 11,
+   "organelles": 1,
+   "shelf_label": "Cell structures",
+   "shelf_plain": "The one structure here with a measured size that is not on the bench. Its attachment organelle is on the bench, and its DNA is not drawn: it fills most of the cell and has no body of its own to draw."
   },
   "ecoli": {
    "file": "catalogue/ecoli.json",
-   "machines": 24
+   "machines": 24,
+   "organelles": 3,
+   "shelf_label": "Cell structures",
+   "shelf_plain": "Structures of its whole cell, and none of the bench's machines: the motor at a flagellum's foot, the type 1 pilus and the chemoreceptor array are on the bench."
   },
   "human": {
    "file": "catalogue/human.json",

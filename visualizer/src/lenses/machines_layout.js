@@ -291,7 +291,8 @@ export function layoutOf(items, groups, { columns = 3, measured = {}, ions = "io
  *
  * The small ones (`SHELF.small.um` at their longest, or less: a mitochondrion, a lysosome, a vesicle) stand on a plank of their
  * own between the bench and the shelf, nearer the bench, where a stop of their own frames them (asked for on 20 November 2026:
- * on the shelf beside a nucleus they were a few pixels across). Each item says which plank it stands on (`plank`).
+ * on the shelf beside a nucleus they were a few pixels across). Each item says which plank it stands on (`plank`). Where every
+ * organelle is small there is one plank, the shelf's.
  */
 export const SHELF = { gap: 80, front: 420, between: 160, side: 160, back: 120, h: 12, card: { w: 300, d: 90, h: 6 }, small: { um: 1.5, gap: 50, front: 60, between: 42, side: 40, back: 60 } };
 /** Whether an organelle with its room stands on the small plank: it has a size, and is no longer than `SHELF.small.um` at its longest. */
@@ -311,19 +312,17 @@ export function shelfOf(organelles, bounds) {
     for (const item of items) item.x -= width / 2;
     return { items, width, deepest: Math.max(0, ...items.map((item) => item.d)), tallest: Math.max(1, ...items.map((item) => item.h)) };
   };
+  // One plank behind the line `behind`, as deep as its deepest organelle and its strips need, by the measures of its kind.
+  const plankOf = (list, behind, { gap, front: strip, between, side, back }, plank) => {
+    const plankFront = behind - gap, front = plankFront - strip, made = row(list, front, between, plank), minZ = front - made.deepest - back;
+    const board = { x: 0, z: (plankFront + minZ) / 2, w: made.width + 2 * side, d: plankFront - minZ };
+    return { items: made.items, plank: board, front, gap, bounds: { minX: -board.w / 2, maxX: board.w / 2, minZ, maxZ: plankFront, maxY: made.tallest } };
+  };
   const smallList = organelles.filter(isSmall), largeList = organelles.filter((organelle) => !isSmall(organelle));
-  let small = null, behind = bounds.minZ;
-  if (smallList.length) {
-    const s = SHELF.small, plankFront = bounds.minZ - s.gap, front = plankFront - s.front;
-    const made = row(smallList, front, s.between, "small");
-    const minZ = front - made.deepest - s.back;
-    const plank = { x: 0, z: (plankFront + minZ) / 2, w: made.width + 2 * s.side, d: plankFront - minZ };
-    small = { items: made.items, plank, front, bounds: { minX: -plank.w / 2, maxX: plank.w / 2, minZ, maxZ: plankFront, maxY: made.tallest } };
-    behind = minZ;
-  }
-  const plankFront = behind - SHELF.gap, front = plankFront - SHELF.front;
-  const made = row(largeList, front, SHELF.between, "shelf");
-  const minZ = front - made.deepest - SHELF.back;
-  const plank = { x: 0, z: (plankFront + minZ) / 2, w: made.width + 2 * SHELF.side, d: plankFront - minZ };
-  return { items: [...made.items, ...(small?.items || [])], plank, front, small, bounds: { minX: -plank.w / 2, maxX: plank.w / 2, minZ, maxZ: plankFront, maxY: made.tallest } };
+  // Small things alone (the one membrane of a bacterium with no wall: 23 December 2026) are the shelf itself, on a plank made for
+  // their size: no second plank stands empty behind them, and there is no stop of the small ones apart. `close`: no strip for a loupe.
+  if (smallList.length && !largeList.length) return { ...plankOf(smallList, bounds.minZ, SHELF.small, "shelf"), small: null, close: true };
+  const small = smallList.length ? plankOf(smallList, bounds.minZ, SHELF.small, "small") : null;
+  const large = plankOf(largeList, small ? small.bounds.minZ : bounds.minZ, SHELF, "shelf");
+  return { ...large, items: [...large.items, ...(small?.items || [])], small };
 }

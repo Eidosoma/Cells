@@ -649,6 +649,8 @@ const across = {
   bars: (size) => `${inUm(middleOf(size.across_um))} across, ${barsIn(middleOf(size.across_um) * 1000)}`,
   note: (size) => `${middleOf(size.across_um)} µm across`,
 };
+/** The middle of a range as the List says it: no more digits than its source could mean. */
+const rounded = (values) => Number(middleOf(values).toPrecision(4));
 const SIZE_WORDS = {
   sphere: across,
   lens: across,
@@ -656,14 +658,14 @@ const SIZE_WORDS = {
     drawn: (size, what) => `Its widest cisterna is drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${what}${size.tall_um ? `; the stack ${inUm(middleOf(size.tall_um))} tall${ofRange(size.tall_um)}` : ""}${size.cisternae ? `; with ${Math.round(middleOf(size.cisternae))} cisternae${ofRange(size.cisternae)}` : ""}.`,
     short: (size) => `cisternae ${inUm(middleOf(size.across_um))}`,
     bars: across.bars,
-    note: (size) => `its cisternae ${middleOf(size.across_um)} µm across`,
+    note: (size) => `its cisternae ${rounded(size.across_um)} µm across`,
   },
   capsule: {
     drawn: (size, what) => (size.width_choice ? `Drawn ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}. How wide it is drawn is ${size.width_choice}.`
       : `Drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${size.across_um.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}.`),
     short: (size) => (size.width_choice ? `${inUm(middleOf(size.long_um))} long` : `${shortNumber(middleOf(size.across_um))} by ${inUm(middleOf(size.long_um))}`),
     bars: (size) => (size.width_choice ? `${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.long_um) * 1000)}; its width is the picture's choice` : `${inUm(middleOf(size.across_um))} across and ${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.across_um) * 1000)} across`),
-    note: (size) => (size.width_choice ? `${middleOf(size.long_um)} µm long, its width the picture's choice` : `${middleOf(size.across_um)} µm across and ${middleOf(size.long_um)} µm long`),
+    note: (size) => (size.width_choice ? `${rounded(size.long_um)} µm long, its width the picture's choice` : `${rounded(size.across_um)} µm across and ${rounded(size.long_um)} µm long`),
   },
   sheet: {
     drawn: (size, what) => `Its sheets are drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm)}${what}.`,
@@ -678,16 +680,16 @@ const SIZE_WORDS = {
     note: (size) => `its tubules ${middleOf(size.thick_nm)} nm across`,
   },
   helix: {
-    drawn: (size, what) => `Drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm)}${size.thick_nm.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}${size.pitch_um ? `, as a helix of ${inUm(middleOf(size.radius_um))} radius${ofRange(size.radius_um)} and ${inUm(middleOf(size.pitch_um))} pitch${ofRange(size.pitch_um)}` : ""}.`,
+    drawn: (size, what) => `Drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm)}${size.thick_nm.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}${size.pitch_um ? `, as a ${size.hand ? `${size.hand}-handed ` : ""}helix of ${inUm(middleOf(size.radius_um))} radius${ofRange(size.radius_um)} and ${inUm(middleOf(size.pitch_um))} pitch${ofRange(size.pitch_um)}` : ""}.`,
     short: (size) => `${shortNumber(middleOf(size.thick_nm))} nm by ${inUm(middleOf(size.long_um))}`,
     bars: (size) => `${shortNumber(middleOf(size.thick_nm))} nm thick and ${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.long_um) * 1000)} long`,
     note: (size) => `${middleOf(size.thick_nm)} nm thick and ${middleOf(size.long_um)} µm long`,
   },
   layers: {
-    drawn: (size, what) => `Drawn at those thicknesses, from the inside out${what}: ${listed(size.layers.map((layer) => `${layer.label}, ${shortNumber(middleOf(layer.thick_nm))} nm${ofRange(layer.thick_nm)}${layer.worked ? " (what is left of the space, by the viewer's own sum)" : ""}`))}.`,
-    short: (size) => `${shortNumber(throughLayers(size))} nm through`,
-    bars: (size) => `${shortNumber(throughLayers(size))} nm through`,
-    note: (size) => `${shortNumber(throughLayers(size))} nm through`,
+    drawn: (size, what) => size.layers.length === 1 ? `Drawn ${shortNumber(middleOf(size.layers[0].thick_nm))} nm thick${ofRange(size.layers[0].thick_nm)}${what}.` : `Drawn at those thicknesses, from the inside out${what}: ${listed(size.layers.map((layer) => `${layer.label}, ${shortNumber(middleOf(layer.thick_nm))} nm${ofRange(layer.thick_nm)}${layer.worked ? " (what is left of the space, by the viewer's own sum)" : ""}`))}.`,
+    short: (size) => `${shortNumber(throughLayers(size))} nm thick`,
+    bars: (size) => `${shortNumber(throughLayers(size))} nm thick`,
+    note: (size) => `${shortNumber(throughLayers(size))} nm thick`,
   },
 };
 
@@ -747,7 +749,7 @@ function describeOrganelle(catalogue, species, item, scene, { drawn = null } = {
     ].filter((section) => section.items.length),
     doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
     sources: [...records.flatMap((line) => line.sources || []), item.size?.held ? { path: `visualizer/${item.size.file}`, where: "the measurement this size rests on, cited and held there" } : null, entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.where || "cell.parts" } : null, { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" }].filter(Boolean),
-    keywords: [kind.plain, group?.label].filter(Boolean).join(" "),
+    keywords: [kind.plain, shelfLabel].filter(Boolean).join(" "),
   };
 }
 
@@ -946,17 +948,27 @@ export function shelfNote(shelf) {
     if (size.dimension) return `${size.dimension} · ${middleOf(size.thick_nm)} nm`;
     return `${label}: ${SIZE_WORDS[size.shape].note(size)}`;
   });
-  // The small ones (SHELF.small.um at their longest, or less) stand on a plank of their own, with a stop of their own.
-  const small = shelf.filter((item) => longestUm(item.size, item.entry?.illustration === "golgi-stack") !== null && longestUm(item.size, item.entry?.illustration === "golgi-stack") <= SHELF.small.um);
-  const plank = small.length ? ` The small ones (${small.map((item) => item.label).join(", ")}) stand on a plank of their own between the bench and the shelf.` : "";
-  return `On a shelf behind the bench, at the bench's one scale (one unit, ten nanometres): ${sizes.join("; ")}. Each panel says whose cell the size is of (this species' own, or a close relative's), or that it is a general figure.${plank} The view's rail travels from the bench's stop (its bar reads about 100 nm)${small.length ? " by the small items' stop" : ""} to the shelf's (some micrometres), through the powers of ten between, each in the same time.`;
+  // The small ones (SHELF.small.um at their longest, or less) stand on a plank of their own, with a stop of their own; where every
+  // one is small there is one plank, the shelf's, close behind the bench.
+  const small = smallOf(shelf), apart = smallApart(shelf);
+  const plank = apart ? ` The small ones (${small.map((item) => item.label).join(", ")}) stand on a plank of their own between the bench and the shelf.` : "";
+  const rail = apart || !small.length ? `The view's rail travels from the bench's stop (its bar reads about 100 nm)${apart ? " by the small items' stop" : ""} to the shelf's (some micrometres), through the powers of ten between, each in the same time.` : "The shelf stands close behind the bench, and the view's rail travels between the two.";
+  return `On a shelf behind the bench, at the bench's one scale (one unit, ten nanometres): ${sizes.join("; ")}. Each panel says whose cell the size is of (this species' own, or a close relative's), or that it is a general figure.${plank} ${rail}`;
 }
 
-/** An organelle's size at its longest, in micrometres, by what its size states (a sheet's thickness says nothing of its length: null). */
-function longestUm(size, separate = false) {
-  if (size?.shape === "helix") return middleOf(size.long_um);
-  if (!size?.across_um || (size.shape === "stack" && !separate)) return null; // of a stack in a ribbon, a cisterna's width: the ribbon is wider
-  return Math.max(middleOf(size.across_um), size.long_um ? middleOf(size.long_um) : 0);
+/** The models that are a patch or a few pieces of a larger thing, smaller than SHELF.small.um as they are drawn, whatever their size says. */
+const PATCHES = new Set(["reticulum-sheets", "layered-envelope", "envelope-section"]);
+
+const smallOf = (shelf) => shelf.filter(({ size, entry }) => isShort(size, entry?.illustration));
+/** Whether the small ones stand on a plank of their own: some are small, and not every one. */
+export const smallApart = (shelf) => smallOf(shelf).length > 0 && smallOf(shelf).length < shelf.length;
+
+/** Whether an organelle stands with the small ones, by its size in words: the view asks the shape itself (isSmall), and the two agree. */
+function isShort(size, illustration) {
+  if (PATCHES.has(illustration)) return Boolean(size);
+  // Of a stack in a ribbon, a cisterna's width, of a sheet or a tubule, its thickness: the whole is larger, and not said.
+  if (!size?.long_um && (!size?.across_um || (size.shape === "stack" && illustration !== "golgi-stack"))) return false;
+  return Math.max(...[size.across_um, size.long_um].filter(Boolean).map(middleOf)) <= SHELF.small.um;
 }
 
 /** The list that stands in where 3D cannot be drawn, and the keyboard's way in: each group with its machines. */
@@ -964,9 +976,10 @@ export function sections(catalogue, species) {
   if (!catalogue) return [];
   const where = speciesLabel(catalogue.scene, species), none = catalogue.noneFound(species);
   const shelf = catalogue.organellesOf(species), shelfGroup = catalogue.groups.find((group) => group.stands === "shelf");
+  const { shelf_label: called = shelfGroup?.label || "Organelles", shelf_plain: said } = catalogue.raw.benches?.[species] || {};
   return [
     // The organelles on the shelf, under their own group: no machines, and first, as the shelf stands above the bench.
-    ...(shelf.length ? [{ label: catalogue.raw.benches?.[species]?.shelf_label || shelfGroup?.label || "Organelles", note: shelfNote(shelf), entities: shelf.map((item) => ({ id: item.id, label: item.label, swatch: item.sized ? SWATCH.organelle : SWATCH.card, keywords: [shelfGroup?.label, item.kind?.plain].filter(Boolean).join(" ") })) }] : []),
+    ...(shelf.length ? [{ label: called, note: [said, shelfNote(shelf)].filter(Boolean).join(" "), entities: shelf.map((item) => ({ id: item.id, label: item.label, swatch: item.sized ? SWATCH.organelle : SWATCH.card, keywords: [called, item.kind?.plain].filter(Boolean).join(" ") })) }] : []),
     ...catalogue.groups
       .map((group) => ({
         label: group.label,

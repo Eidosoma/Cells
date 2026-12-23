@@ -16335,5 +16335,127 @@
     "part"
    ]
   ]
- }
+ },
+ "organelles": [
+  {
+   "id": "nucleoid",
+   "species": "ecoli",
+   "label": "Nucleoid",
+   "named": {
+    "text": "E. coli's species file: its cell holds a nucleoid, where its chromosome lies.",
+    "part": "nucleoid",
+    "file": "data/species/ecoli.json"
+   },
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     0.36
+    ],
+    "long_um": [
+     1.7
+    ],
+    "label": "Nucleoid's size",
+    "text": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from",
+    "sources": [
+     "ecoli:zhu2020"
+    ]
+   }
+  },
+  {
+   "id": "flagellum",
+   "species": "ecoli",
+   "label": "Flagellum",
+   "named": {
+    "text": "E. coli's species file: its cell holds flagella.",
+    "part": "flagella",
+    "file": "data/species/ecoli.json"
+   },
+   "illustration": "filament",
+   "size": {
+    "shape": "helix",
+    "thick_nm": [
+     20,
+     40
+    ],
+    "long_um": [
+     5,
+     10
+    ],
+    "radius_um": [
+     0.175
+    ],
+    "pitch_um": [
+     2.3
+    ],
+    "hand": "left",
+    "label": "Flagella",
+    "text": "1 to 5 on a cell in one study of single cells, and 3.4 on average by another paper; each a thread typically 5 to 10 µm long (7.5 µm by one measurement). Of the width the sources disagree: about 20 nm by one, 40 nm by another. In its normal form it is a left-handed helix of 0.175 µm radius and 2.3 µm pitch",
+    "sources": [
+     "ecoli:mears2014",
+     "ecoli:schavemaker2022",
+     "ecoli:dvoriashyna2021",
+     "ecoli:zhuang2025"
+    ],
+    "what": "one thread in its normal form"
+   }
+  },
+  {
+   "id": "cell-envelope",
+   "species": "ecoli",
+   "label": "Cell envelope",
+   "named": {
+    "text": "E. coli's species file: its cell holds two membranes with a wall between them.",
+    "part": "envelope",
+    "file": "data/species/ecoli.json"
+   },
+   "illustration": "layered-envelope",
+   "size": {
+    "shape": "layers",
+    "layers": [
+     {
+      "kind": "membrane",
+      "label": "the inner membrane",
+      "thick_nm": [
+       5.84
+      ]
+     },
+     {
+      "kind": "gap",
+      "label": "the space up to the wall",
+      "thick_nm": [
+       9.3
+      ],
+      "worked": true
+     },
+     {
+      "kind": "wall",
+      "label": "the wall",
+      "thick_nm": [
+       6.35
+      ]
+     },
+     {
+      "kind": "gap",
+      "label": "the space beyond it",
+      "thick_nm": [
+       5.34
+      ]
+     },
+     {
+      "kind": "membrane",
+      "label": "the outer membrane",
+      "thick_nm": [
+       6.87
+      ]
+     }
+    ],
+    "label": "Envelope's widths",
+    "text": "in frozen-hydrated sections of strain K-12, measured where the sections were least deformed, the inner membrane is 5.84 nm thick, the wall 6.35 nm and the outer membrane 6.87 nm; the space between the two membranes is 20.99 nm wide, and the wall lies 5.34 nm from the outer membrane, each the mean of eight measurements. Its authors give the periplasm's average compression in the sections as 32.47%. The paper does not say between which faces these widths run: taking them between the facing surfaces is this viewer's reading. Another paper measured 25.5 nm between the outer surface of the inner membrane and the inner surface of the outer membrane, at the middle of 31 whole cells of K-12, without osmoprotectants or fixation; the flagellar motor's close view takes a wider spacing from a third paper, of whole cells in hyperosmotic conditions, which its own file names",
+    "sources": [
+     "ecoli:matias2003",
+     "ecoli:berry2010"
+    ]
+   }
+  }
+ ]
 }

@@ -210,6 +210,13 @@
      "genbank",
      "uniprot"
     ]
+   },
+   {
+    "label": "Cell membrane's thickness",
+    "value": "5 nm, of the two layers of lipid, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle",
+    "sources": [
+     "kawamoto2016"
+    ]
    }
   ],
   "parts": {
@@ -316,7 +323,10 @@
      "pdb5mdz"
     ],
     "note": "No entry of the Protein Data Bank for its own ribosome is named in the papers its file rests on: it is drawn at E. coli's measure."
-   }
+   },
+   "shelf": [
+    "membrane"
+   ]
   },
   "capabilities": {
    "cap.membrane": {
@@ -622,6 +632,13 @@
    "licence": "CC0 1.0: \"Data files contained in the PDB archive are available under the CC0 1.0 Universal (CC0 1.0) Public Domain Dedication.\" (the wwPDB's usage policies)",
    "class": "permissive",
    "accessed": "2026-11-17"
+  },
+  "kawamoto2016": {
+   "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
+   "doi": "10.1128/mBio.00243-16",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   }
  }
 }

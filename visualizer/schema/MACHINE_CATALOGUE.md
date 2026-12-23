@@ -504,7 +504,20 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     layer's thickness; a nucleoid; a plant's vacuole. A thing too thin to press has a body round it that is met by a press and never
     drawn. A kind with none there stands as a plain sphere, or a capsule where its size gives a length.
   - *The small organelles' plank*: an organelle no longer than 1.5 µm at its longest (`SHELF.small`) stands on a plank of its own
-    between the bench and the shelf, with a stop of its own; the loupe is offered beside the shelf's organelles only.
+    between the bench and the shelf, with a stop of its own; the loupe is offered beside the shelf's organelles only. Where
+    every one is that small (M. pneumoniae's and Syn3A's one membrane) there is one plank, the shelf's, close behind the bench: its
+    stop stands a little farther out than the bench's, and it has no stop of the small ones and no loupe.
+  - *A bacterium's cell structures* (23 December 2026: the owner asked for the shelves of E. coli, M. pneumoniae and Syn3A; what stands
+    on them is the viewer lane's choice). Their rows are organelles in the file's sense (`organelle:<kind>`, `cell.parts.shelf`) and in
+    no word of the page: the overlay's `shelves.<species>` gives what the shelf is called (`label`, "Cell structures") and a line on
+    what is on it and what is not (`plain`), which stand in the bench as `shelf_label` and `shelf_plain`. E. coli has its nucleoid,
+    one flagellum and a patch of its envelope; M. pneumoniae and Syn3A a patch of their one membrane. Nothing stands twice: the
+    flagellar motor, the type 1 pilus, the chemoreceptor array and M. pneumoniae's attachment organelle are the bench's, and the
+    shelf's words say so. No nucleoid is drawn for the last two, whose DNA fills the cell. `cell_has` on a kind says what the Cell view
+    draws of it on the whole cell, since the shelf's model is one of its own.
+  - *A filament's helix from the species' file* (`size.form`): the form of the cell's thread by its id (`cell.parts.appendages`,
+    `forms`; schema/SPECIES.md), whose radius, pitch, hand and sources are read there and written nowhere else. `hand` ("left" or
+    "right") is said and drawn where a source's words give it.
   - *Where machines sit in it*: not stated. The catalogue states no `where` for a machine, so no organelle lists machines.
 - **Its shape** (`size.surface`, `schema/MACHINE_SHAPES.md`). Where a shape file is published for a
   measured size (`data/catalogue/shapes/<the measure's file name>`, the species' own, or for a size
@@ -645,7 +658,7 @@ A structure bench can also declare a microscopy shelf in its source JSON under `
   when the window or the room the cards leave changes. A phone shows one name at each stop and the List for the rest. On a wide window the rail
   folds behind the page's button while a panel is open. The page's own scale bar shows on such a bench. A sized machine's panel
   offers a loupe: the machine beside an organelle at its true size, and in a framed lens magnified by a round factor, written on
-  the frame. `scale=` in the address names a stop (`scale=shelf`, `scale=small`). A species with no organelle has no shelf and no rail.
+  the frame. `scale=` in the address names a stop (`scale=shelf`, `scale=small`). A species with nothing for a shelf (the frog) has none, and no rail.
 - **The list, the search and the text page.** The List gives the groups with their machines; the
   card's search finds a machine by its name, a gene or an identifier of its proteins; with no 3D the
   List and the panels stand alone.

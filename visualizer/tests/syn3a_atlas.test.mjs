@@ -43,7 +43,7 @@ const absent = !existsSync(path.join(EVIDENCE, "requests.json"))
 const LEVELS = ["molecules", "cell", "tissue", "organ", "organism"];
 const STATES = ["generic", "proposed", "planned", "designed", "modelled"]; // the ladder (schema/ENTRIES.md)
 const CELL_KINDS = { sphere: ["across_um"], capsule: ["length_um", "across_um"], prism: ["sides", "across_um", "radius_um", "height_um", "corner_um", "edge_um"] };
-const PARTS = ["membranes", "wall", "nucleus", "organelles", "chromosome_kbp", "ribosomes", "proteins", "ribosome"];
+const PARTS = ["membranes", "wall", "nucleus", "organelles", "chromosome_kbp", "ribosomes", "proteins", "ribosome", "shelf"]; // `shelf`: the Machines view's, which the Cell view does not read
 const FINDINGS = ["found", "different family", "none found", "nothing to look for"];
 // The two facts of a product (schema/SPECIES_ATLAS.md, format @2): how it was found, and what its record is.
 const FOUND_BY = ["family signature", "accessory signature", "named in a publication", "similarity search"];
@@ -139,6 +139,7 @@ test("every fact has a source, and every number drawn has a fact or is called th
   // Its protein molecules, for the crowd drawn to scale: the paper's estimate and the membrane's share, both in the fact.
   assert.ok(fact("Proteins").includes(parts.proteins.count.toLocaleString("en-US")) && fact("Proteins").includes(parts.proteins.membrane.toLocaleString("en-US")), fact("Proteins"));
   assert.deepEqual(parts.proteins.sources, ["breuer2019"]);
+  assert.deepEqual(parts.shelf, ["membrane"], "what stands on the Machines view's shelf; its size there is a relative's, held by the catalogue and by no fact here");
   // The sphere's width, the chromosome's length and the one membrane are facts.
   assert.ok(fact("Shape and size").includes(`${cell.shape.across_um * 1000} nm`));
   assert.equal(parts.chromosome_kbp, Math.round(Number(fact("Chromosome").match(/([\d,]+) base pairs/)[1].replace(/,/g, "")) / 1000));

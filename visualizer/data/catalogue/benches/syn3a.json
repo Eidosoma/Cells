@@ -5562,5 +5562,36 @@
     "gathered:syn3a:reference_ecoli"
    ]
   }
+ ],
+ "organelles": [
+  {
+   "id": "cell-membrane",
+   "species": "syn3a",
+   "label": "Cell membrane",
+   "named": {
+    "text": "Syn3A's species file: its cell holds one membrane and no wall.",
+    "part": "membrane",
+    "file": "data/species/syn3a.json"
+   },
+   "illustration": "layered-envelope",
+   "size": {
+    "shape": "layers",
+    "layers": [
+     {
+      "kind": "membrane",
+      "label": "the membrane",
+      "thick_nm": [
+       5
+      ]
+     }
+    ],
+    "label": "Cell membrane",
+    "text": "measured in Mycoplasma pneumoniae, another small bacterium with one membrane and no wall, and not a measurement of Syn3A: no open paper read gives a thickness of its own membrane (looked for in Europe PMC's open-access papers on 23 December 2026). “the lipid bilayer was 5 nm thick”, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle",
+    "sources": [
+     "catalogue:kawamoto2016"
+    ],
+    "relative": "Mycoplasma pneumoniae"
+   }
+  }
  ]
 }

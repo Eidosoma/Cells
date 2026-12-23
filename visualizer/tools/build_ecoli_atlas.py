@@ -176,6 +176,16 @@ NUMBERS_READ = "2026-11-17"
 # this viewer reads them as between the facing surfaces, and the fact says so.
 ENVELOPE = {"membrane_nm": 5.84, "wall_nm": 6.35, "outer_nm": 6.87, "between_nm": 20.99, "wall_to_outer_nm": 5.34}
 
+# The sizes of the shelf's cell structures on the Machines view (schema/MACHINE_CATALOGUE.md, "Organelles"), read from open papers on
+# 23 December 2026 and written here as facts with their sources. Unlike PAPERS, nothing of them was downloaded: no saved copy stands
+# behind them, and the build does not check them against one. Each is a measurement in the species' own cells, the cell named.
+SHELF_FACTS = [
+    {"label": "Nucleoid's size", "value": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from", "sources": ["zhu2020"]},
+]
+SHELF_SOURCES = {
+    "zhu2020": {"text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.", "doi": "10.1128/mBio.00143-20", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+}
+
 SOURCES = {
     KB: {
         "what": f"UniProtKB: every reviewed entry of the reference proteome {PROTEOME} of Escherichia coli K-12 with its name, gene, locus, length, level of evidence, keywords, stated subcellular locations with the evidence for each, membrane-spanning segments, signal peptides and lipid anchors; the InterPro entries and Gene Ontology terms UniProt gives each; the proteome's own record; counts of its entries; and, for each family signature asked, how many reviewed entries of bacteria carry it",
@@ -715,6 +725,7 @@ def build(datasets_folder, snapshot):
         **{key_: {"text": paper_cite(d, key_), "doi": paper["doi"], "licence": "CC BY", "class": "permissive", "accessed": d.day(PAPERS_AT, f"{key_}_fulltext.xml")} for key_, paper in PAPERS.items() if paper.get("use") != "note"},
         **{key_: {"text": paper["text"], "doi": paper["doi"], "url": paper["url"], "licence": paper["licence"], "class": "no stated terms", "standing": "open paper, numbers only", "where": paper["where"], "accessed": NUMBERS_READ} for key_, paper in NUMBERS_ONLY.items()},
         **RIBOSOME.sources(),
+        **SHELF_SOURCES,
     }
     # The envelope's widths (schema/SPECIES_SHAPES.md, `envelope`): numbers alone, each with where it stands in the paper.
     envelope = {**ENVELOPE, "sources": ["matias2003"], "read": {"source": "matias2003", "where": "Table 1, the row for E. coli K-12: the thickness of the plasma membrane, the peptidoglycan and the outer membrane, the periplasmic width, and the distance between the peptidoglycan and the outer membrane, each the mean of eight measurements made on the least deformed regions of the sections; that the last two run between the facing surfaces is this viewer's reading"}}
@@ -807,8 +818,10 @@ def build(datasets_folder, snapshot):
                 {"label": "Ion channels", "value": f"none of the animal families listed in Cells' law inventory; {len(channels)} proteins of bacterial channel families ({listed(by_gene(channels))})", "sources": ["uniprot"]},
                 {"label": "Signalling", "value": f"{two_component} proteins carry UniProt's keyword for two-component regulatory systems", "sources": ["uniprot"]},
                 {"label": "Strain", "value": f"K-12; the genome record is of its substrain MG1655, and UniProt's proteome is of the same genome assembly ({proteome['genomeAssembly']['assemblyId']})", "sources": ["genbank", "uniprot"]},
+                *SHELF_FACTS,
             ],
-            "parts": {"membranes": 2, "wall": True, "nucleus": False, "chromosome_kbp": round(genome_length / 1000), "ribosomes": RIBOSOMES_DRAWN, "appendages": appendages, "envelope": envelope, "ribosome": RIBOSOME.part()},
+            # `shelf`: what the Machines view's shelf of cell structures holds; the Cell view does not read it.
+            "parts": {"membranes": 2, "wall": True, "nucleus": False, "chromosome_kbp": round(genome_length / 1000), "ribosomes": RIBOSOMES_DRAWN, "appendages": appendages, "envelope": envelope, "ribosome": RIBOSOME.part(), "shelf": ["nucleoid", "flagella", "envelope"]},
             "capabilities": capabilities,
         },
         "capability_sources": {key_: ["uniprot"] for key_ in capabilities if key_ not in ("cap.grn", "cap.replacement", "cap.mechanics", "cap.sheet", "cap.repair", "cap.junctions")} | {"cap.junctions": ["uniprot"]},

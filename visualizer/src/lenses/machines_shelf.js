@@ -20,6 +20,7 @@ import { UNIT_NM } from "./machines_layout.js";
 import { seeded, tubes } from "./parts/geometry.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
+const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
 
 /**
  * For each organelle kind: the part of the Cell view that draws it, in which of the Cell view's two pictures ("real", to
@@ -65,8 +66,8 @@ export const SIMPLE = {
   "golgi-stack": { make: "stack", hue: "bioGolgi", words: "one separate stack of dished cisternae, with vesicles by their rims, not the ribbon of joined stacks of a vertebrate's cell", choice: (size) => `${[size?.cisternae ? null : "how many cisternae", size?.tall_um ? null : "how tall the stack is"].filter(Boolean).map((words) => `${words}, `).join("")}how wide each other cisterna is, how they curve, and the vesicles are the picture's choice` },
   "tubular-reticulum": { make: "net", hue: "bioEr", words: "a patch of the reticulum's network of tubules, joined three at a time", choice: () => "how large the patch is, how far apart its tubules lie and how they bend are the picture's choice" },
   "reticulum-sheets": { make: "sheets", hue: "bioEr", words: "a few sheets of the reticulum side by side, each folded gently along its length", choice: () => "how many sheets there are, how long and tall they are, how far apart they stand and how they fold are the picture's choice" },
-  filament: { make: "helix", hue: "bioSignal", words: "one filament as a helix", choice: (size) => `${size?.pitch_um ? "" : "its helix, which the source does not measure, and "}where its ends lie ${size?.pitch_um ? "is" : "are"} the picture's choice` },
-  "layered-envelope": { make: "layers", hue: "bioMembrane", words: "a patch of the cell's envelope, each layer set back from the one below it", choice: () => "how wide the patch is, how its layers are set back and the look of each are the picture's choice" },
+  filament: { make: "helix", hue: "bioSignal", words: "one filament as a helix", choice: (size) => `${listed([size?.pitch_um ? null : "its helix, which the source does not measure", size?.hand ? null : "which way it winds", "where its ends lie"].filter(Boolean))} ${size?.pitch_um && size.hand ? "is" : "are"} the picture's choice` },
+  "layered-envelope": { make: "layers", hue: "bioMembrane", words: (size) => (size?.layers?.length === 1 ? "a patch of the membrane, bent a little, its two faces and the core between them each cut back from the one below" : "a patch of the cell's envelope, bent a little, each layer set back from the one below it"), choice: (size) => (size?.layers?.length === 1 ? "how wide the patch is, how it bends, how it is cut back and the look of its faces and core are the picture's choice" : "how wide the patch is, how it bends, how its layers are set back and the look of each are the picture's choice") },
   nucleoid: { make: "thread", hue: "bioNucleus", words: "a thread wound through a see-through body that marks how far it reaches", choice: () => "the thread's course, its width and its length are the picture's choice, and it is far shorter than the DNA" },
   vacuole: { make: "sac", hue: "bioWater", words: "a sac of one membrane, cut open", choice: () => "its rounded outline, its membrane's thickness and where it is cut open are the picture's choice" },
   "lipid-droplet": { make: "ball", hue: "bioFuel", shade: 0.35, words: "a plain sphere", choice: "its surface and shade are the picture's choice" },
@@ -80,7 +81,7 @@ export function drawnSize(size) {
   if (size.shape === "sphere" || size.shape === "lens") return { across: um(size.across_um) };
   if (size.shape === "stack") return { cisterna: um(size.across_um), ...(size.tall_um ? { tall: um(size.tall_um) } : {}), ...(size.cisternae ? { cisternae: Math.round(middle(size.cisternae)) } : {}) };
   if (size.shape === "tubule") return { tube: middle(size.thick_nm) / UNIT_NM };
-  if (size.shape === "helix") return { tube: middle(size.thick_nm) / UNIT_NM, long: um(size.long_um), ...(size.pitch_um ? { radius: um(size.radius_um), pitch: um(size.pitch_um) } : {}) };
+  if (size.shape === "helix") return { tube: middle(size.thick_nm) / UNIT_NM, long: um(size.long_um), ...(size.pitch_um ? { radius: um(size.radius_um), pitch: um(size.pitch_um) } : {}), ...(size.hand ? { hand: size.hand } : {}) };
   if (size.shape === "layers") return { layers: size.layers.map(({ kind, thick_nm }) => ({ kind, thick: middle(thick_nm) / UNIT_NM })) };
   if (size.shape === "sheet") return { thick: middle(size.thick_nm) / UNIT_NM };
   if (size.shape === "capsule") return { across: um(size.across_um), long: um(size.long_um) };
@@ -314,13 +315,14 @@ const AT_SIZE = {
     const { min } = boxOf(root);
     for (const mesh of root.children) mesh.position.y = -min.y;
   },
-  // A filament lying along the shelf: a helix of its own radius and pitch, or a slight wave where its source gives none.
+  // A filament lying along the shelf: a helix of its own radius and pitch, or a slight wave where its source gives none, wound
+  // the way its source says (`hand`), else to the right.
   helix({ root, material, drawn }) {
     const { tube, long } = drawn, radius = drawn.radius ?? 0.02 * long, pitch = drawn.pitch ?? long / 3, turns = long / pitch;
     const steps = Math.max(24, Math.ceil(turns * 16));
     const points = Array.from({ length: steps + 1 }, (_, index) => {
       const t = index / steps, angle = 2 * Math.PI * turns * t;
-      return new THREE.Vector3((t - 0.5) * long, radius + tube / 2 + radius * Math.cos(angle), radius * Math.sin(angle));
+      return new THREE.Vector3((t - 0.5) * long, radius + tube / 2 + radius * Math.cos(angle), (drawn.hand === "left" ? -1 : 1) * radius * Math.sin(angle));
     });
     root.add(new THREE.Mesh(tubes([{ path: new THREE.CatmullRomCurve3(points), segments: Math.min(360, steps * 3), radius: tube / 2 }], 8), material(0, { side: THREE.DoubleSide })));
     const reach = Math.max(radius + tube / 2, 0.018 * long), body = pressed(new THREE.CylinderGeometry(reach, reach, long, 10).rotateZ(Math.PI / 2));
@@ -328,32 +330,39 @@ const AT_SIZE = {
     root.add(body);
   },
   // An envelope's patch: its layers from the cytoplasm's side up, each at its thickness, each a step back from the front of the
-  // one below. A wall is a mesh of crossing strands within its thickness; a gap between layers a pale filling.
+  // one below, all bent a little about the cell within. A membrane is its two faces and a paler core between them, each cut back
+  // a little from the one below; a wall is a mesh of crossing strands within its thickness; a gap between layers a pale filling.
   layers({ root, material, drawn }) {
-    const wide = 14, deep = 9, solid = drawn.layers.filter(({ kind }) => kind !== "gap").length;
+    const wide = 30, deep = 18, bow = 60, step = 1.1, solid = drawn.layers.filter(({ kind }) => kind !== "gap").length;
     let y = 0, back = 0, seen = 0;
-    const slab = (thick, made, front) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wide, thick, deep - front), made);
-      mesh.position.set(0, y + thick / 2, -front / 2);
-      root.add(mesh);
+    // A slab from `front` to the patch's back edge, its flat measures laid along the bend: as thick there as it is flat.
+    const slab = (w, thick, d, made, { x = 0, low = y, z = 0, across = 12 } = {}) => {
+      const geometry = new THREE.BoxGeometry(w, thick, d, across, 1, 1).translate(x, low + thick / 2, z), at = geometry.getAttribute("position");
+      for (let index = 0; index < at.count; index++) {
+        const angle = at.getX(index) / bow, out = bow + at.getY(index);
+        at.setXYZ(index, out * Math.sin(angle), out * Math.cos(angle) - bow * Math.cos(wide / 2 / bow), at.getZ(index));
+      }
+      geometry.computeVertexNormals();
+      root.add(new THREE.Mesh(geometry, made));
     };
+    const sheet = (thick, front, made, low = y) => slab(wide, thick, deep - front, made, { low, z: -front / 2 });
     for (const { kind, thick } of drawn.layers) {
       if (kind === "gap") {
         const pale = material(0.45, { hue: "bioWater" });
         Object.assign(pale, { transparent: true, opacity: 0.28, depthWrite: false });
-        slab(thick, pale, back + 0.9);
+        sheet(thick, back + 3 * step, pale);
       } else {
-        back = (seen * 0.42 * deep) / Math.max(1, solid - 1);
+        back = (seen * 0.4 * deep) / Math.max(1, solid - 1);
         if (kind === "wall") {
-          const strand = 0.3 * thick, bars = [];
-          for (let x = -wide / 2 + strand; x < wide / 2; x += 0.95) bars.push([strand, deep - back, x, -back / 2, 0.3]);
-          for (let z = -deep / 2 + strand; z < deep / 2 - back; z += 0.95) bars.push([wide, strand, 0, z, 0.7]);
-          for (const [w, d, x, z, at] of bars) {
-            const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.6 * thick, d), material(0.1, { hue: "bioCyto" }));
-            bar.position.set(x, y + at * thick, z);
-            root.add(bar);
-          }
-        } else slab(thick, material(seen ? -0.12 : 0.06), back);
+          const strand = 0.3 * thick, cord = material(0.1, { hue: "bioCyto" });
+          for (let x = -wide / 2 + strand; x < wide / 2; x += 1.2) slab(strand, 0.6 * thick, deep - back, cord, { x, z: -back / 2, across: 1 });
+          for (let z = -deep / 2 + strand; z < deep / 2 - back; z += 1.2) slab(wide, 0.6 * thick, strand, cord, { low: y + 0.4 * thick, z });
+        } else {
+          const shade = seen ? -0.12 : 0;
+          sheet(0.3 * thick, back, material(shade));
+          sheet(0.4 * thick, back + step, material(shade + 0.5), y + 0.3 * thick);
+          sheet(0.3 * thick, back + 2 * step, material(shade), y + 0.7 * thick);
+        }
         seen += 1;
       }
       y += thick;

@@ -337,6 +337,8 @@ def organelle_numbers(size, where):
     if not set(keys) <= given <= {*keys, *more} or ("radius_um" in size) != ("pitch_um" in size):
         raise Breach(f"{where}: a size of the shape {size['shape']} is given by {', '.join(keys)}{f' (and {chr(44).join(more)})' if more else ''}, not by {sorted(given)}")
     out = {key: size[key] for key in (*keys, *more) if key in size}
+    if size.get("hand") not in (None, "left", "right") or ("hand" in size and "pitch_um" not in size):
+        raise Breach(f"{where}: a helix of a measured pitch may be left or right by its `hand`, and nothing else may")
     if "layers" in out:
         layers = []
         for layer in out["layers"]:
@@ -401,6 +403,17 @@ def held_size(size, species, where):
     return {"shape": size["shape"], **numbers, "held": True, "words": entry["page_words"], "file": rel(held_path)}
 
 
+def helix_of_form(size, stated, parts, where):
+    """A filament's helix, read where the species' file states it: a form of one of its cell's threads (cell.parts.appendages, `forms`:
+    schema/SPECIES.md, "A flagellum's forms"), said after the fact that gives its length and width; no number is written a second time."""
+    form = next((form for thread in parts.get("appendages") or [] for form in thread.get("forms") or [] if form["id"] == size["form"]), None)
+    if size.get("shape") != "helix" or not form or not form.get("radius_um") or not form.get("pitch_um"):
+        raise Breach(f"{where}: its species' file gives no radius and pitch of a thread's form {size['form']!r}")
+    words = f"{stated['value']}. In its {form['label']} form it is a {form['hand']}-handed helix of {form['radius_um']} µm radius and {form['pitch_um']} µm pitch"
+    return ({**{key: value for key, value in size.items() if key != "form"}, "radius_um": [form["radius_um"]], "pitch_um": [form["pitch_um"]], "hand": form["hand"]},
+            {**stated, "value": words, "sources": list(dict.fromkeys([*stated["sources"], *form["sources"]]))})
+
+
 def organelle_entry(item, entry, species, species_file, species_path, where, cite, overlay=None, own_source=None):
     """An organelle of a species' shelf: what names it (its species' file's cell.parts) and its size (a fact of that file,
     whole, with its sources: the cell type and species the paper measured are in the fact's own words), never a second number."""
@@ -417,6 +430,9 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
     # A model named for this species where the Cell view's own does not suit its cell (a separate Golgi stack, a tubular reticulum).
     if item.get("illustration"):
         out["illustration"] = item["illustration"]
+    # Words of this species' own on what it is, where the kind's line leaves something out (where on the bench a part of it stands).
+    if item.get("plain"):
+        out["plain"] = item["plain"]
     # `what`: words for what the source's number is, where the model's measure takes it as another (a sheet's bilayer
     # separation drawn as its thickness); words only, never a number.
     if re.search(r"\d", (size or {}).get("what", "")):
@@ -439,6 +455,8 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
             found = borrowed_size(size, species, overlay, own_source, where)
         else:
             stated = fact(species_file, size["fact"], where)
+            if size.get("form"):
+                size, stated = helix_of_form(size, stated, parts, where)
             # A fact that is a general figure says so in its first words (the human's and the mouse's), and is marked as one.
             general = re.search(r"\bgeneral (?:figure|range|definition)\b.*\bnot a measurement\b", re.split(r"[:.] ", stated["value"])[0])
             found = {"label": stated["label"], "text": stated["value"], "sources": cite(species, stated["sources"], species_file, where), **({"general": True} if general else {})}
@@ -450,7 +468,9 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
         for number in stated_numbers(size, chosen):
             if not says_number(found["text"], number):
                 raise Breach(f"{where}: the words of {found['label']!r} do not give {number}")
-        out["size"] = {"shape": size["shape"], **numbers, **found, **({"what": size["what"]} if size.get("what") else {}), **({"width_choice": chosen} if chosen else {})}
+        if size.get("hand") and f"{size['hand']}-handed" not in found["text"]:
+            raise Breach(f"{where}: the words of {found['label']!r} do not say that it is {size['hand']}-handed")
+        out["size"] = {"shape": size["shape"], **numbers, **({"hand": size["hand"]} if size.get("hand") else {}), **found, **({"what": size["what"]} if size.get("what") else {}), **({"width_choice": chosen} if chosen else {})}
     elif item.get("no_size"):
         out["no_size"] = item["no_size"]
     return out
