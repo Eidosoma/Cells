@@ -459,7 +459,8 @@
   "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/measure/measured.json",
   "/mnt/workspaces/Cells/o2-atp-synthase-measure-20261221/measure/measured.json",
   "/mnt/workspaces/Cells/o2-second-machine-measure-20261223/measure/measured.json",
-  "/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json"
+  "/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json",
+  "/mnt/workspaces/Cells/gpu-ws1-measure-20261223/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3920,6 +3921,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/m2-coupled-membrane-surface-20261223",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-23T14:36:12+00:00"
+  },
+  {
+   "git_revision": "cf0357ccbe1340a107e0720e758ab28d6942db43",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/gpu-ws1-swimmer-gates-20261223",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-23T17:46:17+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -7171,6 +7179,15 @@
     "exit_code": 0,
     "counts": {
      "passed": 206
+    }
+   },
+   {
+    "file": "tests/unit/test_gpu_swimmer_gates.py",
+    "seconds": 76.69,
+    "exit_code": 0,
+    "counts": {
+     "passed": 15,
+     "skipped": 4
     }
    },
    {
