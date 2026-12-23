@@ -22,6 +22,8 @@ import os
 import subprocess
 import threading
 import time
+from collections.abc import Sequence
+from concurrent.futures.thread import BrokenThreadPool
 from dataclasses import dataclass
 from typing import Any
 
@@ -189,9 +191,63 @@ def test_core_allocation_partitioning_and_refusals() -> None:
         allocate_cpu_cores(cpu_ids=[2, 3], async_cpu_ids=[3], available_cores=[0, 1, 2, 3, 4])
     with pytest.raises(ConfigError, match="Insufficient"):
         allocate_cpu_cores(
-            4, reserved_per_gpu=2, n_gpus=1, reserved_for_async=1, available_cores=[0, 1, 2, 3],
+            4,
+            reserved_per_gpu=2,
+            n_gpus=1,
+            reserved_for_async=1,
+            available_cores=[0, 1, 2, 3],
             strict_affinity=True,
         )
+
+    # Finding 1 regression: reserved GPU/async cores are NEVER over-subscribed into worker_cores.
+    with pytest.raises(ConfigError, match="Insufficient"):
+        allocate_cpu_cores(
+            n_workers=None,
+            reserved_per_gpu=2,
+            n_gpus=2,
+            available_cores=[0, 1, 2, 3],
+            strict_affinity=True,
+        )
+    with pytest.raises(ConfigError, match="Insufficient"):
+        allocate_cpu_cores(
+            n_workers=None,
+            reserved_per_gpu=1,
+            n_gpus=1,
+            reserved_for_async=3,
+            available_cores=[0, 1, 2, 3],
+            strict_affinity=True,
+        )
+    zero_ok = allocate_cpu_cores(
+        n_workers=None,
+        reserved_per_gpu=2,
+        n_gpus=2,
+        available_cores=[0, 1, 2, 3],
+        strict_affinity=True,
+        allow_zero_workers=True,
+    )
+    assert zero_ok.worker_cores == ()
+    assert zero_ok.reserved_gpu_cores == (0, 1, 2, 3)
+
+    non_strict_gpu = allocate_cpu_cores(
+        n_workers=2,
+        reserved_per_gpu=2,
+        n_gpus=2,
+        available_cores=[0, 1, 2, 3],
+        strict_affinity=False,
+    )
+    assert non_strict_gpu.worker_cores == ()
+    assert set(non_strict_gpu.worker_cores).isdisjoint(non_strict_gpu.reserved_gpu_cores)
+
+    non_strict_async = allocate_cpu_cores(
+        n_workers=None,
+        reserved_per_gpu=1,
+        n_gpus=1,
+        reserved_for_async=3,
+        available_cores=[0, 1, 2, 3],
+        strict_affinity=False,
+    )
+    assert non_strict_async.worker_cores == ()
+    assert set(non_strict_async.worker_cores).isdisjoint(non_strict_async.reserved_async_cores)
 
 
 def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> None:
@@ -219,10 +275,9 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> No
             assert rep.all_single_thread_blas is True
             assert len(rep.workers) == n_workers
             assert sorted(w.core for w in rep.workers) == sorted(pool.worker_cores)
-            if len(avail) >= n_workers + 2 + res_async:
-                assert not (set(rep.worker_cores) & set(rep.reserved_gpu_cores))
-                assert not (set(rep.worker_cores) & set(rep.reserved_async_cores))
-                assert not (set(rep.reserved_gpu_cores) & set(rep.reserved_async_cores))
+            assert set(rep.worker_cores).isdisjoint(rep.reserved_gpu_cores)
+            assert set(rep.worker_cores).isdisjoint(rep.reserved_async_cores)
+            assert set(rep.reserved_gpu_cores).isdisjoint(rep.reserved_async_cores)
             for w in rep.workers:
                 assert w.pid != os.getpid()
                 assert w.nice == 0
@@ -320,6 +375,64 @@ def test_remap_local_tables_and_slice_batch_inputs() -> None:
     with pytest.raises(ConfigError, match="integer dtype"):
         remap_local_tables(global_tables, [0.0, 1.0], [0, 1])
 
+    # Finding 2 regression: slice_batch_inputs MUST NOT access or copy unreferenced global tables.
+    class _TrackingTableSeq(Sequence):
+        def __init__(self, n: int) -> None:
+            self._n = n
+            self.accessed: list[int] = []
+
+        def __len__(self) -> int:
+            return self._n
+
+        def __getitem__(self, idx: int) -> str:
+            self.accessed.append(int(idx))
+            return f"tbl_{idx}"
+
+    tracker = _TrackingTableSeq(10)
+    tracked_batch = {
+        "x": np.arange(10, dtype=np.float64),
+        "tables": tracker,
+        "table_ids": np.arange(10, dtype=np.int64),
+    }
+    sliced_t = slice_batch_inputs(
+        tracked_batch, [2, 5], table_id_key="table_ids", table_key="tables"
+    )
+    assert tracker.accessed == [2, 5]
+    assert sliced_t["tables"] == ("tbl_2", "tbl_5")
+    assert sliced_t["table_ids"].tolist() == [0, 1]
+
+    # O(chunk_tables) timing over an 8 MB table bank (50 single-row slices avoid copying 400 MB).
+    big_tables = np.zeros((1000, 1000), dtype=np.float64)
+    big_batch = {
+        "x": np.arange(1000, dtype=np.float64),
+        "tables": big_tables,
+        "table_ids": np.arange(1000, dtype=np.int64),
+    }
+    t0 = time.perf_counter()
+    for row in range(50):
+        one = slice_batch_inputs(big_batch, [row], table_id_key="table_ids", table_key="tables")
+        assert one["tables"].shape == (1, 1000)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    assert elapsed_ms < 200.0
+
+    # Item 10 regression: slice_batch_inputs honors custom inactive_fill (including empty chunks).
+    inactive_batch = {
+        "x": np.arange(4, dtype=np.float64),
+        "tables": np.ones((2, 3), dtype=np.float64),
+        "table_ids": np.array([99, 1, 99, 0], dtype=np.int64),
+        "active": np.array([False, True, False, True], dtype=np.bool_),
+    }
+    empty_active_chunk = slice_batch_inputs(
+        inactive_batch,
+        [0, 2],
+        table_id_key="table_ids",
+        table_key="tables",
+        table_active_mask_key="active",
+        inactive_fill=-1,
+    )
+    assert empty_active_chunk["tables"].shape == (0, 3)
+    assert empty_active_chunk["table_ids"].tolist() == [-1, -1]
+
 
 def test_partition_logical_units_and_reassemble_outputs() -> None:
     units = partition_logical_units(6, group_ids=["k1", "k2", "k1", "k3", "k2", "k1"])
@@ -328,6 +441,10 @@ def test_partition_logical_units_and_reassemble_outputs() -> None:
         ("k2", (1, 4)),
         ("k3", (3,)),
     ]
+
+    # Item 9 regression: unhashable group_ids raise ConfigError (not raw TypeError).
+    with pytest.raises(ConfigError, match="hashable"):
+        partition_logical_units(2, group_ids=[{"a": 1}, {"b": 2}])
 
     reassembled = reassemble_batch_outputs(
         [
@@ -343,6 +460,12 @@ def test_partition_logical_units_and_reassemble_outputs() -> None:
 
     with pytest.raises(ConfigError, match="Duplicate"):
         reassemble_batch_outputs([([0, 1], np.zeros(2)), ([1, 2], np.zeros(2))], total_items=3)
+    # Finding 3 regression: intra-chunk duplicate row indices MUST be rejected.
+    with pytest.raises(ConfigError, match="Duplicate"):
+        reassemble_batch_outputs([([0, 0, 1], np.array([10.0, 20.0, 30.0]))], total_items=2)
+    # Item 11 regression: mixing list and tuple across chunks MUST fail closed.
+    with pytest.raises(ConfigError, match="container type"):
+        reassemble_batch_outputs([([0], ["a"]), ([1], ("b",))], total_items=2)
     with pytest.raises(ConfigError, match="Incomplete"):
         reassemble_batch_outputs([([0, 2], np.zeros(2))], total_items=3)
 
@@ -701,6 +824,16 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
         assert metrics.pack_ms > 0.0
         assert metrics.overlap_saved_ms > 0.0
 
+        # Finding 4a regression: drain() followed by wait(h) and double wait(h) never double-count.
+        after_waits = pipe.metrics()
+        assert after_waits.tasks_completed == 4
+        assert after_waits.audit_ms == metrics.audit_ms
+        assert after_waits.prep_ms == metrics.prep_ms
+        assert after_waits.pack_ms == metrics.pack_ms
+        assert pipe.wait(h_a1) == 2.0
+        assert pipe.metrics().tasks_completed == 4
+        assert pipe.metrics().audit_ms == metrics.audit_ms
+
         # Verify passive spatial_replay.write wrapper fails closed on existing directory.
         existing_dir = tmp_path / "already_exists"
         existing_dir.mkdir()
@@ -778,6 +911,149 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
             hyb.execute({"x": np.arange(4, dtype=np.float64)}, audit_fn=failing_audit)
 
 
+def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_async(
+    monkeypatch,
+    shared_cpu_pool: CpuPoolBackend,
+) -> None:
+    # Finding 4b regression: concurrent submitters MUST NOT breach max_in_flight.
+    active = 0
+    peak_active = 0
+    state_lock = threading.Lock()
+
+    def timed_work(x: int) -> int:
+        nonlocal active, peak_active
+        with state_lock:
+            active += 1
+            peak_active = max(peak_active, active)
+        try:
+            time.sleep(0.015)
+            return x * 2
+        finally:
+            with state_lock:
+                active -= 1
+
+    with AsyncPipelineOverlap(max_workers=4, max_in_flight=2, backend="thread") as pipe:
+        barrier = threading.Barrier(4)
+        handles: list[Any] = []
+        h_lock = threading.Lock()
+
+        def submitter(tid: int) -> None:
+            barrier.wait()
+            for j in range(3):
+                h = pipe.submit_audit(timed_work, tid * 10 + j)
+                with h_lock:
+                    handles.append(h)
+
+        threads = [threading.Thread(target=submitter, args=(i,)) for i in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        m = pipe.drain()
+        assert m.tasks_completed == 12
+        assert peak_active <= 2
+
+    # Finding 4c regression: invalid/duplicate/empty cpu_ids refused; pinning OSError surfaces.
+    with pytest.raises(ConfigError, match="outside process affinity"):
+        AsyncPipelineOverlap(backend="thread", cpu_ids=[999999])
+    with pytest.raises(ConfigError, match="distinct"):
+        AsyncPipelineOverlap(backend="thread", cpu_ids=[0, 0])
+    with pytest.raises(ConfigError, match="non-empty"):
+        AsyncPipelineOverlap(backend="thread", cpu_ids=[])
+
+    avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else [0]
+    if hasattr(os, "sched_setaffinity"):
+
+        def _failing_setaffinity(_pid: int, _mask: set[int]) -> None:
+            raise OSError("planted_affinity_failure")
+
+        monkeypatch.setattr(os, "sched_setaffinity", _failing_setaffinity)
+        with AsyncPipelineOverlap(backend="thread", cpu_ids=[avail[-1]]) as bad_pin_pipe:
+            bad_pin_pipe.submit_audit(lambda x: x, 1)
+            with pytest.raises((BrokenThreadPool, OSError)):
+                bad_pin_pipe.drain()
+        monkeypatch.undo()
+
+    # Finding 5 regression: _invoke_gpu_runner handles keyword-only device_id & optional params.
+    x = np.array([3.0, 4.0], dtype=np.float64)
+
+    def kw_only_runner(chunk: dict[str, Any], *, device_id: int) -> np.ndarray:
+        return np.asarray(chunk["x"], dtype=np.float64) + float(device_id) * 100.0
+
+    def opt_scale_runner(chunk: dict[str, Any], scale: float = 2.0) -> np.ndarray:
+        return np.asarray(chunk["x"], dtype=np.float64) * scale
+
+    def mixed_runner(
+        chunk: dict[str, Any], scale: float = 3.0, device_id: int = 99
+    ) -> np.ndarray:
+        return np.asarray(chunk["x"], dtype=np.float64) * scale + float(device_id)
+
+    def pos_dev_runner(chunk: dict[str, Any], dev_idx: int) -> np.ndarray:
+        return np.asarray(chunk["x"], dtype=np.float64) + float(dev_idx) * 10.0
+
+    res_kw = HybridExecutor(gpu_fn=kw_only_runner, gpu_devices=(2,)).execute({"x": x})
+    np.testing.assert_array_equal(res_kw.output, x + 200.0)
+
+    res_opt = HybridExecutor(gpu_fn=opt_scale_runner, gpu_devices=(0,)).execute({"x": x})
+    np.testing.assert_array_equal(res_opt.output, x * 2.0)
+
+    res_mixed = HybridExecutor(gpu_fn=mixed_runner, gpu_devices=(1,)).execute({"x": x})
+    np.testing.assert_array_equal(res_mixed.output, x * 3.0 + 1.0)
+
+    res_pos = HybridExecutor(gpu_fn=pos_dev_runner, gpu_devices=(3,)).execute({"x": x})
+    np.testing.assert_array_equal(res_pos.output, x + 30.0)
+
+    # Finding 6 regression: external cpu_pool honors async_cpu_ids & reserved_for_async.
+    taken = set(shared_cpu_pool.worker_cores) | set(shared_cpu_pool.reserved_gpu_cores)
+    free_cores = [c for c in avail if c not in taken]
+    if free_cores:
+        free_c = free_cores[-1]
+        with HybridExecutor(
+            gpu_fn=opt_scale_runner,
+            cpu_fn=_toy_physics_numpy,
+            cpu_pool=shared_cpu_pool,
+            async_cpu_ids=[free_c],
+        ) as hyb_async:
+            assert hyb_async.async_pipeline is not None
+            assert hyb_async.async_pipeline.cpu_ids == (free_c,)
+            assert hyb_async.allocation.reserved_async_cores == (free_c,)
+
+        with HybridExecutor(
+            gpu_fn=opt_scale_runner,
+            cpu_fn=_toy_physics_numpy,
+            cpu_pool=shared_cpu_pool,
+            reserved_for_async=1,
+        ) as hyb_res_async:
+            assert hyb_res_async.async_pipeline is not None
+            assert len(hyb_res_async.async_pipeline.cpu_ids) == 1
+            assert set(hyb_res_async.async_pipeline.cpu_ids).isdisjoint(taken)
+
+        with pytest.raises(ConfigError, match="does not match"):
+            HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_pool=shared_cpu_pool,
+                reserved_for_async=2,
+                async_cpu_ids=[free_c],
+            )
+
+    with pytest.raises(ConfigError, match="overlap external cpu_pool worker_cores"):
+        HybridExecutor(
+            gpu_fn=opt_scale_runner,
+            cpu_fn=_toy_physics_numpy,
+            cpu_pool=shared_cpu_pool,
+            async_cpu_ids=[shared_cpu_pool.worker_cores[0]],
+        )
+    if shared_cpu_pool.reserved_gpu_cores:
+        with pytest.raises(ConfigError, match="overlap external cpu_pool reserved_gpu_cores"):
+            HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_pool=shared_cpu_pool,
+                async_cpu_ids=[shared_cpu_pool.reserved_gpu_cores[0]],
+            )
+
+
 # ---------------------------------------------------------------------------
 # 6. Contract 2.1: Strict Pre-Launch Validation
 # ---------------------------------------------------------------------------
@@ -850,6 +1126,15 @@ def test_validate_clock_and_batch_inputs() -> None:
     with pytest.raises(ConfigError, match="out of bounds"):
         validate_clock_and_batch_inputs(
             batch_size=2, horizon_s=1.0, table_ids=[-1, 0], n_tables=2
+        )
+    # Item 8 regression: finiteness checked on Python scalars and sequences in provided_inputs.
+    with pytest.raises(ConfigError, match="non-finite"):
+        validate_clock_and_batch_inputs(
+            batch_size=2, horizon_s=1.0, provided_inputs={"gain": float("nan")}
+        )
+    with pytest.raises(ConfigError, match="non-finite"):
+        validate_clock_and_batch_inputs(
+            batch_size=2, horizon_s=1.0, provided_inputs={"series": [1.0, float("inf")]}
         )
 
 
@@ -1096,6 +1381,23 @@ def test_study_vs_quick_audit_and_cancelling_fault_self_check() -> None:
         run_cancelling_fault_self_check(
             classes, synthetic_reserve_ratio=0.9, min_reserve_threshold=0.8
         )
+
+    # Item 7 regressions: empty 0-row conservation_matrix & bare string expected_classes refused.
+    empty_c_classes = dict(classes)
+    empty_c_classes["scored"] = TrajectoryAuditInput(
+        reported_heat=classes["scored"].reported_heat,
+        reported_bath_work=classes["scored"].reported_bath_work,
+        delta_internal_energy=classes["scored"].delta_internal_energy,
+        reaction_extents=classes["scored"].reaction_extents,
+        cycle_work_weights=classes["scored"].cycle_work_weights,
+        conservation_matrix=np.empty((0, 3), dtype=np.float64),
+        delta_species_amounts=classes["scored"].delta_species_amounts,
+        min_reserve_ratio=classes["scored"].min_reserve_ratio,
+    )
+    with pytest.raises(ConfigError, match="non-empty shape"):
+        evaluate_trajectory_audit(empty_c_classes, mode="study", expected_classes=expected)
+    with pytest.raises(ConfigError, match="non-string"):
+        evaluate_trajectory_audit(classes, mode="study", expected_classes="scored")  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------

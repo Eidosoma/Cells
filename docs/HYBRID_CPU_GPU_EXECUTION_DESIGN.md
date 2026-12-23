@@ -66,8 +66,11 @@ flowchart LR
 
 - `allocate_cpu_cores(...)` inspects `os.sched_getaffinity(0)` (never assuming all host CPUs are
   available inside a cgroup/Slurm allocation) and returns a `CoreAllocation` splitting
-  `available_cores` into disjoint `reserved_gpu_cores`, `reserved_async_cores`, and
-  `worker_cores`.
+  `available_cores` into **strictly disjoint** `reserved_gpu_cores`, `reserved_async_cores`, and
+  `worker_cores` (enforced unconditionally in `CoreAllocation.__post_init__`). When GPU/async
+  reservations consume all available cores, `strict_affinity=True` fails closed with `ConfigError`
+  (unless `allow_zero_workers=True` with `n_workers=None`), while `strict_affinity=False` degrades
+  cleanly to `worker_cores=()` (GPU-only) rather than overlapping a reserved core.
 - `CpuPoolBackend` creates a `ProcessPoolExecutor` under `mp.get_context("spawn")` using a
   module-level initializer that:
   1. clamps BLAS/OpenMP environment variables and active `threadpoolctl` pools to `1` thread;
