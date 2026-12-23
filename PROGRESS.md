@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D550).
+Last updated: 2026-12-23 UTC (post-D551).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D550; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D551; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D550)
+## Active tracks as of 2026-12-23 (D551)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **Native GPU swimmer support Wave 2 — fused graph-to-CUDA execution backend (`gpu-ws3-fused-cuda-backend-20261223` `148d1cbf6` → `db33828e9`) & generic hybrid CPU+GPU executor (`gpu-ws5-hybrid-executor-20261223` `1535a33d1` → `327f8acbd`) landed as 2-head stack (D551):**
+  - **Head 1 (`gpu-ws3-fused-cuda-backend-20261223` `148d1cbf6` → `db33828e9`, `11` branch files + folded `tests/test_tiers.json`, `+12` IDs, `tests/unit/test_cuda_fused_backend.py` cold `1.17 s` Tier 1):** adds neutral fused graph-to-CUDA backend `src/cells/execution/cuda_fused/` (dynamic CUDA SM 8.9/9.0 toolchain with atomic `.so`/header/log caching, coalesced SoA thread-per-cell `B >= 512` and zero-atomic SMEM 32-lane warp-per-cell `warps_per_block=1` kernels, thread-local outer `cudaGraph_t` pipeline, FMA-immune `__dadd_rn`/`__dsub_rn` Kahan EFT, cached-log degree-6 Taylor `log1p` + Newton reciprocal secant heat with `exact_log=True` audit mode, unified 4-tier recording contract `endpoint | study | viz | forensic` with 0-ULP invariance and statically-gated rotor phases, fixed-donor `IMPOSED_SCHEDULE` 16-knot Chebyshev calibration, on-GPU Philox-4x32-10 alongside external tapes, RAII CUDA cleanup, pre-launch clock/shape/OOB guards, and `MultiGpuFusedEngine` local table/tape sharding). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/gpu-ws3-audit-20261223/REVIEW.md)): **`APPROVE`** (`15/15` concurrent 4-shard multi-GPU CUDA Graph stress PASS, `12/12` L4 tests PASS, `0-ULP` 4-tier invariance, full 438-reaction reference benchmark `30.49 ms / 25 s swim` on quiet L4 at `B = 11,136` under default `max_batch_chunk=None`).
+  - **Head 2 (`gpu-ws5-hybrid-executor-20261223` `1535a33d1` → `327f8acbd`, `3` branch files + folded `tests/test_tiers.json`, `+16` IDs, `tests/unit/test_hybrid_executor.py` cold `3.67 s` Tier 1):** adds project-agnostic `src/cells/execution/hybrid.py` (`spawn`-based 1-to-1 core-pinned `CpuPoolBackend`, work-stealing `HybridExecutor` with `cpu_tail_guard`, `cpu_only_below`, exact `0..N-1` reassembly & provenance, zero-copy `remap_local_tables` / `slice_batch_inputs`, `AsyncPipelineOverlap`, plus cross-project pre-launch clock/shape validation, IEEE-754 compiler fingerprinting & `SeedProvenance` guards, `study`/`quick` audit separation with cancelling-fault self-checks, and `BenchmarkBreakdown` + `probe_gpu_exclusivity`). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/gpu-ws5-audit-20261223/REVIEW.md)): **`APPROVE`** (`0` findings, `16/16` L4 GPU tests PASS, `0-ULP` bitwise L4 + 4 spawned CPU workers parity).
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-gpu-ws3-ws4-ws5-20261223/out/restack/gate/gate.log) PASS (`done = 0`, `23.2 min` under lock, exact trees `1ee36c107b70` & `eab8f96707e9`):** `ruff 0` (`8` `.py`), IDs `12,456 → 12,484` (`+28`), pre-lock `9/9` (`92 s`), `crossrev` **`11/11` identical** (`105 s`), full Tiers 1+2 **`534/534` `0 changed`** (`1,126 s`), warm G1 **`113/113` equal** (`158 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Native GPU swimmer support Wave 1 — deterministic GPU swimmer gates (`gpu-ws1-swimmer-gates-20261223` `7d500b85f` → `8e56b0419`) & FR-89 detailed-balance constitutive modifiers (`gpu-ws2-fr89-modifiers-20261223` `faa0f4fac` → `b527e9aa5`) landed as 2-head stack (D550):**
   - **Head 1 (`gpu-ws1-swimmer-gates-20261223` `7d500b85f` → `8e56b0419`, `7` branch files + folded `tests/test_tiers.json`, `+19` IDs, `tests/unit/test_gpu_swimmer_gates.py` cold `76.69 s` Tier 2):** lifts CPU-only gates on `LiveMotorSession` (batched GPU windows, exact event-boundary sub-stepping, discrete multi-shaft CW/CCW + bundle state, 4 policies incl. degree-5 barycentric Chebyshev lookup, runtime `WorldParams`), `buffered_proton_composition.py` (GPU buffered H⁺ equilibrium, membrane capacitor voltage, warm-started Newton motor solve, secant `ChannelHeat`), `continuum_field_exchange.py` (`backend="gpu"` analytical & grid exchange), and 4 `transporter.py` rotor paths (`rotor_couplings`, scheduled direction/drag/resistance, `serial_loaded`, `rotor_proton` buffered protons) under `--xla_gpu_deterministic_ops=true`, with FMA-immune two-word EFT arithmetic (`src/cells/numerics/gpu_eft.py`) and strict `0-diff` D148 CPU jaxprs. 3-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/gpu-ws1-audit-20261223/REVIEW.md)): **`APPROVE`** (`19/19` real L4 GPU tests PASS `< 1e-12` vs CPU).
