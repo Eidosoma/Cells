@@ -139,8 +139,13 @@ def _async_process_fail(_: int) -> None:
 @pytest.fixture(scope="module")
 def shared_cpu_pool() -> CpuPoolBackend:
     avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else list(range(8))
-    n_workers = min(4, max(1, len(avail) - 2))
-    pool = CpuPoolBackend(n_workers=n_workers, reserved_per_gpu=2, n_gpus=1)
+    if len(avail) < 3:
+        res_gpu = 0
+        n_workers = 1
+    else:
+        res_gpu = 2
+        n_workers = min(4, len(avail) - res_gpu)
+    pool = CpuPoolBackend(n_workers=n_workers, reserved_per_gpu=res_gpu, n_gpus=1)
     pool.start()
     yield pool
     pool.close()
@@ -252,12 +257,22 @@ def test_core_allocation_partitioning_and_refusals() -> None:
 
 def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> None:
     avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else list(range(8))
-    n_workers = min(3, max(1, len(avail) - 4))
-    res_async = 2 if len(avail) >= n_workers + 4 else 0
+    if len(avail) < 3:
+        res_gpu = 0
+        res_async = 0
+        n_workers = 1
+    elif len(avail) < 6:
+        res_gpu = 2
+        res_async = 0
+        n_workers = len(avail) - 2
+    else:
+        res_gpu = 2
+        res_async = 2
+        n_workers = min(3, len(avail) - 4)
 
     with CpuPoolBackend(
         n_workers=n_workers,
-        reserved_per_gpu=2,
+        reserved_per_gpu=res_gpu,
         n_gpus=1,
         reserved_for_async=res_async,
         worker_init=_sample_worker_init,
@@ -953,15 +968,14 @@ def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_asyn
         assert m.tasks_completed == 12
         assert peak_active <= 2
 
+    avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else [0]
     # Finding 4c regression: invalid/duplicate/empty cpu_ids refused; pinning OSError surfaces.
     with pytest.raises(ConfigError, match="outside process affinity"):
         AsyncPipelineOverlap(backend="thread", cpu_ids=[999999])
     with pytest.raises(ConfigError, match="distinct"):
-        AsyncPipelineOverlap(backend="thread", cpu_ids=[0, 0])
+        AsyncPipelineOverlap(backend="thread", cpu_ids=[avail[0], avail[0]])
     with pytest.raises(ConfigError, match="non-empty"):
         AsyncPipelineOverlap(backend="thread", cpu_ids=[])
-
-    avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else [0]
     if hasattr(os, "sched_setaffinity"):
 
         def _failing_setaffinity(_pid: int, _mask: set[int]) -> None:
