@@ -278,6 +278,8 @@ offers the Laws library only when it does. It carries the law-port table (below)
 - **The doors.**
   - An Engine view box that holds the files of declared pieces: "Show its N declared pieces in
     the Laws library", which picks them out; the card says so, and its Close lets them go.
+  - An Engine view box that a model's card names (`boxes`): "Explore <model ID> in the Laws atlas", one for
+    each model. Since 22 December 2026 every active model names at least one box, so each is reached both ways.
   - An Engine view operator (`op.<id>`) the manifest declares: "Open <id> on the Laws library's wall".
   - A unit of the Protein atlas: for each law its panel names, "Open <id> on the Laws library's
     wall" where the manifest declares it. For those it does not, lines that open nothing: one for

@@ -5,12 +5,11 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b"
+  "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
   "1b838d752030282c9af81e8444ee2ccf150f807a",
-  "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
   "25d0fe97fc84e2806b6f2d630c072df189eb902f",
   "265ed66c155491eab6671e522916c89d0c68afcc",
   "2aa27930a6c88deea279d9dfd3703c97b8e4adda",
@@ -43,6 +42,7 @@
   "ca70d4a68456559e37e4c86218203d4c2fe62839",
   "cecfb13dc9b9c037cc1b8d88773674e69d811f86",
   "cfbe7122ede8af49b6362d8ebb122f0b5287844a",
+  "d2118347b9ffd88990c0be68a9ae148b63c7031e",
   "e8ded038e23426adfd348930794f480567e3506d",
   "f7e8b6bb64e335a7b3945c8081cf8ae1b5c447d4",
   "f7f0592eac5cb3d6de4c268aaa96cfa3f28f5de1"
@@ -122,22 +122,6 @@
    "part": "exp.gap_junction",
    "path": "docs/history/DECISIONS_D001_D400.md",
    "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
-   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "docs/DECISIONS.md",
-   "where": "D155 and D156",
-   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "docs/DECISIONS.md",
-   "where": "D155 and D156",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
   },
@@ -250,7 +234,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
+   "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
    "missing": "place"
   },
   {
@@ -259,14 +243,6 @@
    "path": "docs/DECISIONS.md",
    "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
-   "missing": "place"
-  },
-  {
-   "card": "conduction",
-   "part": "exp.conduction",
-   "path": "docs/DECISIONS.md",
-   "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
    "missing": "place"
   },
   {

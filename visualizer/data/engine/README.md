@@ -41,16 +41,27 @@ scripts/run_detached.sh viz-declarations-<revision> 3G --cpus 12-15,28-31 --oom-
   --runtime-max 900 --dir <a clean checkout of main at that revision> \
   --env PYTHONPATH=src --env JAX_ENABLE_X64=1 --env JAX_PLATFORMS=cpu \
   -- <the engine's Python> -m cells declarations --out <a folder under /mnt/workspaces/Cells>/declarations.json \
-     --standing-out <the same folder>/standing.json
+     --standing-out <the same folder>/standing.json --machines-out <the same folder>/machines.json
 ```
 
-Then both files are copied here byte for byte. Nothing edits them by hand. A reader checks `kind`
+Then the three files are copied here byte for byte. Nothing edits them by hand. A reader checks `kind`
 (or `format`) first and refuses another major. Since 16 December 2026 (D519) the second file,
 `standing.json` (`cells.standing_manifest@1`), is the engine's standing record as the command
 writes it at the same revision: for each piece and model the record states, its `status`, its
 `status_source`, its one-line `scope` and, where there are several, its `records`; the six words
 of `status_vocabulary` with the engine's own meanings. A piece it does not list is not stated.
 The manifest's `status` and `status_source` are copied from the same record.
+
+Since 22 December 2026 (D538) the third file, `machines.json` (`cells.machines_manifest@1`), lists the
+molecular machines the engine declares: for each its ID, its form (`representation`), whether it runs,
+the models it runs in, the pieces it binds with the role of each, what it models and what it omits, its
+biological identity with its reference preparations, its builders, its sources and its `standing`, copied
+from the same standing record. It is no part of `declarations.json`, whose pieces and models it only
+names. One tool reads it: `tools/build_catalogue.py`, which copies a declared machine's form, models,
+bound pieces and standing beside the overlay's record that names it, and refuses a line on a machine the
+file does not list. No page reads the file itself. The map's part for declared machines is written by
+hand (`data/architecture/overlay.json`, `models.declared_machines`), and a row of
+`tests/machine_catalogue.test.mjs` holds its words, and the bench's, to this file.
 
 In the same step the Laws library's files are made again from the checkout (`schema/LAWS_LIBRARY.md`):
 `python3 tools/extract_laws.py` for its list (with the engine's companion file of standing,
@@ -62,7 +73,7 @@ The Machines bench is made after the Laws library's list, never before it: `pyth
 tools/build_catalogue.py` reads the standing file from `data/laws/pieces.json` (the copy the page's
 one resolver reads) to refuse a level written by hand in a line on laws or in a machine's own
 file, and stops where that list carries none. So the bench is made again whenever the standing
-file moves, even where nothing else of the bench has.
+file or the machines file moves, even where nothing else of the bench has.
 
 The V54 manifest was written on 22 November 2026 from a clean checkout of main
 `cbe54031d0f3a98c1e846fe48259eab6c60b4d59`. It contains 51 laws, 5 kinds and 31 operators
@@ -373,6 +384,29 @@ revision. The Lean project's claims were made again from `lean/` at
 on the triangulated membrane model, which name no piece, and four on the volume–surface exchange, and the
 check of `moving-slot-rotors` is no longer failed. The Lean inventory's own revision is now `0abc6e761`, the
 first refresh's, with 75 laws and 40 operators where it held 39. Its rename map is the same as the first
+21 December one's.
+
+The 22 December refresh uses clean main revision `d2118347b9ffd88990c0be68a9ae148b63c7031e`, after D536
+to D541. Its export lists 75 laws, six kinds, 40 operators and 15 active models, as before, and no piece
+was added or removed. One operator's declaration changed: `cells.operator.continuum_field_exchange@1`
+gained three fields of state (`field_substep_elapsed_s`, `field_restage_delta_comp_fmol` and
+`field_counter_ion_restage_delta_comp_fmol`, D540), and its writes to the outside amounts are booked in
+four fields where they were in two. Nine pieces' declaration lines moved. The standing file states the
+same 23 pieces and 3 models and changed four of them (D541): the volume–surface exchange and the
+triangulated membrane model are `landed` where they were `development`, each with its older development
+records kept beside the landed one; the exchange with the continuum field has a fourth record, D540's;
+and the division into slots made ahead has two more, D534's and D540's, four in all. Among the pieces
+that makes 8 landed, 6 qualified, 4 established, 4 paused and 1 development; among the models 2 qualified
+and 1 landed; 16 of the 26 stated pieces and models have several records, where 15 had. The export has a
+third file for the first time, the machines manifest above: it lists one machine,
+`cells.machine.atp_synthase@1`, landed. Three engine files under `src/` are new and 26 changed; the three,
+the registry of machines and the machine's own two, stand in a part of the map of their own. The map has
+283 parts and draws 1,324 relations, where it had 282 and drew 1,310; the tests' tiers hold 317, 212 and
+112 files. The Lean project's claims were made again from `lean/` at
+`15710639b79da518ed8c1eb48578b379b7933fbd`, the newest commit that changed it: the same 189 claims, all
+proved, 184 checked and 5 failed; three of them changed, `atp-synthase-stall` (six more theorems and a
+replay of the declared machine), and the biological part of `vesicle-pore-rate` and `kv15-ph-activation`.
+The Lean inventory's own revision is still `0abc6e761`. Its rename map is the same as the second
 21 December one's.
 
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of

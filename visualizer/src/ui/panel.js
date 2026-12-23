@@ -2,12 +2,13 @@
 
 import { h, emit, formatDate, statusSwatch } from "./dom.js";
 
-const KIND_ORDER = ["modelled_by", "shown_as", "implements", "requires", "reads", "writes", "provides", "conflicts", "scoped_conflict", "operator_of", "wraps", "runs", "compared_with", "runs_on", "delivers", "extends", "uses"];
+const KIND_ORDER = ["modelled_by", "shown_as", "implements", "binds", "requires", "reads", "writes", "provides", "conflicts", "scoped_conflict", "operator_of", "wraps", "runs", "compared_with", "runs_on", "delivers", "extends", "uses"];
 // How a relation reads from the far end.
 const INVERSE = {
   modelled_by: "holds the law for",
   shown_as: "stands in the cell view for",
   implements: "is behind",
+  binds: "is bound by",
   requires: "is required by",
   reads: "is read by",
   writes: "is written by",

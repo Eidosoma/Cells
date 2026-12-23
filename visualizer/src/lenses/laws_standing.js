@@ -141,6 +141,19 @@ export function standingOf(id, library) {
   return { ...out, stated: true, word: level, words, summary, records, why };
 }
 
+/**
+ * How a machine the engine declares stands: the `standing` its machines manifest gives it (cells.machines_manifest@1, which the
+ * engine copies from the same standing file), in the shape `signWords` reads; not stated where the manifest gives none, and
+ * never a level without its source. `declared` is the manifest's entry as the Machines catalogue carries it.
+ */
+export function machineStanding(declared, file) {
+  const given = declared?.standing, level = text(given?.status), source = text(given?.status_source), scope = text(given?.scope);
+  if (!level) return { stated: false, word: null, words: NOT_STATED, summary: null, records: [], why: null };
+  if (!source) return { stated: false, word: null, words: "not shown: a level is given with no record it was copied from, and a level is never shown without its source", summary: null, records: [], why: null };
+  const why = scope ? null : "the machines manifest gives none for it";
+  return { stated: true, word: level, words: why ? `${level}; its scope is not given: ${why}` : level, summary: { ...wordOf(level, file), scope, source: sourceParts(source) }, records: [], why };
+}
+
 /** What the standing file's revision is, beside the declarations': said apart, never joined silently. */
 export function fileWords(standing) {
   const file = standing?.file;
