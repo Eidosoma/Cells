@@ -1,6 +1,6 @@
 """Fused Graph-to-CUDA execution backend for coupled chemical-mechanical swimmer ensembles."""
 
-from .codegen import emit_graph_header
+from .codegen import emit_graph_header, render_graph_header
 from .engine import (
     EVENT_COL,
     EVENT_NAMES,
@@ -14,13 +14,21 @@ from .engine import (
     make_event_names,
     make_view_names,
     resolve_kernel_mode,
+    resolve_viz_channel_layout,
+    validate_clocks,
 )
 from .graph_ir import (
+    BASE_TIERS,
     DEFAULT_CHEBYSHEV_BASE,
     DEFAULT_CHEBYSHEV_DEGREE,
     DEFAULT_CHEBYSHEV_HI,
     DEFAULT_CHEBYSHEV_LO,
+    DEFAULT_VIZ_CHANNELS,
+    RECORDING_MODES,
+    RECORDING_TIERS,
+    RECORDING_TO_TIER,
     SCHEMA_VERSION,
+    TIER_TO_RECORDING,
     VALID_MODIFIER_KINDS,
     VALID_SPECIES_KINDS,
     ActiveCycleSpec,
@@ -37,6 +45,7 @@ from .graph_ir import (
     PolicyMode,
     PoolRoleBindings,
     ReactionSpec,
+    RecordingPolicy,
     SignalingArrayParams,
     SignalRoleBindings,
     SpeciesSpec,
@@ -51,6 +60,7 @@ from .graph_ir import (
     philox_u01,
     plan_device_shards,
     plan_l2_batch_chunk,
+    resolve_recording_policy,
 )
 from .toolchain import (
     CudaToolchain,
@@ -71,6 +81,7 @@ from .toolchain import (
 __all__ = [
     "ActiveCycleSpec",
     "AuditSummary",
+    "BASE_TIERS",
     "BatchResult",
     "BufferCapacitorParams",
     "ChebyshevPolicyTable",
@@ -82,6 +93,7 @@ __all__ = [
     "DEFAULT_CHEBYSHEV_DEGREE",
     "DEFAULT_CHEBYSHEV_HI",
     "DEFAULT_CHEBYSHEV_LO",
+    "DEFAULT_VIZ_CHANNELS",
     "DeviceShard",
     "EVENT_COL",
     "EVENT_NAMES",
@@ -98,11 +110,16 @@ __all__ = [
     "PoolRoleBindings",
     "PtxasDiagnostics",
     "PtxasKernelMetrics",
+    "RECORDING_MODES",
+    "RECORDING_TIERS",
+    "RECORDING_TO_TIER",
     "ReactionSpec",
+    "RecordingPolicy",
     "SCHEMA_VERSION",
     "SignalRoleBindings",
     "SignalingArrayParams",
     "SpeciesSpec",
+    "TIER_TO_RECORDING",
     "VALID_MODIFIER_KINDS",
     "VALID_SPECIES_KINDS",
     "VIEW_NAMES",
@@ -129,5 +146,9 @@ __all__ = [
     "philox_u01",
     "plan_device_shards",
     "plan_l2_batch_chunk",
+    "render_graph_header",
     "resolve_kernel_mode",
+    "resolve_recording_policy",
+    "resolve_viz_channel_layout",
+    "validate_clocks",
 ]

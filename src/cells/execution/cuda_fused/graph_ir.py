@@ -25,10 +25,11 @@ import math
 import time
 from bisect import bisect_left
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from enum import IntEnum
 from pathlib import Path
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Literal
 
 import numpy as np
 
@@ -90,6 +91,313 @@ def parse_policy_mode(value: int | str | PolicyMode) -> PolicyMode:
         if key in _POLICY_STR_MAP:
             return _POLICY_STR_MAP[key]
     raise ValueError(f"Unsupported policy mode: {value!r}")
+
+
+# ---------------------------------------------------------------------------
+# Unified 4-tier recording contract (endpoint / study / viz / forensic)
+# ---------------------------------------------------------------------------
+
+RECORDING_TIERS = ("endpoint", "study", "viz", "forensic")
+RECORDING_MODES = ("off", "viz", "full")
+BASE_TIERS = ("study", "endpoint")
+
+RECORDING_TO_TIER = {
+    "off": "study",
+    "viz": "viz",
+    "full": "forensic",
+}
+TIER_TO_RECORDING = {
+    "endpoint": "off",
+    "study": "off",
+    "viz": "viz",
+    "forensic": "full",
+}
+
+DEFAULT_VIZ_CHANNELS: tuple[str, ...] = (
+    "time_s",
+    "x",
+    "y",
+    "z",
+    "hx",
+    "hy",
+    "hz",
+    "speed_um_s",
+    "held_uM",
+    "cw",
+    "activity",
+    "pmf_mV",
+    "energy_ratio",
+)
+
+
+def _check_positive_int(value: Any, name: str) -> int:
+    if type(value) is not int or value < 1:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return value
+
+
+def _check_positive_float(value: Any, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{name} must be a finite positive number, got {value!r}")
+    out = float(value)
+    if not math.isfinite(out) or out <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number, got {value!r}")
+    return out
+
+
+@dataclass(frozen=True)
+class RecordingPolicy:
+    """Validated 4-tier recording policy with ``recording='off' | 'viz' | 'full'`` aliases."""
+
+    tier: Literal["endpoint", "study", "viz", "forensic"] | None = None
+    recording: Literal["off", "viz", "full"] | None = None
+    base_tier: Literal["study", "endpoint"] = "study"
+    viz_stride: int | None = None
+    viz_hz: float | None = None
+    viz_channels: tuple[str, ...] | None = None
+    channel_mask: Mapping[str, bool] | int | None = None
+    accumulate_rotor_phases: bool = False
+    capture_discrete_events: bool = True
+    max_discrete_events_per_window: int = 32
+    capture_refusal_snapshot: bool = True
+    async_d2h: bool = True
+
+    def __post_init__(self) -> None:
+        raw_tier = self.tier
+        raw_rec = self.recording
+        if raw_tier is None and raw_rec is None:
+            resolved_tier = "study"
+            resolved_rec = "off"
+        elif raw_tier is None:
+            if type(raw_rec) is not str or raw_rec not in RECORDING_MODES:
+                raise ValueError(f"recording must be one of {RECORDING_MODES}, got {raw_rec!r}")
+            resolved_rec = raw_rec
+            resolved_tier = RECORDING_TO_TIER[raw_rec]
+        elif raw_rec is None:
+            if type(raw_tier) is not str or raw_tier not in RECORDING_TIERS:
+                raise ValueError(f"tier must be one of {RECORDING_TIERS}, got {raw_tier!r}")
+            resolved_tier = raw_tier
+            resolved_rec = TIER_TO_RECORDING[raw_tier]
+        else:
+            if type(raw_tier) is not str or raw_tier not in RECORDING_TIERS:
+                raise ValueError(f"tier must be one of {RECORDING_TIERS}, got {raw_tier!r}")
+            if type(raw_rec) is not str or raw_rec not in RECORDING_MODES:
+                raise ValueError(f"recording must be one of {RECORDING_MODES}, got {raw_rec!r}")
+            if TIER_TO_RECORDING[raw_tier] != raw_rec:
+                raise ValueError(
+                    f"Conflicting tier={raw_tier!r} and recording={raw_rec!r}: "
+                    f"tier={raw_tier!r} corresponds to recording={TIER_TO_RECORDING[raw_tier]!r}"
+                )
+            resolved_tier = raw_tier
+            resolved_rec = raw_rec
+
+        object.__setattr__(self, "tier", resolved_tier)
+        object.__setattr__(self, "recording", resolved_rec)
+
+        if type(self.base_tier) is not str or self.base_tier not in BASE_TIERS:
+            raise ValueError(f"base_tier must be one of {BASE_TIERS}, got {self.base_tier!r}")
+        if resolved_tier in ("study", "forensic") and self.base_tier != "study":
+            raise ValueError(
+                f"base_tier={self.base_tier!r} is incompatible with tier={resolved_tier!r}"
+            )
+        if resolved_tier == "endpoint":
+            object.__setattr__(self, "base_tier", "endpoint")
+
+        for flag_name in (
+            "accumulate_rotor_phases",
+            "capture_discrete_events",
+            "capture_refusal_snapshot",
+            "async_d2h",
+        ):
+            if type(getattr(self, flag_name)) is not bool:
+                raise ValueError(f"{flag_name} must be a bool")
+
+        _check_positive_int(self.max_discrete_events_per_window, "max_discrete_events_per_window")
+
+        if self.viz_stride is not None:
+            _check_positive_int(self.viz_stride, "viz_stride")
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"viz_stride is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+        if self.viz_hz is not None:
+            hz = _check_positive_float(self.viz_hz, "viz_hz")
+            object.__setattr__(self, "viz_hz", hz)
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"viz_hz is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+
+        normalized_channels: tuple[str, ...] | None = None
+        if self.viz_channels is not None:
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"viz_channels is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+            if isinstance(self.viz_channels, (str, bytes)) or not isinstance(
+                self.viz_channels, Sequence
+            ):
+                raise ValueError("viz_channels must be a non-empty sequence of channel names")
+            items = tuple(self.viz_channels)
+            if not items or any(type(c) is not str or not c.strip() for c in items):
+                raise ValueError("viz_channels must contain non-empty string channel names")
+            if len(set(items)) != len(items):
+                raise ValueError(f"viz_channels contains duplicate entries: {items!r}")
+            normalized_channels = items
+            object.__setattr__(self, "viz_channels", normalized_channels)
+
+        if self.channel_mask is not None:
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"channel_mask is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+            if type(self.channel_mask) is int:
+                if self.channel_mask <= 0:
+                    raise ValueError(
+                        f"Integer channel_mask must be a positive bitmask, "
+                        f"got {self.channel_mask!r}"
+                    )
+            elif isinstance(self.channel_mask, Mapping):
+                if not self.channel_mask:
+                    raise ValueError("Mapping channel_mask cannot be empty")
+                clean_mask: dict[str, bool] = {}
+                for k, v in self.channel_mask.items():
+                    if type(k) is not str or not k.strip():
+                        raise ValueError(f"channel_mask key must be a non-empty string, got {k!r}")
+                    if type(v) is not bool:
+                        raise ValueError(
+                            f"channel_mask[{k!r}] must be a bool, got {type(v).__name__}"
+                        )
+                    clean_mask[k] = v
+                if not any(clean_mask.values()):
+                    raise ValueError("channel_mask must enable at least one channel")
+                if normalized_channels is not None:
+                    disabled_conflict = [
+                        c for c in normalized_channels if clean_mask.get(c) is False
+                    ]
+                    extra_enabled = [
+                        c for c, on in clean_mask.items() if on and c not in normalized_channels
+                    ]
+                    if disabled_conflict or extra_enabled:
+                        raise ValueError(
+                            f"Conflicting viz_channels={normalized_channels!r} and "
+                            f"channel_mask={clean_mask!r}"
+                        )
+                object.__setattr__(self, "channel_mask", MappingProxyType(clean_mask))
+            else:
+                raise ValueError(
+                    "channel_mask must be a Mapping[str, bool] or positive int bitmask"
+                )
+
+        if self.accumulate_rotor_phases and resolved_tier in ("endpoint", "study"):
+            raise ValueError(
+                "accumulate_rotor_phases=True is refused under recording='off' "
+                "(tier='endpoint' or 'study') to guarantee zero device state/FLOP cost"
+            )
+
+    def __hash__(self) -> int:
+        mask_key: Any = self.channel_mask
+        if isinstance(mask_key, Mapping):
+            mask_key = tuple(sorted(mask_key.items()))
+        return hash(
+            (
+                self.tier,
+                self.recording,
+                self.base_tier,
+                self.viz_stride,
+                self.viz_hz,
+                self.viz_channels,
+                mask_key,
+                self.accumulate_rotor_phases,
+                self.capture_discrete_events,
+                self.max_discrete_events_per_window,
+                self.capture_refusal_snapshot,
+                self.async_d2h,
+            )
+        )
+
+    @property
+    def checks_enabled(self) -> bool:
+        """Whether full reaction/cycle extent tracking and study audit checks run."""
+        if self.tier == "endpoint":
+            return False
+        if self.tier == "viz":
+            return self.base_tier == "study"
+        return True
+
+
+def resolve_recording_policy(
+    policy: RecordingPolicy | None = None,
+    *,
+    tier: str | None = None,
+    recording: str | None = None,
+    base_tier: str | None = None,
+    viz_stride: int | None = None,
+    viz_hz: float | None = None,
+    viz_channels: Sequence[str] | None = None,
+    channel_mask: Mapping[str, bool] | int | None = None,
+    accumulate_rotor_phases: bool | None = None,
+    capture_discrete_events: bool | None = None,
+) -> RecordingPolicy:
+    """Normalize an optional ``RecordingPolicy`` plus keyword overrides, failing on conflicts."""
+    if policy is not None:
+        if not isinstance(policy, RecordingPolicy):
+            raise ValueError(f"recording_policy must be a RecordingPolicy, got {type(policy)!r}")
+        if tier is not None and tier != policy.tier:
+            raise ValueError(
+                f"Conflicting recording_policy.tier={policy.tier!r} and tier={tier!r}"
+            )
+        if recording is not None and recording != policy.recording:
+            raise ValueError(
+                f"Conflicting recording_policy.recording={policy.recording!r} "
+                f"and recording={recording!r}"
+            )
+        if base_tier is not None and base_tier != policy.base_tier:
+            raise ValueError(
+                f"Conflicting recording_policy.base_tier={policy.base_tier!r} "
+                f"and base_tier={base_tier!r}"
+            )
+        if viz_stride is not None and viz_stride != policy.viz_stride:
+            raise ValueError("Conflicting viz_stride override on recording_policy")
+        if viz_hz is not None and viz_hz != policy.viz_hz:
+            raise ValueError("Conflicting viz_hz override on recording_policy")
+        if viz_channels is not None and tuple(viz_channels) != policy.viz_channels:
+            raise ValueError("Conflicting viz_channels override on recording_policy")
+        if channel_mask is not None and channel_mask != policy.channel_mask:
+            raise ValueError("Conflicting channel_mask override on recording_policy")
+        if (
+            accumulate_rotor_phases is not None
+            and accumulate_rotor_phases != policy.accumulate_rotor_phases
+        ):
+            raise ValueError("Conflicting accumulate_rotor_phases override on recording_policy")
+        if (
+            capture_discrete_events is not None
+            and capture_discrete_events != policy.capture_discrete_events
+        ):
+            raise ValueError("Conflicting capture_discrete_events override on recording_policy")
+        return policy
+
+    return RecordingPolicy(
+        tier=tier,  # type: ignore[arg-type]
+        recording=recording,  # type: ignore[arg-type]
+        base_tier="study" if base_tier is None else base_tier,  # type: ignore[arg-type]
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=None if viz_channels is None else tuple(viz_channels),
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=(
+            False if accumulate_rotor_phases is None else accumulate_rotor_phases
+        ),
+        capture_discrete_events=(
+            True if capture_discrete_events is None else capture_discrete_events
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -662,9 +970,16 @@ def generate_tapes_philox_cpu(
     """Reference CPU Philox-4x32-10 tape generator matching GPU ``cells_cf_generate_tapes``."""
     if spec is None:
         spec = PhiloxTapeSpec()
+    sec = float(seconds)
+    if not (math.isfinite(sec) and sec > 0.0):
+        raise ValueError(f"seconds must be finite and positive, got {seconds!r}")
     keys_arr = np.asarray(keys, dtype=np.uint64)
+    if keys_arr.ndim != 1 or len(keys_arr) == 0:
+        raise ValueError("keys must be a non-empty 1D sequence")
     B = len(keys_arr)
-    n_issues = int(round(float(seconds) / spec.issue_dt_s))
+    n_issues = int(round(sec / spec.issue_dt_s))
+    if n_issues <= 0:
+        raise ValueError(f"seconds={seconds!r} yields non-positive n_issues={n_issues}")
     horizon = n_issues * spec.issue_dt_s
     two_pi = 2.0 * math.pi
 
@@ -675,6 +990,7 @@ def generate_tapes_philox_cpu(
 
     rho = math.exp(-spec.issue_dt_s / spec.noise_tau_s) if spec.noise_tau_s > 0.0 else 0.0
     innov_scale = spec.noise_sigma * math.sqrt(max(0.0, 1.0 - rho * rho))
+    total_marks = 0
 
     for b in range(B):
         key64 = int(keys_arr[b])
@@ -721,12 +1037,14 @@ def generate_tapes_philox_cpu(
                 t_cur = 0.0
                 token = 1
                 step = 0
+                reached_horizon = False
                 while step < spec.max_marks_per_shaft:
                     p0, p1, p2, p3 = philox4x32_10(step, s, 0, 3, k0, k1)
                     q0, q1, q2, q3 = philox4x32_10(step, s, 1, 3, k0, k1)
                     dt_arr = -math.log(philox_u01(p0, p1)) * inv_rate
                     t_cur += dt_arr
                     if not (t_cur < horizon):
+                        reached_horizon = True
                         break
                     u_draw = philox_u01(p2, p3)
                     dur = -math.log(philox_u01(q0, q1)) * spec.mean_cw_duration_s
@@ -746,6 +1064,17 @@ def generate_tapes_philox_cpu(
                         rows.append((t_exit, float(s), float(-token), 0.0, 0.0, 0.0, 0.0))
                     token += 1
                     step += 1
+                if not reached_horizon:
+                    raise ValueError(
+                        f"Philox mark generation overflowed max_marks_per_shaft="
+                        f"{spec.max_marks_per_shaft} for batch index {b}, shaft {s} "
+                        f"(reached t={t_cur:.6f}s < horizon={horizon:.6f}s)"
+                    )
+        total_marks += len(rows)
+        if total_marks > 2_147_483_647:
+            raise ValueError(
+                f"Total generated Philox marks ({total_marks}) exceed int32 indexing limit"
+            )
         rows.sort(key=lambda r: (r[0], r[1], r[2]))
         if rows:
             marks_list.append(np.ascontiguousarray(rows, dtype=np.float64))
@@ -785,12 +1114,24 @@ def plan_l2_batch_chunk(
     track_extents: bool = False,
     l2_target_fraction: float = 0.85,
     warp_align: int = 256,
+    sm_count: int | None = None,
+    threads_per_block: int = 64,
+    min_sm_waves: int = 4,
+    total_global_mem_bytes: int | None = None,
 ) -> L2ChunkPlan:
-    """Compute a warp-aligned batch chunk size whose hot SoA state fits in L2 cache."""
+    """Compute a warp- or SM-wave-aligned batch chunk size for thread-per-cell SoA runs.
+
+    When ``sm_count`` is supplied, chunks are aligned to full SM-wave multiples
+    (``sm_count * threads_per_block``) and kept at least ``min_sm_waves`` waves
+    wide (bounded by available VRAM) so medium-to-large batches like ``B = 11,136``
+    on 58-SM Ada GPUs execute in a single balanced launch without partial-wave stalls.
+    """
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
     if l2_cache_bytes <= 0 or not (0.1 <= l2_target_fraction <= 1.0):
         raise ValueError("Invalid L2 cache budget")
+    if threads_per_block <= 0 or min_sm_waves <= 0:
+        raise ValueError("threads_per_block and min_sm_waves must be positive")
     nv = n_internal + n_ports
     view_count = 51 + 3 * n_shafts
     # Hot per-cell SoA state in thread-per-cell mode:
@@ -803,8 +1144,19 @@ def plan_l2_batch_chunk(
         doubles_per_cell += 2 * n_reactions
     bytes_per_cell = 8 * doubles_per_cell + 288
     budget = int(l2_cache_bytes * l2_target_fraction)
-    raw_chunk = max(warp_align, budget // max(bytes_per_cell, 1))
-    aligned = max(warp_align, (raw_chunk // warp_align) * warp_align)
+    if sm_count is not None:
+        if sm_count <= 0:
+            raise ValueError(f"sm_count must be positive, got {sm_count!r}")
+        wave = int(sm_count) * int(threads_per_block)
+        l2_waves = max(int(min_sm_waves), budget // max(bytes_per_cell * wave, 1))
+        aligned = l2_waves * wave
+        if total_global_mem_bytes is not None and total_global_mem_bytes > 0:
+            vram_budget = int(0.45 * total_global_mem_bytes)
+            vram_waves = max(1, vram_budget // max(bytes_per_cell * wave, 1))
+            aligned = min(aligned, vram_waves * wave)
+    else:
+        raw_chunk = max(warp_align, budget // max(bytes_per_cell, 1))
+        aligned = max(warp_align, (raw_chunk // warp_align) * warp_align)
     chunk_size = min(batch_size, aligned)
     n_chunks = (batch_size + chunk_size - 1) // chunk_size
     return L2ChunkPlan(
@@ -890,11 +1242,16 @@ class AuditSummary:
     audit_ms: float
     max_world_pJ: float
     max_inventory_uM: float
-    max_stoich_uM: float
+    max_stoich_uM: float | None
     max_voltage_mV: float
     min_energy_ratio: float
     min_biochemical_uM: float
     passed: bool
+    mode: str = "quick"
+    max_pools_mM: float | None = None
+    max_cell_work_pJ: float | None = None
+    max_network_work_pJ: float | None = None
+    unmeasured_checks: tuple[str, ...] = ()
 
 
 def _compute_ir_sha256(
@@ -1048,6 +1405,18 @@ class FusedGraphIR:
             for idx in r.products:
                 if idx < self.n_internal:
                     mat[idx, r.id] += 1.0
+        return mat
+
+    def stoichiometry_ports(self) -> np.ndarray:
+        """Dense ``[n_ports, n_reactions]`` stoichiometric matrix for boundary ports."""
+        mat = np.zeros((self.n_ports, self.n_reactions), dtype=np.float64)
+        for r in self.reactions:
+            for idx in r.reactants:
+                if idx >= self.n_internal:
+                    mat[idx - self.n_internal, r.id] -= 1.0
+            for idx in r.products:
+                if idx >= self.n_internal:
+                    mat[idx - self.n_internal, r.id] += 1.0
         return mat
 
     @classmethod
@@ -1227,10 +1596,51 @@ class FusedGraphIR:
         )
 
     def verify(self) -> GraphVerificationReport:
-        """Statically verify charge balance, inventories, modifier neutrality, and bounds."""
+        """Statically verify finiteness, bounds, charge balance, inventories, and consistency."""
         errors: list[str] = []
         notes: list[str] = []
 
+        def _check_finite_arr(arr: np.ndarray | None, label: str) -> None:
+            if arr is not None and arr.size > 0 and not np.all(np.isfinite(arr)):
+                errors.append(f"Non-finite (NaN/inf) values in {label}")
+
+        def _check_finite_dc(obj: Any, label: str) -> None:
+            for f in fields(obj):
+                val = getattr(obj, f.name)
+                if isinstance(val, np.ndarray):
+                    _check_finite_arr(val, f"{label}.{f.name}")
+                elif isinstance(val, float) and not math.isfinite(val):
+                    errors.append(f"Non-finite scalar {label}.{f.name}={val!r}")
+
+        for arr_name in (
+            "model_initial", "outside", "free_kinetic0", "mu_out", "gibbs_ref", "gibbs_mu",
+            "pool_valence", "inside_nu", "outside_nu", "drive0", "charge_nu", "capacity",
+            "share", "km", "outside_activity", "body_mu", "signal0", "start_delta",
+            "signal_mu", "signal_z", "inventory_matrix",
+        ):
+            _check_finite_arr(getattr(self, arr_name), arr_name)
+        _check_finite_dc(self.capacitor, "capacitor")
+        _check_finite_dc(self.motor, "motor")
+        _check_finite_dc(self.signaling, "signaling")
+        _check_finite_dc(self.pool_roles, "pool_roles")
+
+        for sc_name, sc_val in (
+            ("capacitor.thermal", self.capacitor.thermal),
+            ("capacitor.ions", self.capacitor.ions),
+            ("capacitor.kd", self.capacitor.kd),
+            ("capacitor.gibbs_scale", self.capacitor.gibbs_scale),
+            ("capacitor.capacitance", self.capacitor.capacitance),
+            ("motor.unit_to_uM", self.motor.unit_to_uM),
+            ("motor.base_entry", self.motor.base_entry),
+            ("motor.bias", self.motor.bias),
+            ("motor.prop_fraction0", self.motor.prop_fraction0),
+            ("motor.prop_limit", self.motor.prop_limit),
+        ):
+            if not (math.isfinite(sc_val) and sc_val > 0.0):
+                errors.append(f"Scalar {sc_name} must be finite and positive, got {sc_val!r}")
+
+        if self.n_internal <= 0 or self.n_pools <= 0:
+            errors.append("IR must declare at least one internal species and one bulk pool")
         if len(self.species) != self.n_species_total:
             errors.append(
                 f"species length {len(self.species)} != n_internal + n_ports "
@@ -1238,16 +1648,166 @@ class FusedGraphIR:
             )
         if len(self.pools) != self.n_pools:
             errors.append(f"pools length {len(self.pools)} != n_pools ({self.n_pools})")
-        if not np.all(self.signal0 > 0.0) or not np.all(np.isfinite(self.signal0)):
+        if len(self.cycles) != self.n_cycles:
+            errors.append(f"cycles length {len(self.cycles)} != n_cycles ({self.n_cycles})")
+        if not np.all(np.isfinite(self.signal0)) or not np.all(self.signal0 > 0.0):
             errors.append("Non-positive or non-finite internal species initial concentration")
-        if not np.all(self.model_initial > 0.0) or not np.all(self.free_kinetic0 > 0.0):
-            errors.append("Non-positive pool initial or free kinetic reference concentration")
+        if (
+            not np.all(np.isfinite(self.model_initial))
+            or not np.all(self.model_initial > 0.0)
+            or not np.all(np.isfinite(self.free_kinetic0))
+            or not np.all(self.free_kinetic0 > 0.0)
+        ):
+            errors.append("Non-positive or non-finite pool initial or free kinetic concentration")
         if self.n_shafts != 5:
             errors.append(
                 f"Fused rotary hydrodynamics currently requires n_shafts == 5, got {self.n_shafts}"
             )
-        if (self.signal_roles.write_end - self.signal_roles.write_first) % 2 != 0:
+        if self.n_classes < 1:
+            errors.append(f"n_classes must be >= 1, got {self.n_classes}")
+        else:
+            sig = self.signaling
+            if sig.mixture.shape != (self.n_classes, self.n_classes):
+                errors.append(
+                    f"signaling.mixture shape {sig.mixture.shape} != "
+                    f"({self.n_classes}, {self.n_classes})"
+                )
+            for sname, sarr, expected_shape in (
+                ("setpoint", sig.setpoint, (self.n_classes,)),
+                ("abundance", sig.abundance, (self.n_classes,)),
+                ("chain_totals", sig.chain_totals, (self.n_classes,)),
+                ("budget", sig.budget, (self.n_classes, 2)),
+                ("half_sat", sig.half_sat, (self.n_classes, 2)),
+            ):
+                if sarr.shape != expected_shape:
+                    errors.append(
+                        f"signaling.{sname} shape {sarr.shape} != expected {expected_shape}"
+                    )
+
+        # Pool role bounds and outside positivity
+        pr = self.pool_roles
+        for pname in (
+            "proton_pool", "buffer_pool", "field_pool", "redox_ox_pool",
+            "redox_red_pool", "energy_high_pool", "energy_low_pool", "oxygen_pool",
+        ):
+            pidx = int(getattr(pr, pname))
+            if not (0 <= pidx < self.n_pools):
+                errors.append(f"pool_roles.{pname}={pidx} out of range [0, {self.n_pools})")
+        if np.any(self.outside < 0.0):
+            errors.append("Negative concentration in outside pool array")
+        if 0 <= pr.field_pool < self.n_pools and not (
+            math.isfinite(float(self.outside[pr.field_pool]))
+            and float(self.outside[pr.field_pool]) > 0.0
+        ):
+            errors.append(
+                f"outside[field_pool] must be finite and positive, "
+                f"got {self.outside[pr.field_pool]!r}"
+            )
+        if 0 <= pr.proton_pool < self.n_pools and not (
+            math.isfinite(float(self.outside[pr.proton_pool]))
+            and float(self.outside[pr.proton_pool]) > 0.0
+        ):
+            errors.append(
+                f"outside[proton_pool] must be finite and positive, "
+                f"got {self.outside[pr.proton_pool]!r}"
+            )
+        for j in range(self.n_ports):
+            pm = int(self.port_map[j])
+            if not (0 <= pm < self.n_pools):
+                errors.append(f"port_map[{j}]={pm} out of range [0, {self.n_pools})")
+            elif int(self.port_external[j]) != 0 and not (float(self.outside[pm]) > 0.0):
+                errors.append(
+                    f"External port {j} maps to pool {pm} with non-positive "
+                    f"outside={self.outside[pm]!r}"
+                )
+
+        # Signal role bounds & [write_first, write_end) validity
+        sr = self.signal_roles
+        if not (0 <= sr.write_first <= sr.write_end <= self.n_reactions):
+            errors.append(
+                f"Invalid write range [{sr.write_first}, {sr.write_end}) for "
+                f"n_reactions={self.n_reactions}"
+            )
+        elif (sr.write_end - sr.write_first) % 2 != 0:
             errors.append("write_end - write_first must be even (write/erase pairs)")
+
+        if sr.ring_first >= 0 and sr.ring_first + 3 * self.n_shafts > self.n_internal:
+            errors.append(
+                f"ring_first={sr.ring_first} overflows n_internal={self.n_internal} "
+                f"for n_shafts={self.n_shafts}"
+            )
+        for idx_name in (
+            "redox_ox_idx", "redox_red_idx", "proton_bound_idx", "proton_free_idx",
+            "carrier_primary_idx", "carrier_fallback_idx", "ligand_bound_idx",
+            "erase_enzyme_idx", "binding_regulator_idx",
+        ):
+            iv = int(getattr(sr, idx_name))
+            if iv != -1 and not (0 <= iv < self.n_internal):
+                errors.append(
+                    f"signal_roles.{idx_name}={iv} out of range [0, {self.n_internal})"
+                )
+        for idx_name in (
+            "proton_port_idx", "energy_port_idx", "reductant_port_idx",
+            "carbon_port_idx", "field_port_idx",
+        ):
+            iv = int(getattr(sr, idx_name))
+            if iv != -1 and not (self.n_internal <= iv < self.n_species_total):
+                errors.append(
+                    f"signal_roles.{idx_name}={iv} out of port range "
+                    f"[{self.n_internal}, {self.n_species_total})"
+                )
+
+        # Declarative species/pools vs lowered arrays consistency
+        if len(self.species) == self.n_species_total:
+            for i, sp in enumerate(self.species):
+                if not (
+                    math.isfinite(sp.valence)
+                    and math.isfinite(sp.mu0)
+                    and math.isfinite(sp.initial)
+                ):
+                    errors.append(f"species[{i}] ({sp.name}) has non-finite scalar field")
+                if not math.isclose(sp.mu0, float(self.signal_mu[i]), rel_tol=0.0, abs_tol=1e-12):
+                    errors.append(
+                        f"species[{i}].mu0={sp.mu0} disagrees with lowered signal_mu[{i}]="
+                        f"{self.signal_mu[i]}"
+                    )
+                if i < self.n_internal:
+                    if not math.isclose(
+                        sp.valence, float(self.signal_z[i]), rel_tol=0.0, abs_tol=1e-12
+                    ):
+                        errors.append(
+                            f"species[{i}].valence={sp.valence} disagrees with lowered "
+                            f"signal_z[{i}]={self.signal_z[i]}"
+                        )
+                    if not math.isclose(
+                        sp.initial, float(self.signal0[i]), rel_tol=0.0, abs_tol=1e-12
+                    ):
+                        errors.append(
+                            f"species[{i}].initial={sp.initial} disagrees with lowered "
+                            f"signal0[{i}]={self.signal0[i]}"
+                        )
+        if len(self.pools) == self.n_pools:
+            for i, pl in enumerate(self.pools):
+                if not (
+                    math.isfinite(pl.valence)
+                    and math.isfinite(pl.mu0)
+                    and math.isfinite(pl.initial)
+                ):
+                    errors.append(f"pools[{i}] ({pl.name}) has non-finite scalar field")
+                if not math.isclose(
+                    pl.valence, float(self.pool_valence[i]), rel_tol=0.0, abs_tol=1e-12
+                ):
+                    errors.append(
+                        f"pools[{i}].valence={pl.valence} disagrees with pool_valence[{i}]="
+                        f"{self.pool_valence[i]}"
+                    )
+                if not math.isclose(
+                    pl.initial, float(self.model_initial[i]), rel_tol=0.0, abs_tol=1e-12
+                ):
+                    errors.append(
+                        f"pools[{i}].initial={pl.initial} disagrees with model_initial[{i}]="
+                        f"{self.model_initial[i]}"
+                    )
 
         valences = np.array([s.valence for s in self.species], dtype=np.float64)
         max_q_err = 0.0
@@ -1256,9 +1816,10 @@ class FusedGraphIR:
         non_site_hits_sites = False
         all_neutral = True
 
-        sf = self.signal_roles.site_first
+        sf = sr.site_first
         site_lo = sf if sf >= 0 else -1
         site_hi = (sf + self.total_sites) if sf >= 0 else -1
+        n_gates = 4 + 2 * self.n_shafts
 
         for r in self.reactions:
             max_lhs = max(max_lhs, len(r.reactants))
@@ -1266,6 +1827,18 @@ class FusedGraphIR:
             if r.modifier.kind not in VALID_MODIFIER_KINDS:
                 errors.append(f"rxn {r.id} ({r.name}): unknown modifier kind {r.modifier.kind!r}")
                 all_neutral = False
+            if not (0 <= r.modifier.gate_id < n_gates):
+                errors.append(
+                    f"rxn {r.id} ({r.name}): modifier.gate_id={r.modifier.gate_id} "
+                    f"out of range [0, {n_gates})"
+                )
+            if r.modifier.kind == "rotor_direction_gate" and not (
+                0 <= r.modifier.shaft < self.n_shafts
+            ):
+                errors.append(
+                    f"rxn {r.id} ({r.name}): rotor_direction_gate shaft={r.modifier.shaft} "
+                    f"out of range [0, {self.n_shafts})"
+                )
             if not (
                 math.isfinite(r.k_fwd)
                 and math.isfinite(r.k_rev)
@@ -1296,11 +1869,43 @@ class FusedGraphIR:
                 "A non-site reaction touches species inside the covalent site hypercube block"
             )
 
-        # Validate contiguous site classes and pair ordering when site pairs exist
+        # Validate contiguous site classes, cofactors, and pair ordering when site pairs exist
         if self.n_pairs > 0:
             if self.n_classes <= 0 or self.total_sites <= 0:
                 errors.append("n_pairs > 0 requires n_classes > 0 and total_sites > 0")
-            else:
+            if sr.site_first < 0 or sr.site_first + self.total_sites > self.n_internal:
+                errors.append(
+                    f"Invalid site_first={sr.site_first} for total_sites={self.total_sites}, "
+                    f"n_internal={self.n_internal}"
+                )
+            if not (0 <= sr.donor_idx < self.n_internal):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.donor_idx < {self.n_internal}, "
+                    f"got {sr.donor_idx}"
+                )
+            if not (0 <= sr.byproduct_idx < self.n_internal):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.byproduct_idx < {self.n_internal}, "
+                    f"got {sr.byproduct_idx}"
+                )
+            if not (0 <= sr.erase_cosubstrate_idx < self.n_species_total):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.erase_cosubstrate_idx < "
+                    f"{self.n_species_total}, got {sr.erase_cosubstrate_idx}"
+                )
+            if not (0 <= sr.erase_product_idx < self.n_internal):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.erase_product_idx < "
+                    f"{self.n_internal}, got {sr.erase_product_idx}"
+                )
+            if (
+                len(self.signaling.writing_class) != 2 * self.n_pairs
+                or len(self.signaling.site_access) != 2 * self.n_pairs
+            ):
+                errors.append(
+                    "signaling.writing_class and site_access lengths must equal 2 * n_pairs"
+                )
+            elif self.n_classes > 0 and self.total_sites > 0:
                 pair_cls = np.array(
                     [int(self.signaling.writing_class[2 * p]) for p in range(self.n_pairs)],
                     dtype=np.int32,
@@ -1316,6 +1921,21 @@ class FusedGraphIR:
                     if not np.all(self.signaling.mark_class[off : off + cnt] == cls_id):
                         errors.append(f"Site mark_class block for class {cls_id} is not contiguous")
                     off += cnt
+                if 0 <= sr.write_first <= sr.write_end <= self.n_reactions and site_lo >= 0:
+                    for p in range(self.n_pairs):
+                        rw = self.reactions[sr.write_first + 2 * p]
+                        if not rw.reactants or not rw.products:
+                            errors.append(
+                                f"Site write reaction {rw.id} has empty reactants/products"
+                            )
+                        elif not (
+                            site_lo <= rw.reactants[0] < site_hi
+                            and site_lo <= rw.products[0] < site_hi
+                        ):
+                            errors.append(
+                                f"Site pair {p} endpoints ({rw.reactants[0]}, {rw.products[0]}) "
+                                f"outside site block [{site_lo}, {site_hi})"
+                            )
 
         # Check stoichiometry vs inventory rows (if supplied)
         max_inv_err = 0.0
@@ -1325,9 +1945,40 @@ class FusedGraphIR:
             if max_inv_err > 1.0e-12:
                 errors.append(f"Moiety/protein inventory imbalance: {max_inv_err:.3e}")
 
-        # Check active cycle charge stoichiometry consistency
-        for c in self.cycles:
-            if c.active and not (
+        # Check active cycle consistency between declarative specs and lowered arrays
+        for k, c in enumerate(self.cycles):
+            if k < self.n_cycles:
+                cap_arr = float(self.capacity[k])
+                sh_arr = float(self.share[k])
+                if c.active != (cap_arr != 0.0):
+                    errors.append(
+                        f"Cycle {k} ({c.name}) active={c.active} disagrees with "
+                        f"lowered capacity[{k}]={cap_arr}"
+                    )
+                for field_nm, spec_v, arr_v in (
+                    ("capacity", c.capacity, cap_arr),
+                    ("share", c.share, sh_arr),
+                    ("drive0", c.drive0, float(self.drive0[k])),
+                    ("charge_nu", c.charge_nu, float(self.charge_nu[k])),
+                    ("outside_activity", c.outside_activity, float(self.outside_activity[k])),
+                ):
+                    if not (
+                        math.isfinite(spec_v)
+                        and math.isfinite(arr_v)
+                        and math.isclose(spec_v, arr_v, rel_tol=0.0, abs_tol=1e-12)
+                    ):
+                        errors.append(
+                            f"Cycle {k} ({c.name}) {field_nm}={spec_v} disagrees with "
+                            f"lowered array {arr_v}"
+                        )
+                if (c.active or cap_arr != 0.0) and not (sh_arr > 0.0 and c.share > 0.0):
+                    errors.append(
+                        f"Active cycle {k} ({c.name}) requires positive share, "
+                        f"got spec={c.share!r}, lowered={sh_arr!r}"
+                    )
+                if sh_arr < 0.0:
+                    errors.append(f"Cycle {k} ({c.name}) has negative lowered share={sh_arr!r}")
+            elif c.active and not (
                 c.share > 0.0 and math.isfinite(c.capacity) and math.isfinite(c.drive0)
             ):
                 errors.append(f"Active cycle {c.id} ({c.name}) has invalid share/capacity/drive0")
@@ -1344,7 +1995,7 @@ class FusedGraphIR:
             n_ports=self.n_ports,
             n_pools=self.n_pools,
             n_reactions=self.n_reactions,
-            n_active_cycles=sum(1 for c in self.cycles if c.active),
+            n_active_cycles=n_active,
             max_reactant_molecularity=max_lhs,
             max_product_molecularity=max_rhs,
             max_charge_imbalance=max_q_err,
@@ -1449,17 +2100,44 @@ class FusedGraphIR:
         final_x: np.ndarray,
         final_extents: np.ndarray | None = None,
         *,
+        final_cycles: np.ndarray | None = None,
+        mode: Literal["study", "quick"] | None = None,
         view_row: Mapping[str, int],
         world_tol_pJ: float = 1e-11,
         inv_tol_uM: float = 1e-11,
         stoich_tol_uM: float = 1e-10,
         volt_tol_mV: float = 1e-10,
+        pools_tol_mM: float = 1e-11,
+        work_tol_pJ: float = 1e-11,
     ) -> AuditSummary:
-        """Vectorized independent CPU ledger check across B completed trajectories."""
+        """Vectorized independent CPU ledger check across B completed trajectories.
+
+        When both ``final_extents`` and ``final_cycles`` are provided (``mode='study'``),
+        bulk-pool increments and boundary work are reconstructed independently from
+        cycle and reaction extents so cancelling ``heat + bath`` faults also fail closed.
+        Omitted checks under ``mode='quick'`` are explicitly recorded as ``None`` in
+        their fields and listed in ``unmeasured_checks``.
+        """
         t0 = time.perf_counter()
+        if mode is not None and mode not in ("study", "quick"):
+            raise ValueError(f"audit_batch mode must be 'study', 'quick', or None, got {mode!r}")
+        if mode == "study" and (final_extents is None or final_cycles is None):
+            raise ValueError(
+                "Study audit requires both final_extents and final_cycles "
+                "(pass mode='quick' for an endpoint-only check)"
+            )
+        eff_mode = (
+            "study"
+            if (
+                mode == "study"
+                or (mode is None and final_extents is not None and final_cycles is not None)
+            )
+            else "quick"
+        )
         B = int(final_x.shape[0])
         seed_x = np.asarray(seed_x, dtype=np.float64)
         seed_delta = np.asarray(seed_delta, dtype=np.float64)
+        unmeasured: list[str] = []
 
         # 1. Moiety / protein inventories (if provided)
         inv_err = 0.0
@@ -1467,10 +2145,13 @@ class FusedGraphIR:
             inv_err = float(np.max(np.abs((final_x - seed_x[None, :]) @ self.inventory_matrix.T)))
 
         # 2. Full reaction stoichiometry closure (when extents tracked)
-        stoich_err = 0.0
+        stoich_err: float | None
         if final_extents is not None:
             recon_x = seed_x[None, :] + final_extents @ self.stoichiometry_internal().T
             stoich_err = float(np.max(np.abs(final_x - recon_x)))
+        else:
+            stoich_err = None
+            unmeasured.append("stoich_uM")
 
         # 3. Membrane charge & voltage relation Q = C * delta_psi
         cap = self.capacitor
@@ -1480,7 +2161,66 @@ class FusedGraphIR:
             np.max(np.abs(voltage * 1000.0 - final_view[:, view_row["voltage_mV"]]))
         )
 
-        # 4. World free-energy closure: dG_fuel + dG_signal + heat + shaft_work - bath = 0
+        # 4. Independent pool & boundary-work reconstruction (when cycles + extents available)
+        h_idx = self.pool_roles.proton_pool
+        b_idx = self.pool_roles.buffer_pool
+        f_idx = self.pool_roles.field_pool
+        pools_err: float | None = None
+        cell_work_err: float | None = None
+        net_work_err: float | None = None
+
+        if final_extents is not None and final_cycles is not None:
+            s_ports = self.stoichiometry_ports()
+            port_delta_mM = 0.001 * (final_extents @ s_ports.T)
+            pool_from_ports = np.zeros((B, self.n_pools), dtype=np.float64)
+            for j in range(self.n_ports):
+                if int(self.port_external[j]) == 0:
+                    pool_from_ports[:, int(self.port_map[j])] += port_delta_mM[:, j]
+            recon_delta = seed_delta[None, :] + final_cycles @ self.inside_nu + pool_from_ports
+            proton_xch = final_view[:, view_row["leak_mM"]] + final_view[:, view_row["shaft_mM"]]
+            recon_delta[:, h_idx] += proton_xch
+            pools_err = float(np.max(np.abs(final_delta - recon_delta)))
+
+            boundary_mM = -(final_cycles @ self.outside_nu)
+            boundary_mM[:, h_idx] += proton_xch
+            mu_eff = self.mu_out.copy()
+            mu_eff[f_idx] = self.mu_out[f_idx] - math.log(1000.0 * float(self.outside[f_idx]))
+            recon_body_bath = (
+                boundary_mM @ mu_eff + final_view[:, view_row["reference_log_substrate"]]
+            ) * cap.gibbs_scale
+            cell_work_err = float(
+                np.max(np.abs(final_view[:, view_row["bath_pJ"]] - recon_body_bath))
+            )
+
+            recon_mol_bath = np.zeros(B, dtype=np.float64)
+            for j in range(self.n_ports):
+                if int(self.port_external[j]) == 0:
+                    continue
+                pm = int(self.port_map[j])
+                mu_p = float(self.signal_mu[self.n_internal + j])
+                if pm == f_idx:
+                    recon_mol_bath += (
+                        -port_delta_mM[:, j] * mu_p
+                        + final_view[:, view_row["molecular_log_substrate"]]
+                    ) * cap.gibbs_scale
+                else:
+                    recon_mol_bath += (
+                        -port_delta_mM[:, j]
+                        * (mu_p + math.log(1000.0 * float(self.outside[pm])))
+                        * cap.gibbs_scale
+                    )
+            net_work_err = float(
+                np.max(np.abs(final_view[:, view_row["additional_bath_pJ"]] - recon_mol_bath))
+            )
+            bath = recon_body_bath + recon_mol_bath
+        else:
+            unmeasured.extend(("pools_mM", "cell_work_pJ", "network_work_pJ"))
+            bath = (
+                final_view[:, view_row["bath_pJ"]]
+                + final_view[:, view_row["additional_bath_pJ"]]
+            )
+
+        # 5. World free-energy closure: dG_fuel + dG_signal + heat + shaft_work - bath = 0
         mu_sig = self.signal_mu[: self.n_internal]
         g_sig_seed = (
             0.001 * cap.gibbs_scale * float(np.sum(seed_x * (mu_sig + np.log(seed_x) - 1.0)))
@@ -1493,8 +2233,6 @@ class FusedGraphIR:
         ref = self.gibbs_ref
         log_ref = np.log(ref)
         mu_fuel = self.gibbs_mu
-        h_idx = self.pool_roles.proton_pool
-        b_idx = self.pool_roles.buffer_pool
 
         def fuel_gibbs_batch(d_mat: np.ndarray, x_mat: np.ndarray) -> np.ndarray:
             tot = self.model_initial[None, :] + d_mat
@@ -1523,7 +2261,6 @@ class FusedGraphIR:
 
         heat = final_view[:, view_row["body_heat_pJ"]] + final_view[:, view_row["reaction_heat_pJ"]]
         work = final_view[:, view_row["shaft_work_pJ"]]
-        bath = final_view[:, view_row["bath_pJ"]] + final_view[:, view_row["additional_bath_pJ"]]
         world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
 
         min_er = float(np.min(final_view[:, view_row["minimum_energy_ratio"]]))
@@ -1532,9 +2269,20 @@ class FusedGraphIR:
         passed = (
             math.isfinite(world_err)
             and world_err < world_tol_pJ
+            and math.isfinite(inv_err)
             and inv_err < inv_tol_uM
-            and stoich_err < stoich_tol_uM
+            and math.isfinite(volt_err_mV)
             and volt_err_mV < volt_tol_mV
+            and (stoich_err is None or (math.isfinite(stoich_err) and stoich_err < stoich_tol_uM))
+            and (pools_err is None or (math.isfinite(pools_err) and pools_err < pools_tol_mM))
+            and (
+                cell_work_err is None
+                or (math.isfinite(cell_work_err) and cell_work_err < work_tol_pJ)
+            )
+            and (
+                net_work_err is None
+                or (math.isfinite(net_work_err) and net_work_err < work_tol_pJ)
+            )
         )
         return AuditSummary(
             n_cells=B,
@@ -1546,6 +2294,11 @@ class FusedGraphIR:
             min_energy_ratio=min_er,
             min_biochemical_uM=min_bio,
             passed=passed,
+            mode=eff_mode,
+            max_pools_mM=pools_err,
+            max_cell_work_pJ=cell_work_err,
+            max_network_work_pJ=net_work_err,
+            unmeasured_checks=tuple(unmeasured),
         )
 
     def verify_planted_fault(
@@ -1557,11 +2310,13 @@ class FusedGraphIR:
         final_x: np.ndarray,
         final_extents: np.ndarray | None,
         *,
+        final_cycles: np.ndarray | None = None,
         view_row: Mapping[str, int],
         species_index: int = 0,
         eps_uM: float = 1e-6,
+        eps_pJ: float = 1e-6,
     ) -> AuditSummary:
-        """Verify independent accounting fails closed on a planted species perturbation."""
+        """Verify independent accounting fails closed on species and cancelling-work faults."""
         bad_x = final_x[:1].copy()
         bad_x[0, int(species_index)] += float(eps_uM)
         res = self.audit_batch(
@@ -1571,12 +2326,31 @@ class FusedGraphIR:
             final_delta[:1],
             bad_x,
             final_extents[:1] if final_extents is not None else None,
+            final_cycles=final_cycles[:1] if final_cycles is not None else None,
             view_row=view_row,
         )
         if res.passed:
             raise AssertionError(
                 f"Planted fault ({eps_uM} uM on species {species_index}) was NOT caught: {res}"
             )
+        if final_extents is not None and final_cycles is not None:
+            bad_view = final_view[:1].copy()
+            bad_view[0, view_row["body_heat_pJ"]] += float(eps_pJ)
+            bad_view[0, view_row["bath_pJ"]] += float(eps_pJ)
+            res_cancel = self.audit_batch(
+                seed_x,
+                seed_delta,
+                bad_view,
+                final_delta[:1],
+                final_x[:1],
+                final_extents[:1],
+                final_cycles=final_cycles[:1],
+                view_row=view_row,
+            )
+            if res_cancel.passed:
+                raise AssertionError(
+                    f"Cancelling heat+bath planted fault ({eps_pJ} pJ) was NOT caught: {res_cancel}"
+                )
         return res
 
     # ------------------------------------------------------------------

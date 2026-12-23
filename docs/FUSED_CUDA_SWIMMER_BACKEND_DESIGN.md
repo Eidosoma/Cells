@@ -14,23 +14,23 @@ L4) and Hopper (`SM 9.0`, GH200) GPUs.
 
 | Module | Responsibility |
 | --- | --- |
-| `toolchain.py` | Dynamic CUDA discovery (`CELLS_CUDA_ROOT`, `CUDA_HOME`, `CUDA_PATH`, `sys.prefix` wheel bundles, `/usr/local/cuda*`, `PATH`), SM 8.9 / SM 9.0 architecture profiling, NVCC shared-library compilation (`--fmad=false`/`true`, `-ffp-contract=off`, `--ptxas-options=-v` parsing), and optional in-process NVRTC PTX compilation. |
-| `graph_ir.py` | Immutable, JSON-serializable `FusedGraphIR`, static charge/inventory/neutrality verification, fluent parameter transforms, runtime `WorldFieldParams`, 16-knot piecewise degree-5 barycentric `ChebyshevPolicyTable`, counter-based Philox-4x32-10 tape specification & CPU reference generator, L2-aware chunking, multi-GPU shard planning, and vectorized independent CPU auditing (`audit_batch` + `verify_planted_fault`). |
-| `codegen.py` | Single fused CUDA C++17 graph emitter producing IEEE-754 hex constant tables, compiled sparse charge and active-cycle evaluators, straight-line non-site reaction blocks, pre-folded covalent site hypercube tables with per-site cofactor rate sums, and deterministic CSR gather tables for zero-atomic warp execution. |
-| `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG, buffered proton capacitor, warm-start multi-shaft rotary motor solver, 3D run-and-tumble kinematics, runtime `WorldFieldParams`, `ChebyshevLookup`, and secant `ChannelHeat` (thread & warp). |
+| `toolchain.py` | Dynamic CUDA discovery (`CELLS_CUDA_ROOT`, `CUDA_HOME`, `CUDA_PATH`, `sys.prefix` wheel bundles, `/usr/local/cuda*`, `PATH`), SM 8.9 / SM 9.0 architecture profiling, NVCC shared-library compilation (`--fmad=false`/`true`, `-ffp-contract=off`, non-double-counted `--ptxas-options=-v` parsing), and optional in-process NVRTC PTX compilation. |
+| `graph_ir.py` | Immutable, JSON-serializable `FusedGraphIR`, static finiteness/bounds/charge/inventory/consistency verification, fluent parameter transforms, runtime `WorldFieldParams`, 16-knot piecewise degree-5 barycentric `ChebyshevPolicyTable`, unified 4-tier `RecordingPolicy`, counter-based Philox-4x32-10 tape specification & fail-closed CPU generator, SM-wave-aligned L2/VRAM chunking, multi-GPU shard planning, and independent CPU auditing (`audit_batch` with `mode='study'|'quick'` + cancelling-fault `verify_planted_fault`). |
+| `codegen.py` | Single fused CUDA C++17 graph emitter (`render_graph_header` / atomic `emit_graph_header`) with sanitized comment tokens, IEEE-754 hex constant tables, compiled sparse charge and active-cycle evaluators, straight-line non-site reaction blocks, pre-folded covalent site hypercube tables with per-site cofactor rate sums, and deterministic CSR gather tables for zero-atomic warp execution. |
+| `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG, buffered proton capacitor, warm-start multi-shaft rotary motor solver (with optional `omega`/`spin` extraction), 3D run-and-tumble kinematics, runtime `WorldFieldParams`, fail-closed `ChebyshevLookup`, and secant `ChannelHeat` (thread & warp). |
 | `kernels/chem_graph_thread.cuh` | Coalesced SoA thread-per-cell chemical evaluator with zero large local stack arrays and an algebraic 8-op fused pair kernel when individual site extents are not tracked. |
 | `kernels/chem_graph_warp.cuh` | 32-lane SMEM-resident zero-atomic chemical evaluator parallelizing all non-site reactions, site write/erase pairs, reductions, and chemical heat across the warp. |
-| `kernels/swimmer_driver.cu` | Batched single-step RHS kernels, on-GPU Philox-4x32-10 tape generation, full multi-step integrators, outer `cudaGraph_t` window capture/launch, `cudaSetDevice` multi-GPU support, and separate CUDA-event timings (`h2d_ms`, `capture_ms`, `kernel_ms`, `d2h_ms`). |
-| `engine.py` | Content-addressed compiled `.so` cache, auto-dispatch (`B >= 512` thread-per-cell vs `B < 512` warp-per-cell), L2-aware chunking, cross-key `K x 16` Chebyshev calibration, and `MultiGpuFusedEngine`. |
+| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, fail-closed on-GPU Philox-4x32-10 tape generation, full multi-step integrators with statically-gated unwrapped rotor-phase accumulation (`ACCUM_PHASES`) and decimated viz/switch output, thread-local `cudaGraph_t` window capture (`cudaStreamCaptureModeThreadLocal`), `cudaSetDevice` multi-GPU support, and separate CUDA-event timings (`h2d_ms`, `capture_ms`, `kernel_ms`, `d2h_ms`). |
+| `engine.py` | Atomic header-content-hashed `.so` cache, pre-launch clock & shape validation, auto-dispatch (`B >= 512` thread-per-cell vs `B < 512` warp-per-cell), SM-wave-aligned chunking with local Chebyshev table remapping, unified 4-tier recording API, fixed-motor-history Chebyshev calibration (`CLOSED_LOOP` donors + 15 off-center `IMPOSED_SCHEDULE` knots), and `MultiGpuFusedEngine`. |
 
 ## Dual-Dispatch Architecture
 
 ```text
-FusedGraphIR (verified, JSON-serializable, SHA-256 fingerprinted)
+FusedGraphIR (verified, JSON-serializable, SHA-256 + rendered-header fingerprinted)
    │
-   ▼  codegen.py -> fused_graph.cuh (exact hex FP64, zero large thread stack)
+   ▼  codegen.py -> fused_graph.cuh (sanitized, exact hex FP64, zero large thread stack)
    │
-   ├── B >= 512: Thread-per-cell (coalesced SoA, L2-aware chunking, MaxL1 carveout)
+   ├── B >= 512: Thread-per-cell (coalesced SoA, SM-wave-aligned chunking, MaxL1 carveout)
    │             • Pre-folded pair rates + per-class hypercube cache
    │             • Algebraic 8-op pair fusion + pre-aggregated site cofactor sums (lean mode)
    │
@@ -38,16 +38,41 @@ FusedGraphIR (verified, JSON-serializable, SHA-256 fingerprinted)
                  • Parallel pool logs, active cycles, non-site CSR gather, pair gather, heat
                  • Zero atomics, zero register spills, full SM spread on small batches
    │
-   ▼  Outer cudaGraph_t window pipeline (issues_per_node = 0 or chunked multi-node)
+   ▼  Outer cudaGraph_t window pipeline (cudaStreamCaptureModeThreadLocal)
 ```
+
+## Unified 4-Tier Recording Contract
+
+`FusedCudaEngine.run_trajectories` and `MultiGpuFusedEngine.run_trajectories`
+implement the neutral 4-tier recording contract (`RecordingPolicy`,
+`tier="endpoint" | "study" | "viz" | "forensic"`, with aliases
+`recording="off" | "viz" | "full"`):
+
+| Tier | Alias | Extents | Per-Frame D2H | Notes |
+| --- | --- | --- | --- | --- |
+| `endpoint` | `off` | Off | None (`0 B`) | Endpoint state + minima only; omitted ledger fields explicitly flagged in `metadata["unmeasured_fields"]`. |
+| `study` | `off` (default) | On | None (`0 B`) | Production sweep tier: endpoint + integrated reaction/cycle extents for independent study audits. |
+| `viz` | `viz` | `base_tier` | Decimated (`<= 2%` forensic) | On-device decimation at `viz_stride` / `viz_hz` over compact `viz_channels` / `channel_mask`, plus compact discrete motor-switch timestamps (`viz_switches`) and optional statically-gated unwrapped `rotor_phase[0..N-1]` & `body_roll`. |
+| `forensic` | `full` | On | Full 160 Hz | Full per-frame state/observation dump for refinement convergence and deep audits. |
+
+- **0-ULP Physics & RNG Invariance:** Recording and optional rotor-phase
+  accumulation never feed back into physical integration or RNG streams;
+  identical batches produce bitwise-identical endpoints across all 4 tiers.
+- **Zero Cost When Off:** `accumulate_rotor_phases=True` is refused under
+  `tier in ("endpoint", "study")` and statically gated via
+  `template <..., bool ACCUM_PHASES>` so off-mode kernels incur zero extra
+  state, registers, or FLOPs.
+- **Two-Pass Hero Replay Ready:** Any subset of batch indices replayed from its
+  initial state/seed/tapes under `tier="viz"` or `"forensic"` reproduces Pass-1
+  `tier="study"` / `"endpoint"` endpoints bit-for-bit.
 
 ## Numerical Guarantees
 
 1. **FMA-immune two-word Kahan EFT:** Every compensated accumulator (species
    concentrations, bulk pool deltas, reaction/cycle extents, two-word exposure
-   `hi + lo`, and heat/work/bath ledgers) uses `__dadd_rn` and `__dsub_rn` so
-   `--fmad=true` preserves world free-energy closure to `< 1e-15 pJ` (audit gate
-   `< 1e-13 pJ`).
+   `hi + lo`, unwrapped rotor phases, and heat/work/bath ledgers) uses
+   `__dadd_rn` and `__dsub_rn` so `--fmad=true` preserves world free-energy
+   closure to `< 1e-15 pJ` (audit gate `< 1e-13 pJ`).
 2. **Zero-division cached-log secant heat with explicit exact-log audit mode:**
    In default mode (`exact_log=False`), `(log_x, inv_x)` are refreshed exactly at
    every command-issue boundary and updated per chemistry substep using a
@@ -63,29 +88,39 @@ FusedGraphIR (verified, JSON-serializable, SHA-256 fingerprinted)
 
 ## Eliminating Host Bottlenecks at Multi-GPU Scale
 
-- **Cross-key batched Chebyshev calibration:** `calibrate_chebyshev_tables(keys)`
-  runs all `K * 16` constant-bath trajectories in a single batched launch (or
-  sharded linearly across GPUs in `MultiGpuFusedEngine`).
-- **On-GPU Philox-4x32-10 tape generation:** Counter-based Philox-4x32-10
-  generates isotropic 3D launch headings, rotational diffusion azimuths,
-  issue-clock OU/Gaussian fluctuations, and sorted Poisson thinning motor marks
-  directly in GPU memory with zero host tape preparation or H2D tape transfer,
-  matching the pure-CPU reference generator to machine precision.
-- **L2-aware batch chunking & multi-GPU sharding:** `plan_l2_batch_chunk` sizes
-  thread-per-cell chunks to stay resident inside GPU L2 (`48 MiB` on SM 8.9,
-  `50 MiB` on SM 9.0), while `MultiGpuFusedEngine` partitions ensembles across
-  `devices=(0, 1, 2, 3)` with explicit `cudaSetDevice` per shard thread.
+- **Fixed-motor-history batched Chebyshev calibration:**
+  `calibrate_chebyshev_tables(keys)` batches all `K` uniform donors
+  (`sign=0`, `CLOSED_LOOP` at the center knot), reuses each donor directly as
+  the center knot, and runs all `K * 15` off-center knots (plus optional
+  withheld validation levels) in one batched `IMPOSED_SCHEDULE` launch imposing
+  each donor's fixed command schedule.
+- **On-GPU Philox-4x32-10 tape generation alongside external tapes:**
+  Counter-based Philox-4x32-10 generates isotropic 3D launch headings,
+  rotational diffusion azimuths, issue-clock OU/Gaussian fluctuations, and
+  sorted Poisson thinning motor marks directly in GPU memory with zero host
+  tape preparation, while external precomputed event tapes remain first-class
+  across chunking, multi-GPU sharding, and all 4 recording tiers.
+- **SM-wave-aligned chunking & local table remapping:** `plan_l2_batch_chunk`
+  aligns thread-per-cell chunks to full SM-wave multiples (`sm_count * tpb`)
+  bounded by L2/VRAM, avoiding partial-wave regressions. Both chunking and
+  `MultiGpuFusedEngine` preserve key locality, remap `chebyshev_tables` locally
+  per chunk/device (`0..K_sub-1`), reassemble outputs in exact original row
+  order, and report true outer whole-call `wall_ms`.
 
 ## Admission and Refusal Discipline
 
 - No silent CPU fallback: constructing `FusedCudaEngine` without a discoverable
   CUDA toolkit or runtime GPU raises `CudaToolchainError`.
-- Invalid graphs (charge imbalance, moiety inventory imbalance, negative rates,
-  non-site reactions touching the covalent site hypercube, or non-contiguous
-  site classes) are refused statically by `FusedGraphIR.verify()` before codegen.
-- Invalid refinement clocks (`4 * physics % bath != 0`), missing imposed
-  schedules or Chebyshev lookup tables, and out-of-range device IDs raise
-  explicit errors.
-- Independent CPU accounting (`FusedGraphIR.audit_batch`) is always timed
-  separately from GPU execution and verified fail-closed via
-  `verify_planted_fault`.
+- Invalid graphs (`NaN`/`inf`, non-positive `outside`/`share`, charge/inventory
+  imbalance, negative rates, inverted `[write_first, write_end)`, missing site
+  cofactors, OOB modifier `shaft`/`gate_id`, `n_classes == 0`, or lowered-array
+  mismatches) are refused statically by `FusedGraphIR.verify()` before codegen.
+- Invalid refinement clocks (`(4 * physics) % bath != 0`), mismatched array
+  shapes (`bath_uM`, `imposed`, `levels`, `table_ids`, `precomputed_tapes`,
+  `chebyshev_tables`, `tape_spec`), GPU Chebyshev out-of-bounds queries
+  (`err_code = 21`), and Philox `max_marks_per_shaft` / `int32` overflows fail
+  closed with explicit errors and zero CUDA resource leaks.
+- Independent CPU accounting (`FusedGraphIR.audit_batch`) reconstructs bulk-pool
+  increments and boundary work from `final_cycles` + `final_extents` under
+  `mode="study"` (catching cancelling `heat + bath` faults), explicitly marks
+  omitted checks under `mode="quick"`, and is timed separately from GPU runs.

@@ -253,8 +253,10 @@ __device__ __noinline__ bool eval_derivative_thread(
             const double me_ecs = me * p_ecs, me_epr = me * x_epr;
             const int beg = PAIR_CLS_OFF[cls], end = PAIR_CLS_OFF[cls + 1];
 
-            if constexpr (NET_MODE == 0) {
-                // Fused algebraic path: pre-aggregated per-site cofactor sums + 8-op pair flip.
+            if constexpr (NET_MODE == 0 || NET_MODE == 2) {
+                // Fused algebraic path shared across endpoint (NET_MODE==0) and
+                // study/forensic extent tracking (NET_MODE==2) so all 4 recording
+                // tiers produce bitwise-identical (0-ULP) state trajectories.
                 double wf_acc = 0.0, wr_acc = 0.0, ef_acc = 0.0, er_acc = 0.0;
                 for (int s = 0; s < scnt; ++s) {
                     const double xs = x[sbase + s];
@@ -271,11 +273,19 @@ __device__ __noinline__ bool eval_derivative_thread(
                 for (int pair = beg; pair < end; ++pair) {
                     const int lo = c_pair_lo_rel[pair];
                     const int hi = c_pair_hi_rel[pair];
+                    const double x_lo = sx[lo], x_hi = sx[hi];
                     const double fwd_lo = c_pair_aw_wf[pair] * mw_don + c_pair_ae_er[pair] * me_epr;
                     const double rev_hi = c_pair_aw_wr[pair] * mw_byp + c_pair_ae_ef[pair] * me_ecs;
-                    const double net_flip = fwd_lo * sx[lo] - rev_hi * sx[hi];
-                    sd[lo] -= net_flip;
-                    sd[hi] += net_flip;
+                    const double net_flip = fwd_lo * x_lo - rev_hi * x_hi;
+                    sd[lo] = __dsub_rn(sd[lo], net_flip);
+                    sd[hi] = __dadd_rn(sd[hi], net_flip);
+                    if constexpr (NET_MODE == 2) {
+                        const double W = (c_pair_aw_wf[pair] * x_lo) * mw_don - (c_pair_aw_wr[pair] * x_hi) * mw_byp;
+                        const double E = (c_pair_ae_ef[pair] * x_hi) * me_ecs - (c_pair_ae_er[pair] * x_lo) * me_epr;
+                        const int w_idx = WRITE_FIRST + 2 * pair;
+                        acc_extent_soa(net, rc_soa, stride, b, w_idx, h_scale * W);
+                        acc_extent_soa(net, rc_soa, stride, b, w_idx + 1, h_scale * E);
+                    }
                 }
             } else {
                 for (int s = 0; s < scnt; ++s) {
@@ -292,9 +302,6 @@ __device__ __noinline__ bool eval_derivative_thread(
                     if constexpr (NET_MODE == 1) {
                         net[w_idx] = W;
                         net[w_idx + 1] = E;
-                    } else if constexpr (NET_MODE == 2) {
-                        acc_extent_soa(net, rc_soa, stride, b, w_idx, h_scale * W);
-                        acc_extent_soa(net, rc_soa, stride, b, w_idx + 1, h_scale * E);
                     }
                     const double net_flip = W - E;
                     sd[lo] -= net_flip;

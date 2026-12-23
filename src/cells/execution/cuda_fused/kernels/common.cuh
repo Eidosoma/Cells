@@ -238,9 +238,12 @@ __device__ __forceinline__ void fill_ports(const Local &l, double g_mM, double* 
     }
 }
 
-__device__ __noinline__ bool eval_shafts_warm(
+template <bool WANT_PHASES>
+__device__ __forceinline__ bool eval_shafts_warm_impl(
     int cw, double drv, double h, Rates &out,
-    double &j0_cache, double &j1_cache, int &cw_cache
+    double &j0_cache, double &j1_cache, int &cw_cache,
+    double* __restrict__ omega_out,
+    double* __restrict__ spin_out
 ) {
     const int ng = (cw == 0 || cw == N_SHAFTS) ? 1 : 2;
     const int first0 = 0, first1 = cw;
@@ -322,6 +325,16 @@ __device__ __noinline__ bool eval_shafts_warm(
     j0_cache = j0;
     j1_cache = j1;
     cw_cache = cw;
+    if constexpr (WANT_PHASES) {
+        if (omega_out) {
+            #pragma unroll
+            for (int n = 0; n < N_SHAFTS; ++n) omega_out[n] = omega[n];
+        }
+        if (spin_out) *spin_out = spin;
+    } else {
+        (void)omega_out;
+        (void)spin_out;
+    }
     out.work = delivered * kb_pJ;
     out.heat += motor_heat * kb_pJ;
     out.shaft *= INV_IONS;
@@ -338,14 +351,33 @@ __device__ __noinline__ bool eval_shafts_warm(
     return true;
 }
 
-__device__ __noinline__ bool eval_flux_fast(
+__device__ __noinline__ bool eval_shafts_warm(
+    int cw, double drv, double h, Rates &out,
+    double &j0_cache, double &j1_cache, int &cw_cache
+) {
+    return eval_shafts_warm_impl<false>(cw, drv, h, out, j0_cache, j1_cache, cw_cache, nullptr, nullptr);
+}
+
+__device__ __noinline__ bool eval_shafts_warm_phases(
+    int cw, double drv, double h, Rates &out,
+    double &j0_cache, double &j1_cache, int &cw_cache,
+    double* __restrict__ omega_out,
+    double* __restrict__ spin_out
+) {
+    return eval_shafts_warm_impl<true>(cw, drv, h, out, j0_cache, j1_cache, cw_cache, omega_out, spin_out);
+}
+
+template <bool WANT_PHASES>
+__device__ __forceinline__ bool eval_flux_fast_impl(
     const Local &s, double g_mM, double low_valve, int cw, Rates &out,
     double &j0_cache, double &j1_cache, int &cw_cache,
-    double* __restrict__ logs_out = nullptr,
-    double* __restrict__ inv_free_out = nullptr,
-    const double* __restrict__ ref_free = nullptr,
-    const double* __restrict__ ref_logs = nullptr,
-    const double* __restrict__ ref_inv_free = nullptr
+    double* __restrict__ logs_out,
+    double* __restrict__ inv_free_out,
+    const double* __restrict__ ref_free,
+    const double* __restrict__ ref_logs,
+    const double* __restrict__ ref_inv_free,
+    double* __restrict__ omega_out,
+    double* __restrict__ spin_out
 ) {
     out.zero();
     if (!(s.h > 0.0 && g_mM > 0.0 && isfinite(s.voltage)) || cw < 0 || cw > N_SHAFTS) return false;
@@ -394,7 +426,14 @@ __device__ __noinline__ bool eval_flux_fast(
     const double leak_q = out.leak * drv * gibbs_scale;
     out.heat += leak_q;
     out.min_heat = fmin(out.min_heat, leak_q);
-    if (!eval_shafts_warm(cw, drv, s.h, out, j0_cache, j1_cache, cw_cache)) return false;
+    if constexpr (WANT_PHASES) {
+        if (!eval_shafts_warm_phases(cw, drv, s.h, out, j0_cache, j1_cache, cw_cache, omega_out, spin_out))
+            return false;
+    } else {
+        (void)omega_out; (void)spin_out;
+        if (!eval_shafts_warm(cw, drv, s.h, out, j0_cache, j1_cache, cw_cache))
+            return false;
+    }
 
     out.cell[POOL_H] += out.shaft + out.leak;
     boundary[POOL_H] += out.shaft + out.leak;
@@ -405,6 +444,38 @@ __device__ __noinline__ bool eval_flux_fast(
     out.field_debit = boundary[POOL_FIELD];
     out.field_work = out.field_debit * (c_mu_out[POOL_FIELD] + lg) * gibbs_scale;
     return isfinite(out.heat) && isfinite(out.boundary) && isfinite(out.speed);
+}
+
+__device__ __noinline__ bool eval_flux_fast(
+    const Local &s, double g_mM, double low_valve, int cw, Rates &out,
+    double &j0_cache, double &j1_cache, int &cw_cache,
+    double* __restrict__ logs_out = nullptr,
+    double* __restrict__ inv_free_out = nullptr,
+    const double* __restrict__ ref_free = nullptr,
+    const double* __restrict__ ref_logs = nullptr,
+    const double* __restrict__ ref_inv_free = nullptr
+) {
+    return eval_flux_fast_impl<false>(
+        s, g_mM, low_valve, cw, out, j0_cache, j1_cache, cw_cache,
+        logs_out, inv_free_out, ref_free, ref_logs, ref_inv_free, nullptr, nullptr
+    );
+}
+
+__device__ __noinline__ bool eval_flux_fast_phases(
+    const Local &s, double g_mM, double low_valve, int cw, Rates &out,
+    double &j0_cache, double &j1_cache, int &cw_cache,
+    double* __restrict__ logs_out,
+    double* __restrict__ inv_free_out,
+    const double* __restrict__ ref_free,
+    const double* __restrict__ ref_logs,
+    const double* __restrict__ ref_inv_free,
+    double* __restrict__ omega_out,
+    double* __restrict__ spin_out
+) {
+    return eval_flux_fast_impl<true>(
+        s, g_mM, low_valve, cw, out, j0_cache, j1_cache, cw_cache,
+        logs_out, inv_free_out, ref_free, ref_logs, ref_inv_free, omega_out, spin_out
+    );
 }
 
 __device__ __forceinline__ bool eval_flux(const Local &s, double g_mM, double low_valve, int cw, Rates &out) {
@@ -422,7 +493,8 @@ struct WarpFluxScratch {
     int ok;
 };
 
-__device__ __noinline__ bool eval_flux_warp(
+template <bool WANT_PHASES>
+__device__ __forceinline__ bool eval_flux_warp_impl(
     int lane,
     WarpFluxScratch &fs,
     const Local &s,
@@ -433,11 +505,13 @@ __device__ __noinline__ bool eval_flux_warp(
     double &j0_cache,
     double &j1_cache,
     int &cw_cache,
-    double* __restrict__ logs_out = nullptr,
-    double* __restrict__ inv_free_out = nullptr,
-    const double* __restrict__ ref_free = nullptr,
-    const double* __restrict__ ref_logs = nullptr,
-    const double* __restrict__ ref_inv_free = nullptr
+    double* __restrict__ logs_out,
+    double* __restrict__ inv_free_out,
+    const double* __restrict__ ref_free,
+    const double* __restrict__ ref_logs,
+    const double* __restrict__ ref_inv_free,
+    double* __restrict__ omega_out,
+    double* __restrict__ spin_out
 ) {
     for (int i = lane; i < NS; i += 32) {
         out.cell[i] = 0.0;
@@ -533,7 +607,12 @@ __device__ __noinline__ bool eval_flux_warp(
         const double leak_q = out.leak * drv * gibbs_scale;
         out.heat += leak_q;
         out.min_heat = fmin(out.min_heat, leak_q);
-        fs.ok = eval_shafts_warm(cw, drv, s.h, out, j0_cache, j1_cache, cw_cache) ? 1 : 0;
+        if constexpr (WANT_PHASES) {
+            fs.ok = eval_shafts_warm_phases(cw, drv, s.h, out, j0_cache, j1_cache, cw_cache, omega_out, spin_out) ? 1 : 0;
+        } else {
+            (void)omega_out; (void)spin_out;
+            fs.ok = eval_shafts_warm(cw, drv, s.h, out, j0_cache, j1_cache, cw_cache) ? 1 : 0;
+        }
         if (fs.ok) {
             out.cell[POOL_H] += out.shaft + out.leak;
             fs.boundary[POOL_H] += out.shaft + out.leak;
@@ -555,6 +634,54 @@ __device__ __noinline__ bool eval_flux_warp(
     }
     __syncwarp();
     return fs.ok != 0;
+}
+
+__device__ __noinline__ bool eval_flux_warp(
+    int lane,
+    WarpFluxScratch &fs,
+    const Local &s,
+    double g_mM,
+    double low_valve,
+    int cw,
+    Rates &out,
+    double &j0_cache,
+    double &j1_cache,
+    int &cw_cache,
+    double* __restrict__ logs_out = nullptr,
+    double* __restrict__ inv_free_out = nullptr,
+    const double* __restrict__ ref_free = nullptr,
+    const double* __restrict__ ref_logs = nullptr,
+    const double* __restrict__ ref_inv_free = nullptr
+) {
+    return eval_flux_warp_impl<false>(
+        lane, fs, s, g_mM, low_valve, cw, out, j0_cache, j1_cache, cw_cache,
+        logs_out, inv_free_out, ref_free, ref_logs, ref_inv_free, nullptr, nullptr
+    );
+}
+
+__device__ __noinline__ bool eval_flux_warp_phases(
+    int lane,
+    WarpFluxScratch &fs,
+    const Local &s,
+    double g_mM,
+    double low_valve,
+    int cw,
+    Rates &out,
+    double &j0_cache,
+    double &j1_cache,
+    int &cw_cache,
+    double* __restrict__ logs_out,
+    double* __restrict__ inv_free_out,
+    const double* __restrict__ ref_free,
+    const double* __restrict__ ref_logs,
+    const double* __restrict__ ref_inv_free,
+    double* __restrict__ omega_out,
+    double* __restrict__ spin_out
+) {
+    return eval_flux_warp_impl<true>(
+        lane, fs, s, g_mM, low_valve, cw, out, j0_cache, j1_cache, cw_cache,
+        logs_out, inv_free_out, ref_free, ref_logs, ref_inv_free, omega_out, spin_out
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -764,7 +891,10 @@ struct ChebyshevLookup {
     int n_issues;
     double upper;
 
-    __device__ __forceinline__ void eval(int j, double g_uM, double* __restrict__ out_cmd) const {
+    __device__ __forceinline__ bool eval(int j, double g_uM, double* __restrict__ out_cmd) const {
+        if (!(j >= 0 && j < n_issues && isfinite(g_uM) && g_uM >= grid[0] && g_uM <= grid[15])) {
+            return false;
+        }
         int lo = 0, hi = 16;
         while (lo < hi) {
             const int mid = (lo + hi) >> 1;
@@ -776,7 +906,7 @@ struct ChebyshevLookup {
             const int base = (i * n_issues + j) * N_SHAFTS;
             #pragma unroll
             for (int s = 0; s < N_SHAFTS; ++s) out_cmd[s] = data[base + s];
-            return;
+            return true;
         }
         int a = ((i > 0 ? (i - 1) : 0) / 5) * 5;
         if (a > 10) a = 10;
@@ -795,7 +925,7 @@ struct ChebyshevLookup {
             const int base = ((a + exact_m) * n_issues + j) * N_SHAFTS;
             #pragma unroll
             for (int s = 0; s < N_SHAFTS; ++s) out_cmd[s] = data[base + s];
-            return;
+            return true;
         }
         const double inv_w = 1.0 / wsum;
         #pragma unroll
@@ -811,6 +941,7 @@ struct ChebyshevLookup {
                 out_cmd[s] = upper * logistic(y);
             }
         }
+        return true;
     }
 };
 

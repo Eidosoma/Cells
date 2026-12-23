@@ -25,6 +25,9 @@ compile stalls and preserving L1/L2 cache residency.
 
 from __future__ import annotations
 
+import os
+import re
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -98,13 +101,19 @@ def _safe_inv(v: float) -> float:
     return (1.0 / float(v)) if v != 0.0 else 0.0
 
 
-def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
-    """Emit a self-contained CUDA C++17 graph header for ``ir`` at ``out_path``."""
+def _sanitize_comment_token(value: str, fallback: str = "unnamed") -> str:
+    """Strip newlines, control chars, and comment-breaking characters for C++ comments."""
+    cleaned = re.sub(r"[^A-Za-z0-9_.\- ]+", "_", value.replace("\r", " ").replace("\n", " "))
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or fallback
+
+
+def render_graph_header(ir: FusedGraphIR) -> str:
+    """Render the self-contained CUDA C++17 graph header string for a verified ``ir``."""
     report = ir.verify()
     if not report.ok:
         raise ValueError(f"Refusing to emit CUDA code for invalid FusedGraphIR: {report.errors}")
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     w = lines.append
 
@@ -119,9 +128,11 @@ def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
     total_sites = ir.total_sites
     max_class_sites = max(sig.class_site_counts) if sig.class_site_counts else 0
     n_gates = 4 + 2 * ir.n_shafts
+    safe_name = _sanitize_comment_token(ir.name)
+    safe_sha = re.sub(r"[^0-9a-fA-F]+", "", ir.sha256)
 
     w("// AUTO-GENERATED from declarative FusedGraphIR. Do not edit by hand.")
-    w(f"// graph={ir.name} sha256={ir.sha256}")
+    w(f"// graph={safe_name} sha256={safe_sha}")
     w("#pragma once")
     w("#include <cstdint>")
     w("#include <cmath>")
@@ -380,17 +391,17 @@ def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
 
         for p in range(n_pairs):
             j = 2 * p
-            rw = ir.reactions[sr.write_first + j]
-            re = ir.reactions[sr.write_first + j + 1]
-            pair_lo[p] = rw.reactants[0]
-            pair_hi[p] = rw.products[0]
+            rx_write = ir.reactions[sr.write_first + j]
+            rx_erase = ir.reactions[sr.write_first + j + 1]
+            pair_lo[p] = rx_write.reactants[0]
+            pair_hi[p] = rx_write.products[0]
             pair_cls[p] = int(sig.writing_class[j])
             pair_acc_w[p] = float(sig.site_access[j])
             pair_acc_e[p] = float(sig.site_access[j + 1])
-            pair_wf[p] = float(rw.k_fwd)
-            pair_wr[p] = float(rw.k_rev)
-            pair_ef[p] = float(re.k_fwd)
-            pair_er[p] = float(re.k_rev)
+            pair_wf[p] = float(rx_write.k_fwd)
+            pair_wr[p] = float(rx_write.k_rev)
+            pair_ef[p] = float(rx_erase.k_fwd)
+            pair_er[p] = float(rx_erase.k_rev)
 
         pair_cls_off = [0]
         for c_id in range(n_classes):
@@ -762,11 +773,12 @@ def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
                 net_stoich[idx] += 1
             for idx, coeff in sorted(net_stoich.items()):
                 if coeff == 1:
-                    w(f"        d[{idx}] += v;")
+                    w(f"        d[{idx}] = __dadd_rn(d[{idx}], v);")
                 elif coeff == -1:
-                    w(f"        d[{idx}] -= v;")
+                    w(f"        d[{idx}] = __dsub_rn(d[{idx}], v);")
                 elif coeff != 0:
-                    w(f"        d[{idx}] += ({_hex(float(coeff))}) * v;")
+                    hc = _hex(float(coeff))
+                    w(f"        d[{idx}] = __dadd_rn(d[{idx}], __dmul_rn({hc}, v));")
             w("    }")
         w("}")
         w("")
@@ -859,6 +871,19 @@ def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
     w(_c_array("c_port_rxn_ids", port_rxn_ids, "int"))
     w("")
     w("} // namespace cells_cuda_fused")
+    return "\n".join(lines) + "\n"
 
-    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
+    """Atomically emit a self-contained CUDA C++17 graph header for ``ir`` at ``out_path``."""
+    src = render_graph_header(ir)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.parent / f".{out_path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        tmp_path.write_text(src, encoding="utf-8")
+        os.replace(tmp_path, out_path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
     return out_path

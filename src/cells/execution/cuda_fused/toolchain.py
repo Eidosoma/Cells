@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -96,6 +97,7 @@ class PtxasDiagnostics:
 
 
 _PTXAS_ENTRY_RE = re.compile(r"Compiling entry function '([^']+)'")
+_PTXAS_FUNC_PROPS_RE = re.compile(r"Function properties for\s+(\S+)")
 _PTXAS_REGS_RE = re.compile(r"Used\s+(\d+)\s+registers")
 _PTXAS_SPILL_RE = re.compile(r"(\d+)\s+bytes spill stores,\s+(\d+)\s+bytes spill loads")
 _PTXAS_SMEM_RE = re.compile(r"(\d+)\s+bytes smem")
@@ -103,9 +105,16 @@ _PTXAS_CMEM_RE = re.compile(r"(\d+)\s+bytes cmem")
 
 
 def parse_ptxas_log(raw_log: str) -> PtxasDiagnostics:
-    """Parse ``ptxas -v`` lines into per-kernel register/spill/memory records."""
+    """Parse ``ptxas -v`` lines into per-kernel register/spill/memory records.
+
+    ``ptxas`` emits cumulative spill bytes on the entry function's own
+    ``Function properties`` line followed by separate blocks for ``__noinline__``
+    callees; only the entry function's cumulative spill record is counted.
+    """
     kernels: list[PtxasKernelMetrics] = []
     cur_name: str | None = None
+    seen_entry_props = False
+    in_entry_props = False
     regs = 0
     spill_st = 0
     spill_ld = 0
@@ -113,7 +122,7 @@ def parse_ptxas_log(raw_log: str) -> PtxasDiagnostics:
     cmem = 0
 
     def _flush() -> None:
-        nonlocal cur_name, regs, spill_st, spill_ld, smem, cmem
+        nonlocal cur_name, seen_entry_props, in_entry_props, regs, spill_st, spill_ld, smem, cmem
         if cur_name is not None:
             kernels.append(
                 PtxasKernelMetrics(
@@ -126,6 +135,8 @@ def parse_ptxas_log(raw_log: str) -> PtxasDiagnostics:
                 )
             )
             cur_name = None
+            seen_entry_props = False
+            in_entry_props = False
             regs = spill_st = spill_ld = smem = cmem = 0
 
     for line in raw_log.splitlines():
@@ -136,10 +147,21 @@ def parse_ptxas_log(raw_log: str) -> PtxasDiagnostics:
             continue
         if cur_name is None:
             continue
+        m_props = _PTXAS_FUNC_PROPS_RE.search(line)
+        if m_props:
+            fn_name = m_props.group(1).strip("'\"")
+            if not seen_entry_props and fn_name == cur_name:
+                in_entry_props = True
+                seen_entry_props = True
+            else:
+                in_entry_props = False
+            continue
         m_spill = _PTXAS_SPILL_RE.search(line)
-        if m_spill:
-            spill_st += int(m_spill.group(1))
-            spill_ld += int(m_spill.group(2))
+        if m_spill and (in_entry_props or not seen_entry_props):
+            spill_st = int(m_spill.group(1))
+            spill_ld = int(m_spill.group(2))
+            in_entry_props = False
+            seen_entry_props = True
         m_regs = _PTXAS_REGS_RE.search(line)
         if m_regs:
             regs = int(m_regs.group(1))
@@ -305,7 +327,9 @@ class CudaToolchain:
         env["PATH"] = f"{self.cuda_root / 'bin'}:{env.get('PATH', '')}"
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
         combined = proc.stdout + "\n" + proc.stderr
-        (out_so.parent / "ptxas.log").write_text(combined)
+        log_tmp = out_so.parent / f".ptxas.{os.getpid()}.{threading.get_ident()}.log.tmp"
+        log_tmp.write_text(combined, encoding="utf-8")
+        os.replace(log_tmp, out_so.parent / "ptxas.log")
         if proc.returncode != 0:
             raise CudaToolchainError(
                 f"nvcc compilation failed (rc={proc.returncode}):\n{combined.strip()}"

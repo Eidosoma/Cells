@@ -12,6 +12,7 @@
 #include "chem_graph_thread.cuh"
 #include "chem_graph_warp.cuh"
 #include <cuda_runtime.h>
+#include <climits>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -29,6 +30,56 @@ namespace {
             return -1000 - int(_e);                                            \
         }                                                                      \
     } while (0)
+
+// RAII owner for all CUDA allocations, streams, events, and graphs in an entrypoint.
+struct CudaResources {
+    std::vector<void*> allocs;
+    std::vector<cudaEvent_t> events;
+    cudaStream_t stream = nullptr;
+    cudaGraph_t graph = nullptr;
+    cudaGraphExec_t graph_exec = nullptr;
+    bool capturing = false;
+
+    template <typename T>
+    cudaError_t malloc_dev(T*& ptr, size_t count) {
+        if (count == 0) {
+            ptr = nullptr;
+            return cudaSuccess;
+        }
+        cudaError_t rc = cudaMalloc(&ptr, count * sizeof(T));
+        if (rc == cudaSuccess) {
+            allocs.push_back(ptr);
+        } else {
+            ptr = nullptr;
+        }
+        return rc;
+    }
+
+    cudaError_t create_stream() {
+        return cudaStreamCreate(&stream);
+    }
+
+    cudaError_t create_event(cudaEvent_t& ev) {
+        ev = nullptr;
+        cudaError_t rc = cudaEventCreate(&ev);
+        if (rc == cudaSuccess) events.push_back(ev);
+        return rc;
+    }
+
+    ~CudaResources() {
+        if (capturing && stream) {
+            cudaGraph_t abandoned = nullptr;
+            cudaStreamEndCapture(stream, &abandoned);
+            if (abandoned) cudaGraphDestroy(abandoned);
+            capturing = false;
+        }
+        if (graph_exec) cudaGraphExecDestroy(graph_exec);
+        if (graph) cudaGraphDestroy(graph);
+        for (cudaEvent_t ev : events) cudaEventDestroy(ev);
+        if (stream) cudaStreamDestroy(stream);
+        for (void* p : allocs) cudaFree(p);
+    }
+};
 
 // ============================================================================
 // On-GPU Philox-4x32-10 tape generation kernels
@@ -125,24 +176,33 @@ __global__ void k_philox_count_and_streams(
         }
     }
 
-    // Stream 3: count Poisson marks across all N_SHAFTS
+    // Stream 3: count Poisson marks across all N_SHAFTS (fail closed with -1 on overflow)
     int cnt = 0;
+    bool overflowed = false;
     if (tp.bound_rate_s > 0.0) {
         const double inv_rate = 1.0 / tp.bound_rate_s;
         for (int s = 0; s < N_SHAFTS; ++s) {
             double t_cur = 0.0;
+            bool reached_horizon = false;
             for (int step = 0; step < tp.max_marks_per_shaft; ++step) {
                 const Philox4 p = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 0u, 3u, k0, k1);
                 const Philox4 q = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 1u, 3u, k0, k1);
                 t_cur += -log(philox_u01(p.v[0], p.v[1])) * inv_rate;
-                if (!(t_cur < horizon)) break;
+                if (!(t_cur < horizon)) {
+                    reached_horizon = true;
+                    break;
+                }
                 const double dur = fmax(1.0e-4, -log(philox_u01(q.v[0], q.v[1])) * tp.mean_cw_duration_s);
                 cnt += 1;
                 if (t_cur + dur < horizon) cnt += 1;
             }
+            if (!reached_horizon) {
+                overflowed = true;
+                break;
+            }
         }
     }
-    mark_counts_out[b] = cnt;
+    mark_counts_out[b] = overflowed ? -1 : cnt;
 }
 
 __global__ void k_philox_fill_marks(
@@ -440,8 +500,52 @@ struct DeviceBatch {
     double* final_extents;     // [B * CHANNELS] or nullptr
     double* final_heat;        // [B * 3]
     double* final_low;         // [B]
-    int record_frames;         // 0=compact endpoints+events+proposals+low, 1=full frames
+    int record_frames;         // 0=compact/viz, 1=full forensic frames
+
+    // Optional compact decimated viz telemetry & discrete motor-switch events
+    int viz_stride;            // 0=off, >0=record frame f when f % viz_stride == 0
+    int n_viz_frames;          // (n_frames / viz_stride) + 1 when viz_stride > 0
+    int n_viz_channels;
+    const int* viz_col_ids;    // [n_viz_channels]
+    double* viz_frames;        // [B * n_viz_frames * n_viz_channels] or nullptr
+    int max_switch_events;
+    double* switch_events_out; // [B * max_switch_events * 4] or nullptr
+    int* switch_counts_out;    // [B] or nullptr
+
+    // Statically-gated unwrapped rotor phases + body counter-roll (allocated only if ACCUM_PHASES)
+    double* rotor_phase;        // [(N_SHAFTS + 1) * B] SoA or nullptr
+    double* rotor_phase_e;      // [(N_SHAFTS + 1) * B] SoA or nullptr
+    double* final_rotor_phases; // [B * (N_SHAFTS + 1)] or nullptr
 };
+
+template <typename VArr, typename ErrArr>
+__device__ __noinline__ void write_viz_frame_device(
+    const DeviceBatch &db,
+    int b,
+    int viz_slot,
+    VArr v,
+    ErrArr err
+) {
+    if (!db.viz_frames || !db.viz_col_ids || viz_slot < 0 || viz_slot >= db.n_viz_frames) return;
+    const int B = db.B;
+    double* dst = db.viz_frames
+        + (static_cast<size_t>(b) * db.n_viz_frames + viz_slot) * db.n_viz_channels;
+    for (int c = 0; c < db.n_viz_channels; ++c) {
+        const int col = db.viz_col_ids[c];
+        if (col >= 0 && col < view_COUNT) {
+            dst[c] = v[col];
+        } else if (col == -1) {
+            dst[c] = err[view_exposure_uM_s];
+        } else if (col == -2) {
+            dst[c] = db.rotor_phase ? db.rotor_phase[static_cast<ptrdiff_t>(N_SHAFTS) * B + b] : 0.0;
+        } else if (col <= -10 && col > -10 - N_SHAFTS) {
+            const int s_idx = -(col + 10);
+            dst[c] = db.rotor_phase ? db.rotor_phase[static_cast<ptrdiff_t>(s_idx) * B + b] : 0.0;
+        } else {
+            dst[c] = 0.0;
+        }
+    }
+}
 
 __device__ __forceinline__ void plus_soa(SoA tot, SoA err, int idx, double val) {
     double t = tot[idx], e = err[idx];
@@ -517,7 +621,10 @@ __device__ __noinline__ int process_event_device(
     CellAux &aux,
     const double* __restrict__ r,
     const double* __restrict__ command,
-    double* __restrict__ e
+    double* __restrict__ e,
+    double* __restrict__ sw_events_b = nullptr,
+    int* __restrict__ sw_count_b = nullptr,
+    int max_sw = 0
 ) {
     const int j = static_cast<int>(r[1]);
     const int token = static_cast<int>(r[2]);
@@ -557,6 +664,17 @@ __device__ __noinline__ int process_event_device(
     double angle_out = r[5];
     const bool changed = aux.m.bundle_mark(r, enter && ready, angle_out);
     if (token > 0 && enter != changed) return 13;
+    if (changed && sw_events_b && sw_count_b) {
+        const int idx = *sw_count_b;
+        *sw_count_b = idx + 1;
+        if (idx < max_sw) {
+            double* sw = sw_events_b + static_cast<size_t>(idx) * 4;
+            sw[0] = r[0];
+            sw[1] = static_cast<double>(j);
+            sw[2] = static_cast<double>(token);
+            sw[3] = static_cast<double>(aux.m.cw);
+        }
+    }
     if (e) {
         e[event_angle] = angle_out;
         e[event_switch] = changed ? 1.0 : 0.0;
@@ -639,7 +757,17 @@ __global__ void k_init_cells(
     compute_proposals(ConstSoA(x_s), p0);
     for (int j = 0; j < N_SHAFTS; ++j) db.prop0[static_cast<ptrdiff_t>(j) * B + b] = p0[j];
 
+    if (db.rotor_phase && db.rotor_phase_e) {
+        for (int j = 0; j <= N_SHAFTS; ++j) {
+            db.rotor_phase[static_cast<ptrdiff_t>(j) * B + b] = 0.0;
+            db.rotor_phase_e[static_cast<ptrdiff_t>(j) * B + b] = 0.0;
+        }
+    }
+    if (db.switch_counts_out) db.switch_counts_out[b] = 0;
     if (db.frames_low) db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + 0] = 0.0;
+    if (db.viz_stride > 0) {
+        write_viz_frame_device(db, b, 0, ConstSoA(v_s), ConstSoA{db.err + b, B});
+    }
     if (db.record_frames) {
         const size_t base_f = static_cast<size_t>(b) * (db.n_frames + 1);
         for (int i = 0; i < view_COUNT; ++i) db.frames_view[base_f * view_COUNT + i] = v_s[i];
@@ -653,7 +781,7 @@ __global__ void k_init_cells(
 }
 
 template <typename XArr>
-__device__ __noinline__ void issue_command_device(
+__device__ __noinline__ bool issue_command_device(
     const DeviceBatch &db,
     int b,
     int issue_idx,
@@ -691,18 +819,21 @@ __device__ __noinline__ void issue_command_device(
         tbl.same = db.n_same + static_cast<size_t>(tidx) * ni * N_SHAFTS;
         tbl.n_issues = ni;
         tbl.upper = db.n_upper;
-        tbl.eval(issue_idx, g_mM * 1000.0, cmd_out);
+        if (!tbl.eval(issue_idx, g_mM * 1000.0, cmd_out)) {
+            return false;
+        }
     }
     if (db.applied_out) {
         #pragma unroll
         for (int j = 0; j < N_SHAFTS; ++j) db.applied_out[p_off + j] = cmd_out[j];
     }
+    return true;
 }
 
 // ============================================================================
 // Thread-per-cell full integration step (zero large local stack arrays; SoA)
 // ============================================================================
-template <bool TRACK_EXTENTS, bool FAST_LOG>
+template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __device__ __noinline__ int integrate_step_thread(
     double dt,
     int subdiv,
@@ -762,13 +893,27 @@ __device__ __noinline__ int integrate_step_thread(
 
     Local middle{};
     middle.init(static_cast<const double*>(half), compiled_chemical_charge(ConstSoA(pred)));
-    if (!eval_flux_fast(middle, aux.g, 0.5, aux.m.cw, mid,
-                        aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
-                        nullptr, nullptr,
-                        FAST_LOG ? initial.free_c : nullptr,
-                        FAST_LOG ? init_logs : nullptr,
-                        FAST_LOG ? init_inv_free : nullptr))
-        return 4;
+    double mid_omega[ACCUM_PHASES ? N_SHAFTS : 1];
+    double mid_spin = 0.0;
+    if constexpr (ACCUM_PHASES) {
+        if (!eval_flux_fast_phases(middle, aux.g, 0.5, aux.m.cw, mid,
+                                   aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
+                                   nullptr, nullptr,
+                                   FAST_LOG ? initial.free_c : nullptr,
+                                   FAST_LOG ? init_logs : nullptr,
+                                   FAST_LOG ? init_inv_free : nullptr,
+                                   mid_omega, &mid_spin))
+            return 4;
+    } else {
+        (void)mid_omega; (void)mid_spin;
+        if (!eval_flux_fast(middle, aux.g, 0.5, aux.m.cw, mid,
+                            aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
+                            nullptr, nullptr,
+                            FAST_LOG ? initial.free_c : nullptr,
+                            FAST_LOG ? init_logs : nullptr,
+                            FAST_LOG ? init_inv_free : nullptr))
+            return 4;
+    }
     {
         double mp = v[view_minimum_pool_mM];
         #pragma unroll
@@ -886,6 +1031,12 @@ __device__ __noinline__ int integrate_step_thread(
     }
 
     aux.m.advance_motion(dt, mid.speed);
+    if constexpr (ACCUM_PHASES) {
+        SoA rp{db.rotor_phase + b, B}, rpe{db.rotor_phase_e + b, B};
+        #pragma unroll
+        for (int k = 0; k < N_SHAFTS; ++k) plus_soa(rp, rpe, k, dt * mid_omega[k]);
+        plus_soa(rp, rpe, N_SHAFTS, dt * mid_spin);
+    }
     plus_soa(v, err, view_distance_um, dt * mid.speed);
     plus_soa(v, err, view_exposure_uM_s, dt * aux.g * 1000.0);
     plus_soa(v, err, view_leak_mM, dt * mid.leak);
@@ -917,7 +1068,7 @@ __device__ __noinline__ int integrate_step_thread(
     return 0;
 }
 
-template <bool TRACK_EXTENTS, bool FAST_LOG>
+template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __global__ void k_advance_issues_thread(
     DeviceBatch db,
     int issue_start,
@@ -950,7 +1101,10 @@ __global__ void k_advance_issues_thread(
     double cmd[N_SHAFTS];
     for (int io = 0; io < issue_count && aux.err_code == 0; ++io) {
         const int issue = issue_start + io;
-        issue_command_device(db, b, issue, ConstSoA(x), aux.g, cmd);
+        if (!issue_command_device(db, b, issue, ConstSoA(x), aux.g, cmd)) {
+            aux.err_code = 21;
+            break;
+        }
 
         // Periodic exact (log_x, inv_x) refresh at every issue boundary (zero drift)
         if constexpr (FAST_LOG) {
@@ -984,7 +1138,7 @@ __global__ void k_advance_issues_thread(
                         break;
                     }
                     if (next > t) {
-                        const int rc = integrate_step_thread<TRACK_EXTENTS, FAST_LOG>(
+                        const int rc = integrate_step_thread<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>(
                             next - t, chem_subdiv, db, b, aux
                         );
                         if (rc != 0) {
@@ -1001,11 +1155,16 @@ __global__ void k_advance_issues_thread(
                         aux.m.kick(kicks_b[ti / step_ticks - 1]);
                     }
                     while (aux.mark < m_count && t == marks_b[aux.mark * EVENT_COLUMNS]) {
+                        double* sw_ev = db.switch_events_out
+                            ? (db.switch_events_out + static_cast<size_t>(b) * db.max_switch_events * 4)
+                            : nullptr;
+                        int* sw_cnt = db.switch_counts_out ? (db.switch_counts_out + b) : nullptr;
                         const int rc = process_event_device(
                             ConstSoA(x), ConstSoA(delta), aux,
                             marks_b + aux.mark * EVENT_COLUMNS,
                             cmd,
-                            events_b ? (events_b + aux.mark * event_COUNT) : nullptr
+                            events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
+                            sw_ev, sw_cnt, db.max_switch_events
                         );
                         if (rc != 0) {
                             aux.err_code = rc;
@@ -1036,17 +1195,23 @@ __global__ void k_advance_issues_thread(
                 if (db.frames_low) {
                     db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = err[view_exposure_uM_s];
                 }
-                if (db.record_frames) {
+                const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
+                if (db.record_frames || do_viz) {
                     observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v);
-                    const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
-                    for (int i = 0; i < view_COUNT; ++i) db.frames_view[fidx * view_COUNT + i] = v[i];
-                    for (int i = 0; i < NS; ++i) db.frames_delta[fidx * NS + i] = delta[i];
-                    for (int i = 0; i < MOL; ++i) db.frames_x[fidx * MOL + i] = x[i];
-                    for (int i = 0; i < NR; ++i) db.frames_cycles[fidx * NR + i] = ext[i];
-                    if constexpr (TRACK_EXTENTS) {
-                        if (db.frames_extents) {
-                            for (int i = 0; i < CHANNELS; ++i) {
-                                db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<ptrdiff_t>(i) * B + b];
+                    if (do_viz) {
+                        write_viz_frame_device(db, b, out_frame / db.viz_stride, ConstSoA(v), ConstSoA(err));
+                    }
+                    if (db.record_frames) {
+                        const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
+                        for (int i = 0; i < view_COUNT; ++i) db.frames_view[fidx * view_COUNT + i] = v[i];
+                        for (int i = 0; i < NS; ++i) db.frames_delta[fidx * NS + i] = delta[i];
+                        for (int i = 0; i < MOL; ++i) db.frames_x[fidx * MOL + i] = x[i];
+                        for (int i = 0; i < NR; ++i) db.frames_cycles[fidx * NR + i] = ext[i];
+                        if constexpr (TRACK_EXTENTS) {
+                            if (db.frames_extents) {
+                                for (int i = 0; i < CHANNELS; ++i) {
+                                    db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<ptrdiff_t>(i) * B + b];
+                                }
                             }
                         }
                     }
@@ -1055,9 +1220,15 @@ __global__ void k_advance_issues_thread(
         }
     }
 
-    if (aux.err_code == 0 && issue_start + issue_count == db.n_issues) {
-        issue_command_device(db, b, db.n_issues, ConstSoA(x), aux.g, cmd);
-        observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v);
+    if ((aux.err_code == 0 && issue_start + issue_count == db.n_issues) || aux.err_code != 0) {
+        if (aux.err_code == 0) {
+            if (!issue_command_device(db, b, db.n_issues, ConstSoA(x), aux.g, cmd)) {
+                aux.err_code = 21;
+            }
+        }
+        if (aux.err_code == 0) {
+            observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v);
+        }
         if (db.final_view) {
             for (int i = 0; i < view_COUNT; ++i) db.final_view[static_cast<size_t>(b) * view_COUNT + i] = v[i];
         }
@@ -1074,6 +1245,14 @@ __global__ void k_advance_issues_thread(
             if (db.final_extents) {
                 for (int i = 0; i < CHANNELS; ++i) {
                     db.final_extents[static_cast<size_t>(b) * CHANNELS + i] = db.reactions[static_cast<ptrdiff_t>(i) * B + b];
+                }
+            }
+        }
+        if constexpr (ACCUM_PHASES) {
+            if (db.final_rotor_phases && db.rotor_phase) {
+                for (int j = 0; j <= N_SHAFTS; ++j) {
+                    db.final_rotor_phases[static_cast<size_t>(b) * (N_SHAFTS + 1) + j] =
+                        db.rotor_phase[static_cast<ptrdiff_t>(j) * B + b];
                 }
             }
         }
@@ -1126,7 +1305,7 @@ struct WarpSwimSmem {
     int rc;
 };
 
-template <bool TRACK_EXTENTS, bool FAST_LOG>
+template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __device__ __noinline__ int integrate_step_warp(
     int lane,
     WarpSwimSmem &s,
@@ -1134,6 +1313,8 @@ __device__ __noinline__ int integrate_step_warp(
     int subdiv,
     double* __restrict__ reactions_soa,
     double* __restrict__ rc_soa,
+    double* __restrict__ rotor_phase_soa,
+    double* __restrict__ rotor_phase_e_soa,
     int B,
     int b
 ) {
@@ -1196,13 +1377,27 @@ __device__ __noinline__ int integrate_step_warp(
         __syncwarp();
     }
 
-    if (!eval_flux_warp(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
-                        s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
-                        nullptr, nullptr,
-                        FAST_LOG ? s.initial.free_c : nullptr,
-                        FAST_LOG ? s.init_logs : nullptr,
-                        FAST_LOG ? s.init_inv_free : nullptr))
-        return 4;
+    double mid_omega[ACCUM_PHASES ? N_SHAFTS : 1];
+    double mid_spin = 0.0;
+    if constexpr (ACCUM_PHASES) {
+        if (!eval_flux_warp_phases(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
+                                   s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
+                                   nullptr, nullptr,
+                                   FAST_LOG ? s.initial.free_c : nullptr,
+                                   FAST_LOG ? s.init_logs : nullptr,
+                                   FAST_LOG ? s.init_inv_free : nullptr,
+                                   mid_omega, &mid_spin))
+            return 4;
+    } else {
+        (void)mid_omega; (void)mid_spin;
+        if (!eval_flux_warp(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
+                            s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
+                            nullptr, nullptr,
+                            FAST_LOG ? s.initial.free_c : nullptr,
+                            FAST_LOG ? s.init_logs : nullptr,
+                            FAST_LOG ? s.init_inv_free : nullptr))
+            return 4;
+    }
 
     const double h_chem = dt / subdiv;
     const double pmf_mid = s.middle.drive();
@@ -1302,6 +1497,12 @@ __device__ __noinline__ int integrate_step_warp(
             }
         }
         s.aux.m.advance_motion(dt, s.mid_r.speed);
+        if constexpr (ACCUM_PHASES) {
+            SoA rp{rotor_phase_soa + b, B}, rpe{rotor_phase_e_soa + b, B};
+            #pragma unroll
+            for (int k = 0; k < N_SHAFTS; ++k) plus_soa(rp, rpe, k, dt * mid_omega[k]);
+            plus_soa(rp, rpe, N_SHAFTS, dt * mid_spin);
+        }
         plus(s.v[view_distance_um], s.err[view_distance_um], dt * s.mid_r.speed);
         plus(s.v[view_exposure_uM_s], s.err[view_exposure_uM_s], dt * s.aux.g * 1000.0);
         plus(s.v[view_leak_mM], s.err[view_leak_mM], dt * s.mid_r.leak);
@@ -1346,7 +1547,7 @@ __device__ __noinline__ int integrate_step_warp(
     return s.rc;
 }
 
-template <bool TRACK_EXTENTS, bool FAST_LOG>
+template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __global__ void k_advance_issues_warp(
     DeviceBatch db,
     int issue_start,
@@ -1406,7 +1607,11 @@ __global__ void k_advance_issues_warp(
 
     for (int io = 0; io < issue_count && s.aux.err_code == 0; ++io) {
         const int issue = issue_start + io;
-        if (lane == 0) issue_command_device(db, b, issue, s.x, s.aux.g, s.cmd);
+        if (lane == 0) {
+            if (!issue_command_device(db, b, issue, s.x, s.aux.g, s.cmd)) {
+                s.aux.err_code = 21;
+            }
+        }
         if constexpr (FAST_LOG) {
             for (int i = lane; i < MOL; i += 32) {
                 const double xi = s.x[i];
@@ -1415,6 +1620,7 @@ __global__ void k_advance_issues_warp(
             }
         }
         __syncwarp();
+        if (s.aux.err_code != 0) break;
 
         for (int j = 0; j < step_ticks && s.aux.err_code == 0; j += exchange_ticks) {
             const int tick_from = issue * step_ticks + j;
@@ -1442,8 +1648,9 @@ __global__ void k_advance_issues_warp(
                         break;
                     }
                     if (next > t) {
-                        const int rc = integrate_step_warp<TRACK_EXTENTS, FAST_LOG>(
-                            lane, s, next - t, chem_subdiv, db.reactions, db.rc, B, b
+                        const int rc = integrate_step_warp<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>(
+                            lane, s, next - t, chem_subdiv, db.reactions, db.rc,
+                            db.rotor_phase, db.rotor_phase_e, B, b
                         );
                         if (rc != 0) {
                             if (lane == 0) s.aux.err_code = rc;
@@ -1461,11 +1668,16 @@ __global__ void k_advance_issues_warp(
                             s.aux.m.kick(kicks_b[ti / step_ticks - 1]);
                         }
                         while (s.aux.mark < m_count && t == marks_b[s.aux.mark * EVENT_COLUMNS]) {
+                            double* sw_ev = db.switch_events_out
+                                ? (db.switch_events_out + static_cast<size_t>(b) * db.max_switch_events * 4)
+                                : nullptr;
+                            int* sw_cnt = db.switch_counts_out ? (db.switch_counts_out + b) : nullptr;
                             const int rc = process_event_device(
                                 s.x, s.delta, s.aux,
                                 marks_b + s.aux.mark * EVENT_COLUMNS,
                                 s.cmd,
-                                events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr
+                                events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr,
+                                sw_ev, sw_cnt, db.max_switch_events
                             );
                             if (rc != 0) { s.aux.err_code = rc; break; }
                             ++s.aux.mark;
@@ -1498,18 +1710,26 @@ __global__ void k_advance_issues_warp(
                 if (lane == 0 && db.frames_low) {
                     db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = s.err[view_exposure_uM_s];
                 }
-                if (db.record_frames) {
-                    if (lane == 0) observe_into_v(s.x, s.delta, s.aux, s.v);
+                const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
+                if (db.record_frames || do_viz) {
+                    if (lane == 0) {
+                        observe_into_v(s.x, s.delta, s.aux, s.v);
+                        if (do_viz) {
+                            write_viz_frame_device(db, b, out_frame / db.viz_stride, s.v, s.err);
+                        }
+                    }
                     __syncwarp();
-                    const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
-                    for (int i = lane; i < view_COUNT; i += 32) db.frames_view[fidx * view_COUNT + i] = s.v[i];
-                    for (int i = lane; i < NS; i += 32) db.frames_delta[fidx * NS + i] = s.delta[i];
-                    for (int i = lane; i < MOL; i += 32) db.frames_x[fidx * MOL + i] = s.x[i];
-                    for (int i = lane; i < NR; i += 32) db.frames_cycles[fidx * NR + i] = s.ext[i];
-                    if constexpr (TRACK_EXTENTS) {
-                        if (db.frames_extents) {
-                            for (int i = lane; i < CHANNELS; i += 32) {
-                                db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<size_t>(i) * B + b];
+                    if (db.record_frames) {
+                        const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
+                        for (int i = lane; i < view_COUNT; i += 32) db.frames_view[fidx * view_COUNT + i] = s.v[i];
+                        for (int i = lane; i < NS; i += 32) db.frames_delta[fidx * NS + i] = s.delta[i];
+                        for (int i = lane; i < MOL; i += 32) db.frames_x[fidx * MOL + i] = s.x[i];
+                        for (int i = lane; i < NR; i += 32) db.frames_cycles[fidx * NR + i] = s.ext[i];
+                        if constexpr (TRACK_EXTENTS) {
+                            if (db.frames_extents) {
+                                for (int i = lane; i < CHANNELS; i += 32) {
+                                    db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<size_t>(i) * B + b];
+                                }
                             }
                         }
                     }
@@ -1518,10 +1738,14 @@ __global__ void k_advance_issues_warp(
         }
     }
 
-    if (s.aux.err_code == 0 && issue_start + issue_count == db.n_issues) {
-        if (lane == 0) {
-            issue_command_device(db, b, db.n_issues, s.x, s.aux.g, s.cmd);
-            observe_into_v(s.x, s.delta, s.aux, s.v);
+    if ((s.aux.err_code == 0 && issue_start + issue_count == db.n_issues) || s.aux.err_code != 0) {
+        if (lane == 0 && s.aux.err_code == 0) {
+            if (!issue_command_device(db, b, db.n_issues, s.x, s.aux.g, s.cmd)) {
+                s.aux.err_code = 21;
+            }
+            if (s.aux.err_code == 0) {
+                observe_into_v(s.x, s.delta, s.aux, s.v);
+            }
         }
         __syncwarp();
         if (db.final_view) {
@@ -1544,6 +1768,14 @@ __global__ void k_advance_issues_warp(
             }
         }
         if (lane == 0) {
+            if constexpr (ACCUM_PHASES) {
+                if (db.final_rotor_phases && db.rotor_phase) {
+                    for (int j = 0; j <= N_SHAFTS; ++j) {
+                        db.final_rotor_phases[static_cast<size_t>(b) * (N_SHAFTS + 1) + j] =
+                            db.rotor_phase[static_cast<ptrdiff_t>(j) * B + b];
+                    }
+                }
+            }
             if (db.final_heat) {
                 db.final_heat[static_cast<size_t>(b) * 3 + 0] = s.aux.body_mid;
                 db.final_heat[static_cast<size_t>(b) * 3 + 1] = s.aux.signal_mid;
@@ -1581,7 +1813,7 @@ __global__ void k_advance_issues_warp(
     if (lane == 0) db.aux[b] = s.aux;
 }
 
-template <bool TRACK_EXTENTS, bool FAST_LOG>
+template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES>
 void launch_advance(
     cudaStream_t stream,
     const DeviceBatch &db,
@@ -1596,7 +1828,7 @@ void launch_advance(
 ) {
     if (kernel_mode == 0) {
         const int blocks = (db.B + threads_per_block - 1) / threads_per_block;
-        k_advance_issues_thread<TRACK_EXTENTS, FAST_LOG><<<blocks, threads_per_block, 0, stream>>>(
+        k_advance_issues_thread<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES><<<blocks, threads_per_block, 0, stream>>>(
             db, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv
         );
     } else {
@@ -1604,34 +1836,40 @@ void launch_advance(
         const int warps_per_blk = 1;
         const size_t smem_bytes = sizeof(WarpSwimSmem) * warps_per_blk;
         const int blocks = (db.B + warps_per_blk - 1) / warps_per_blk;
-        k_advance_issues_warp<TRACK_EXTENTS, FAST_LOG><<<blocks, warps_per_blk * 32, smem_bytes, stream>>>(
+        k_advance_issues_warp<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES><<<blocks, warps_per_blk * 32, smem_bytes, stream>>>(
             db, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv
         );
     }
 }
 
-void prepare_kernel_attrs(int kernel_mode, int track_extents, int fast_log) {
+template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES>
+cudaError_t set_kernel_attr_one(int kernel_mode) {
     if (kernel_mode == 1) {
         const int smem_bytes = static_cast<int>(sizeof(WarpSwimSmem));
-        if (track_extents && fast_log) {
-            cudaFuncSetAttribute(k_advance_issues_warp<true, true>, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes);
-        } else if (track_extents && !fast_log) {
-            cudaFuncSetAttribute(k_advance_issues_warp<true, false>, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes);
-        } else if (!track_extents && fast_log) {
-            cudaFuncSetAttribute(k_advance_issues_warp<false, true>, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes);
-        } else {
-            cudaFuncSetAttribute(k_advance_issues_warp<false, false>, cudaFuncAttributeMaxDynamicSharedMemorySize, smem_bytes);
-        }
-    } else {
-        if (track_extents && fast_log) {
-            cudaFuncSetAttribute(k_advance_issues_thread<true, true>, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxL1);
-        } else if (track_extents && !fast_log) {
-            cudaFuncSetAttribute(k_advance_issues_thread<true, false>, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxL1);
-        } else if (!track_extents && fast_log) {
-            cudaFuncSetAttribute(k_advance_issues_thread<false, true>, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxL1);
-        } else {
-            cudaFuncSetAttribute(k_advance_issues_thread<false, false>, cudaFuncAttributePreferredSharedMemoryCarveout, cudaSharedmemCarveoutMaxL1);
-        }
+        return cudaFuncSetAttribute(
+            k_advance_issues_warp<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>,
+            cudaFuncAttributeMaxDynamicSharedMemorySize,
+            smem_bytes
+        );
+    }
+    return cudaFuncSetAttribute(
+        k_advance_issues_thread<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>,
+        cudaFuncAttributePreferredSharedMemoryCarveout,
+        cudaSharedmemCarveoutMaxL1
+    );
+}
+
+cudaError_t prepare_kernel_attrs(int kernel_mode, int track_extents, int fast_log, int accum_phases) {
+    const int key = ((track_extents != 0) << 2) | ((fast_log != 0) << 1) | (accum_phases != 0);
+    switch (key) {
+        case 0: return set_kernel_attr_one<false, false, false>(kernel_mode);
+        case 1: return set_kernel_attr_one<false, false, true>(kernel_mode);
+        case 2: return set_kernel_attr_one<false, true,  false>(kernel_mode);
+        case 3: return set_kernel_attr_one<false, true,  true>(kernel_mode);
+        case 4: return set_kernel_attr_one<true,  false, false>(kernel_mode);
+        case 5: return set_kernel_attr_one<true,  false, true>(kernel_mode);
+        case 6: return set_kernel_attr_one<true,  true,  false>(kernel_mode);
+        default: return set_kernel_attr_one<true, true,  true>(kernel_mode);
     }
 }
 
@@ -1641,6 +1879,7 @@ void dispatch_advance(
     int kernel_mode,
     int track_extents,
     int fast_log,
+    int accum_phases,
     int issue_start,
     int issue_count,
     double h_phys,
@@ -1649,14 +1888,16 @@ void dispatch_advance(
     int chem_subdiv,
     int threads_per_block
 ) {
-    if (track_extents && fast_log) {
-        launch_advance<true, true>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block);
-    } else if (track_extents && !fast_log) {
-        launch_advance<true, false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block);
-    } else if (!track_extents && fast_log) {
-        launch_advance<false, true>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block);
-    } else {
-        launch_advance<false, false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block);
+    const int key = ((track_extents != 0) << 2) | ((fast_log != 0) << 1) | (accum_phases != 0);
+    switch (key) {
+        case 0: launch_advance<false, false, false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        case 1: launch_advance<false, false, true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        case 2: launch_advance<false, true,  false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        case 3: launch_advance<false, true,  true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        case 4: launch_advance<true,  false, false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        case 5: launch_advance<true,  false, true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        case 6: launch_advance<true,  true,  false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
+        default: launch_advance<true, true,  true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
     }
 }
 
@@ -1712,8 +1953,16 @@ extern "C" int cells_cf_generate_tapes(
     double* h_marks_out,        // [max_total_marks, 7] (nullable if pass 1 count-only)
     double* kernel_ms_out
 ) {
-    if (B <= 0 || n_issues <= 0 || !h_keys || !h_mark_offsets_out) return -1;
+    if (B <= 0 || n_issues <= 0 || max_marks_per_shaft <= 0 || !h_keys || !h_mark_offsets_out) {
+        return -1;
+    }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    cudaEvent_t ev0 = nullptr, ev1 = nullptr;
+    CUDA_CHECK(res.create_event(ev0));
+    CUDA_CHECK(res.create_event(ev1));
 
     PhiloxTapeParams tp{
         bound_rate_s, mean_cw_duration_s, mean_turn_angle_rad,
@@ -1725,28 +1974,33 @@ extern "C" int cells_cf_generate_tapes(
     double *d_headings = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_marks = nullptr;
     int *d_counts = nullptr, *d_offsets = nullptr;
 
-    CUDA_CHECK(cudaMalloc(&d_keys, size_t(B) * sizeof(uint64_t)));
-    CUDA_CHECK(cudaMalloc(&d_headings, size_t(B) * 3 * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_kicks, size_t(B) * n_issues * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_noise, size_t(B) * (n_issues + 1) * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_counts, size_t(B) * sizeof(int)));
-    CUDA_CHECK(cudaMemcpy(d_keys, h_keys, size_t(B) * sizeof(uint64_t), cudaMemcpyHostToDevice));
+    CUDA_CHECK(res.malloc_dev(d_keys, size_t(B)));
+    CUDA_CHECK(res.malloc_dev(d_headings, size_t(B) * 3));
+    CUDA_CHECK(res.malloc_dev(d_kicks, size_t(B) * n_issues));
+    CUDA_CHECK(res.malloc_dev(d_noise, size_t(B) * (n_issues + 1)));
+    CUDA_CHECK(res.malloc_dev(d_counts, size_t(B)));
+    CUDA_CHECK(cudaMemcpyAsync(d_keys, h_keys, size_t(B) * sizeof(uint64_t), cudaMemcpyHostToDevice, res.stream));
 
-    cudaEvent_t ev0, ev1;
-    CUDA_CHECK(cudaEventCreate(&ev0));
-    CUDA_CHECK(cudaEventCreate(&ev1));
-    CUDA_CHECK(cudaEventRecord(ev0));
+    CUDA_CHECK(cudaEventRecord(ev0, res.stream));
 
     const int blk = (B + 63) / 64;
-    k_philox_count_and_streams<<<blk, 64>>>(
+    k_philox_count_and_streams<<<blk, 64, 0, res.stream>>>(
         B, n_issues, horizon, tp, d_keys, d_headings, d_kicks, d_noise, d_counts
     );
     CUDA_CHECK(cudaGetLastError());
 
     std::vector<int> h_counts(B);
-    CUDA_CHECK(cudaMemcpy(h_counts.data(), d_counts, size_t(B) * sizeof(int), cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpyAsync(h_counts.data(), d_counts, size_t(B) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
+
+    int64_t running = 0;
     h_mark_offsets_out[0] = 0;
-    for (int b = 0; b < B; ++b) h_mark_offsets_out[b + 1] = h_mark_offsets_out[b] + h_counts[b];
+    for (int b = 0; b < B; ++b) {
+        if (h_counts[b] < 0) return -5; // Philox max_marks_per_shaft overflow
+        running += static_cast<int64_t>(h_counts[b]);
+        if (running > static_cast<int64_t>(INT_MAX)) return -6; // int32 total_marks overflow
+        h_mark_offsets_out[b + 1] = static_cast<int>(running);
+    }
     const int total_marks = h_mark_offsets_out[B];
 
     int rc = 0;
@@ -1754,29 +2008,29 @@ extern "C" int cells_cf_generate_tapes(
         if (total_marks > max_total_marks) {
             rc = -2;
         } else if (total_marks > 0) {
-            CUDA_CHECK(cudaMalloc(&d_offsets, size_t(B + 1) * sizeof(int)));
-            CUDA_CHECK(cudaMalloc(&d_marks, size_t(total_marks) * EVENT_COLUMNS * sizeof(double)));
-            CUDA_CHECK(cudaMemcpy(d_offsets, h_mark_offsets_out, size_t(B + 1) * sizeof(int), cudaMemcpyHostToDevice));
-            k_philox_fill_marks<<<blk, 64>>>(B, horizon, tp, d_keys, d_offsets, d_marks);
+            CUDA_CHECK(res.malloc_dev(d_offsets, size_t(B + 1)));
+            CUDA_CHECK(res.malloc_dev(d_marks, size_t(total_marks) * EVENT_COLUMNS));
+            CUDA_CHECK(cudaMemcpyAsync(d_offsets, h_mark_offsets_out, size_t(B + 1) * sizeof(int), cudaMemcpyHostToDevice, res.stream));
+            k_philox_fill_marks<<<blk, 64, 0, res.stream>>>(B, horizon, tp, d_keys, d_offsets, d_marks);
             CUDA_CHECK(cudaGetLastError());
-            CUDA_CHECK(cudaMemcpy(h_marks_out, d_marks, size_t(total_marks) * EVENT_COLUMNS * sizeof(double), cudaMemcpyDeviceToHost));
+            CUDA_CHECK(cudaMemcpyAsync(h_marks_out, d_marks, size_t(total_marks) * EVENT_COLUMNS * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
         }
     }
 
-    CUDA_CHECK(cudaEventRecord(ev1));
-    CUDA_CHECK(cudaEventSynchronize(ev1));
+    CUDA_CHECK(cudaEventRecord(ev1, res.stream));
+    if (h_headings_out) {
+        CUDA_CHECK(cudaMemcpyAsync(h_headings_out, d_headings, size_t(B) * 3 * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    }
+    if (h_kicks_out) {
+        CUDA_CHECK(cudaMemcpyAsync(h_kicks_out, d_kicks, size_t(B) * n_issues * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    }
+    if (h_noise_out) {
+        CUDA_CHECK(cudaMemcpyAsync(h_noise_out, d_noise, size_t(B) * (n_issues + 1) * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    }
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
     float ms = 0.0f;
     CUDA_CHECK(cudaEventElapsedTime(&ms, ev0, ev1));
     if (kernel_ms_out) *kernel_ms_out = double(ms);
-
-    if (h_headings_out) CUDA_CHECK(cudaMemcpy(h_headings_out, d_headings, size_t(B) * 3 * sizeof(double), cudaMemcpyDeviceToHost));
-    if (h_kicks_out) CUDA_CHECK(cudaMemcpy(h_kicks_out, d_kicks, size_t(B) * n_issues * sizeof(double), cudaMemcpyDeviceToHost));
-    if (h_noise_out) CUDA_CHECK(cudaMemcpy(h_noise_out, d_noise, size_t(B) * (n_issues + 1) * sizeof(double), cudaMemcpyDeviceToHost));
-
-    cudaEventDestroy(ev0); cudaEventDestroy(ev1);
-    if (d_marks) cudaFree(d_marks);
-    if (d_offsets) cudaFree(d_offsets);
-    cudaFree(d_counts); cudaFree(d_noise); cudaFree(d_kicks); cudaFree(d_headings); cudaFree(d_keys);
     return rc;
 }
 
@@ -1795,57 +2049,60 @@ extern "C" int cells_cf_eval_rhs_batch(
     int* h_status,
     double* kernel_ms_out
 ) {
-    if (B <= 0) return -1;
+    if (B <= 0 || !h_x || !h_delta || !h_g || !h_dir || !h_noise ||
+        !h_out_deriv || !h_out_rates || !h_out_extras || !h_status) {
+        return -1;
+    }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    cudaEvent_t ev0 = nullptr, ev1 = nullptr;
+    CUDA_CHECK(res.create_event(ev0));
+    CUDA_CHECK(res.create_event(ev1));
+
     double *d_x = nullptr, *d_delta = nullptr, *d_g = nullptr, *d_dir = nullptr, *d_noise = nullptr;
     double *d_dscratch = nullptr, *d_deriv = nullptr, *d_rates = nullptr, *d_extras = nullptr;
     int *d_status = nullptr;
 
-    CUDA_CHECK(cudaMalloc(&d_x, size_t(B) * MOL * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_delta, size_t(B) * NS * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_g, size_t(B) * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_dir, size_t(B) * N_SHAFTS * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_noise, size_t(B) * sizeof(double)));
-    if (kernel_mode == 0) CUDA_CHECK(cudaMalloc(&d_dscratch, size_t(B) * NV * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_deriv, size_t(B) * (MOL + NS) * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_rates, size_t(B) * (CHANNELS + NR) * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_extras, size_t(B) * 13 * sizeof(double)));
-    CUDA_CHECK(cudaMalloc(&d_status, size_t(B) * sizeof(int)));
+    CUDA_CHECK(res.malloc_dev(d_x, size_t(B) * MOL));
+    CUDA_CHECK(res.malloc_dev(d_delta, size_t(B) * NS));
+    CUDA_CHECK(res.malloc_dev(d_g, size_t(B)));
+    CUDA_CHECK(res.malloc_dev(d_dir, size_t(B) * N_SHAFTS));
+    CUDA_CHECK(res.malloc_dev(d_noise, size_t(B)));
+    if (kernel_mode == 0) CUDA_CHECK(res.malloc_dev(d_dscratch, size_t(B) * NV));
+    CUDA_CHECK(res.malloc_dev(d_deriv, size_t(B) * (MOL + NS)));
+    CUDA_CHECK(res.malloc_dev(d_rates, size_t(B) * (CHANNELS + NR)));
+    CUDA_CHECK(res.malloc_dev(d_extras, size_t(B) * 13));
+    CUDA_CHECK(res.malloc_dev(d_status, size_t(B)));
 
-    CUDA_CHECK(cudaMemcpy(d_x, h_x, size_t(B) * MOL * sizeof(double), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(d_delta, h_delta, size_t(B) * NS * sizeof(double), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(d_g, h_g, size_t(B) * sizeof(double), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(d_dir, h_dir, size_t(B) * N_SHAFTS * sizeof(double), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(d_noise, h_noise, size_t(B) * sizeof(double), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpyAsync(d_x, h_x, size_t(B) * MOL * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_delta, h_delta, size_t(B) * NS * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_g, h_g, size_t(B) * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_dir, h_dir, size_t(B) * N_SHAFTS * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_noise, h_noise, size_t(B) * sizeof(double), cudaMemcpyHostToDevice, res.stream));
 
-    cudaEvent_t ev0, ev1;
-    CUDA_CHECK(cudaEventCreate(&ev0));
-    CUDA_CHECK(cudaEventCreate(&ev1));
-    CUDA_CHECK(cudaEventRecord(ev0));
+    CUDA_CHECK(cudaEventRecord(ev0, res.stream));
     if (kernel_mode == 0) {
         const int tpb = 64;
         const int blk = (B + tpb - 1) / tpb;
-        k_rhs_thread<<<blk, tpb>>>(B, d_x, d_delta, d_g, d_dir, d_noise, d_dscratch, d_deriv, d_rates, d_extras, d_status);
+        k_rhs_thread<<<blk, tpb, 0, res.stream>>>(B, d_x, d_delta, d_g, d_dir, d_noise, d_dscratch, d_deriv, d_rates, d_extras, d_status);
     } else {
         const int blk = (B + RHS_WARPS_PER_BLOCK - 1) / RHS_WARPS_PER_BLOCK;
-        k_rhs_warp<<<blk, RHS_WARPS_PER_BLOCK * 32>>>(B, d_x, d_delta, d_g, d_dir, d_noise, d_deriv, d_rates, d_extras, d_status);
+        k_rhs_warp<<<blk, RHS_WARPS_PER_BLOCK * 32, 0, res.stream>>>(B, d_x, d_delta, d_g, d_dir, d_noise, d_deriv, d_rates, d_extras, d_status);
     }
-    CUDA_CHECK(cudaEventRecord(ev1));
-    CUDA_CHECK(cudaEventSynchronize(ev1));
     CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(ev1, res.stream));
+
+    CUDA_CHECK(cudaMemcpyAsync(h_out_deriv, d_deriv, size_t(B) * (MOL + NS) * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_out_rates, d_rates, size_t(B) * (CHANNELS + NR) * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_out_extras, d_extras, size_t(B) * 13 * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_status, d_status, size_t(B) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
+
     float ms = 0.0f;
     CUDA_CHECK(cudaEventElapsedTime(&ms, ev0, ev1));
     if (kernel_ms_out) *kernel_ms_out = double(ms);
-
-    CUDA_CHECK(cudaMemcpy(h_out_deriv, d_deriv, size_t(B) * (MOL + NS) * sizeof(double), cudaMemcpyDeviceToHost));
-    CUDA_CHECK(cudaMemcpy(h_out_rates, d_rates, size_t(B) * (CHANNELS + NR) * sizeof(double), cudaMemcpyDeviceToHost));
-    CUDA_CHECK(cudaMemcpy(h_out_extras, d_extras, size_t(B) * 13 * sizeof(double), cudaMemcpyDeviceToHost));
-    CUDA_CHECK(cudaMemcpy(h_status, d_status, size_t(B) * sizeof(int), cudaMemcpyDeviceToHost));
-
-    cudaEventDestroy(ev0); cudaEventDestroy(ev1);
-    if (d_dscratch) cudaFree(d_dscratch);
-    cudaFree(d_x); cudaFree(d_delta); cudaFree(d_g); cudaFree(d_dir); cudaFree(d_noise);
-    cudaFree(d_deriv); cudaFree(d_rates); cudaFree(d_extras); cudaFree(d_status);
     return 0;
 }
 
@@ -1864,7 +2121,13 @@ extern "C" int cells_cf_run_trajectories_batch(
     int issues_per_node, // <= 0 => n_issues (single node), >0 => multi-node CUDA Graph pipeline
     int use_cuda_graph,  // 0=direct stream, 1=capture & launch cudaGraphExec_t
     int threads_per_block,
-    int record_frames,   // 0=compact, 1=full frames
+    int record_frames,   // 0=compact/viz, 1=full forensic frames
+    // 4-tier viz, discrete switch, and rotor-phase controls
+    int viz_stride,               // 0=off, >0=decimated frame stride
+    int n_viz_channels,           // number of compact viz channels
+    const int* h_viz_col_ids,     // [n_viz_channels] or nullptr
+    int max_switch_events,        // 0=off, >0=compact switch event capacity per cell
+    int accumulate_rotor_phases,  // 0=off (statically gated), 1=on
     // Initial conditions & per-trajectory controls
     const double* h_seed_x,       // [MOL]
     const double* h_seed_delta,   // [NS]
@@ -1896,15 +2159,19 @@ extern "C" int cells_cf_run_trajectories_batch(
     const uint8_t* h_n_same,      // [n_tables * (n_issues + 1) * N_SHAFTS]
     double n_upper,
     // Outputs (host buffers)
-    double* h_events_out,         // [total_marks * event_COUNT]
-    double* h_proposed_out,       // [B * (n_issues + 1) * N_SHAFTS]
-    double* h_applied_out,        // [B * (n_issues + 1) * N_SHAFTS]
+    double* h_events_out,         // [total_marks * event_COUNT] or nullptr
+    double* h_proposed_out,       // [B * (n_issues + 1) * N_SHAFTS] or nullptr
+    double* h_applied_out,        // [B * (n_issues + 1) * N_SHAFTS] or nullptr
     double* h_frames_view,        // [B * (2*n_issues + 1) * view_COUNT] or nullptr
     double* h_frames_low,         // [B * (2*n_issues + 1)] or nullptr
     double* h_frames_delta,       // [B * (2*n_issues + 1) * NS] or nullptr
     double* h_frames_x,           // [B * (2*n_issues + 1) * MOL] or nullptr
     double* h_frames_cycles,      // [B * (2*n_issues + 1) * NR] or nullptr
     double* h_frames_extents,     // [B * (2*n_issues + 1) * CHANNELS] or nullptr
+    double* h_viz_frames,         // [B * n_viz_frames * n_viz_channels] or nullptr
+    double* h_switch_events_out,  // [B * max_switch_events * 4] or nullptr
+    int* h_switch_counts_out,     // [B] or nullptr
+    double* h_final_rotor_phases, // [B * (N_SHAFTS + 1)] or nullptr
     double* h_final_view,         // [B * view_COUNT]
     double* h_final_delta,        // [B * NS]
     double* h_final_x,            // [B * MOL]
@@ -1915,24 +2182,38 @@ extern "C" int cells_cf_run_trajectories_batch(
     int* h_err_codes,             // [B]
     double* h_timings_ms          // [4]: {h2d_ms, capture_ms, kernel_ms, d2h_ms}
 ) {
-    if (B <= 0 || n_issues <= 0 || !h_world_params) return -1;
+    if (B <= 0 || n_issues <= 0 || step_ticks <= 0 || exchange_ticks <= 0 || chem_subdiv <= 0 ||
+        !h_world_params || !h_seed_x || !h_seed_delta || !h_bath_uM || !h_signs || !h_policies ||
+        !h_table_ids || !h_has_levels || !h_err_codes) {
+        return -1;
+    }
     for (int b = 0; b < B; ++b) {
         if (h_policies[b] == 2 && !h_imposed) return -2;
-        if (h_policies[b] == 3 && (n_tables <= 0 || h_table_ids[b] < 0 || h_table_ids[b] >= n_tables)) return -3;
+        if (h_policies[b] == 3 && (n_tables <= 0 || h_table_ids[b] < 0 || h_table_ids[b] >= n_tables)) {
+            return -3;
+        }
+        if (h_has_levels[b] != 0 && !h_levels) return -7;
+    }
+    if (viz_stride < 0 || (viz_stride > 0 && (n_viz_channels <= 0 || !h_viz_col_ids || !h_viz_frames))) {
+        return -8;
+    }
+    if (max_switch_events < 0 || (max_switch_events > 0 && (!h_switch_events_out || !h_switch_counts_out))) {
+        return -9;
     }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
     const int n_frames = 2 * n_issues;
+    const int n_viz_frames = (viz_stride > 0) ? ((n_frames / viz_stride) + 1) : 0;
     const int chunk = (issues_per_node <= 0 || issues_per_node > n_issues) ? n_issues : issues_per_node;
     const int tpb = (threads_per_block > 0) ? threads_per_block : 64;
 
-    cudaStream_t stream = nullptr;
-    CUDA_CHECK(cudaStreamCreate(&stream));
-    cudaEvent_t e_start, e_h2d, e_cap, e_kern, e_d2h;
-    CUDA_CHECK(cudaEventCreate(&e_start));
-    CUDA_CHECK(cudaEventCreate(&e_h2d));
-    CUDA_CHECK(cudaEventCreate(&e_cap));
-    CUDA_CHECK(cudaEventCreate(&e_kern));
-    CUDA_CHECK(cudaEventCreate(&e_d2h));
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    cudaEvent_t e_start = nullptr, e_h2d = nullptr, e_cap = nullptr, e_kern = nullptr, e_d2h = nullptr;
+    CUDA_CHECK(res.create_event(e_start));
+    CUDA_CHECK(res.create_event(e_h2d));
+    CUDA_CHECK(res.create_event(e_cap));
+    CUDA_CHECK(res.create_event(e_kern));
+    CUDA_CHECK(res.create_event(e_d2h));
 
     DeviceBatch db{};
     db.B = B;
@@ -1951,23 +2232,14 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.n_frames = n_frames;
     db.n_upper = n_upper;
     db.record_frames = record_frames;
+    db.viz_stride = viz_stride;
+    db.n_viz_frames = n_viz_frames;
+    db.n_viz_channels = n_viz_channels;
+    db.max_switch_events = max_switch_events;
 
-    std::vector<void*> allocs;
-    auto dev_alloc = [&](auto*& ptr, size_t count) -> cudaError_t {
-        if (count == 0) { ptr = nullptr; return cudaSuccess; }
-        cudaError_t rc = cudaMalloc(&ptr, count * sizeof(*ptr));
-        if (rc == cudaSuccess) allocs.push_back(ptr);
-        return rc;
-    };
-    auto cleanup = [&]() {
-        for (void* p : allocs) cudaFree(p);
-        cudaEventDestroy(e_start); cudaEventDestroy(e_h2d);
-        cudaEventDestroy(e_cap); cudaEventDestroy(e_kern); cudaEventDestroy(e_d2h);
-        cudaStreamDestroy(stream);
-    };
-    #define ALLOC(ptr, cnt) do { cudaError_t _rc = dev_alloc((ptr), (cnt)); if (_rc != cudaSuccess) { cleanup(); return -1000 - int(_rc); } } while (0)
-    #define H2D(dst, src, cnt) do { if ((cnt) > 0 && (src)) { cudaError_t _rc = cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyHostToDevice, stream); if (_rc != cudaSuccess) { cleanup(); return -1000 - int(_rc); } } } while (0)
-    #define D2H(dst, src, cnt) do { if ((cnt) > 0 && (dst) && (src)) { cudaError_t _rc = cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyDeviceToHost, stream); if (_rc != cudaSuccess) { cleanup(); return -1000 - int(_rc); } } } while (0)
+    #define ALLOC(ptr, cnt) CUDA_CHECK(res.malloc_dev((ptr), (cnt)))
+    #define H2D(dst, src, cnt) do { if ((cnt) > 0 && (src)) { CUDA_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyHostToDevice, res.stream)); } } while (0)
+    #define D2H(dst, src, cnt) do { if ((cnt) > 0 && (dst) && (src)) { CUDA_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyDeviceToHost, res.stream)); } } while (0)
 
     // State allocations
     ALLOC(db.x, size_t(MOL) * B);
@@ -1991,12 +2263,18 @@ extern "C" int cells_cf_run_trajectories_batch(
     ALLOC(db.cmd, size_t(N_SHAFTS) * B);
     ALLOC(db.prop0, size_t(N_SHAFTS) * B);
     ALLOC(db.aux, size_t(B));
+    if (accumulate_rotor_phases) {
+        ALLOC(db.rotor_phase, size_t(N_SHAFTS + 1) * B);
+        ALLOC(db.rotor_phase_e, size_t(N_SHAFTS + 1) * B);
+        if (h_final_rotor_phases) ALLOC(db.final_rotor_phases, size_t(B) * (N_SHAFTS + 1));
+    }
 
     // Input allocations
     double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
     int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
     double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
     int *d_mark_offsets = nullptr;
+    int *d_viz_col_ids = nullptr;
 
     ALLOC(d_seed_x, MOL);
     ALLOC(d_seed_delta, NS);
@@ -2011,15 +2289,26 @@ extern "C" int cells_cf_run_trajectories_batch(
     ALLOC(d_noise, size_t(B) * (n_issues + 1));
     if (h_imposed) ALLOC(d_imposed, size_t(B) * (n_issues + 1) * N_SHAFTS);
     if (h_levels) ALLOC(d_levels, size_t(B) * n_frames);
+    if (viz_stride > 0) {
+        ALLOC(d_viz_col_ids, size_t(n_viz_channels));
+        ALLOC(db.viz_frames, size_t(B) * n_viz_frames * n_viz_channels);
+    }
+    if (max_switch_events > 0) {
+        ALLOC(db.switch_events_out, size_t(B) * max_switch_events * 4);
+        ALLOC(db.switch_counts_out, size_t(B));
+    }
 
     uint64_t* d_philox_keys = nullptr;
     int* d_philox_counts = nullptr;
     int actual_total_marks = total_marks;
     if (use_gpu_philox) {
-        if (!h_philox_keys || !h_philox_params) { cleanup(); return -4; }
+        if (!h_philox_keys || !h_philox_params || max_marks_per_shaft <= 0) return -4;
         ALLOC(d_philox_keys, size_t(B));
         ALLOC(d_philox_counts, size_t(B));
     } else {
+        if (!h_headings || !h_mark_offsets || !h_kicks || !h_noise || (total_marks > 0 && !h_marks)) {
+            return -1;
+        }
         ALLOC(d_marks, size_t(total_marks > 0 ? total_marks : 1) * EVENT_COLUMNS);
     }
 
@@ -2036,7 +2325,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     }
 
     // Phase 1: H2D (and on-GPU Philox-4x32-10 tape generation if enabled)
-    CUDA_CHECK(cudaEventRecord(e_start, stream));
+    CUDA_CHECK(cudaEventRecord(e_start, res.stream));
     H2D(d_seed_x, h_seed_x, MOL);
     H2D(d_seed_delta, h_seed_delta, NS);
     H2D(d_bath, h_bath_uM, size_t(B));
@@ -2044,6 +2333,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     H2D(d_policies, h_policies, size_t(B));
     H2D(d_table_ids, h_table_ids, size_t(B));
     H2D(d_has_levels, h_has_levels, size_t(B));
+    if (viz_stride > 0) H2D(d_viz_col_ids, h_viz_col_ids, size_t(n_viz_channels));
     if (use_gpu_philox) {
         H2D(d_philox_keys, h_philox_keys, size_t(B));
         PhiloxTapeParams tp{
@@ -2053,21 +2343,29 @@ extern "C" int cells_cf_run_trajectories_batch(
         };
         const double horizon = n_issues * tp.issue_dt_s;
         const int pblk = (B + 63) / 64;
-        k_philox_count_and_streams<<<pblk, 64, 0, stream>>>(
+        k_philox_count_and_streams<<<pblk, 64, 0, res.stream>>>(
             B, n_issues, horizon, tp, d_philox_keys, d_headings, d_kicks, d_noise, d_philox_counts
         );
+        CUDA_CHECK(cudaGetLastError());
         std::vector<int> h_counts(B);
         std::vector<int> h_offs(B + 1, 0);
         D2H(h_counts.data(), d_philox_counts, size_t(B));
-        CUDA_CHECK(cudaStreamSynchronize(stream));
-        for (int b = 0; b < B; ++b) h_offs[b + 1] = h_offs[b] + h_counts[b];
+        CUDA_CHECK(cudaStreamSynchronize(res.stream));
+        int64_t running = 0;
+        for (int b = 0; b < B; ++b) {
+            if (h_counts[b] < 0) return -5; // Philox max_marks_per_shaft overflow
+            running += static_cast<int64_t>(h_counts[b]);
+            if (running > static_cast<int64_t>(INT_MAX)) return -6; // int32 total_marks overflow
+            h_offs[b + 1] = static_cast<int>(running);
+        }
         actual_total_marks = h_offs[B];
         ALLOC(d_marks, size_t(actual_total_marks > 0 ? actual_total_marks : 1) * EVENT_COLUMNS);
         H2D(d_mark_offsets, h_offs.data(), size_t(B + 1));
         if (actual_total_marks > 0) {
-            k_philox_fill_marks<<<pblk, 64, 0, stream>>>(
+            k_philox_fill_marks<<<pblk, 64, 0, res.stream>>>(
                 B, horizon, tp, d_philox_keys, d_mark_offsets, d_marks
             );
+            CUDA_CHECK(cudaGetLastError());
         }
     } else {
         H2D(d_headings, h_headings, size_t(B) * 3);
@@ -2124,42 +2422,44 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.n_data = d_n_data;
     db.n_values = d_n_values;
     db.n_same = d_n_same;
-    CUDA_CHECK(cudaEventRecord(e_h2d, stream));
+    db.viz_col_ids = d_viz_col_ids;
+    CUDA_CHECK(cudaEventRecord(e_h2d, res.stream));
 
-    // Phase 2 & 3: Capture outer CUDA Graph window pipeline (optional) and execute
-    cudaGraph_t graph = nullptr;
-    cudaGraphExec_t graph_exec = nullptr;
-
+    // Phase 2 & 3: Capture outer CUDA Graph window pipeline (thread-local mode) and execute
     auto emit_pipeline = [&]() {
         const int init_blk = (B + 64 - 1) / 64;
-        k_init_cells<<<init_blk, 64, 0, stream>>>(
+        k_init_cells<<<init_blk, 64, 0, res.stream>>>(
             db, d_seed_x, d_seed_delta, d_headings, d_bath,
             d_signs, d_policies, d_table_ids, d_has_levels, track_extents
         );
         for (int ist = 0; ist < n_issues; ist += chunk) {
             const int icnt = (ist + chunk <= n_issues) ? chunk : (n_issues - ist);
             dispatch_advance(
-                stream, db, kernel_mode, track_extents, fast_log,
+                res.stream, db, kernel_mode, track_extents, fast_log, accumulate_rotor_phases,
                 ist, icnt, h_phys, step_ticks, exchange_ticks, chem_subdiv, tpb
             );
         }
     };
 
-    prepare_kernel_attrs(kernel_mode, track_extents, fast_log);
+    CUDA_CHECK(prepare_kernel_attrs(kernel_mode, track_extents, fast_log, accumulate_rotor_phases));
 
     if (use_cuda_graph) {
-        CUDA_CHECK(cudaStreamSynchronize(stream));
-        CUDA_CHECK(cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal));
+        CUDA_CHECK(cudaStreamSynchronize(res.stream));
+        CUDA_CHECK(cudaStreamBeginCapture(res.stream, cudaStreamCaptureModeThreadLocal));
+        res.capturing = true;
         emit_pipeline();
-        CUDA_CHECK(cudaStreamEndCapture(stream, &graph));
-        CUDA_CHECK(cudaGraphInstantiate(&graph_exec, graph, 0));
-        CUDA_CHECK(cudaEventRecord(e_cap, stream));
-        CUDA_CHECK(cudaGraphLaunch(graph_exec, stream));
-        CUDA_CHECK(cudaEventRecord(e_kern, stream));
+        cudaError_t end_rc = cudaStreamEndCapture(res.stream, &res.graph);
+        res.capturing = false;
+        CUDA_CHECK(end_rc);
+        CUDA_CHECK(cudaGraphInstantiate(&res.graph_exec, res.graph, 0));
+        CUDA_CHECK(cudaEventRecord(e_cap, res.stream));
+        CUDA_CHECK(cudaGraphLaunch(res.graph_exec, res.stream));
+        CUDA_CHECK(cudaEventRecord(e_kern, res.stream));
     } else {
-        CUDA_CHECK(cudaEventRecord(e_cap, stream));
+        CUDA_CHECK(cudaEventRecord(e_cap, res.stream));
         emit_pipeline();
-        CUDA_CHECK(cudaEventRecord(e_kern, stream));
+        CUDA_CHECK(cudaGetLastError());
+        CUDA_CHECK(cudaEventRecord(e_kern, res.stream));
     }
 
     // Phase 4: D2H
@@ -2176,6 +2476,16 @@ extern "C" int cells_cf_run_trajectories_batch(
         if (NR > 0) D2H(h_frames_cycles, db.frames_cycles, size_t(B) * (n_frames + 1) * NR);
         if (track_extents) D2H(h_frames_extents, db.frames_extents, size_t(B) * (n_frames + 1) * CHANNELS);
     }
+    if (viz_stride > 0) {
+        D2H(h_viz_frames, db.viz_frames, size_t(B) * n_viz_frames * n_viz_channels);
+    }
+    if (max_switch_events > 0) {
+        D2H(h_switch_events_out, db.switch_events_out, size_t(B) * max_switch_events * 4);
+        D2H(h_switch_counts_out, db.switch_counts_out, size_t(B));
+    }
+    if (accumulate_rotor_phases && h_final_rotor_phases) {
+        D2H(h_final_rotor_phases, db.final_rotor_phases, size_t(B) * (N_SHAFTS + 1));
+    }
     D2H(h_final_view, db.final_view, size_t(B) * view_COUNT);
     D2H(h_final_delta, db.final_delta, size_t(B) * NS);
     D2H(h_final_x, db.final_x, size_t(B) * MOL);
@@ -2185,8 +2495,8 @@ extern "C" int cells_cf_run_trajectories_batch(
     D2H(h_final_low, db.final_low, size_t(B));
     std::vector<CellAux> h_aux(B);
     D2H(h_aux.data(), db.aux, size_t(B));
-    CUDA_CHECK(cudaEventRecord(e_d2h, stream));
-    CUDA_CHECK(cudaStreamSynchronize(stream));
+    CUDA_CHECK(cudaEventRecord(e_d2h, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
     CUDA_CHECK(cudaGetLastError());
 
     for (int b = 0; b < B; ++b) h_err_codes[b] = h_aux[b].err_code;
@@ -2203,8 +2513,8 @@ extern "C" int cells_cf_run_trajectories_batch(
         h_timings_ms[3] = double(t_d2h);
     }
 
-    if (graph_exec) cudaGraphExecDestroy(graph_exec);
-    if (graph) cudaGraphDestroy(graph);
-    cleanup();
+    #undef ALLOC
+    #undef H2D
+    #undef D2H
     return 0;
 }
