@@ -78,10 +78,12 @@ of `jax.jit`:
 
 ### 3.2 Compact Decimated `"viz"` Path & Async D2H Overlap
 
-- For uniform cohort step offsets (`first_step % viz_stride` shared across worlds), the device
-  allocates a single contiguous buffer of shape `[viz_rows, B, ...]` where
-  `viz_rows = ceil(window_width / viz_stride)` is constant across all windows (one compiled
-  executable per run).
+- For cohorts with identical clocks (matching `start_step`, `window_count`, `dt`, horizon, and
+  event splits across all worlds), `viz_uniform=True` allocates a single contiguous buffer of shape
+  `[viz_rows, B, ...]` where `viz_rows = ceil(window_width / viz_stride)` is constant across all
+  windows (one compiled executable per run), indexing the first live world so `refusals="world"`
+  never corrupts surviving worlds. Heterogeneous horizons, step sizes, or start offsets route
+  automatically to `viz_uniform=False` with per-world 2-D `[F, B]` timestamp/step matrices.
 - `viz_offset = first_step % viz_stride` is passed as a dynamic `int32` scalar, and
   `jax.lax.cond((viz_offset + row) % viz_stride == 0, write_viz, noop, ...)` skips channel
   extraction and memory writes completely on non-recording steps (`39 / 40` steps at 25 Hz on a
@@ -94,7 +96,9 @@ of `jax.jit`:
   compute.
 - Compact discrete switch/event capture (`discrete_extractor`) likewise gates buffer writes behind
   `jax.lax.cond(jnp.any(changed), ...)` so silent steps incur zero memory writes while exact switch
-  step indices are preserved without high-rate dense dumps.
+  step indices are preserved in both `tier="viz"` and `tier="forensic"`, with explicit
+  `discrete_event_overflow` / `has_discrete_event_overflow` reporting whenever the per-window cap
+  is exceeded.
 
 ### 3.3 Direct Simulated Rotor Phases & Body Counter-Roll
 
@@ -130,9 +134,11 @@ preserve a `RefusalSnapshot` with zero extra VRAM on healthy worlds.
 3. **Pass 2:** Deterministically re-run ONLY the selected hero worlds from their exact initial
    checkpoints and controls under `pass2_policy` (`tier="viz"` or `"forensic"`).
 4. **Fail-Closed Parity Gate:** `verify_endpoint_parity` compares Pass 2 vs Pass 1 endpoints for
-   every selected hero world across every state leaf and checkpoint metadata field (default
-   bitwise `rtol=0.0, atol=0.0`). Any drift, shape/dtype mismatch, or non-finite value raises
-   `EndpointParityError` (a `NumericalError` / `RuntimeError`) before returning.
+   every selected hero world (asserting exact key-set match against `expected_worlds` so dropped or
+   unexpected hero IDs fail closed) across every state leaf and checkpoint metadata field (default
+   bitwise `rtol=0.0, atol=0.0`). Any missing/extra hero ID, drift, shape/dtype mismatch, or
+   non-finite value raises `EndpointParityError` (a `NumericalError` / `RuntimeError`) before
+   returning.
 
 The orchestrator works directly on `BatchSpec` (via `vector_windows`) and accepts a generic
 `runner(ensemble, recording_policy, checkpoints=...)` callback for alternative backends such as
@@ -147,7 +153,10 @@ metadata, optional `BodyModelBinding`, discrete event channels, and physical app
 metadata) in `cells.records.gpu_spatial_replay`.
 
 `export_gpu_spatial_replay` and `gpu_run_input_from_viz_telemetry` transform finished host NumPy
-arrays into checked `cells.experiment_package@3` bundles supporting:
+arrays into checked `cells.experiment_package@3` bundles (failing closed with `RecordingRefused`
+if a higher-rank `[T, B, M, ...]` telemetry channel lacks an explicit `VizChannelSpec.reduction` or
+`channel_reducers[name]` entry, or if a discrete event references an undeclared entity ID),
+supporting:
 
 - `populations@1` (hundreds to 10,000+ bodies with optional `lifetimes@1`),
 - `body_model@1` (`rod_bacterium`, taxon `83333`) with `"simulated"` `phase_attachment@1` tracks

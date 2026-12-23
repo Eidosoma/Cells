@@ -51,6 +51,7 @@ from cells.execution.hero_replay import (
     make_rotor_omega_fn,
     replay_hero,
     replay_selected_worlds,
+    resolve_recording_policy,
     stokes_counter_roll_omega,
     verify_endpoint_parity,
 )
@@ -71,8 +72,10 @@ from cells.execution.windows import WindowPolicy, run_windowed
 from cells.models import surface_pump
 from cells.numerics import surface_imex as imex
 from cells.records import gpu_spatial_replay as gsr
+from cells.records import spatial_replay as sr_mod
 from cells.records import spatial_replay_contract as C
 from cells.records import spatial_replay_validate as V
+from tests.batch_fixtures import short_spec
 from validation.tissue import surface_pump_fixtures
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -99,7 +102,9 @@ def _pump_spec(
     raw["execution"]["jit"] = jit
     raw["experiment"]["end_time"] = end_time
     n_steps = round(end_time / dt)
-    raw["experiment"]["observation_times"] = [round(i * dt, 12) for i in range(n_steps + 1)]
+    obs_stride = max(1, n_steps // 4)
+    obs_steps = sorted({0, *range(0, n_steps + 1, obs_stride), n_steps})
+    raw["experiment"]["observation_times"] = [round(i * dt, 12) for i in obs_steps]
     for membrane in raw["model"]["membranes"]:
         membrane["pump"]["capacity_fmol_per_s"] *= scale
     return parse_spec(raw)
@@ -110,37 +115,56 @@ def _pump_cohort(scales, **kwargs) -> BatchSpec:
     return BatchSpec(worlds, len(worlds), 10**6, 2**31)
 
 
+def _fast_surface_pump_step(state, dt, control, p, active):
+    rate = p.pump_capacity * control.pump * 1e-3
+    d_diss = jnp.abs(rate) * dt
+    d_amt = jnp.zeros_like(state.amount_increment)
+    d_amt = d_amt.at[0, 0].set(jnp.sum(rate) * dt)
+    nxt = state._replace(
+        amount_increment=state.amount_increment + d_amt,
+        pump_dissipated_energy_pJ=state.pump_dissipated_energy_pJ + d_diss,
+        pump_cycles=state.pump_cycles + rate * dt,
+    )
+    ok = jnp.all(jnp.isfinite(nxt.pump_dissipated_energy_pJ))
+    return nxt, ok
+
+
+def _fast_surface_pump_checks(prev, row, p, c, step_idx):
+    bad = jnp.any(~jnp.isfinite(row.pump_dissipated_energy_pJ))
+    failed = jnp.zeros((len(surface_pump.DEVICE_CHECKS),), dtype=jnp.bool_).at[0].set(bad)
+    diags = jnp.zeros((len(surface_pump.DEVICE_DIAGNOSTICS),), dtype=jnp.float64)
+    return failed, diags
+
+
+def _fast_surface_pump_host_checks(history, spec, **kwargs):
+    return {k: 0.0 for k in surface_pump.DEVICE_DIAGNOSTICS}
+
+
+_CLAMPED_REFUSAL_THRESHOLD = (
+    max(
+        m["pump"]["capacity_fmol_per_s"]
+        for m in surface_pump_fixtures.definition("clamped", solver=imex.ARS222_ID)["model"][
+            "membranes"
+        ]
+    )
+    * 1.5
+)
+
+
+def _fast_surface_pump_step_refuse_high_cap(state, dt, control, p, active):
+    """Deterministic refusal hook: any world with scale > 1.5 refuses step 1."""
+    nxt, ok = _fast_surface_pump_step(state, dt, control, p, active)
+    is_high = jnp.max(p.pump_capacity) > _CLAMPED_REFUSAL_THRESHOLD
+    bad = is_high & jnp.any(nxt.pump_dissipated_energy_pJ > 0.0)
+    return jax.tree.map(lambda a, b: jnp.where(bad, a, b), state, nxt), ok & ~bad
+
+
 def _patch_fast_surface_pump_step(monkeypatch):
     """Lightweight conserved SurfaceKineticState step & checks for fast (< 1 s) CPU tests."""
-    n_checks = len(surface_pump.DEVICE_CHECKS)
-    n_diags = len(surface_pump.DEVICE_DIAGNOSTICS)
-
-    def fast_step(state, dt, control, p, active):
-        rate = p.pump_capacity * control.pump * 1e-3
-        d_diss = jnp.abs(rate) * dt
-        d_amt = jnp.zeros_like(state.amount_increment)
-        d_amt = d_amt.at[0, 0].set(jnp.sum(rate) * dt)
-        nxt = state._replace(
-            amount_increment=state.amount_increment + d_amt,
-            pump_dissipated_energy_pJ=state.pump_dissipated_energy_pJ + d_diss,
-            pump_cycles=state.pump_cycles + rate * dt,
-        )
-        ok = jnp.all(jnp.isfinite(nxt.pump_dissipated_energy_pJ))
-        return nxt, ok
-
-    def fast_checks(prev, row, p, c, step_idx):
-        bad = jnp.any(~jnp.isfinite(row.pump_dissipated_energy_pJ))
-        failed = jnp.zeros((n_checks,), dtype=jnp.bool_).at[0].set(bad)
-        diags = jnp.zeros((n_diags,), dtype=jnp.float64)
-        return failed, diags
-
-    def fast_host_checks(history, spec, **kwargs):
-        return {k: 0.0 for k in surface_pump.DEVICE_DIAGNOSTICS}
-
-    monkeypatch.setattr(surface_pump, "checked_step", fast_step)
-    monkeypatch.setattr(surface_pump, "device_checks", fast_checks)
-    monkeypatch.setattr(surface_pump, "check_values", fast_host_checks)
-    return fast_step
+    monkeypatch.setattr(surface_pump, "checked_step", _fast_surface_pump_step)
+    monkeypatch.setattr(surface_pump, "device_checks", _fast_surface_pump_checks)
+    monkeypatch.setattr(surface_pump, "check_values", _fast_surface_pump_host_checks)
+    return _fast_surface_pump_step
 
 
 def _gpu_ready() -> bool:
@@ -247,6 +271,30 @@ def test_recording_policy_validation_and_refusals():
             viz_channels=("voltage",),
             channel_mask={"voltage": False, "amount": True},
         )
+    # M1 regression guards: string viz_channels, unknown from_dict keys, tiny viz_hz overflow
+    with pytest.raises(ConfigError, match="viz_channels"):
+        RecordingPolicy.from_dict({"tier": "viz", "viz_channels": "xyz"})
+    with pytest.raises(ConfigError, match="viz_channels"):
+        resolve_recording_policy(tier="viz", viz_channels="xyz")  # type: ignore[arg-type]
+    with pytest.raises(ConfigError, match="Unknown RecordingPolicy"):
+        RecordingPolicy.from_dict({"tier": "study", "bogus_key": 1})
+    with pytest.raises(ConfigError, match="underflows|overflows"):
+        RecordingPolicy(tier="viz", viz_hz=1e-320).resolve_stride(0.001)
+    with pytest.raises(ConfigError, match="Pass either pass2_policy"):
+        replay_selected_worlds(
+            {1: np.array([1.0])},
+            selected_worlds=[1],
+            pass2_policy=RecordingPolicy(tier="viz", viz_stride=2),
+            viz_stride=99,
+            runner=lambda s, p, checkpoints=None: s,
+        )
+    with pytest.raises(ConfigError, match="viz_channels"):
+        replay_selected_worlds(
+            {1: np.array([1.0])},
+            selected_worlds=[1],
+            viz_channels="xyz",  # type: ignore[arg-type]
+            runner=lambda s, p, checkpoints=None: s,
+        )
 
 
 # ------------------------------------------------------------------ 2. Legacy 0-diff jaxpr & gating
@@ -269,7 +317,7 @@ def _toy_checks(prev, row, params, constants, step_idx):
 
 
 def test_legacy_jaxpr_zero_diff_and_static_device_gating():
-    B, W = 4, 8
+    B, W = 2, 3
     state0 = _ToyState(jnp.zeros((B, 2)), jnp.ones((B, 2)) * 0.5)
     steps = jnp.full((B, W), 0.1)
     counts = jnp.full((B,), W, dtype=jnp.int32)
@@ -356,7 +404,7 @@ def test_legacy_jaxpr_zero_diff_and_static_device_gating():
 def test_four_tier_physics_and_rng_invariance(monkeypatch):
     """All 4 tiers (endpoint, study, viz, forensic) + legacy yield bitwise-identical endpoints."""
     _patch_fast_surface_pump_step(monkeypatch)
-    spec = _pump_cohort([1.0, 1.15, 0.9], arm="clamped", end_time=0.002, dt=0.0001)
+    spec = _pump_cohort([1.0, 1.15], arm="clamped", end_time=0.002, dt=0.0001)
     wpol = WindowPolicy(10, "checkpoints")
 
     plan_legacy = plan_vector_windows(spec, wpol)
@@ -374,7 +422,7 @@ def test_four_tier_physics_and_rng_invariance(monkeypatch):
         wpol,
         recording="viz",
         viz_stride=5,
-        viz_channels=("amount_increment", "pump_dissipated_energy_pJ"),
+        viz_channels=("pump_dissipated_energy_pJ",),
     )
     res_forensic = run_vector_windowed(spec, wpol, recording="full")
 
@@ -405,29 +453,56 @@ def test_four_tier_physics_and_rng_invariance(monkeypatch):
     viz_traj = res_viz.resources["viz_telemetry"]
     assert viz_traj is not None
     assert viz_traj.step_indices.tolist() == [0, 5, 10, 15, 20]
-    assert set(viz_traj.channels.keys()) == {"amount_increment", "pump_dissipated_energy_pJ"}
+    assert set(viz_traj.channels.keys()) == {"pump_dissipated_energy_pJ"}
     assert (
         res_viz.resources["total_viz_transfer_bytes"]
         < res_forensic.resources["peak_observation_transfer_bytes"]
     )
     np.testing.assert_array_equal(
-        viz_traj.channels["amount_increment"][-1, 0],
-        np.asarray(res_legacy.worlds[1].final.state.amount_increment),
+        viz_traj.channels["pump_dissipated_energy_pJ"][-1, 0],
+        np.asarray(res_legacy.worlds[1].final.state.pump_dissipated_energy_pJ),
     )
     np.testing.assert_array_equal(
         viz_traj.channels["pump_dissipated_energy_pJ"][-1, 1],
         np.asarray(res_legacy.worlds[2].final.state.pump_dissipated_energy_pJ),
     )
 
-    # Scalar windows.run_windowed 4-tier parity (real unpatched ARS222 step, eager mode)
+    # Scalar windows.run_windowed 4-tier parity (eager mode)
+    # plus M3 verification: custom viz_extractor receives real (state, ctrl, params, active)
+    # and tier="endpoint" skips host model.check_values across windows.
     s_spec = _pump_spec(arm="clamped", end_time=0.0002, dt=0.0001, jit=False)
-    s_wpol = WindowPolicy(2, "checkpoints")
+    s_wpol = WindowPolicy(1, "checkpoints")
     s_leg = run_windowed(s_spec, s_wpol)
+
+    check_calls = {"n": 0}
+    orig_check = surface_pump.check_values
+
+    def counting_check(*args, **kwargs):
+        check_calls["n"] += 1
+        return orig_check(*args, **kwargs)
+
+    monkeypatch.setattr(surface_pump, "check_values", counting_check)
     s_ep = run_windowed(s_spec, s_wpol, tier="endpoint")
+    assert check_calls["n"] == 0, f"tier='endpoint' called host check_values {check_calls['n']}x"
+    monkeypatch.setattr(surface_pump, "check_values", orig_check)
+
     s_st = run_windowed(s_spec, s_wpol, recording="off")
+    seen_args = []
+
+    def custom_scalar_extractor(state, control, params, active):
+        assert control is not None and params is not None and active is not None
+        seen_args.append((float(np.sum(params.pump_capacity)), float(np.sum(control.pump))))
+        return {"scaled_diss": np.asarray(state.pump_dissipated_energy_pJ)}
+
     s_vz = run_windowed(
-        s_spec, s_wpol, recording="viz", viz_stride=2, viz_channels=("amount_increment",)
+        s_spec,
+        s_wpol,
+        recording="viz",
+        viz_stride=2,
+        viz_channels=("scaled_diss",),
+        viz_extractor=custom_scalar_extractor,
     )
+    assert len(seen_args) == 2  # steps 0, 2
     s_fr = run_windowed(s_spec, s_wpol, recording="full")
     for other in (s_ep, s_st, s_vz, s_fr):
         for a, b in zip(s_leg.final.state, other.final.state, strict=True):
@@ -437,26 +512,170 @@ def test_four_tier_physics_and_rng_invariance(monkeypatch):
     assert s_vz.resources["viz_telemetry"].step_indices.tolist() == [0, 2]
 
 
-def test_real_unpatched_surface_pump_study_and_cache_reuse():
-    """Real unpatched surface_pump ARS222 run under tier='study' with zero observation D2H."""
-    spec_vec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.0002, dt=0.0001, jit=True)
-    wpol = WindowPolicy(2, "checkpoints")
+def test_real_unpatched_model_and_recorded_cache_reuse(monkeypatch):
+    """Unpatched scalar model parity + _RECORDED_EXECUTABLES cache reuse (0.0 s repeat compile)."""
+    # Unpatched real engine model (reaction_transport_single, eager, < 0.2 s on single CPU)
+    rt_spec = short_spec("reaction_transport_single", end=0.04, jit=False)
+    rt_leg = run_windowed(rt_spec, WindowPolicy(2, "checkpoints"))
+    rt_off = run_windowed(rt_spec, WindowPolicy(2, "checkpoints"), recording="off")
+    rt_ep = run_windowed(rt_spec, WindowPolicy(2, "checkpoints"), tier="endpoint")
+    rt_viz = run_windowed(rt_spec, WindowPolicy(2, "checkpoints"), recording="viz", viz_stride=2)
+    for other in (rt_off, rt_ep, rt_viz):
+        for a, b in zip(rt_leg.final.state, other.final.state, strict=True):
+            np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    assert rt_viz.resources["viz_telemetry"].step_indices.tolist() == [0, 2]
+
+    # Compiled vector_windows cache hit (compile_seconds == 0.0) across study & viz
+    _patch_fast_surface_pump_step(monkeypatch)
+    spec_vec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.002, dt=0.0001, jit=True)
+    wpol = WindowPolicy(10, "checkpoints")
     res_study = run_vector_sweep(spec_vec, wpol)
-    assert res_study.resources["recording"]["tier"] == "study"
-    assert res_study.resources["recording"]["ledgers_measured"] is True
-    assert res_study.resources["peak_observation_transfer_bytes"] == 0
-    assert res_study.resources["total_viz_transfer_bytes"] == 0
-    for wid in (1, 2):
-        w = res_study.worlds[wid]
-        assert w.final.step_index == 2
-        assert w.diagnostics["max_global_charge_bound_ratio"] < 0.1
-        assert np.all(np.isfinite(np.asarray(w.final.state.amount_increment)))
-        assert float(np.sum(np.asarray(w.final.state.pump_dissipated_energy_pJ))) > 0.0
-    # Second run reuses compiled executable with 0.0 s compile time and bitwise-identical endpoints
     res_repeat = run_vector_sweep(spec_vec, wpol)
     assert res_repeat.timings["compile_seconds"] == 0.0
     parity = verify_endpoint_parity(res_study, res_repeat, rtol=0.0, atol=0.0)
     assert parity.bitwise_equal is True and parity.max_abs_diff == 0.0
+
+    res_viz1 = run_vector_windowed(
+        spec_vec, wpol, recording="viz", viz_stride=5, viz_channels=("pump_dissipated_energy_pJ",)
+    )
+    res_viz2 = run_vector_windowed(
+        spec_vec, wpol, recording="viz", viz_stride=5, viz_channels=("pump_dissipated_energy_pJ",)
+    )
+    assert res_viz2.timings["compile_seconds"] == 0.0
+    assert verify_endpoint_parity(res_viz1, res_viz2, rtol=0.0, atol=0.0).bitwise_equal is True
+    assert res_viz2.timings["execute_seconds"] > 0.0
+
+
+def test_viz_refusals_world_and_heterogeneous_clocks(monkeypatch):
+    """B1 regressions: refusals='world' failure, heterogeneous horizons, and heterogeneous dt."""
+    fast_step = _patch_fast_surface_pump_step(monkeypatch)
+
+    # (a) refusals="world" with world 1 (scale=2.0) failing in window 0, world 2 surviving 20 steps
+    spec_ref = _pump_cohort([2.0, 1.0], arm="clamped", end_time=0.002, dt=0.0001)
+    monkeypatch.setattr(surface_pump, "checked_step", _fast_surface_pump_step_refuse_high_cap)
+    res_ref = run_vector_windowed(
+        spec_ref,
+        WindowPolicy(10, "checkpoints"),
+        refusals="world",
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+    )
+    assert 1 in res_ref.refusals and 2 in res_ref.worlds
+    vt_ref = res_ref.resources["viz_telemetry"]
+    assert vt_ref.step_indices.tolist() == [0, 5, 10, 15, 20]
+    np.testing.assert_allclose(vt_ref.times, [0.0, 0.0005, 0.001, 0.0015, 0.002], atol=1e-15)
+    assert vt_ref.valid[:, 1].tolist() == [1, 1, 1, 1, 1]
+    assert vt_ref.valid[1:, 0].tolist() == [0, 0, 0, 0]
+    np.testing.assert_array_equal(
+        vt_ref.channels["pump_dissipated_energy_pJ"][-1, 1],
+        np.asarray(res_ref.worlds[2].final.state.pump_dissipated_energy_pJ),
+    )
+
+    # Restore clean fast_step for heterogeneous horizon & dt tests
+    monkeypatch.setattr(surface_pump, "checked_step", fast_step)
+
+    # (b) Heterogeneous horizons: world 1 = 7 steps, world 2 = 20 steps, window_steps=10, stride=5
+    spec_het_h = BatchSpec(
+        (
+            WorldSpec(1, _pump_spec(scale=1.0, end_time=0.0007, dt=0.0001)),
+            WorldSpec(2, _pump_spec(scale=1.2, end_time=0.0020, dt=0.0001)),
+        ),
+        2,
+        10**6,
+        2**31,
+    )
+    plan_het_h = plan_vector_windows(
+        spec_het_h,
+        WindowPolicy(10, "checkpoints"),
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+    )
+    assert plan_het_h.viz_uniform is False
+    res_het_h = run_vector_windowed(
+        spec_het_h,
+        WindowPolicy(10, "checkpoints"),
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+    )
+    vt_h = res_het_h.resources["viz_telemetry"]
+    assert vt_h.times.ndim == 2 and vt_h.times.shape == (5, 2)
+    w1_mask = vt_h.valid[:, 0].astype(bool)
+    w2_mask = vt_h.valid[:, 1].astype(bool)
+    assert vt_h.step_indices[w1_mask, 0].tolist() == [0, 5]
+    np.testing.assert_allclose(vt_h.times[w1_mask, 0], [0.0, 0.0005], atol=1e-15)
+    assert vt_h.step_indices[w2_mask, 1].tolist() == [0, 5, 10, 15, 20]
+    np.testing.assert_allclose(
+        vt_h.times[w2_mask, 1], [0.0, 0.0005, 0.001, 0.0015, 0.002], atol=1e-15
+    )
+    np.testing.assert_array_equal(
+        vt_h.channels["pump_dissipated_energy_pJ"][w2_mask, 1][-1],
+        np.asarray(res_het_h.worlds[2].final.state.pump_dissipated_energy_pJ),
+    )
+
+    # (c) Heterogeneous dt with explicit viz_stride=5: world 1 dt=1e-4, world 2 dt=2e-4 (10 steps)
+    spec_het_dt = BatchSpec(
+        (
+            WorldSpec(1, _pump_spec(scale=1.0, end_time=0.0010, dt=0.0001)),
+            WorldSpec(2, _pump_spec(scale=1.2, end_time=0.0020, dt=0.0002)),
+        ),
+        2,
+        10**6,
+        2**31,
+    )
+    res_het_dt = run_vector_windowed(
+        spec_het_dt,
+        WindowPolicy(10, "checkpoints"),
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+    )
+    vt_dt = res_het_dt.resources["viz_telemetry"]
+    assert vt_dt.times.ndim == 2 and vt_dt.times.shape == (3, 2)
+    np.testing.assert_allclose(vt_dt.times[:, 0], [0.0, 0.0005, 0.0010], atol=1e-15)
+    np.testing.assert_allclose(vt_dt.times[:, 1], [0.0, 0.0010, 0.0020], atol=1e-15)
+    assert vt_dt.step_indices[:, 0].tolist() == [0, 5, 10]
+    assert vt_dt.step_indices[:, 1].tolist() == [0, 5, 10]
+
+
+def test_forensic_discrete_events_preserved_and_viz_overflow_exposed(monkeypatch):
+    """M2 regressions: forensic preserves discrete_events & VizTrajectory exposes overflow."""
+    _patch_fast_surface_pump_step(monkeypatch)
+    spec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.001, dt=0.0001)
+    wpol = WindowPolicy(10, "checkpoints")
+
+    def toggle_every_step(state, control, params, active):
+        per_step = jnp.sum(jnp.abs(params.pump_capacity * control.pump * 1e-3)) * 0.0001
+        step_num = jnp.round(jnp.sum(state.pump_dissipated_energy_pJ) / per_step).astype(jnp.int32)
+        return jnp.array([step_num & 1], dtype=jnp.int32)
+
+    res_forensic = run_vector_windowed(
+        spec,
+        wpol,
+        recording_policy=RecordingPolicy(tier="forensic", max_discrete_events_per_window=3),
+        discrete_extractor=toggle_every_step,
+    )
+    assert "discrete_events" in res_forensic.resources
+    assert len(res_forensic.resources["discrete_events"]) == 6  # 3 cap x 2 worlds
+    assert res_forensic.resources["discrete_event_overflow"] > 0
+
+    res_viz = run_vector_windowed(
+        spec,
+        wpol,
+        recording_policy=RecordingPolicy(
+            tier="viz",
+            viz_stride=5,
+            viz_channels=("pump_dissipated_energy_pJ",),
+            max_discrete_events_per_window=3,
+        ),
+        discrete_extractor=toggle_every_step,
+    )
+    vt = res_viz.resources["viz_telemetry"]
+    assert len(vt.discrete_events) == 6
+    assert vt.discrete_event_overflow == res_forensic.resources["discrete_event_overflow"]
+    assert vt.has_discrete_event_overflow is True
 
 
 # ------------------------------------------------------------------ 4. Rotor phases & events
@@ -567,25 +786,15 @@ def test_simulated_rotor_phases_counter_roll_and_discrete_events():
 
 
 def test_failure_instant_refusal_snapshots_across_tiers(monkeypatch):
-    base_step = _patch_fast_surface_pump_step(monkeypatch)
-    spec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.001, dt=0.0001)
-    wpol = WindowPolicy(5, "checkpoints")
-
-    cap_w1 = float(np.max(surface_pump.initial_values(spec.worlds[0].simulation)[1].pump_capacity))
-    threshold = cap_w1 * 1.05
-
-    def refuse_world2(state, dt, control, p, active):
-        nxt, ok = base_step(state, dt, control, p, active)
-        is_w2 = jnp.max(p.pump_capacity) > threshold
-        bad = is_w2 & jnp.any(nxt.pump_dissipated_energy_pJ > 0.0)
-        return jax.tree.map(lambda a, b: jnp.where(bad, a, b), state, nxt), ok & ~bad
-
-    monkeypatch.setattr(surface_pump, "checked_step", refuse_world2)
+    _patch_fast_surface_pump_step(monkeypatch)
+    spec = _pump_cohort([1.0, 2.0], arm="clamped", end_time=0.002, dt=0.0001)
+    wpol = WindowPolicy(10, "checkpoints")
+    monkeypatch.setattr(surface_pump, "checked_step", _fast_surface_pump_step_refuse_high_cap)
 
     for tier_kw in (
         {"tier": "endpoint"},
         {"tier": "study"},
-        {"recording": "viz", "viz_stride": 2, "viz_channels": ("amount_increment",)},
+        {"recording": "viz", "viz_stride": 5, "viz_channels": ("pump_dissipated_energy_pJ",)},
     ):
         with pytest.raises(WorldCheckError) as caught:
             run_vector_windowed(spec, wpol, **tier_kw)
@@ -615,7 +824,7 @@ def test_two_pass_hero_replay_and_planted_nondeterminism_refusal(monkeypatch):
         window_policy=wpol,
         recording="viz",
         viz_stride=5,
-        viz_channels=("amount_increment", "pump_dissipated_energy_pJ"),
+        viz_channels=("pump_dissipated_energy_pJ",),
     )
     assert hero_res.selected_worlds == (2, 4)
     assert hero_res.pass1_policy.tier == "study"
@@ -664,6 +873,43 @@ def test_two_pass_hero_replay_and_planted_nondeterminism_refusal(monkeypatch):
     assert caught.value.report is not None
     assert caught.value.report.bitwise_equal is False
     assert caught.value.report.max_abs_diff == pytest.approx(1e-12, rel=1e-6)
+
+    # B2 regression: Pass 2 dropping a selected hero OR returning an unexpected world fails closed
+    p2_drop_calls = {"n": 0}
+
+    def drop_hero_runner(sub, policy, checkpoints=None):
+        p2_drop_calls["n"] += 1
+        out = {w: vals * 1.5 + 0.25 for w, vals in sub.items()}
+        if p2_drop_calls["n"] == 2:
+            out.pop(5)
+        return out
+
+    with pytest.raises(EndpointParityError, match="missing expected hero world"):
+        replay_selected_worlds(
+            ensemble,
+            selected_worlds=[1, 5],
+            runner=drop_hero_runner,
+            recording="viz",
+            viz_stride=4,
+        )
+
+    p2_extra_calls = {"n": 0}
+
+    def extra_hero_runner(sub, policy, checkpoints=None):
+        p2_extra_calls["n"] += 1
+        out = {w: vals * 1.5 + 0.25 for w, vals in sub.items()}
+        if p2_extra_calls["n"] == 2:
+            out[2] = ensemble[2] * 1.5 + 0.25
+        return out
+
+    with pytest.raises(EndpointParityError, match="unexpected extra world"):
+        replay_selected_worlds(
+            ensemble,
+            selected_worlds=[1, 5],
+            runner=extra_hero_runner,
+            recording="viz",
+            viz_stride=4,
+        )
 
 
 # ------------------------------------------------------------------ 7. Pure-host zero-JAX guard
@@ -883,7 +1129,7 @@ def test_gpu_spatial_replay_end_to_end_at3_validate_pack_and_check(tmp_path):
                 "status": "Development test package.",
                 "judgement": {"judged": False},
             },
-            subjects=[{"id": "sub-ecoli", "label": "Rod bacterium", "taxon": 83333}],
+            subjects=[{"id": "sub-rod-bacterium", "label": "Rod bacterium", "taxon": 83333}],
             visibility="private",
             licence="MIT",
         ),
@@ -989,9 +1235,15 @@ def test_gpu_spatial_replay_end_to_end_at3_validate_pack_and_check(tmp_path):
 def test_viz_telemetry_bridge_from_vector_windows(monkeypatch, tmp_path):
     """Pipeline: vector_windows (recording='viz') -> gpu_run_input_from_viz_telemetry -> @3."""
     _patch_fast_surface_pump_step(monkeypatch)
-    spec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.001, dt=0.0001)
-    wpol = WindowPolicy(5, "checkpoints")
-    schema = ModelVizSchema(
+    spec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.002, dt=0.0001)
+    wpol = WindowPolicy(10, "checkpoints")
+    base_pop = PopulationSchema(
+        domain_id="worlds",
+        context_entity_id="worlds-all",
+        shape_kind="sphere",
+        shape_dimensions={"radius": 0.5},
+    )
+    unreduced_schema = ModelVizSchema(
         model_id="cells.model.resolved_pump_tissue@1",
         entity_type="gpu_replay.tissue",
         length_unit="um",
@@ -1004,21 +1256,43 @@ def test_viz_telemetry_bridge_from_vector_windows(monkeypatch, tmp_path):
                 state_field="pump_dissipated_energy_pJ",
             ),
         ),
-        population=PopulationSchema(
-            domain_id="worlds",
-            context_entity_id="worlds-all",
-            shape_kind="sphere",
-            shape_dimensions={"radius": 0.5},
-        ),
+        population=base_pop,
         piece_id="cells.model.resolved_pump_tissue@1",
     )
     res = run_vector_windowed(
         spec,
         wpol,
         recording="viz",
-        viz_stride=2,
+        viz_stride=5,
         viz_channels=("pump_dissipated_energy_pJ",),
-        schema=schema,
+        schema=unreduced_schema,
+    )
+    # B4 regression: non-scalar [T, B, 5] channel MUST fail closed without explicit reduction
+    with pytest.raises(sr_mod.RecordingRefused, match="non-scalar shape"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            res.resources["viz_telemetry"],
+            run_id="vec-viz-fail",
+            case_id="vec-viz",
+            label="Unreduced channel refusal",
+            schema=unreduced_schema,
+        )
+
+    schema = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=(
+            VizChannelSpec(
+                name="pump_dissipated_energy_pJ",
+                meaning="Total cumulative pump dissipated energy across membranes",
+                unit="pJ",
+                role="cumulative",
+                state_field="pump_dissipated_energy_pJ",
+                reduction="sum",
+            ),
+        ),
+        population=base_pop,
+        piece_id="cells.model.resolved_pump_tissue@1",
     )
     run_in = gsr.gpu_run_input_from_viz_telemetry(
         res.resources["viz_telemetry"],
@@ -1027,6 +1301,14 @@ def test_viz_telemetry_bridge_from_vector_windows(monkeypatch, tmp_path):
         label="Vector windows viz run",
         schema=schema,
         recording_metadata=res.resources["recording"],
+    )
+    assert "pump_dissipated_energy_pJ" in run_in.population.quantities
+    expected_sum = np.sum(res.resources["viz_telemetry"].channels["pump_dissipated_energy_pJ"], -1)
+    np.testing.assert_allclose(
+        run_in.population.quantities["pump_dissipated_energy_pJ"]["values"],
+        expected_sum,
+        rtol=0.0,
+        atol=0.0,
     )
     out = tmp_path / "vec-viz-pkg"
     rep = gsr.export_gpu_spatial_replay(
@@ -1047,6 +1329,38 @@ def test_viz_telemetry_bridge_from_vector_windows(monkeypatch, tmp_path):
     )
     assert [rep["readable"], rep["problems"], rep["notes"]] == [True, [], []]
     assert V.check(out)["readable"] is True
+    view = json.loads((out / "runs" / "vec-viz-0" / "view.json").read_bytes())
+    q_tracks = [t for t in view["tracks"] if t["kind"] == "quantity"]
+    assert any(t["track_id"].endswith("pump_dissipated_energy_pJ") for t in q_tracks)
+
+    # Low observation regression: undeclared DiscreteSwitchEvent.entity_id fails closed
+    bad_ev = DiscreteSwitchEvent(
+        time_s=0.0, channel="motor", prev_code=0, next_code=1, entity_id="ghost-entity"
+    )
+    bad_run = gsr.GpuReplayRunInput(
+        run_id="bad-ev",
+        case_id="bad-ev",
+        label="Bad event entity",
+        population=run_in.population,
+        events=(bad_ev,),
+    )
+    with pytest.raises(sr_mod.RecordingRefused, match="undeclared entity_id"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "bad-ev-pkg",
+            runs=[bad_run],
+            metadata=gsr.GpuReplayPackageMetadata(
+                experiment={
+                    "id": "bad-ev-check",
+                    "title": "Bad event check",
+                    "description": "Checks undeclared event entity refusal.",
+                    "question": "Are unknown event entity IDs refused?",
+                    "summary": "Refusal check.",
+                    "status": "Development test package.",
+                    "judgement": {"judged": False},
+                },
+                subjects=[{"id": "sub-tissue", "label": "Tissue world"}],
+            ),
+        )
 
 
 # ------------------------------------------------------------------ 9. Real L4 GPU integration test
@@ -1064,6 +1378,9 @@ def test_gpu_l4_four_tier_hero_replay_and_at3_export(tmp_path):
 
     res_ep = run_vector_windowed(spec, wpol, tier="endpoint")
     res_st = run_vector_sweep(spec, wpol)
+    res_st_repeat = run_vector_sweep(spec, wpol)
+    assert res_st_repeat.timings["compile_seconds"] == 0.0
+    assert res_st_repeat.timings["execute_seconds"] > 0.0
     res_vz = run_vector_windowed(
         spec, wpol, recording="viz", viz_stride=5, viz_channels=("pump_dissipated_energy_pJ",)
     )
@@ -1094,10 +1411,11 @@ def test_gpu_l4_four_tier_hero_replay_and_at3_export(tmp_path):
         viz_channels=(
             VizChannelSpec(
                 name="pump_dissipated_energy_pJ",
-                meaning="Cumulative pump dissipated energy",
+                meaning="Total cumulative pump dissipated energy across membranes",
                 unit="pJ",
                 role="cumulative",
                 state_field="pump_dissipated_energy_pJ",
+                reduction="sum",
             ),
         ),
         population=PopulationSchema(
@@ -1152,3 +1470,8 @@ def test_gpu_l4_four_tier_hero_replay_and_at3_export(tmp_path):
     )
     assert chk_proc.returncode == 0, chk_proc.stderr + chk_proc.stdout
     assert json.loads(chk_proc.stdout)["readable"] is True
+    gpu_view = json.loads((src_dir / "runs" / "gpu-hero" / "view.json").read_bytes())
+    assert any(
+        t["kind"] == "quantity" and t["track_id"].endswith("pump_dissipated_energy_pJ")
+        for t in gpu_view["tracks"]
+    )

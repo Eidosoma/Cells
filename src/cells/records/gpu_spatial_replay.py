@@ -102,6 +102,7 @@ class VizChannelSpec:
     state_field: str | None = None
     discrete_events: bool = False
     label: str | None = None
+    reduction: Literal["none", "sum", "mean", "max", "min", "norm"] | int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name.strip():
@@ -114,6 +115,19 @@ class VizChannelSpec:
             raise RecordingRefused(
                 f"Categorical VizChannelSpec {self.name!r} requires a non-empty categories mapping"
             )
+        if self.reduction is not None:
+            if isinstance(self.reduction, bool):
+                raise RecordingRefused(
+                    f"VizChannelSpec.reduction cannot be bool: {self.reduction!r}"
+                )
+            if isinstance(self.reduction, int):
+                if self.reduction < 0:
+                    raise RecordingRefused(
+                        "Integer VizChannelSpec.reduction index must be >= 0, "
+                        f"got {self.reduction!r}"
+                    )
+            elif self.reduction not in ("none", "sum", "mean", "max", "min", "norm"):
+                raise RecordingRefused(f"Unsupported VizChannelSpec.reduction: {self.reduction!r}")
 
 
 @dataclass(frozen=True)
@@ -1544,7 +1558,11 @@ def _build_run(
                 raise RecordingRefused(
                     f"DiscreteSwitchEvent time {tv!r} lies outside run range [{start_s}, {end_s}]"
                 )
-            ev_entity = ev.entity_id if ev.entity_id in declared_entity_ids else eid
+            if ev.entity_id is not None and ev.entity_id not in declared_entity_ids:
+                raise RecordingRefused(
+                    f"DiscreteSwitchEvent references undeclared entity_id {ev.entity_id!r}"
+                )
+            ev_entity = ev.entity_id if ev.entity_id is not None else eid
             ev_doc: dict[str, Any] = {
                 "event_id": _checked_id(f"{eid}-ev-{ev_idx}", "event_id"),
                 "kind": _resolve_event_kind(ev.event_kind, is_engine, is_example),
@@ -1694,7 +1712,11 @@ def _build_run(
             raise RecordingRefused(
                 f"Run event time {tv!r} lies outside run range [{start_s}, {end_s}]"
             )
-        ev_entities = [ev.entity_id] if ev.entity_id and ev.entity_id in declared_entity_ids else []
+        if ev.entity_id is not None and ev.entity_id not in declared_entity_ids:
+            raise RecordingRefused(
+                f"Run DiscreteSwitchEvent references undeclared entity_id {ev.entity_id!r}"
+            )
+        ev_entities = [ev.entity_id] if ev.entity_id is not None else []
         ev_doc = {
             "event_id": _checked_id(f"run-ev-{ev_idx}", "event_id"),
             "kind": _resolve_event_kind(ev.event_kind, is_engine, is_example),
@@ -1892,6 +1914,70 @@ def export_gpu_spatial_replay(
     )
 
 
+def _reduce_telemetry_channel(
+    cname: str,
+    arr: np.ndarray,
+    n_times: int,
+    n_worlds: int,
+    cs: VizChannelSpec | None,
+    channel_reducers: Mapping[str, Any] | None,
+) -> np.ndarray:
+    """Validate shape and reduce a ``[T, B, ...]`` telemetry channel to scalar ``[T, B]``.
+
+    Fails closed with ``RecordingRefused`` when a higher-rank channel lacks an explicit reduction
+    in ``channel_reducers`` or ``VizChannelSpec.reduction`` (never silently drops telemetry).
+    """
+    if arr.ndim < 2 or arr.shape[:2] != (n_times, n_worlds):
+        raise RecordingRefused(
+            f"Telemetry channel {cname!r} has shape {arr.shape}, expected leading "
+            f"({n_times}, {n_worlds}, ...)"
+        )
+    if arr.ndim == 2:
+        return arr
+
+    reducer = None
+    if channel_reducers is not None and cname in channel_reducers:
+        reducer = channel_reducers[cname]
+    elif cs is not None and cs.reduction not in (None, "none"):
+        reducer = cs.reduction
+
+    if reducer is None or reducer == "none":
+        raise RecordingRefused(
+            f"Telemetry channel {cname!r} has non-scalar shape {arr.shape}; declare "
+            f"VizChannelSpec(reduction='sum'|'mean'|'max'|'min'|'norm'|<index>) or pass "
+            f"channel_reducers={{ {cname!r}: ... }} so higher-rank channels are never dropped"
+        )
+    if callable(reducer):
+        out = np.asarray(reducer(arr))
+        if out.shape != (n_times, n_worlds):
+            raise RecordingRefused(
+                f"Custom channel reducer for {cname!r} returned shape {out.shape}, "
+                f"expected ({n_times}, {n_worlds})"
+            )
+        return out
+    if isinstance(reducer, bool):
+        raise RecordingRefused(f"Channel reducer for {cname!r} cannot be bool: {reducer!r}")
+    if isinstance(reducer, int):
+        if arr.ndim != 3 or reducer < 0 or reducer >= arr.shape[2]:
+            raise RecordingRefused(
+                f"Integer reducer index {reducer!r} out of bounds for channel {cname!r} "
+                f"of shape {arr.shape}"
+            )
+        return arr[:, :, reducer]
+    tail_axes = tuple(range(2, arr.ndim))
+    if reducer == "sum":
+        return np.sum(arr, axis=tail_axes)
+    if reducer == "mean":
+        return np.mean(arr, axis=tail_axes)
+    if reducer == "max":
+        return np.max(arr, axis=tail_axes)
+    if reducer == "min":
+        return np.min(arr, axis=tail_axes)
+    if reducer == "norm":
+        return np.linalg.norm(arr.reshape(n_times, n_worlds, -1), axis=-1)
+    raise RecordingRefused(f"Unsupported channel reducer {reducer!r} for {cname!r}")
+
+
 def gpu_run_input_from_viz_telemetry(
     viz_telemetry: Any,
     *,
@@ -1908,12 +1994,15 @@ def gpu_run_input_from_viz_telemetry(
     replicate: int | None = None,
     recording_metadata: Mapping[str, Any] = (),
     length_scale: float = 1.0,
+    channel_reducers: Mapping[str, Any] | None = None,
 ) -> GpuReplayRunInput:
     """Pure-host builder from duck-typed ``VizTrajectory`` host arrays to ``GpuReplayRunInput``.
 
     Reads ``times`` (``[T]``), ``channels`` (mapping of ``name -> [T, B, ...]`` or per-world dict),
     optional ``rotor_phases_rad`` (``[T, B, n_rotors]``), optional ``body_roll_rad`` (``[T, B]``),
     optional ``discrete_events``, and ``rotor_phase_origin`` without importing ``cells.execution``.
+    Higher-rank channels ``[T, B, M, ...]`` require an explicit ``VizChannelSpec.reduction`` or
+    ``channel_reducers[name]`` and otherwise fail closed with ``RecordingRefused``.
     """
     times = rec.stream_times(viz_telemetry.times, "viz_telemetry.times")
     channels = getattr(viz_telemetry, "channels", {})
@@ -1952,31 +2041,36 @@ def gpu_run_input_from_viz_telemetry(
     raw_events = tuple(getattr(viz_telemetry, "discrete_events", ()))
 
     reserved = {"position", "orientation", "heading", "rotor_omega_rad_s", "motor_state"}
+    scalar_channels: dict[str, tuple[np.ndarray, VizChannelSpec | None]] = {}
+    for cname, cvals in channels.items():
+        if cname in reserved:
+            continue
+        cs = ch_specs.get(cname)
+        reduced = _reduce_telemetry_channel(
+            cname, np.asarray(cvals), times.size, n_worlds, cs, channel_reducers
+        )
+        scalar_channels[cname] = (reduced, cs)
+
     pop_payload: PopulationPayload | None = None
     if schema.population is not None:
         pop_quants: dict[str, dict[str, Any]] = {}
-        for cname, cvals in channels.items():
-            if cname in reserved:
-                continue
-            arr = np.asarray(cvals)
-            if arr.ndim == 2 and arr.shape == (times.size, n_worlds):
-                cs = ch_specs.get(cname)
-                q_entry: dict[str, Any] = {
-                    "values": arr,
-                    "meaning": (cs.meaning if cs and cs.meaning else f"Simulated {cname}"),
-                    "unit": cs.unit if cs else "1",
-                    "role": cs.role if cs else "state",
-                }
-                if cs is not None:
-                    if cs.label:
-                        q_entry["label"] = cs.label
-                    if cs.categories:
-                        q_entry["categories"] = dict(cs.categories)
-                    if cs.sampled_from_field:
-                        q_entry["sampled_from"] = cs.sampled_from_field
-                    if cs.sign:
-                        q_entry["sign"] = cs.sign
-                pop_quants[cname] = q_entry
+        for cname, (arr, cs) in scalar_channels.items():
+            q_entry: dict[str, Any] = {
+                "values": arr,
+                "meaning": (cs.meaning if cs and cs.meaning else f"Simulated {cname}"),
+                "unit": cs.unit if cs else "1",
+                "role": cs.role if cs else "state",
+            }
+            if cs is not None:
+                if cs.label:
+                    q_entry["label"] = cs.label
+                if cs.categories:
+                    q_entry["categories"] = dict(cs.categories)
+                if cs.sampled_from_field:
+                    q_entry["sampled_from"] = cs.sampled_from_field
+                if cs.sign:
+                    q_entry["sign"] = cs.sign
+            pop_quants[cname] = q_entry
         pop_payload = PopulationPayload(
             schema=schema.population,
             times=times,
@@ -1995,28 +2089,23 @@ def gpu_run_input_from_viz_telemetry(
             raise RecordingRefused(f"hero_world_id {wid!r} not in viz_telemetry.world_ids")
         idx = wid_to_idx[wid]
         h_quants: dict[str, dict[str, Any]] = {}
-        for cname, cvals in channels.items():
-            if cname in reserved:
-                continue
-            arr = np.asarray(cvals)
-            if arr.ndim == 2 and arr.shape == (times.size, n_worlds):
-                cs = ch_specs.get(cname)
-                q_entry = {
-                    "values": arr[:, idx],
-                    "meaning": (cs.meaning if cs and cs.meaning else f"Simulated {cname}"),
-                    "unit": cs.unit if cs else "1",
-                    "role": cs.role if cs else "state",
-                }
-                if cs is not None:
-                    if cs.label:
-                        q_entry["label"] = cs.label
-                    if cs.categories:
-                        q_entry["categories"] = dict(cs.categories)
-                    if cs.sampled_from_field:
-                        q_entry["sampled_from"] = cs.sampled_from_field
-                    if cs.sign:
-                        q_entry["sign"] = cs.sign
-                h_quants[cname] = q_entry
+        for cname, (arr, cs) in scalar_channels.items():
+            q_entry = {
+                "values": arr[:, idx],
+                "meaning": (cs.meaning if cs and cs.meaning else f"Simulated {cname}"),
+                "unit": cs.unit if cs else "1",
+                "role": cs.role if cs else "state",
+            }
+            if cs is not None:
+                if cs.label:
+                    q_entry["label"] = cs.label
+                if cs.categories:
+                    q_entry["categories"] = dict(cs.categories)
+                if cs.sampled_from_field:
+                    q_entry["sampled_from"] = cs.sampled_from_field
+                if cs.sign:
+                    q_entry["sign"] = cs.sign
+            h_quants[cname] = q_entry
         h_events = tuple(ev for ev in raw_events if ev.world_id in (None, wid))
         heroes_list.append(
             HeroBodyPayload(

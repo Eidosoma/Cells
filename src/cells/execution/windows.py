@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from functools import partial
 from time import perf_counter
 
+import jax
 import numpy as np
 
 from cells.definitions.specs import (
@@ -18,6 +19,7 @@ from cells.definitions.specs import (
 from cells.execution import blas_threads, row_checks
 from cells.execution import energy_check as energy
 from cells.execution.devices import execution_device
+from cells.execution.errors import NumericalError
 from cells.execution.grid import EventGrid, applied_definition, checked_grid, require_scalar_path
 from cells.execution.hero_replay import (
     RecordingConfig as RecordingConfig,
@@ -33,13 +35,23 @@ from cells.execution.hero_replay import (
 from cells.execution.resources import fixed_bytes, row_bytes
 from cells.execution.runner import (
     CheckedRunResult,
+    RunResult,
+    _accept_segment,
+    _checked_eager_rollout,
+    _compiled_checked_rollout,
+    _compiled_discrete_rollout,
+    _compiled_rollout,
+    _discrete_rollout,
+    _eager_rollout,
     _run_segment,
     _WindowExecution,
+    integration_steps,
     takes_layout,
     takes_steps,
     validate_checkpoint,
     with_energy_record,
 )
+from cells.execution.schedule import control_values
 from cells.execution.state import Checkpoint, initialise
 from cells.registry.models import get_model
 
@@ -364,12 +376,115 @@ def _observation_tail(
     return previous
 
 
+def _run_unchecked_segment(spec, checkpoint, times, requested, *, model, host_layout=None):
+    """Execute one scalar window omitting host ``check_values`` ledger checks (``tier='endpoint'``).
+
+    Step-level numerical/domain validity still fails closed with ``NumericalError``.
+    """
+    started = perf_counter()
+    device = execution_device(spec.execution.backend)
+    state = jax.device_put(checkpoint.state, device)
+    layout = jax.device_put(checkpoint.layout, device)
+    parameters = jax.device_put(model.parameters(spec, layout), device)
+    controls = jax.device_put(control_values(spec, times[:-1]), device)
+    steps = jax.device_put(integration_steps(spec, times), device)
+    jax.block_until_ready((state, steps, controls, parameters))
+    prepared = perf_counter()
+    compile_seconds = 0.0
+    if len(times) > 1:
+        args = (state, steps, controls, parameters, layout.active)
+        if hasattr(model, "checked_step"):
+            if spec.execution.jit:
+                compiled = _compiled_discrete_rollout.lower(*args, model.checked_step).compile()
+                compile_seconds = perf_counter() - prepared
+                exec_start = perf_counter()
+                final_state, history, valid = compiled(*args)
+            else:
+                exec_start = perf_counter()
+                with jax.disable_jit():
+                    final_state, history, valid = _discrete_rollout(*args, model.checked_step)
+            failed = np.flatnonzero(~np.asarray(valid))
+            if len(failed):
+                idx = int(failed[0])
+                raise NumericalError(
+                    f"{spec.execution.solver} domain failure on "
+                    f"[{times[idx]}, {times[idx + 1]}]; no invalid step accepted"
+                )
+        elif hasattr(model, "domain_valid"):
+            if spec.execution.jit:
+                compiled = _compiled_checked_rollout.lower(
+                    *args, model.rhs, model.domain_valid
+                ).compile()
+                compile_seconds = perf_counter() - prepared
+                exec_start = perf_counter()
+                final_state, history, valid = compiled(*args)
+            else:
+                exec_start = perf_counter()
+                final_state, history, valid = _checked_eager_rollout(
+                    *args, model.rhs, model.domain_valid
+                )
+            failed = np.flatnonzero(~np.asarray(valid))
+            if len(failed):
+                idx = int(failed[0])
+                raise NumericalError(
+                    f"RK4 trial/endpoint domain failure on [{times[idx]}, {times[idx + 1]}]; "
+                    "no invalid state accepted or repaired"
+                )
+        elif spec.execution.jit:
+            compiled = _compiled_rollout.lower(*args, model.rhs).compile()
+            compile_seconds = perf_counter() - prepared
+            exec_start = perf_counter()
+            final_state, history = compiled(*args)
+        else:
+            exec_start = perf_counter()
+            final_state, history = _eager_rollout(*args, model.rhs)
+        jax.block_until_ready((final_state, history))
+        execute_seconds = perf_counter() - exec_start
+        transfer_started = perf_counter()
+        arrays = tuple(
+            np.concatenate((np.asarray(s)[None, :], np.asarray(h)), axis=0)
+            for s, h in zip(state, history, strict=True)
+        )
+    else:
+        execute_seconds = 0.0
+        transfer_started = perf_counter()
+        final_state = state
+        arrays = tuple(np.array(v, copy=True)[None, :] for v in state)
+    analysis_started = perf_counter()
+    accepted_history = model.STATE_TYPE(*arrays)
+    accepted_history, observations, final = _accept_segment(
+        model,
+        spec,
+        checkpoint,
+        times,
+        arrays,
+        accepted_history,
+        final_state,
+        layout,
+        requested,
+        host_layout=host_layout,
+    )
+    timings = {
+        "preparation_seconds": prepared - started,
+        "compile_or_cache_seconds": compile_seconds,
+        "execute_seconds": execute_seconds,
+        "host_transfer_and_assembly_seconds": analysis_started - transfer_started,
+        "analysis_seconds": perf_counter() - analysis_started,
+        "total_run_seconds": perf_counter() - started,
+    }
+    return RunResult(
+        spec, final, checkpoint.step_index, times, accepted_history, observations, timings, {}
+    )
+
+
 def _iter_windows(plan, checkpoint, *, defer_host_history=False):
     spec = plan.spec
+    checks_enabled = plan.recording_policy is None or plan.recording_policy.checks_enabled
     created = initialise(spec) if checkpoint is None else None
     checkpoint = created if checkpoint is None else checkpoint
     checkpoint = with_energy_record(spec, checkpoint, initial=created)  # Unchanged without X2.
-    validate_checkpoint(spec, checkpoint, plan.grid, initial=created, energy_check=True)
+    if checks_enabled or created is None or energy.selected(spec):
+        validate_checkpoint(spec, checkpoint, plan.grid, initial=created, energy_check=True)
     requested = spec.experiment.observation_times
     observation_index = bisect_left(requested, checkpoint.time)
     previous_observed = None
@@ -396,7 +511,7 @@ def _iter_windows(plan, checkpoint, *, defer_host_history=False):
                 0, spec.execution.max_trace_bytes - plan.estimated_working_bytes
             ),
         )
-        if spec.execution.jit and remaining
+        if spec.execution.jit and remaining and checks_enabled
         else None
     )
     if execution is not None and plan.policy.row_checks == "device":
@@ -405,23 +520,33 @@ def _iter_windows(plan, checkpoint, *, defer_host_history=False):
         )
     for times in plan.grid.windows(plan.start_step, plan.policy.window_steps):
         stop = bisect_right(requested, float(times[-1]))
-        result = _run_segment(
-            spec,
-            checkpoint,
-            times,
-            requested[observation_index:stop],
-            window_execution=execution,
-        )
-        previous_observed = _observation_tail(
-            model,
-            spec,
-            result.observations,
-            previous_observed,
-            plan.grid,
-            counting=counting,
-            host_layout=host_layout,
-            pass_layout=pass_layout,
-        )
+        if checks_enabled:
+            result = _run_segment(
+                spec,
+                checkpoint,
+                times,
+                requested[observation_index:stop],
+                window_execution=execution,
+            )
+            previous_observed = _observation_tail(
+                model,
+                spec,
+                result.observations,
+                previous_observed,
+                plan.grid,
+                counting=counting,
+                host_layout=host_layout,
+                pass_layout=pass_layout,
+            )
+        else:
+            result = _run_unchecked_segment(
+                spec,
+                checkpoint,
+                times,
+                requested[observation_index:stop],
+                model=model,
+                host_layout=host_layout,
+            )
         observation_index = stop
         checkpoint = result.final
         yield result
@@ -578,22 +703,20 @@ def _consume_windows(
                 for r in range(0 if window_count == 0 else 1, n_rows)
                 if (start_idx + r) % stride == 0
             ]
+            layout_host = type(window.final.layout)(
+                *(np.asarray(v) for v in window.final.layout)
+            )
+            params_host = model.parameters(plan.spec, layout_host)
+            ctrls = control_values(plan.spec, w_times[:-1]) if n_rows > 1 else None
+            if ctrls is not None:
+                ctrl0 = jax.tree.map(lambda v: np.asarray(v[0]), ctrls)
+            else:
+                raw_ctrl0 = control_values(plan.spec, w_times[:1])
+                ctrl0 = jax.tree.map(lambda v: np.asarray(v[0]), raw_ctrl0)
             # Optional trapezoidal rotor phase accumulation across every step of the window
             step_phases = None
             step_roll = None
             if rec_policy.accumulate_rotor_phases and rotor_omega_fn is not None:
-                from cells.execution.schedule import control_values
-
-                layout_host = type(window.final.layout)(
-                    *(np.asarray(v) for v in window.final.layout)
-                )
-                params_host = model.parameters(plan.spec, layout_host)
-                ctrls = control_values(plan.spec, w_times[:-1]) if n_rows > 1 else None
-                ctrl0 = (
-                    type(ctrls)(*(np.asarray(v[0]) for v in ctrls))
-                    if ctrls is not None
-                    else control_values(plan.spec, w_times[:1])
-                )
                 if rotor_state is None:
                     s0 = model.STATE_TYPE(*(np.asarray(v[0]) for v in window.history))
                     om0, rom0 = rotor_omega_fn(s0, ctrl0, params_host, layout_host.active)
@@ -604,7 +727,7 @@ def _consume_windows(
                 r_list = [float(rotor_state.body_roll_rad)]
                 for r in range(1, n_rows):
                     sr = model.STATE_TYPE(*(np.asarray(v[r]) for v in window.history))
-                    cr = type(ctrls)(*(np.asarray(v[r - 1]) for v in ctrls))
+                    cr = jax.tree.map(lambda v, idx=r - 1: np.asarray(v[idx]), ctrls)
                     om_r, rom_r = rotor_omega_fn(sr, cr, params_host, layout_host.active)
                     om_r = np.asarray(om_r, dtype=np.float64)
                     rom_r = float(np.asarray(rom_r, dtype=np.float64))
@@ -629,7 +752,12 @@ def _consume_windows(
                 extracted = []
                 for r in row_indices:
                     sr = model.STATE_TYPE(*(np.asarray(v[r]) for v in window.history))
-                    extracted.append(active_extractor(sr, None, None, None))
+                    cr = (
+                        ctrl0
+                        if r == 0
+                        else jax.tree.map(lambda v, idx=r - 1: np.asarray(v[idx]), ctrls)
+                    )
+                    extracted.append(active_extractor(sr, cr, params_host, layout_host.active))
                 chan_arrays = {
                     k: np.stack([np.asarray(row[k]) for row in extracted], axis=0)[:, None]
                     for k in extracted[0]

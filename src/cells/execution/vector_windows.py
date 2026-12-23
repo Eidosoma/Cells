@@ -498,8 +498,20 @@ def _plan_vector_windows(
                 )
             viz_stride_resolved = strides.pop()
             viz_rows_resolved = (width + viz_stride_resolved - 1) // viz_stride_resolved
-            offsets = {p.start_step % viz_stride_resolved for p in plans}
-            viz_uniform = len(offsets) == 1
+            clock_sigs = {
+                (
+                    p.start_step,
+                    p.window_count,
+                    p.grid.dt,
+                    p.grid.end,
+                    p.grid.last_nominal,
+                    p.grid.extras,
+                    p.grid.extra_indices,
+                    p.grid.spans,
+                )
+                for p in distinct
+            }
+            viz_uniform = len(clock_sigs) == 1
             if schema is not None and schema.channel_names:
                 available = schema.channel_names
             elif viz_extractor is not None and rec_policy.viz_channels is not None:
@@ -799,7 +811,7 @@ def _vector_window_recorded(
             maxima_c = jnp.where(accept[:, None], jnp.maximum(maxima_c, values_r), maxima_c)
 
         if accumulate_rotor_phases:
-            omega_new, roll_omega_new = vmapped_rotor(updated, control, params, active)
+            omega_new, roll_omega_new = vmapped_rotor(current, control, params, active)
             rotor_c = trapezoidal_rotor_step(rotor_c, omega_new, roll_omega_new, dt, accept)
 
         if discrete_extractor is not None:
@@ -914,7 +926,7 @@ _compiled_vector_window_recorded = jax.jit(
 _EXECUTABLES = {}
 _RECORDED_EXECUTABLES = {}
 _EXECUTABLE_LIMIT = 4
-_RECORDED_EXECUTABLE_LIMIT = 8
+_RECORDED_EXECUTABLE_LIMIT = 16
 
 
 def _shape_dtype(value):
@@ -1674,23 +1686,32 @@ def _recorded_vector_window_rounds(
     else:
         prev_discrete = ()
 
-    # Optional initial t=0 viz sample (already on host/device at start of round 0, zero scan cost)
+    # Optional initial t=0 viz sample (for both uniform and heterogeneous clocks, zero scan cost)
     initial_viz_frame = None
-    if tier == "viz" and viz_uniform and (plan.worlds[0].start_step % stride == 0):
-        if hasattr(active_viz_extractor, "extract_host_batch"):
-            v0_host = active_viz_extractor.extract_host_batch([starts[wid].state for wid in ids])
-        else:
-            ctrl0_dev = jax.device_put(jax.tree.map(lambda t: t[:, 0], current.arrays[2]), device)
-            v0_dev = jax.vmap(active_viz_extractor, in_axes=(0, 0, p_axes, a_axes))(
-                state, ctrl0_dev, params_u, active_u
-            )
-            v0_host = jax.device_get(v0_dev)
-        p0_host = jax.device_get(rotor_state.rotor_phases_rad) if acc_rotors else None
-        r0_host = jax.device_get(rotor_state.body_roll_rad) if acc_rotors else None
-        v0_valid = np.asarray(
-            [0 if wid in refused else 1 for wid in ids], dtype=np.uint8
-        )[None, :]
-        initial_viz_frame = (v0_host, p0_host, r0_host, v0_valid)
+    if tier == "viz":
+        init_mask = np.asarray(
+            [
+                1 if (wid not in refused and plan.worlds[wi].start_step % stride == 0) else 0
+                for wi, wid in enumerate(ids)
+            ],
+            dtype=np.uint8,
+        )
+        if np.any(init_mask):
+            if hasattr(active_viz_extractor, "extract_host_batch"):
+                v0_host = active_viz_extractor.extract_host_batch(
+                    [starts[wid].state for wid in ids]
+                )
+            else:
+                ctrl0_dev = jax.device_put(
+                    jax.tree.map(lambda t: t[:, 0], current.arrays[2]), device
+                )
+                v0_dev = jax.vmap(active_viz_extractor, in_axes=(0, 0, p_axes, a_axes))(
+                    state, ctrl0_dev, params_u, active_u
+                )
+                v0_host = jax.device_get(v0_dev)
+            p0_host = jax.device_get(rotor_state.rotor_phases_rad) if acc_rotors else None
+            r0_host = jax.device_get(rotor_state.body_roll_rad) if acc_rotors else None
+            initial_viz_frame = (v0_host, p0_host, r0_host, init_mask[None, :])
 
     static_kw = {
         "rows": plan.observation_rows if tier == "forensic" else 0,
@@ -1706,12 +1727,19 @@ def _recorded_vector_window_rounds(
         "max_discrete_events": max_disc_events,
     }
 
+    def _first_live_index(rnd) -> int:
+        for i, is_live in enumerate(rnd.live):
+            if is_live:
+                return i
+        return 0
+
     def _viz_arg_for_round(rnd):
         if tier != "viz":
             return jnp.int32(0)
         origin = rnd.arrays[5]
         if viz_uniform:
-            return np.int32(int(origin[0]) % stride)
+            ref_i = _first_live_index(rnd)
+            return np.int32(int(origin[ref_i]) % stride)
         worlds_n = len(ids)
         vslots = np.full((worlds_n, plan.width), viz_rows, dtype=np.int32)
         for wi in range(worlds_n):
@@ -1756,7 +1784,8 @@ def _recorded_vector_window_rounds(
                     limit_bytes=spec.max_working_bytes,
                     stage="compiled",
                 )
-        return executable(*args), perf_counter(), compile_seconds, memory
+        launched_at = perf_counter()
+        return executable(*args), launched_at, compile_seconds, memory
 
     def masked():
         return [i for i, identity in enumerate(ids) if identity in refused]
@@ -1873,8 +1902,10 @@ def _recorded_vector_window_rounds(
             v_bufs, v_valid, p_buf, r_buf = viz_out
             origin = current.arrays[5]
             if viz_uniform:
-                off0 = int(origin[0]) % stride
-                max_cnt = int(np.max(current.arrays[1]))
+                ref_i = _first_live_index(current)
+                ref_origin = int(origin[ref_i])
+                off0 = ref_origin % stride
+                max_cnt = int(current.arrays[1][ref_i])
                 n_pop = (off0 + max_cnt) // stride
                 if n_pop > 0:
                     v_slice = (
@@ -1892,19 +1923,22 @@ def _recorded_vector_window_rounds(
                     else:
                         vb_h, vv_h = jax.device_get((v_slice, vv_slice))
                         pb_h, rb_h = None, None
+                    vv_h = np.asarray(vv_h, dtype=np.uint8).copy()
+                    for wi in dropped:
+                        vv_h[:, wi] = 0
                 else:
                     vb_h = None
                     vv_h = np.zeros((0, len(ids)), dtype=np.uint8)
                     pb_h = None
                     rb_h = None
                 local_rows = [k * stride - off0 for k in range(1, n_pop + 1)]
-                ref_times = current.times[0]
+                ref_times = current.times[ref_i]
                 t_list = [float(ref_times[min(r, len(ref_times) - 1)]) for r in local_rows]
-                s_list = [int(origin[0]) + r for r in local_rows]
+                s_list = [ref_origin + r for r in local_rows]
                 if round_index == 0 and initial_viz_frame is not None:
                     v0_h, p0_h, r0_h, v0_valid = initial_viz_frame
                     t_arr = np.asarray([float(ref_times[0]), *t_list], dtype=np.float64)
-                    s_arr = np.asarray([int(origin[0]), *s_list], dtype=np.int64)
+                    s_arr = np.asarray([ref_origin, *s_list], dtype=np.int64)
                     vv_arr = np.concatenate([v0_valid, vv_h], axis=0)
                     if vb_h is None:
                         ch_h = {k: np.asarray(v0_h[k])[None] for k in v0_h}
@@ -1937,12 +1971,22 @@ def _recorded_vector_window_rounds(
                     r_arr = None if rb_h is None else np.asarray(rb_h)
             else:
                 # Heterogeneous layout [worlds, viz_rows, ...] -> [viz_rows, worlds, ...]
-                vb_h, vv_h = jax.device_get((v_bufs, v_valid))
-                pb_h = jax.device_get(p_buf) if acc_rotors else None
-                rb_h = jax.device_get(r_buf) if acc_rotors else None
-                vv_arr = np.swapaxes(np.asarray(vv_h, dtype=np.uint8), 0, 1)
-                n_used = int(np.max(np.sum(vv_arr, axis=0), initial=0))
-                vv_arr = vv_arr[:n_used]
+                if acc_rotors:
+                    vb_h, vv_h, pb_h, rb_h = jax.device_get((v_bufs, v_valid, p_buf, r_buf))
+                else:
+                    vb_h, vv_h = jax.device_get((v_bufs, v_valid))
+                    pb_h, rb_h = None, None
+                vv_full = np.swapaxes(np.asarray(vv_h, dtype=np.uint8), 0, 1).copy()
+                for wi in dropped:
+                    vv_full[:, wi] = 0
+                n_used = 0
+                for wi in range(len(ids)):
+                    if not current.live[wi] or wi in dropped:
+                        continue
+                    off = int(origin[wi]) % stride
+                    cnt = int(current.arrays[1][wi])
+                    n_used = max(n_used, (off + cnt) // stride)
+                vv_arr = vv_full[:n_used]
                 ch_h = {
                     k: np.swapaxes(np.asarray(v), 0, 1)[:n_used] for k, v in vb_h.items()
                 }
@@ -1951,7 +1995,7 @@ def _recorded_vector_window_rounds(
                 t_mat = np.zeros((n_used, len(ids)), dtype=np.float64)
                 s_mat = np.zeros((n_used, len(ids)), dtype=np.int64)
                 for wi in range(len(ids)):
-                    if not current.live[wi]:
+                    if not current.live[wi] or wi in dropped:
                         continue
                     off = int(origin[wi]) % stride
                     cnt = int(current.arrays[1][wi])
@@ -1959,7 +2003,26 @@ def _recorded_vector_window_rounds(
                     for k_idx, r in enumerate(rows_w[:n_used]):
                         t_mat[k_idx, wi] = float(current.times[wi][r])
                         s_mat[k_idx, wi] = int(origin[wi]) + r
-                t_arr, s_arr = t_mat, s_mat
+                if round_index == 0 and initial_viz_frame is not None:
+                    v0_h, p0_h, r0_h, v0_valid = initial_viz_frame
+                    t0_row = np.asarray(
+                        [float(current.times[wi][0]) for wi in range(len(ids))], dtype=np.float64
+                    )[None, :]
+                    s0_row = np.asarray(
+                        [int(origin[wi]) for wi in range(len(ids))], dtype=np.int64
+                    )[None, :]
+                    t_arr = np.concatenate([t0_row, t_mat], axis=0)
+                    s_arr = np.concatenate([s0_row, s_mat], axis=0)
+                    vv_arr = np.concatenate([v0_valid, vv_arr], axis=0)
+                    ch_h = {
+                        k: np.concatenate([np.asarray(v0_h[k])[None], ch_h[k]], axis=0)
+                        for k in v0_h
+                    }
+                    if acc_rotors:
+                        p_arr = np.concatenate([np.asarray(p0_h)[None], p_arr], axis=0)
+                        r_arr = np.concatenate([np.asarray(r0_h)[None], r_arr], axis=0)
+                else:
+                    t_arr, s_arr = t_mat, s_mat
 
             if vb_h is not None:
                 viz_transfer_bytes += sum(int(np.asarray(v).nbytes) for v in vb_h.values())
@@ -1984,6 +2047,7 @@ def _recorded_vector_window_rounds(
                 body_roll_rad=r_arr,
                 rotor_phase_origin="simulated",
                 discrete_events=disc_events,
+                discrete_event_overflow=disc_overflow,
                 transfer_bytes=viz_transfer_bytes,
             )
 
@@ -2102,6 +2166,9 @@ def _recorded_vector_window_rounds(
         }
         if viz_chunk is not None:
             resources["viz_telemetry"] = viz_chunk
+        if active_disc_fn is not None:
+            resources["discrete_events"] = disc_events
+            resources["discrete_event_overflow"] = disc_overflow
         if refusal_snapshots:
             resources["refusal_snapshots"] = MappingProxyType(dict(refusal_snapshots))
 
@@ -2445,6 +2512,8 @@ def run_vector_windowed(
     sink_seconds, memory, endings = 0.0, None, None
     gone = MappingProxyType(dict(refused or {}))
     viz_chunks = []
+    all_disc_events = []
+    saw_disc_stream = False
     total_viz_bytes = 0
     total_disc_events = 0
     total_disc_overflow = 0
@@ -2495,6 +2564,9 @@ def run_vector_windowed(
             total_disc_overflow += int(last_recording_meta.get("discrete_event_overflow", 0))
         if collect_viz and "viz_telemetry" in window.resources:
             viz_chunks.append(window.resources["viz_telemetry"])
+        if "discrete_events" in window.resources:
+            saw_disc_stream = True
+            all_disc_events.extend(window.resources["discrete_events"])
         if "refusal_snapshots" in window.resources:
             refusal_snapshots.update(window.resources["refusal_snapshots"])
         if sink is not None:
@@ -2542,6 +2614,9 @@ def run_vector_windowed(
         extra_resources["total_viz_transfer_bytes"] = total_viz_bytes
         if viz_traj is not None:
             extra_resources["viz_telemetry"] = viz_traj
+        if saw_disc_stream:
+            extra_resources["discrete_events"] = tuple(all_disc_events)
+            extra_resources["discrete_event_overflow"] = total_disc_overflow
         if refusal_snapshots:
             extra_resources["refusal_snapshots"] = MappingProxyType(refusal_snapshots)
     return WindowedBatchResult(

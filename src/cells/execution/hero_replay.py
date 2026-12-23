@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from time import perf_counter
 from types import MappingProxyType
 from typing import Any, Literal, NamedTuple
@@ -99,6 +99,14 @@ TIER_TO_RECORDING = {
     "viz": "viz",
     "forensic": "full",
 }
+
+
+def _coerce_viz_channels(value: Any) -> tuple[str, ...] | None:
+    if value is None:
+        return None
+    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+        raise ConfigError("viz_channels must be a non-empty sequence of channel names")
+    return tuple(value)
 
 
 def _check_positive_int(value: Any, name: str) -> int:
@@ -329,7 +337,16 @@ class RecordingPolicy:
             return 0
         dt_val = _check_positive_float(dt, "dt")
         if self.viz_stride is not None and self.viz_hz is not None:
-            raw = 1.0 / (self.viz_hz * dt_val)
+            denom = self.viz_hz * dt_val
+            if denom == 0.0:
+                raise ConfigError(
+                    f"viz_hz={self.viz_hz!r} with dt={dt_val!r} underflows to infinite stride"
+                )
+            raw = 1.0 / denom
+            if not math.isfinite(raw):
+                raise ConfigError(
+                    f"viz_hz={self.viz_hz!r} with dt={dt_val!r} overflows integer stride"
+                )
             if abs(raw - float(self.viz_stride)) > 1e-6 * max(1.0, float(self.viz_stride)):
                 raise ConfigError(
                     f"Conflicting viz_stride={self.viz_stride} and viz_hz={self.viz_hz} "
@@ -339,7 +356,16 @@ class RecordingPolicy:
         if self.viz_stride is not None:
             return int(self.viz_stride)
         if self.viz_hz is not None:
-            raw = 1.0 / (self.viz_hz * dt_val)
+            denom = self.viz_hz * dt_val
+            if denom == 0.0:
+                raise ConfigError(
+                    f"viz_hz={self.viz_hz!r} with dt={dt_val!r} underflows to infinite stride"
+                )
+            raw = 1.0 / denom
+            if not math.isfinite(raw) or raw > float(2**62):
+                raise ConfigError(
+                    f"viz_hz={self.viz_hz!r} with dt={dt_val!r} overflows integer stride"
+                )
             if raw < 1.0 - 1e-9:
                 raise ConfigError(
                     f"viz_hz={self.viz_hz:g} Hz exceeds simulation step frequency "
@@ -484,8 +510,12 @@ class RecordingPolicy:
         if not isinstance(data, Mapping):
             raise ConfigError("Expected a RecordingPolicy or mapping")
         kwargs = dict(data)
+        allowed = {f.name for f in fields(cls)}
+        unknown = sorted(set(kwargs) - allowed)
+        if unknown:
+            raise ConfigError(f"Unknown RecordingPolicy field(s): {unknown!r}")
         if "viz_channels" in kwargs and kwargs["viz_channels"] is not None:
-            kwargs["viz_channels"] = tuple(kwargs["viz_channels"])
+            kwargs["viz_channels"] = _coerce_viz_channels(kwargs["viz_channels"])
         return cls(**kwargs)
 
 
@@ -526,7 +556,7 @@ def resolve_recording_policy(
         base_tier="study" if base_tier is None else base_tier,  # type: ignore[arg-type]
         viz_stride=viz_stride,
         viz_hz=viz_hz,
-        viz_channels=None if viz_channels is None else tuple(viz_channels),
+        viz_channels=_coerce_viz_channels(viz_channels),
         channel_mask=channel_mask,
         accumulate_rotor_phases=accumulate_rotor_phases,
     )
@@ -741,7 +771,12 @@ class VizWindowChunk:
     body_roll_rad: np.ndarray | None = None  # [F, B]
     rotor_phase_origin: Literal["simulated", "reconstructed"] = "simulated"
     discrete_events: tuple[DiscreteSwitchEvent, ...] = ()
+    discrete_event_overflow: int = 0
     transfer_bytes: int = 0
+
+    @property
+    def has_discrete_event_overflow(self) -> bool:
+        return self.discrete_event_overflow > 0
 
 
 @dataclass(frozen=True)
@@ -757,17 +792,23 @@ class VizTrajectory:
     body_roll_rad: np.ndarray | None = None
     rotor_phase_origin: Literal["simulated", "reconstructed"] = "simulated"
     discrete_events: tuple[DiscreteSwitchEvent, ...] = ()
+    discrete_event_overflow: int = 0
     total_transfer_bytes: int = 0
 
     @property
     def frame_count(self) -> int:
         return int(self.times.shape[0])
 
+    @property
+    def has_discrete_event_overflow(self) -> bool:
+        return self.discrete_event_overflow > 0
+
 
 def concat_viz_chunks(chunks: Sequence[VizWindowChunk]) -> VizTrajectory | None:
     """Concatenate per-window ``VizWindowChunk`` records into a single ``VizTrajectory``."""
     nonempty = [c for c in chunks if c.times.shape[0] > 0]
     all_events = tuple(ev for c in chunks for ev in c.discrete_events)
+    total_overflow = sum(int(c.discrete_event_overflow) for c in chunks)
     total_bytes = sum(int(c.transfer_bytes) for c in chunks)
     if not nonempty:
         if not chunks:
@@ -783,6 +824,7 @@ def concat_viz_chunks(chunks: Sequence[VizWindowChunk]) -> VizTrajectory | None:
             body_roll_rad=ref.body_roll_rad,
             rotor_phase_origin=ref.rotor_phase_origin,
             discrete_events=all_events,
+            discrete_event_overflow=total_overflow,
             total_transfer_bytes=total_bytes,
         )
     ref = nonempty[0]
@@ -818,6 +860,7 @@ def concat_viz_chunks(chunks: Sequence[VizWindowChunk]) -> VizTrajectory | None:
         body_roll_rad=body_roll,
         rotor_phase_origin=ref.rotor_phase_origin,
         discrete_events=all_events,
+        discrete_event_overflow=total_overflow,
         total_transfer_bytes=total_bytes,
     )
 
@@ -918,12 +961,15 @@ def verify_endpoint_parity(
     rtol: float = 0.0,
     atol: float = 0.0,
     pass1_world_count: int | None = None,
+    expected_worlds: Sequence[int] | None = None,
 ) -> EndpointParityReport:
     """Verify Pass 2 hero endpoints match Pass 1 endpoints; fail closed on any drift.
 
     With default ``rtol=0.0, atol=0.0``, enforces strict bitwise equality across every state
-    array leaf and checkpoint metadata field. Raises ``EndpointParityError`` (a subclass of
-    ``NumericalError`` and ``RuntimeError``) on any mismatch, shape/dtype change, or NaN/Inf.
+    array leaf and checkpoint metadata field. When ``expected_worlds`` is provided, also fails
+    closed if Pass 2 drops any selected hero world or returns unexpected extra world IDs. Raises
+    ``EndpointParityError`` (a subclass of ``NumericalError`` and ``RuntimeError``) on any
+    mismatch, missing/extra hero ID, shape/dtype change, or NaN/Inf.
     """
     if isinstance(rtol, (bool, np.bool_)) or rtol < 0.0 or not math.isfinite(float(rtol)):
         raise ConfigError(f"rtol must be a finite non-negative number, got {rtol!r}")
@@ -933,10 +979,26 @@ def verify_endpoint_parity(
 
     m1 = _endpoints_mapping(pass1_endpoints)
     m2 = _endpoints_mapping(pass2_endpoints)
-    if not m2:
-        raise ConfigError("Pass 2 returned zero hero endpoints to verify")
-
-    checked = tuple(m2.keys())
+    if expected_worlds is not None:
+        expected_tuple = tuple(expected_worlds)
+        expected_set = set(expected_tuple)
+        actual_set = set(m2.keys())
+        missing = [wid for wid in expected_tuple if wid not in actual_set]
+        extra = [wid for wid in m2.keys() if wid not in expected_set]
+        if missing or extra:
+            parts = []
+            if missing:
+                parts.append(f"missing expected hero world(s) {missing!r}")
+            if extra:
+                parts.append(f"unexpected extra world(s) {extra!r}")
+            raise EndpointParityError(
+                "Pass 2 endpoint keys do not match selected hero worlds: " + "; ".join(parts)
+            )
+        checked = expected_tuple
+    else:
+        if not m2:
+            raise ConfigError("Pass 2 returned zero hero endpoints to verify")
+        checked = tuple(m2.keys())
     per_world: dict[int, float] = {}
     per_field: dict[str, float] = {}
     max_abs = 0.0
@@ -1095,9 +1157,9 @@ def replay_selected_worlds(
     checkpoints: Any = None,
     pass1_policy: RecordingPolicy | None = None,
     pass2_policy: RecordingPolicy | None = None,
-    recording: Literal["viz", "full"] = "viz",
+    recording: Literal["viz", "full"] | None = None,
     tier: Literal["viz", "forensic"] | None = None,
-    base_tier: Literal["study", "endpoint"] = "study",
+    base_tier: Literal["study", "endpoint"] | None = None,
     viz_stride: int | None = None,
     viz_hz: float | None = None,
     viz_channels: Sequence[str] | None = None,
@@ -1145,16 +1207,27 @@ def replay_selected_worlds(
             f"Pass 1 policy must be zero-frame ('endpoint' or 'study'), got tier={p1_policy.tier!r}"
         )
 
+    has_pass2_kwargs = any(
+        x is not None
+        for x in (recording, tier, base_tier, viz_stride, viz_hz, viz_channels, channel_mask)
+    ) or bool(accumulate_rotor_phases)
     if pass2_policy is not None:
+        if has_pass2_kwargs:
+            raise ConfigError(
+                "Pass either pass2_policy or individual recording/tier/base_tier/viz_*/"
+                "accumulate_rotor_phases keyword arguments, not both"
+            )
         p2_policy = RecordingPolicy.from_dict(pass2_policy)
     else:
+        eff_recording = "viz" if (tier is None and recording is None) else recording
+        eff_base = "study" if base_tier is None else base_tier
         p2_policy = RecordingPolicy(
             tier=tier,
-            recording=None if tier is not None else recording,
-            base_tier=base_tier,
+            recording=eff_recording,
+            base_tier=eff_base,
             viz_stride=viz_stride,
             viz_hz=viz_hz,
-            viz_channels=None if viz_channels is None else tuple(viz_channels),
+            viz_channels=_coerce_viz_channels(viz_channels),
             channel_mask=channel_mask,
             accumulate_rotor_phases=accumulate_rotor_phases,
         )
@@ -1249,7 +1322,9 @@ def replay_selected_worlds(
     ver_start = perf_counter()
     ep1 = extract_endpoints(pass1) if extract_endpoints is not None else pass1
     ep2 = extract_endpoints(pass2) if extract_endpoints is not None else pass2
-    parity = verify_endpoint_parity(ep1, ep2, rtol=rtol, atol=atol)
+    parity = verify_endpoint_parity(
+        ep1, ep2, rtol=rtol, atol=atol, expected_worlds=chosen
+    )
     verify_seconds = perf_counter() - ver_start
 
     viz_traj = None
