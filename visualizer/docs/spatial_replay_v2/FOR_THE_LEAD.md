@@ -3490,3 +3490,51 @@ stack's top before the note is `b942ac6be`; the commit over it adds this note an
 - `moving_slot_division@1` gives D534 as its source, though its newest record is D540's.
 - The machines manifest tells which piece the builders refuse only by the name of its role. A key for it would let a reader say it
   without knowing the machine.
+
+### The twenty-fourth head: the Machines bench draws what were cards, 23 December 2026
+
+One push over the twenty-third head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`; no file the
+gate watches changes, nothing of `src/`, and no engine file is read anew: the engine's data stays that of the twenty-third head.
+
+**What it holds.**
+
+- **Shapes where there were cards**, drawn and cards now, of each bench: planarian 73 and 0 (57 and 16 before), human 76 and 0
+  (56 and 20), mouse 76 and 0 (27 and 49), fruit fly 73 and 0 (25 and 48), thale cress 39 and 5 (6 and 38), *M. pneumoniae* 10 and 1
+  (2 and 9), JCVI-syn3A 8 and 1 (1 and 8). E. coli's, Physarum's and Haloferax's benches keep what they draw.
+- **Every one is measured from an experimental structure of the Protein Data Bank** by the viewer's own tool, except the shelf's
+  general figures. The species' own is taken where one can be measured. Else a relative's stands there, and the panel says so first,
+  before any number: the entry, the organism, and that it is an approximation for the species. Sixteen units of the law inventory
+  have no structure of their own protein; for those the panel begins "This is not a structure of ...", then says what stands there and
+  why (`schema/MACHINE_CATALOGUE.md`).
+- **A borrowed shape adds no claim.** It joins none of its chains to the species' proteins, makes no candidate a part, and changes
+  nothing said of what Cells models or of any status. The builder refuses a relative's size for a machine that no protein of the
+  species is named with.
+- **Seven cards stay, each with its reason.** On the thale cress's bench the TOM complex, dynactin, axonemal dynein and myosin II have no
+  protein of its own named with them, and cytoplasmic dynein has only light chains. The RNA degradosome of the two small
+  bacteria has only enolase as a candidate, and the one piece in hand is of RNase E.
+- **The planarian's shelf** draws its last four organelles: three at general figures from reviews, each said to be general and no
+  measurement of a planarian, and the rhabdite at another planarian's length, its width said to be the picture's choice.
+- **Faults mended on the way.** Thirty machines and units of one kind of chain were drawn half pale when chosen. Channels whose
+  like chains give a sure axis lay on their side and now stand. On a 390 px phone a name lay over the human's Golgi, so no press reached
+  it. A rounding difference sent a tray's last shape to a row of its own. A tray's corner flickered. E. coli's FtsH note said that no
+  entry holds the part that cuts proteins; 7WI4 does.
+
+**Who decided what.** The owner asked for the shapes still missing. The rules by which they were chosen are the viewer lane's, and the
+files say so.
+
+**How it was checked.**
+
+- **The whole release check at `714ac313f`**, the stack's top before this note. The browser's release set: all 129 scenarios, 3,685 of
+  3,685 checks, on the graphics card. The Node release set: 1,238 rows, 1,237 passed, none failed, 1 not run (it needs a folder of a
+  real run's output).
+- **Every shape is made again from its download**, byte for byte, by the contract's own call. That row now works four at a time and
+  takes 4 minutes where it took 13.
+- **Rows with planted faults** hold which entries are a species' own, that a relative joins no protein, the stand-ins' words, the seven
+  cards' reasons, the full colour of a chosen channel, and that like-chained channels stand.
+
+**What is not level, said plainly.**
+
+- **A channel or carrier without a sure axis can still lie over**: the sodium and calcium channels of one long chain, and the carriers.
+- **A tray's name can still cover small shapes** in the tray behind it on a phone, and one name does on the mouse's wide bench.
+- **Published files are close to one ceiling**: 506 of the 511 that an artifact's version may hold. The live site has no such ceiling.
+  The next shapes need fewer or larger packs.
