@@ -28,7 +28,12 @@ from cells.laws.electrochemistry import R
 from cells.laws.reactions import rapid_binding as rb
 from cells.laws.reactions import rapid_proton_buffer as rpb
 from cells.numerics import ideal_mixing
-from cells.numerics.compensated_sum import compensated_axis_sum
+from cells.numerics.compensated_sum import (
+    _barrier,
+    compensated_axis_sum,
+    pair_add,
+    two_sum,
+)
 from cells.numerics.species_sums import species_sum
 
 PL_PER_M3 = 1e15
@@ -1928,6 +1933,58 @@ def _gaussian_3x3x3_stencils(pos_m, low_m, dx_m, shape_xyz, periodic_xyz, sigmas
     return indices, w_norm
 
 
+_VELTKAMP_SPLIT = float((1 << 27) + 1)  # 2^27 + 1 exact binary64 Dekker/Veltkamp split constant.
+
+
+def _veltkamp_split(x, *, xp):
+    """Exact binary64 Veltkamp split x = x_hi + x_lo (<= 26 mantissa bits each)."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            c = _VELTKAMP_SPLIT * x
+            x_hi = c - (c - x)
+            x_lo = x - x_hi
+            return x_hi, x_lo
+    c = _barrier(_VELTKAMP_SPLIT * x, xp)
+    x_hi = _barrier(c - _barrier(c - x, xp), xp)
+    x_lo = _barrier(x - x_hi, xp)
+    return x_hi, x_lo
+
+
+def _two_prod(x, y, *, xp, y_split=None):
+    """Exact binary64 Dekker error-free product (p, err) with p + err == x * y in Q."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            p = x * y
+            x_hi, x_lo = _veltkamp_split(x, xp=np)
+            y_hi, y_lo = _veltkamp_split(y, xp=np) if y_split is None else y_split
+            err = (((x_hi * y_hi - p) + x_hi * y_lo) + x_lo * y_hi) + x_lo * y_lo
+            return p, err
+    p = _barrier(x * y, xp)
+    x_hi, x_lo = _veltkamp_split(x, xp=xp)
+    y_hi, y_lo = _veltkamp_split(y, xp=xp) if y_split is None else y_split
+    t1 = _barrier(_barrier(x_hi * y_hi, xp) - p, xp)
+    t2 = _barrier(t1 + _barrier(x_hi * y_lo, xp), xp)
+    t3 = _barrier(t2 + _barrier(x_lo * y_hi, xp), xp)
+    err = _barrier(t3 + _barrier(x_lo * y_lo, xp), xp)
+    return p, err
+
+
+def _dd_div(a_hi, a_lo, d, *, xp, d_split=None):
+    """Correctly-rounded double-double / float64 quotient (accurate to <= 0.500...1 ULP)."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            q1 = a_hi / d
+            p_hi, p_lo = _two_prod(q1, d, xp=np, y_split=d_split)
+            r_hi, r_lo = pair_add((a_hi, a_lo), (-p_hi, -p_lo), xp=np)
+            q2 = (r_hi + r_lo) / d
+            return q1 + q2
+    q1 = _barrier(a_hi / d, xp)
+    p_hi, p_lo = _two_prod(q1, d, xp=xp, y_split=d_split)
+    r_hi, r_lo = pair_add((a_hi, a_lo), (-p_hi, -p_lo), xp=xp)
+    q2 = _barrier(_barrier(r_hi + r_lo, xp) / d, xp)
+    return _barrier(q1 + q2, xp)
+
+
 def _merge_1d_axis_stencils(idx_d, ov_d, *, xp):
     """Merge duplicate 1D voxel indices along one axis (static shape [P, M_d]) in O(P * M_d^2)
     and normalize positive overlaps to sum to 1 (returning 0 weights for zero-overlap rows such
@@ -1942,13 +1999,13 @@ def _merge_1d_axis_stencils(idx_d, ov_d, *, xp):
     is_first = ~xp.any(eq & lower_mask, axis=2)  # [P, M_d]
     summed = xp.sum(xp.where(eq, ov_d[:, None, :], 0.0), axis=2)
     ov_merged = xp.where(is_first, summed, 0.0)
-    tot = xp.sum(ov_merged, axis=1, keepdims=True)
+    if xp is not np:
+        ov_merged = _barrier(ov_merged, xp)
+    tot = compensated_axis_sum(ov_merged, axis=1, xp=xp)[:, None]
     row_ok = xp.isfinite(tot) & (tot > 0.0)
     safe_tot = xp.where(row_ok, tot, 1.0)
     if xp is not np:
-        import jax
-
-        safe_tot = jax.lax.optimization_barrier(xp.broadcast_to(safe_tot, ov_merged.shape))
+        safe_tot = _barrier(xp.broadcast_to(safe_tot, ov_merged.shape), xp)
     w_d = xp.where(row_ok, ov_merged / safe_tot, 0.0)
     return idx_d, w_d
 
@@ -1966,16 +2023,17 @@ def _box_overlap_stencils(
 ):
     """Exact Cartesian voxel-overlap stencils [P, Mx*My*Mz] for axis-aligned box footprints.
 
-    Pre-merges duplicate wrapped indices along each 1D axis in O(P * M_d^2) before forming
-    the 3D Cartesian product, guaranteeing every active slot (weights > 0) names a unique
-    flat voxel index, and applies compensated proportional 3D normalization so large-rho
-    boxes preserve both |sum(w) - 1| <= 2 ULPs and f_occ = rho * w <= 1 + 2 ULPs.
+    Evaluates box edges and local-voxel intersections in barriered double-double arithmetic
+    (`two_sum`, `pair_add`, Dekker `_two_prod`) relative to the exact starting voxel `i0 * dx`,
+    guaranteeing exact rational face classification (zero spurious overlap at exact touching
+    faces while preserving genuine ±1 ULP overlaps), translation-invariant width preservation
+    (`f_occ = rho * w <= 1 + 2 ULPs` even thousands of grid cells from the origin), and
+    bit-for-bit NumPy == compiled JAX CPU == partial `jax.vmap` parity. Pre-merges duplicate
+    wrapped indices along each 1D axis in O(P * M_d^2) before forming the 3D Cartesian product.
     """
     nx, ny, nz = shape_xyz
     mx, my, mz = box_span_xyz
     p_cnt = pos_m.shape[0]
-    if xp is not np:
-        import jax
 
     pos_ok = xp.all(xp.isfinite(pos_m), axis=1)
     size_ok = xp.all(xp.isfinite(box_sizes_m) & (box_sizes_m > 0.0), axis=1)
@@ -1986,30 +2044,58 @@ def _box_overlap_stencils(
     axis_weights = []
     axis_ok = pos_ok & size_ok
     for d, (n_dim, m_d) in enumerate(zip(shape_xyz, box_span_xyz, strict=True)):
+        # Carry pos/size shape (including partial jax.vmap batch dims) into barriers on
+        # dx_m[d] and low_m[d] so XLA preserves IEEE 754 division and EFT semantics.
         if xp is not np:
-            # Carry pos/size shape (including vmap batch dims) into the barrier on dx_m[d]
-            # so XLA preserves IEEE 754 division instead of rewriting `/ dx` to `* (1.0 / dx)`,
-            # and barrier `(u_c, h_d)` so LLVM cannot FMA-contract `u_c - h_d`.
-            dx_d = jax.lax.optimization_barrier(xp.where(pos_ok & size_ok, dx_m[d], dx_m[d]))
-            u_c = (safe_pos[:, d] - low_m[d]) / dx_d
-            h_d = (0.5 * safe_size[:, d]) / dx_d
-            u_c, h_d = jax.lax.optimization_barrier((u_c, h_d))
+            dx_b = _barrier(xp.where(pos_ok & size_ok, dx_m[d], dx_m[d]), xp)
+            low_b = _barrier(xp.where(pos_ok & size_ok, low_m[d], low_m[d]), xp)
         else:
-            u_c = (safe_pos[:, d] - low_m[d]) / dx_m[d]
-            h_d = 0.5 * safe_size[:, d] / dx_m[d]
-        u_a = u_c - h_d
-        u_b = u_c + h_d
-        i0 = xp.floor(u_a).astype(xp.int64)
+            dx_b = np.full((p_cnt,), dx_m[d], dtype=np.float64)
+            low_b = np.full((p_cnt,), low_m[d], dtype=np.float64)
+        dx_split = _veltkamp_split(dx_b, xp=xp)
+
+        half_d = 0.5 * safe_size[:, d]
+        z_p = xp.zeros_like(half_d)
+        c_hi, c_lo = two_sum(safe_pos[:, d], -low_b, xp=xp)
+        a_hi, a_lo = pair_add((c_hi, c_lo), (-half_d, z_p), xp=xp)
+        b_hi, b_lo = pair_add((c_hi, c_lo), (half_d, z_p), xp=xp)
+
+        q0 = a_hi / dx_b
         if xp is not np:
-            # Materialize `(u_a, u_b, i0)` once so XLA loop fusion cannot duplicate `i0`
-            # with different contraction across the index (`idx_d`) and overlap (`ov`) paths.
-            u_a, u_b, i0 = jax.lax.optimization_barrier((u_a, u_b, i0))
-        raw_i = i0[:, None] + xp.arange(m_d, dtype=xp.int64)[None, :]
-        raw_f = raw_i.astype(xp.float64)
-        ov = xp.maximum(
-            0.0, xp.minimum(u_b[:, None], raw_f + 1.0) - xp.maximum(u_a[:, None], raw_f)
-        )
+            q0 = _barrier(q0, xp)
+        i0 = xp.floor(q0).astype(xp.int64)
+        p0_hi, p0_lo = _two_prod(i0.astype(xp.float64), dx_b, xp=xp, y_split=dx_split)
+        ra_hi, ra_lo = pair_add((a_hi, a_lo), (-p0_hi, -p0_lo), xp=xp)
+        ra_minus_dx_hi, _ = pair_add((ra_hi, ra_lo), (-dx_b, z_p), xp=xp)
+        step = xp.where(ra_hi < 0.0, -1, xp.where(ra_minus_dx_hi >= 0.0, 1, 0)).astype(xp.int64)
+        i0 = i0 + step
+
         is_per = periodic_xyz[d]
+        i0 = xp.where(is_per, i0, xp.maximum(i0, 0))
+        if xp is not np:
+            i0 = _barrier(i0, xp)
+
+        p0_hi, p0_lo = _two_prod(i0.astype(xp.float64), dx_b, xp=xp, y_split=dx_split)
+        ra_hi, ra_lo = pair_add((a_hi, a_lo), (-p0_hi, -p0_lo), xp=xp)
+        rb_hi, rb_lo = pair_add((b_hi, b_lo), (-p0_hi, -p0_lo), xp=xp)
+
+        local_a = _dd_div(ra_hi, ra_lo, dx_b, xp=xp, d_split=dx_split)
+        local_b = _dd_div(rb_hi, rb_lo, dx_b, xp=xp, d_split=dx_split)
+        width_d = safe_size[:, d] / dx_b
+        if xp is not np:
+            local_a, local_b, width_d = _barrier((local_a, local_b, width_d), xp)
+        # Preserve exact width symmetry when ra/dx is so tiny (< 0.5 ULP of width_d)
+        # that local_b = fl(ra/dx + width_d) already rounded back to width_d.
+        local_a = xp.where((local_a > 0.0) & (local_b == width_d), 0.0, local_a)
+
+        k_idx = xp.arange(m_d, dtype=xp.int64)[None, :]
+        k_f = k_idx.astype(xp.float64)
+        ov = xp.maximum(
+            0.0,
+            xp.minimum(local_b[:, None], k_f + 1.0) - xp.maximum(local_a[:, None], k_f),
+        )
+
+        raw_i = i0[:, None] + k_idx
         in_b = (raw_i >= 0) & (raw_i < n_dim)
         ov = xp.where(is_per, ov, xp.where(in_b, ov, 0.0))
         idx_d = xp.where(is_per, xp.mod(raw_i, n_dim), xp.clip(raw_i, 0, n_dim - 1))
@@ -2032,12 +2118,12 @@ def _box_overlap_stencils(
         w_norm = xp.where(axis_ok[:, None], xp.ones((p_cnt, 1), dtype=xp.float64), xp.nan)
     else:
         if xp is not np:
-            w_3d = jax.lax.optimization_barrier(w_3d)
+            w_3d = _barrier(w_3d, xp)
         s_3d = compensated_axis_sum(w_3d, axis=1, xp=xp)[:, None]
         s3_ok = xp.isfinite(s_3d) & (s_3d > 0.0)
         safe_s3 = xp.where(s3_ok, s_3d, 1.0)
         if xp is not np:
-            safe_s3 = jax.lax.optimization_barrier(xp.broadcast_to(safe_s3, w_3d.shape))
+            safe_s3 = _barrier(xp.broadcast_to(safe_s3, w_3d.shape), xp)
         w_norm = xp.where(axis_ok[:, None] & s3_ok, w_3d / safe_s3, xp.nan)
     return flat_idx, w_norm
 
@@ -2124,15 +2210,40 @@ def compute_stencils(
 
 
 def footprints_overlap(indices, weights, *, xp):
-    """True iff two distinct ports share an active stencil voxel (weights > 0)."""
-    p_cnt = indices.shape[0]
-    if p_cnt <= 1:
-        return xp.asarray(False)
-    active = weights > 0.0  # [P, K]
-    same_vox = indices[:, :, None, None] == indices[None, None, :, :]
-    both_active = active[:, :, None, None] & active[None, None, :, :]
-    diff_port = (~xp.eye(p_cnt, dtype=bool))[:, None, :, None]
-    return xp.any(diff_port & both_active & same_vox)
+    """True iff two distinct ports share an active stencil voxel (weights > 0).
+
+    Runs in O(P * K log(P * K)) time and O(P * K) memory via lexicographic sorting by
+    (active, voxel_index, port_id), handling arbitrary int64 voxel indices and within-port
+    duplicate slots identically to a pairwise check without allocating (P * K)^2 tensors.
+    """
+    p_cnt, k_st = indices.shape
+    if p_cnt <= 1 or k_st == 0:
+        return xp.asarray(False, dtype=bool)
+    active = (weights > 0.0).reshape(-1)
+    if xp is np:
+        if not bool(np.any(active)):
+            return np.asarray(False, dtype=bool)
+        vox_a = np.asarray(indices, dtype=np.int64).reshape(-1)[active]
+        if vox_a.shape[0] <= 1:
+            return np.asarray(False, dtype=bool)
+        port_a = np.repeat(np.arange(p_cnt, dtype=np.int64), k_st)[active]
+        order = np.lexsort((port_a, vox_a))
+        vs = vox_a[order]
+        ps = port_a[order]
+        return np.asarray(bool(np.any((vs[1:] == vs[:-1]) & (ps[1:] != ps[:-1]))), dtype=bool)
+    import jax
+
+    vox = xp.asarray(indices, dtype=xp.int64).reshape(-1)
+    port = xp.repeat(xp.arange(p_cnt, dtype=xp.int64), k_st)
+    act_s, vox_s, port_s = jax.lax.sort(
+        (active.astype(xp.int8), vox, port), dimension=0, num_keys=3
+    )
+    return xp.any(
+        (act_s[:-1] > 0)
+        & (act_s[1:] > 0)
+        & (vox_s[:-1] == vox_s[1:])
+        & (port_s[:-1] != port_s[1:])
+    )
 
 
 def sample_ports(grid, indices, weights, *, volume_ratios=None, xp):
