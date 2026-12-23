@@ -6310,6 +6310,326 @@ def test_physical_contact_box_stencils_and_refusals():
     assert np.array_equal(np.asarray(idx_nd_v)[0], idx_nd_np)
     assert np.array_equal(np.asarray(w_nd_v)[0], w_nd_np)
 
+    # 9. External review Finding 2 (High): exact touching faces have 0.0 spurious overlap while
+    #    a genuine -1 ULP penetration still produces positive overlap (NumPy == jax.jit, total &
+    #    increment). Two 1.6x2x2 um boxes at x=1.2 um ([0.4, 2.0]) and a third at x=2.8 um
+    #    ([2.0, 3.6]) on a 1 um uniform 2 mM grid (V_contact = 6.4e-3 pL -> 0.0128 fmol).
+    eps64 = float(np.finfo(float).eps)
+    sz_f2 = np.tile(np.array([[1.6e-6, 2.0e-6, 2.0e-6]], dtype=np.float64), (3, 1))
+    v_c_f2 = cg.PL_PER_M3 * 1.6e-6 * 2.0e-6 * 2.0e-6
+    v_vox_f2 = cg.PL_PER_M3 * 1e-6 * 1e-6 * 1e-6
+    rho_f2 = np.full(3, v_c_f2 / v_vox_f2, dtype=np.float64)
+    g_f2_tot = np.full((1, 4, 4, 6), 2.0e-3, dtype=np.float64)
+    nb_f2 = np.array([1.5e-3], dtype=np.float64)
+    dg_f2 = g_f2_tot - nb_f2[:, None, None, None]
+
+    def _f2_kernel(pos_a):
+        idx_k, w_k = cg.compute_stencils(
+            pos_a,
+            jnp.zeros(3, dtype=jnp.float64),
+            jnp.full(3, 1e-6, dtype=jnp.float64),
+            (6, 4, 4),
+            jnp.zeros(3, dtype=bool),
+            jnp.full(3, cg.FOOTPRINT_BOX, dtype=jnp.int64),
+            jnp.ones(3, dtype=jnp.float64),
+            27,
+            box_sizes_m=jnp.asarray(sz_f2),
+            box_span_xyz=(3, 3, 3),
+            xp=jnp,
+        )
+        sig_k, _ = cg.compute_overlap_partitions(
+            idx_k, w_k, 6 * 4 * 4, volume_ratios=jnp.asarray(rho_f2), xp=jnp
+        )
+        st_tot_k = cg.sample_ports_partitioned(
+            jnp.asarray(g_f2_tot), idx_k, w_k, sig_k, volume_ratios=jnp.asarray(rho_f2), xp=jnp
+        )
+        st_inc_k, _ = cg.sample_ports_partitioned_increment(
+            jnp.asarray(dg_f2),
+            jnp.asarray(nb_f2),
+            idx_k,
+            w_k,
+            sig_k,
+            volume_ratios=jnp.asarray(rho_f2),
+            xp=jnp,
+        )
+        return idx_k, w_k, sig_k, st_tot_k, st_inc_k
+
+    j_f2_ker = jax.jit(_f2_kernel)
+    for x3_val, expect_overlap in (
+        (2.8e-6, False),
+        (float(np.nextafter(2.8e-6, -np.inf)), True),
+        (float(np.nextafter(2.8e-6, np.inf)), False),
+    ):
+        pos_f2 = np.array(
+            [[1.2e-6, 1.0e-6, 1.0e-6], [1.2e-6, 1.0e-6, 1.0e-6], [x3_val, 1.0e-6, 1.0e-6]],
+            dtype=np.float64,
+        )
+        idx_2j, w_2j, sig_2j, tot_2j, inc_2j = j_f2_ker(jnp.asarray(pos_f2))
+        for st_f2 in (cfe.STORAGE_TOTAL, cfe.STORAGE_INCREMENT):
+            raw_f2 = _make_box_world_raw(
+                grid_shape=(6, 4, 4),
+                spacing_m=(1e-6, 1e-6, 1e-6),
+                box_size_m=[1.6e-6, 2.0e-6, 2.0e-6],
+                c_cell=2.0,
+                c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+                init_pos=(1.2e-6, 1.0e-6, 1.0e-6),
+                overlap_mode=cfe.OVERLAP_PARTITIONED,
+                storage_mode=st_f2,
+                extra_ports=[
+                    {
+                        "id": "p1",
+                        "outside_node": "port_1",
+                        "initial_position_m": [1.2e-6, 1.0e-6, 1.0e-6],
+                    },
+                    {
+                        "id": "p2",
+                        "outside_node": "port_2",
+                        "initial_position_m": [x3_val, 1.0e-6, 1.0e-6],
+                    },
+                ],
+            )
+            sp_f2 = parse_spec(raw_f2)
+            m_f2 = get_model(sp_f2.model)
+            st_f2_0, p_f2 = m_f2.initial_values(sp_f2)
+            ctrl_f2 = m_f2.CONTROL_TYPE(
+                *(np.asarray(v)[0] for v in control_values(sp_f2, [0.0]))
+            )
+            op_f2 = next(o for o in m_f2.operators if o.LAW_ID == cfe.LAW_ID)
+            ev_f2_np, ok_f2_np = op_f2.event(st_f2_0, ctrl_f2, p_f2, xp=np)
+            assert bool(ok_f2_np)
+            idx_f2 = np.asarray(ev_f2_np.field_anchored_voxels)
+            w_f2 = np.asarray(ev_f2_np.field_anchored_weights)
+            sig_f2 = np.asarray(ev_f2_np.field_stage_volume_scale)
+            assert np.array_equal(idx_f2, np.asarray(idx_2j))
+            assert np.array_equal(w_f2, np.asarray(w_2j))
+            assert np.array_equal(sig_f2, np.asarray(sig_2j))
+            w_b3_x1 = float(np.sum(w_f2[2, (idx_f2[2] % 6) == 1]))
+            staged_b3 = float(np.asarray(ev_f2_np.field_stage_in_amount_fmol)[0, 2])
+            staged_2j = float(
+                np.asarray(tot_2j if st_f2 == cfe.STORAGE_TOTAL else inc_2j)[0, 2]
+            )
+            if expect_overlap:
+                assert w_b3_x1 > 0.0
+                assert np.allclose(sig_f2, [0.5, 0.5, 0.5], rtol=1e-13, atol=0.0)
+                assert np.isclose(staged_b3, 0.0064, rtol=1e-13, atol=0.0)
+                assert np.isclose(staged_2j, 0.0064, rtol=1e-13, atol=0.0)
+            else:
+                assert w_b3_x1 == 0.0
+                assert np.allclose(sig_f2, [0.5, 0.5, 1.0], rtol=1e-13, atol=0.0)
+                assert np.isclose(staged_b3, 0.0128, rtol=1e-13, atol=0.0)
+                assert np.isclose(staged_2j, 0.0128, rtol=1e-13, atol=0.0)
+
+    # 10. External review Finding 3 (Medium): translating a 2 um cube by 100..10000 grid cells
+    #     on a 1 um uniform 2 mM grid preserves f_max - 1 <= 2 ULPs and accepts valid zero-transfer
+    #     steps on both total and increment storage (host NumPy and compiled CPU JAX).
+    rho_f3 = jnp.array([8.0], dtype=jnp.float64)
+    g_f3_j = jnp.full((1, 4, 4, 10040), 2.0e-3, dtype=jnp.float64)
+    nb_f3_j = jnp.array([2.0e-3], dtype=jnp.float64)
+    dg_f3_j = jnp.zeros((1, 4, 4, 10040), dtype=jnp.float64)
+
+    def _f3_kernel(p_arr):
+        idx_k, w_k = cg.compute_stencils(
+            p_arr,
+            jnp.zeros(3, dtype=jnp.float64),
+            jnp.full(3, 1e-6, dtype=jnp.float64),
+            (10040, 4, 4),
+            jnp.zeros(3, dtype=bool),
+            jnp.array([cg.FOOTPRINT_BOX], dtype=jnp.int64),
+            jnp.ones(1, dtype=jnp.float64),
+            27,
+            box_sizes_m=jnp.full((1, 3), 2e-6, dtype=jnp.float64),
+            box_span_xyz=(3, 3, 3),
+            xp=jnp,
+        )
+        n_in_k = cg.sample_ports(g_f3_j, idx_k, w_k, volume_ratios=rho_f3, xp=jnp)
+        _, _, _, _, ok_tot_k = cg.unstage_ports(
+            g_f3_j, idx_k, w_k, n_in_k, n_in_k, 1e-3, 310.0, volume_ratios=rho_f3, xp=jnp
+        )
+        _, _, _, _, ok_inc_k = cg.unstage_ports_increment(
+            dg_f3_j,
+            nb_f3_j,
+            idx_k,
+            w_k,
+            n_in_k,
+            jnp.zeros_like(n_in_k),
+            1e-3,
+            310.0,
+            volume_ratios=rho_f3,
+            xp=jnp,
+        )
+        return idx_k, w_k, ok_tot_k, ok_inc_k
+
+    j_f3_ker = jax.jit(_f3_kernel)
+    for x_um in (27.2, 127.2, 127.5, 1027.2, 10027.2):
+        p_f3 = np.array([[x_um * 1e-6, 2.0e-6, 2.0e-6]], dtype=np.float64)
+        idx_3np, w_3np = cg.compute_stencils(
+            p_f3, low, dx1, (10040, 4, 4), per_f,
+            np.array([cg.FOOTPRINT_BOX], dtype=np.int64), np.ones(1), 27,
+            box_sizes_m=np.full((1, 3), 2e-6), box_span_xyz=(3, 3, 3), xp=np,
+        )
+        idx_3jx, w_3jx, ok_3tot_jx, ok_3inc_jx = j_f3_ker(jnp.asarray(p_f3))
+        assert bool(ok_3tot_jx) and bool(ok_3inc_jx)
+        assert np.array_equal(idx_3np, np.asarray(idx_3jx))
+        assert np.array_equal(w_3np, np.asarray(w_3jx))
+        assert abs(float(np.sum(w_3np[0])) - 1.0) <= 2.0 * eps64
+        assert float(np.max(8.0 * w_3np[0])) - 1.0 <= 2.0 * eps64
+    for st_f3 in (cfe.STORAGE_TOTAL, cfe.STORAGE_INCREMENT):
+        for x_um in (27.2, 127.2, 127.5, 1027.2, 10027.2):
+            nx_f3 = int(x_um) + 5
+            raw_f3 = _make_box_world_raw(
+                grid_shape=(nx_f3, 4, 4),
+                spacing_m=(1e-6, 1e-6, 1e-6),
+                box_size_m=2.0e-6,
+                c_cell=2.0,
+                c_grid_init={"form": "uniform", "concentration_mM": 2.0},
+                init_pos=(x_um * 1e-6, 2.0e-6, 2.0e-6),
+                diffusivity=0.0,
+                permeability=1e-7,
+                k_exch=1,
+                dt=1e-2,
+                end=1e-2,
+                overlap_mode=cfe.OVERLAP_DISJOINT,
+                storage_mode=st_f3,
+            )
+            sp_f3 = parse_spec(raw_f3)
+            m_f3 = get_model(sp_f3.model)
+            st_f3_0, p_f3_l = m_f3.initial_values(sp_f3)
+            ctrl_f3 = m_f3.CONTROL_TYPE(
+                *(np.asarray(v)[0] for v in control_values(sp_f3, [0.0]))
+            )
+            op_f3 = next(o for o in m_f3.operators if o.LAW_ID == cfe.LAW_ID)
+            s1_np, o1_np = op_f3.event(st_f3_0, ctrl_f3, p_f3_l, xp=np)
+            s2_np, o2_np = op_f3.half_step(s1_np, 0.005, ctrl_f3, p_f3_l, xp=np)
+            s3_np, o3_np = op_f3.half_step(s2_np, 0.005, ctrl_f3, p_f3_l, xp=np)
+            assert bool(o1_np) and bool(o2_np) and bool(o3_np)
+            f_max_3 = float(np.max(8.0 * np.asarray(s1_np.field_anchored_weights)[0]))
+            assert f_max_3 - 1.0 <= 2.0 * eps64
+
+    # 11. External review Finding 5 (Medium/Scaling): O(PK log PK) footprints_overlap (including
+    #     within-port duplicates, NaN/zero weights, negative indices, and vmap) + skipping
+    #     disabled overlap checks in buffered events keeps peak allocation O(PK) (< 2 MiB).
+    import tracemalloc
+
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+
+    j_ov_chk = jax.jit(lambda i, w: cg.footprints_overlap(i, w, xp=jnp))
+    v_ov_chk = jax.jit(jax.vmap(lambda i, w: cg.footprints_overlap(i, w, xp=jnp)))
+    for idx_c, w_c, expect_ov in (
+        (
+            np.array([[5, 5, 5], [6, 6, 7]], dtype=np.int64),
+            np.array([[0.5, 0.3, 0.2], [0.4, 0.4, 0.2]]),
+            False,
+        ),
+        (np.array([[5, 6], [5, 7]], dtype=np.int64), np.array([[0.5, 0.5], [0.0, 1.0]]), False),
+        (np.array([[5, 6], [5, 7]], dtype=np.int64), np.array([[0.5, 0.5], [np.nan, 1.0]]), False),
+        (np.array([[5, 6], [5, 7]], dtype=np.int64), np.array([[0.5, 0.5], [0.5, 0.5]]), True),
+        (np.array([[-3, -1], [-2, -1]], dtype=np.int64), np.array([[0.5, 0.5], [0.5, 0.5]]), True),
+    ):
+        assert bool(cg.footprints_overlap(idx_c, w_c, xp=np)) is expect_ov
+        assert bool(j_ov_chk(jnp.asarray(idx_c), jnp.asarray(w_c))) is expect_ov
+    assert np.array_equal(
+        np.asarray(
+            v_ov_chk(
+                jnp.array([[[0, 1], [2, 3]], [[0, 1], [1, 3]]], dtype=jnp.int64),
+                jnp.ones((2, 2, 2), dtype=jnp.float64),
+            )
+        ),
+        [False, True],
+    )
+    for p_mem, cap_mb in ((8, 1.0), (32, 2.0)):
+        idx_m = np.arange(p_mem * 512, dtype=np.int64).reshape(p_mem, 512)
+        w_m = np.full((p_mem, 512), 1.0 / 512.0, dtype=np.float64)
+        tracemalloc.start()
+        ov_m = bool(cg.footprints_overlap(idx_m, w_m, xp=np))
+        _, peak_b = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        assert not ov_m
+        assert peak_b < cap_mb * 1024 * 1024
+
+    pos_b8 = [
+        [4.0e-6 + (i % 2) * 8.0e-6, 4.0e-6 + ((i // 2) % 2) * 8.0e-6, 4.0e-6 + (i // 4) * 8.0e-6]
+        for i in range(8)
+    ]
+    raw_b8 = _fr84_phase2b_raw(
+        buffered_outside=True,
+        buffered_cell=False,
+        n_cells=8,
+        overlap_mode=cfe.OVERLAP_PARTITIONED,
+        grid_shape=(16, 16, 16),
+        spacing_m=(1e-6, 1e-6, 1e-6),
+        d_h=0.0,
+        d_b=0.0,
+        leak_perm=1e-6,
+        with_rotor=False,
+        k_exch=1,
+        dt=1e-3,
+        n_steps=1,
+        initial_positions=pos_b8,
+    )
+    v_c7 = 1e15 * (7.0e-6**3)
+    val_b8 = {s["id"]: s["valence"] for s in raw_b8["model"]["species"]}
+    for ext_b8 in raw_b8["model"]["extracellular"]:
+        old_ve8 = float(ext_b8["volume_pL"])
+        ext_b8["volume_pL"] = v_c7
+        ext_b8["initial_amount_fmol"] = {
+            k: v * (v_c7 / old_ve8) for k, v in ext_b8["initial_amount_fmol"].items()
+        }
+        q_ext8 = float(ext_b8["initial_charge_C"]) / CHARGE_PER_FMOL
+        ext_b8["fixed_charge_equivalent_fmol"] = q_ext8 - sum(
+            val_b8[s] * ext_b8["initial_amount_fmol"][s] for s in val_b8
+        )
+    cfe_b8 = next(o for o in raw_b8["model"]["operators"] if o["law"] == cfe.LAW_ID)
+    for pt_b8 in cfe_b8["ports"]:
+        pt_b8["footprint"] = {"law": "box", "size_m": 7.0e-6}
+    for st_b8_mode in (cfe.STORAGE_TOTAL, cfe.STORAGE_INCREMENT):
+        cfe_b8["grid"]["storage_mode"] = st_b8_mode
+        sp_b8 = parse_spec(raw_b8)
+        m_b8 = get_model(sp_b8.model)
+        st_b8, p_b8 = m_b8.initial_values(sp_b8)
+        ctrl_b8 = m_b8.CONTROL_TYPE(*(np.asarray(v)[0] for v in control_values(sp_b8, [0.0])))
+        op_b8 = next(o for o in m_b8.operators if o.LAW_ID == cfe.LAW_ID)
+        assert st_b8.field_anchored_voxels.shape == (8, 512)
+        for enforce_flag in (False, True):
+            p_cur8 = p_b8._replace(field_enforce_disjoint=np.asarray(enforce_flag, dtype=bool))
+            tracemalloc.start()
+            _, ok_b8 = op_b8.event(st_b8, ctrl_b8, p_cur8, xp=np)
+            _, peak_b8 = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            assert bool(ok_b8)
+            assert peak_b8 < 2.0 * 1024 * 1024
+    # Overlapping ports refused when field_enforce_disjoint=True, admitted when False (NP & JIT)
+    # on a compact P=2 buffered world so Tier-1 compilation stays < 3 s.
+    raw_b2 = _fr84_phase2b_raw(
+        buffered_outside=True,
+        buffered_cell=False,
+        n_cells=2,
+        overlap_mode=cfe.OVERLAP_PARTITIONED,
+        grid_shape=(4, 4, 4),
+        spacing_m=(1e-6, 1e-6, 1e-6),
+        d_h=0.0,
+        d_b=0.0,
+        leak_perm=1e-6,
+        with_rotor=False,
+        k_exch=1,
+        dt=1e-3,
+        n_steps=1,
+        initial_positions=[[1.5e-6, 2.0e-6, 2.0e-6], [2.5e-6, 2.0e-6, 2.0e-6]],
+    )
+    sp_b2 = parse_spec(raw_b2)
+    m_b2 = get_model(sp_b2.model)
+    st_b2, p_b2 = m_b2.initial_values(sp_b2)
+    ctrl_b2 = m_b2.CONTROL_TYPE(*(np.asarray(v)[0] for v in control_values(sp_b2, [0.0])))
+    ctrl_b2_ov = ctrl_b2._replace(
+        field_port_anchor_position_m=np.tile(np.array([[1.5e-6, 2.0e-6, 2.0e-6]]), (2, 1))
+    )
+    op_b2 = next(o for o in m_b2.operators if o.LAW_ID == cfe.LAW_ID)
+    j_ev_b2 = jax.jit(lambda s, c, p_: op_b2.event(s, c, p_, xp=jnp))
+    for enforce_flag, expect_ok in ((False, True), (True, False)):
+        p_cur2 = p_b2._replace(field_enforce_disjoint=np.asarray(enforce_flag, dtype=bool))
+        _, ok_ov_np = op_b2.event(st_b2, ctrl_b2_ov, p_cur2, xp=np)
+        _, ok_ov_jx = j_ev_b2(st_b2, ctrl_b2_ov, p_cur2)
+        assert bool(ok_ov_np) is expect_ok and bool(ok_ov_jx) is expect_ok
+
 
 def test_physical_contact_box_competition_and_unstaging_closure():
     """Change 3 Group 3: Law A* generalized competition & unstaging closure across neutral and
@@ -7180,6 +7500,123 @@ def test_physical_contact_one_cube_across_2um_and_1um_meshes_and_d148():
     ):
         for fld in cfe.PHYSICAL_CONTACT_LAYOUT_FIELDS:
             assert fld not in op_d_leg.LAYOUT_FIELDS
+
+    # 8. External review Finding 1 complete 20 ms simulation regression: two adjacent 2 um cubes
+    #    on a 2 um grid (nx=2, 4 um periodic/reflecting x, 1 mM left & 2 mM right, D=0, passive
+    #    neutral exchange for 20 ms) across uncompiled NumPy host and one shared compiled CPU JAX
+    #    stepper (periodic + reflecting for both 1.5 mM release -9.888e-6 fmol and 0.5 mM uptake
+    #    +9.888e-6 fmol).
+    def _f1_spec(c_cell_v, bc_x_v):
+        return parse_spec(
+            _make_box_world_raw(
+                grid_shape=(2, 2, 2),
+                spacing_m=(2e-6, 2e-6, 2e-6),
+                c_cell=c_cell_v,
+                c_grid_init={
+                    "form": "linear_gradient",
+                    "base_mM": 0.5,
+                    "gradient_mM_per_m": [5e5, 0.0, 0.0],
+                },
+                bc_x=bc_x_v,
+                box_size_m=2e-6,
+                init_pos=(1e-6, 1e-6, 1e-6),
+                diffusivity=0.0,
+                permeability=1e-7,
+                k_exch=1,
+                dt=1e-2,
+                end=2e-2,
+                overlap_mode=cfe.OVERLAP_PARTITIONED,
+                storage_mode=cfe.STORAGE_TOTAL,
+                extra_ports=[
+                    {
+                        "id": "p1",
+                        "outside_node": "port_1",
+                        "initial_position_m": [3e-6, 1e-6, 1e-6],
+                    }
+                ],
+            )
+        )
+
+    sp_f1_proto = _f1_spec(1.5, "periodic")
+    m_f1 = get_model(sp_f1_proto.model)
+    dt_f1 = float(sp_f1_proto.execution.dt)
+
+    def _f1_compiled_step(s, c, p_):
+        cur = s
+        ok_all = jnp.asarray(True)
+        for op in m_f1.events:
+            cur, ok_e = op.event(cur, c, p_, xp=jnp)
+            ok_all = ok_all & ok_e
+        for op in m_f1.splits:
+            cur, ok_h1 = m_f1._half_step(op, cur, 0.5 * dt_f1, c, p_, xp=jnp)
+            ok_all = ok_all & ok_h1
+        moved, ok_in = m_f1.inner.imex_step(
+            m_f1.inner.inner_state(cur),
+            dt_f1,
+            m_f1.control_view(c, cur, p_, xp=jnp),
+            m_f1.view(p_, cur, xp=jnp),
+            xp=jnp,
+        )
+        ok_all = ok_all & ok_in
+        cur = cur._replace(**moved._asdict())
+        for op in reversed(m_f1.splits):
+            cur, ok_h2 = m_f1._half_step(op, cur, 0.5 * dt_f1, c, p_, xp=jnp)
+            ok_all = ok_all & ok_h2
+        return cur, ok_all
+
+    # Single XLA compile reused across (1.5, 0.5 mM) x (periodic, neumann) full 20 ms runs.
+    f1_step_jit = jax.jit(_f1_compiled_step)
+
+    for c_cell_f1, exp_deb_f1 in ((1.5, -9.888131e-6), (0.5, +9.888131e-6)):
+        ref_hist = None
+        for mode_name, bc_x_f1, run_kind in (
+            ("numpy_periodic", "periodic", "host"),
+            ("numpy_neumann", "neumann", "host"),
+            ("compiled_periodic", "periodic", "jit"),
+            ("compiled_neumann", "neumann", "jit"),
+        ):
+            sp_f1 = _f1_spec(c_cell_f1, bc_x_f1)
+            if run_kind == "host":
+                h_f1 = _run_coupled_host(sp_f1).history
+            else:
+                st_f1, p_f1 = m_f1.initial_values(sp_f1)
+                ctrls_f1 = control_values(sp_f1, [0.0, 1e-2, 2e-2])
+                cur_j = jax.tree.map(jnp.asarray, st_f1)
+                p_j = jax.tree.map(jnp.asarray, p_f1)
+                rows_f1 = [st_f1]
+                for k_f1 in range(2):
+                    c_k_j = m_f1.CONTROL_TYPE(*(jnp.asarray(v)[k_f1] for v in ctrls_f1))
+                    cur_j, ok_k_j = f1_step_jit(cur_j, c_k_j, p_j)
+                    assert bool(ok_k_j), mode_name
+                    rows_f1.append(jax.tree.map(np.asarray, cur_j))
+                h_f1 = m_f1.STATE_TYPE(
+                    *(
+                        np.stack([getattr(r, f) for r in rows_f1], axis=0)
+                        for f in m_f1.STATE_TYPE._fields
+                    )
+                )
+                m_f1.check_values(h_f1, sp_f1, steps=np.arange(len(rows_f1)), layout=p_f1)
+            idx_last = np.asarray(h_f1.field_anchored_voxels)[-1]
+            w_last = np.asarray(h_f1.field_anchored_weights)[-1]
+            assert idx_last[0, w_last[0] > 0.0].tolist() == [0], mode_name
+            assert idx_last[1, w_last[1] > 0.0].tolist() == [1], mode_name
+            assert np.allclose(
+                np.asarray(h_f1.field_stage_volume_scale)[-1], [1.0, 1.0], rtol=1e-14
+            ), mode_name
+            assert np.allclose(
+                np.asarray(h_f1.field_sampled_concentration_mM)[1, 0], [1.0, 2.0], rtol=1e-14
+            ), mode_name
+            deb_f1 = float(np.asarray(h_f1.field_debited_fmol)[-1, 0, 0])
+            stk0_f1 = float(np.asarray(h_f1.field_amount_fmol)[-1, 0, 0, 0, 0])
+            stk1_f1 = float(np.asarray(h_f1.field_amount_fmol)[-1, 0, 0, 0, 1])
+            assert np.isclose(deb_f1, exp_deb_f1, rtol=1e-5, atol=0.0), (mode_name, deb_f1)
+            assert np.isclose(stk0_f1, 8e-3 - deb_f1, rtol=1e-13, atol=0.0), mode_name
+            assert np.isclose(stk1_f1, 16e-3, rtol=1e-14, atol=0.0), mode_name
+            if ref_hist is None:
+                ref_hist = (deb_f1, stk0_f1)
+            else:
+                assert np.isclose(deb_f1, ref_hist[0], rtol=1e-12, atol=0.0), mode_name
+                assert np.isclose(stk0_f1, ref_hist[1], rtol=1e-13, atol=0.0), mode_name
 
 
 def test_continuum_compensated_restage_repeated_contact_stationary_ports_and_checkpoints(tmp_path):
