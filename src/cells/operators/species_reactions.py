@@ -6581,8 +6581,8 @@ def _modifier_signature_part(declaration):
 
 
 def export_extended_reaction_graph(declaration_or_spec, spec=None):
-    """Read-only declarative export of an extended ``local_species_reactions@1`` reaction graph
-    for downstream fused GPU/CPU graph compilers.
+    """Read-only declarative export of an extended ``cells.operator.local_species_reactions@1``
+    reaction graph for downstream fused GPU/CPU graph compilers.
 
     Returns a fresh, JSON-serializable dictionary containing normalized species indexing,
     stoichiometry, standard thermodynamics (``delta_g_standard_RT``, ``log_k_eq``, Haldane
