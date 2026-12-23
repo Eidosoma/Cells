@@ -1153,8 +1153,10 @@ def build():
         "by_protein": by_protein,
         "none_found": none_found,
         "structure_benches": structure_benches,
-        # What a species' shelf is called where it holds no organelles (a bacterium's cell structures), by species (the overlay's `shelves`).
-        "shelves": {species: {"shelf_label": words["label"], "shelf_plain": words["plain"]} for species, words in (overlay.get("shelves") or {}).items() if species != "note" and words.get("label") and any(entry["species"] == species for entry in organelles)},
+        # What a species' shelf is called where it holds no organelles (a bacterium's cell structures), and whether its models stand with
+        # every face (`shelfCeiling`, machines_layout.js), by species (the overlay's `shelves`).
+        "shelves": {species: {**({"shelf_label": words["label"], "shelf_plain": words["plain"]} if words.get("label") else {}), **({"shelf_whole": True} if words.get("whole") else {})}
+                    for species, words in (overlay.get("shelves") or {}).items() if species != "note" and any(entry["species"] == species for entry in organelles)},
         **({"unit_sizes": unit_sizes} if unit_sizes else {}),
         # A species whose machines may take a relative's size (the overlay's dated decision), with the words its panels add.
         **({"borrowed_sizes": overlay["borrowed_sizes"]} if overlay.get("borrowed_sizes") else {}),

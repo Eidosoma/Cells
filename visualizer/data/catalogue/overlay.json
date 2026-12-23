@@ -639,10 +639,10 @@
     }
   },
   "shelves": {
-    "note": "What the shelf's words need of each species (the viewer lane's, 23 December 2026): `whose`, how a size that is not of its own cells names it (\"not a measurement of a planarian\"). A bacterium's shelf holds no organelles: `label` is what it is called, and `plain` says what is on it and what is not. The owner asked for the shelves of E. coli, M. pneumoniae and Syn3A.",
-    "human": { "whose": "a human cell" },
-    "mouse": { "whose": "a mouse" },
-    "planarian": { "whose": "a planarian" },
+    "note": "What the shelf's words need of each species (the viewer lane's, 23 December 2026): `whose`, how a size that is not of its own cells names it (\"not a measurement of a planarian\"). A bacterium's shelf holds no organelles: `label` is what it is called, and `plain` says what is on it and what is not. `whole` marks a shelf the owner had seen and approved before that day: its models keep every face, within the ceiling of that time. The owner asked for the shelves of E. coli, M. pneumoniae and Syn3A.",
+    "human": { "whose": "a human cell", "whole": true },
+    "mouse": { "whose": "a mouse", "whole": true },
+    "planarian": { "whose": "a planarian", "whole": true },
     "fruitfly": { "whose": "a fruit fly" },
     "thalecress": { "whose": "thale cress" },
     "physarum": { "whose": "Physarum" },

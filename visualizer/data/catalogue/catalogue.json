@@ -10874,17 +10874,20 @@
   "human": {
    "file": "catalogue/human.json",
    "machines": 35,
-   "organelles": 11
+   "organelles": 11,
+   "shelf_whole": true
   },
   "mouse": {
    "file": "catalogue/mouse.json",
    "machines": 35,
-   "organelles": 5
+   "organelles": 5,
+   "shelf_whole": true
   },
   "planarian": {
    "file": "catalogue/planarian.json",
    "machines": 34,
-   "organelles": 5
+   "organelles": 5,
+   "shelf_whole": true
   },
   "fruitfly": {
    "file": "catalogue/fruitfly.json",

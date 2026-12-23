@@ -12,12 +12,10 @@ export const UNIT_NM = 10;
  */
 export const CEILING = { draws: 40, triangles: 120000 };
 /**
- * What a bench may draw with its shelf in view: the bench's own ceiling; and on the three shelves the owner had seen and approved
- * before 23 December 2026, whose models stand whole, as they were then, the ceiling the tests held the human's to.
+ * What a bench may draw with its shelf in view: the bench's own ceiling; and for a shelf the owner had seen and approved before 23
+ * December 2026, whose models stand whole, as they were then (the bench's `shelf_whole`, from the overlay), the ceiling of that time.
  */
-const WHOLE = new Set(["human", "mouse", "planarian"]), WHOLE_CEILING = { draws: 64, triangles: 240000 };
-export const shelfIsWhole = (species) => WHOLE.has(species);
-export const shelfCeiling = (species) => (shelfIsWhole(species) ? WHOLE_CEILING : CEILING);
+export const shelfCeiling = (whole) => (whole ? { draws: 64, triangles: 240000 } : CEILING);
 /** A card: a flat label lying on its tray. Not to scale. */
 export const CARD = { w: 9.6, d: 3.4, h: 0.32, gap: 0.9 };
 /**

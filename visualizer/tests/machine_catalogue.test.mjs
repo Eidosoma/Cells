@@ -1816,8 +1816,9 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
     return [species, full.cost()];
   }));
   console.log(`# each bench with its shelf in view: ${Object.entries(heavy).map(([species, { draws, triangles }]) => `${species} ${draws}/${triangles}`).join(", ")}`);
-  for (const [species, cost] of Object.entries(heavy)) assert.ok(cost.draws <= shelfCeiling(species).draws && cost.triangles <= shelfCeiling(species).triangles, `${species} at its shelf's stop: ${JSON.stringify(cost)}`);
-  assert.deepEqual(Object.keys(heavy).filter((species) => shelfCeiling(species) !== CEILING).sort(), ["human", "mouse", "planarian"]);
+  for (const [species, cost] of Object.entries(heavy)) assert.ok(cost.draws <= shelfCeiling(raw.benches[species].shelf_whole).draws && cost.triangles <= shelfCeiling(raw.benches[species].shelf_whole).triangles, `${species} at its shelf's stop: ${JSON.stringify(cost)}`);
+  assert.deepEqual(Object.keys(heavy).filter((species) => raw.benches[species].shelf_whole).sort(), ["human", "mouse", "planarian"]);
+  assert.ok(shelfCeiling(false) === CEILING);
   // The faces of a nucleus on a shelf of each sort, against the Cell view's own: all of them, and no strand with a side gone.
   const facesOf = (species) => {
     const { lens: one } = lensFor(species);

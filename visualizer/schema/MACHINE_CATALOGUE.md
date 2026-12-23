@@ -485,8 +485,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     door back ("Show it on the Machines shelf"). An organelle the Cell view draws as scenery (the chloroplast, the vacuole) has no
     record, and its panel says so.
   - *How it is drawn*: the Cell view's own model of it where there is one, built by the Cell view's builders
-    (`src/lenses/machines_shelf.js`, `MODELS`; on the human's, the mouse's and the planarian's shelf, which the owner approved before
-    23 December 2026, with every face, within 64 draws and 240,000 triangles; on any other with fewer, so that a bench with its shelf
+    (`src/lenses/machines_shelf.js`, `MODELS`; on a shelf the owner had seen and approved before 23 December 2026 (the overlay's
+    `shelves`, `whole`; the bench's `shelf_whole`), with every face, within 64 draws and 240,000 triangles; on any other with fewer, so that a bench with its shelf
     in view keeps the bench's own ceiling, `shelfCeiling`: the nucleus, the reticulum, the Golgi, a mitochondrion, the chloroplast, and a centriole,
     one barrel of the centrosome the Cell view draws as scenery) and scaled so that the one measure its size sets (a width, a sheet's
     thickness, a cisterna's width, a barrel's width and length) is the source's; every other proportion is the Cell view's, and the
