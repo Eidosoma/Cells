@@ -458,7 +458,8 @@
   "/mnt/workspaces/Cells/gate-tier3-refresh-20261219/measure/measured.json",
   "/mnt/workspaces/Cells/tier3-heavy3-verify-20261220/measure/measured.json",
   "/mnt/workspaces/Cells/o2-atp-synthase-measure-20261221/measure/measured.json",
-  "/mnt/workspaces/Cells/o2-second-machine-measure-20261223/measure/measured.json"
+  "/mnt/workspaces/Cells/o2-second-machine-measure-20261223/measure/measured.json",
+  "/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3912,6 +3913,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/o2-second-machine-20261223",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-23T12:03:31+00:00"
+  },
+  {
+   "git_revision": "3d3e6255292f4f554f889bd54aaf554d50163ac3",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/m2-coupled-membrane-surface-20261223",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-23T14:36:12+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6907,6 +6915,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 14
+    }
+   },
+   {
+    "file": "tests/unit/test_coupled_membrane_transport.py",
+    "seconds": 99.83,
+    "exit_code": 0,
+    "counts": {
+     "passed": 5
     }
    },
    {
