@@ -251,6 +251,9 @@ MODELS = MappingProxyType(
         "cells.model.triangulated_membrane_mechanics@1": Model(
             type="family", module="cells.definitions.triangulated_membrane_spec"
         ),
+        "cells.model.coupled_membrane_transport@1": Model(
+            type="family", module="cells.definitions.coupled_membrane_spec"
+        ),
         "cells.model.reaction_transport@1": Model(type="family", module="cells.definitions.specs"),
         "cells.model.resolved_pump_tissue@1": Model(
             type="family", module="cells.definitions.surface_pump_spec"

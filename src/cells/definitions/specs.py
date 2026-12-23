@@ -274,6 +274,13 @@ class SimulationSpec:
 
         if isinstance(m, TriangulatedMembraneModel):
             return triangulated_membrane_to_dict(self)
+        from cells.definitions.coupled_membrane_spec import CoupledMembraneModel
+        from cells.definitions.coupled_membrane_spec import (
+            to_dict as coupled_membrane_to_dict,
+        )
+
+        if isinstance(m, CoupledMembraneModel):
+            return coupled_membrane_to_dict(self)
         from cells.definitions.surface_pump_water_v2_spec import SurfacePumpRegulatedWaterModel
         from cells.definitions.surface_pump_water_v2_spec import to_dict as pump_water_v2_to_dict
 
@@ -467,6 +474,15 @@ def parse_spec(data: dict) -> SimulationSpec:
         )
 
         return _mark_parsed_spec(parse_triangulated_membrane(data))
+    if (
+        isinstance(data["model"], dict)
+        and data["model"].get("id") == "cells.model.coupled_membrane_transport@1"
+    ):
+        from cells.definitions.coupled_membrane_spec import (
+            parse as parse_coupled_membrane,
+        )
+
+        return _mark_parsed_spec(parse_coupled_membrane(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_tissue@1"

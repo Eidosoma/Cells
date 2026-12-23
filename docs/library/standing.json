@@ -108,6 +108,11 @@
   }
  },
  "models": {
+  "cells.model.coupled_membrane_transport@1": {
+   "scope": "Coupled moving 3-D Helfrich triangulated membrane mechanics and conservative neutral bulk-surface binding/unbinding + Delaunay cotangent lateral diffusion in physical units (um, s, fmol, pJ, K; CPU float64 only, Strang-split SSPRK(3,3) transport + RK4/Euler mechanics, exact total free energy + mechanical/chemical dissipation + Knuth TwoSum material/moiety + momentum + Gauss-Bonnet ledgers, Loewner coupled stiffness bound and Delaunay positivity guard); development status pending independent non-builder review and full engine gate; leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), charged electrostatics, stochastic undulations, and pre-registered biological comparisons.",
+   "status": "development",
+   "status_source": "docs/COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN.md#standing-record"
+  },
   "cells.model.resolved_pump_composite@1": {
    "records": [
     {

@@ -250,6 +250,21 @@ def _triangulated_membrane_control_values(spec, times):
     )
 
 
+def _coupled_membrane_control_values(spec, times):
+    from cells.definitions import coupled_membrane_spec as coupled
+    from cells.models.coupled_membrane_transport import Control
+
+    changes = spec.experiment.changes
+    indices = np.searchsorted([c.time for c in changes], np.asarray(times), side="right") - 1
+    uniq, local = _compact_indices(indices, len(changes))
+    if uniq is None:
+        return coupled.control_values(spec, times)
+    held = [coupled.held_parameters(spec, changes[i]) for i in uniq]
+    return Control(
+        *(np.stack([h[kind] for h in held])[local] for kind in coupled.PARAMETER_KINDS)
+    )
+
+
 def control_values(spec, times):
     from cells.definitions import apical_vertex_spec as apical_vertex
 
@@ -259,6 +274,10 @@ def control_values(spec, times):
 
     if isinstance(spec.model, membrane.TriangulatedMembraneModel):
         return _triangulated_membrane_control_values(spec, times)
+    from cells.definitions import coupled_membrane_spec as coupled
+
+    if isinstance(spec.model, coupled.CoupledMembraneModel):
+        return _coupled_membrane_control_values(spec, times)
     from cells.definitions import cell_replacement_spec as replacement
     from cells.definitions import surface_pump_v2_spec as pump_v2
     from cells.definitions import surface_pump_v3_spec as pump_v3
@@ -505,6 +524,7 @@ def prepare_control_table(spec, *, max_bytes: int | None = None) -> PiecewiseCon
     from cells.definitions import (
         apical_vertex_spec,
         cell_replacement_spec,
+        coupled_membrane_spec,
         pump_composite_spec,
         surface_pump_v2_spec,
         surface_pump_v3_spec,
@@ -529,6 +549,7 @@ def prepare_control_table(spec, *, max_bytes: int | None = None) -> PiecewiseCon
         (
             apical_vertex_spec.ApicalVertexModel,
             triangulated_membrane_spec.TriangulatedMembraneModel,
+            coupled_membrane_spec.CoupledMembraneModel,
             cell_replacement_spec.CellReplacementModel,
             surface_pump_v2_spec.SurfacePumpModel,
             surface_pump_v3_spec.SurfacePumpChannelModel,
