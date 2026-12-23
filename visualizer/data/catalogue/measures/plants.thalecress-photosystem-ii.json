@@ -1,0 +1,2240 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, away from 14; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "9I4T": {
+   "entry": "9I4T",
+   "title": "Photosystem II from Arabidopsis thaliana",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.44",
+   "left_out": [],
+   "whole": {
+    "atoms": 58642,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ],
+     [
+      0.0,
+      -1.0,
+      0.0
+     ]
+    ],
+    "across_nm": [
+     26.2,
+     14.7,
+     10.9
+    ],
+    "farthest_nm": [
+     25.9,
+     15.9,
+     10.9
+    ],
+    "middle_98_percent_nm": [
+     23.6,
+     12.5,
+     9.1
+    ],
+    "radius_of_gyration_nm": 7.15
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "a"
+     ],
+     "turns_deg": [
+      180.0
+     ],
+     "axes_apart_deg": 0.0,
+     "fit_rms_nm": 0.0
+    },
+    "down": {
+     "entity": "14",
+     "residues": [],
+     "from_the_middle_nm": 4.0
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Photosystem II protein D1",
+     "atoms": 2613,
+     "centre_nm": [
+      3.31,
+      0.45,
+      1.52
+     ],
+     "axes": [
+      [
+       -0.1905,
+       0.9763,
+       0.1028
+      ],
+      [
+       -0.1798,
+       -0.1377,
+       0.974
+      ],
+      [
+       0.9651,
+       0.1671,
+       0.2017
+      ]
+     ],
+     "across_nm": [
+      8.3,
+      6.9,
+      3.6
+     ],
+     "farthest_nm": [
+      7.5,
+      8.2,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.54
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Photosystem II CP47 reaction center protein",
+     "atoms": 3800,
+     "centre_nm": [
+      -0.6,
+      -0.77,
+      2.88
+     ],
+     "axes": [
+      [
+       -0.268,
+       0.9634,
+       0.0087
+      ],
+      [
+       0.9598,
+       0.2678,
+       -0.0844
+      ],
+      [
+       -0.0837,
+       -0.0143,
+       -0.9964
+      ]
+     ],
+     "across_nm": [
+      10.9,
+      5.2,
+      4.3
+     ],
+     "farthest_nm": [
+      9.9,
+      6.6,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.86
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Photosystem II CP43 reaction center protein",
+     "atoms": 3468,
+     "centre_nm": [
+      5.95,
+      -0.08,
+      1.78
+     ],
+     "axes": [
+      [
+       0.0667,
+       0.9971,
+       0.0374
+      ],
+      [
+       0.8025,
+       -0.0759,
+       0.5918
+      ],
+      [
+       0.5929,
+       -0.0095,
+       -0.8052
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      5.3,
+      4.6
+     ],
+     "farthest_nm": [
+      8.8,
+      7.1,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.66
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Photosystem II D2 protein",
+     "atoms": 2713,
+     "centre_nm": [
+      2.0,
+      0.42,
+      3.27
+     ],
+     "axes": [
+      [
+       0.0912,
+       0.9922,
+       -0.0851
+      ],
+      [
+       -0.2386,
+       0.1047,
+       0.9655
+      ],
+      [
+       0.9668,
+       -0.0677,
+       0.2463
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      6.8,
+      3.6
+     ],
+     "farthest_nm": [
+      8.1,
+      6.9,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.56
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "Cytochrome b559 subunit alpha",
+     "atoms": 604,
+     "centre_nm": [
+      2.96,
+      -0.3,
+      5.78
+     ],
+     "axes": [
+      [
+       0.4091,
+       0.908,
+       0.0905
+      ],
+      [
+       0.8469,
+       -0.4147,
+       0.3328
+      ],
+      [
+       0.3397,
+       -0.0595,
+       -0.9386
+      ]
+     ],
+     "across_nm": [
+      9.0,
+      3.1,
+      1.9
+     ],
+     "farthest_nm": [
+      6.3,
+      3.3,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.18
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "Cytochrome b559 subunit beta",
+     "atoms": 241,
+     "centre_nm": [
+      3.31,
+      0.72,
+      5.57
+     ],
+     "axes": [
+      [
+       -0.4485,
+       0.8901,
+       0.0812
+      ],
+      [
+       0.8043,
+       0.4415,
+       -0.3978
+      ],
+      [
+       -0.3899,
+       -0.1131,
+       -0.9139
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      1.3,
+      1.2
+     ],
+     "farthest_nm": [
+      5.1,
+      1.4,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.44
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "Chlorophyll a-b binding protein 1, chloroplastic",
+     "atoms": 1606,
+     "centre_nm": [
+      10.04,
+      1.49,
+      -5.0
+     ],
+     "axes": [
+      [
+       -0.3527,
+       0.9317,
+       0.087
+      ],
+      [
+       0.9355,
+       0.3489,
+       0.0559
+      ],
+      [
+       0.0217,
+       0.1011,
+       -0.9946
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      5.2,
+      3.1
+     ],
+     "farthest_nm": [
+      6.2,
+      5.6,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "Photosystem II reaction center protein H",
+     "atoms": 438,
+     "centre_nm": [
+      -1.12,
+      1.41,
+      4.38
+     ],
+     "axes": [
+      [
+       -0.4408,
+       0.7788,
+       -0.4463
+      ],
+      [
+       0.4261,
+       0.6191,
+       0.6596
+      ],
+      [
+       0.79,
+       0.1006,
+       -0.6047
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      4.0,
+      1.7
+     ],
+     "farthest_nm": [
+      6.5,
+      3.7,
+      1.9
+     ],
+     "radius_of_gyration_nm": 2.21
+    },
+    {
+     "chain": "I",
+     "entity": "9",
+     "description": "Photosystem II reaction center protein I",
+     "atoms": 266,
+     "centre_nm": [
+      4.72,
+      1.19,
+      -0.68
+     ],
+     "axes": [
+      [
+       0.1081,
+       0.8947,
+       0.4335
+      ],
+      [
+       0.994,
+       -0.1036,
+       -0.034
+      ],
+      [
+       0.0145,
+       0.4346,
+       -0.9005
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      1.5,
+      1.2
+     ],
+     "farthest_nm": [
+      5.1,
+      1.7,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.43
+    },
+    {
+     "chain": "J",
+     "entity": "10",
+     "description": "Photosystem II reaction center protein J",
+     "atoms": 255,
+     "centre_nm": [
+      4.59,
+      0.71,
+      4.9
+     ],
+     "axes": [
+      [
+       0.1107,
+       0.9793,
+       0.1697
+      ],
+      [
+       -0.4911,
+       -0.0945,
+       0.8659
+      ],
+      [
+       0.864,
+       -0.1792,
+       0.4705
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      1.4,
+      1.1
+     ],
+     "farthest_nm": [
+      5.4,
+      1.7,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.51
+    },
+    {
+     "chain": "K",
+     "entity": "11",
+     "description": "Photosystem II reaction center protein K",
+     "atoms": 302,
+     "centre_nm": [
+      6.07,
+      0.89,
+      4.2
+     ],
+     "axes": [
+      [
+       -0.5031,
+       0.8511,
+       -0.1499
+      ],
+      [
+       0.7104,
+       0.5061,
+       0.489
+      ],
+      [
+       0.4921,
+       0.1395,
+       -0.8593
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      1.6,
+      1.2
+     ],
+     "farthest_nm": [
+      5.3,
+      1.7,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.61
+    },
+    {
+     "chain": "L",
+     "entity": "12",
+     "description": "Photosystem II reaction center protein L",
+     "atoms": 293,
+     "centre_nm": [
+      0.77,
+      1.31,
+      0.9
+     ],
+     "axes": [
+      [
+       -0.4217,
+       0.9037,
+       0.0743
+      ],
+      [
+       0.8149,
+       0.4136,
+       -0.4059
+      ],
+      [
+       -0.3976,
+       -0.1106,
+       -0.9109
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      3.0,
+      1.3
+     ],
+     "farthest_nm": [
+      5.4,
+      2.8,
+      1.5
+     ],
+     "radius_of_gyration_nm": 1.64
+    },
+    {
+     "chain": "M",
+     "entity": "13",
+     "description": "Photosystem II reaction center protein M",
+     "atoms": 242,
+     "centre_nm": [
+      0.37,
+      0.91,
+      0.35
+     ],
+     "axes": [
+      [
+       -0.0258,
+       0.9979,
+       -0.0594
+      ],
+      [
+       0.867,
+       -0.0073,
+       -0.4983
+      ],
+      [
+       -0.4977,
+       -0.0644,
+       -0.865
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      1.3,
+      1.1
+     ],
+     "farthest_nm": [
+      5.0,
+      1.5,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.41
+    },
+    {
+     "chain": "N",
+     "entity": "7",
+     "description": "Chlorophyll a-b binding protein 1, chloroplastic",
+     "atoms": 1536,
+     "centre_nm": [
+      10.74,
+      1.52,
+      -1.5
+     ],
+     "axes": [
+      [
+       0.1832,
+       0.8847,
+       -0.4287
+      ],
+      [
+       -0.4841,
+       0.4607,
+       0.7439
+      ],
+      [
+       0.8556,
+       0.0712,
+       0.5127
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      4.7,
+      3.2
+     ],
+     "farthest_nm": [
+      6.6,
+      5.2,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "O",
+     "entity": "14",
+     "description": "Oxygen-evolving enhancer protein 1-1, chloroplastic",
+     "atoms": 1829,
+     "centre_nm": [
+      3.94,
+      -3.57,
+      -0.55
+     ],
+     "axes": [
+      [
+       0.8605,
+       -0.2888,
+       -0.4196
+      ],
+      [
+       0.4693,
+       0.7697,
+       0.4327
+      ],
+      [
+       0.198,
+       -0.5693,
+       0.7979
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      3.9,
+      3.6
+     ],
+     "farthest_nm": [
+      7.4,
+      4.8,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "P",
+     "entity": "15",
+     "description": "Oxygen-evolving enhancer protein 2-1, chloroplastic",
+     "atoms": 1319,
+     "centre_nm": [
+      3.73,
+      -4.16,
+      3.58
+     ],
+     "axes": [
+      [
+       0.1158,
+       -0.2747,
+       0.9545
+      ],
+      [
+       0.0796,
+       0.9605,
+       0.2668
+      ],
+      [
+       -0.9901,
+       0.0451,
+       0.1331
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      4.2,
+      2.8
+     ],
+     "farthest_nm": [
+      5.0,
+      4.2,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.59
+    },
+    {
+     "chain": "Q",
+     "entity": "16",
+     "description": "Oxygen-evolving enhancer protein 3-1, chloroplastic",
+     "atoms": 1139,
+     "centre_nm": [
+      7.11,
+      -3.07,
+      1.72
+     ],
+     "axes": [
+      [
+       0.8384,
+       0.2912,
+       -0.4608
+      ],
+      [
+       0.4516,
+       0.1024,
+       0.8863
+      ],
+      [
+       0.3053,
+       -0.9512,
+       -0.0457
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.8,
+      2.5
+     ],
+     "farthest_nm": [
+      7.4,
+      4.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "R",
+     "entity": "17",
+     "description": "Chlorophyll a-b binding protein CP29.1, chloroplastic",
+     "atoms": 1710,
+     "centre_nm": [
+      -3.37,
+      2.12,
+      5.22
+     ],
+     "axes": [
+      [
+       0.6393,
+       0.6995,
+       -0.3195
+      ],
+      [
+       -0.1052,
+       0.4911,
+       0.8647
+      ],
+      [
+       0.7617,
+       -0.5192,
+       0.3875
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      5.3,
+      4.2
+     ],
+     "farthest_nm": [
+      7.9,
+      5.5,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.31
+    },
+    {
+     "chain": "S",
+     "entity": "18",
+     "description": "Chlorophyll a-b binding protein CP26, chloroplastic",
+     "atoms": 1653,
+     "centre_nm": [
+      10.42,
+      1.53,
+      2.48
+     ],
+     "axes": [
+      [
+       -0.3059,
+       0.9399,
+       0.1519
+      ],
+      [
+       0.879,
+       0.3401,
+       -0.3343
+      ],
+      [
+       -0.3659,
+       0.0313,
+       -0.9301
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      5.4,
+      3.3
+     ],
+     "farthest_nm": [
+      6.0,
+      5.5,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.11
+    },
+    {
+     "chain": "T",
+     "entity": "19",
+     "description": "Photosystem II reaction center protein T",
+     "atoms": 261,
+     "centre_nm": [
+      1.75,
+      1.39,
+      0.09
+     ],
+     "axes": [
+      [
+       0.1811,
+       0.9645,
+       0.1923
+      ],
+      [
+       -0.4363,
+       -0.0964,
+       0.8946
+      ],
+      [
+       0.8814,
+       -0.2459,
+       0.4033
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      1.8,
+      1.2
+     ],
+     "farthest_nm": [
+      5.6,
+      2.1,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    {
+     "chain": "U",
+     "entity": "20",
+     "description": "Photosystem II 5 kDa protein, chloroplastic",
+     "atoms": 219,
+     "centre_nm": [
+      0.49,
+      -2.77,
+      4.64
+     ],
+     "axes": [
+      [
+       -0.406,
+       0.2092,
+       0.8896
+      ],
+      [
+       0.2161,
+       0.9678,
+       -0.1289
+      ],
+      [
+       -0.8879,
+       0.1399,
+       -0.4381
+      ]
+     ],
+     "across_nm": [
+      2.6,
+      2.2,
+      1.4
+     ],
+     "farthest_nm": [
+      2.3,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 0.83
+    },
+    {
+     "chain": "W",
+     "entity": "21",
+     "description": "Photosystem II reaction center W protein, chloroplastic",
+     "atoms": 427,
+     "centre_nm": [
+      5.43,
+      0.88,
+      -0.93
+     ],
+     "axes": [
+      [
+       0.1873,
+       0.9699,
+       0.1556
+      ],
+      [
+       0.0177,
+       -0.1617,
+       0.9867
+      ],
+      [
+       0.9822,
+       -0.182,
+       -0.0474
+      ]
+     ],
+     "across_nm": [
+      8.4,
+      2.9,
+      1.6
+     ],
+     "farthest_nm": [
+      6.8,
+      3.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "X",
+     "entity": "22",
+     "description": "Expressed protein",
+     "atoms": 279,
+     "centre_nm": [
+      0.67,
+      1.49,
+      5.95
+     ],
+     "axes": [
+      [
+       0.3354,
+       0.9386,
+       -0.0812
+      ],
+      [
+       0.5303,
+       -0.1168,
+       0.8397
+      ],
+      [
+       0.7787,
+       -0.3247,
+       -0.5369
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      1.5,
+      1.0
+     ],
+     "farthest_nm": [
+      5.7,
+      2.0,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "Y",
+     "entity": "23",
+     "description": "Chlorophyll a-b binding protein 2.1, chloroplastic",
+     "atoms": 1652,
+     "centre_nm": [
+      7.5,
+      1.46,
+      -2.63
+     ],
+     "axes": [
+      [
+       0.2524,
+       0.9231,
+       0.2903
+      ],
+      [
+       0.4704,
+       -0.3792,
+       0.7968
+      ],
+      [
+       0.8456,
+       -0.0645,
+       -0.5299
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      5.4,
+      3.2
+     ],
+     "farthest_nm": [
+      6.3,
+      5.5,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.1
+    },
+    {
+     "chain": "Z",
+     "entity": "24",
+     "description": "Photosystem II reaction center protein Z",
+     "atoms": 456,
+     "centre_nm": [
+      7.78,
+      1.28,
+      4.5
+     ],
+     "axes": [
+      [
+       -0.3054,
+       0.9469,
+       -0.101
+      ],
+      [
+       0.8285,
+       0.2119,
+       -0.5184
+      ],
+      [
+       -0.4694,
+       -0.242,
+       -0.8492
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      2.1,
+      1.4
+     ],
+     "farthest_nm": [
+      5.3,
+      2.0,
+      1.6
+     ],
+     "radius_of_gyration_nm": 1.41
+    },
+    {
+     "chain": "a",
+     "entity": "1",
+     "description": "Photosystem II protein D1",
+     "atoms": 2613,
+     "centre_nm": [
+      -3.31,
+      0.45,
+      -1.52
+     ],
+     "axes": [
+      [
+       0.1905,
+       0.9763,
+       -0.103
+      ],
+      [
+       -0.1798,
+       0.1379,
+       0.974
+      ],
+      [
+       0.9651,
+       -0.167,
+       0.2018
+      ]
+     ],
+     "across_nm": [
+      8.3,
+      6.9,
+      3.6
+     ],
+     "farthest_nm": [
+      7.5,
+      8.2,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.54
+    },
+    {
+     "chain": "b",
+     "entity": "2",
+     "description": "Photosystem II CP47 reaction center protein",
+     "atoms": 3800,
+     "centre_nm": [
+      0.6,
+      -0.77,
+      -2.88
+     ],
+     "axes": [
+      [
+       0.268,
+       0.9634,
+       -0.0088
+      ],
+      [
+       0.9598,
+       -0.2678,
+       -0.0847
+      ],
+      [
+       -0.084,
+       0.0143,
+       -0.9964
+      ]
+     ],
+     "across_nm": [
+      10.9,
+      5.2,
+      4.3
+     ],
+     "farthest_nm": [
+      9.9,
+      6.6,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.86
+    },
+    {
+     "chain": "c",
+     "entity": "3",
+     "description": "Photosystem II CP43 reaction center protein",
+     "atoms": 3468,
+     "centre_nm": [
+      -5.95,
+      -0.08,
+      -1.78
+     ],
+     "axes": [
+      [
+       -0.0668,
+       0.9971,
+       -0.0373
+      ],
+      [
+       0.8028,
+       0.076,
+       0.5915
+      ],
+      [
+       0.5926,
+       0.0095,
+       -0.8055
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      5.3,
+      4.7
+     ],
+     "farthest_nm": [
+      8.8,
+      7.1,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.66
+    },
+    {
+     "chain": "d",
+     "entity": "4",
+     "description": "Photosystem II D2 protein",
+     "atoms": 2713,
+     "centre_nm": [
+      -2.0,
+      0.42,
+      -3.27
+     ],
+     "axes": [
+      [
+       -0.0912,
+       0.9922,
+       0.0849
+      ],
+      [
+       -0.2387,
+       -0.1045,
+       0.9654
+      ],
+      [
+       0.9668,
+       0.0678,
+       0.2464
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      6.8,
+      3.6
+     ],
+     "farthest_nm": [
+      8.0,
+      6.9,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.56
+    },
+    {
+     "chain": "e",
+     "entity": "5",
+     "description": "Cytochrome b559 subunit alpha",
+     "atoms": 604,
+     "centre_nm": [
+      -2.96,
+      -0.3,
+      -5.78
+     ],
+     "axes": [
+      [
+       -0.4091,
+       0.908,
+       -0.0904
+      ],
+      [
+       0.847,
+       0.4147,
+       0.3326
+      ],
+      [
+       0.3395,
+       0.0595,
+       -0.9387
+      ]
+     ],
+     "across_nm": [
+      9.0,
+      3.1,
+      1.9
+     ],
+     "farthest_nm": [
+      6.3,
+      3.3,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.18
+    },
+    {
+     "chain": "f",
+     "entity": "6",
+     "description": "Cytochrome b559 subunit beta",
+     "atoms": 241,
+     "centre_nm": [
+      -3.31,
+      0.72,
+      -5.57
+     ],
+     "axes": [
+      [
+       0.4485,
+       0.8901,
+       -0.0812
+      ],
+      [
+       0.8003,
+       -0.4404,
+       -0.4068
+      ],
+      [
+       -0.3979,
+       0.1175,
+       -0.9099
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      1.3,
+      1.2
+     ],
+     "farthest_nm": [
+      5.1,
+      1.4,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.44
+    },
+    {
+     "chain": "g",
+     "entity": "7",
+     "description": "Chlorophyll a-b binding protein 1, chloroplastic",
+     "atoms": 1606,
+     "centre_nm": [
+      -10.04,
+      1.49,
+      5.0
+     ],
+     "axes": [
+      [
+       0.3527,
+       0.9317,
+       -0.087
+      ],
+      [
+       0.9355,
+       -0.3489,
+       0.0561
+      ],
+      [
+       0.022,
+       -0.1012,
+       -0.9946
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      5.2,
+      3.1
+     ],
+     "farthest_nm": [
+      6.2,
+      5.6,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "h",
+     "entity": "8",
+     "description": "Photosystem II reaction center protein H",
+     "atoms": 438,
+     "centre_nm": [
+      1.12,
+      1.41,
+      -4.38
+     ],
+     "axes": [
+      [
+       0.4408,
+       0.7788,
+       0.4463
+      ],
+      [
+       0.4263,
+       -0.6192,
+       0.6595
+      ],
+      [
+       0.7899,
+       -0.1004,
+       -0.6049
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      4.0,
+      1.7
+     ],
+     "farthest_nm": [
+      6.5,
+      3.7,
+      1.9
+     ],
+     "radius_of_gyration_nm": 2.21
+    },
+    {
+     "chain": "i",
+     "entity": "9",
+     "description": "Photosystem II reaction center protein I",
+     "atoms": 266,
+     "centre_nm": [
+      -4.72,
+      1.19,
+      0.68
+     ],
+     "axes": [
+      [
+       -0.108,
+       0.8947,
+       -0.4334
+      ],
+      [
+       0.994,
+       0.1042,
+       -0.0325
+      ],
+      [
+       0.0161,
+       -0.4343,
+       -0.9006
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      1.5,
+      1.2
+     ],
+     "farthest_nm": [
+      5.1,
+      1.7,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.43
+    },
+    {
+     "chain": "j",
+     "entity": "10",
+     "description": "Photosystem II reaction center protein J",
+     "atoms": 255,
+     "centre_nm": [
+      -4.6,
+      0.71,
+      -4.9
+     ],
+     "axes": [
+      [
+       -0.1109,
+       0.9793,
+       -0.1694
+      ],
+      [
+       -0.4911,
+       0.0942,
+       0.866
+      ],
+      [
+       0.864,
+       0.1792,
+       0.4705
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      1.4,
+      1.1
+     ],
+     "farthest_nm": [
+      5.4,
+      1.7,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.51
+    },
+    {
+     "chain": "k",
+     "entity": "11",
+     "description": "Photosystem II reaction center protein K",
+     "atoms": 302,
+     "centre_nm": [
+      -6.07,
+      0.89,
+      -4.2
+     ],
+     "axes": [
+      [
+       0.5033,
+       0.8509,
+       0.1503
+      ],
+      [
+       0.7095,
+       -0.5063,
+       0.4902
+      ],
+      [
+       0.4932,
+       -0.1401,
+       -0.8586
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      1.6,
+      1.2
+     ],
+     "farthest_nm": [
+      5.2,
+      1.7,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.61
+    },
+    {
+     "chain": "l",
+     "entity": "12",
+     "description": "Photosystem II reaction center protein L",
+     "atoms": 293,
+     "centre_nm": [
+      -0.77,
+      1.3,
+      -0.9
+     ],
+     "axes": [
+      [
+       0.4217,
+       0.9037,
+       -0.0741
+      ],
+      [
+       0.8146,
+       -0.4134,
+       -0.4068
+      ],
+      [
+       -0.3982,
+       0.1112,
+       -0.9105
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      3.0,
+      1.3
+     ],
+     "farthest_nm": [
+      5.4,
+      2.8,
+      1.5
+     ],
+     "radius_of_gyration_nm": 1.64
+    },
+    {
+     "chain": "m",
+     "entity": "13",
+     "description": "Photosystem II reaction center protein M",
+     "atoms": 242,
+     "centre_nm": [
+      -0.37,
+      0.9,
+      -0.35
+     ],
+     "axes": [
+      [
+       0.0259,
+       0.9979,
+       0.0591
+      ],
+      [
+       0.8645,
+       0.0073,
+       -0.5026
+      ],
+      [
+       -0.5019,
+       0.0641,
+       -0.8625
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      1.3,
+      1.1
+     ],
+     "farthest_nm": [
+      5.0,
+      1.5,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.41
+    },
+    {
+     "chain": "n",
+     "entity": "7",
+     "description": "Chlorophyll a-b binding protein 1, chloroplastic",
+     "atoms": 1536,
+     "centre_nm": [
+      -10.74,
+      1.52,
+      1.5
+     ],
+     "axes": [
+      [
+       -0.1831,
+       0.8848,
+       0.4286
+      ],
+      [
+       -0.4843,
+       -0.4605,
+       0.7439
+      ],
+      [
+       0.8555,
+       -0.0714,
+       0.5128
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      4.7,
+      3.2
+     ],
+     "farthest_nm": [
+      6.6,
+      5.2,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "o",
+     "entity": "14",
+     "description": "Oxygen-evolving enhancer protein 1-1, chloroplastic",
+     "atoms": 1829,
+     "centre_nm": [
+      -3.94,
+      -3.57,
+      0.55
+     ],
+     "axes": [
+      [
+       0.8607,
+       0.2887,
+       -0.4195
+      ],
+      [
+       -0.4689,
+       0.7704,
+       -0.432
+      ],
+      [
+       0.1984,
+       0.5685,
+       0.7984
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      3.9,
+      3.6
+     ],
+     "farthest_nm": [
+      7.4,
+      4.8,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "p",
+     "entity": "15",
+     "description": "Oxygen-evolving enhancer protein 2-1, chloroplastic",
+     "atoms": 1319,
+     "centre_nm": [
+      -3.73,
+      -4.16,
+      -3.58
+     ],
+     "axes": [
+      [
+       0.1156,
+       0.2751,
+       0.9544
+      ],
+      [
+       -0.0788,
+       0.9604,
+       -0.2673
+      ],
+      [
+       -0.9902,
+       -0.0443,
+       0.1327
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      4.2,
+      2.8
+     ],
+     "farthest_nm": [
+      5.1,
+      4.2,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.59
+    },
+    {
+     "chain": "q",
+     "entity": "16",
+     "description": "Oxygen-evolving enhancer protein 3-1, chloroplastic",
+     "atoms": 1139,
+     "centre_nm": [
+      -7.11,
+      -3.07,
+      -1.71
+     ],
+     "axes": [
+      [
+       0.8379,
+       -0.2915,
+       -0.4614
+      ],
+      [
+       0.4525,
+       -0.1016,
+       0.8859
+      ],
+      [
+       -0.3051,
+       -0.9512,
+       0.0467
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.8,
+      2.5
+     ],
+     "farthest_nm": [
+      7.4,
+      4.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "r",
+     "entity": "17",
+     "description": "Chlorophyll a-b binding protein CP29.1, chloroplastic",
+     "atoms": 1710,
+     "centre_nm": [
+      3.37,
+      2.12,
+      -5.22
+     ],
+     "axes": [
+      [
+       -0.6393,
+       0.6995,
+       0.3194
+      ],
+      [
+       -0.1051,
+       -0.4909,
+       0.8648
+      ],
+      [
+       0.7617,
+       0.5193,
+       0.3874
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      5.3,
+      4.2
+     ],
+     "farthest_nm": [
+      7.9,
+      5.5,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.31
+    },
+    {
+     "chain": "s",
+     "entity": "18",
+     "description": "Chlorophyll a-b binding protein CP26, chloroplastic",
+     "atoms": 1653,
+     "centre_nm": [
+      -10.42,
+      1.53,
+      -2.48
+     ],
+     "axes": [
+      [
+       0.3056,
+       0.9399,
+       -0.1519
+      ],
+      [
+       0.879,
+       -0.3399,
+       -0.3343
+      ],
+      [
+       -0.3659,
+       -0.0314,
+       -0.9301
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      5.4,
+      3.3
+     ],
+     "farthest_nm": [
+      6.0,
+      5.5,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.11
+    },
+    {
+     "chain": "t",
+     "entity": "19",
+     "description": "Photosystem II reaction center protein T",
+     "atoms": 261,
+     "centre_nm": [
+      -1.75,
+      1.39,
+      -0.09
+     ],
+     "axes": [
+      [
+       -0.1812,
+       0.9645,
+       -0.1923
+      ],
+      [
+       -0.4372,
+       0.0961,
+       0.8942
+      ],
+      [
+       0.8809,
+       0.246,
+       0.4042
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      1.8,
+      1.2
+     ],
+     "farthest_nm": [
+      5.6,
+      2.1,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    {
+     "chain": "u",
+     "entity": "20",
+     "description": "Photosystem II 5 kDa protein, chloroplastic",
+     "atoms": 219,
+     "centre_nm": [
+      -0.49,
+      -2.77,
+      -4.64
+     ],
+     "axes": [
+      [
+       -0.4064,
+       -0.2074,
+       0.8898
+      ],
+      [
+       -0.2135,
+       0.9685,
+       0.1282
+      ],
+      [
+       -0.8884,
+       -0.1379,
+       -0.4379
+      ]
+     ],
+     "across_nm": [
+      2.6,
+      2.2,
+      1.4
+     ],
+     "farthest_nm": [
+      2.3,
+      2.1,
+      1.6
+     ],
+     "radius_of_gyration_nm": 0.83
+    },
+    {
+     "chain": "w",
+     "entity": "21",
+     "description": "Photosystem II reaction center W protein, chloroplastic",
+     "atoms": 427,
+     "centre_nm": [
+      -5.43,
+      0.88,
+      0.92
+     ],
+     "axes": [
+      [
+       -0.1885,
+       0.9694,
+       -0.1575
+      ],
+      [
+       0.0254,
+       0.1651,
+       0.9859
+      ],
+      [
+       0.9817,
+       0.1818,
+       -0.0558
+      ]
+     ],
+     "across_nm": [
+      8.4,
+      2.9,
+      1.6
+     ],
+     "farthest_nm": [
+      6.8,
+      3.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "x",
+     "entity": "22",
+     "description": "Expressed protein",
+     "atoms": 279,
+     "centre_nm": [
+      -0.67,
+      1.49,
+      -5.95
+     ],
+     "axes": [
+      [
+       -0.3356,
+       0.9385,
+       0.0808
+      ],
+      [
+       0.5295,
+       0.117,
+       0.8402
+      ],
+      [
+       0.7791,
+       0.3248,
+       -0.5362
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      1.5,
+      1.0
+     ],
+     "farthest_nm": [
+      5.7,
+      2.0,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "y",
+     "entity": "23",
+     "description": "Chlorophyll a-b binding protein 2.1, chloroplastic",
+     "atoms": 1652,
+     "centre_nm": [
+      -7.5,
+      1.46,
+      2.63
+     ],
+     "axes": [
+      [
+       -0.2521,
+       0.9232,
+       -0.2902
+      ],
+      [
+       0.4705,
+       0.379,
+       0.7968
+      ],
+      [
+       0.8456,
+       0.0643,
+       -0.5299
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      5.4,
+      3.2
+     ],
+     "farthest_nm": [
+      6.3,
+      5.5,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.1
+    },
+    {
+     "chain": "z",
+     "entity": "24",
+     "description": "Photosystem II reaction center protein Z",
+     "atoms": 456,
+     "centre_nm": [
+      -7.78,
+      1.28,
+      -4.5
+     ],
+     "axes": [
+      [
+       0.3056,
+       0.9467,
+       0.1016
+      ],
+      [
+       0.8292,
+       -0.2121,
+       -0.5171
+      ],
+      [
+       -0.468,
+       0.2423,
+       -0.8499
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      2.1,
+      1.4
+     ],
+     "farthest_nm": [
+      5.3,
+      2.0,
+      1.6
+     ],
+     "radius_of_gyration_nm": 1.41
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Photosystem II protein D1",
+     "copies": 2,
+     "sequence_length": 353,
+     "residues_modelled_per_copy": 334.0,
+     "modelled_share": 0.946,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "2",
+     "description": "Photosystem II CP47 reaction center protein",
+     "copies": 2,
+     "sequence_length": 508,
+     "residues_modelled_per_copy": 485.0,
+     "modelled_share": 0.955,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "3",
+     "description": "Photosystem II CP43 reaction center protein",
+     "copies": 2,
+     "sequence_length": 473,
+     "residues_modelled_per_copy": 447.0,
+     "modelled_share": 0.945,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "4",
+     "description": "Photosystem II D2 protein",
+     "copies": 2,
+     "sequence_length": 353,
+     "residues_modelled_per_copy": 341.0,
+     "modelled_share": 0.966,
+     "atoms_per_modelled_residue": 7.96
+    },
+    {
+     "entity": "5",
+     "description": "Cytochrome b559 subunit alpha",
+     "copies": 2,
+     "sequence_length": 83,
+     "residues_modelled_per_copy": 74.0,
+     "modelled_share": 0.892,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "6",
+     "description": "Cytochrome b559 subunit beta",
+     "copies": 2,
+     "sequence_length": 39,
+     "residues_modelled_per_copy": 30.0,
+     "modelled_share": 0.769,
+     "atoms_per_modelled_residue": 8.03
+    },
+    {
+     "entity": "7",
+     "description": "Chlorophyll a-b binding protein 1, chloroplastic",
+     "copies": 4,
+     "sequence_length": 267,
+     "residues_modelled_per_copy": 206.5,
+     "modelled_share": 0.773,
+     "atoms_per_modelled_residue": 7.61
+    },
+    {
+     "entity": "8",
+     "description": "Photosystem II reaction center protein H",
+     "copies": 2,
+     "sequence_length": 73,
+     "residues_modelled_per_copy": 59.0,
+     "modelled_share": 0.808,
+     "atoms_per_modelled_residue": 7.42
+    },
+    {
+     "entity": "9",
+     "description": "Photosystem II reaction center protein I",
+     "copies": 2,
+     "sequence_length": 36,
+     "residues_modelled_per_copy": 33.0,
+     "modelled_share": 0.917,
+     "atoms_per_modelled_residue": 8.06
+    },
+    {
+     "entity": "10",
+     "description": "Photosystem II reaction center protein J",
+     "copies": 2,
+     "sequence_length": 40,
+     "residues_modelled_per_copy": 35.0,
+     "modelled_share": 0.875,
+     "atoms_per_modelled_residue": 7.29
+    },
+    {
+     "entity": "11",
+     "description": "Photosystem II reaction center protein K",
+     "copies": 2,
+     "sequence_length": 61,
+     "residues_modelled_per_copy": 37.0,
+     "modelled_share": 0.607,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "12",
+     "description": "Photosystem II reaction center protein L",
+     "copies": 2,
+     "sequence_length": 38,
+     "residues_modelled_per_copy": 35.0,
+     "modelled_share": 0.921,
+     "atoms_per_modelled_residue": 8.37
+    },
+    {
+     "entity": "13",
+     "description": "Photosystem II reaction center protein M",
+     "copies": 2,
+     "sequence_length": 34,
+     "residues_modelled_per_copy": 31.0,
+     "modelled_share": 0.912,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "14",
+     "description": "Oxygen-evolving enhancer protein 1-1, chloroplastic",
+     "copies": 2,
+     "sequence_length": 332,
+     "residues_modelled_per_copy": 241.0,
+     "modelled_share": 0.726,
+     "atoms_per_modelled_residue": 7.59
+    },
+    {
+     "entity": "15",
+     "description": "Oxygen-evolving enhancer protein 2-1, chloroplastic",
+     "copies": 2,
+     "sequence_length": 263,
+     "residues_modelled_per_copy": 171.0,
+     "modelled_share": 0.65,
+     "atoms_per_modelled_residue": 7.71
+    },
+    {
+     "entity": "16",
+     "description": "Oxygen-evolving enhancer protein 3-1, chloroplastic",
+     "copies": 2,
+     "sequence_length": 224,
+     "residues_modelled_per_copy": 146.0,
+     "modelled_share": 0.652,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "17",
+     "description": "Chlorophyll a-b binding protein CP29.1, chloroplastic",
+     "copies": 2,
+     "sequence_length": 290,
+     "residues_modelled_per_copy": 220.0,
+     "modelled_share": 0.759,
+     "atoms_per_modelled_residue": 7.77
+    },
+    {
+     "entity": "18",
+     "description": "Chlorophyll a-b binding protein CP26, chloroplastic",
+     "copies": 2,
+     "sequence_length": 280,
+     "residues_modelled_per_copy": 214.0,
+     "modelled_share": 0.764,
+     "atoms_per_modelled_residue": 7.72
+    },
+    {
+     "entity": "19",
+     "description": "Photosystem II reaction center protein T",
+     "copies": 2,
+     "sequence_length": 33,
+     "residues_modelled_per_copy": 32.0,
+     "modelled_share": 0.97,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "20",
+     "description": "Photosystem II 5 kDa protein, chloroplastic",
+     "copies": 2,
+     "sequence_length": 103,
+     "residues_modelled_per_copy": 28.0,
+     "modelled_share": 0.272,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "21",
+     "description": "Photosystem II reaction center W protein, chloroplastic",
+     "copies": 2,
+     "sequence_length": 133,
+     "residues_modelled_per_copy": 54.0,
+     "modelled_share": 0.406,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "22",
+     "description": "Expressed protein",
+     "copies": 2,
+     "sequence_length": 116,
+     "residues_modelled_per_copy": 39.0,
+     "modelled_share": 0.336,
+     "atoms_per_modelled_residue": 7.15
+    },
+    {
+     "entity": "23",
+     "description": "Chlorophyll a-b binding protein 2.1, chloroplastic",
+     "copies": 2,
+     "sequence_length": 265,
+     "residues_modelled_per_copy": 214.0,
+     "modelled_share": 0.808,
+     "atoms_per_modelled_residue": 7.72
+    },
+    {
+     "entity": "24",
+     "description": "Photosystem II reaction center protein Z",
+     "copies": 2,
+     "sequence_length": 62,
+     "residues_modelled_per_copy": 61.0,
+     "modelled_share": 0.984,
+     "atoms_per_modelled_residue": 7.48
+    }
+   ]
+  }
+ }
+}

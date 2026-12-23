@@ -1,0 +1,514 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 5 turn about, towards 4:1-12; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "9ETM": {
+   "entry": "9ETM",
+   "title": "cryoEM structure of the Drosophila melanogaster TOM core complex",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.35",
+   "left_out": [],
+   "whole": {
+    "atoms": 7194,
+    "axes": [
+     [
+      1.0,
+      -0.0004,
+      0.0
+     ],
+     [
+      0.0,
+      0.0016,
+      1.0
+     ],
+     [
+      -0.0004,
+      -1.0,
+      0.0016
+     ]
+    ],
+    "across_nm": [
+     12.6,
+     7.4,
+     6.1
+    ],
+    "farthest_nm": [
+     12.2,
+     8.3,
+     8.4
+    ],
+    "middle_98_percent_nm": [
+     10.4,
+     6.7,
+     6.4
+    ],
+    "radius_of_gyration_nm": 3.54
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B"
+     ],
+     "turns_deg": [
+      180.0
+     ],
+     "axes_apart_deg": 0.0,
+     "fit_rms_nm": 0.02
+    },
+    "up": {
+     "entity": "4",
+     "residues": [
+      [
+       1,
+       12
+      ]
+     ],
+     "from_the_middle_nm": 1.3
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "G",
+     "entity": "1",
+     "description": "Mitochondrial import receptor subunit TOM6",
+     "atoms": 344,
+     "centre_nm": [
+      1.93,
+      0.32,
+      2.36
+     ],
+     "axes": [
+      [
+       0.0385,
+       0.9646,
+       0.2607
+      ],
+      [
+       -0.355,
+       -0.2307,
+       0.9059
+      ],
+      [
+       0.9341,
+       -0.1275,
+       0.3336
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      2.1,
+      1.8
+     ],
+     "farthest_nm": [
+      5.4,
+      2.4,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.61
+    },
+    {
+     "chain": "I",
+     "entity": "2",
+     "description": "Mitochondrial import receptor subunit TOM5",
+     "atoms": 304,
+     "centre_nm": [
+      4.84,
+      1.43,
+      0.78
+     ],
+     "axes": [
+      [
+       -0.2166,
+       0.948,
+       -0.2332
+      ],
+      [
+       0.2571,
+       0.2858,
+       0.9231
+      ],
+      [
+       0.9418,
+       0.14,
+       -0.3056
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      1.5,
+      1.1
+     ],
+     "farthest_nm": [
+      6.3,
+      1.7,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.75
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "Mitochondrial import receptor subunit TOM7",
+     "atoms": 365,
+     "centre_nm": [
+      2.31,
+      -0.24,
+      -2.66
+     ],
+     "axes": [
+      [
+       0.4753,
+       0.8791,
+       0.0355
+      ],
+      [
+       0.8773,
+       -0.4705,
+       -0.0946
+      ],
+      [
+       -0.0665,
+       0.0761,
+       -0.9949
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      2.5,
+      1.4
+     ],
+     "farthest_nm": [
+      5.3,
+      2.5,
+      1.5
+     ],
+     "radius_of_gyration_nm": 1.63
+    },
+    {
+     "chain": "C",
+     "entity": "4",
+     "description": "Mitochondrial import receptor subunit TOM22",
+     "atoms": 377,
+     "centre_nm": [
+      -0.04,
+      -0.63,
+      1.88
+     ],
+     "axes": [
+      [
+       -0.1525,
+       0.8607,
+       0.4858
+      ],
+      [
+       0.6816,
+       0.4475,
+       -0.5789
+      ],
+      [
+       -0.7157,
+       0.2428,
+       -0.6549
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      2.3,
+      1.2
+     ],
+     "farthest_nm": [
+      6.2,
+      2.5,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "A",
+     "entity": "5",
+     "description": "Mitochondrial import receptor subunit TOM40",
+     "atoms": 2207,
+     "centre_nm": [
+      2.5,
+      -0.1,
+      -0.1
+     ],
+     "axes": [
+      [
+       0.9253,
+       0.3169,
+       0.2084
+      ],
+      [
+       -0.2107,
+       -0.0274,
+       0.9772
+      ],
+      [
+       0.3154,
+       -0.9481,
+       0.0414
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      5.4,
+      4.8
+     ],
+     "farthest_nm": [
+      5.4,
+      4.9,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.11
+    },
+    {
+     "chain": "H",
+     "entity": "1",
+     "description": "Mitochondrial import receptor subunit TOM6",
+     "atoms": 344,
+     "centre_nm": [
+      -1.93,
+      0.32,
+      -2.37
+     ],
+     "axes": [
+      [
+       -0.0447,
+       0.9644,
+       -0.2607
+      ],
+      [
+       -0.3339,
+       0.2316,
+       0.9137
+      ],
+      [
+       0.9416,
+       0.1279,
+       0.3116
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      2.1,
+      1.8
+     ],
+     "farthest_nm": [
+      5.4,
+      2.3,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.62
+    },
+    {
+     "chain": "J",
+     "entity": "2",
+     "description": "Mitochondrial import receptor subunit TOM5",
+     "atoms": 304,
+     "centre_nm": [
+      -4.84,
+      1.44,
+      -0.79
+     ],
+     "axes": [
+      [
+       0.2183,
+       0.9467,
+       0.237
+      ],
+      [
+       0.2586,
+       -0.2903,
+       0.9213
+      ],
+      [
+       0.941,
+       -0.1398,
+       -0.3082
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      1.5,
+      1.1
+     ],
+     "farthest_nm": [
+      6.3,
+      1.7,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.75
+    },
+    {
+     "chain": "F",
+     "entity": "3",
+     "description": "Mitochondrial import receptor subunit TOM7",
+     "atoms": 365,
+     "centre_nm": [
+      -2.31,
+      -0.23,
+      2.66
+     ],
+     "axes": [
+      [
+       -0.4779,
+       0.8779,
+       -0.0305
+      ],
+      [
+       0.8735,
+       0.4713,
+       -0.1217
+      ],
+      [
+       -0.0925,
+       -0.0848,
+       -0.9921
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      2.6,
+      1.4
+     ],
+     "farthest_nm": [
+      5.3,
+      2.8,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.63
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Mitochondrial import receptor subunit TOM22",
+     "atoms": 377,
+     "centre_nm": [
+      0.04,
+      -0.63,
+      -1.87
+     ],
+     "axes": [
+      [
+       0.1512,
+       0.863,
+       -0.482
+      ],
+      [
+       0.6813,
+       -0.4442,
+       -0.5818
+      ],
+      [
+       -0.7162,
+       -0.2404,
+       -0.6552
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      2.3,
+      1.2
+     ],
+     "farthest_nm": [
+      6.2,
+      2.5,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "B",
+     "entity": "5",
+     "description": "Mitochondrial import receptor subunit TOM40",
+     "atoms": 2207,
+     "centre_nm": [
+      -2.51,
+      -0.1,
+      0.1
+     ],
+     "axes": [
+      [
+       0.9252,
+       -0.3185,
+       0.2061
+      ],
+      [
+       -0.21,
+       0.0225,
+       0.9774
+      ],
+      [
+       -0.316,
+       -0.9476,
+       -0.0461
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      5.4,
+      4.8
+     ],
+     "farthest_nm": [
+      5.4,
+      4.9,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.11
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Mitochondrial import receptor subunit TOM6",
+     "copies": 2,
+     "sequence_length": 42,
+     "residues_modelled_per_copy": 42.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.19
+    },
+    {
+     "entity": "2",
+     "description": "Mitochondrial import receptor subunit TOM5",
+     "copies": 2,
+     "sequence_length": 39,
+     "residues_modelled_per_copy": 39.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.79
+    },
+    {
+     "entity": "3",
+     "description": "Mitochondrial import receptor subunit TOM7",
+     "copies": 2,
+     "sequence_length": 46,
+     "residues_modelled_per_copy": 46.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.93
+    },
+    {
+     "entity": "4",
+     "description": "Mitochondrial import receptor subunit TOM22",
+     "copies": 2,
+     "sequence_length": 47,
+     "residues_modelled_per_copy": 47.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.02
+    },
+    {
+     "entity": "5",
+     "description": "Mitochondrial import receptor subunit TOM40",
+     "copies": 2,
+     "sequence_length": 290,
+     "residues_modelled_per_copy": 290.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.61
+    }
+   ]
+  }
+ }
+}

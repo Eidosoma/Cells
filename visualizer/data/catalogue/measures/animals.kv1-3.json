@@ -2,7 +2,7 @@
  "format": "cells.visualizer.machine-measure@1",
  "tool": "tools/measure_particle.py",
  "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
- "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:254-294,349-362,418-458; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
  "measured": {
   "7SSX": {
    "entry": "7SSX",
@@ -14,19 +14,19 @@
     "atoms": 11280,
     "axes": [
      [
+      -0.0011,
       1.0,
-      0.0,
+      -0.001
+     ],
+     [
+      1.0,
+      0.0011,
       0.0
      ],
      [
       0.0,
-      1.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0
+      -0.001,
+      -1.0
      ]
     ],
     "across_nm": [
@@ -46,6 +46,41 @@
     ],
     "radius_of_gyration_nm": 3.93
    },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B",
+      "C",
+      "D"
+     ],
+     "turns_deg": [
+      89.8,
+      179.8,
+      90.2
+     ],
+     "axes_apart_deg": 0.11,
+     "fit_rms_nm": 0.0
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       254,
+       294
+      ],
+      [
+       349,
+       362
+      ],
+      [
+       418,
+       458
+      ]
+     ],
+     "from_the_middle_nm": 3.2
+    }
+   },
    "parts": {},
    "chains": [
     {
@@ -54,25 +89,25 @@
      "description": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion",
      "atoms": 2820,
      "centre_nm": [
-      0.01,
       1.77,
+      0.0,
       1.22
      ],
      "axes": [
       [
+       0.0577,
        0.9951,
-       -0.0588,
-       0.0797
+       -0.0808
       ],
       [
-       -0.0451,
-       0.4481,
-       0.8929
+       0.448,
+       0.0465,
+       0.8928
       ],
       [
-       -0.0882,
-       -0.8921,
-       0.4432
+       0.8922,
+       -0.0877,
+       -0.4431
       ]
      ],
      "across_nm": [
@@ -93,25 +128,25 @@
      "description": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion",
      "atoms": 2820,
      "centre_nm": [
-      0.0,
       1.23,
+      0.0,
       -1.76
      ],
      "axes": [
       [
-       0.995,
-       0.0802,
-       0.0596
+       -0.0813,
+       0.9948,
+       -0.0606
       ],
       [
-       -0.0454,
-       0.8942,
-       -0.4454
+       0.8941,
+       0.0459,
+       -0.4455
       ],
       [
-       -0.089,
-       0.4405,
-       0.8933
+       -0.4404,
+       -0.0904,
+       -0.8932
       ]
      ],
      "across_nm": [
@@ -132,25 +167,25 @@
      "description": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion",
      "atoms": 2820,
      "centre_nm": [
-      -0.01,
       -1.76,
+      0.0,
       -1.23
      ],
      "axes": [
       [
-       0.995,
-       0.0566,
-       -0.0819
+       -0.0577,
+       0.9951,
+       0.0808
       ],
       [
-       0.0482,
-       0.4452,
-       0.8941
+       0.4453,
+       -0.0468,
+       0.8942
       ],
       [
-       0.0871,
-       -0.8936,
-       0.4403
+       0.8935,
+       0.0876,
+       -0.4404
       ]
      ],
      "across_nm": [
@@ -171,25 +206,25 @@
      "description": "Potassium voltage-gated channel subfamily A member 3, Green fluorescent protein fusion",
      "atoms": 2820,
      "centre_nm": [
-      0.0,
       -1.23,
+      0.01,
       1.76
      ],
      "axes": [
       [
-       0.9948,
-       -0.084,
-       -0.0583
+       0.0829,
+       0.9949,
+       0.0573
       ],
       [
-       0.0494,
        0.8942,
+       -0.0489,
        -0.445
       ],
       [
-       0.0896,
-       0.4398,
-       0.8936
+       -0.4399,
+       0.0881,
+       -0.8937
       ]
      ],
      "across_nm": [

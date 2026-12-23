@@ -1,0 +1,264 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:1-21,135-149,196-199,257-270,294-302; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "6V38": {
+   "entry": "6V38",
+   "title": "Cryo-EM structure of Ca2+-bound hsSlo1 channel",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.8",
+   "left_out": [],
+   "whole": {
+    "atoms": 27916,
+    "axes": [
+     [
+      0.0418,
+      0.9983,
+      0.0397
+     ],
+     [
+      0.9991,
+      -0.0419,
+      0.0
+     ],
+     [
+      0.0017,
+      0.0396,
+      -0.9992
+     ]
+    ],
+    "across_nm": [
+     12.8,
+     12.7,
+     12.6
+    ],
+    "farthest_nm": [
+     11.8,
+     14.8,
+     14.8
+    ],
+    "middle_98_percent_nm": [
+     10.3,
+     12.4,
+     12.4
+    ],
+    "radius_of_gyration_nm": 4.92
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B",
+      "C",
+      "D"
+     ],
+     "turns_deg": [
+      89.6,
+      179.9,
+      89.9
+     ],
+     "axes_apart_deg": 0.11,
+     "fit_rms_nm": 0.0
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       1,
+       21
+      ],
+      [
+       135,
+       149
+      ],
+      [
+       196,
+       199
+      ],
+      [
+       257,
+       270
+      ],
+      [
+       294,
+       302
+      ]
+     ],
+     "from_the_middle_nm": 5.5
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Calcium-activated potassium channel subunit alpha-1",
+     "atoms": 6979,
+     "centre_nm": [
+      -2.16,
+      0.0,
+      1.11
+     ],
+     "axes": [
+      [
+       0.644,
+       0.6973,
+       0.3147
+      ],
+      [
+       0.7064,
+       -0.6999,
+       0.1052
+      ],
+      [
+       0.2937,
+       0.1546,
+       -0.9433
+      ]
+     ],
+     "across_nm": [
+      17.3,
+      6.1,
+      5.5
+     ],
+     "farthest_nm": [
+      13.5,
+      7.1,
+      5.9
+     ],
+     "radius_of_gyration_nm": 4.28
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Calcium-activated potassium channel subunit alpha-1",
+     "atoms": 6979,
+     "centre_nm": [
+      1.12,
+      0.0,
+      2.15
+     ],
+     "axes": [
+      [
+       0.3178,
+       0.6981,
+       -0.6416
+      ],
+      [
+       -0.1125,
+       0.6997,
+       0.7055
+      ],
+      [
+       0.9415,
+       -0.152,
+       0.3009
+      ]
+     ],
+     "across_nm": [
+      17.3,
+      6.1,
+      5.5
+     ],
+     "farthest_nm": [
+      13.5,
+      7.1,
+      5.9
+     ],
+     "radius_of_gyration_nm": 4.28
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Calcium-activated potassium channel subunit alpha-1",
+     "atoms": 6979,
+     "centre_nm": [
+      2.15,
+      0.0,
+      -1.11
+     ],
+     "axes": [
+      [
+       -0.6439,
+       0.6971,
+       -0.3154
+      ],
+      [
+       0.7071,
+       0.6996,
+       0.1028
+      ],
+      [
+       0.2923,
+       -0.1568,
+       -0.9434
+      ]
+     ],
+     "across_nm": [
+      17.3,
+      6.1,
+      5.5
+     ],
+     "farthest_nm": [
+      13.5,
+      7.1,
+      5.9
+     ],
+     "radius_of_gyration_nm": 4.28
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Calcium-activated potassium channel subunit alpha-1",
+     "atoms": 6979,
+     "centre_nm": [
+      -1.11,
+      0.0,
+      -2.15
+     ],
+     "axes": [
+      [
+       -0.3131,
+       0.6983,
+       0.6437
+      ],
+      [
+       -0.1045,
+       -0.699,
+       0.7074
+      ],
+      [
+       0.944,
+       0.1542,
+       0.2918
+      ]
+     ],
+     "across_nm": [
+      17.3,
+      6.1,
+      5.5
+     ],
+     "farthest_nm": [
+      13.5,
+      7.1,
+      5.9
+     ],
+     "radius_of_gyration_nm": 4.28
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Calcium-activated potassium channel subunit alpha-1",
+     "copies": 4,
+     "sequence_length": 1065,
+     "residues_modelled_per_copy": 874.0,
+     "modelled_share": 0.821,
+     "atoms_per_modelled_residue": 7.99
+    }
+   ]
+  }
+ }
+}

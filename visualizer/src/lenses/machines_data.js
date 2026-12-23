@@ -90,13 +90,17 @@ export class Catalogue {
 
   /**
    * A unit's size on a species' bench, where the catalogue gives one: by the species' atlas's finding (the inventory's
-   * own species counts as "found"), the measure of a structure of the unit's own kind, or of the family the species
-   * builds it from. Null where none is in hand: the unit is a card.
+   * own species counts as "found"), the measure of a structure of the unit's own protein, or of the family the species
+   * builds it from, or a relative's that stands in for it (`stand_in`, which says so); a stand-in that names another unit's
+   * measure (`as`) is that measure with its own words. Null where none is in hand: the unit is a card.
    */
   unitSize(unit, species) {
     if (!this.unitSizes?.species?.includes(species)) return null;
     const finding = species === this.reference ? "found" : unit.species?.[species]?.finding;
-    return this.unitSizes.units?.[unit.id]?.[finding] || null;
+    const size = this.unitSizes.units?.[unit.id]?.[finding] || null;
+    if (!size?.as) return size;
+    const { as, finding: of, ...own } = size, held = this.unitSizes.units?.[as]?.[of];
+    return held && own.stand_in ? { ...held, ...own } : null;
   }
 
   /** The species the catalogue holds machines for, in the order of its benches (or of its entries, carried whole). */
