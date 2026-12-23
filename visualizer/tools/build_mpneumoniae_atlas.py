@@ -297,6 +297,19 @@ EXPERIMENT, CURATOR, SIMILARITY, RULE = "experiment", "curator", "similarity", "
 # Fetch: what is asked, and how each answer is kept
 # ---------------------------------------------------------------------------------------
 
+# The sizes of the shelf's cell structures on the Machines view (schema/MACHINE_CATALOGUE.md, "Organelles"), read from open papers on
+# 23 December 2026 and written here as facts with their sources. Unlike PAPERS, nothing of them was downloaded: no saved copy stands
+# behind them, and the build does not check them against one. Each is a measurement in the species' own cells, the cell named.
+SHELF_FACTS = [
+    {"label": "Cell membrane's thickness", "value": "5 nm, of the two layers of lipid, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle", "sources": ["kawamoto2016"]},
+    {"label": "Chromosome's reach", "value": "it takes up most of the room in the cell, and there is no defined nucleoid in the middle: so one paper says, which also stained the DNA of fixed cells of strain M129 and measured it", "sources": ["trussart2017"]},
+]
+SHELF_SOURCES = {
+    "trussart2017": {"text": "Trussart and others (2017) Defined chromosome structure in the genome-reduced bacterium Mycoplasma pneumoniae. Nature Communications 8:14665. Its Results, on Fig. 2. Read as Europe PMC full text PMC5344976.", "doi": "10.1038/ncomms14665", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "kawamoto2016": {"text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.", "doi": "10.1128/mBio.00243-16", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+}
+
+
 def q(text):
     return urllib.parse.quote(text, safe="")
 
@@ -1263,8 +1276,9 @@ def build_species(c):
         {"label": "Division", "value": "in two, by binary fission; the attachment organelle is duplicated first and takes part in the division", "sources": ["parrott2016", "nakane2021"], "see": ["hasselbring2006"]},
         {"label": "Movement", "value": "glides on surfaces, attachment organelle first, at up to 1 µm a second", "sources": ["nakane2015"]},
         {"label": "Name", "value": f"databases now list it as {c.uniprot_name.split(' (')[0]}; the papers cited call it Mycoplasma pneumoniae", "sources": ["genbank", "uniprot"]},
+        *SHELF_FACTS,
     ]
-    sources = sources_of_species(c) | RIBOSOME.sources()
+    sources = sources_of_species(c) | RIBOSOME.sources() | SHELF_SOURCES
     for where, keys in [*capability_sources.items(), *((fact["label"], fact["sources"]) for fact in facts)]:
         if not keys or any(sources[key]["class"] != PERMISSIVE for key in keys):
             raise SystemExit(f"{where} would rest on a source whose terms do not allow it")
@@ -1305,7 +1319,8 @@ def build_species(c):
         "cell": {
             "facts": facts,
             # The protein molecules of the cell, for its crowd drawn to scale: the paper's average over all samples, 1.207 × 10^5.
-            "parts": {"membranes": 1, "wall": False, "nucleus": False, "chromosome_kbp": round(c.length / 1000), "ribosomes": RIBOSOMES, "proteins": {"count": 120700, "sources": ["weber2023"]}, "ribosome": RIBOSOME.part("No entry of the Protein Data Bank for its own ribosome is named in the papers its file rests on: it is drawn at E. coli's measure.")},
+            # `shelf`: what the Machines view's shelf of cell structures holds; the Cell view does not read it.
+            "parts": {"membranes": 1, "wall": False, "nucleus": False, "chromosome_kbp": round(c.length / 1000), "ribosomes": RIBOSOMES, "proteins": {"count": 120700, "sources": ["weber2023"]}, "ribosome": RIBOSOME.part("No entry of the Protein Data Bank for its own ribosome is named in the papers its file rests on: it is drawn at E. coli's measure."), "shelf": ["membrane"]},
             "capabilities": capabilities,
         },
         "capability_sources": capability_sources,

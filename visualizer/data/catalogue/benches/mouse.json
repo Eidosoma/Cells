@@ -36429,7 +36429,16 @@
     "part": "er",
     "file": "data/species/mouse.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a sheet of the endoplasmic reticulum (its thickness) in a cell of the mouse, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for the sheets was read (Perkins and Allan 2021); it names no species, and by the narrow reading of how far a general figure reaches it stands on the human's shelf alone."
+   "size": {
+    "shape": "sheet",
+    "thick_nm": [
+     60
+    ],
+    "held": true,
+    "words": "near the thickness of the reticulum in the liver cells of a mouse",
+    "file": "data/catalogue/held_sizes.json",
+    "what": "the space inside the reticulum and the membrane on each side of it, together a sheet's whole thickness"
+   }
   },
   {
    "id": "golgi-apparatus",
@@ -36443,15 +36452,14 @@
    "size": {
     "shape": "stack",
     "across_um": [
-     0.5,
      1
     ],
     "label": "Golgi apparatus",
-    "text": "a review's general figure for mammalian cells, not a measurement in one cell type: “In mammalian cells, this organelle consists of a pile of flat, disk-like membranes, the cisternae”; “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”, and the cisternae of a stack are “usually numbering between 3 and 11”",
+    "text": "in the insulin-making beta cells of healthy mice (C57BLKS/J db/+, the paper's comparison for its diabetic ones), by electron microscopy: “thin Golgi cisternae that were organized into long stacks”, “with cisternal lengths greater than 1 μm” and “averaging 6 cisternae per stack”. That is a limit and not a mean the paper gives",
     "sources": [
-     "mouse:martinezalonso2013"
+     "mouse:boyer2023"
     ],
-    "what": "the review's diameter of the cisternae, drawn as the widest cisterna's"
+    "what": "the paper's limit, so the least that such a cisterna would be; how many cisternae a stack is drawn with is the Cell view's"
    }
   },
   {
@@ -36463,7 +36471,21 @@
     "part": "mitochondria",
     "file": "data/species/mouse.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a mitochondrion (its width and length) in a cell of the mouse, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     0.61
+    ],
+    "long_um": [
+     1.02
+    ],
+    "label": "Mitochondrion",
+    "text": "heart muscle of C57BL/6 mice fed a standard diet, the paper's control group, beside the diabetic mice it studies: broken open while frozen and seen by scanning electron microscopy, its mitochondria were 1.02 ± 0.31 µm long and 0.61 ± 0.19 µm wide (the paper gives them in nanometres). By serial sections put together in three dimensions the same paper gives a greater length, 1.68 ± 0.97 µm",
+    "sources": [
+     "mouse:wang2025"
+    ],
+    "what": "the lesser of the two lengths the paper gives, the one measured with the width"
+   }
   },
   {
    "id": "autophagosome",
@@ -36475,16 +36497,91 @@
     "file": "data/species/mouse.json"
    },
    "size": {
-    "shape": "sphere",
+    "shape": "capsule",
     "across_um": [
-     0.5,
-     1.5
+     0.279
+    ],
+    "long_um": [
+     0.389
     ],
     "label": "Autophagosome",
-    "text": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
+    "text": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more. Its authors say of their long diameters that “these values may be smaller than those usually observed by EM”, electron microscopy without the light microscope's help that let them find small ones",
     "sources": [
-     "mouse:wikipedia-autophagosome"
+     "mouse:takahashi2022"
+    ],
+    "what": "the median of each"
+   }
+  },
+  {
+   "id": "lysosome",
+   "species": "mouse",
+   "label": "Lysosome",
+   "named": {
+    "text": "Mouse's species file: its cell holds lysosomes.",
+    "part": "lysosome",
+    "file": "data/species/mouse.json"
+   },
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     0.2
+    ],
+    "held": true,
+    "words": "near the size of a lysosome in a leg muscle of a healthy mouse",
+    "file": "data/catalogue/held_sizes.json"
+   }
+  },
+  {
+   "id": "centriole",
+   "species": "mouse",
+   "label": "Centriole",
+   "named": {
+    "text": "Mouse's species file: its cell holds centrioles.",
+    "part": "centriole",
+    "file": "data/species/mouse.json"
+   },
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     0.194
+    ],
+    "long_um": [
+     0.444
+    ],
+    "label": "Centriole",
+    "text": "in the spermatocytes of C57BL/6J mice, the cells that become sperm, by light microscopy of cells swollen to several times their size (expansion microscopy): the older centriole of a pair is on average 444 nm (0.444 µm) long and 194 nm (0.194 µm) wide",
+    "sources": [
+     "mouse:takeda2025"
     ]
+   }
+  },
+  {
+   "id": "clathrin-coated-vesicle",
+   "species": "mouse",
+   "label": "Clathrin-coated vesicle",
+   "named": {
+    "text": "Mouse's species file: its cell holds clathrin-coated vesicles.",
+    "part": "clathrin-coated-vesicle",
+    "file": "data/species/mouse.json"
+   },
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     0.075
+    ],
+    "coat_nm": [
+     15
+    ],
+    "inside_nm": [
+     35,
+     40
+    ],
+    "label": "Clathrin-coated vesicle",
+    "text": "vesicles taken out of a mouse's brain in their clathrin coats, by electron cryomicroscopy of 6114 of them no wider than 80 nm: at the median 75 nm (0.075 µm) by 73.5 nm across, the coat 15 nm thick and the vesicle inside it 40 by 35 nm",
+    "sources": [
+     "mouse:farsi2018"
+    ],
+    "what": "the median of the vesicles the paper kept, which leaves out the largest"
    }
   }
  ]

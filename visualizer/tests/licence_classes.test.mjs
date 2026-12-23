@@ -578,14 +578,31 @@ test("a size held from a paper under a non-commercial licence stays in the held 
   const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
   const held = JSON.parse(read("data/catalogue/held_sizes.json"));
   assert.match(held.decided, /^On 20 November 2026 the owner ruled that numbers from papers under non-commercial licences may be cited in the project's files and may set how a thing is drawn, and are not shown in the page\.$/);
-  const entries = Object.values(held.species).flatMap((kinds) => Object.values(kinds));
-  assert.ok(entries.length && entries.every((entry) => entry.source.class === "non-commercial" && entry.drawn_um?.length && entry.working));
+  const entries = Object.entries(held.species).flatMap(([species, kinds]) => Object.values(kinds).map((entry) => ({ ...entry, species })));
+  assert.ok(entries.length && entries.every((entry) => entry.source.class === "non-commercial" && (entry.drawn_um?.length || Object.values(entry.drawn || {}).length) && entry.working));
   const carried = ["data/catalogue/catalogue.json", "data/architecture/architecture.scene.json", ...readdirSync(path.join(ROOT, "data/catalogue/benches")).map((name) => `data/catalogue/benches/${name}`)];
-  for (const file of carried) {
-    const text = read(file);
+  // A number as the paper gives it is not to stand in the catalogue, or in its own species' bench or part of the scene. Another
+  // species may state the same number from a source of its own ("about 50 nm", of the E. coli flagellum's hook, and of the human's
+  // reticulum from an open paper: 23 December 2026); the paper's DOI and name stand nowhere at all. "50 nm" is not the "30–50 nm" of another paper's range.
+  const breaches = (file, text) => {
+    const whole = file.endsWith("scene.json") ? (species) => JSON.stringify(JSON.parse(text).species.find((item) => item.id === species)) : file.includes("/benches/") ? (species) => (file.endsWith(`/${species}.json`) ? text : "") : () => text;
     // The paper's DOI, its first author's whole surname ("van der Beek", not "van"), and its numbers as read, with or without their units.
     const surname = (entry) => entry.source.text.split(" and others")[0].replace(/ [A-Z]{1,3}$/, "");
-    for (const entry of entries) for (const word of [entry.source.doi, surname(entry), ...(entry.read.results.match(/\d+ ± \d+|\d+(?:[–-]\d+)? ?(?:nm|µm|μm)/g) || [])]) assert.ok(!text.includes(word), `${file} carries ${word}`);
+    const alone = (word) => new RegExp(`(?<![\\d.–-])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`);
+    return entries.flatMap((entry) => [
+      ...(text.includes(entry.source.doi) ? [entry.source.doi] : []),
+      ...(new RegExp(`(?<!\\p{L})${surname(entry)}(?!\\p{L})`, "u").test(text) ? [surname(entry)] : []),
+      ...(entry.read.results.match(/\d+ ± \d+|\d+(?:[–-]\d+)? ?(?:nm|µm|μm)/g) || []).filter((word) => alone(word).test(whole(entry.species))),
+    ]).map((word) => `${file} carries ${word}`);
+  };
+  for (const file of carried) {
+    const text = read(file);
+    assert.deepEqual(breaches(file, text), []);
     assert.ok(!/"class": ?"non-commercial"/.test(text) || file.endsWith("scene.json"), `${file} carries a non-commercial source`);
   }
+  // Planted: the mouse's bench says the paper's own number of its reticulum; the scene's mouse says it; a bench names the paper.
+  const mouse = "data/catalogue/benches/mouse.json", said = "an average lumen width of around 50 nm", map = JSON.parse(read("data/architecture/architecture.scene.json"));
+  assert.deepEqual(breaches(mouse, read(mouse).replace("near the thickness of the reticulum", said)), [`${mouse} carries 50 nm`]);
+  assert.deepEqual(breaches("scene.json", JSON.stringify({ species: map.species.map((item) => (item.id === "mouse" ? { ...item, planted: said } : item)) })), ["scene.json carries 50 nm"]);
+  assert.deepEqual(breaches(mouse, read(mouse).replace("near the thickness", "Wu and others: near the thickness")), [`${mouse} carries Wu`]);
 });

@@ -411,7 +411,7 @@
   {
    "id": "organelles",
    "label": "Organelles",
-   "plain": "The cell's own compartments, each far larger than any machine: they stand on a shelf behind the bench, at the bench's one scale.",
+   "plain": "The cell's own compartments or, of a bacterium or an archaeon, its cell structures: they stand on a shelf behind the bench, at the bench's one scale.",
    "stands": "shelf",
    "stands_why": "Asked for on 20 November 2026: the organelles stand in the Machines view as the machines do, on a shelf above the bench, drawn with the Cell view's own models at the bench's one scale, and travelled to. They are no machines: in no tray and no count of machines."
   }
@@ -1123,6 +1123,7 @@
    "records": [],
    "species": [
     "human",
+    "mouse",
     "physarum"
    ]
   },
@@ -1145,7 +1146,8 @@
    "plain": "A small organelle of one membrane where fatty acids are broken down and hydrogen peroxide is made and destroyed.",
    "records": [],
    "species": [
-    "human"
+    "human",
+    "thalecress"
    ]
   },
   {
@@ -1156,7 +1158,8 @@
    "plain": "A store of fat in the cytoplasm: neutral lipids wrapped in a single layer of phospholipids, from which the cell draws fatty acids and sterols.",
    "records": [],
    "species": [
-    "human"
+    "human",
+    "thalecress"
    ]
   },
   {
@@ -1179,7 +1182,20 @@
    "plain": "A short barrel of nine triplets of microtubules. Two of them at right angles, in a cloud of protein, make the centrosome, which organises the cell's microtubules.",
    "records": [],
    "species": [
-    "human"
+    "human",
+    "mouse",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "clathrin-coated-vesicle",
+   "label": "Clathrin-coated vesicle",
+   "group": "organelles",
+   "drawn_at": "clathrin-coated vesicle",
+   "plain": "A small vesicle wrapped in a cage of the protein clathrin, which helps to pinch it off the cell's surface or the Golgi with its cargo. The cage comes off before the vesicle joins the membrane it is bound for.",
+   "records": [],
+   "species": [
+    "mouse"
    ]
   },
   {
@@ -1191,6 +1207,51 @@
    "records": [],
    "species": [
     "human"
+   ]
+  },
+  {
+   "id": "nucleoid",
+   "label": "Nucleoid",
+   "group": "organelles",
+   "cell_has": "its DNA, in the whole cell",
+   "plain": "The part of a bacterium's cytoplasm where its DNA lies, folded with the proteins that pack it. No membrane surrounds it.",
+   "records": [],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "flagellum",
+   "label": "Flagellum",
+   "group": "organelles",
+   "cell_has": "its flagella, on the whole cell",
+   "plain": "A long thread of protein, wound as a helix, that a motor at its foot turns to push the cell along. The motor is on the bench, among the machines.",
+   "records": [],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "cell-envelope",
+   "label": "Cell envelope",
+   "group": "organelles",
+   "cell_has": "its envelope, round the whole cell",
+   "plain": "What bounds the cell, layer on layer: a membrane, a wall in the space outside it, and a second membrane.",
+   "records": [],
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "cell-membrane",
+   "label": "Cell membrane",
+   "group": "organelles",
+   "cell_has": "its membrane, round the whole cell",
+   "plain": "The one membrane that bounds the cell: two facing layers of lipid, with proteins set in it. No wall and no second membrane lies outside it.",
+   "records": [],
+   "species": [
+    "syn3a",
+    "mpneumoniae"
    ]
   },
   {
@@ -8751,12 +8812,26 @@
    "class": "permissive",
    "accessed": "2026-12-22"
   },
-  "catalogue:martinezalonso2013": {
-   "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
-   "doi": "10.3389/fendo.2013.00041",
-   "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
+  "catalogue:iwata2019": {
+   "text": "Iwata and others (2019) Motor torque measurement of Halobacterium salinarum archaellar suggests a general model for ATP-driven rotary motors. Communications Biology 2:199. Its Methods, “Estimation of viscous friction”; it takes them from Kinosita and others (2016) Nature Microbiology 1:16148, on the same species. Read as Europe PMC full text PMC6534597.",
+   "doi": "10.1038/s42003-019-0422-6",
+   "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
-   "accessed": "2026-11-20"
+   "accessed": "2026-12-23"
+  },
+  "catalogue:kawamoto2016": {
+   "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
+   "doi": "10.1128/mBio.00243-16",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "catalogue:pain2026": {
+   "text": "Pain and others (2026) Built different: ER cisternae formed by the Arabidopsis Lunapark proteins differ in ultrastructure and affect ER–Golgi transport. New Phytologist 250(6):3828–3845. Its Introduction, on plants; for the tubules' width it cites Pain and others (2019) Nature Communications 10:984. Read as Europe PMC full text PMC13193348.",
+   "doi": "10.1111/nph.71217",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   },
   "catalogue:pdb1g4a": {
    "text": "Protein Data Bank entry 1G4A: Crystal structures of the HslVU peptidase-ATPase complex reveal an ATP-dependent proteolysis mechanism. X-ray diffraction, 3.0 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
@@ -9660,6 +9735,37 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
+  "catalogue:tachikawa2023": {
+   "text": "Tachikawa (2023) Theoretical approaches for understanding the self-organized formation of the Golgi apparatus. Development, Growth & Differentiation 65(3):161–166. Its Introduction, on most species; for the cisterna it cites Klumperman (2011). Read as Europe PMC full text PMC11520952.",
+   "doi": "10.1111/dgd.12842",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "catalogue:takahashi2022": {
+   "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
+   "doi": "10.1247/csf.22071",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "catalogue:wight2020": {
+   "text": "Wight, Ide and Damer (2020) Copine A regulates the size and exocytosis of contractile vacuoles and postlysosomes in Dictyostelium. FEBS Open Bio 10(6):979. Its Results, on Figures 4D and 6D. Read as Europe PMC full text PMC7262877.",
+   "doi": "10.1002/2211-5463.12874",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "ecoli:berry2010": {
+   "text": "Berry J, Savva C, Holzenburg A, Young R (2010) The lambda spanin components Rz and Rz1 undergo tertiary and quaternary rearrangements upon complex formation. Protein Sci 19:1967–1977.",
+   "doi": "10.1002/pro.485",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2998730/",
+   "licence": "No open licence stated: the publisher's copyright (The Protein Society), free to read at PubMed Central; its own text states no limit on use. Its numbers alone are taken, with the citation and their place in the paper",
+   "class": "no stated terms",
+   "standing": "open paper, numbers only",
+   "where": "the legend of Figure 7: the distance between the inner and outer membranes at the mid-length of 31 cells of K-12, 25.5 ± 3.1 nm",
+   "accessed": "2026-11-17"
+  },
   "ecoli:dvoriashyna2021": {
    "text": "Dvoriashyna M, Lauga E (2021) Hydrodynamics and direction change of tumbling bacteria. PloS one 16:e0254551.",
    "doi": "10.1371/journal.pone.0254551",
@@ -9673,6 +9779,16 @@
    "licence": "CC BY",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "ecoli:matias2003": {
+   "text": "Matias VRF, Al-Amoudi A, Dubochet J, Beveridge TJ (2003) Cryo-transmission electron microscopy of frozen-hydrated sections of Escherichia coli and Pseudomonas aeruginosa. J Bacteriol 185:6112–6118.",
+   "doi": "10.1128/JB.185.20.6112-6118.2003",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC225031/",
+   "licence": "No open licence stated: the publisher's copyright (American Society for Microbiology), free to read at PubMed Central; its own text states no limit on use. Its numbers alone are taken, with the citation and their place in the paper",
+   "class": "no stated terms",
+   "standing": "open paper, numbers only",
+   "where": "Table 1, the row for E. coli K-12: the five widths, each the mean of eight measurements, made on the least deformed regions of the sections (as its methods say), and the periplasm's average compression in the sections, 32.47%",
+   "accessed": "2026-11-17"
   },
   "ecoli:mears2014": {
    "text": "Mears PJ, Koirala S, Rao CV, Golding I, Chemla YR (2014) Escherichia coli swimming is robust against variations in flagellar number. eLife 3:e01916.",
@@ -9718,6 +9834,13 @@
    "class": "permissive",
    "accessed": "2026-11-15"
   },
+  "ecoli:zhu2020": {
+   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.",
+   "doi": "10.1128/mBio.00143-20",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "ecoli:zhuang2025": {
    "text": "Zhuang XY, Lo CJ (2025) Decoding Bacterial Motility: From Swimming States to Patterns and Chemotactic Strategies. Biomolecules 15:170.",
    "doi": "10.3390/biom15020170",
@@ -9725,12 +9848,61 @@
    "class": "permissive",
    "accessed": "2026-11-15"
   },
+  "fruitfly:bondarenko2020": {
+   "text": "Bondarenko and Sharakhov (2020) Reorganization of the nuclear architecture in the Drosophila melanogaster Lamin B mutant lacking the CaaX box. Nucleus 11(1):283–298. Its Discussion and Table S2 as the Discussion gives it. Read as Europe PMC full text PMC7529411.",
+   "doi": "10.1080/19491034.2020.1819704",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "fruitfly:burns2026": {
+   "text": "Burns and others (2026) Visualizing Drosophila centrioles by expansion microscopy. Journal of Cell Science 139(1):jcs264338. Its Results, on Fig. 2A. Read as Europe PMC full text PMC12863302.",
+   "doi": "10.1242/jcs.264338",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "fruitfly:he2013": {
+   "text": "He and Ma (2013) A spatial point pattern analysis in Drosophila blastoderm embryos evaluating the potential inheritance of transcriptional states. PLoS ONE 8(4):e60876. Its Results, on Figure 3. Read as Europe PMC full text PMC3621909.",
+   "doi": "10.1371/journal.pone.0060876",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "fruitfly:li2023": {
+   "text": "Li and others (2023) Milton assembles large mitochondrial clusters, mitoballs, to sustain spermatogenesis. Proceedings of the National Academy of Sciences 120(34):e2306073120. Its Results, on Fig. 4K and Fig. S4K. Read as Europe PMC full text PMC10450580.",
+   "doi": "10.1073/pnas.2306073120",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "fruitfly:matsuo2025": {
+   "text": "Matsuo, Yamanaka and Inoue (2025) Marf- and Opa1-Dependent Formation of Mitochondrial Network Structure Is Required for Cell Growth and Subsequent Meiosis in Drosophila Males. International Journal of Molecular Sciences 26(20):9991. Its Results, on Figure 4. Read as Europe PMC full text PMC12562674.",
+   "doi": "10.3390/ijms26209991",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "fruitfly:tago2024": {
+   "text": "Tago and others (2024) Golgi clustering by the deficiency of COPI-SNARE in Drosophila photoreceptors. Frontiers in Cell and Developmental Biology 12:1442198. Its Introduction, and its Results, on Figure 4. Read as Europe PMC full text PMC11408282.",
+   "doi": "10.3389/fcell.2024.1442198",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "fruitfly:uniprot": {
    "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000803 (Drosophila melanogaster), its entries and its gene-by-gene set.",
    "url": "https://www.uniprot.org/proteomes/UP000000803",
    "licence": "CC BY 4.0",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "fruitfly:yalcin2017": {
+   "text": "Yalçın and others (2017) Modeling of axonal endoplasmic reticulum network by spastic paraplegia proteins. eLife 6:e23882. Its Results, on Figure 7B and C. Read as Europe PMC full text PMC5576921.",
+   "doi": "10.7554/eLife.23882",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   },
   "gathered:ecoli:complex_portal": {
    "text": "The Complex Portal (EMBL-EBI): its curated complexes of Escherichia coli K-12, the file ecoli/complex-portal-g/83333.tsv as served on 2026-11-17, and the entry lists of the files of other species, read only to say whose species an entry marked as taken from another species' is.",
@@ -10229,13 +10401,6 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "human:perkins2021": {
-   "text": "Perkins and Allan (2021) Intertwined and Finely Balanced: Endoplasmic Reticulum Morphology, Dynamics, Function, and Diseases. Cells 10(9):2341. Section 2, “Morphology”: a review's general statement, which names no species or cell type there. Read as Europe PMC full text PMC8472773.",
-   "doi": "10.3390/cells10092341",
-   "licence": "CC BY, as the article states (“distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license”)",
-   "class": "permissive",
-   "accessed": "2026-11-20"
-  },
   "human:shami2021": {
    "text": "Shami GJ and others (2021) Three-dimensional ultrastructure of giant mitochondria in human non-alcoholic fatty liver disease. Scientific Reports 11:3319. Results, the sentence that begins “On average GM were 3.5 × longer”, which gives the widths and lengths of the giant (GM) and normal (NM) mitochondria; the Methods give the data as total means ± S.D. combining the measurements from each patient, four cells from each (16 cells in total). Read on the journal's page.",
    "doi": "10.1038/s41598-021-82884-z",
@@ -10243,12 +10408,12 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "human:wikipedia-autophagosome": {
-   "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-   "url": "https://en.wikipedia.org/wiki/Autophagosome",
-   "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
+  "human:shen2019": {
+   "text": "Shen and others (2019) Calumenin-1 Interacts with Climp63 to Cooperatively Determine the Luminal Width and Distribution of Endoplasmic Reticulum Sheets. iScience 22:70–80. Its Results, on Figs. 1C and 1D. Read as Europe PMC full text PMC6931119.",
+   "doi": "10.1016/j.isci.2019.10.067",
+   "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
-   "accessed": "2026-11-20"
+   "accessed": "2026-12-23"
   },
   "human:wikipedia-lipid-droplet": {
    "text": "Wikipedia, the article “Lipid droplet”, its first section: an encyclopedia's general range, which cites Fujimoto and Parton, Cold Spring Harbor Perspectives in Biology 3(3):a004838, 2011. Read on en.wikipedia.org (the page as last edited on 27 September 2026).",
@@ -10264,12 +10429,19 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "mouse:martinezalonso2013": {
-   "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
-   "doi": "10.3389/fendo.2013.00041",
-   "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
+  "mouse:boyer2023": {
+   "text": "Boyer and others (2023) Synchronized proinsulin trafficking reveals delayed Golgi export accompanies β-cell secretory dysfunction in rodent models of hyperglycemia. Scientific Reports 13:5218. Its Results, on Fig. 7A to C. Read as Europe PMC full text PMC10063606.",
+   "doi": "10.1038/s41598-023-32322-z",
+   "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
-   "accessed": "2026-11-20"
+   "accessed": "2026-12-23"
+  },
+  "mouse:farsi2018": {
+   "text": "Farsi and others (2018) Clathrin coat controls synaptic vesicle acidification by blocking vacuolar ATPase activity. eLife 7:e32569. Its Results, on Figure 1D. Read as Europe PMC full text PMC5935483.",
+   "doi": "10.7554/eLife.32569",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   },
   "mouse:muller2020": {
    "text": "Müller and others (2020) 3D FIB-SEM reconstruction of microtubule–organelle interaction in whole primary mouse β cells. Journal of Cell Biology 220(2):e202010039. Section “Organelle fractions are heterogeneous across cells” and its Table 1. Read as Europe PMC full text PMC7748794.",
@@ -10278,6 +10450,20 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
+  "mouse:takahashi2022": {
+   "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
+   "doi": "10.1247/csf.22071",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "mouse:takeda2025": {
+   "text": "Takeda and others (2025) Centrin-POC5 inner scaffold provides distal centriole integrity for sperm flagellar assembly. Science Advances 11(49):eaea4045. Its Results, on Fig. 2B and C. Read as Europe PMC full text PMC12674131.",
+   "doi": "10.1126/sciadv.aea4045",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "mouse:uniprot": {
    "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000589 (Mus musculus (strain C57BL/6J)), its entries and its gene-by-gene set.",
    "url": "https://www.uniprot.org/proteomes/UP000000589",
@@ -10285,12 +10471,12 @@
    "class": "permissive",
    "accessed": "2026-11-16"
   },
-  "mouse:wikipedia-autophagosome": {
-   "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-   "url": "https://en.wikipedia.org/wiki/Autophagosome",
-   "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
+  "mouse:wang2025": {
+   "text": "Wang and others (2025) Mitochondrial ultrastructural pathology in diabetic cardiomyopathy: integrated analysis via scanning electron microscopy and 3D visualization imaging. Cardiovascular Diabetology 24:331. Section “Freeze-fracture SEM observations of mitochondria” and Fig. 6C. Read as Europe PMC full text PMC12345013.",
+   "doi": "10.1186/s12933-025-02884-5",
+   "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
-   "accessed": "2026-11-20"
+   "accessed": "2026-12-23"
   },
   "mpneumoniae:genbank": {
    "text": "Himmelreich R, Hilbert H, Li B-C; Suyama M, Dandekar T, Herrmann R (1996, 2000) Mycoplasma pneumoniae M129, complete genome. GenBank U00089.2.",
@@ -10298,6 +10484,13 @@
    "licence": "NCBI places no restrictions on the use or distribution of GenBank data; submitters may claim rights in what they submitted, and this record states none",
    "class": "permissive",
    "accessed": "2026-11-15"
+  },
+  "mpneumoniae:kawamoto2016": {
+   "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
+   "doi": "10.1128/mBio.00243-16",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   },
   "mpneumoniae:nakane2015": {
    "text": "Nakane and others (2015) Systematic Structural Analyses of Attachment Organelle in Mycoplasma pneumoniae. PLoS Pathog 11:e1005299.",
@@ -10650,6 +10843,48 @@
    "class": "permissive",
    "accessed": "2026-11-14"
   },
+  "thalecress:hou2026": {
+   "text": "Hou and others (2026) MDP25-VDAC3 Complex Orchestrates Actin Remodeling and Mitochondrial Dynamics to Modulate Innate Immunity in Arabidopsis. Advanced Science 13(14):e13442. Its Results, on Figure 2C and Figure S4D, and its section 4.11. Read as Europe PMC full text PMC12970276.",
+   "doi": "10.1002/advs.202513442",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "thalecress:mirasole2023": {
+   "text": "Mirasole and others (2023) Vacuolar control of stomatal opening revealed by 3D imaging of the guard cells. Scientific Reports 13:7647. Its Results, on Fig. 2 and Table S1. Read as Europe PMC full text PMC10175559.",
+   "doi": "10.1038/s41598-023-34273-x",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "thalecress:ozeri2026": {
+   "text": "Ozeri and others (2026) Subcellular localization of C-term-oleosin fused to β-casein reveals unexpected cytoplasmic accumulation in vacuole-targeted arabidopsis seeds. Frontiers in Plant Science 17:1872014. Its text on the wild type's oil bodies. Read as Europe PMC full text PMC13364845.",
+   "doi": "10.3389/fpls.2026.1872014",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "thalecress:pavlova2022": {
+   "text": "Pavlova and others (2022) 2D morphometric analysis of Arabidopsis thaliana nuclei reveals characteristic profiles of different cell types and accessions. Chromosome Research 30(1):5–24. Its Results, on Table 1 and Fig. 3A. Read as Europe PMC full text PMC8942920.",
+   "doi": "10.1007/s10577-021-09673-2",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "thalecress:qiang2020": {
+   "text": "Qiang and others (2020) Molecular Pharming of the Recombinant Protein hEGF-hEGF Concatenated with Oleosin Using Transgenic Arabidopsis. Genes 11(9):959. Its section 3.3, on Figure 3. Read as Europe PMC full text PMC7564230.",
+   "doi": "10.3390/genes11090959",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "thalecress:tan2016": {
+   "text": "Tan and others (2016) Arabidopsis COG Complex Subunits COG3 and COG8 Modulate Golgi Morphology, Vesicle Trafficking Homeostasis and Are Essential for Pollen Tube Growth. PLoS Genetics 12(7):e1006140. Its Results, on Fig. 6. Read as Europe PMC full text PMC4957783.",
+   "doi": "10.1371/journal.pgen.1006140",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "thalecress:tolleter2024": {
    "text": "Tolleter D, Smith EN, Dupont-Thibert C, Uwizeye C, Vile D, Gloaguen P, Falconet D, Finazzi G, Vandenbrouck Y, Curien G (2024) The Arabidopsis leaf quantitative atlas: a cellular and subcellular mapping through unified data integration. Quantitative plant biology 5:e2.",
    "doi": "10.1017/qpb.2024.1",
@@ -10668,40 +10903,52 @@
  "benches": {
   "syn3a": {
    "file": "catalogue/syn3a.json",
-   "machines": 9
+   "machines": 9,
+   "organelles": 1,
+   "shelf_label": "Cell structures",
+   "shelf_plain": "The one structure here with a size in hand. Its DNA is not drawn: it spreads through the whole cell and has no body of its own to draw."
   },
   "mpneumoniae": {
    "file": "catalogue/mpneumoniae.json",
-   "machines": 11
+   "machines": 11,
+   "organelles": 1,
+   "shelf_label": "Cell structures",
+   "shelf_plain": "The one structure here with a measured size that is not on the bench. Its attachment organelle is on the bench, and its DNA is not drawn: it takes up most of the room in the cell, with no defined nucleoid in the middle (Trussart and others 2017)."
   },
   "ecoli": {
    "file": "catalogue/ecoli.json",
-   "machines": 24
+   "machines": 24,
+   "organelles": 3,
+   "shelf_label": "Cell structures",
+   "shelf_plain": "Structures of its whole cell, and none of the bench's machines: the motor at a flagellum's foot, the type 1 pilus and the chemoreceptor array are on the bench."
   },
   "human": {
    "file": "catalogue/human.json",
    "machines": 35,
-   "organelles": 11
+   "organelles": 11,
+   "shelf_whole": true
   },
   "mouse": {
    "file": "catalogue/mouse.json",
    "machines": 35,
-   "organelles": 5
+   "organelles": 8,
+   "shelf_whole": true
   },
   "planarian": {
    "file": "catalogue/planarian.json",
    "machines": 34,
-   "organelles": 5
+   "organelles": 5,
+   "shelf_whole": true
   },
   "fruitfly": {
    "file": "catalogue/fruitfly.json",
    "machines": 34,
-   "organelles": 4
+   "organelles": 5
   },
   "thalecress": {
    "file": "catalogue/thalecress.json",
    "machines": 40,
-   "organelles": 6
+   "organelles": 8
   },
   "physarum": {
    "file": "catalogue/physarum.json",

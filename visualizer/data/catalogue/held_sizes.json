@@ -66,6 +66,74 @@
      "accessed": "2026-11-20"
     }
    }
+  },
+  "mouse": {
+   "endoplasmic-reticulum": {
+    "shape": "sheet",
+    "drawn": {
+     "thick_nm": [
+      60
+     ]
+    },
+    "page_words": "near the thickness of the reticulum in the liver cells of a mouse",
+    "read": {
+     "by": "the visualizer's shelf agent",
+     "on": "2026-12-23",
+     "as": "Europe PMC full text PMC13061606",
+     "results": "Its Results, on Fig. 1b, of wild-type liver cells: lipid droplets “often juxtaposed to the ER with an average lumen width of around 50 nm”",
+     "method": "Liver tissue of mice frozen under high pressure, electron tomography (its Results and Methods)"
+    },
+    "working": "Ours, not the paper's: the paper gives the width of the space inside the reticulum; with a membrane of about 4 to 5 nm on each side of it a sheet is about 60 nm through, drawn 60 nm.",
+    "source": {
+     "text": "Wu and others (2026) CLCC1 governs ER bilayer equilibration to maintain lipid homeostasis. Nature 652(8109):471–480. Read as Europe PMC full text PMC13061606 on 23 December 2026.",
+     "doi": "10.1038/s41586-026-10161-y",
+     "licence": "CC BY-NC-ND 4.0, as the article states",
+     "class": "non-commercial",
+     "accessed": "2026-12-23"
+    }
+   },
+   "lysosome": {
+    "shape": "sphere",
+    "drawn_um": [0.2],
+    "page_words": "near the size of a lysosome in a leg muscle of a healthy mouse",
+    "read": {
+     "by": "the visualizer's shelf agent",
+     "on": "2026-12-23",
+     "as": "Europe PMC full text PMC12542950",
+     "results": "Its Results, on Fig. 2J: “an average diameter of 383 nm in dystrophic muscle versus 220 nm in WT”",
+     "method": "Transmission electron microscopy of the tibialis anterior muscle of 7-week-old mice, two of each kind (its Results, Fig. 2 and Methods)"
+    },
+    "working": "Ours, not the paper's: the wild type's average rounded to one figure, drawn about 0.2 µm across, so that the page does not show the paper's number.",
+    "source": {
+     "text": "Jaber and others (2025) Lysosomal damage is a therapeutic target in Duchenne muscular dystrophy. Science Advances 11(43):eadv6805. Read as Europe PMC full text PMC12542950 on 23 December 2026.",
+     "doi": "10.1126/sciadv.adv6805",
+     "licence": "CC BY-NC 4.0, as the article states",
+     "class": "non-commercial",
+     "accessed": "2026-12-23"
+    }
+   }
+  },
+  "thalecress": {
+   "peroxisome": {
+    "shape": "sphere",
+    "drawn_um": [4],
+    "page_words": "near the size of a peroxisome in the seed leaves of a young seedling",
+    "read": {
+     "by": "the visualizer's shelf agent",
+     "on": "2026-12-23",
+     "as": "Europe PMC full text PMC13099973",
+     "results": "Its Results, on Fig. 1d to f: “wild-type peroxisomes expanded from an average diameter of about 3 µm at day 2 to 5 µm at day 3 before returning to 3 µm by day 7”",
+     "method": "Confocal light microscopy of the cotyledons of living 2- to 7-day-old seedlings, the peroxisome's membrane and its inside each marked by a fluorescent protein (its Fig. 1)"
+    },
+    "working": "Ours, not the paper's: the averages run from about 3 to about 5 µm over the first week; drawn at the middle, 4 µm.",
+    "source": {
+     "text": "Tharp and others (2026) PEX11 mediates intralumenal vesicle formation in peroxisomes. Nature Communications 17(1):3538. Read as Europe PMC full text PMC13099973 on 23 December 2026.",
+     "doi": "10.1038/s41467-026-71873-3",
+     "licence": "CC BY-NC-ND 4.0, as the article states",
+     "class": "non-commercial",
+     "accessed": "2026-12-23"
+    }
+   }
   }
  }
 }

@@ -24,7 +24,8 @@
 //   tabs     the six tabs on a phone of 360, 390 and 400 px, with the page's font and the stand-in,
 //            for a species and for a model system: one row, each button at least 44 px, the List
 //            whole, and every tab pressed in turn in sight.
-//   shelf    the human's shelf of organelles and the scale rail: real presses travel up and down, the loupe, less motion, scale=shelf, E. coli with none;
+//   shelf    the human's shelf of organelles and the scale rail: real presses travel up and down, the loupe, less motion, scale=shelf, the frog with none,
+//            E. coli's and Syn3A's cell structures, reached by the rail and pressed by name;
 //            the small organelles' plank and its stop, every organelle named at each stop, and each model drawn, in the frame, at its size.
 //
 //   node tools/check_catalogue.mjs [OUT_DIR]
@@ -1313,12 +1314,30 @@ try {
     s = await at();
     const smallD = await evaluate(`${L}.stopViews().small?.distance ?? null`);
     check("the address scale=small opens, once the bench is read, at the small organelles' stop and distance (within 2 per cent)", cameSmall && s.stop === "small" && Boolean(smallD) && Math.abs(s.d - smallD) <= 0.02 * smallD, JSON.stringify({ s, smallD }));
-    // 9. A species with no organelle: no shelf, no rail, no page scale bar from this view.
-    await open("lens=machines&entry=ecoli", 2500);
+    // 9. A species with no shelf: no rail, no page scale bar from this view (the frog, whose atlas's units alone stand on its bench).
+    await open("lens=machines&entry=xenopus", 2500);
     await until(`Boolean(${L}?.layout && !${L}.ready)`, 160);
     await sleep(1000);
     const none = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot, lens = v.current, seen = (el) => Boolean(el) && !el.hidden && el.getClientRects().length > 0; return { species: v.state.species, organelles: lens.organelles.length, scale: lens.scaleInfo(), rail: seen(root.querySelector(".rail")), toggle: seen(root.querySelector(".rail-toggle")), bar: !root.querySelector(".scalebar").hidden }; })()`);
-    check("E. coli, a species with no organelle: no shelf, no rail and no button for it, and no page scale bar from this view", none.species === "ecoli" && none.organelles === 0 && none.scale === null && !none.rail && !none.toggle && !none.bar, JSON.stringify(none));
+    check("the frog, a species with nothing on a shelf: no shelf, no rail and no button for it, and no page scale bar from this view", none.species === "xenopus" && none.organelles === 0 && none.scale === null && !none.rail && !none.toggle && !none.bar, JSON.stringify(none));
+    // 10. The bacteria's shelves of cell structures (23 December 2026): E. coli's on two planks, and Syn3A's one membrane, small, on a shelf
+    // close behind the bench: the rail travels there, each is named there and, pressed by its name, chosen; nothing is called an organelle.
+    for (const [species, kinds] of [["ecoli", ["nucleoid", "flagellum", "cell-envelope"]], ["syn3a", ["cell-membrane"]]]) {
+      await open(`lens=machines&entry=${species}`, 2500);
+      await until(`Boolean(${L}?.layout && !${L}.ready && ${L}.species === ${JSON.stringify(species)})`, 160);
+      await sleep(1000);
+      const cut = await evaluate(`[...${V}.shadowRoot.querySelectorAll(".labels .label")].filter((el) => !el.classList.contains("is-off")).map((el) => [el.textContent, el.getBoundingClientRect()]).filter(([, box]) => box.width && (box.left < 0 || box.right > innerWidth)).map(([text]) => text)`);
+      check(`${species}: at the bench's stop every name shown is whole inside the window, the shelf's too`, cut.length === 0, JSON.stringify(cut));
+      const goes = await pressStop(900);
+      await settle();
+      const up = await at(), words = await evaluate(`(() => { const root = ${V}.shadowRoot; return { small: ${L}.shelf?.layout.small ? 1 : 0, held: ${L}.organelles.map((item) => item.id), stops: [...root.querySelectorAll(".rail button")].map((el) => el.textContent + " " + el.title), names: [...root.querySelectorAll('.labels .label[data-label^="organelle:"]')].filter((el) => !el.classList.contains("is-off")).map((el) => el.textContent) }; })()`);
+      check(`${species}: a real press on the rail's shelf stop travels to its cell structures, farther out than the bench; each is there, and nothing in the rail or beside a name says organelle`, Boolean(goes) && up.stop === "shelf" && up.drawn && up.shelf > 1.1 * up.bench && JSON.stringify(words.held) === JSON.stringify(kinds.map((kind) => `organelle:${kind}`)) && words.names.length > 0 && ![...words.stops, ...words.names].some((text) => /organelle/i.test(text)), JSON.stringify({ up, words }));
+      await shot(`${NAME}-${species}-shelf`);
+      const own = `organelle:${kinds[0]}`, pressed = await press(`[data-label="${own}"]`, 900);
+      await settle();
+      const chosen = await evaluate(`(() => { const lens = ${L}, entry = lens.shelf?.layout.items.find((item) => item.id === lens.selected); return { selected: lens.selected, type: entry?.type || null, panel: ${V}.shadowRoot.querySelector("cells-panel")?.textContent.includes("Cell structures") || false }; })()`);
+      check(`${species}: a real press on the name of its ${kinds[0]} chooses it, drawn as a shape, its panel under Cell structures`, Boolean(pressed) && chosen.selected === own && chosen.type === "shape" && chosen.panel, JSON.stringify({ pressed: pressed || (await why(`[data-label="${own}"]`)), chosen }));
+    }
     await errorsAtEnd();
   } else throw new Error(`no case ${CASE}`);
 } catch (error) {

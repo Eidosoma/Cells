@@ -36772,7 +36772,18 @@
     "part": "nucleus",
     "file": "data/species/thalecress.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of the nucleus in a leaf cell of the thale cress, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     4.84
+    ],
+    "label": "Nucleus",
+    "text": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper",
+    "sources": [
+     "thalecress:pavlova2022"
+    ],
+    "what": "a guard cell's, the smallest the paper gives in the leaf"
+   }
   },
   {
    "id": "endoplasmic-reticulum",
@@ -36783,7 +36794,19 @@
     "part": "er",
     "file": "data/species/thalecress.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a sheet of the endoplasmic reticulum (its thickness) in a leaf cell of the thale cress, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for the sheets was read (Perkins and Allan 2021); it names no species, and by the narrow reading of how far a general figure reaches it stands on the human's shelf alone."
+   "illustration": "tubular-reticulum",
+   "size": {
+    "shape": "tubule",
+    "thick_nm": [
+     40
+    ],
+    "label": "Endoplasmic reticulum",
+    "text": "a paper's general figure for plants, not a measurement of thale cress: no open paper read gives a width measured in its own cells (looked for in Europe PMC's open-access papers on 20 November and 23 December 2026). “Tubules are narrow structures (c. 40 nm in diameter”, of the reticulum in plants; the paper works on thale cress and tobacco, and takes the figure from an earlier study",
+    "sources": [
+     "catalogue:pain2026"
+    ],
+    "general": "plants"
+   }
   },
   {
    "id": "golgi-apparatus",
@@ -36794,7 +36817,29 @@
     "part": "golgi",
     "file": "data/species/thalecress.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a Golgi cisterna or stack (its width) in a leaf cell of the thale cress, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for mammalian cells was read (Martínez-Alonso and others 2013); it does not reach this species."
+   "illustration": "golgi-stack",
+   "size": {
+    "shape": "stack",
+    "across_um": [
+     0.638
+    ],
+    "tall_um": [
+     0.195
+    ],
+    "cisternae": [
+     5,
+     6
+    ],
+    "label": "Golgi apparatus",
+    "text": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”",
+    "sources": [
+     "thalecress:tan2016"
+    ],
+    "what": "the paper's figure for a cisterna at its longest",
+    "between": {
+     "cisternae": "the larger of the two numbers the paper gives"
+    }
+   }
   },
   {
    "id": "mitochondrion",
@@ -36805,7 +36850,21 @@
     "part": "mitochondria",
     "file": "data/species/thalecress.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a mitochondrion (its width and length) in a leaf cell of the thale cress, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     0.78
+    ],
+    "long_um": [
+     0.78
+    ],
+    "label": "Mitochondrion",
+    "text": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across",
+    "sources": [
+     "thalecress:hou2026"
+    ],
+    "what": "a sphere of the paper's mean volume, by this viewer's own sum"
+   }
   },
   {
    "id": "chloroplast",
@@ -36837,7 +36896,62 @@
     "part": "vacuole",
     "file": "data/species/thalecress.json"
    },
-   "no_size": "Looked for on 20 November 2026: its species' file gives the vacuole's share of the leaf's cellular volume (84%), not a size of its own. Its paper, read again that day, gives that share for the leaf's skin and mesophyll cells together, with the vacuole taken as what remains of their volume, and no share for the palisade cell whose volume the file states; so no width can honestly be worked from it, and it stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     8.3
+    ],
+    "label": "Guard cell's vacuole",
+    "text": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it",
+    "sources": [
+     "thalecress:mirasole2023"
+    ],
+    "what": "a sphere of the paper's mean volume when light has opened the pores, by this viewer's own sum"
+   }
+  },
+  {
+   "id": "lipid-droplet",
+   "species": "thalecress",
+   "label": "Lipid droplet",
+   "named": {
+    "text": "Thale cress's species file: its cell holds lipid droplets, which in its seeds are called oil bodies.",
+    "part": "lipid-droplet",
+    "file": "data/species/thalecress.json"
+   },
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     1.4,
+     1.6
+    ],
+    "label": "Seed's oil body",
+    "text": "in the seeds of wild-type plants, where a lipid droplet is called an oil body: taken out of the seeds and seen by fluorescence microscopy they were 1400 to 1600 nm (1.4 to 1.6 µm) across, in one paper. A second paper gives 500 to 1500 nm (0.5 to 1.5 µm) as typical of such seeds",
+    "sources": [
+     "thalecress:qiang2020",
+     "thalecress:ozeri2026"
+    ],
+    "what": "the first paper's; the second's reaches to smaller ones"
+   }
+  },
+  {
+   "id": "peroxisome",
+   "species": "thalecress",
+   "label": "Peroxisome",
+   "named": {
+    "text": "Thale cress's species file: its cell holds peroxisomes.",
+    "part": "peroxisome",
+    "file": "data/species/thalecress.json"
+   },
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     4
+    ],
+    "held": true,
+    "words": "near the size of a peroxisome in the seed leaves of a young seedling",
+    "file": "data/catalogue/held_sizes.json",
+    "what": "midway between the smallest and the largest mean its paper gives over a seedling's first days"
+   }
   }
  ]
 }

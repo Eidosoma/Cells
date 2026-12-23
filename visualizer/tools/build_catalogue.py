@@ -321,10 +321,107 @@ TOOL_WORDS = re.compile(r"gather\.json|\.py\b|\((?:data|tools|schema|src)/|liste
 
 
 # The organelles' sizes (schema/MACHINE_CATALOGUE.md, "Organelles"): each shape and the numbers its fact must give.
-ORGANELLE_SIZES = {"sphere": ("across_um",), "lens": ("across_um",), "stack": ("across_um",), "capsule": ("across_um", "long_um"), "sheet": ("thick_nm",)}
+ORGANELLE_SIZES = {"sphere": ("across_um",), "lens": ("across_um",), "stack": ("across_um",), "capsule": ("across_um", "long_um"), "sheet": ("thick_nm",),
+                   "tubule": ("thick_nm",), "helix": ("thick_nm", "long_um"), "layers": ("layers",)}
+# What a source may give beside them, each drawn at it where it does (a stack's height and its cisternae; a helix's radius
+# with its pitch; a coated vesicle's coat with the width of the vesicle inside it).
+ORGANELLE_MORE = {"stack": ("tall_um", "cisternae"), "helix": ("radius_um", "pitch_um"), "sphere": ("coat_nm", "inside_nm")}
+LAYER_KINDS = {"membrane", "wall", "gap"}
 
 
-def organelle_entry(item, entry, species, species_file, species_path, where, cite, figures=None, own_source=None):
+def organelle_numbers(size, where):
+    """The numbers an organelle's size is drawn by, each checked for its form: { key: [value] or [least, most] }, or its layers."""
+    keys, more = ORGANELLE_SIZES.get(size.get("shape")), ORGANELLE_MORE.get(size.get("shape"), ())
+    if not keys:
+        raise Breach(f"{where}: an organelle's size is one of {sorted(ORGANELLE_SIZES)}, with its numbers")
+    given = {key for key in size if key.endswith(("_um", "_nm")) or key in ("layers", "cisternae")}
+    if not set(keys) <= given <= {*keys, *more} or any((one in size) != (other in size) for one, other in (("radius_um", "pitch_um"), ("coat_nm", "inside_nm"))):
+        raise Breach(f"{where}: a size of the shape {size['shape']} is given by {', '.join(keys)}{f' (and {chr(44).join(more)})' if more else ''}, not by {sorted(given)}")
+    out = {key: size[key] for key in (*keys, *more) if key in size}
+    if size.get("hand") not in (None, "left", "right") or ("hand" in size and "pitch_um" not in size):
+        raise Breach(f"{where}: a helix of a measured pitch may be left or right by its `hand`, and nothing else may")
+    if "layers" in out:
+        layers = []
+        for layer in out["layers"]:
+            thick, less = layer.get("thick_nm"), layer.get("what_is_left_of")
+            if less:
+                # A gap the source does not state: what is left of a width it states once the layers it also states are taken from it.
+                thick = [round(less[0] - sum(less[1:]), 2)]
+            if layer.get("kind") not in LAYER_KINDS or not layer.get("label") or not thick or thick[0] <= 0 or (less and layer["kind"] != "gap"):
+                raise Breach(f"{where}: a layer is a {', '.join(sorted(LAYER_KINDS))} with its name and its thickness")
+            layers.append({"kind": layer["kind"], "label": layer["label"], "thick_nm": thick, **({"worked": True} if less else {})})
+        out["layers"] = layers
+    for key, values in out.items():
+        for values in [layer["thick_nm"] for layer in values] if key == "layers" else [values]:
+            if not isinstance(values, list) or len(values) not in (1, 2) or not all(type(value) in (float, int) and math.isfinite(value) and value > 0 for value in values) or sorted(values) != values:
+                raise Breach(f"{where}: invalid dimension {key}")
+    return out
+
+
+def stated_numbers(size, chosen=None):
+    """Every number of a size that its source's words must hold: the numbers drawn, and those a gap was worked from."""
+    for key in (*ORGANELLE_SIZES[size["shape"]], *ORGANELLE_MORE.get(size["shape"], ())):
+        if key == "layers":
+            for layer in size["layers"]:
+                yield from layer.get("what_is_left_of") or layer["thick_nm"]
+        elif key in size and not (chosen and key == "across_um"):
+            yield from size[key]
+
+
+def says_number(words, number):
+    """Whether words hold a number as such ("1.50" is 1.5; "0.5" is not in "10.5")."""
+    return bool(re.search(rf"(^|[^\d.]){re.escape(str(number))}{'0*' if '.' in str(number) else ''}([^\d]|$)", words))
+
+
+def names_first(words, of):
+    """Whether words on a size name whose it is before their first number."""
+    return bool(of) and of in re.split(r"\d", words)[0]
+
+
+def borrowed_size(size, species, overlay, own_source, where):
+    """A size that is not of the species' own cell, held by the overlay and in no species' file: a close relative's (`relative`,
+    `relatives_sizes`) or, where none was found, a general figure (`figure`, `general_figures`). Its words begin with what it is
+    for the species shown (`for`), with whose it is (`of`: the species measured, or the widest group the figure is for) before any
+    number, and say that it is no measurement of that species; the source's own words come after."""
+    whose = ((overlay.get("shelves") or {}).get(species) or {}).get("whose")
+    general = "figure" in size
+    found = (overlay.get("general_figures" if general else "relatives_sizes") or {}).get(size["figure" if general else "relative"])
+    lead = ((found or {}).get("for") or {}).get(species, "")
+    if not found or not whose or f"not a measurement of {whose}" not in lead or (general and "general figure" not in lead) or not names_first(lead, found.get("of")):
+        raise Breach(f"{where}: the overlay holds no {'general figure' if general else 'size of a relative'} {size['figure' if general else 'relative']!r} whose words for this species say that it is one, whose it is before any number, and that it is no measurement of it")
+    return {"label": found["label"], "text": f"{lead}. {found['value'][0].upper()}{found['value'][1:]}", "sources": [own_source(key) for key in found["sources"]], "general" if general else "relative": found["of"]}
+
+
+def held_size(size, species, where):
+    """A size that rests on a paper under a non-commercial licence (the owner's ruling of 20 November 2026): read from the held file,
+    which the page never carries; into the bench go only the size drawn, the words for its basis and the file's path."""
+    held_path = ROOT / "data" / "catalogue" / "held_sizes.json"
+    held_file = read(held_path)
+    if held_file.get("format") != "cells.visualizer.held_sizes@1":
+        raise Breach(f"{rel(held_path)} is not cells.visualizer.held_sizes@1")
+    entry = ((held_file.get("species") or {}).get(species) or {}).get(size["held"])
+    # What the held file draws: a sphere's width, a capsule's width and length (a centriole's barrel), or `drawn`, the numbers of any other shape.
+    drawn = (entry or {}).get("drawn") or {"across_um": (entry or {}).get("drawn_um"), **({"long_um": entry["drawn_long_um"]} if (entry or {}).get("drawn_long_um") else {})}
+    numbers = organelle_numbers(size, where)
+    if not entry or entry.get("shape") != size["shape"] or numbers != drawn:
+        raise Breach(f"{where}: the held file gives no size {size['held']!r} of this shape drawn at {numbers}")
+    if (entry.get("source") or {}).get("class") != "non-commercial":
+        raise Breach(f"{where}: a held size rests on a non-commercial source; a permissive one belongs in the species' file")
+    return {"shape": size["shape"], **numbers, "held": True, "words": entry["page_words"], "file": rel(held_path)}
+
+
+def helix_of_form(size, stated, parts, where):
+    """A filament's helix, read where the species' file states it: a form of one of its cell's threads (cell.parts.appendages, `forms`:
+    schema/SPECIES.md, "A flagellum's forms"), said after the fact that gives its length and width; no number is written a second time."""
+    form = next((form for thread in parts.get("appendages") or [] for form in thread.get("forms") or [] if form["id"] == size["form"]), None)
+    if size.get("shape") != "helix" or not form or not form.get("radius_um") or not form.get("pitch_um"):
+        raise Breach(f"{where}: its species' file gives no radius and pitch of a thread's form {size['form']!r}")
+    words = f"{stated['value']}. In its {form['label']} form it is a {form['hand']}-handed helix of {form['radius_um']} µm radius and {form['pitch_um']} µm pitch"
+    return ({**{key: value for key, value in size.items() if key != "form"}, "radius_um": [form["radius_um"]], "pitch_um": [form["pitch_um"]], "hand": form["hand"]},
+            {**stated, "value": words, "sources": list(dict.fromkeys([*stated["sources"], *form["sources"]]))})
+
+
+def organelle_entry(item, entry, species, species_file, species_path, where, cite, overlay=None, own_source=None):
     """An organelle of a species' shelf: what names it (its species' file's cell.parts) and its size (a fact of that file,
     whole, with its sources: the cell type and species the paper measured are in the fact's own words), never a second number."""
     parts = species_file["cell"].get("parts") or {}
@@ -337,22 +434,18 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
         raise Breach(f"{where}: an organelle is named by its species' file's cell.parts, with its words: {part!r} is not held there")
     out = {**entry, "named": {"text": f"{species_file['label']}'s species file: its cell holds {named['words']}.", "part": part, "file": rel(species_path)}}
     size = item.get("size")
+    # A model named for this species where the Cell view's own does not suit its cell (a separate Golgi stack, a tubular reticulum).
+    if item.get("illustration"):
+        out["illustration"] = item["illustration"]
+    # Words of this species' own on what it is, where the kind's line leaves something out (where on the bench a part of it stands).
+    if item.get("plain"):
+        out["plain"] = item["plain"]
+    # `what`: words for what the source's number is, where the model's measure takes it as another (a sheet's bilayer
+    # separation drawn as its thickness); words only, never a number.
+    if re.search(r"\d", (size or {}).get("what", "")):
+        raise Breach(f"{where}: a size's `what` is words, with no number")
     if size and "held" in size:
-        # A size that rests on a paper under a non-commercial licence (the owner's ruling of 20 November 2026): read from the held file,
-        # which the page never carries; into the bench go only the size drawn, the words for its basis and the file's path.
-        held_path = ROOT / "data" / "catalogue" / "held_sizes.json"
-        held_file = read(held_path)
-        if held_file.get("format") != "cells.visualizer.held_sizes@1":
-            raise Breach(f"{rel(held_path)} is not cells.visualizer.held_sizes@1")
-        entry_held = ((held_file.get("species") or {}).get(species) or {}).get(size["held"])
-        keys = ORGANELLE_SIZES.get(size.get("shape"))
-        # A sphere's width, or a capsule's width and length (a centriole's barrel): each as the held file draws it.
-        long = size.get("long_um") != entry_held.get("drawn_long_um") if entry_held and size.get("shape") == "capsule" else False
-        if not entry_held or not keys or entry_held.get("shape") != size["shape"] or size.get("across_um") != entry_held.get("drawn_um") or long:
-            raise Breach(f"{where}: the held file gives no size {size['held']!r} of this shape drawn at {size.get('across_um')}")
-        if (entry_held.get("source") or {}).get("class") != "non-commercial":
-            raise Breach(f"{where}: a held size rests on a non-commercial source; a permissive one belongs in the species' file")
-        out["size"] = {"shape": size["shape"], "across_um": size["across_um"], **({"long_um": size["long_um"]} if size["shape"] == "capsule" else {}), "held": True, "words": entry_held["page_words"], "file": rel(held_path)}
+        out["size"] = {**held_size(size, species, where), **({"what": size["what"]} if size.get("what") else {})}
         if size.get("fact"):
             found = fact(species_file, size["fact"], where)
             out["size"].update({"label": found["label"], "text": found["value"], "sources": cite(species, found["sources"], species_file, where), **({"why": size["fact_why"]} if size.get("fact_why") else {})})
@@ -364,30 +457,34 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
         across = stated["across_um"] if isinstance(stated["across_um"], list) else [stated["across_um"]]
         out["size"] = {"shape": size["shape"], "across_um": across, "label": size["part"], "text": f"its species' file states its cell's {size['part']} {', '.join(str(n) for n in across)} µm across (cell.parts.organelle_sizes)", "sources": cite(species, stated.get("sources") or [], species_file, where)}
     elif size:
-        # A fact of the species' file; or, where no paper gives one of this species or a near relative, a general figure of the
-        # overlay (`general_figures`, 22 December 2026), of no species' file, whose own words say that it is general.
-        if "figure" in size:
-            found = (figures or {}).get(size["figure"])
-            if not found or "general figure" not in found["value"] or "not a measurement" not in found["value"]:
-                raise Breach(f"{where}: the overlay holds no general figure {size['figure']!r} that says it is one, and no measurement of this species")
+        # A fact of the species' file; or a size that is not of its own cell, which the overlay holds and says so (borrowed_size).
+        if "figure" in size or "relative" in size:
+            found = borrowed_size(size, species, overlay, own_source, where)
         else:
-            found = fact(species_file, size["fact"], where)
-        keys = ORGANELLE_SIZES.get(size.get("shape"))
-        if not keys or sorted(key for key in size if key.endswith(("_um", "_nm"))) != sorted(keys):
-            raise Breach(f"{where}: an organelle's size is one of {sorted(ORGANELLE_SIZES)}, with its numbers")
+            stated = fact(species_file, size["fact"], where)
+            if size.get("form"):
+                size, stated = helix_of_form(size, stated, parts, where)
+            # A fact that is a general figure says so in its first words (the human's), and is marked as one; so is one that was measured in
+            # a relative (the planarian's rhabdite). `of` says whose it is, and stands in the fact's words before any number.
+            general = re.search(r"\bgeneral (?:figure|range|definition)\b.*\bnot a measurement\b", re.split(r"[:.] ", stated["value"])[0])
+            if (general or size.get("of")) and not names_first(stated["value"], size.get("of")):
+                raise Breach(f"{where}: the words of {stated['label']!r} do not say whose size it is (`of`) before their first number")
+            found = {"label": stated["label"], "text": stated["value"], "sources": cite(species, stated["sources"], species_file, where), **({"general" if general else "relative": size["of"]} if size.get("of") else {})}
+        numbers = organelle_numbers(size, where)
         # A length with no width (the rhabdite's): the width is the picture's choice, and `width_choice` says so in words.
         chosen = size.get("width_choice")
         if chosen is not None and (size["shape"] != "capsule" or not chosen.startswith("the picture's choice") or re.search(r"\d", chosen)):
             raise Breach(f"{where}: a width the source does not give is said to be the picture's choice, in words with no number")
-        for key in keys:
-            for number in [] if chosen and key == "across_um" else size[key]:
-                if not re.search(rf"(^|[^\d.]){re.escape(str(number))}([^\d]|$)", found["value"]):
-                    raise Breach(f"{where}: the fact {size['fact']!r} does not give {number}")
-        # `what`: words for what the fact's number is, where the model's measure takes it as another (a sheet's bilayer
-        # separation drawn as its thickness); words only, never a number.
-        if re.search(r"\d", size.get("what", "")):
-            raise Breach(f"{where}: a size's `what` is words, with no number")
-        out["size"] = {"shape": size["shape"], **{key: size[key] for key in keys}, "label": found["label"], "text": found["value"], "sources": [own_source(key) for key in found["sources"]] if "figure" in size else cite(species, found["sources"], species_file, where), **({"what": size["what"]} if size.get("what") else {}), **({"width_choice": chosen} if chosen else {}), **({"general": True} if "figure" in size else {})}
+        for number in stated_numbers(size, chosen):
+            if not says_number(found["text"], number):
+                raise Breach(f"{where}: the words of {found['label']!r} do not give {number}")
+        # Two numbers that are no source's range (two papers' that disagree): `between` says so in words, where the picture is at their middle.
+        for key, words in (size.get("between") or {}).items():
+            if len(size.get(key) or []) != 2 or re.search(r"\d", words):
+                raise Breach(f"{where}: `between` says in words, with no number, what the two numbers of {key} are")
+        if size.get("hand") and f"{size['hand']}-handed" not in found["text"]:
+            raise Breach(f"{where}: the words of {found['label']!r} do not say that it is {size['hand']}-handed")
+        out["size"] = {"shape": size["shape"], **numbers, **({"hand": size["hand"]} if size.get("hand") else {}), **found, **{key: size[key] for key in ("what", "between") if size.get(key)}, **({"width_choice": chosen} if chosen else {})}
     elif item.get("no_size"):
         out["no_size"] = item["no_size"]
     return out
@@ -515,7 +612,7 @@ def shape_of(size, species, kind, where, inputs):
     return None
 
 
-def structure_shelf(species, data, path, kinds, cite):
+def structure_shelf(species, data, path, kinds, cite, overlay, own_source):
     """The organism's microscopy shelf, separate from its deposited molecular assemblies."""
     shelf = data.get("shelf") or {}
     entries, seen = [], set()
@@ -535,24 +632,28 @@ def structure_shelf(species, data, path, kinds, cite):
         if bool(row.get("size")) == bool(row.get("no_size")):
             raise Breach(f"{where}: provide dimensions or explain which dimension is missing")
         if row.get("size"):
-            size = row["size"]
-            keys = ORGANELLE_SIZES.get(size.get("shape"))
-            if not keys or not size.get("text") or not row.get("illustration"):
-                raise Breach(f"{where}: a sized entry needs its shape, basis and illustration")
-            for key in keys:
-                values = size.get(key)
-                if not isinstance(values, list) or len(values) not in (1, 2) or not all(
-                    type(v) in (float, int) and math.isfinite(v) and v > 0 for v in values
-                ) or sorted(values) != values:
-                    raise Breach(f"{where}: invalid dimension {key}")
-            entry.update(size={**size, "sources": refs}, illustration=row["illustration"])
+            size, borrowed = row["size"], [key for key in ("figure", "relative", "held") if key in row["size"]]
+            if len(borrowed) + bool(size.get("text")) != 1 or not row.get("illustration"):
+                raise Breach(f"{where}: a sized entry needs its shape, one basis and its illustration")
+            numbers = organelle_numbers(size, where)
+            # Of the organism's own cells, in the row's own words; or not of them, held by the overlay or the held file, and said so.
+            if "held" in size:
+                made = held_size(size, species, where)
+            elif borrowed:
+                made = {"shape": size["shape"], **numbers, **borrowed_size(size, species, overlay, own_source, where)}
+                for number in stated_numbers(size):
+                    if not says_number(made["text"], number):
+                        raise Breach(f"{where}: the words of {made['label']!r} do not give {number}")
+            else:
+                made = {**size, "sources": refs}
+            entry.update(size={**made, **({"what": size["what"]} if size.get("what") else {})}, illustration=row["illustration"])
         else:
             entry["no_size"] = row["no_size"]
         entries.append(entry)
     return entries
 
 
-def structure_bench(species, path, group_ids, kinds, sources, inputs, cite):
+def structure_bench(species, path, group_ids, kinds, sources, inputs, cite, overlay, own_source):
     """Build an experimental-structure bench for a model system without a Cell anatomy file."""
     data = read(path)
     if data["format"] != "cells.visualizer.structure_bench@1":
@@ -623,7 +724,7 @@ def structure_bench(species, path, group_ids, kinds, sources, inputs, cite):
             "size": size,
             "structures": structures,
         })
-    shelf = structure_shelf(species, data, path, kinds, cite)
+    shelf = structure_shelf(species, data, path, kinds, cite, overlay, own_source)
     summary = {"label": data["label"], "organism": organism, "structures": len(seen), "searched": data["searched"]}
     if shelf:
         summary["shelf_label"] = data["shelf"]["label"]
@@ -865,7 +966,7 @@ def build():
             entry = {"id": kind["id"], "species": species, "label": item.get("label") or kind.get("label")}
             # An organelle (a kind of a group that stands on the shelf): no machine, kept apart from the bench's entries.
             if groups[kind["group"]].get("stands") == "shelf":
-                organelles.append(organelle_entry(item, entry, species, species_file, species_path, where, cite, overlay.get("general_figures"), own_source))
+                organelles.append(organelle_entry(item, entry, species, species_file, species_path, where, cite, overlay, own_source))
                 continue
             # A label of the species' own where its dossier's one term names the kind with a numeral the kind's label lacks
             # (the human's "RNA polymerase II, core complex": RNA polymerase II, beside I and III).
@@ -1015,7 +1116,7 @@ def build():
     for species, file in (overlay.get("structure_benches") or {}).items():
         if species in overlay["species"]:
             raise Breach(f"{species}: two ways to build the same bench")
-        added, by_protein[species], structure_benches[species], shelf = structure_bench(species, ROOT / file, groups, kinds, sources, inputs, cite)
+        added, by_protein[species], structure_benches[species], shelf = structure_bench(species, ROOT / file, groups, kinds, sources, inputs, cite, overlay, own_source)
         organelles.extend(shelf)
         entries.extend(added)
     for kind in kinds.values():
@@ -1053,6 +1154,10 @@ def build():
         "by_protein": by_protein,
         "none_found": none_found,
         "structure_benches": structure_benches,
+        # What a species' shelf is called where it holds no organelles (a bacterium's cell structures), and whether its models stand with
+        # every face (`shelfCeiling`, machines_layout.js), by species (the overlay's `shelves`).
+        "shelves": {species: {**({"shelf_label": words["label"], "shelf_plain": words["plain"]} if words.get("label") else {}), **({"shelf_whole": True} if words.get("whole") else {})}
+                    for species, words in (overlay.get("shelves") or {}).items() if species != "note" and any(entry["species"] == species for entry in organelles)},
         **({"unit_sizes": unit_sizes} if unit_sizes else {}),
         # A species whose machines may take a relative's size (the overlay's dated decision), with the words its panels add.
         **({"borrowed_sizes": overlay["borrowed_sizes"]} if overlay.get("borrowed_sizes") else {}),
@@ -1087,11 +1192,11 @@ def split(whole):
     having = {}
     for entry in whole["entries"] + (whole.get("organelles") or []):
         having.setdefault(entry["id"], []).append(entry["species"])
-    core = {key: value for key, value in whole.items() if key not in ("entries", "organelles", "by_protein", "none_found", "structure_benches")}
+    core = {key: value for key, value in whole.items() if key not in ("entries", "organelles", "by_protein", "none_found", "structure_benches", "shelves")}
     core["kinds"] = [{**kind, "species": having.get(kind["id"], [])} for kind in whole["kinds"]]
     core["benches"] = {name: {"file": f"catalogue/{name}.json", "machines": len(benches[name]["entries"]),
                               **({"organelles": len(benches[name]["organelles"])} if benches[name].get("organelles") else {}),
-                              **whole["structure_benches"].get(name, {})} for name in species}
+                              **whole["shelves"].get(name, {}), **whole["structure_benches"].get(name, {})} for name in species}
     return core, benches
 
 
