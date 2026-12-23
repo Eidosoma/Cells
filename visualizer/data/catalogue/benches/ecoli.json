@@ -16396,7 +16396,10 @@
      "ecoli:dvoriashyna2021",
      "ecoli:zhuang2025"
     ],
-    "what": "one thread in its normal form"
+    "what": "one thread in its normal form, put together from several papers' numbers",
+    "between": {
+     "thick_nm": "half-way between two papers' widths, which disagree"
+    }
    }
   },
   {

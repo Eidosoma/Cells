@@ -392,7 +392,8 @@
         "size": {
           "relative": "amoeba-contractile-vacuole",
           "shape": "sphere",
-          "across_um": [2.7]
+          "across_um": [2.7],
+          "what": "one kind of vacuole at its fullest, as a circle of the paper's mean area, by this viewer's own sum"
         }
       },
       {
@@ -406,7 +407,8 @@
         "size": {
           "relative": "amoeba-postlysosome",
           "shape": "sphere",
-          "across_um": [1.5]
+          "across_um": [1.5],
+          "what": "its last and largest stage"
         }
       }
     ]

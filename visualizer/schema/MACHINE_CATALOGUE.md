@@ -451,19 +451,26 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     also states are taken from it, and is then said to be worked out here). Every number stands in the fact's words
     (the tool stops otherwise); a fact says the cell type and species the paper measured in its own words. A range is drawn at its
     middle and says so. `what` (words, no number) says what the number is where the model takes it as another measure (a sheet's
-    bilayer separation drawn as its thickness). No size: `no_size`, a dated line of what was looked for, and a card on the shelf.
+    bilayer separation drawn as its thickness), and where it is a limit, a smallest or a largest, or two papers' numbers joined.
+    `between` ({ key: words }, no number) says what the two numbers of a key are where they are no source's range: E. coli's
+    flagellum is drawn half-way between two papers' widths, which disagree. No size: `no_size`, a dated line of what was looked for, and a card on the shelf.
   - *Where a size comes from* (the viewer lane's rule for every shelf, 23 December 2026, after the owner asked for the shapes still
     missing and for the shelf to be as near to scale as it can be). Looked for in this order, and the first found is drawn:
     1. one measured in the species' own cells, the cell type named: a fact of its species' file;
     2. the same in a paper under a non-commercial licence: *a held size*, below. A number from a closed paper, or read only in an
        abstract, is not used at all;
     3. one measured in a close relative (another insect, another flowering plant, another slime mould, another haloarchaeon):
-       `size: { relative, ... }`, an entry of the overlay's `relatives_sizes`, with the species measured in `of`;
+       `size: { relative, ... }`, an entry of the overlay's `relatives_sizes`, with the species measured in `of`
+       (or a fact of the species' own file that states it, with `of` beside it: the planarian's rhabdite);
     4. a general figure from an open reference, for the widest group its words reach: `size: { figure, ... }`, an entry of the
-       overlay's `general_figures`, or a fact of a species' file whose words say it is general (the human's and the mouse's).
-    Neither of the last two is in a species' file. Each holds the source's own words (`value`) and, for each species it serves, the
-    words its panel begins with (`for`): what it is, that it is not a measurement of that species (`shelves.<species>.whose` names
-    it), and when one of its own was looked for. The builder refuses an entry whose words do not say so, and the panel marks it "A
+       overlay's `general_figures`, or a fact of a species' file whose words say it is general (the human's); `of` names the group.
+    New ones of the last two go into no species' file. Whose size it is, by the words of `of`, stands before the first number wherever
+    a shelf's size is read (23 December 2026): in the panel and in the List's and the text page's line; and in few words
+    ("Dictyostelium's", "a general figure") in a name's tooltip, in the one name a phone's bench has for the shelf, and on the
+    rail's mark for what is chosen (a patch or a ribbon, whose width no source gives, is marked "as drawn" there). Each entry of
+    the overlay holds the source's own words (`value`) and, for each species it serves, the words its panel begins with (`for`):
+    what it is, that it is not a measurement of that species (`shelves.<species>.whose` names it), and when one of its own was
+    looked for. The builder refuses an entry whose words do not say so, and the panel marks it "A
     relative's size" or "A general figure" beside its title. Until 23 December 2026 a figure that names no species stood on the
     human's shelf alone, and the others had cards.
   - *A card* stands on a shelf only where none of the four is found or where any size would mislead; it says what was looked for and

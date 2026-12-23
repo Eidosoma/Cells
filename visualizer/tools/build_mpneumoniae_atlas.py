@@ -302,8 +302,10 @@ EXPERIMENT, CURATOR, SIMILARITY, RULE = "experiment", "curator", "similarity", "
 # behind them, and the build does not check them against one. Each is a measurement in the species' own cells, the cell named.
 SHELF_FACTS = [
     {"label": "Cell membrane's thickness", "value": "5 nm, of the two layers of lipid, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle", "sources": ["kawamoto2016"]},
+    {"label": "Chromosome's reach", "value": "it takes up most of the room in the cell, and there is no defined nucleoid in the middle: so one paper says, which also stained the DNA of fixed cells of strain M129 and measured it", "sources": ["trussart2017"]},
 ]
 SHELF_SOURCES = {
+    "trussart2017": {"text": "Trussart and others (2017) Defined chromosome structure in the genome-reduced bacterium Mycoplasma pneumoniae. Nature Communications 8:14665. Its Results, on Fig. 2. Read as Europe PMC full text PMC5344976.", "doi": "10.1038/ncomms14665", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "kawamoto2016": {"text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.", "doi": "10.1128/mBio.00243-16", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
 }
 

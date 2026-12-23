@@ -12,7 +12,7 @@ import path from "node:path";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/lenses/machines_data.js";
-import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords } from "../src/lenses/machines_card.js";
+import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords, organelleSizeWords } from "../src/lenses/machines_card.js";
 import { Library } from "../src/lenses/laws_data.js";
 import { NOT_STATED, signWords, standingOf } from "../src/lenses/laws_standing.js";
 import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING, TRAY } from "../src/lenses/machines_layout.js";
@@ -1839,7 +1839,7 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
   const rhabdite = catalogue.organellesOf("planarian").find((item) => item.id === "organelle:rhabdite");
   for (const said of [worm.barsWords(rhabdite), worm.sizeShort(rhabdite)]) assert.ok(/8\.5 µm long/.test(said) && !/1\.4/.test(said), said);
   assert.ok(/Rhabdite/.test(JSON.stringify(textSections(scene, "planarian"))) && !/1\.4 µm/.test(JSON.stringify(textSections(scene, "planarian"))));
-  // Planted, in the builder: a width no source gives and no word of choice; a "general figure" that does not say it is one; a figure not held.
+  // Planted, in the builder: a width no source gives and no word of choice; a "general figure" that does not say it is one; a figure not held; a relative that the fact does not name.
   const shelfOf = JSON.parse(execFileSync("python3", ["-I", "-c", `import copy, json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b
 overlay = b.read(b.ROOT / "data" / "catalogue" / "overlay.json"); path = b.ROOT / "data" / "species" / "planarian.json"; worm = b.read(path)
 row = {item["kind"]: item for item in overlay["species"]["planarian"]}
@@ -1850,9 +1850,9 @@ def tried(kind, change, figures=overlay["general_figures"]):
     except b.Breach as error:
         return str(error)
 bare = {"mitochondrion": {**overlay["general_figures"]["mitochondrion"], "for": {"planarian": "mitochondria of a planarian"}}}
-print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lambda s: None), tried("rhabdite", lambda s: s.pop("width_choice")), tried("rhabdite", lambda s: s.update(width_choice="1.4 µm")), tried("mitochondrion", lambda s: None, bare), tried("mitochondrion", lambda s: s.update(figure="none"))]))`, path.join(ROOT, "tools")], { encoding: "utf8" }));
+print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lambda s: None), tried("rhabdite", lambda s: s.pop("width_choice")), tried("rhabdite", lambda s: s.update(width_choice="1.4 µm")), tried("mitochondrion", lambda s: None, bare), tried("mitochondrion", lambda s: s.update(figure="none")), tried("rhabdite", lambda s: s.update(of="Dugesia"))]))`, path.join(ROOT, "tools")], { encoding: "utf8" }));
   assert.deepEqual(shelfOf.slice(0, 2), ["capsule", "capsule"]);
-  for (const [index, said] of [/do not give 1\.4/, /said to be the picture's choice, in words/, /holds no general figure/, /holds no general figure/].entries()) assert.match(shelfOf[index + 2], said);
+  for (const [index, said] of [/do not give 1\.4/, /said to be the picture's choice, in words/, /holds no general figure/, /holds no general figure/, /do not say whose size it is/].entries()) assert.match(shelfOf[index + 2], said);
   // Every bench, a row each (20 November 2026, round 2): the organelles its species' cell holds, sized where a permissive number was read,
   // else a card that says what was looked for; a species whose cell holds none has no shelf, no rail and no page scale bar.
   const ROWS = {
@@ -1958,21 +1958,87 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
   assert.deepEqual(drawnFaults("fruitfly", changed("fruitfly", "endoplasmic-reticulum", () => ({ illustration: "lysosome" }))), ["organelle:endoplasmic-reticulum: a card, with a size in hand"], "planted: a tubule's width given to a sphere's model");
   assert.equal(drawnFaults("thalecress", scene, (size) => (size.tall_um ? { ...size, tall_um: [0.5] } : size)).length, 1, "planted: a stack told at another height");
   assert.equal(drawnFaults("ecoli", scene, (size) => (size.layers ? { ...size, layers: size.layers.filter((layer) => layer.kind !== "wall") } : size)).length, 1, "planted: an envelope told without its wall");
-  // A size that is not of the species' own cells says so before anything else, in the panel's words and beside its title (23 December
-  // 2026). Planted: the same words without their first sentence; the builder refuses such an entry of the overlay too (above).
-  const borrowed = (from) => from.organelles.filter((entry) => entry.size?.general || entry.size?.relative), whose = (entry) => overlay.shelves[entry.species].whose;
-  const unsaid = (from) => {
-    const made = new Catalogue(from, scene);
-    return borrowed(from).filter((entry) => {
-      const panel = describe(made, entry.species, `organelle:${entry.id}`, { scene }), big = panel.facts.find(([label]) => label === "How big")[1], chip = entry.size.general ? "A general figure" : "A relative's size";
-      // A general figure of a species' own file (the human's, the mouse's) says "not a measurement in one cell type"; the overlay's, of whose cells it is none.
-      const none = entry.size.sources[0].startsWith("catalogue:") ? `not a measurement of ${whose(entry)}` : "not a measurement in one cell type", first = big.split(/[.:] /)[0];
-      return !first.includes(none) || !panel.chips.some(({ label }) => label === chip) || (entry.size.general ? !/general (?:figure|range)/.test(first) : !first.includes(entry.size.relative));
-    }).map((entry) => `${entry.species} ${entry.id}`);
+  // A size that is not of the species' own cells says so before anything else, in the panel's words and beside its title, and names whose
+  // it is before the first number, in the panel and in the text page's line (23 December 2026). Every sized organelle of every shelf is
+  // read, and one whose words are another's must be marked as another's. The same day, from a review: so too in the few words beside its
+  // name (its tooltip, and the one name a phone's bench has) and on the rail's mark for what is chosen.
+  const whoseIs = (species) => overlay.shelves[species].whose, shelved = [...new Set(raw.organelles.map((entry) => entry.species))];
+  // Which sizes are another's, by the overlay and the two structure files themselves, not by the marks the bench carries.
+  const anothers = Object.fromEntries(shelved.map((species) => [species, (overlay.species[species]?.some((item) => item.size) ? overlay.species[species] : read(`data/catalogue/structures/${species}.json`).shelf.entries).filter(({ size }) => size?.relative || size?.figure || size?.of).map((item) => `organelle:${item.kind || item.id}`).sort()]));
+  assert.deepEqual(Object.entries(anothers).filter(([, ids]) => ids.length).map(([species, ids]) => `${species} ${ids.length}`).sort(), ["haloferax 1", "human 4", "physarum 4", "planarian 4", "syn3a 1", "thalecress 1"]);
+  const benches = Object.fromEntries(shelved.map((species) => [species, lensFor(species).lens]));
+  for (const view of Object.values(benches)) view.ensureShelf();
+  const markOf = (view, item, key) => {
+    view.selected = item.id;
+    const stop = view.railOf().find(({ id }) => id === "chosen")[key];
+    view.selected = null;
+    return stop;
   };
-  assert.ok(borrowed(raw).length >= 14, `${borrowed(raw).length} sizes that are no measurement of the species' own cells`);
+  // Every place a shelf's size is read, by the words there.
+  const PLACES = {
+    "the panel": ({ made, species, item }) => describe(made, species, item.id, { scene }).facts.find(([label]) => label === "How big")[1],
+    "the text page": ({ lines, index }) => lines[index] || "",
+    "a name's tooltip": ({ view, item }) => view.sizeShort(item),
+    "a phone's bench": ({ view, item }) => view.barsWords(item, true),
+    "the rail": ({ view, item }) => markOf(view, item, "label"),
+    "the rail's tooltip": ({ view, item }) => markOf(view, item, "title"),
+  };
+  // `spoil` changes one place's words, to plant a fault there.
+  const unsaid = (from, { only = shelved, spoil = {} } = {}) => only.flatMap((species) => {
+    const made = new Catalogue(from, scene), items = made.organellesOf(species), out = [], checked = Object.fromEntries(Object.keys(PLACES).map((place) => [place, []]));
+    const line = sections(made, species).find((section) => /ten nanometres\): /.test(section.note || ""))?.note || "";
+    const lines = (line.split("(one unit, ten nanometres): ")[1] || "").split(". Each panel says")[0].split("; "); // each in the shelf's own order, the cards among them
+    if (!items.some((item) => item.size)) out.push("no size read");
+    items.forEach((item, index) => {
+      const { size } = item, of = size?.relative || size?.general, before = (words) => words.split(/\d/)[0];
+      if (!size) return;
+      const said = Object.fromEntries(Object.entries(PLACES).map(([place, words]) => [place, (spoil[place] || String)(words({ made, species, item, index, lines, view: benches[species] }))]));
+      for (const [place, words] of Object.entries(said)) {
+        if (!/\d/.test(words)) out.push(`${item.id}: no size read in ${place}`);
+        else if (of) checked[place].push(item.id);
+      }
+      if (!of) return void (/\banother (?:planarian|animal|insect|plant|bacterium|archaeon|slime mould)|general (?:figure|range)|not a measurement/i.test(before(said["the panel"])) && out.push(`${item.id}: another's size, not marked as one`));
+      for (const [place, words] of Object.entries(said)) {
+        // Whole in the panel and on the text page; in few words elsewhere, or, of a patch's width that no source gives, "as drawn".
+        const names = ["the panel", "the text page"].includes(place) ? [of] : [size.relative ? of.split(" ").at(-1) : "a general figure", ...(place.startsWith("the rail") ? ["as drawn", "as it is drawn"] : [])];
+        if (!names.some((name) => before(words).includes(name))) out.push(`${item.id}: ${place} gives a number before whose it is`);
+      }
+      const first = said["the panel"].split(/[.:] /)[0], chips = describe(made, species, item.id, { scene }).chips.map(({ label }) => label);
+      if (!chips.includes(size.general ? "A general figure" : "A relative's size") || (size.general && !/general (?:figure|range)/.test(first))) out.push(`${item.id}: not said to be one`);
+      if (size.sources[0].startsWith("catalogue:") ? !first.includes(`not a measurement of ${whoseIs(species)}`) : size.general && !first.includes("not a measurement in one cell type")) out.push(`${item.id}: not said to be no measurement of its own`);
+    });
+    for (const [place, ids] of Object.entries(checked)) if (ids.sort().join() !== anothers[species].join()) out.push(`${ids.length} of ${anothers[species].length} borrowed sizes checked in ${place}`);
+    return out.map((words) => `${species}: ${words}`);
+  });
   assert.deepEqual(unsaid(raw), []);
-  assert.deepEqual(unsaid({ ...raw, organelles: raw.organelles.map((entry) => (entry.species === "thalecress" && entry.size?.general ? { ...entry, size: { ...entry.size, text: entry.size.text.slice(entry.size.text.indexOf(". ") + 2) } } : entry)) }), ["thalecress endoplasmic-reticulum"], "planted: a general figure whose panel does not say it is one");
+  // Planted, in each place in turn: the number first, on the bench that borrows most.
+  for (const place of Object.keys(PLACES)) {
+    const found = unsaid(raw, { only: ["physarum"], spoil: { [place]: (words) => words.slice(words.search(/\d/)) } }).filter((words) => words.endsWith(`${place} gives a number before whose it is`));
+    assert.deepEqual(found.length, 4, `${place}: ${found.join("; ")}`);
+  }
+  // Planted, in the bench: a general figure whose panel does not say it is one; a relative's size with its number first; one not marked as
+  // another's; a figure whose group its panel does not name; a bench that has lost its marks; and a shelf with nothing on it to read.
+  const sized = (species, id, change) => ({ ...raw, organelles: raw.organelles.map((entry) => (entry.species === species && (!id || entry.id === id) && entry.size ? { ...entry, size: { ...entry.size, ...change(entry.size) } } : entry)) });
+  assert.deepEqual(unsaid(sized("thalecress", "endoplasmic-reticulum", ({ text }) => ({ text: text.slice(text.indexOf(". ") + 2) })), { only: ["thalecress"] }), ["the panel gives a number before whose it is", "not said to be one", "not said to be no measurement of its own"].map((words) => `thalecress: organelle:endoplasmic-reticulum: ${words}`));
+  assert.equal(unsaid(sized("syn3a", "cell-membrane", ({ text }) => ({ text: `5 nm. ${text}` })), { only: ["syn3a"] })[0], "syn3a: organelle:cell-membrane: the panel gives a number before whose it is");
+  assert.equal(unsaid(sized("planarian", "rhabdite", () => ({ relative: undefined })), { only: ["planarian"] })[0], "planarian: organelle:rhabdite: another's size, not marked as one");
+  assert.deepEqual(unsaid(sized("human", "peroxisome", () => ({ general: "cells of a sort" })), { only: ["human"] }), ["human: organelle:peroxisome: the panel gives a number before whose it is"]);
+  assert.ok(unsaid(sized("physarum", null, () => ({ relative: undefined, general: undefined })), { only: ["physarum"] }).includes("physarum: 0 of 4 borrowed sizes checked in the panel"));
+  assert.ok(unsaid({ ...raw, organelles: raw.organelles.filter((entry) => entry.species !== "mouse") }, { only: ["mouse"] }).includes("mouse: no size read"));
+  // What a number is, in the line on what is drawn, where it is a limit, a smallest or a largest, or two papers' numbers joined (23 December
+  // 2026). Planted: the fruit fly's mitochondrion without it, whose length its paper gives as "1 μm or longer".
+  const kindOf = /That is a limit|or longer|at the longest|last and largest|maximum area|gives a greater length|no wider than|the paper kept|second paper|sources disagree|by another paper|The two papers/;
+  const bare = (from) => from.organelles.filter(({ size }) => size?.text && kindOf.test(size.text) && !(size.what && organelleSizeWords(catalogue, size).includes(size.what))).map((entry) => `${entry.species} ${entry.id}`);
+  assert.ok(raw.organelles.filter(({ size }) => kindOf.test(size?.text || "")).length >= 9);
+  assert.deepEqual(bare(raw), []);
+  assert.deepEqual(bare(sized("fruitfly", "mitochondrion", () => ({ what: undefined }))), ["fruitfly mitochondrion"]);
+  // E. coli's flagellum: two papers' widths that disagree are no range, and its line does not call them one.
+  const drawnThread = organelleSizeWords(catalogue, raw.organelles.find((entry) => entry.species === "ecoli" && entry.id === "flagellum").size);
+  assert.match(drawnThread, /Drawn 30 nm thick, half-way between two papers' widths, which disagree, and 7\.5 µm long, the middle of the range/);
+  // What a shelf says of what is not drawn has its source in the species' file (M. pneumoniae's DNA).
+  assert.match(sections(catalogue, "mpneumoniae")[0].note, /its DNA is not drawn: it takes up most of the room in the cell, with no defined nucleoid in the middle \(Trussart and others 2017\)/);
+  const reach = read("data/species/mpneumoniae.json");
+  assert.ok(reach.cell.facts.some((fact) => fact.sources.includes("trussart2017") && /most of the room in the cell/.test(fact.value)) && /^Trussart and others \(2017\)/.test(reach.sources.trussart2017.text));
   const plant = lensFor("thalecress").lens.ensureShelf().layout.items.find((entry) => entry.id === "organelle:chloroplast");
   assert.ok(plant.type === "shape" && Math.abs(plant.w - 560) < 2, `the chloroplast as its file states it, 5.6 µm across: ${plant.w}`);
 });

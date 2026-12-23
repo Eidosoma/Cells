@@ -21,7 +21,7 @@ import { fitView, plaqueMesh } from "./laws_marks.js";
 import { buildMachine, describeMachinePart, ringGeometry } from "./machine_parts.js";
 import { loadBeside } from "./protein_shelves.js";
 import { IONS, PREFIX, kindOf, byFamily, organelleKind } from "./machines_data.js";
-import { catalogueOf, describe as describeItem, describePart, engineWords, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote, sizeInBars, sizeShort, smallApart } from "./machines_card.js";
+import { catalogueOf, describe as describeItem, describePart, engineWords, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote, isWhole, sizeInBars, sizeOwner, sizeShort, smallApart } from "./machines_card.js";
 import { h } from "../ui/dom.js";
 import { loadShape, buildShape } from "./machine_shape.js";
 import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
@@ -524,7 +524,11 @@ export class MachinesLens {
     const id = this.selected;
     if (!id || id === BENCH_ID) return null;
     const organelle = this.shelf?.layout.items.find((item) => item.id === id);
-    if (organelle?.type === "shape") return { id: "chosen", distance: this.organelleView(id).distance, name: `Chosen: ${organelle.item.label}`, size: Math.max(organelle.w, organelle.h) * UNIT_NM };
+    if (organelle?.type === "shape") {
+      // Whose size it is comes before the number, where it is another's; and a patch or a ribbon is as large as it is drawn, by no source.
+      const { size, label, entry } = organelle.item, of = isWhole(size, entry?.illustration) ? sizeOwner(size) : "as drawn";
+      return { id: "chosen", distance: this.organelleView(id).distance, name: `Chosen: ${[label, of].filter(Boolean).join(", ")}`, of, size: Math.max(organelle.w, organelle.h) * UNIT_NM };
+    }
     const entry = this.layout?.items.find((item) => item.id === id);
     if (entry?.type === "shape") return { id: "chosen", distance: Math.max(2.5, this.fitOnScreen(this.focusBox(entry), 0.1).distance), name: `Chosen: ${entry.item.label}`, size: Math.max(entry.w, entry.h, entry.d) * UNIT_NM };
     return null;
@@ -547,7 +551,7 @@ export class MachinesLens {
     return this.stops().map((stop) => ({
       id: stop.id,
       label: stop.name ? `${stop.name} · ${lengthWords(stop.size ?? stop.bar)}` : lengthWords(stop.bar),
-      title: stop.id === "chosen" ? `Travel to what you chose, at its own size (${lengthWords(stop.size)} at its longest)` : stop.id === "shelf" ? `Travel up to the ${this.shelfLabel.toLowerCase()} shelf, where the scale bar reads ${lengthWords(stop.bar)}` : stop.id === "small" ? `Travel to the small items on their own plank, where the scale bar reads ${lengthWords(stop.bar)}` : stop.id === "bench" ? `Travel to the bench of machines, where the scale bar reads ${lengthWords(stop.bar)}` : `Travel to where the scale bar reads ${lengthWords(stop.bar)}`,
+      title: stop.id === "chosen" ? `Travel to what you chose, ${stop.of === "as drawn" ? "as large as it is drawn" : stop.of ? `at a size not its own: ${stop.of}` : "at its own size"} (${lengthWords(stop.size)} at its longest)` : stop.id === "shelf" ? `Travel up to the ${this.shelfLabel.toLowerCase()} shelf, where the scale bar reads ${lengthWords(stop.bar)}` : stop.id === "small" ? `Travel to the small items on their own plank, where the scale bar reads ${lengthWords(stop.bar)}` : stop.id === "bench" ? `Travel to the bench of machines, where the scale bar reads ${lengthWords(stop.bar)}` : `Travel to where the scale bar reads ${lengthWords(stop.bar)}`,
     }));
   }
 
@@ -1517,13 +1521,13 @@ export class MachinesLens {
   }
 
   /** How many of the bench's 100 nm scale bars an organelle's size makes, in words, by what its size states. */
-  barsWords(item) {
-    return sizeInBars(item.size);
+  barsWords(item, brief = false) {
+    return sizeInBars(item.size, brief);
   }
 
   /** An organelle's size in a few words, for its name at a stop: its width, or its width and length, a cisterna's, or a sheet's. */
-  sizeShort(item) {
-    return sizeShort(item.size);
+  sizeShort(item, brief = false) {
+    return sizeShort(item.size, brief);
   }
 
   /** The organelles in the order the shelf shows them: the shelf's plank first, then the small organelles' (the catalogue's order in each). */
@@ -1674,13 +1678,13 @@ export class MachinesLens {
     // On a phone the bench's back edge stands under the bar: one name only, at the bench's front, within reach of a thumb,
     // the first organelle with how many more stand on the shelf.
     if ((this.stage.width || 1600) < 760) {
-      const first = items[0], bars = this.barsWords(first).split(",")[0], says = bars.includes(" and ") ? this.sizeShort(first) : bars; // a width and a length in few words: the whole name fits
+      const first = items[0], bars = this.barsWords(first, true).split(",")[0], says = bars.includes(" and ") ? this.sizeShort(first, true) : bars; // a width and a length in few words: the whole name fits
       // A long bench on a small phone (E. coli's at 360 px) ends at the page's scale bar: the name then stands under the bar, not across it.
       const lift = ({ y, height }) => {
         const foot = (this.stage.height || 0) - SCALE_BAR.foot, top = y - height - 6;
         return top < foot && top + height > foot - SCALE_BAR.high ? y - height - foot - 4 : 6;
       };
-      labels.add({ id: first.id, text: `↑ The shelf: ${first.label}, ${says}${items.length > 1 ? `, and ${items.length - 1} more` : ""}`, anchor: new THREE.Vector3(0, 0, bounds.maxZ - 1), priority: 720, kind: "part", lift });
+      labels.add({ id: first.id, text: `↑ ${items.length > 1 ? "The shelf: " : ""}${first.label}, ${says}${items.length > 1 ? `, and ${items.length - 1} more` : ""}`, anchor: new THREE.Vector3(0, 0, bounds.maxZ - 1), priority: 720, kind: "part", lift });
       return;
     }
     // Short names in level rows above the back edge, as many to a row as the picture's free width holds, each with its size in its

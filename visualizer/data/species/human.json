@@ -197,7 +197,7 @@
    },
    {
     "label": "Peroxisome",
-    "value": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
+    "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
     "sources": [
      "wikipedia-peroxisome"
     ]
@@ -218,7 +218,7 @@
    },
    {
     "label": "Lipid droplet",
-    "value": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
+    "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
     "sources": [
      "wikipedia-lipid-droplet"
     ]

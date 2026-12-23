@@ -41891,11 +41891,11 @@
      50
     ],
     "label": "Endoplasmic reticulum",
-    "text": "a review's general figure, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
+    "text": "a review's general figure for cells of no named species, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
     "sources": [
      "catalogue:perkins2021"
     ],
-    "general": true,
+    "general": "cells of no named species",
     "what": "the review's bilayer separation, the distance between a sheet's two membranes, drawn as the sheet's whole thickness"
    }
   },
@@ -41915,11 +41915,11 @@
      1
     ],
     "label": "Golgi apparatus",
-    "text": "a review's general figure, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December, 22 December and 23 December 2026). “The size of the cisterna is approximately 1 μm in diameter and 20 nm in thickness”, of the stack that is the Golgi apparatus's unit “in most species”; the number of cisternae in one, 3 to 20 by the same review, goes by species and by the cell's state",
+    "text": "a review's general figure for most species, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December, 22 December and 23 December 2026). “The size of the cisterna is approximately 1 μm in diameter and 20 nm in thickness”, of the stack that is the Golgi apparatus's unit “in most species”; the number of cisternae in one, 3 to 20 by the same review, goes by species and by the cell's state",
     "sources": [
      "catalogue:tachikawa2023"
     ],
-    "general": true
+    "general": "most species"
    }
   },
   {
@@ -41942,11 +41942,11 @@
      5
     ],
     "label": "Mitochondrion",
-    "text": "a review's general figure, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “Mitochondria typically appear as ovoid or tubular structures approximately 0.5–1 μm in width and 1–5 μm in length”; the review is of the cells that line blood vessels, and names no species there",
+    "text": "a review's general figure for the cells that line blood vessels, of no named species, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “Mitochondria typically appear as ovoid or tubular structures approximately 0.5–1 μm in width and 1–5 μm in length”; the review is of the cells that line blood vessels, and names no species there",
     "sources": [
      "catalogue:grossini2025"
     ],
-    "general": true
+    "general": "the cells that line blood vessels, of no named species"
    }
   },
   {
@@ -41971,6 +41971,7 @@
     "sources": [
      "planarian:hayes2017"
     ],
+    "relative": "Polycelis tenuis",
     "width_choice": "the picture's choice, about a sixth of its length: the paper gives none"
    }
   }

@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-23T13:19:03Z",
+  "generated_at": "2026-12-23T13:28:14Z",
   "revision": "d2118347b",
   "revision_date": "2026-12-22",
   "dirty": false,
@@ -4252,7 +4252,7 @@
      },
      {
       "label": "Peroxisome",
-      "value": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
+      "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
       "sources": [
        "wikipedia-peroxisome"
       ]
@@ -4273,7 +4273,7 @@
      },
      {
       "label": "Lipid droplet",
-      "value": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
+      "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
       "sources": [
        "wikipedia-lipid-droplet"
       ]
@@ -4509,7 +4509,7 @@
       },
       {
        "label": "Peroxisome",
-       "value": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
+       "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
        "sources": [
         "wikipedia-peroxisome"
        ]
@@ -4530,7 +4530,7 @@
       },
       {
        "label": "Lipid droplet",
-       "value": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
+       "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
        "sources": [
         "wikipedia-lipid-droplet"
        ]
@@ -7183,6 +7183,13 @@
       "sources": [
        "kawamoto2016"
       ]
+     },
+     {
+      "label": "Chromosome's reach",
+      "value": "it takes up most of the room in the cell, and there is no defined nucleoid in the middle: so one paper says, which also stained the DNA of fixed cells of strain M129 and measured it",
+      "sources": [
+       "trussart2017"
+      ]
      }
     ],
     "parts": {
@@ -7522,6 +7529,13 @@
      "licence": "CC0 1.0: \"Data files contained in the PDB archive are available under the CC0 1.0 Universal (CC0 1.0) Public Domain Dedication.\" (the wwPDB's usage policies)",
      "class": "permissive",
      "accessed": "2026-11-17"
+    },
+    "trussart2017": {
+     "text": "Trussart and others (2017) Defined chromosome structure in the genome-reduced bacterium Mycoplasma pneumoniae. Nature Communications 8:14665. Its Results, on Fig. 2. Read as Europe PMC full text PMC5344976.",
+     "doi": "10.1038/ncomms14665",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     },
     "kawamoto2016": {
      "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
@@ -7939,6 +7953,13 @@
        "value": "5 nm, of the two layers of lipid, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle",
        "sources": [
         "kawamoto2016"
+       ]
+      },
+      {
+       "label": "Chromosome's reach",
+       "value": "it takes up most of the room in the cell, and there is no defined nucleoid in the middle: so one paper says, which also stained the DNA of fixed cells of strain M129 and measured it",
+       "sources": [
+        "trussart2017"
        ]
       }
      ],

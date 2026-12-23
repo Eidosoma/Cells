@@ -10862,7 +10862,7 @@
    "machines": 11,
    "organelles": 1,
    "shelf_label": "Cell structures",
-   "shelf_plain": "The one structure here with a measured size that is not on the bench. Its attachment organelle is on the bench, and its DNA is not drawn: it fills most of the cell and has no body of its own to draw."
+   "shelf_plain": "The one structure here with a measured size that is not on the bench. Its attachment organelle is on the bench, and its DNA is not drawn: it takes up most of the room in the cell, with no defined nucleoid in the middle (Trussart and others 2017)."
   },
   "ecoli": {
    "file": "catalogue/ecoli.json",

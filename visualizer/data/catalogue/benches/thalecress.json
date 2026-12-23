@@ -36781,7 +36781,8 @@
     "text": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper",
     "sources": [
      "thalecress:pavlova2022"
-    ]
+    ],
+    "what": "a guard cell's, the smallest the paper gives in the leaf"
    }
   },
   {
@@ -36804,7 +36805,7 @@
     "sources": [
      "catalogue:pain2026"
     ],
-    "general": true
+    "general": "plants"
    }
   },
   {
@@ -36833,7 +36834,11 @@
     "text": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”",
     "sources": [
      "thalecress:tan2016"
-    ]
+    ],
+    "what": "the paper's figure for a cisterna at its longest",
+    "between": {
+     "cisternae": "the larger of the two numbers the paper gives"
+    }
    }
   },
   {
@@ -36857,7 +36862,8 @@
     "text": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across",
     "sources": [
      "thalecress:hou2026"
-    ]
+    ],
+    "what": "a sphere of the paper's mean volume, by this viewer's own sum"
    }
   },
   {
@@ -36899,7 +36905,8 @@
     "text": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it",
     "sources": [
      "thalecress:mirasole2023"
-    ]
+    ],
+    "what": "a sphere of the paper's mean volume when light has opened the pores, by this viewer's own sum"
    }
   }
  ]

@@ -42366,7 +42366,7 @@
     "sources": [
      "human:martinezalonso2013"
     ],
-    "general": true,
+    "general": "mammalian cells",
     "what": "the review's diameter of the cisternae, drawn as the widest cisterna's"
    }
   },
@@ -42386,11 +42386,11 @@
      5
     ],
     "label": "Lipid droplet",
-    "text": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
+    "text": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
     "sources": [
      "human:wikipedia-lipid-droplet"
     ],
-    "general": true
+    "general": "cells of no named species"
    }
   },
   {
@@ -42480,11 +42480,11 @@
      1
     ],
     "label": "Peroxisome",
-    "text": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
+    "text": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
     "sources": [
      "human:wikipedia-peroxisome"
     ],
-    "general": true
+    "general": "cells of no named species"
    }
   },
   {

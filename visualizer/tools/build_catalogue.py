@@ -372,17 +372,23 @@ def says_number(words, number):
     return bool(re.search(rf"(^|[^\d.]){re.escape(str(number))}{'0*' if '.' in str(number) else ''}([^\d]|$)", words))
 
 
+def names_first(words, of):
+    """Whether words on a size name whose it is before their first number."""
+    return bool(of) and of in re.split(r"\d", words)[0]
+
+
 def borrowed_size(size, species, overlay, own_source, where):
     """A size that is not of the species' own cell, held by the overlay and in no species' file: a close relative's (`relative`,
     `relatives_sizes`) or, where none was found, a general figure (`figure`, `general_figures`). Its words begin with what it is
-    for the species shown (`for`), and say that it is no measurement of that species; the source's own words come after."""
+    for the species shown (`for`), with whose it is (`of`: the species measured, or the widest group the figure is for) before any
+    number, and say that it is no measurement of that species; the source's own words come after."""
     whose = ((overlay.get("shelves") or {}).get(species) or {}).get("whose")
     general = "figure" in size
     found = (overlay.get("general_figures" if general else "relatives_sizes") or {}).get(size["figure" if general else "relative"])
     lead = ((found or {}).get("for") or {}).get(species, "")
-    if not found or not whose or f"not a measurement of {whose}" not in lead or (general and "general figure" not in lead) or (not general and (not found.get("of") or found["of"] not in lead)):
-        raise Breach(f"{where}: the overlay holds no {'general figure' if general else 'size of a relative'} {size['figure' if general else 'relative']!r} whose words for this species say that it is one, and no measurement of it")
-    return {"label": found["label"], "text": f"{lead}. {found['value'][0].upper()}{found['value'][1:]}", "sources": [own_source(key) for key in found["sources"]], **({"general": True} if general else {"relative": found["of"]})}
+    if not found or not whose or f"not a measurement of {whose}" not in lead or (general and "general figure" not in lead) or not names_first(lead, found.get("of")):
+        raise Breach(f"{where}: the overlay holds no {'general figure' if general else 'size of a relative'} {size['figure' if general else 'relative']!r} whose words for this species say that it is one, whose it is before any number, and that it is no measurement of it")
+    return {"label": found["label"], "text": f"{lead}. {found['value'][0].upper()}{found['value'][1:]}", "sources": [own_source(key) for key in found["sources"]], "general" if general else "relative": found["of"]}
 
 
 def held_size(size, species, where):
@@ -457,9 +463,12 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
             stated = fact(species_file, size["fact"], where)
             if size.get("form"):
                 size, stated = helix_of_form(size, stated, parts, where)
-            # A fact that is a general figure says so in its first words (the human's and the mouse's), and is marked as one.
+            # A fact that is a general figure says so in its first words (the human's), and is marked as one; so is one that was measured in
+            # a relative (the planarian's rhabdite). `of` says whose it is, and stands in the fact's words before any number.
             general = re.search(r"\bgeneral (?:figure|range|definition)\b.*\bnot a measurement\b", re.split(r"[:.] ", stated["value"])[0])
-            found = {"label": stated["label"], "text": stated["value"], "sources": cite(species, stated["sources"], species_file, where), **({"general": True} if general else {})}
+            if (general or size.get("of")) and not names_first(stated["value"], size.get("of")):
+                raise Breach(f"{where}: the words of {stated['label']!r} do not say whose size it is (`of`) before their first number")
+            found = {"label": stated["label"], "text": stated["value"], "sources": cite(species, stated["sources"], species_file, where), **({"general" if general else "relative": size["of"]} if size.get("of") else {})}
         numbers = organelle_numbers(size, where)
         # A length with no width (the rhabdite's): the width is the picture's choice, and `width_choice` says so in words.
         chosen = size.get("width_choice")
@@ -468,9 +477,13 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
         for number in stated_numbers(size, chosen):
             if not says_number(found["text"], number):
                 raise Breach(f"{where}: the words of {found['label']!r} do not give {number}")
+        # Two numbers that are no source's range (two papers' that disagree): `between` says so in words, where the picture is at their middle.
+        for key, words in (size.get("between") or {}).items():
+            if len(size.get(key) or []) != 2 or re.search(r"\d", words):
+                raise Breach(f"{where}: `between` says in words, with no number, what the two numbers of {key} are")
         if size.get("hand") and f"{size['hand']}-handed" not in found["text"]:
             raise Breach(f"{where}: the words of {found['label']!r} do not say that it is {size['hand']}-handed")
-        out["size"] = {"shape": size["shape"], **numbers, **({"hand": size["hand"]} if size.get("hand") else {}), **found, **({"what": size["what"]} if size.get("what") else {}), **({"width_choice": chosen} if chosen else {})}
+        out["size"] = {"shape": size["shape"], **numbers, **({"hand": size["hand"]} if size.get("hand") else {}), **found, **{key: size[key] for key in ("what", "between") if size.get(key)}, **({"width_choice": chosen} if chosen else {})}
     elif item.get("no_size"):
         out["no_size"] = item["no_size"]
     return out

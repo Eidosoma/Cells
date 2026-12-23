@@ -632,7 +632,8 @@ const middleOf = (values) => (values.length > 1 ? (values[0] + values[values.len
 const shortNumber = (value) => Number(value.toPrecision(3));
 const inUm = (value) => `${shortNumber(value)} µm`;
 /** ", the middle of the range" after a number drawn from a range. */
-const ofRange = (values) => (values.length > 1 ? ", the middle of the range" : "");
+/** Of two numbers, that the middle is drawn: of a source's range; or, where the two are no range (two papers' that disagree), what `between` says. */
+const ofRange = (values, between = "") => (values.length > 1 ? `, ${between || "the middle of the range"}` : "");
 /** An envelope's whole thickness, in nanometres: its layers and the gaps between them. */
 const throughLayers = (size) => size.layers.reduce((sum, layer) => sum + middleOf(layer.thick_nm), 0);
 const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0]);
@@ -655,7 +656,7 @@ const SIZE_WORDS = {
   sphere: across,
   lens: across,
   stack: {
-    drawn: (size, what) => `Its widest cisterna is drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${what}${size.tall_um ? `; the stack ${inUm(middleOf(size.tall_um))} tall${ofRange(size.tall_um)}` : ""}${size.cisternae ? `; with ${Math.round(middleOf(size.cisternae))} cisternae${ofRange(size.cisternae)}` : ""}.`,
+    drawn: (size, what) => `Its widest cisterna is drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${what}${size.tall_um ? `; the stack ${inUm(middleOf(size.tall_um))} tall${ofRange(size.tall_um)}` : ""}${size.cisternae ? `; with ${Math.round(middleOf(size.cisternae))} cisternae${ofRange(size.cisternae, size.between?.cisternae)}` : ""}.`,
     short: (size) => `cisternae ${inUm(middleOf(size.across_um))}`,
     bars: across.bars,
     note: (size) => `its cisternae ${rounded(size.across_um)} µm across`,
@@ -680,7 +681,7 @@ const SIZE_WORDS = {
     note: (size) => `its tubules ${middleOf(size.thick_nm)} nm across`,
   },
   helix: {
-    drawn: (size, what) => `Drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm)}${size.thick_nm.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}${size.pitch_um ? `, as a ${size.hand ? `${size.hand}-handed ` : ""}helix of ${inUm(middleOf(size.radius_um))} radius${ofRange(size.radius_um)} and ${inUm(middleOf(size.pitch_um))} pitch${ofRange(size.pitch_um)}` : ""}.`,
+    drawn: (size, what) => `Drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm, size.between?.thick_nm)}${size.thick_nm.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}${size.pitch_um ? `, as a ${size.hand ? `${size.hand}-handed ` : ""}helix of ${inUm(middleOf(size.radius_um))} radius${ofRange(size.radius_um)} and ${inUm(middleOf(size.pitch_um))} pitch${ofRange(size.pitch_um)}` : ""}.`,
     short: (size) => `${shortNumber(middleOf(size.thick_nm))} nm by ${inUm(middleOf(size.long_um))}`,
     bars: (size) => `${shortNumber(middleOf(size.thick_nm))} nm thick and ${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.long_um) * 1000)} long`,
     note: (size) => `${middleOf(size.thick_nm)} nm thick and ${middleOf(size.long_um)} µm long`,
@@ -693,10 +694,16 @@ const SIZE_WORDS = {
   },
 };
 
-/** An organelle's size in a few words, for its name at a stop. */
-export const sizeShort = (size) => (size ? SIZE_WORDS[size.shape].short(size) : "a card");
-/** An organelle's size in its own unit, then how many of the bench's own etched bars (100 nm, whatever the page's bar reads) it makes. */
-export const sizeInBars = (size) => (size ? SIZE_WORDS[size.shape].bars(size) : "a card: no size in hand");
+/**
+ * Whose size it is, in the few words that fit before a number at a stop, where it is not of the species' own cells: "Dictyostelium's",
+ * or "a general figure"; nothing for its own. `brief` gives a genus by its letter, for a phone.
+ */
+export const sizeOwner = (size, brief = false) => (size?.relative ? `${brief ? size.relative.replace(/^([A-Z])[a-z]+ (?=[a-z]+$)/, "$1. ") : size.relative}'s` : size?.general ? "a general figure" : "");
+const owned = (size, brief, mark, words) => [sizeOwner(size, brief), words].filter(Boolean).join(mark);
+/** An organelle's size in a few words, for its name at a stop: whose it is first, where it is another's. */
+export const sizeShort = (size, brief = false) => (size ? owned(size, brief, ", ", SIZE_WORDS[size.shape].short(size)) : "a card");
+/** An organelle's size in its own unit, whose it is first, then how many of the bench's own etched bars (100 nm, whatever the page's bar reads) it makes. */
+export const sizeInBars = (size, brief = false) => (size ? owned(size, brief, ": ", SIZE_WORDS[size.shape].bars(size)) : "a card: no size in hand");
 
 /**
  * What an organelle's size says, in words: the fact of its species' file whole (which names the cell type and species the
@@ -739,7 +746,7 @@ function describeOrganelle(catalogue, species, item, scene, { drawn = null } = {
     swatch: item.sized ? SWATCH.organelle : SWATCH.card,
     chips: [{ label: "Illustration", title: item.sized ? "The Cell view's model of it where there is one, else a simple model of its own, at a size this panel gives with its source (a measurement in one cell type, a close relative's, or a general figure): not a structure, and not a run" : "A card on the shelf: no size in hand, so not to scale; not a structure, and not a run" }, { label: item.size?.estimated ? "Estimated dimensions" : item.sized ? "Drawn to scale" : "No size in hand" },
       // Whose size it is, where it is not of this species' own cells: the panel's words on size begin with the same.
-      ...(item.size?.general ? [{ label: "A general figure", title: "The size is a reference's general figure, not a measurement of this species' cells" }] : item.size?.relative ? [{ label: "A relative's size", title: `The size was measured in ${item.size.relative}, not in this species' cells` }] : [])],
+      ...(item.size?.general ? [{ label: "A general figure", title: `The size is a reference's general figure for ${item.size.general}, not a measurement of this species' cells` }] : item.size?.relative ? [{ label: "A relative's size", title: `The size was measured in ${item.size.relative}, not in this species' cells` }] : [])],
     plain: entry.plain || kind.plain,
     note: observed ? null : records.length ? `What Cells models of it: ${records.map((line) => `${line.label}: ${line.detail}`).join("; ")}.` : "No part of the map stands at it, so nothing is said here of what Cells models of it.",
     facts,
@@ -946,18 +953,22 @@ export function shelfNote(shelf) {
   const sizes = shelf.map(({ label, size }) => {
     if (!size) return `${label}: a card, no size in hand`;
     if (size.dimension) return `${size.dimension} · ${middleOf(size.thick_nm)} nm`;
-    return `${label}: ${SIZE_WORDS[size.shape].note(size)}`;
+    // Whose size it is stands before its number, here as in its panel, where it is not of this species' own cells.
+    return `${label}${size.relative ? ` (measured in ${size.relative})` : size.general ? ` (a general figure for ${size.general})` : ""}: ${SIZE_WORDS[size.shape].note(size)}`;
   });
   // The small ones (SHELF.small.um at their longest, or less) stand on a plank of their own, with a stop of their own; where every
   // one is small there is one plank, the shelf's, close behind the bench.
   const small = smallOf(shelf), apart = smallApart(shelf);
   const plank = apart ? ` The small ones (${small.map((item) => item.label).join(", ")}) stand on a plank of their own between the bench and the shelf.` : "";
   const rail = apart || !small.length ? `The view's rail travels from the bench's stop (its bar reads about 100 nm)${apart ? " by the small items' stop" : ""} to the shelf's (some micrometres), through the powers of ten between, each in the same time.` : "The shelf stands close behind the bench, and the view's rail travels between the two.";
-  return `On a shelf behind the bench, at the bench's one scale (one unit, ten nanometres): ${sizes.join("; ")}. Each panel says whose cell the size is of (this species' own, or a close relative's), or that it is a general figure.${plank} ${rail}`;
+  return `On a shelf behind the bench, at the bench's one scale (one unit, ten nanometres): ${sizes.join("; ")}. Each panel says whose cell the size is of.${plank} ${rail}`;
 }
 
 /** The models that are a patch or a few pieces of a larger thing, smaller than SHELF.small.um as they are drawn, whatever their size says. */
 const PATCHES = new Set(["reticulum-sheets", "layered-envelope", "envelope-section"]);
+
+/** Whether an organelle's size is its whole's. Of a stack in a ribbon it is a cisterna's, of a sheet or a tubule the thickness: how large the whole is drawn is the picture's choice. */
+export const isWhole = (size, illustration) => Boolean(size) && !PATCHES.has(illustration) && Boolean(size.long_um || (size.across_um && (size.shape !== "stack" || illustration === "golgi-stack")));
 
 const smallOf = (shelf) => shelf.filter(({ size, entry }) => isShort(size, entry?.illustration));
 /** Whether the small ones stand on a plank of their own: some are small, and not every one. */
@@ -966,8 +977,7 @@ export const smallApart = (shelf) => smallOf(shelf).length > 0 && smallOf(shelf)
 /** Whether an organelle stands with the small ones, by its size in words: the view asks the shape itself (isSmall), and the two agree. */
 function isShort(size, illustration) {
   if (PATCHES.has(illustration)) return Boolean(size);
-  // Of a stack in a ribbon, a cisterna's width, of a sheet or a tubule, its thickness: the whole is larger, and not said.
-  if (!size?.long_um && (!size?.across_um || (size.shape === "stack" && illustration !== "golgi-stack"))) return false;
+  if (!isWhole(size, illustration)) return false;
   return Math.max(...[size.across_um, size.long_um].filter(Boolean).map(middleOf)) <= SHELF.small.um;
 }
 
