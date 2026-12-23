@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-23T13:28:14Z",
+  "generated_at": "2026-12-23T13:45:25Z",
   "revision": "d2118347b",
   "revision_date": "2026-12-22",
   "dirty": false,
@@ -4259,7 +4259,7 @@
      },
      {
       "label": "Endoplasmic reticulum",
-      "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy; the figure leaves out the membrane on each side of it",
+      "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy, which leaves out the membrane on each side of it. Ours, not the paper's: with a membrane taken as 5 nm thick on each side, which is this viewer's assumption, a sheet is about 60 nm through",
       "sources": [
        "shen2019"
       ]
@@ -4516,7 +4516,7 @@
       },
       {
        "label": "Endoplasmic reticulum",
-       "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy; the figure leaves out the membrane on each side of it",
+       "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy, which leaves out the membrane on each side of it. Ours, not the paper's: with a membrane taken as 5 nm thick on each side, which is this viewer's assumption, a sheet is about 60 nm through",
        "sources": [
         "shen2019"
        ]
@@ -4732,7 +4732,7 @@
      },
      {
       "label": "Autophagosome",
-      "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more",
+      "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more. Its authors say of their long diameters that “these values may be smaller than those usually observed by EM”, electron microscopy without the light microscope's help that let them find small ones",
       "sources": [
        "takahashi2022"
       ]
@@ -4924,7 +4924,7 @@
       },
       {
        "label": "Autophagosome",
-       "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more",
+       "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more. Its authors say of their long diameters that “these values may be smaller than those usually observed by EM”, electron microscopy without the light microscope's help that let them find small ones",
        "sources": [
         "takahashi2022"
        ]

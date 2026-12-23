@@ -42336,14 +42336,14 @@
    "size": {
     "shape": "sheet",
     "thick_nm": [
-     50
+     60
     ],
     "label": "Endoplasmic reticulum",
-    "text": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy; the figure leaves out the membrane on each side of it",
+    "text": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy, which leaves out the membrane on each side of it. Ours, not the paper's: with a membrane taken as 5 nm thick on each side, which is this viewer's assumption, a sheet is about 60 nm through",
     "sources": [
      "human:shen2019"
     ],
-    "what": "the space inside a sheet, drawn as the sheet's whole thickness"
+    "what": "the space inside a sheet and a membrane on each side of it, by this viewer's own sum"
    }
   },
   {
@@ -42435,7 +42435,7 @@
      0.389
     ],
     "label": "Autophagosome",
-    "text": "measured in the cells of a mouse, another mammal, and not a measurement of a human cell: no open paper read gives a size of a human cell's autophagosomes (looked for in Europe PMC's open-access papers on 23 December 2026). In fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more",
+    "text": "measured in the cells of a mouse, another mammal, and not a measurement of a human cell: no open paper read gives a size of a human cell's autophagosomes (looked for in Europe PMC's open-access papers on 23 December 2026). In fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more. Its authors say of their long diameters that “these values may be smaller than those usually observed by EM”, electron microscopy without the light microscope's help that let them find small ones",
     "sources": [
      "catalogue:takahashi2022"
     ],

@@ -204,7 +204,7 @@
    },
    {
     "label": "Endoplasmic reticulum",
-    "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy; the figure leaves out the membrane on each side of it",
+    "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy, which leaves out the membrane on each side of it. Ours, not the paper's: with a membrane taken as 5 nm thick on each side, which is this viewer's assumption, a sheet is about 60 nm through",
     "sources": [
      "shen2019"
     ]

@@ -15,8 +15,8 @@ import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/le
 import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords, organelleSizeWords } from "../src/lenses/machines_card.js";
 import { Library } from "../src/lenses/laws_data.js";
 import { NOT_STATED, signWords, standingOf } from "../src/lenses/laws_standing.js";
-import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING, TRAY } from "../src/lenses/machines_layout.js";
-import { SIMPLE, simpleModel, drawnSize } from "../src/lenses/machines_shelf.js";
+import { layoutOf, shapeOf, shelfCeiling, UNIT_NM, CARD, CEILING, TRAY } from "../src/lenses/machines_layout.js";
+import { SIMPLE, simpleModel, drawnSize, costOf } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
 import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
@@ -1763,7 +1763,7 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
   // ones on a plank of their own, with a stop of their own between the bench's and the shelf's.
   const model = (id) => lens.shelf.holders.get(id);
   const scaled = (id, key) => model(id).model.measure[key] * model(id).holder.scale.x;
-  assert.ok(Math.abs(scaled("organelle:endoplasmic-reticulum", "thick") - 5) < 0.01, "the reticulum's sheets 50 nm thick, as U2OS cells' are inside (23 December 2026; 40 nm until then, a general figure's middle)");
+  assert.ok(Math.abs(scaled("organelle:endoplasmic-reticulum", "thick") - 6) < 0.01, "the reticulum's sheets 60 nm thick, as U2OS cells' are inside with a membrane on each side (23 December 2026; 40 nm until then, a general figure's middle)");
   assert.ok(Math.abs(scaled("organelle:golgi-apparatus", "cisterna") - 75) < 0.01, "the Golgi's widest cisterna 0.75 µm, the middle of 0.5 to 1 µm");
   assert.ok(Math.abs(at("organelle:centriole").w - 40) < 0.5 && Math.abs(Math.max(at("organelle:centriole").h, at("organelle:centriole").d) - 20) < 0.5, "a centriole about 0.4 µm long and 0.2 µm across, held (one figure each)");
   assert.ok(Math.abs(at("organelle:endocytic-vesicle").h - 15) < 0.5 && Math.abs(at("organelle:copi-vesicle").w - 12.6) < 0.2 && Math.abs(at("organelle:autophagosome").w - 38.9) < 0.1 && Math.abs(at("organelle:autophagosome").h - 27.9) < 0.1 && Math.abs(at("organelle:lipid-droplet").w - 255) < 0.5);
@@ -1807,15 +1807,24 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
   const PHONES = [[360, 780], [375, 812], [390, 844], [412, 915], [430, 932]];
   for (const species of ["human", "mouse"]) for (const [width, height] of PHONES) assert.equal(covered(species, width, height), 0, `${species} at ${width} by ${height}: bodies under the small organelles' name`);
   assert.ok(PHONES.some(([width, height]) => covered("human", width, height, false) > 0), "planted: the row told of no body");
-  // A bench with its shelf in view keeps the bench's own ceiling, on every bench (23 December 2026; the human's shelf took 52 draws
-  // and 233,704 triangles before its models were made lighter).
+  // A bench with its shelf in view keeps the bench's own ceiling (23 December 2026); the three shelves the owner had approved before
+  // then keep the human's of 20 November, 64 draws and 240,000 triangles, and their models whole: made lighter, a chosen nucleus's
+  // strands broke into dots.
   const heavy = Object.fromEntries(SPECIES.filter((species) => catalogue.organellesOf(species).length).map((species) => {
     const { lens: full } = lensFor(species);
     full.ensureShelf().root.visible = true;
     return [species, full.cost()];
   }));
   console.log(`# each bench with its shelf in view: ${Object.entries(heavy).map(([species, { draws, triangles }]) => `${species} ${draws}/${triangles}`).join(", ")}`);
-  for (const [species, cost] of Object.entries(heavy)) assert.ok(cost.draws <= CEILING.draws && cost.triangles <= CEILING.triangles, `${species} at its shelf's stop: ${JSON.stringify(cost)}`);
+  for (const [species, cost] of Object.entries(heavy)) assert.ok(cost.draws <= shelfCeiling(species).draws && cost.triangles <= shelfCeiling(species).triangles, `${species} at its shelf's stop: ${JSON.stringify(cost)}`);
+  assert.deepEqual(Object.keys(heavy).filter((species) => shelfCeiling(species) !== CEILING).sort(), ["human", "mouse", "planarian"]);
+  // The faces of a nucleus on a shelf of each sort, against the Cell view's own: all of them, and no strand with a side gone.
+  const facesOf = (species) => {
+    const { lens: one } = lensFor(species);
+    return costOf(one.ensureShelf() && one.shelf.holders.get("organelle:nucleus").holder).triangles;
+  };
+  assert.equal(facesOf("human"), 91784, "the human's nucleus as it stood when the owner approved it");
+  assert.ok(facesOf("fruitfly") < 91784 / 1.7 && facesOf("fruitfly") > 91784 / 3, `${facesOf("fruitfly")}`);
   // The held sizes say only the size drawn and its basis in words.
   for (const id of ["organelle:centriole", "organelle:endocytic-vesicle"]) {
     const text = JSON.stringify(describe(catalogue, "human", id, { scene }));

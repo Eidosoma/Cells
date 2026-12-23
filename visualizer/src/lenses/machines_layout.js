@@ -11,6 +11,13 @@ export const UNIT_NM = 10;
  * tool: the frame-cost row of the browser check (a frame's update, labels and draw within 16.7 ms) is the guard that binds.
  */
 export const CEILING = { draws: 40, triangles: 120000 };
+/**
+ * What a bench may draw with its shelf in view: the bench's own ceiling; and on the three shelves the owner had seen and approved
+ * before 23 December 2026, whose models stand whole, as they were then, the ceiling the tests held the human's to.
+ */
+const WHOLE = new Set(["human", "mouse", "planarian"]), WHOLE_CEILING = { draws: 64, triangles: 240000 };
+export const shelfIsWhole = (species) => WHOLE.has(species);
+export const shelfCeiling = (species) => (shelfIsWhole(species) ? WHOLE_CEILING : CEILING);
 /** A card: a flat label lying on its tray. Not to scale. */
 export const CARD = { w: 9.6, d: 3.4, h: 0.32, gap: 0.9 };
 /**

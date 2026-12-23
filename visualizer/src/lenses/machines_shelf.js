@@ -131,7 +131,7 @@ function contextFor(known) {
  * their extent; `model` the Cell view's own measure the size sets; `planes` the clipping planes its materials share).
  * `cell` is what buildCell takes of the species (its shape and parts); `kinds` the organelle kinds wanted.
  */
-export function organelleModels(cell, kinds) {
+export function organelleModels(cell, kinds, { whole = true } = {}) {
   const out = new Map();
   const byMode = new Map();
   for (const kind of kinds) {
@@ -199,7 +199,7 @@ export function organelleModels(cell, kinds) {
         delete object.userData.pick;
       });
       const box = boxOf(root), body = spec.model || spec.sets !== "capsule" ? null : capsuleOf(root);
-      lighten(root);
+      lighten(root, whole);
       const materials = materialsOf(root);
       // The planes its materials are cut by: the nucleus's wedge (made in the cell's world, its frame times u), and the cell's cut
       // for a part that asks for it (in the frame), each made once and moved with the organelle (placeModel).
@@ -419,7 +419,7 @@ export function simpleModel(kind, { long = 1, drawn = null } = {}) {
   const root = new THREE.Group();
   // The wedge left out of a shell faces the bench's camera (toward +z, a little to one side, as the nucleus's is opened).
   const wedge = 1.9, open = { start: Math.PI / 2 + wedge / 2 + 0.25, length: Math.PI * 2 - wedge };
-  const shell = (radius, shade) => new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 18, open.start, open.length), material(shade, { side: THREE.DoubleSide }));
+  const shell = (radius, shade) => new THREE.Mesh(new THREE.SphereGeometry(radius, 36, 20, open.start, open.length), material(shade, { side: THREE.DoubleSide }));
   if (AT_SIZE[spec.make]) {
     if (!drawn) return null;
     AT_SIZE[spec.make]({ root, material, drawn });
@@ -494,7 +494,7 @@ export function simpleModel(kind, { long = 1, drawn = null } = {}) {
       const outer = 0.5 - layer * 2.2 * step;
       root.add(shell(outer, 0.08), shell(outer - step * 0.55, -0.05));
     }
-    root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5 - layers * 2.2 * step + step * 0.6, 24, 16), material(-0.45, { roughness: 0.7 })));
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5 - layers * 2.2 * step + step * 0.6, 28, 18), material(-0.45, { roughness: 0.7 })));
     root.scale.x = long; // an egg shape where its source gives a length beside the width
   } else if (spec.make === "coat") {
     // The vesicle's membrane, and knobs spread evenly over it (a Fibonacci lattice), reaching half a unit from its middle.
@@ -547,14 +547,14 @@ const ROUND = [48, 32];
 
 /**
  * A mesh of tubes as three.js's TubeGeometry lays them, a grid of rings of points, one tube or many joined in one, with
- * fewer rings: of thin round strands (the chromatin's, of six sides) every fourth ring and every second side, an eighth of
- * the faces; of a wall that stands along a path (a sheet of the reticulum, a cisterna, of ten) every second ring, half of them. The points kept are the
- * tube's own. Null where the mesh is not such a grid.
+ * fewer rings: every second one, half of the faces, on thin round strands (the chromatin's, of six sides) and on a wall that stands
+ * along a path (a sheet of the reticulum, a cisterna, of ten). A strand keeps all its sides: with every second one gone it broke into
+ * dots where it lies in a cut face. The points kept are the tube's own. Null where the mesh is not such a grid.
  */
 function plainerTubes(geometry) {
   const index = geometry.index?.array, sides = index?.length > 6 ? index[1] - index[0] - 1 : 0;
   if (!["BufferGeometry", "TubeGeometry"].includes(geometry.type) || ![6, 10].includes(sides) || index.length % (6 * sides)) return null;
-  const [along, round] = sides === 6 ? [4, 2] : [2, 1];
+  const along = 2;
   const across = sides + 1, out = [];
   let start = 0;
   const rings = index.length / (6 * sides), at = (ring) => index[6 * sides * ring];
@@ -563,7 +563,7 @@ function plainerTubes(geometry) {
     // One strand: its rings from `start` to `ring`, the last of them its end.
     for (let from = start; from < ring; from += along) {
       const low = at(start) + (from - start) * across, high = at(start) + (Math.min(ring, from + along) - start) * across;
-      for (let side = 0; side < sides; side += round) out.push(low + side, high + side, low + side + round, high + side, high + side + round, low + side + round);
+      for (let side = 0; side < sides; side++) out.push(low + side, high + side, low + side + 1, high + side, high + side + 1, low + side + 1);
     }
     start = ring;
   }
@@ -573,22 +573,24 @@ function plainerTubes(geometry) {
 }
 
 /**
- * A model made light enough to stand on a shelf beside a dozen others and the whole bench (CEILING, machines_layout.js): its
- * small instanced shapes and its thin strands with fewer faces, and its solid parts that differ only in shade joined into one
- * mesh, each part's faces wearing its own shade (`fused`, coloured in `paintModel`). Nothing is moved, and no size changes. What is
- * see-through, cut by a plane, made of lines or dots, or there only to be pressed stays as it was built.
+ * A model made ready to stand on a shelf beside a dozen others and the whole bench (`shelfCeiling`, machines_layout.js): its solid
+ * parts that differ only in shade joined into one mesh, each part's faces wearing its own shade (`fused`, coloured in `paintModel`),
+ * which changes nothing that is seen; and, on a shelf whose models do not stand whole, its small instanced shapes and its strands
+ * with fewer faces. Nothing is moved, and no size changes. What is see-through, cut by a plane, made of lines or dots, or there only
+ * to be pressed stays as it was built.
  */
-function lighten(root) {
+function lighten(root, whole = true) {
   root.updateMatrixWorld(true);
   const inside = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map();
   root.traverse((object) => {
     if (!object.isMesh || Array.isArray(object.material) || object.material.visible === false) return;
     const { material, geometry } = object;
     if (object.isInstancedMesh) {
-      object.geometry = plainer(geometry) || geometry;
+      if (!whole) object.geometry = plainer(geometry) || geometry;
       return;
     }
-    if (geometry.type === "SphereGeometry" && geometry.parameters.widthSegments > ROUND[0] && geometry.parameters.phiLength === Math.PI * 2) object.geometry = new THREE.SphereGeometry(geometry.parameters.radius, ...ROUND);
+    if (whole); // every face as its builder made it
+    else if (geometry.type === "SphereGeometry" && geometry.parameters.widthSegments > ROUND[0] && geometry.parameters.phiLength === Math.PI * 2) object.geometry = new THREE.SphereGeometry(geometry.parameters.radius, ...ROUND);
     else object.geometry = plainerTubes(geometry) || geometry;
     if (!material.userData?.look || material.transparent || material.clippingPlanes?.length || material.userData.look.clip) return;
     const key = [material.type, material.side, material.roughness, material.metalness, material.flatShading].join("|");

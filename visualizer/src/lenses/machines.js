@@ -24,7 +24,7 @@ import { IONS, PREFIX, kindOf, byFamily, organelleKind } from "./machines_data.j
 import { catalogueOf, describe as describeItem, describePart, engineWords, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote, isWhole, sizeInBars, sizeOwner, sizeShort, smallApart } from "./machines_card.js";
 import { h } from "../ui/dom.js";
 import { loadShape, buildShape } from "./machine_shape.js";
-import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
+import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, shelfIsWhole, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
 import { organelleModels, simpleModel, placeModel, scaleFor, drawnSize, paintModel, MODELS as SHELF_MODELS, SIMPLE } from "./machines_shelf.js";
 
 /** The look this view asks of the stage (core/look.js), as the Laws library's: natural colours under filmic light. */
@@ -340,7 +340,7 @@ export class MachinesLens {
     let models = new Map();
     try {
       // Only those with a size in hand are built: the others stand as cards.
-      if (cell.shape) models = organelleModels(cell, this.organelles.filter((item) => item.size && !item.entry?.illustration).map((item) => item.kind.id).filter((kind) => SHELF_MODELS[kind]));
+      if (cell.shape) models = organelleModels(cell, this.organelles.filter((item) => item.size && !item.entry?.illustration).map((item) => item.kind.id).filter((kind) => SHELF_MODELS[kind]), { whole: shelfIsWhole(this.species) });
     } catch (error) {
       console.warn(`the shelf's models could not be built: ${error.message}`);
     }
