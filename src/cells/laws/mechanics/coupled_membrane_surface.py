@@ -30,7 +30,6 @@ import numpy as np
 
 from cells.laws.electrochemistry import R as R_GAS
 from cells.laws.mechanics import membrane_surface as ms
-from cells.numerics.compensated_sum import compensated_axis_pair, compensated_axis_sum, pair_add
 
 R_PJ_PER_FMOL_K = 1e-3 * float(R_GAS)  # Exact CODATA 2018: 8.31446261815324e-3 pJ/(fmol*K).
 COTANGENT_ROUNDING_TOL = 1e-12
@@ -84,6 +83,86 @@ class TransportHalfStepResult(NamedTuple):
 
 
 # ------------------------------------------------------------------ IEEE-754 safe arithmetic
+
+
+def _barrier(value, xp):
+    return value if xp is np else jax.lax.optimization_barrier(value)
+
+
+def _two_sum(a, b, *, xp=jnp):
+    """Knuth error-free binary64 transformation (s, e) with s + e == a + b."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            s = a + b
+            v = s - a
+            e = (a - (s - v)) + (b - v)
+            return s, e
+    s = _barrier(a + b, xp)
+    v = _barrier(s - a, xp)
+    e = _barrier(_barrier(a - _barrier(s - v, xp), xp) + _barrier(b - v, xp), xp)
+    return s, e
+
+
+def _pair_add(a, b, *, xp=jnp):
+    """Add two compensated (s, c) pairs into a renormalized compensated pair."""
+    sa, ca = a
+    sb, cb = b
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            s, e = _two_sum(sa, sb, xp=np)
+            c = (ca + cb) + e
+            return _two_sum(s, c, xp=np)
+    s, e = _two_sum(sa, sb, xp=xp)
+    c = _barrier(_barrier(ca + cb, xp) + e, xp)
+    return _two_sum(s, c, xp=xp)
+
+
+def _compensated_axis_pair(values, *, axis=1, xp=jnp):
+    """Fixed-depth O(log2 N) Knuth TwoSum binary tree reduction over one axis."""
+    arr = xp.asarray(values, dtype=xp.float64)
+    norm_axis = axis + arr.ndim if axis < 0 else axis
+    if norm_axis < 0 or norm_axis >= arr.ndim:
+        raise ValueError(f"axis {axis} out of range for array with {arr.ndim} dimensions")
+    if norm_axis != arr.ndim - 1:
+        arr = xp.moveaxis(arr, norm_axis, -1)
+    n = arr.shape[-1]
+    if n == 0:
+        z = xp.zeros(arr.shape[:-1], dtype=arr.dtype)
+        return z, z
+    if n == 1:
+        s0 = arr[..., 0]
+        return s0, xp.zeros_like(s0)
+    half = n // 2
+    s, c = _two_sum(arr[..., : 2 * half : 2], arr[..., 1 : 2 * half : 2], xp=xp)
+    if n % 2 == 1:
+        tail = arr[..., -1:]
+        s = xp.concatenate((s, tail), axis=-1)
+        c = xp.concatenate((c, xp.zeros_like(tail)), axis=-1)
+    while s.shape[-1] > 1:
+        w = s.shape[-1]
+        half = w // 2
+        sn, cn = _pair_add(
+            (s[..., : 2 * half : 2], c[..., : 2 * half : 2]),
+            (s[..., 1 : 2 * half : 2], c[..., 1 : 2 * half : 2]),
+            xp=xp,
+        )
+        if w % 2 == 1:
+            sn = xp.concatenate((sn, s[..., -1:]), axis=-1)
+            cn = xp.concatenate((cn, c[..., -1:]), axis=-1)
+        s, c = sn, cn
+    return s[..., 0], c[..., 0]
+
+
+def _compensated_axis_sum(values, *, axis=1, xp=jnp):
+    """Compensated fixed-tree sum over one axis (collapsed to binary64)."""
+    arr = xp.asarray(values, dtype=xp.float64)
+    norm_axis = axis + arr.ndim if axis < 0 else axis
+    if norm_axis < 0 or norm_axis >= arr.ndim:
+        raise ValueError(f"axis {axis} out of range for array with {arr.ndim} dimensions")
+    if arr.shape[norm_axis] == 1:
+        return xp.squeeze(arr, axis=norm_axis)
+    s, c = _compensated_axis_pair(arr, axis=norm_axis, xp=xp)
+    return s + c
 
 
 def _subnormal_mask(x, *, xp=jnp):
@@ -183,7 +262,7 @@ def _scaled_sum_axis1(values, *, xp=jnp):
     down = mag > _SCALE_HI
     sc = xp.where(up, _POW2_UP, xp.where(down, _POW2_DN, 1.0))
     inv = xp.where(up, _POW2_UP_INV, xp.where(down, _POW2_DN_INV, 1.0))
-    out_s = compensated_axis_sum(vf * sc[:, None], axis=1, xp=xp)
+    out_s = _compensated_axis_sum(vf * sc[:, None], axis=1, xp=xp)
     min_s = xp.where(up, _NORMAL_MIN * _POW2_UP, _NORMAL_MIN)
     max_s = xp.where(down, _NORMAL_MAX * _POW2_DN, _NORMAL_MAX)
     abs_s = xp.abs(out_s)
@@ -404,7 +483,7 @@ def chemical_free_energy_pJ(
     log_a = xp.log(safe_a)[None, :]
     log_term = (xp.log(safe_ns) - log_a) - 1.0 + mu0_rt[:, None]
     gs_sv = xp.where(s_pos, rt * safe_ns * log_term, 0.0)
-    gs_s = compensated_axis_sum(gs_sv, axis=1, xp=xp)
+    gs_s = _compensated_axis_sum(gs_sv, axis=1, xp=xp)
     g_surf = xp.sum(gs_s)
     mag_surf = xp.sum(xp.abs(gs_sv))
 
@@ -794,7 +873,7 @@ def _prepare_transport_factors(
     ovf_b = active_b & (en_b > cap_i)
     in_b = active_b & (en_b >= min_i) & (en_b <= cap_i)
     alpha = xp.where(in_b, _ldexp_normal(mn_b, xp.where(in_b, en_b, zero_i), xp=xp), 0.0)
-    bulk_l = compensated_axis_sum(alpha, axis=1, xp=xp)
+    bulk_l = _compensated_axis_sum(alpha, axis=1, xp=xp)
     ovf_bulk = xp.any(ovf_b) | xp.any(~xp.isfinite(bulk_l))
     max_bulk = xp.where(ovf_bulk, 0.0, xp.max(bulk_l))
 
@@ -1262,7 +1341,7 @@ def transport_half_step(
     )
     dg_surf_sv = xp.where(va[None, :], dg_surf_sv, 0.0)
     mag_surf_sv = xp.where(va[None, :], mag_surf_sv, 0.0)
-    dg_surf = compensated_axis_sum(dg_surf_sv, axis=1, xp=xp)
+    dg_surf = _compensated_axis_sum(dg_surf_sv, axis=1, xp=xp)
     mag_surf = xp.sum(mag_surf_sv, axis=1)
 
     safe_dn_bulk = xp.where(
@@ -1310,9 +1389,9 @@ def material_residuals_and_magnitudes(
     bulk_inc = xp.where(has_bulk, bulk_increment, 0.0)
     bulk_init = xp.where(has_bulk, init_bulk, 0.0)
 
-    surf_pair = compensated_axis_pair(surf_inc, axis=1, xp=xp)
+    surf_pair = _compensated_axis_pair(surf_inc, axis=1, xp=xp)
     bulk_pair = (bulk_inc, xp.zeros_like(bulk_inc))
-    tot_pair = pair_add(surf_pair, bulk_pair, xp=xp)
+    tot_pair = _pair_add(surf_pair, bulk_pair, xp=xp)
     mat_res = tot_pair[0] + tot_pair[1]
 
     mat_mag = (
