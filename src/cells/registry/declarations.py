@@ -40,8 +40,10 @@ import functools
 import importlib.util
 import inspect
 import json
+import os
 import re
 import sys
+import tempfile
 import weakref
 from collections.abc import Mapping
 from pathlib import Path
@@ -1240,7 +1242,60 @@ def machines_manifest(standing_file=None, *, doc=None, repo_root=None):
         doc = _manifest_with_standing(standing)
     if standing is not None:
         validate_standing(standing, doc, repo_root=repo_root)
-    return _build_machines_manifest(standing, doc)
+    mdoc = _build_machines_manifest(standing, doc)
+    validate_machines_manifest(mdoc, declarations=doc)
+    return mdoc
+
+
+def _nonempty_str(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _exact_positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _validate_machine_standing(label, obj, allowed_statuses, out, *, allow_records):
+    required = set(STANDING_ENTRY_KEYS)
+    allowed_keys = required | (set(STANDING_ENTRY_OPTIONAL_KEYS) if allow_records else set())
+    if not isinstance(obj, dict) or not (required <= set(obj) <= allowed_keys):
+        out.append(
+            f"{label}: standing must carry non-empty status, status_source, "
+            "single-line scope, and well-formed records when present"
+        )
+        return
+    status = obj["status"]
+    if not _nonempty_str(status) or status not in allowed_statuses:
+        suffix = " (well-formed records required)" if not allow_records else ""
+        out.append(f"{label}: status {status!r} is not in status_vocabulary{suffix}")
+    scope = obj["scope"]
+    if not _nonempty_str(scope) or "\n" in scope or "\r" in scope:
+        suffix = " (well-formed records required)" if not allow_records else ""
+        out.append(
+            f"{label}: scope must be a non-empty single-line plain-language string{suffix}"
+        )
+    src_errors = []
+    _validate_standing_source(label, obj["status_source"], None, {}, src_errors)
+    if src_errors:
+        if allow_records:
+            out.extend(src_errors)
+        else:
+            out.extend(f"{msg} (well-formed records required)" for msg in src_errors)
+    if allow_records and "records" in obj:
+        recs = obj["records"]
+        if not isinstance(recs, list) or not recs:
+            out.append(
+                f"{label}: standing must carry well-formed records (non-empty list when present)"
+            )
+        else:
+            for idx, sub in enumerate(recs):
+                _validate_machine_standing(
+                    f"{label}.records[{idx}]",
+                    sub,
+                    allowed_statuses,
+                    out,
+                    allow_records=False,
+                )
 
 
 def machines_format_errors(mdoc):
@@ -1250,8 +1305,27 @@ def machines_format_errors(mdoc):
     out = []
     if set(mdoc) != set(MACHINES_MANIFEST_TOP_KEYS):
         out.append(f"its top-level keys are {', '.join(MACHINES_MANIFEST_TOP_KEYS)}")
-    if not isinstance(mdoc.get("status_vocabulary"), dict):
+    if mdoc.get("revision") is not None and not _nonempty_str(mdoc.get("revision")):
+        out.append("revision must be null or a non-empty string")
+    if mdoc.get("dirty") is not None and not isinstance(mdoc.get("dirty"), bool):
+        out.append("dirty must be null or a bool")
+    if mdoc.get("origin") is not None and not _nonempty_str(mdoc.get("origin")):
+        out.append("origin must be null or a non-empty string")
+    vocab = mdoc.get("status_vocabulary")
+    if not isinstance(vocab, dict):
         out.append("status_vocabulary must be a JSON object")
+        allowed_statuses = set()
+    elif vocab and (
+        set(vocab) != set(STANDING_STATUSES)
+        or any(not _nonempty_str(v) for v in vocab.values())
+    ):
+        out.append(
+            f"status_vocabulary must be empty or map {', '.join(STANDING_STATUSES)} "
+            "to non-empty descriptions"
+        )
+        allowed_statuses = set(vocab) & set(STANDING_STATUSES)
+    else:
+        allowed_statuses = set(vocab)
     machines = mdoc.get("machines")
     if not isinstance(machines, list):
         return [*out, "its machines are a list"]
@@ -1264,148 +1338,275 @@ def machines_format_errors(mdoc):
             )
             continue
         mid = entry["id"]
-        if not ids.piece(mid, family="machine") or mid in seen:
+        valid_mid = isinstance(mid, str) and ids.piece(mid, family="machine")
+        if not valid_mid or mid in seen:
             out.append(f"{mid}: a machine ID (namespace.machine.name@major), listed once")
         seen.add(mid)
         ordered_ids.append(mid)
+        declared_id = entry["declared_id"]
+        if (
+            not isinstance(declared_id, str)
+            or not ids.piece(declared_id, family="machine")
+            or (valid_mid and qualified(declared_id) != mid)
+        ):
+            out.append(f"{mid}: declared_id {declared_id!r} must match canonical machine id")
+        if valid_mid:
+            parts = ids.parts(mid)
+            if (
+                entry["namespace"] != parts.namespace
+                or entry["name"] != parts.name
+                or isinstance(entry["version"], bool)
+                or entry["version"] != parts.major
+            ):
+                out.append(
+                    f"{mid}: namespace/name/version must match id parts "
+                    f"({parts.namespace}, {parts.name}, {parts.major})"
+                )
+        if entry["module"] is not None and not _nonempty_str(entry["module"]):
+            out.append(f"{mid}: module must be null or a non-empty string")
+        if entry["module_path"] is not None and not _nonempty_str(entry["module_path"]):
+            out.append(f"{mid}: module_path must be null or a non-empty string")
+        if entry["line"] is not None and not _exact_positive_int(entry["line"]):
+            out.append(f"{mid}: line must be null or a positive exact int")
+        if not machine_registry._plain_identifier(entry["representation"]):
+            out.append(f"{mid}: representation must be a lowercase plain identifier")
         if entry["runnable"] is not True:
             out.append(f"{mid}: runnable must be true (illustration-only machines are refused)")
-        page = page_path("machine", mid) if ids.piece(mid, family="machine") else None
+        page = page_path("machine", mid) if valid_mid else None
         if entry["doc"] is not None and entry["doc"] != page:
             out.append(f"{mid}: its doc is its page's path, {page}")
-        if not isinstance(entry["models"], list) or not entry["models"]:
-            out.append(f"{mid}: models must be a non-empty list")
-        host = entry["host"]
+        models_list = entry["models"]
         if (
-            not _keys(host, MACHINE_HOST_KEYS)
-            or not isinstance(host["ends"], dict)
-            or not host["ends"]
+            not isinstance(models_list, list)
+            or not models_list
+            or any(
+                not isinstance(m, str) or not ids.piece(m, family="model") or qualified(m) != m
+                for m in models_list
+            )
+            or len(set(models_list)) != len(models_list)
         ):
+            out.append(f"{mid}: models must be a non-empty list of distinct canonical model IDs")
+        host = entry["host"]
+        if not _keys(host, MACHINE_HOST_KEYS):
             out.append(f"{mid}: host has exactly the keys {', '.join(MACHINE_HOST_KEYS)}")
+        else:
+            if (
+                not isinstance(host["kind"], str)
+                or not ids.piece(host["kind"], family="kind")
+                or qualified(host["kind"]) != host["kind"]
+            ):
+                out.append(f"{mid}: host.kind must be a canonical kind ID")
+            if not machine_registry._plain_identifier(host["location"]):
+                out.append(f"{mid}: host.location must be a lowercase plain identifier")
+            ends = host["ends"]
+            if (
+                not isinstance(ends, dict)
+                or not ends
+                or any(not _nonempty_str(k) or not _nonempty_str(v) for k, v in ends.items())
+            ):
+                out.append(f"{mid}: host.ends must be a non-empty mapping of non-empty str -> str")
         bound = entry["bound_pieces"]
         if not isinstance(bound, list) or not bound:
             out.append(f"{mid}: bound_pieces must be a non-empty list")
         else:
+            seen_bp_ids = set()
+            bound_pairs = set()
+            has_required_bp = False
             for bp in bound:
-                if (
-                    not _keys(bp, MACHINE_BOUND_PIECE_KEYS)
-                    or bp["piece"] not in ("law", "kind", "operator")
-                    or not isinstance(bp["required"], bool)
-                ):
+                if not _keys(bp, MACHINE_BOUND_PIECE_KEYS):
                     out.append(
                         f"{mid}: each bound piece has exactly the keys "
                         f"{', '.join(MACHINE_BOUND_PIECE_KEYS)}"
                     )
-            if _keys(host, MACHINE_HOST_KEYS) and host["kind"] not in {
-                bp.get("id") for bp in bound if isinstance(bp, dict)
-            }:
-                out.append(f"{mid}: host.kind {host['kind']} must appear in bound_pieces")
-        if not isinstance(entry["models_explicitly"], list) or not entry["models_explicitly"]:
-            out.append(f"{mid}: models_explicitly must be a non-empty list")
-        if not isinstance(entry["omits"], list) or not entry["omits"]:
-            out.append(f"{mid}: omits must be a non-empty list")
-        ident = entry["identity"]
+                    continue
+                bp_id = bp["id"]
+                bp_piece = bp["piece"]
+                valid_bp_id = (
+                    isinstance(bp_id, str)
+                    and ids.piece(bp_id)
+                    and qualified(bp_id) == bp_id
+                )
+                if not valid_bp_id:
+                    out.append(f"{mid}: bound piece id {bp_id!r} must be a canonical piece ID")
+                if bp_piece not in ("law", "kind", "operator"):
+                    out.append(
+                        f"{mid}: bound piece {bp_id!r} piece must be 'law', 'kind', or 'operator'"
+                    )
+                if not isinstance(bp["required"], bool):
+                    out.append(f"{mid}: bound piece {bp_id!r} required must be a bool")
+                elif bp["required"]:
+                    has_required_bp = True
+                if not _nonempty_str(bp["role"]):
+                    out.append(f"{mid}: bound piece {bp_id!r} role must be a non-empty string")
+                if not _nonempty_str(bp["summary"]):
+                    out.append(f"{mid}: bound piece {bp_id!r} summary must be a non-empty string")
+                if isinstance(bp_id, str):
+                    if bp_id in seen_bp_ids:
+                        out.append(f"{mid}: duplicate bound piece id {bp_id!r}")
+                    seen_bp_ids.add(bp_id)
+                    if bp_piece in ("law", "kind", "operator"):
+                        bound_pairs.add((bp_piece, bp_id))
+            if not has_required_bp:
+                out.append(f"{mid}: bound_pieces must include at least one required piece")
+            if (
+                _keys(host, MACHINE_HOST_KEYS)
+                and isinstance(host["kind"], str)
+                and ("kind", host["kind"]) not in bound_pairs
+            ):
+                out.append(f"{mid}: host.kind {host['kind']} must appear in bound_pieces as a kind")
+        explicitly = entry["models_explicitly"]
         if (
-            not _keys(ident, MACHINE_IDENTITY_KEYS)
-            or not isinstance(ident["preparations"], list)
-            or not ident["preparations"]
+            not isinstance(explicitly, list)
+            or not explicitly
+            or any(not _nonempty_str(item) for item in explicitly)
+            or len(set(explicitly)) != len(explicitly)
         ):
+            out.append(
+                f"{mid}: models_explicitly must be a non-empty list of distinct non-empty strings"
+            )
+        omits = entry["omits"]
+        if (
+            not isinstance(omits, list)
+            or not omits
+            or any(not _nonempty_str(item) for item in omits)
+            or len(set(omits)) != len(omits)
+        ):
+            out.append(f"{mid}: omits must be a non-empty list of distinct non-empty strings")
+        ident = entry["identity"]
+        if not _keys(ident, MACHINE_IDENTITY_KEYS):
             out.append(
                 f"{mid}: identity has exactly the keys {', '.join(MACHINE_IDENTITY_KEYS)} "
                 "with non-empty preparations"
             )
         else:
-            for prep in ident["preparations"]:
-                if not _keys(prep, MACHINE_PREPARATION_KEYS):
-                    out.append(
-                        f"{mid}: each preparation has exactly the keys "
-                        f"{', '.join(MACHINE_PREPARATION_KEYS)}"
-                    )
-                    continue
-                c_ring = prep["c_ring_subunits"]
-                valid_c_ring = c_ring is None or (
-                    isinstance(c_ring, int) and not isinstance(c_ring, bool) and c_ring > 0
+            if not _nonempty_str(ident["canonical_name"]):
+                out.append(f"{mid}: identity.canonical_name must be a non-empty string")
+            if not machine_registry._plain_identifier(ident["complex_class"]):
+                out.append(f"{mid}: identity.complex_class must be a lowercase plain identifier")
+            if not _nonempty_str(ident["ec_number"]):
+                out.append(f"{mid}: identity.ec_number must be a non-empty string")
+            if not _nonempty_str(ident["go_complex_id"]):
+                out.append(f"{mid}: identity.go_complex_id must be a non-empty string")
+            arch = ident["subunit_architecture"]
+            if (
+                not isinstance(arch, dict)
+                or not arch
+                or any(not _nonempty_str(k) or not _nonempty_str(v) for k, v in arch.items())
+            ):
+                out.append(
+                    f"{mid}: identity.subunit_architecture must be a non-empty mapping of "
+                    "non-empty str -> str"
                 )
-                taxon = prep["taxon_id"]
-                valid_taxon = isinstance(taxon, int) and not isinstance(taxon, bool) and taxon > 0
-                stoich = prep["stoichiometry"]
-                valid_stoich = (
-                    isinstance(stoich, dict)
-                    and bool(stoich)
-                    and all(
-                        isinstance(k, str)
-                        and bool(k.strip())
-                        and isinstance(v, int)
-                        and not isinstance(v, bool)
-                        and v > 0
-                        for k, v in stoich.items()
-                    )
-                )
-                if (
-                    prep["parameter_status"] not in machine_registry.PARAMETER_STATUSES
-                    or not valid_c_ring
-                    or not valid_taxon
-                    or not valid_stoich
-                ):
-                    out.append(
-                        f"{mid}: each preparation must have positive taxon_id, positive "
-                        "stoichiometry counts, null or positive c_ring_subunits, and a valid "
-                        "parameter_status"
-                    )
+            preps = ident["preparations"]
+            if not isinstance(preps, list) or not preps:
+                out.append(f"{mid}: identity must have non-empty preparations")
+            else:
+                seen_prep_ids = set()
+                for prep in preps:
+                    if not _keys(prep, MACHINE_PREPARATION_KEYS):
+                        out.append(
+                            f"{mid}: each preparation has exactly the keys "
+                            f"{', '.join(MACHINE_PREPARATION_KEYS)}"
+                        )
+                        continue
+                    prep_id = prep["preparation_id"]
+                    if not machine_registry._plain_identifier(prep_id):
+                        out.append(
+                            f"{mid}: preparation_id {prep_id!r} must be a lowercase plain "
+                            "identifier"
+                        )
+                    if isinstance(prep_id, str):
+                        if prep_id in seen_prep_ids:
+                            out.append(
+                                f"{mid}: identity.preparations has duplicate preparation_id "
+                                f"{prep_id!r}"
+                            )
+                        seen_prep_ids.add(prep_id)
+                    label = f"{mid}: preparation {prep_id!r}"
+                    if not _nonempty_str(prep["organism"]):
+                        out.append(f"{label}: organism must be a non-empty string")
+                    if not _exact_positive_int(prep["taxon_id"]):
+                        out.append(f"{label}: taxon_id must be a positive exact int")
+                    if not _nonempty_str(prep["compartment"]):
+                        out.append(f"{label}: compartment must be a non-empty string")
+                    c_ring = prep["c_ring_subunits"]
+                    if c_ring is not None and not _exact_positive_int(c_ring):
+                        out.append(f"{label}: c_ring_subunits must be null or a positive exact int")
+                    stoich = prep["stoichiometry"]
+                    if (
+                        not isinstance(stoich, dict)
+                        or not stoich
+                        or any(
+                            not _nonempty_str(k) or not _exact_positive_int(v)
+                            for k, v in stoich.items()
+                        )
+                    ):
+                        out.append(
+                            f"{label}: stoichiometry must be a non-empty mapping of non-empty "
+                            "str -> positive exact int"
+                        )
+                    if prep["parameter_status"] not in machine_registry.PARAMETER_STATUSES:
+                        out.append(
+                            f"{label}: parameter_status must be one of "
+                            f"{', '.join(machine_registry.PARAMETER_STATUSES)}"
+                        )
+                    if not _nonempty_str(prep["citation"]):
+                        out.append(f"{label}: citation must be a non-empty string")
+                    if not _nonempty_str(prep["doi"]):
+                        out.append(f"{label}: doi must be a non-empty string")
+                    if not _nonempty_str(prep["notes"]):
+                        out.append(f"{label}: notes must be a non-empty string")
         kernels = entry["kernels"]
         if (
             not isinstance(kernels, dict)
             or not {"build_transporter", "build_world_definition"} <= set(kernels)
-            or any(not _keys(k, KERNEL_KEYS) for k in kernels.values())
+            or any(
+                not _keys(k, KERNEL_KEYS)
+                or not _nonempty_str(k["function"])
+                or (k["module_path"] is not None and not _nonempty_str(k["module_path"]))
+                or (k["line"] is not None and not _exact_positive_int(k["line"]))
+                for k in kernels.values()
+            )
         ):
             out.append(
                 f"{mid}: kernels must hold build_transporter and build_world_definition, "
                 f"each with keys {', '.join(KERNEL_KEYS)}"
             )
-        if not _keys(entry["provenance"], PROVENANCE_KEYS):
+        prov = entry["provenance"]
+        if (
+            not _keys(prov, PROVENANCE_KEYS)
+            or prov["tag"] not in machine_registry.PROVENANCES
+            or (prov["citation"] is not None and not _keys(prov["citation"], CITATION_KEYS))
+        ):
             out.append(f"{mid}: provenance has exactly the keys {', '.join(PROVENANCE_KEYS)}")
+        if entry["test"] is not None and not _nonempty_str(entry["test"]):
+            out.append(f"{mid}: test must be null or a non-empty string")
         st = entry["standing"]
         if st is not None:
-
-            def _valid_standing_obj(obj, *, allow_records):
-                allowed = set(STANDING_ENTRY_KEYS) | (
-                    set(STANDING_ENTRY_OPTIONAL_KEYS) if allow_records else set()
-                )
-                if (
-                    not isinstance(obj, dict)
-                    or not (set(STANDING_ENTRY_KEYS) <= set(obj) <= allowed)
-                    or not isinstance(obj["status"], str)
-                    or not obj["status"].strip()
-                    or not isinstance(obj["status_source"], str)
-                    or not obj["status_source"].strip()
-                    or not isinstance(obj["scope"], str)
-                    or not obj["scope"].strip()
-                    or "\n" in obj["scope"]
-                    or "\r" in obj["scope"]
-                ):
-                    return False
-                if allow_records and "records" in obj:
-                    recs = obj["records"]
-                    if not isinstance(recs, list) or not recs:
-                        return False
-                    return all(_valid_standing_obj(r, allow_records=False) for r in recs)
-                return True
-
-            if not _valid_standing_obj(st, allow_records=True):
-                out.append(
-                    f"{mid}: standing must carry non-empty status, status_source, "
-                    "single-line scope, and well-formed records when present"
-                )
-    if ordered_ids != sorted(ordered_ids):
+            _validate_machine_standing(
+                f"{mid}.standing", st, allowed_statuses, out, allow_records=True
+            )
+    if all(isinstance(i, str) for i in ordered_ids) and ordered_ids != sorted(ordered_ids):
         out.append("machines must be sorted by id")
     return out
 
 
-def machines_coverage_errors(mdoc, doc=None):
-    """Where `mdoc` disagrees with active machine, piece, and model registries."""
-    reg = machine_registry.active()
-    registered = {qualified(m.machine_id) for m in reg.machines()}
-    listed = {m["id"] for m in mdoc["machines"]}
+def machines_coverage_errors(mdoc, doc=None, *, registry=None):
+    """Where `mdoc` disagrees with active (or provided) machine, piece, and model registries,
+    including missing required bound pieces or host/model drift against registered machines."""
+    if not isinstance(mdoc, dict) or not isinstance(mdoc.get("machines"), list):
+        return [
+            f"machines manifest must be a JSON object with a machines list "
+            f"({MACHINES_MANIFEST_FORMAT})"
+        ]
+    reg = machine_registry.active() if registry is None else registry
+    registered_map = {qualified(m.machine_id): m for m in reg.machines()}
+    registered = set(registered_map)
+    listed = {
+        m["id"]
+        for m in mdoc["machines"]
+        if isinstance(m, dict) and isinstance(m.get("id"), str)
+    }
     out = [f"registered machine {i} has no entry" for i in sorted(registered - listed)] + [
         f"listed machine {i} is not registered" for i in sorted(listed - registered)
     ]
@@ -1423,23 +1624,101 @@ def machines_coverage_errors(mdoc, doc=None):
     else:
         known_pieces = {(e["piece"], e["id"]) for e in doc["pieces"]}
         known_models = {m["id"] for m in doc["models"]}
+    piece_kind_by_id = {pid: pkind for pkind, pid in known_pieces}
     for entry in mdoc["machines"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            continue
         mid = entry["id"]
-        for model_id in entry["models"]:
-            if model_id not in known_models:
-                out.append(f"{mid}: model {model_id} is not in declarations models")
-        host_kind = entry["host"]["kind"]
-        if ("kind", host_kind) not in known_pieces:
+        entry_models = entry.get("models")
+        if isinstance(entry_models, list):
+            for model_id in entry_models:
+                if model_id not in known_models:
+                    out.append(f"{mid}: model {model_id} is not in declarations models")
+        host = entry.get("host")
+        host_kind = host.get("kind") if isinstance(host, dict) else None
+        if isinstance(host_kind, str) and ("kind", host_kind) not in known_pieces:
             out.append(f"{mid}: host kind {host_kind} is not registered")
-        for bp in entry["bound_pieces"]:
-            if (bp["piece"], bp["id"]) not in known_pieces:
-                out.append(f"{mid}: bound piece ({bp['piece']}, {bp['id']}) is not registered")
+        bound = entry.get("bound_pieces")
+        listed_bp = {}
+        if isinstance(bound, list):
+            for bp in bound:
+                if not isinstance(bp, dict):
+                    continue
+                bp_piece, bp_id = bp.get("piece"), bp.get("id")
+                if isinstance(bp_piece, str) and isinstance(bp_id, str):
+                    if (bp_piece, bp_id) not in known_pieces:
+                        out.append(
+                            f"{mid}: bound piece ({bp_piece}, {bp_id}) is not registered"
+                        )
+                    listed_bp.setdefault(bp_id, bp)
+        reg_machine = registered_map.get(mid)
+        if reg_machine is not None:
+            expected_host = qualified(reg_machine.host_kind)
+            if host_kind != expected_host:
+                out.append(
+                    f"{mid}: host kind {host_kind!r} disagrees with registered host_kind "
+                    f"{expected_host!r}"
+                )
+            listed_models = set(entry_models) if isinstance(entry_models, list) else set()
+            for expected_model in sorted(qualified(m) for m in reg_machine.models):
+                if expected_model not in listed_models:
+                    out.append(
+                        f"{mid}: missing declared model {expected_model} from registered machine"
+                    )
+            for reg_bp in reg_machine.bound_pieces:
+                if not reg_bp.required:
+                    continue
+                reg_bp_id = qualified(reg_bp.id)
+                found_bp = listed_bp.get(reg_bp_id)
+                if found_bp is None:
+                    out.append(
+                        f"{mid}: missing required bound piece {reg_bp_id} (role {reg_bp.role!r})"
+                    )
+                    continue
+                if found_bp.get("required") is not True:
+                    out.append(
+                        f"{mid}: required bound piece {reg_bp_id} must have required=true"
+                    )
+                if found_bp.get("role") != reg_bp.role:
+                    out.append(
+                        f"{mid}: required bound piece {reg_bp_id} has role "
+                        f"{found_bp.get('role')!r}, expected {reg_bp.role!r}"
+                    )
+                expected_piece = piece_kind_by_id.get(reg_bp_id)
+                if expected_piece is not None and found_bp.get("piece") != expected_piece:
+                    out.append(
+                        f"{mid}: required bound piece {reg_bp_id} has piece "
+                        f"{found_bp.get('piece')!r}, expected {expected_piece!r}"
+                    )
     return out
 
 
-def read_machines(path):
-    """A machines manifest file (`cells.machines_manifest@1`), refused unless well formed."""
+def validate_machines_manifest(manifest, *, registry=None, declarations=None):
+    """Validate a `cells.machines_manifest@1` manifest against structural/content rules and active
+    (or provided) machine and piece/model registries; raise `ValueError` on any error and return
+    `manifest` when valid."""
+    errors = machines_format_errors(manifest)
+    if not errors or (isinstance(manifest, dict) and isinstance(manifest.get("machines"), list)):
+        errors.extend(machines_coverage_errors(manifest, doc=declarations, registry=registry))
+    if errors:
+        raise ValueError(f"invalid {MACHINES_MANIFEST_FORMAT} manifest: " + "; ".join(errors))
+    return manifest
+
+
+def read_machines(path, *, registry=None, declarations=None, check_coverage=False):
+    """A machines manifest file (`cells.machines_manifest@1`), refused unless well formed.
+
+    When `check_coverage=True` or either `registry` or `declarations` is provided, also enforces
+    registry/declarations coverage (including required bound pieces) via
+    `validate_machines_manifest`."""
     mdoc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if check_coverage or registry is not None or declarations is not None:
+        try:
+            return validate_machines_manifest(
+                mdoc, registry=registry, declarations=declarations
+            )
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
     errors = machines_format_errors(mdoc)
     if errors:
         raise ValueError(
@@ -1581,11 +1860,59 @@ def read(path):
     return doc
 
 
+def _write_files_atomically(payloads):
+    """Stage every `(target_path, text)` into a sibling temp file, then publish all via
+    `os.replace`, cleaning up every temporary file (and any newly published files on a late
+    failure) so a failed multi-file publication never leaves partial output on disk."""
+    staged = []
+    published = []
+    try:
+        for flag, target, _ in payloads:
+            if target.exists() or target.is_symlink():
+                raise FileExistsError(f"{target} exists; choose a new file")
+            parent = target.parent
+            if not parent.exists():
+                raise FileNotFoundError(f"{flag}: parent directory does not exist: {parent}")
+            if not parent.is_dir():
+                raise NotADirectoryError(f"{flag}: parent path is not a directory: {parent}")
+
+        for _, target, text in payloads:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=target.parent,
+                prefix=f".{target.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as handle:
+                tmp_path = Path(handle.name)
+                staged.append((tmp_path, target))
+                handle.write(text)
+                handle.flush()
+
+        for tmp_path, target in staged:
+            os.replace(tmp_path, target)
+            published.append(target)
+    except BaseException:
+        for tmp_path, _ in staged:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        for target in published:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
 def write(path, standing_file=None, standing_out=None, machines_out=None):
     """Write the active registries' manifest to `path` (refused if it exists), checked first.
-    When `standing_out` or `machines_out` is given, also writes the companion
-    `cells.standing_manifest@1` and/or `cells.machines_manifest@1` files in the same publication
-    step (sharing identical `revision`, `dirty`, and `origin`)."""
+    When `standing_out` or `machines_out` is given, stages and publishes the companion
+    `cells.standing_manifest@1` and/or `cells.machines_manifest@1` files atomically in the same
+    publication step (sharing identical `revision`, `dirty`, and `origin`), leaving zero files
+    on disk if any check, staging write, or publish fails."""
     path = Path(path)
     standing_out_path = Path(standing_out) if standing_out is not None else None
     machines_out_path = Path(machines_out) if machines_out is not None else None
@@ -1602,9 +1929,14 @@ def write(path, standing_file=None, standing_out=None, machines_out=None):
                 f"{seen_resolved[resolved]} and {flag} must be distinct files: {out_path}"
             )
         seen_resolved[resolved] = flag
-    for _, out_path in named_outputs:
-        if out_path.exists():
+    for flag, out_path in named_outputs:
+        if out_path.exists() or out_path.is_symlink():
             raise FileExistsError(f"{out_path} exists; choose a new file")
+        parent = out_path.parent
+        if not parent.exists():
+            raise FileNotFoundError(f"{flag}: parent directory does not exist: {parent}")
+        if not parent.is_dir():
+            raise NotADirectoryError(f"{flag}: parent path is not a directory: {parent}")
     standing = load_standing(standing_file)
     doc = _manifest_with_standing(standing)
     errors = format_errors(doc) + coverage_errors(doc)
@@ -1612,21 +1944,15 @@ def write(path, standing_file=None, standing_out=None, machines_out=None):
         raise ValueError("The manifest does not cover the registries: " + "; ".join(errors))
     if standing is not None:
         validate_standing(standing, doc)
-    sdoc = _build_standing_manifest(standing, doc) if standing_out_path is not None else None
-    mdoc = None
+    payloads = [("--out", path, dumps(doc))]
+    if standing_out_path is not None:
+        sdoc = _build_standing_manifest(standing, doc)
+        payloads.append(("--standing-out", standing_out_path, dumps(sdoc)))
     if machines_out_path is not None:
         mdoc = _build_machines_manifest(standing, doc)
-        m_errors = machines_format_errors(mdoc) + machines_coverage_errors(mdoc, doc)
-        if m_errors:
-            raise ValueError(
-                f"The {MACHINES_MANIFEST_FORMAT} manifest does not cover the registries: "
-                + "; ".join(m_errors)
-            )
-    path.write_text(dumps(doc))
-    if standing_out_path is not None:
-        standing_out_path.write_text(dumps(sdoc))
-    if machines_out_path is not None:
-        machines_out_path.write_text(dumps(mdoc))
+        validate_machines_manifest(mdoc, declarations=doc)
+        payloads.append(("--machines-out", machines_out_path, dumps(mdoc)))
+    _write_files_atomically(payloads)
     return doc
 
 
@@ -1655,12 +1981,16 @@ def main(argv=None):
         help=f"optional path to write the companion machines manifest ({MACHINES_MANIFEST_FORMAT})",
     )
     args = parser.parse_args(argv)
-    doc = write(
-        args.out,
-        standing_file=args.standing,
-        standing_out=args.standing_out,
-        machines_out=args.machines_out,
-    )
+    try:
+        doc = write(
+            args.out,
+            standing_file=args.standing,
+            standing_out=args.standing_out,
+            machines_out=args.machines_out,
+        )
+    except (OSError, ValueError) as exc:
+        print(f"cells declarations: {exc}", file=sys.stderr)
+        return 2
     summary = dict(
         out=str(args.out),
         kind=FORMAT,

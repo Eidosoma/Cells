@@ -48,6 +48,8 @@ HOST_KIND_ID = "cells.kind.transporter@1"
 RAPID_BINDING_LAW_ID = "cells.binding.rapid_binding@1"
 PROTON_BUFFER_KIND_ID = "cells.kind.rapid_proton_buffer@1"
 DEFAULT_POTENTIAL_SET = "cells.potential_set.beard2005@1"
+DEFAULT_PH_N = 7.4
+DEFAULT_PH_P = 6.8
 
 _LN10 = math.log(10.0)
 _PH_REFERENCE_MM = 1000.0  # 1 M = 1000 mM
@@ -451,7 +453,8 @@ def thermodynamic_stall_delta_ph(
 
     Because Frame-B ATP synthesis consumes `n_ATP` scalar protons at the catalytic N face, the
     catalytic-side proton activity is set by `h_n_mM` when provided, else `1000 * 10**(-ph_n)`
-    (default `ph_n=7.0`). Passing both `ph_n` and `h_n_mM` raises `ConfigError`. When
+    (default `ph_n=DEFAULT_PH_N` = 7.4, matching `build_atp_synthase_vesicle_definition`). Passing
+    both `ph_n` and `h_n_mM` raises `ConfigError`. When
     `explicit_water=True` (default, matching `MULTI_ATP_LAW_ID`), includes explicit water with
     `water_p_mM` defaulting to `standard_concentration_mM` for unit activity; set
     `explicit_water=False` to match implicit-water `SINGLE_ATP_LAW_ID` (omitting `mu["Water"]`
@@ -464,7 +467,7 @@ def thermodynamic_stall_delta_ph(
     if h_n_mM is not None:
         resolved_h_n = _positive_finite(h_n_mM, "h_n_mM")
     else:
-        resolved_h_n = _ph_to_mM(7.0 if ph_n is None else ph_n, "ph_n")
+        resolved_h_n = _ph_to_mM(DEFAULT_PH_N if ph_n is None else ph_n, "ph_n")
     x_rxn, temp, nh, _ = _reaction_affinity_at_zero_vm(
         n_H=n_H,
         n_ATP=n_ATP,
@@ -719,8 +722,10 @@ def build_atp_synthase_vesicle_definition(
     Targets `cells.model.resolved_pump_tissue@3` by default, or
     `cells.model.resolved_pump_composite@1` when `composite=True`. Supports explicit Frame-B
     species (`ATP`, `ADP`, `Pi`, `H`, and `Water` for `multi_atp`), unit-activity held water or
-    finite water, optional monoprotic `cells.kind.rapid_proton_buffer@1`, exact capacitor charge
-    initialization for `vm_V = phi_N - phi_P`, and conserved material/charge/energy ledgers.
+    finite water, optional monoprotic `cells.kind.rapid_proton_buffer@1`, default proton levels
+    `ph_n=DEFAULT_PH_N` (7.4, matching `thermodynamic_stall_delta_ph`) and `ph_p=DEFAULT_PH_P`
+    (6.8), exact capacitor charge initialization for `vm_V = phi_N - phi_P`, and conserved
+    material/charge/energy ledgers.
     """
     comp_flag = _bool_flag(composite, "composite")
     res_out = _bool_flag(reservoir_outside, "reservoir_outside")
@@ -751,11 +756,11 @@ def build_atp_synthase_vesicle_definition(
     if h_n_mM is not None:
         h_n = _positive_finite(h_n_mM, "h_n_mM")
     else:
-        h_n = _ph_to_mM(7.4 if ph_n is None else ph_n, "ph_n")
+        h_n = _ph_to_mM(DEFAULT_PH_N if ph_n is None else ph_n, "ph_n")
     if h_p_mM is not None:
         h_p = _positive_finite(h_p_mM, "h_p_mM")
     else:
-        h_p = _ph_to_mM(6.8 if ph_p is None else ph_p, "ph_p")
+        h_p = _ph_to_mM(DEFAULT_PH_P if ph_p is None else ph_p, "ph_p")
 
     pop = build_atp_synthase_transporter(
         population_id=population_id,

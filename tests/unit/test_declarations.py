@@ -855,6 +855,13 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
     mdoc = declarations.read_machines(mach_out)
     assert declarations.machines_format_errors(mdoc) == []
     assert declarations.machines_coverage_errors(mdoc, doc) == []
+    assert declarations.validate_machines_manifest(mdoc) is mdoc
+    assert declarations.validate_machines_manifest(mdoc, declarations=doc) is mdoc
+    assert declarations.read_machines(mach_out, declarations=doc) == mdoc
+    assert [m["id"] for m in mdoc["machines"]] == [
+        "cells.machine.atp_synthase@1",
+        "cells.machine.bacterial_flagellar_motor@1",
+    ]
     assert mdoc["revision"] == doc["revision"] and mdoc["dirty"] == doc["dirty"]
     assert mdoc["origin"] == doc["origin"]
     assert mach_out.read_text(encoding="utf-8") == declarations.dumps(
@@ -872,6 +879,78 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
             fresh, standing_out=tmp_path / "same.json", machines_out=tmp_path / "same.json"
         )
     assert not fresh.exists()
+
+    # Atomic multi-file publication: missing parent directory for --machines-out leaves zero files
+    # (no partial --out, --standing-out, or .tmp files), and retry after creating it succeeds.
+    atomic_dir = tmp_path / "atomic_publish"
+    atomic_dir.mkdir()
+    atomic_out = atomic_dir / "declarations.json"
+    atomic_stand = atomic_dir / "standing.json"
+    missing_parent = atomic_dir / "missing_subdir"
+    atomic_mach = missing_parent / "machines.json"
+    rc_fail = main(
+        [
+            "declarations",
+            "--out",
+            str(atomic_out),
+            "--standing-out",
+            str(atomic_stand),
+            "--machines-out",
+            str(atomic_mach),
+        ]
+    )
+    err_out = capsys.readouterr().err
+    assert rc_fail != 0 and "parent directory does not exist" in err_out
+    assert not atomic_out.exists() and not atomic_stand.exists() and not missing_parent.exists()
+    assert list(atomic_dir.iterdir()) == []
+    with pytest.raises(FileNotFoundError, match="parent directory does not exist"):
+        declarations.write(atomic_out, standing_out=atomic_stand, machines_out=atomic_mach)
+    assert list(atomic_dir.iterdir()) == []
+
+    # Rollback on mid-publish failure also leaves zero target or .tmp files.
+    missing_parent.mkdir()
+    real_replace = declarations.os.replace
+    replace_calls = {"count": 0}
+
+    def _failing_replace(src, dst):
+        replace_calls["count"] += 1
+        if replace_calls["count"] == 3:
+            raise OSError("simulated publish failure on third manifest")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(declarations.os, "replace", _failing_replace)
+    with pytest.raises(OSError, match="simulated publish failure"):
+        declarations.write(atomic_out, standing_out=atomic_stand, machines_out=atomic_mach)
+    monkeypatch.setattr(declarations.os, "replace", real_replace)
+    assert not atomic_out.exists() and not atomic_stand.exists() and not atomic_mach.exists()
+    assert list(atomic_dir.iterdir()) == [missing_parent]
+    assert list(missing_parent.iterdir()) == []
+
+    # Retry once parent exists: clean exit 0 and all three manifests present and valid.
+    assert (
+        main(
+            [
+                "declarations",
+                "--out",
+                str(atomic_out),
+                "--standing-out",
+                str(atomic_stand),
+                "--machines-out",
+                str(atomic_mach),
+            ]
+        )
+        == 0
+    )
+    retry_summary = json.loads(capsys.readouterr().out)
+    assert retry_summary["machines"] == 2
+    retry_doc = declarations.read(atomic_out)
+    retry_mdoc = declarations.read_machines(atomic_mach, declarations=retry_doc)
+    assert atomic_stand.is_file()
+    assert retry_mdoc["revision"] == retry_doc["revision"]
+    assert [m["id"] for m in retry_mdoc["machines"]] == [
+        "cells.machine.atp_synthase@1",
+        "cells.machine.bacterial_flagellar_motor@1",
+    ]
 
     # 3. Read-only visualizer compatibility check (guarded when visualizer/ is absent).
     repo_root = Path(__file__).resolve().parents[2]
@@ -1050,13 +1129,117 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
         {"c_ring_subunits": True},
         {"stoichiometry": {"n_H": 0, "n_ATP": 3}},
         {"stoichiometry": {"n_H": -2, "n_ATP": 3}},
+        {"taxon_id": 0},
+        {"parameter_status": "fitted_magic"},
+        {"doi": ""},
+        {"citation": "   "},
+        {"notes": ""},
+        {"organism": ""},
+        {"compartment": "  "},
     ):
         bad_prep_mdoc = copy.deepcopy(mdoc)
         bad_prep_mdoc["machines"][0]["identity"]["preparations"][0].update(bad_prep_mut)
         assert declarations.machines_format_errors(bad_prep_mdoc)
+        with pytest.raises(ValueError):
+            declarations.validate_machines_manifest(bad_prep_mdoc, declarations=doc)
+
+    # Planted single-field corruptions on copies of valid machines.json (Finding 7):
+    # 1. Duplicate preparation_id
+    dup_prep_mdoc = copy.deepcopy(mdoc)
+    dup_prep_mdoc["machines"][0]["identity"]["preparations"][1]["preparation_id"] = (
+        dup_prep_mdoc["machines"][0]["identity"]["preparations"][0]["preparation_id"]
+    )
+    assert any(
+        "duplicate preparation_id" in e for e in declarations.machines_format_errors(dup_prep_mdoc)
+    )
+    dup_prep_path = tmp_path / "corrupt_dup_prep.json"
+    dup_prep_path.write_text(declarations.dumps(dup_prep_mdoc), encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate preparation_id"):
+        declarations.read_machines(dup_prep_path)
+    with pytest.raises(ValueError, match="duplicate preparation_id"):
+        declarations.validate_machines_manifest(dup_prep_mdoc, declarations=doc)
+
+    # 2. Empty doi & citation
+    empty_cite_mdoc = copy.deepcopy(mdoc)
+    empty_cite_mdoc["machines"][0]["identity"]["preparations"][0]["doi"] = ""
+    empty_cite_mdoc["machines"][0]["identity"]["preparations"][0]["citation"] = ""
+    empty_cite_errs = declarations.machines_format_errors(empty_cite_mdoc)
+    assert any("doi must be a non-empty string" in e for e in empty_cite_errs)
+    assert any("citation must be a non-empty string" in e for e in empty_cite_errs)
+    empty_cite_path = tmp_path / "corrupt_empty_cite.json"
+    empty_cite_path.write_text(declarations.dumps(empty_cite_mdoc), encoding="utf-8")
+    with pytest.raises(ValueError, match="citation must be a non-empty string"):
+        declarations.read_machines(empty_cite_path)
+    with pytest.raises(ValueError, match="doi must be a non-empty string"):
+        declarations.validate_machines_manifest(empty_cite_mdoc, declarations=doc)
+
+    # 3. Unknown standing.status (not in status_vocabulary)
+    bad_status_mdoc = copy.deepcopy(mdoc)
+    bad_status_mdoc["machines"][0]["standing"]["status"] = "bogus_status"
+    assert any(
+        "not in status_vocabulary" in e
+        for e in declarations.machines_format_errors(bad_status_mdoc)
+    )
+    bad_status_path = tmp_path / "corrupt_bad_status.json"
+    bad_status_path.write_text(declarations.dumps(bad_status_mdoc), encoding="utf-8")
+    with pytest.raises(ValueError, match="not in status_vocabulary"):
+        declarations.read_machines(bad_status_path)
+    with pytest.raises(ValueError, match="not in status_vocabulary"):
+        declarations.validate_machines_manifest(bad_status_mdoc, declarations=doc)
+
+    # 4. Deleted required bound_pieces entry (primary_catalytic_cycle and host.kind)
+    dropped_cycle_mdoc = copy.deepcopy(mdoc)
+    dropped_cycle_mdoc["machines"][0]["bound_pieces"] = [
+        bp
+        for bp in dropped_cycle_mdoc["machines"][0]["bound_pieces"]
+        if bp["id"] != atp_synthase.MULTI_ATP_LAW_ID
+    ]
+    missing_cycle_msg = f"missing required bound piece {atp_synthase.MULTI_ATP_LAW_ID}"
+    assert any(
+        missing_cycle_msg in e
+        for e in declarations.machines_coverage_errors(dropped_cycle_mdoc, doc)
+    )
+    dropped_cycle_path = tmp_path / "corrupt_dropped_cycle.json"
+    dropped_cycle_path.write_text(declarations.dumps(dropped_cycle_mdoc), encoding="utf-8")
+    with pytest.raises(ValueError, match=missing_cycle_msg):
+        declarations.read_machines(dropped_cycle_path, declarations=doc)
+    with pytest.raises(ValueError, match=missing_cycle_msg):
+        declarations.validate_machines_manifest(dropped_cycle_mdoc)
+
+    downgraded_cycle_mdoc = copy.deepcopy(mdoc)
+    for bp in downgraded_cycle_mdoc["machines"][0]["bound_pieces"]:
+        if bp["id"] == atp_synthase.MULTI_ATP_LAW_ID:
+            bp["required"] = False
+    with pytest.raises(ValueError, match="must have required=true"):
+        declarations.validate_machines_manifest(downgraded_cycle_mdoc, declarations=doc)
+
+    dropped_host_mdoc = copy.deepcopy(mdoc)
+    dropped_host_mdoc["machines"][0]["bound_pieces"] = [
+        bp
+        for bp in dropped_host_mdoc["machines"][0]["bound_pieces"]
+        if bp["id"] != atp_synthase.HOST_KIND_ID
+    ]
+    assert any(
+        "must appear in bound_pieces" in e
+        for e in declarations.machines_format_errors(dropped_host_mdoc)
+    )
+    with pytest.raises(ValueError, match="must appear in bound_pieces"):
+        declarations.validate_machines_manifest(dropped_host_mdoc, declarations=doc)
+
+    # Additional bound_pieces & standing sub-record hardening checks.
+    dup_bp_mdoc = copy.deepcopy(mdoc)
+    dup_bp_mdoc["machines"][0]["bound_pieces"].append(
+        copy.deepcopy(dup_bp_mdoc["machines"][0]["bound_pieces"][0])
+    )
+    assert any(
+        "duplicate bound piece id" in e
+        for e in declarations.machines_format_errors(dup_bp_mdoc)
+    )
+
     for bad_recs in (
         [],
         [{"status": "landed", "status_source": "docs/DECISIONS.md", "scope": "  "}],
+        [{"status": "bogus_status", "status_source": "docs/DECISIONS.md", "scope": "Valid scope."}],
         [
             {
                 "status": "landed",
