@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D549).
+Last updated: 2026-12-23 UTC (post-D550).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D549; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D550; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D549)
+## Active tracks as of 2026-12-23 (D550)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **Native GPU swimmer support Wave 1 — deterministic GPU swimmer gates (`gpu-ws1-swimmer-gates-20261223` `7d500b85f` → `8e56b0419`) & FR-89 detailed-balance constitutive modifiers (`gpu-ws2-fr89-modifiers-20261223` `faa0f4fac` → `b527e9aa5`) landed as 2-head stack (D550):**
+  - **Head 1 (`gpu-ws1-swimmer-gates-20261223` `7d500b85f` → `8e56b0419`, `7` branch files + folded `tests/test_tiers.json`, `+19` IDs, `tests/unit/test_gpu_swimmer_gates.py` cold `76.69 s` Tier 2):** lifts CPU-only gates on `LiveMotorSession` (batched GPU windows, exact event-boundary sub-stepping, discrete multi-shaft CW/CCW + bundle state, 4 policies incl. degree-5 barycentric Chebyshev lookup, runtime `WorldParams`), `buffered_proton_composition.py` (GPU buffered H⁺ equilibrium, membrane capacitor voltage, warm-started Newton motor solve, secant `ChannelHeat`), `continuum_field_exchange.py` (`backend="gpu"` analytical & grid exchange), and 4 `transporter.py` rotor paths (`rotor_couplings`, scheduled direction/drag/resistance, `serial_loaded`, `rotor_proton` buffered protons) under `--xla_gpu_deterministic_ops=true`, with FMA-immune two-word EFT arithmetic (`src/cells/numerics/gpu_eft.py`) and strict `0-diff` D148 CPU jaxprs. 3-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/gpu-ws1-audit-20261223/REVIEW.md)): **`APPROVE`** (`19/19` real L4 GPU tests PASS `< 1e-12` vs CPU).
+  - **Head 2 (`gpu-ws2-fr89-modifiers-20261223` `faa0f4fac` → `b527e9aa5`, `5` files, `+73` / `-1` IDs):** raises `EXTENDED_MAX_MOLECULARITY` `12 → 16` with validated `lumped_elementary_witness` support (replacing `R4_mol13_refused` with `R4_mol17_refused`), adds 6 thermodynamically neutral detailed-balance kinetic modifiers (`collective_team_activity`, `workload_competition`, `rational_activity_factor`, `power_binding`, `discrete_motor_gate`, `precursor_renewal`) with strict fail-closed validation and zero silent drops, and adds `export_extended_reaction_graph` (`0-diff` D148 legacy jaxprs). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/gpu-ws2-audit-20261223/REVIEW.md)): **`APPROVE`** (`77/77` adversarial probes, `275/275` cold tests).
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-gpu-ws1-ws2-ws5-20261223/out/restack/gate/gate.log) PASS (`done = 0`, `24.0 min` under lock, exact trees `176b1fdc2731` & `3b13ed438c74`):** `ruff 0` (`10` `.py`), IDs `12,365 → 12,456` (`+92` additions, `1` declared removal), pre-lock `11/11` (`165 s`), `crossrev` **`11/11` identical** (`154 s`), full Tiers 1+2 **`532/532` `0 changed`** (`1,127 s`), warm G1 **`113/113` equal** (`160 s`), cold `0`, privacy `0/0/0/0`.
 
 - **M2 coupled moving triangulated Helfrich membrane + FR-69 volume–surface exchange (`m2-coupled-membrane-surface-20261223` `fabd926ae` → `8c6d23ed5`) landed (D549):**
   - `12` branch files + folded `tests/test_tiers.json` (`+5` IDs, `tests/unit/test_coupled_membrane_transport.py` cold `99.83 s` Tier 2): adds `cells.model.coupled_membrane_transport@1` combining moving triangulated Helfrich membrane mechanics (`coupled_membrane_surface.py`, self-contained bit-exact Knuth TwoSum law helpers passing `test_modules_surface.py` & `test_species_sum_sites.py`) with FR-69 volume–surface exchange via Strang splitting, exact-Hessian-verified bounds, DAZ/FTZ-immune ledger closure, `standing.json` `development` entry, pure-host Spatial Replay v2 `@3` exporter (`coupled_membrane_replay.py`), and benchmarks (`validation/membrane/coupled_membrane_benchmarks.py`). 3-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/m2-coupled-membrane-audit-20261223/REVIEW.md)): **`APPROVE`**.
