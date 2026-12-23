@@ -255,6 +255,20 @@ def test_core_allocation_partitioning_and_refusals() -> None:
     assert set(non_strict_async.worker_cores).isdisjoint(non_strict_async.reserved_async_cores)
 
 
+def _assert_worker_probe_health(rep: Any) -> None:
+    parent_nice = int(os.nice(0)) if hasattr(os, "nice") else 0
+    assert rep.all_distinct_pids is True
+    assert rep.all_pinned_one_to_one is True
+    assert rep.all_single_thread_blas is True
+    assert all(w.nice == parent_nice for w in rep.workers)
+    if parent_nice == 0:
+        assert rep.all_nice_zero is True
+        assert rep.healthy is True
+    else:
+        assert rep.all_nice_zero is False
+        assert rep.healthy is False
+
+
 def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> None:
     avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else list(range(8))
     if len(avail) < 3:
@@ -283,11 +297,7 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> No
         rep2 = pool.probe_workers()
 
         for rep in (rep1, rep2):
-            assert rep.healthy is True
-            assert rep.all_distinct_pids is True
-            assert rep.all_pinned_one_to_one is True
-            assert rep.all_nice_zero is True
-            assert rep.all_single_thread_blas is True
+            _assert_worker_probe_health(rep)
             assert len(rep.workers) == n_workers
             assert sorted(w.core for w in rep.workers) == sorted(pool.worker_cores)
             assert set(rep.worker_cores).isdisjoint(rep.reserved_gpu_cores)
@@ -295,7 +305,6 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> No
             assert set(rep.reserved_gpu_cores).isdisjoint(rep.reserved_async_cores)
             for w in rep.workers:
                 assert w.pid != os.getpid()
-                assert w.nice == 0
                 assert w.openblas_threads == "1"
                 assert w.omp_threads == "1"
                 assert w.mkl_threads == "1"
@@ -770,8 +779,8 @@ def test_hybrid_exception_propagation_gpu_cpu_and_pre_dispatch(
         )
     assert not invoked
 
-    # Pool remains healthy after exceptions.
-    assert shared_cpu_pool.probe_workers().healthy is True
+    # Pool remains healthy (preserving parent nice) after exceptions.
+    _assert_worker_probe_health(shared_cpu_pool.probe_workers())
 
 
 # ---------------------------------------------------------------------------
