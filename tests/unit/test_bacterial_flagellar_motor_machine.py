@@ -183,6 +183,7 @@ def test_bacterial_flagellar_motor_declaration_preparations_refusals_and_probes(
         (dict(rotor_count=0), "integer in"),
         (dict(population_id="same", rotor_id="same"), "must be distinct"),
         (dict(n_end="c"), "n_end must be"),
+        (dict(one_way=False), "require one_way=True"),
     ):
         with pytest.raises(ConfigError, match=match):
             machine.build_transporter(**kwargs)
@@ -225,9 +226,29 @@ def test_bacterial_flagellar_motor_declaration_preparations_refusals_and_probes(
         ),
         (dict(external_source=None, external_torque_pN_nm=10.0), "requires external_source"),
         (dict(composite=False, operators=[{"law": "dummy"}]), "composite=True"),
+        (dict(one_way=False), "require one_way=True"),
+        (dict(end_time=1e308, dt=1e-300), "end_time / dt must be positive and finite"),
+        (dict(c_n_mM=1e200, cell_volume_pL=1e200), "Initial intracellular amount"),
+        (dict(c_p_mM=1e200, outside_volume_pL=1e200), "Initial extracellular amount"),
+        (dict(capacitance_F=1e250, vm_V=1e100), "q_cell_C is non-finite"),
     ):
         with pytest.raises(ConfigError, match=match):
             machine.build_world_definition(**kwargs)
+
+    # Extreme 1e200 buffered concentration avoids intermediate b * c overflow and stays finite,
+    # and Salmonella citation carries only genuine S. enterica PDBs (no B. subtilis PDB:6YSL).
+    raw_big_buf = machine.build_world_definition(
+        preparation="salmonella_c34_h_motor",
+        c_n_mM=1e200,
+        c_p_mM=1e200,
+        proton_buffer={"cell_mM": 1e200, "outside_mM": 1e200, "pK": 7.2, "buffer_outside": True},
+        cell_volume_pL=1.0,
+        outside_volume_pL=1.0,
+    )
+    assert math.isfinite(raw_big_buf["model"]["cells"][0]["initial_amount_fmol"]["H"])
+    assert math.isfinite(raw_big_buf["model"]["extracellular"][0]["initial_amount_fmol"]["H"])
+    assert "PDB:6YSL" not in bfm.get_preparation("salmonella_c34_h_motor").citation
+    assert "6(6):712-721" in bfm.get_preparation("salmonella_c34_h_motor").citation
 
     # Extreme float64 signed log-sum stall limits (zero intermediate ratio overflow/underflow)
     # and fail-closed non-finite output guards.

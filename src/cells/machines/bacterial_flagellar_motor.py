@@ -65,8 +65,7 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
         citation=(
             "Johnson S, Deme JC, Furlong EJ, Caesar JJE, Chevance FFV, Hughes KT, Lea SM (2024) "
             "Nat Microbiol 9(5):1282-1292 (C34 C-ring PDB:8UOX); basal body PDB:7NVG Johnson S "
-            "et al. (2021) Nat Microbiol; MotA5MotB2 stator PDB:6YSL Deme JC et al. (2020) "
-            "Nat Microbiol 5(12):1553-1564"
+            "et al. (2021) Nat Microbiol 6(6):712-721"
         ),
         doi="10.1038/s41564-024-01630-z",
         notes=(
@@ -143,8 +142,9 @@ PREPARATIONS: tuple[BiologicalPreparation, ...] = (
         doi="10.1038/nature04003",
         notes=(
             "Functional single-stator stepping benchmark resolving 26 discrete steps per "
-            "revolution in a chimeric Na+-driven stator (PomA/PotB) expressed in Escherichia coli "
-            "at low sodium motive force (doi:10.1038/nature04003). c_ring_subunits is None "
+            "revolution in a chimeric Na+-driven stator (Vibrio alginolyticus-derived PomA/PotB) "
+            "expressed in Escherichia coli at low sodium motive force "
+            "(doi:10.1038/nature04003). c_ring_subunits is None "
             "because 26 is an observed single-stator stepping periodicity rather than a C-ring "
             "subunit count (native enteric C-rings carry ~34 FliG/FliM subunits in cryo-EM such "
             "as Salmonella PDB:8UOX and native E. coli motors are H+-driven). stoichiometry_only: "
@@ -449,6 +449,11 @@ def build_motor_transporter(
     if n_end not in ("a", "b"):
         raise ConfigError(f"n_end must be 'a' or 'b', got {n_end!r}")
     one_way_flag = _bool_flag(one_way, "one_way")
+    if not one_way_flag:
+        raise ConfigError(
+            "Turning rotary motor populations require one_way=True "
+            "(cells.kind.transporter@1 enforces one-way records on rotary populations)"
+        )
     k_rate = _positive_finite(rate_constant, "rate_constant")
     abund = _positive_finite(abundance, "abundance")
     n_rotors = _exact_int(rotor_count, "rotor_count", low=1, high=10**9)
@@ -790,9 +795,17 @@ def build_motor_vesicle_definition(
         valences[b_id] = -1
         cell_conc[b_id] = b_cell
         out_conc[b_id] = b_out
-        cell_conc["H"] = c_n + b_cell * c_n / (c_n + k_mM)
+        denom_cell = c_n + k_mM
+        frac_cell = 1.0 if not math.isfinite(denom_cell) else c_n / denom_cell
+        cell_conc["H"] = _finite_fsum(
+            (c_n, b_cell * frac_cell), "buffered intracellular H+ concentration"
+        )
         if buf_out:
-            out_conc["H"] = c_p + b_out * c_p / (c_p + k_mM)
+            denom_out = c_p + k_mM
+            frac_out = 1.0 if not math.isfinite(denom_out) else c_p / denom_out
+            out_conc["H"] = _finite_fsum(
+                (c_p, b_out * frac_out), "buffered extracellular H+ concentration"
+            )
             buffers_map["bath_0"] = [b_id]
         if buf_mode == "rapid_binding":
             species_defs.append(
@@ -838,16 +851,37 @@ def build_motor_vesicle_definition(
             ]
 
     species_ids = [str(entry["id"]) for entry in species_defs]
-    cell_amounts = {sid: cell_conc[sid] * v_cell for sid in species_ids}
-    out_amounts = {sid: out_conc[sid] * v_out for sid in species_ids}
+    cell_amounts: dict[str, float] = {}
+    for sid in species_ids:
+        amt = cell_conc[sid] * v_cell
+        if not math.isfinite(amt):
+            raise ConfigError(f"Initial intracellular amount for {sid!r} is non-finite: {amt!r}")
+        cell_amounts[sid] = amt
+    out_amounts: dict[str, float] = {}
+    for sid in species_ids:
+        amt = out_conc[sid] * v_out
+        if not math.isfinite(amt):
+            raise ConfigError(f"Initial extracellular amount for {sid!r} is non-finite: {amt!r}")
+        out_amounts[sid] = amt
 
     q_cell_C = cap * vm
-    cell_fixed_charge = q_cell_C / CHARGE_PER_FMOL - math.fsum(
-        valences[sid] * cell_amounts[sid] for sid in species_ids
+    if not math.isfinite(q_cell_C):
+        raise ConfigError(f"Initial intracellular charge q_cell_C is non-finite: {q_cell_C!r}")
+    q_cell_fmol = q_cell_C / CHARGE_PER_FMOL
+    if not math.isfinite(q_cell_fmol):
+        raise ConfigError(
+            f"Initial intracellular charge equivalent is non-finite: {q_cell_fmol!r}"
+        )
+    cell_fixed_charge = _finite_fsum(
+        (q_cell_fmol, *(-valences[sid] * cell_amounts[sid] for sid in species_ids)),
+        "cell_fixed_charge",
     )
     if res_out:
         q_out_C = 0.0
-        out_fixed_charge = -math.fsum(valences[sid] * out_amounts[sid] for sid in species_ids)
+        out_fixed_charge = _finite_fsum(
+            tuple(-valences[sid] * out_amounts[sid] for sid in species_ids),
+            "out_fixed_charge",
+        )
         outside_node: dict[str, object] = {
             "id": "bath_0",
             "volume_pL": v_out,
@@ -863,8 +897,16 @@ def build_motor_vesicle_definition(
         }
     else:
         q_out_C = -cap * vm
-        out_fixed_charge = q_out_C / CHARGE_PER_FMOL - math.fsum(
-            valences[sid] * out_amounts[sid] for sid in species_ids
+        if not math.isfinite(q_out_C):
+            raise ConfigError(f"Initial extracellular charge q_out_C is non-finite: {q_out_C!r}")
+        q_out_fmol = q_out_C / CHARGE_PER_FMOL
+        if not math.isfinite(q_out_fmol):
+            raise ConfigError(
+                f"Initial extracellular charge equivalent is non-finite: {q_out_fmol!r}"
+            )
+        out_fixed_charge = _finite_fsum(
+            (q_out_fmol, *(-valences[sid] * out_amounts[sid] for sid in species_ids)),
+            "out_fixed_charge",
         )
         outside_node = {
             "id": "bath_0",
@@ -950,6 +992,14 @@ def build_motor_vesicle_definition(
     if len(rotor_control_entry) > 1:
         experiment_block["rotor_controls"] = [rotor_control_entry]
 
+    step_ratio = t_end / step_dt
+    if not (math.isfinite(step_ratio) and step_ratio > 0.0):
+        raise ConfigError(
+            f"end_time / dt must be positive and finite, got {step_ratio!r} "
+            f"(end_time={t_end!r}, dt={step_dt!r})"
+        )
+    max_steps = max(20, int(math.ceil(step_ratio)) + 8)
+
     return {
         "schema_version": 1,
         "model": model_block,
@@ -967,7 +1017,7 @@ def build_motor_vesicle_definition(
             "precision": "float64",
             "solver": solver,
             "field_solver": field_solver,
-            "max_steps": max(20, int(math.ceil(t_end / step_dt)) + 8),
+            "max_steps": max_steps,
             "max_trace_bytes": 2**31,
             "material_balance_atol_fmol": dict.fromkeys(species_ids, 1.0e-12),
         },
@@ -1121,7 +1171,7 @@ MACHINE = MachineDeclaration(
                     "Aron A",
                     "Monkhouse H",
                     "Griffiths T",
-                    "James RH",
+                    "Hennell James R",
                     "Berks BC",
                     "Coulton JW",
                     "Stansfeld PJ",
@@ -1129,7 +1179,7 @@ MACHINE = MachineDeclaration(
                 ),
                 2020,
                 "Structures of the stator complex that drives rotation of the bacterial flagellum "
-                "(PDB:6YSL)",
+                "(Bacillus subtilis PDB:6YSL)",
                 doi="10.1038/s41564-020-0788-8",
             ),
             CitedWork(

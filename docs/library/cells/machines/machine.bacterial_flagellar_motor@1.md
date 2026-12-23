@@ -117,7 +117,7 @@ Provenance: `cited` (taken from a cited source).
 - **Departures:** aggregate population-mean overdamped rotary dynamics without rotor inertia, thermal angle noise, or discrete stochastic single-stator jumps; effective tight 1-ion-per-step coupling with declared steps_per_turn symmetry gear; real multi-stator motors engage multiple stator units in parallel (scaling effective ions per revolution with active stator occupancy) and may exhibit ion slip; omits angle-dependent torque ripple, load-dependent stator recruitment/remodeling, CheY-P chemotaxis switching kinetics, and 3D flagellar filament hydrodynamics
 - **Work:** Johnson S, Deme JC, Furlong EJ, Caesar JJE, Chevance FFV, Hughes KT and Lea SM (2024). Structural basis of directional switching by the bacterial flagellum (PDB:8UOX). doi:10.1038/s41564-024-01630-z
 - **Work:** Johnson S, Furlong EJ, Deme JC, Nord AL, Caesar JJE, Chevance FFV, Berry RM, Hughes KT and Lea SM (2021). Molecular structure of the intact bacterial flagellar basal body (PDB:7NVG). doi:10.1038/s41564-021-00895-y
-- **Work:** Deme JC, Johnson S, Vickery O, Aron A, Monkhouse H, Griffiths T, James RH, Berks BC, Coulton JW, Stansfeld PJ and Lea SM (2020). Structures of the stator complex that drives rotation of the bacterial flagellum (PDB:6YSL). doi:10.1038/s41564-020-0788-8
+- **Work:** Deme JC, Johnson S, Vickery O, Aron A, Monkhouse H, Griffiths T, Hennell James R, Berks BC, Coulton JW, Stansfeld PJ and Lea SM (2020). Structures of the stator complex that drives rotation of the bacterial flagellum (Bacillus subtilis PDB:6YSL). doi:10.1038/s41564-020-0788-8
 - **Work:** Santiveri M, Roa-Eguiara A, Kuhne C, Wadhwa N, Hu H, Berg HC, Erhardt M and Taylor NMI (2020). Structure and Function of Stator Units of the Bacterial Flagellar Motor (PDB:6YKM). doi:10.1016/j.cell.2020.08.016
 - **Work:** Drobnic T, Cohen EJ, Calcraft T, Alzheimer M, Froschauer K, Svensson S, Hoffmann WH, Singh N, Garg SG, Henderson LD, Umrekar TR, Nans A, Ribardo D, Pedaci F, Nord AL, Hochberg GKA, Hendrixson DR, Sharma CM, Rosenthal PB and Beeby M (2025). In situ structure of a bacterial flagellar motor at subnanometre resolution reveals adaptations for increased torque. doi:10.1038/s41564-025-02012-9
 - **Work:** Nishikino T, Takekawa N, Kishikawa J, Hirose M, Kojima S, Homma M, Kato T and Imada K (2025). Structural insight into sodium ion pathway in the bacterial flagellar stator from marine Vibrio (PDB:8ZYV). doi:10.1073/pnas.2415713122
@@ -129,7 +129,7 @@ Provenance: `cited` (taken from a cited source).
 
 | Preparation | Organism (Taxon) | Compartment | c-ring | Stoichiometry | Parameter status | Citation |
 | --- | --- | --- | --- | --- | --- | --- |
-| `salmonella_c34_h_motor` | Salmonella enterica (`28901`) | `inner_membrane` | 34 | `n_H=1, steps_per_turn=34` | `stoichiometry_only` | Johnson S, Deme JC, Furlong EJ, Caesar JJE, Chevance FFV, Hughes KT, Lea SM (2024) Nat Microbiol 9(5):1282-1292 (C34 C-ring PDB:8UOX); basal body PDB:7NVG Johnson S et al. (2021) Nat Microbiol; MotA5MotB2 stator PDB:6YSL Deme JC et al. (2020) Nat Microbiol 5(12):1553-1564 (`doi:10.1038/s41564-024-01630-z`) |
+| `salmonella_c34_h_motor` | Salmonella enterica (`28901`) | `inner_membrane` | 34 | `n_H=1, steps_per_turn=34` | `stoichiometry_only` | Johnson S, Deme JC, Furlong EJ, Caesar JJE, Chevance FFV, Hughes KT, Lea SM (2024) Nat Microbiol 9(5):1282-1292 (C34 C-ring PDB:8UOX); basal body PDB:7NVG Johnson S et al. (2021) Nat Microbiol 6(6):712-721 (`doi:10.1038/s41564-024-01630-z`) |
 | `campylobacter_c38_h_motor` | Campylobacter jejuni (`197`) | `inner_membrane` | 38 | `n_H=1, steps_per_turn=38` | `stoichiometry_only` | Santiveri M, Roa-Eguiara A, Kuhne C, Wadhwa N, Hu H, Berg HC, Erhardt M, Taylor NMI (2020) Cell 183(1):244-257.e16 (MotA5MotB2 stator PDB:6YKM); in situ C38 C-ring cryo-ET Drobnic T et al. (2025) Nat Microbiol 10(7):1723-1740 (`doi:10.1016/j.cell.2020.08.016`) |
 | `vibrio_c34_na_motor` | Vibrio alginolyticus (`663`) | `inner_membrane` | 34 | `n_Na=1, steps_per_turn=34` | `stoichiometry_only` | Nishikino T, Takekawa N, Kishikawa J, Hirose M, Kojima S, Homma M, Kato T, Imada K (2025) PNAS 122(1):e2415713122 (PomA5PomB2 Na+ stator PDB:8ZYV); C34 C-ring cryo-ET Carroll BL et al. (2020) eLife 9:e61446 (`doi:10.1073/pnas.2415713122`) |
 | `ecoli_single_stator_step26` | Escherichia coli (`562`) | `inner_membrane` | — | `n_Na=1, steps_per_turn=26` | `stoichiometry_only` | Sowa Y, Rowe AD, Leake MC, Yakushi T, Homma M, Ishijima A, Berry RM (2005) Nature 437(7060):916-919 (`doi:10.1038/nature04003`) |
@@ -137,11 +137,10 @@ Provenance: `cited` (taken from a cited source).
 <!-- /generated -->
 
 - ***Salmonella enterica* C34 $\text{H}^+$ motor (`primary`):** Johnson et al. (2024) *Nature
-  Microbiology* 9(5):1282–1292 (`PDB:8UOX`, 34-fold C-ring), Johnson et al. (2021) *Nature
-  Microbiology* (`PDB:7NVG`, 34-fold MS-ring basal body), and Deme et al. (2020) *Nature
-  Microbiology* 5(12):1553–1564 (`PDB:6YSL`, $\text{MotA}_5\text{MotB}_2$ stator)
-  (`stoichiometry_only`; `steps_per_turn=34` is a structural symmetry gear, not a multi-stator
-  protons-per-revolution measurement).
+  Microbiology* 9(5):1282–1292 (`PDB:8UOX`, 34-fold C-ring) and Johnson et al. (2021) *Nature
+  Microbiology* 6(6):712–721 (`PDB:7NVG`, 34-fold MS-ring basal body) (`stoichiometry_only`;
+  `steps_per_turn=34` is a structural symmetry gear, not a multi-stator protons-per-revolution
+  measurement).
 - ***Campylobacter jejuni* C38 $\text{H}^+$ motor (`primary`):** Santiveri et al. (2020) *Cell*
   183(1):244–257.e16 (`PDB:6YKM`, $\text{MotA}_5\text{MotB}_2$ stator) and Drobnic et al. (2025)
   *Nature Microbiology* 10(7):1723–1740 (in situ C38 C-ring accommodating 17 stator complexes)
@@ -151,9 +150,9 @@ Provenance: `cited` (taken from a cited source).
   al. (2020) *eLife* 9:e61446 (34-fold C-ring symmetry in CCW and CW states) (`stoichiometry_only`).
 - ***Escherichia coli* single-stator 26-step $\text{Na}^+$ chimera (`primary`):** Sowa et al. (2005)
   *Nature* 437(7060):916–919 (direct observation of 26 steps per revolution in a chimeric
-  $\text{Na}^+$-driven single-stator motor; `c_ring_subunits` is left unset to distinguish
-  single-stator stepping periodicity from native 34-fold enteric C-ring symmetry)
-  (`stoichiometry_only`).
+  *Vibrio alginolyticus*-derived `PomA`/`PotB` $\text{Na}^+$-driven single-stator motor;
+  `c_ring_subunits` is left unset to distinguish single-stator stepping periodicity from native
+  34-fold enteric C-ring symmetry) (`stoichiometry_only`).
 
 ## How it is checked
 
