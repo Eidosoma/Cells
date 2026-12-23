@@ -1050,8 +1050,8 @@ def _combined_transporter_gpu_raw(
     ion: str = "H",
     projective: bool = False,
 ) -> dict:
-    """Minimal resolved_pump_tissue@3 world exercising coupled rotors, scheduled direction/drag/
-    coupled-resistance controls, serial_loaded kinetics, and buffered proton rotor rows."""
+    """Minimal cells.model.resolved_pump_tissue@3 world with coupled rotors, scheduled
+    direction/drag/resistance controls, serial_loaded kinetics, and buffered proton rows."""
     ln10 = math.log(10.0)
     c0_mM = 1000.0
     t_K = 310.0
