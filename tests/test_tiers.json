@@ -461,7 +461,8 @@
   "/mnt/workspaces/Cells/o2-second-machine-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/gpu-ws1-measure-20261223/measure/measured.json",
-  "/mnt/workspaces/Cells/gpu-ws3-measure-20261223/measure/measured.json"
+  "/mnt/workspaces/Cells/gpu-ws3-measure-20261223/measure/measured.json",
+  "/mnt/workspaces/Cells/gpu-ws5-measure-20261223/measure-r3/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3936,6 +3937,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/gpu-ws3-fused-cuda-backend-20261223",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-23T21:10:01+00:00"
+  },
+  {
+   "git_revision": "1535a33d1dde4638029bd1dc963a19c8e09d1c5e",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/gpu-ws5-hybrid-executor-20261223",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-23T19:20:35+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -5198,6 +5206,15 @@
     "exit_code": 0,
     "counts": {
      "passed": 9
+    }
+   },
+   {
+    "file": "tests/unit/test_hybrid_executor.py",
+    "seconds": 3.67,
+    "exit_code": 0,
+    "counts": {
+     "passed": 15,
+     "skipped": 1
     }
    },
    {
