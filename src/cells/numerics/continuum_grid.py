@@ -1945,6 +1945,10 @@ def _merge_1d_axis_stencils(idx_d, ov_d, *, xp):
     tot = xp.sum(ov_merged, axis=1, keepdims=True)
     row_ok = xp.isfinite(tot) & (tot > 0.0)
     safe_tot = xp.where(row_ok, tot, 1.0)
+    if xp is not np:
+        import jax
+
+        safe_tot = jax.lax.optimization_barrier(xp.broadcast_to(safe_tot, ov_merged.shape))
     w_d = xp.where(row_ok, ov_merged / safe_tot, 0.0)
     return idx_d, w_d
 
@@ -1970,6 +1974,8 @@ def _box_overlap_stencils(
     nx, ny, nz = shape_xyz
     mx, my, mz = box_span_xyz
     p_cnt = pos_m.shape[0]
+    if xp is not np:
+        import jax
 
     pos_ok = xp.all(xp.isfinite(pos_m), axis=1)
     size_ok = xp.all(xp.isfinite(box_sizes_m) & (box_sizes_m > 0.0), axis=1)
@@ -1980,11 +1986,24 @@ def _box_overlap_stencils(
     axis_weights = []
     axis_ok = pos_ok & size_ok
     for d, (n_dim, m_d) in enumerate(zip(shape_xyz, box_span_xyz, strict=True)):
-        u_c = (safe_pos[:, d] - low_m[d]) / dx_m[d]
-        h_d = 0.5 * safe_size[:, d] / dx_m[d]
+        if xp is not np:
+            # Broadcast + barrier dx_m[d] so XLA preserves IEEE 754 division instead of
+            # strength-reducing `/ dx` to `* (1.0 / dx)`, and barrier `(u_c, h_d)` so
+            # LLVM cannot FMA-contract `u_c - h_d`.
+            dx_d = jax.lax.optimization_barrier(xp.broadcast_to(dx_m[d], (p_cnt,)))
+            u_c = (safe_pos[:, d] - low_m[d]) / dx_d
+            h_d = (0.5 * safe_size[:, d]) / dx_d
+            u_c, h_d = jax.lax.optimization_barrier((u_c, h_d))
+        else:
+            u_c = (safe_pos[:, d] - low_m[d]) / dx_m[d]
+            h_d = 0.5 * safe_size[:, d] / dx_m[d]
         u_a = u_c - h_d
         u_b = u_c + h_d
         i0 = xp.floor(u_a).astype(xp.int64)
+        if xp is not np:
+            # Materialize `(u_a, u_b, i0)` once so XLA loop fusion cannot duplicate `i0`
+            # with different contraction across the index (`idx_d`) and overlap (`ov`) paths.
+            u_a, u_b, i0 = jax.lax.optimization_barrier((u_a, u_b, i0))
         raw_i = i0[:, None] + xp.arange(m_d, dtype=xp.int64)[None, :]
         raw_f = raw_i.astype(xp.float64)
         ov = xp.maximum(
@@ -2015,6 +2034,8 @@ def _box_overlap_stencils(
         s_3d = compensated_axis_sum(w_3d, axis=1, xp=xp)[:, None]
         s3_ok = xp.isfinite(s_3d) & (s_3d > 0.0)
         safe_s3 = xp.where(s3_ok, s_3d, 1.0)
+        if xp is not np:
+            safe_s3 = jax.lax.optimization_barrier(xp.broadcast_to(safe_s3, w_3d.shape))
         w_norm = xp.where(axis_ok[:, None] & s3_ok, w_3d / safe_s3, xp.nan)
     return flat_idx, w_norm
 
