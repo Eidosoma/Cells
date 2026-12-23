@@ -2242,6 +2242,209 @@ def _valid_2step_witness():
             ),
             "weights must sum to > 0",
         ),
+        (
+            "ct_dup_inline_team_across_reactions",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(rid="r_a"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {
+                                    **_sample_team_ensemble(),
+                                    "id": "ens_a",
+                                    "mean_channel": "mean_a",
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        **_fr89_reaction(rid="r_b"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {
+                                    **_sample_team_ensemble(),
+                                    "id": "ens_b",
+                                    "mean_channel": "mean_b",
+                                },
+                            }
+                        ],
+                    },
+                ]
+            ),
+            "duplicate team activity channel id 'team_0'",
+        ),
+        (
+            "ct_dup_inline_mean_channel_across_reactions",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(rid="r_a"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {
+                                    **_sample_team_ensemble(),
+                                    "id": "ens_a",
+                                    "mean_channel": "shared_mean",
+                                    "teams": [
+                                        {**_sample_team_ensemble()["teams"][0], "id": "ta0"},
+                                        {**_sample_team_ensemble()["teams"][1], "id": "ta1"},
+                                    ],
+                                },
+                            }
+                        ],
+                    },
+                    {
+                        **_fr89_reaction(rid="r_b"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {
+                                    **_sample_team_ensemble(),
+                                    "id": "ens_b",
+                                    "mean_channel": "shared_mean",
+                                    "teams": [
+                                        {**_sample_team_ensemble()["teams"][0], "id": "tb0"},
+                                        {**_sample_team_ensemble()["teams"][1], "id": "tb1"},
+                                    ],
+                                },
+                            }
+                        ],
+                    },
+                ]
+            ),
+            "duplicate team activity channel id 'shared_mean'",
+        ),
+        (
+            "ct_inline_team_collides_with_top_level",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(rid="r_a"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {
+                                    **_sample_team_ensemble(),
+                                    "id": "ens_inl",
+                                    "mean_channel": "mean_inl",
+                                },
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "duplicate team activity channel id 'team_0'",
+        ),
+        (
+            "ct_inline_channel_not_visible_to_other_reaction",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(rid="r_a"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {**_sample_team_ensemble(), "id": "ens_priv"},
+                            }
+                        ],
+                    },
+                    {
+                        **_fr89_reaction(rid="r_b"),
+                        "modifiers": [
+                            {
+                                "kind": "rational_activity_factor",
+                                "channel": "team_0",
+                                "half_saturation": 0.3,
+                                "reference_activity": 0.5,
+                            }
+                        ],
+                    },
+                ]
+            ),
+            "unknown team channel 'team_0'",
+        ),
+        (
+            "ct_conflicting_signal_default_value",
+            lambda: _fr89_mod_world(
+                collective_teams=[
+                    {
+                        **_sample_team_ensemble(),
+                        "logit_shifts": [
+                            {
+                                "kind": "external_signal",
+                                "signal_id": "sig_x",
+                                "gain": 1.0,
+                                "default_value": 0.1,
+                            },
+                            {
+                                "kind": "external_signal",
+                                "signal_id": "sig_x",
+                                "gain": 0.5,
+                                "default_value": 0.2,
+                            },
+                        ],
+                    }
+                ]
+            ),
+            "conflicting default values for signal_id 'sig_x'",
+        ),
+        (
+            "ct_conflicting_pmf_default_across_inline",
+            lambda: _fr89_mod_world(
+                collective_teams=[
+                    {
+                        **_sample_team_ensemble(),
+                        "shared_shifts": [
+                            {
+                                "kind": "pmf_logistic",
+                                "gain": 1.0,
+                                "reference_mV": -140.0,
+                                "scale_mV": 26.7,
+                                "signal_id": "pmf_mV",
+                                "default_pmf_mV": -150.0,
+                            }
+                        ],
+                    }
+                ],
+                reactions=[
+                    {
+                        **_fr89_reaction(rid="r_inl"),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": {
+                                    "id": "ens_pmf2",
+                                    "mixture": [[1.0]],
+                                    "teams": [
+                                        {
+                                            **_sample_team_ensemble()["teams"][0],
+                                            "id": "team_pmf2",
+                                            "abundance": 1.0,
+                                        }
+                                    ],
+                                    "shared_shifts": [
+                                        {
+                                            "kind": "pmf_tanh",
+                                            "gain": 0.5,
+                                            "reference_mV": -140.0,
+                                            "scale_mV": 30.0,
+                                            "signal_id": "pmf_mV",
+                                            "default_pmf_mV": -135.0,
+                                        }
+                                    ],
+                                },
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "conflicting default values for signal_id 'pmf_mV'",
+        ),
         # workload_competition refusals.
         (
             "wc_budget_non_positive",
@@ -2704,6 +2907,277 @@ def _valid_2step_witness():
                 ]
             ),
             "unknown species 'GHOST_P'",
+        ),
+        # Addendum 2.2: strict unknown-key / unknown-type / zero-silent-drop refusals across every
+        # modifier, team ensemble, workload class, witness, and top-level operator block.
+        (
+            "strict_mod_type_instead_of_kind",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "type": "power_binding",
+                                "species": "R",
+                                "reference_mM": 1.0,
+                                "exponent": 1,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "modifier kind must be one of",
+        ),
+        (
+            "strict_mod_extra_tag_ct",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "channel": "team_0",
+                                "tag": "extra",
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "unknown=.*tag",
+        ),
+        (
+            "strict_mod_null_channel_ct",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "ensemble": _sample_team_ensemble(),
+                                "channel": None,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown team channel None",
+        ),
+        (
+            "strict_mod_extra_key_wc_class",
+            lambda: _fr89_mod_world(
+                workload_classes=[
+                    {
+                        "id": "wc_0",
+                        "budget": 1.0,
+                        "half": 0.5,
+                        "terms": [{"species": "A0", "demand": 1.0}],
+                    }
+                ],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {"kind": "workload_competition", "class_id": "wc_0", "budget": 2.0}
+                        ],
+                    }
+                ],
+            ),
+            "unknown=.*budget",
+        ),
+        (
+            "strict_mod_extra_key_wc_inline",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "workload_competition",
+                                "budget": 1.0,
+                                "half": 0.5,
+                                "terms": [{"species": "A0", "demand": 1.0}],
+                                "extra_tag": 1,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown=.*extra_tag",
+        ),
+        (
+            "strict_mod_extra_key_ra",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "rational_activity_factor",
+                                "channel": "team_0",
+                                "half_saturation": 0.2,
+                                "reference_activity": 0.5,
+                                "misspelled": 1,
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "unknown=.*misspelled",
+        ),
+        (
+            "strict_mod_extra_key_pb",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "R",
+                                "reference_mM": 1.0,
+                                "exponent": 2,
+                                "extra": True,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown=.*extra",
+        ),
+        (
+            "strict_mod_extra_key_mg",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "discrete_motor_gate",
+                                "shaft": 0,
+                                "cw_access": 0.5,
+                                "unknown_gate_opt": 0.1,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown=.*unknown_gate_opt",
+        ),
+        (
+            "strict_mod_extra_key_pr",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "precursor_renewal",
+                                "precursors": [
+                                    {
+                                        "species": "P0",
+                                        "scale_mM": 2.0,
+                                        "half_saturation_mM": 1.0,
+                                        "exponent": 1,
+                                        "typo": 0,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown=.*typo",
+        ),
+        (
+            "strict_ensemble_extra_key_and_null_mean",
+            lambda: _fr89_mod_world(
+                collective_teams=[{**_sample_team_ensemble(), "extra_ens": 1}]
+            ),
+            "unknown=.*extra_ens",
+        ),
+        (
+            "strict_ensemble_null_mean_channel",
+            lambda: _fr89_mod_world(
+                collective_teams=[{**_sample_team_ensemble(), "mean_channel": None}]
+            ),
+            "IDs require nonempty ASCII",
+        ),
+        (
+            "strict_team_shift_unknown_kind",
+            lambda: _fr89_mod_world(
+                collective_teams=[
+                    {
+                        **_sample_team_ensemble(),
+                        "shared_shifts": [{"kind": "mystery_shift", "gain": 1.0}],
+                    }
+                ]
+            ),
+            "shift kind must be one of",
+        ),
+        (
+            "strict_workload_class_extra_key",
+            lambda: _fr89_mod_world(
+                workload_classes=[
+                    {
+                        "id": "wc_0",
+                        "budget": 1.0,
+                        "half": 0.5,
+                        "terms": [{"species": "A0", "demand": 1.0, "extra_t": 1}],
+                    }
+                ]
+            ),
+            "unknown=.*extra_t",
+        ),
+        (
+            "strict_witness_extra_key_outer",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            **_valid_2step_witness(),
+                            "unused_note": "drop_me",
+                        },
+                    }
+                ]
+            ),
+            "unknown=.*unused_note",
+        ),
+        (
+            "strict_witness_extra_key_step",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "intermediates": ["I0"],
+                            "steps": [
+                                {
+                                    **_valid_2step_witness()["steps"][0],
+                                    "tag": "bad",
+                                },
+                                _valid_2step_witness()["steps"][1],
+                            ],
+                        },
+                    }
+                ]
+            ),
+            "unknown=.*tag",
+        ),
+        (
+            "strict_top_level_extra_key",
+            lambda: (
+                lambda r: (
+                    r["model"]["operators"][0].update(unknown_modifier_pool=[]),
+                    r,
+                )[1]
+            )(_fr89_mod_world()),
+            "unknown=.*unknown_modifier_pool",
         ),
     ],
 )

@@ -2486,26 +2486,174 @@ def test_fr89_all_six_constitutive_modifiers_individual_composed_db_and_jax():
     assert float(st_vm.reaction_extent_fmol[1, 11]) == 0.0  # cw1 == 0
     assert float(st_vm.reaction_extent_fmol[2, 11]) > 0.0  # cw1 == 1
 
-    # JAX autodiff wrt BND concentration on composed 6-modifier reaction matches analytical slope.
+    # Single compiled JAX value_and_grad covering:
+    # (a) analytical slope wrt BND on composed 6-modifier reaction (BND^3),
+    # (b) cw_access == 0.0 coexisting with collective_team_activity/rational_activity_factor at
+    #     z = -1000 (finite grad wrt BOTH amounts and reaction_mod_float0, zero log(0) NaN), and
+    # (c) power_binding at exact c(BND) == 0.0 (rate == 0.0 and finite grad wrt amounts).
     bnd_row = row(spec, "BND")
+    f0_cw0 = np.array(p.reaction_mod_float0, dtype=np.float64, copy=True)
+    f0_cw0[p.reaction_mod_kind == 5] = 0.0
+    f1_cw0 = np.array(p.reaction_mod_float1, dtype=np.float64, copy=True)
+    f1_cw0[p.reaction_mod_kind == 5] = 0.0
 
     @jax.jit
-    def grad_bnd(bnd_val):
-        def fn(bv):
-            pj = p_j._replace(amount_reference=p_j.amount_reference.at[bnd_row, 0].set(bv))
+    def grad_rates(amt_ref, f0_vec, f1_vec, ext_vec):
+        def fn(ar, f0v):
+            pj = p_j._replace(
+                amount_reference=ar,
+                reaction_mod_float0=f0v,
+                reaction_mod_float1=f1_vec,
+            )
             net_j = sr._extended_network(pj, m_j, xp=jnp)
             amt_j = sr.node_amounts(st_j, pj, xp=jnp)
-            r_j, _ = sr._extended_route_rates(amt_j, net_j, pj, xp=jnp)
-            return r_j.rate[-1]  # r_all6 (contains BND^3!)
+            r_j, _, ok_j = sr._extended_route_rates(
+                amt_j, net_j, pj, xp=jnp, external_signals=ext_vec, return_mod_valid=True
+            )
+            return jnp.sum(r_j.rate), (r_j.rate, ok_j)
 
-        return jax.value_and_grad(fn)(bnd_val)
+        (_, (rates_out, ok_out)), (g_ar, g_f0) = jax.value_and_grad(
+            fn, argnums=(0, 1), has_aux=True
+        )(amt_ref, f0_vec)
+        return rates_out, ok_out, g_ar, g_f0
 
-    val_g, d_bnd = grad_bnd(jnp.float64(0.7))
-    # r_all6 depends on BND only via (BND / 0.5)^3, so d(rate)/d(BND) == 3 * rate / BND.
-    assert float(d_bnd) == pytest.approx(3.0 * float(val_g) / 0.7, rel=1e-12)
+    ext_def_j = jnp.array([-155.0, 0.15], dtype=jnp.float64)
+    ext_lo_j = jnp.array([-155.0, -1000.0], dtype=jnp.float64)
+    r_g0, ok_g0, g_ar0, g_f0_0 = grad_rates(
+        p_j.amount_reference, p_j.reaction_mod_float0, p_j.reaction_mod_float1, ext_def_j
+    )
+    assert bool(ok_g0)
+    assert np.all(np.isfinite(np.asarray(g_ar0))) and np.all(np.isfinite(np.asarray(g_f0_0)))
+    # Routes depending on BND: r_pb1 (idx 8, power 1), r_pb3 (idx 9, power 3), r_all6 (idx 14, 3).
+    exp_d_bnd = (
+        1.0 * float(r_g0[8]) + 3.0 * float(r_g0[9]) + 3.0 * float(r_g0[14])
+    ) / 0.7
+    assert float(g_ar0[bnd_row, 0]) == pytest.approx(exp_d_bnd, rel=1e-12)
 
-    # 4. Overflow/underflow safety: extreme logit (+/-1000) & extreme workload/precursor scales.
+    # (b) cw_access == 0.0 & release_fraction == 0.0 at z = -1000: zero NaN in forward & grad!
+    r_cw0_j, ok_cw0_j, g_ar_cw0, g_f0_cw0 = grad_rates(
+        p_j.amount_reference,
+        jnp.asarray(f0_cw0),
+        jnp.asarray(f1_cw0),
+        ext_lo_j,
+    )
+    assert bool(ok_cw0_j)
+    assert float(r_cw0_j[10]) == 0.0 and float(r_cw0_j[14]) == 0.0  # r_mg_acc & r_all6 zero-gated.
+    assert np.all(np.isfinite(np.asarray(r_cw0_j)))
+    assert np.all(np.isfinite(np.asarray(g_ar_cw0)))
+    assert np.all(np.isfinite(np.asarray(g_f0_cw0)))
+
+    # (c) exact c(BND) == 0.0 in JAX: power_binding zero-gated, finite grad wrt amounts.
+    ar_bnd0 = p_j.amount_reference.at[bnd_row, 0].set(0.0)
+    r_b0_j, ok_b0_j, g_ar_b0, g_f0_b0 = grad_rates(
+        ar_bnd0, p_j.reaction_mod_float0, p_j.reaction_mod_float1, ext_def_j
+    )
+    assert bool(ok_b0_j)
+    assert float(r_b0_j[8]) == 0.0 and float(r_b0_j[9]) == 0.0 and float(r_b0_j[14]) == 0.0
+    assert np.all(np.isfinite(np.asarray(g_ar_b0))) and np.all(np.isfinite(np.asarray(g_f0_b0)))
+
+    # 4. Strict errstate with cw_access == 0.0 & release_fraction == 0.0/1.0 across all 3 motor
+    #    modes (normal & z = -1000), plus exact c == 0.0 limits & fail-closed invalid amounts.
+    p_cw0 = p._replace(reaction_mod_float0=f0_cw0, reaction_mod_float1=f1_cw0)
+    f1_ret1 = np.array(p.reaction_mod_float1, dtype=np.float64, copy=True)
+    f1_ret1[p.reaction_mod_kind == 5] = 1.0
+    p_ret1 = p._replace(reaction_mod_float0=f0_cw0, reaction_mod_float1=f1_ret1)
+    ext_neg1000 = sr.pack_external_signals(spec, {"pmf_mV": -155.0, "fluct": -1000.0})
     with np.errstate(divide="raise", invalid="raise", over="raise"):
+        for p_case in (p_cw0, p_ret1):
+            for ext_v in (None, ext_neg1000):
+                r_z, _, ok_z = sr._extended_route_rates(
+                    n0,
+                    net,
+                    p_case,
+                    xp=np,
+                    motor_cw={0: 1, 1: 1},
+                    external_signals=ext_v,
+                    return_mod_valid=True,
+                )
+                assert bool(ok_z) and np.all(np.isfinite(r_z.rate))
+                assert float(r_z.rate[10]) == 0.0 and float(r_z.rate[14]) == 0.0
+        # retain mode with release_fraction == 1.0 at cw == 1 gives exact 0.0.
+        r_ret0, _, ok_ret0 = sr._extended_route_rates(
+            n0, net, p_ret1, xp=np, motor_cw={0: 1, 1: 1}, return_mod_valid=True
+        )
+        assert bool(ok_ret0) and float(r_ret0.rate[12]) == 0.0
+
+        # Exact c == 0.0 limits across all 4 concentration-reading modifier families:
+        net_row = {s.identity.id: i for i, s in enumerate(spec.model.operators[0].species)}
+
+        def _amt_with(**overrides):
+            arr = n0.copy()
+            for sp_k, val_k in overrides.items():
+                arr[net_row[sp_k], 0] = val_k
+            return arr
+
+        # (i) power_binding at c(BND) == 0.0: zero-masked without altering other routes.
+        lm_b0, act_b0, ok_b0 = sr.evaluate_constitutive_modifiers(
+            _amt_with(BND=0.0), net, p, xp=np
+        )
+        assert bool(ok_b0)
+        assert not bool(act_b0[8]) and not bool(act_b0[9]) and not bool(act_b0[14])
+        assert bool(act_b0[0]) and bool(act_b0[5]) and bool(act_b0[13])
+        r_pb0, _, ok_pb0 = sr._extended_route_rates(
+            _amt_with(BND=0.0), net, p, xp=np, return_mod_valid=True
+        )
+        assert bool(ok_pb0)
+        assert float(r_pb0.rate[8]) == 0.0 and float(r_pb0.rate[9]) == 0.0
+        assert float(r_pb0.rate[14]) == 0.0
+
+        # (ii) precursor_renewal at c(PR0..PR2) == 0.0: exact (P_i / K_i)^n_i limit.
+        r_pr0, _, ok_pr0 = sr._extended_route_rates(
+            _amt_with(PR0=0.0, PR1=0.0, PR2=0.0), net, p, xp=np, return_mod_valid=True
+        )
+        assert bool(ok_pr0)
+        exp_pr0 = ((3.0 / 0.6) ** 4) * (1.4 / 0.8) * (2.0 / 0.9)
+        assert float(r_pr0.rate[13]) == pytest.approx(float(r_pr0.rate[0]) * exp_pr0, rel=1e-13)
+
+        # (iii) workload_competition & collective_team_activity at c == 0.0 (species_weights,
+        #       linear_fraction, ratio 0/c == 0 and c/0 == 1).
+        for zero_dict in (
+            dict(T0=0.0, T1=0.0, T2=0.0, LIG=0.0),
+            dict(OX=0.0),
+            dict(RED=0.0),
+        ):
+            c_case = {**conc, **zero_dict}
+            r_c0, _, ok_c0 = sr._extended_route_rates(
+                _amt_with(**zero_dict), net, p, xp=np, return_mod_valid=True
+            )
+            assert bool(ok_c0)
+            exp_c0 = analytical_modifiers(c_case, 1, 0)
+            for idx_r in (1, 2, 3, 4, 5, 6, 7):
+                assert float(r_c0.rate[idx_r]) == pytest.approx(
+                    float(r_c0.rate[0]) * exp_c0[idx_r], rel=1e-13, abs=1e-15
+                )
+        # Specifically verify workload_competition at all-zero demand hits exact budget/half = 6.0.
+        r_wc0, _, ok_wc0 = sr._extended_route_rates(
+            _amt_with(T0=0.0, T1=0.0, T2=0.0), net, p, xp=np, return_mod_valid=True
+        )
+        assert bool(ok_wc0)
+        assert float(r_wc0.rate[5]) == pytest.approx(float(r_wc0.rate[0]) * (3.0 / 0.5), rel=1e-13)
+
+        # (iv) Fail-closed invalid inputs: 0/0 ratio, proton_sensor c == 0, negative / NaN / inf.
+        for bad_ov in (
+            dict(OX=0.0, RED=0.0),
+            dict(SH_B=0.0),
+            dict(SH_F=0.0),
+            dict(H_P=0.0),
+            dict(BND=-0.1),
+            dict(BND=np.nan),
+            dict(BND=np.inf),
+            dict(PR0=-0.1),
+            dict(T0=-0.1),
+            dict(LIG=-0.1),
+            dict(OX=-0.1),
+        ):
+            _, _, ok_bad = sr.evaluate_constitutive_modifiers(
+                _amt_with(**bad_ov), net, p, xp=np
+            )
+            assert not bool(ok_bad), bad_ov
+
+        # Overflow/underflow safety: extreme logit (+/-1000) & _weighted_log_activity(-inf).
         ext_hi = sr.pack_external_signals(spec, {"pmf_mV": -155.0, "fluct": 1000.0})
         r_hi, _, ok_hi = sr._extended_route_rates(
             n0, net, p, xp=np, external_signals=ext_hi, return_mod_valid=True
@@ -2516,6 +2664,22 @@ def test_fr89_all_six_constitutive_modifiers_individual_composed_db_and_jax():
             n0, net, p, xp=np, external_signals=ext_lo, return_mod_valid=True
         )
         assert bool(ok_lo) and np.all(np.isfinite(r_lo.rate))
+        w_ninf = sr._weighted_log_activity(
+            np.array([[0.4, 0.6]]), np.array([[-np.inf], [-np.inf]]), xp=np
+        )
+        assert float(w_ninf[0, 0]) == -np.inf and not np.isnan(float(w_ninf[0, 0]))
+
+    # Extreme concentrations: finite huge c = 1e305 stays finite, and c = 1e308 overflowing team
+    # logits to +inf fails closed cleanly (ok == False) with zero NaN in route_log_mod.
+    amt_305 = _amt_with(T0=1e305, T1=1e305, T2=1e305)
+    with np.errstate(over="ignore", divide="raise", invalid="raise"):
+        lm_305, _, ok_305 = sr.evaluate_constitutive_modifiers(amt_305, net, p, xp=np)
+    assert bool(ok_305) and np.all(np.isfinite(lm_305))
+    amt_huge = _amt_with(T0=1e308, T1=1e308, T2=1e308)
+    with np.errstate(over="ignore", divide="raise", invalid="raise"):
+        lm_huge, _, ok_huge = sr.evaluate_constitutive_modifiers(amt_huge, net, p, xp=np)
+    assert not bool(ok_huge)
+    assert not np.any(np.isnan(lm_huge))
 
     # 5. Runtime fail-closed checks on host pack helpers (non-binary JIT case verified above).
     with pytest.raises(sr.ConfigError, match="invalid motor shaft index"):

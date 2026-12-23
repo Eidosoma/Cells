@@ -2392,3 +2392,44 @@ def test_fr89_export_extended_reaction_graph_batch_signature_and_working_size():
     )
     assert float(obs_cw["reaction_dissipation_rate_pJ_per_s"][0]) >= 0.0
     assert float(obs_ccw["reaction_dissipation_rate_pJ_per_s"][0]) >= 0.0
+
+    # Observe fails closed on invalid runtime motor_cw (non-binary) & non-finite external_signals.
+    for bad_cw in ([0.5, 0.0], [-1.0, 0.0], [2.0, 0.0], [np.nan, 0.0]):
+        with pytest.raises(species_reactions.ConfigError, match="invalid constitutive modifier"):
+            op.observe({}, st, ctrl, p, None, model, spec, motor_cw=bad_cw)
+    for bad_ext in ([np.nan], [np.inf], [-np.inf]):
+        with pytest.raises(species_reactions.ConfigError, match="invalid constitutive modifier"):
+            op.observe({}, st, ctrl, p, None, model, spec, external_signals=bad_ext)
+
+    # Non-modifier ExtendedLocalSpeciesReactions refuses non-None motor_cw / external_signals.
+    raw_nm = rfx.species_world(("P",), faces=False, dt=0.01, end=0.02)
+    listed_nm = [
+        rfx.species("S", moieties={"m": 1}, mu=0.3),
+        rfx.species("P", moieties={"m": 1}, mu=-0.3),
+    ]
+    rxn_nm = {
+        "id": "r_nm",
+        "sites": {"cells": ["cell_0"]},
+        "reactants": {"S": 1},
+        "products": {"P": 1},
+        "law": species_reactions.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 0.5,
+        "saturation_mM": {"S": 0.5, "P": 0.5},
+        "denominator": "common_modular",
+        "affinity_share": 1,
+        "factors": [],
+    }
+    raw_nm = rfx.with_reactions(raw_nm, listed_nm, [rxn_nm], [("r_nm", None, [(0.0, 1.0)])], c0=1.0)
+    spec_nm = parse_spec(raw_nm)
+    model_nm = get_model(spec_nm.model)
+    op_nm = model_nm.operators[0]
+    st_nm, p_nm = model_nm.initial_values(spec_nm)
+    assert not species_reactions._has_constitutive_modifiers(p_nm)
+    for kw in (dict(motor_cw={0: 1}), dict(motor_cw=[0]), dict(external_signals=[0.0])):
+        with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
+            op_nm.half_step(st_nm, 0.001, ctrl, p_nm, xp=np, **kw)
+        with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
+            op_nm.observe({}, st_nm, ctrl, p_nm, None, model_nm, spec_nm, **kw)
+        with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
+            species_reactions.stage_report(st_nm, ctrl, p_nm, 0.002, **kw)

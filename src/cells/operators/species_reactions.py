@@ -962,7 +962,7 @@ def _witness_to_dict(witness):
     return out
 
 
-def _parse_team_shift(raw, listed, what):
+def _parse_team_shift(raw, listed, what, signal_defaults=None):
     if not isinstance(raw, dict) or raw.get("kind") not in TEAM_SHIFT_KINDS:
         raise ConfigError(
             f"{LAW_ID}: {what}'s shift kind must be one of " + ", ".join(TEAM_SHIFT_KINDS)
@@ -1008,6 +1008,13 @@ def _parse_team_shift(raw, listed, what):
             if "default_pmf_mV" in raw
             else ref_mV
         )
+        if signal_defaults is not None:
+            if sig_id in signal_defaults and signal_defaults[sig_id] != default_pmf:
+                raise ConfigError(
+                    f"{LAW_ID}: conflicting default values for signal_id {sig_id!r} "
+                    f"({signal_defaults[sig_id]} vs {default_pmf})"
+                )
+            signal_defaults[sig_id] = default_pmf
         sb = sf = ph = None
         thermal_mV = 0.0
         ref_h = 1.0
@@ -1060,12 +1067,21 @@ def _parse_team_shift(raw, listed, what):
         if opt in raw:
             keys.add(opt)
     _fields(raw, keys, f"{what} shift")
+    sig_id = identifier(raw["signal_id"])
+    default_val = _number(raw.get("default_value", 0.0), f"{what}'s shift default_value")
+    if signal_defaults is not None:
+        if sig_id in signal_defaults and signal_defaults[sig_id] != default_val:
+            raise ConfigError(
+                f"{LAW_ID}: conflicting default values for signal_id {sig_id!r} "
+                f"({signal_defaults[sig_id]} vs {default_val})"
+            )
+        signal_defaults[sig_id] = default_val
     return TeamShift(
         kind=kind,
         gain=_number(raw["gain"], f"{what}'s shift gain"),
         reference=_number(raw.get("reference", 0.0), f"{what}'s shift reference"),
-        signal_id=identifier(raw["signal_id"]),
-        default_value=_number(raw.get("default_value", 0.0), f"{what}'s shift default_value"),
+        signal_id=sig_id,
+        default_value=default_val,
     )
 
 
@@ -1117,7 +1133,9 @@ def _ensemble_mean_channel(ensemble):
     return ensemble.mean_channel if ensemble.mean_channel is not None else f"{ensemble.id}_mean"
 
 
-def _parse_team_ensemble(raw, listed, seen_channels, seen_ensemble_ids, what):
+def _parse_team_ensemble(
+    raw, listed, seen_channels, seen_ensemble_ids, what, signal_defaults=None
+):
     if not isinstance(raw, dict):
         raise ConfigError(f"{LAW_ID}: {what} must be a mapping")
     keys = {"id", "teams", "mixture"}
@@ -1179,7 +1197,10 @@ def _parse_team_ensemble(raw, listed, seen_channels, seen_ensemble_ids, what):
         shifts_raw = t_raw.get("shifts", [])
         if type(shifts_raw) is not list:
             raise ConfigError(f"{LAW_ID}: team {tid!r}'s shifts must be a list")
-        shifts = tuple(_parse_team_shift(s, listed, f"team {tid}") for s in shifts_raw)
+        shifts = tuple(
+            _parse_team_shift(s, listed, f"team {tid}", signal_defaults=signal_defaults)
+            for s in shifts_raw
+        )
         teams.append(
             TeamChannel(
                 tid,
@@ -1221,14 +1242,21 @@ def _parse_team_ensemble(raw, listed, seen_channels, seen_ensemble_ids, what):
     shared_raw = raw.get("shared_shifts", [])
     if type(shared_raw) is not list:
         raise ConfigError(f"{LAW_ID}: ensemble {eid!r}'s shared_shifts must be a list")
-    shared_shifts = tuple(_parse_team_shift(s, listed, f"ensemble {eid}") for s in shared_raw)
+    shared_shifts = tuple(
+        _parse_team_shift(s, listed, f"ensemble {eid}", signal_defaults=signal_defaults)
+        for s in shared_raw
+    )
     logit_raw = raw.get("logit_shifts", [])
     if type(logit_raw) is not list:
         raise ConfigError(f"{LAW_ID}: ensemble {eid!r}'s logit_shifts must be a list")
-    logit_shifts = tuple(_parse_team_shift(s, listed, f"ensemble {eid}") for s in logit_raw)
-    mean_ch_decl = raw.get("mean_channel", None)
-    if mean_ch_decl is not None:
-        mean_ch_decl = identifier(mean_ch_decl)
+    logit_shifts = tuple(
+        _parse_team_shift(s, listed, f"ensemble {eid}", signal_defaults=signal_defaults)
+        for s in logit_raw
+    )
+    if "mean_channel" in raw:
+        mean_ch_decl = identifier(raw["mean_channel"])
+    else:
+        mean_ch_decl = None
     mean_ch = mean_ch_decl if mean_ch_decl is not None else f"{eid}_mean"
     if mean_ch in seen_channels or mean_ch in team_ids:
         raise ConfigError(f"{LAW_ID}: duplicate team activity channel id {mean_ch!r}")
@@ -1336,10 +1364,12 @@ def _parse_modifiers(
     law,
     top_channels,
     top_team_only,
+    seen_channels,
     seen_ensemble_ids,
     workload_class_ids,
     motor_shaft_count,
     shaft_defaults,
+    signal_defaults,
 ):
     if type(raw) is not list:
         raise ConfigError(f"{LAW_ID}: reaction {name}'s modifiers must be an explicit list")
@@ -1351,7 +1381,8 @@ def _parse_modifiers(
     if not raw:
         return ()
     # Pass 1: parse any inline team ensembles on this reaction so sibling rational_activity_factor
-    # modifiers on the same reaction can reference them regardless of list order.
+    # modifiers on the same reaction can reference them regardless of list order. Global uniqueness
+    # is enforced via seen_channels while reaction-local visibility stays scoped to local_channels.
     local_channels = set(top_channels)
     local_team_only = set(top_team_only)
     inline_by_pos = {}
@@ -1365,10 +1396,13 @@ def _parse_modifiers(
             ens = _parse_team_ensemble(
                 entry["ensemble"],
                 listed,
-                local_channels,
+                seen_channels,
                 seen_ensemble_ids,
                 f"reaction {name} inline collective_team_activity ensemble",
+                signal_defaults=signal_defaults,
             )
+            local_channels.update(t.id for t in ens.teams)
+            local_channels.add(_ensemble_mean_channel(ens))
             local_team_only.update(t.id for t in ens.teams)
             inline_by_pos[idx] = ens
 
@@ -1429,8 +1463,9 @@ def _parse_modifiers(
                         f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} {mode!r} mode does "
                         "not accept 'weights'"
                     )
-                ch = entry.get("channel")
-                if ch is None:
+                if "channel" in entry:
+                    ch = entry["channel"]
+                else:
                     if ens is None:
                         raise ConfigError(
                             f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} modifier requires "
@@ -1767,10 +1802,12 @@ def _reaction(
     *,
     top_channels=frozenset(),
     top_team_only=frozenset(),
+    seen_channels=None,
     seen_ensemble_ids=None,
     workload_class_ids=frozenset(),
     motor_shaft_count=None,
     shaft_defaults=None,
+    signal_defaults=None,
 ):
     listed = {s.identity.id for s in species}
     mu_by_name = {s.identity.id: float(s.standard_mu_RT) for s in species}
@@ -1884,10 +1921,12 @@ def _reaction(
                 law,
                 top_channels,
                 top_team_only,
+                set(top_channels) if seen_channels is None else seen_channels,
                 set() if seen_ensemble_ids is None else seen_ensemble_ids,
                 workload_class_ids,
                 motor_shaft_count,
                 {} if shaft_defaults is None else shaft_defaults,
+                {} if signal_defaults is None else signal_defaults,
             )
     elif law == MASS_ACTION:
         if alpha > MAX_MOLECULARITY:
@@ -1973,6 +2012,7 @@ def parse_reactions(raw, base):
     top_channels = set()
     top_team_only = set()
     seen_ensemble_ids = set()
+    signal_defaults = {}
     if "collective_teams" in raw:
         ct_raw = raw["collective_teams"]
         if type(ct_raw) is not list or not ct_raw:
@@ -1980,11 +2020,17 @@ def parse_reactions(raw, base):
         parsed_ct = []
         for entry in ct_raw:
             ens = _parse_team_ensemble(
-                entry, listed, top_channels, seen_ensemble_ids, "collective_teams ensemble"
+                entry,
+                listed,
+                top_channels,
+                seen_ensemble_ids,
+                "collective_teams ensemble",
+                signal_defaults=signal_defaults,
             )
             top_team_only.update(t.id for t in ens.teams)
             parsed_ct.append(ens)
         collective_teams = tuple(parsed_ct)
+    seen_channels = set(top_channels)
     workload_classes = ()
     if "workload_classes" in raw:
         workload_classes = _parse_workload_classes(raw["workload_classes"], listed)
@@ -2008,10 +2054,12 @@ def parse_reactions(raw, base):
             species,
             top_channels=top_channels,
             top_team_only=top_team_only,
+            seen_channels=seen_channels,
             seen_ensemble_ids=seen_ensemble_ids,
             workload_class_ids=workload_class_ids,
             motor_shaft_count=motor_shaft_count,
             shaft_defaults=shaft_defaults,
+            signal_defaults=signal_defaults,
         )
         reactions.append(reaction)
         routes += own
@@ -3671,6 +3719,15 @@ def stage_report(
             motor_cw=motor_cw,
             external_signals=external_signals,
         )
+    if motor_cw is not None:
+        raise ConfigError(
+            f"{LAW_ID}: motor_cw supplied on a reaction network with no constitutive modifiers"
+        )
+    if external_signals is not None:
+        raise ConfigError(
+            f"{LAW_ID}: external_signals supplied on a reaction network with no constitutive "
+            "modifiers"
+        )
     multiplier = np.asarray(control.reaction_multiplier)
     step = half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes, active=active)
     net = network(p, multiplier, xp=np, volumes=volumes, active=active)
@@ -4803,6 +4860,23 @@ def _has_constitutive_modifiers(p) -> bool:
     return mod_kind is not None and mod_kind.shape[0] > 0
 
 
+def _constitutive_modifier_kwargs(p, motor_cw, external_signals):
+    """Forward modifier runtime overrides iff ``p`` binds constitutive modifiers; fail closed
+    when non-None overrides are passed to a non-modifier extended world (0 JAX ops when None)."""
+    if _has_constitutive_modifiers(p):
+        return dict(motor_cw=motor_cw, external_signals=external_signals)
+    if motor_cw is not None:
+        raise ConfigError(
+            f"{LAW_ID}: motor_cw supplied on a reaction network with no constitutive modifiers"
+        )
+    if external_signals is not None:
+        raise ConfigError(
+            f"{LAW_ID}: external_signals supplied on a reaction network with no constitutive "
+            "modifiers"
+        )
+    return {}
+
+
 def _unwrap_declaration(declaration_or_spec):
     if type(declaration_or_spec) is Reactions:
         return declaration_or_spec
@@ -4983,24 +5057,40 @@ def _weighted_log_activity(weights_mat, log_vals, *, xp):
     fallback = log_terms[xp.arange(k_rows), first_idx, :]
     masked_terms = xp.where(pos[:, :, None], log_terms, fallback[:, None, :])
     m_max = xp.max(masked_terms, axis=1)
+    finite_m = xp.isfinite(m_max)
+    safe_m = xp.where(finite_m, m_max, 0.0)
+    active = pos[:, :, None] & finite_m[:, None, :] & xp.isfinite(log_terms)
     scaled = xp.where(
-        pos[:, :, None],
-        xp.exp(xp.where(pos[:, :, None], log_terms - m_max[:, None, :], 0.0)),
+        active,
+        xp.exp(xp.where(active, log_terms - safe_m[:, None, :], 0.0)),
         0.0,
     )
-    return m_max + xp.log(species_sum(xp.moveaxis(scaled, 1, 0), xp=xp))
+    sum_scaled = species_sum(xp.moveaxis(scaled, 1, 0), xp=xp)
+    return xp.where(finite_m, safe_m + xp.log(xp.where(finite_m, sum_scaled, 1.0)), m_max)
 
 
-def evaluate_collective_teams(c, log_c, p, *, xp=jnp, external_signals=None):
+def evaluate_collective_teams(
+    c,
+    log_c,
+    p,
+    *,
+    xp=jnp,
+    external_signals=None,
+    pos_a=None,
+    nonneg_a=None,
+    node_mask=None,
+):
     """Evaluate all declared ``collective_team_activity`` ensembles on concentrations ``c`` and
     ``log_c`` [rows, node].
 
-    Returns ``(log_ch_a, log_ch_1ma, log_wt, ext_valid)`` where:
+    Returns ``(log_ch_a, log_ch_1ma, log_wt, team_valid)`` where:
     - ``log_ch_a`` [N_team + N_ens, node]: overflow/underflow-safe ``ln(a_c)`` per team channel
       followed by each ensemble's abundance-weighted mean ``ln(mean_a)``;
     - ``log_ch_1ma`` [N_team + N_ens, node]: cancellation-free ``ln(1 - a_c)`` & ``ln(1 - mean_a)``;
     - ``log_wt`` [N_wt, node]: custom non-negative weighted team combinations ``ln(sum w_t a_t)``;
-    - ``ext_valid``: scalar bool, True iff all runtime external signals are finite.
+    - ``team_valid``: scalar bool, True iff runtime external signals, referenced species inputs
+      (non-negative finite, non-0/0 ratios, strictly positive proton sensors), and team logits are
+      all valid on ``node_mask``.
     """
     n_teams = p.reaction_mod_team_params.shape[0]
     n_nodes = c.shape[1]
@@ -5009,15 +5099,28 @@ def evaluate_collective_teams(c, log_c, p, *, xp=jnp, external_signals=None):
         _, ext_valid = _resolve_external_signals(external_signals, p, n_nodes, xp=xp)
         return empty, empty, empty, ext_valid
 
+    if pos_a is None or nonneg_a is None:
+        fin_c = xp.isfinite(c)
+        safe_fin_c = xp.where(fin_c, c, 0.0)
+        if pos_a is None:
+            pos_a = fin_c & (safe_fin_c > 0.0)
+        if nonneg_a is None:
+            nonneg_a = fin_c & (safe_fin_c >= 0.0)
+    if node_mask is None:
+        node_mask = xp.ones(n_nodes, dtype=bool)
+    c_safe = xp.where(pos_a, c, 0.0)
+    amt_ok = xp.asarray(True)
+
     w_tw = p.reaction_mod_team_weight_species.shape[1]
     if w_tw > 0:
+        w_sp = p.reaction_mod_team_weight_species
         w_valid = p.reaction_mod_team_weight_valid[:, :, None]
-        w_terms = xp.where(
-            w_valid,
-            p.reaction_mod_team_weight_val[:, :, None]
-            * c[p.reaction_mod_team_weight_species, :],
-            0.0,
+        w_val = p.reaction_mod_team_weight_val[:, :, None]
+        amt_ok = amt_ok & xp.all(
+            xp.where(w_valid & node_mask[None, None, :], nonneg_a[w_sp, :], True)
         )
+        w_active = w_valid & (w_val != 0.0)
+        w_terms = xp.where(w_active, w_val * xp.where(w_active, c_safe[w_sp, :], 0.0), 0.0)
         w_sum = species_sum(xp.moveaxis(w_terms, 1, 0), xp=xp)
     else:
         w_sum = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
@@ -5028,7 +5131,10 @@ def evaluate_collective_teams(c, log_c, p, *, xp=jnp, external_signals=None):
     setpoint = params[:, 2:3]
     total_scale = params[:, 3:4]
     team_gain = params[:, 4:5]
-    raw_shift = site_logit * (w_sum / total_scale - setpoint)
+    sl_nz = site_logit != 0.0
+    raw_shift = xp.where(
+        sl_nz, site_logit * xp.where(sl_nz, w_sum / total_scale - setpoint, 0.0), 0.0
+    )
 
     n_shift = p.reaction_mod_team_shift_kind.shape[0]
     ext_vals, ext_valid = _resolve_external_signals(external_signals, p, n_nodes, xp=xp)
@@ -5046,35 +5152,58 @@ def evaluate_collective_teams(c, log_c, p, *, xp=jnp, external_signals=None):
         sp2 = p.reaction_mod_team_shift_sp[:, 2]
         if ext_vals.shape[0] > 0:
             safe_ext_idx = xp.maximum(p.reaction_mod_team_shift_ext, 0)
-            u_ext = xp.where(
+            u_ext_raw = xp.where(
                 (p.reaction_mod_team_shift_ext >= 0)[:, None], ext_vals[safe_ext_idx, :], 0.0
             )
+            u_ext = xp.where(xp.isfinite(u_ext_raw), u_ext_raw, 0.0)
         else:
             u_ext = xp.zeros((n_shift, n_nodes), dtype=xp.float64)
-        # 1: linear_fraction
-        val1 = gain * (c[sp0, :] / scale - ref)
-        # 2: ratio (overflow-free sigmoid of log ratio)
-        dlog = xp.where(sh_kind == 2, log_c[sp0, :] - log_c[sp1, :], 0.0)
-        frac2 = xp.exp(-xp.logaddexp(0.0, -dlog))
-        val2 = gain * (frac2 - ref)
-        # 3 & 4: pmf_logistic & pmf_tanh (optional log-ratio proton sensor)
+        # 1: linear_fraction (exact c == 0 limit; fail closed on negative/non-finite).
+        is_sh1 = sh_kind == 1
+        sh1_ok = xp.all(xp.where(is_sh1 & node_mask[None, :], nonneg_a[sp0, :], True))
+        val1 = xp.where(is_sh1, gain * (xp.where(is_sh1, c_safe[sp0, :], 0.0) / scale - ref), 0.0)
+        # 2: ratio (exact 0/c = 0 and c/0 = 1 limits; fail closed on 0/0 or negative/non-finite).
+        is_sh2 = sh_kind == 2
+        pos_num = pos_a[sp0, :]
+        pos_den = pos_a[sp1, :]
+        nn_num = nonneg_a[sp0, :]
+        nn_den = nonneg_a[sp1, :]
+        sh2_ok = xp.all(
+            xp.where(is_sh2 & node_mask[None, :], nn_num & nn_den & (pos_num | pos_den), True)
+        )
+        both_pos = is_sh2 & pos_num & pos_den
+        dlog = xp.where(both_pos, log_c[sp0, :] - log_c[sp1, :], 0.0)
+        frac2_pos = xp.exp(-xp.logaddexp(0.0, -dlog))
+        frac2 = xp.where(both_pos, frac2_pos, xp.where(pos_num & ~pos_den, 1.0, 0.0))
+        val2 = xp.where(is_sh2, gain * (frac2 - ref), 0.0)
+        # 3 & 4: pmf_logistic & pmf_tanh (optional log-ratio proton sensor requires c > 0).
+        is_sh34 = (sh_kind == 3) | (sh_kind == 4)
+        use_sensor = is_sh34 & has_sensor
+        sensor_pos = pos_a[sp0, :] & pos_a[sp1, :] & pos_a[sp2, :]
+        sh_sensor_ok = xp.all(xp.where(use_sensor & node_mask[None, :], sensor_pos, True))
+        safe_sensor = use_sensor & sensor_pos
         sensor_delta = xp.where(
-            has_sensor,
-            thermal_mV * (log_c[sp0, :] - log_c[sp1, :] + xp.log(ref_h_mM) - log_c[sp2, :]),
+            safe_sensor,
+            thermal_mV
+            * (
+                xp.where(safe_sensor, log_c[sp0, :], 0.0)
+                - xp.where(safe_sensor, log_c[sp1, :], 0.0)
+                + xp.log(xp.where(use_sensor, ref_h_mM, 1.0))
+                - xp.where(safe_sensor, log_c[sp2, :], 0.0)
+            ),
             0.0,
         )
-        pmf_arg = xp.where(
-            (sh_kind == 3) | (sh_kind == 4), (u_ext + sensor_delta - ref) / scale, 0.0
-        )
+        pmf_arg = xp.where(is_sh34, (u_ext + sensor_delta - ref) / scale, 0.0)
         val3 = gain * (xp.exp(-xp.logaddexp(0.0, -pmf_arg)) - 0.5)
         val4 = gain * xp.tanh(pmf_arg)
         # 5: external_signal
         val5 = gain * (u_ext - ref)
+        amt_ok = amt_ok & sh1_ok & sh2_ok & sh_sensor_ok
         shift_val = xp.where(
-            sh_kind == 1,
+            is_sh1,
             val1,
             xp.where(
-                sh_kind == 2,
+                is_sh2,
                 val2,
                 xp.where(sh_kind == 3, val3, xp.where(sh_kind == 4, val4, val5)),
             ),
@@ -5098,10 +5227,18 @@ def evaluate_collective_teams(c, log_c, p, *, xp=jnp, external_signals=None):
         shared_add = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
         logit_add = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
 
+    mix = p.reaction_mod_team_mixture[:, :, None]
+    mix_nz = mix != 0.0
     coupled = species_sum(
-        xp.moveaxis(p.reaction_mod_team_mixture[:, :, None] * raw_shift[None, :, :], 1, 0), xp=xp
+        xp.moveaxis(
+            xp.where(mix_nz, mix * xp.where(mix_nz, raw_shift[None, :, :], 0.0), 0.0), 1, 0
+        ),
+        xp=xp,
     )
-    z = rest_logit + team_gain * (coupled + shared_add) + logit_add
+    tg_nz = team_gain != 0.0
+    scaled_team = xp.where(tg_nz, team_gain * xp.where(tg_nz, coupled + shared_add, 0.0), 0.0)
+    z = rest_logit + scaled_team + logit_add
+    z_finite = xp.all(xp.where(node_mask[None, :], xp.isfinite(z) & xp.isfinite(raw_shift), True))
     log_a = -xp.logaddexp(0.0, -z)
     log_1ma = -xp.logaddexp(0.0, z)
     ens_abund = p.reaction_mod_team_ens_abund
@@ -5115,7 +5252,8 @@ def evaluate_collective_teams(c, log_c, p, *, xp=jnp, external_signals=None):
         log_wt = _weighted_log_activity(p.reaction_mod_team_custom_weights, log_a, xp=xp)
     else:
         log_wt = xp.zeros((0, n_nodes), dtype=xp.float64)
-    return log_ch_a, log_ch_1ma, log_wt, ext_valid
+    team_valid = ext_valid & amt_ok & z_finite
+    return log_ch_a, log_ch_1ma, log_wt, team_valid
 
 
 def evaluate_constitutive_modifiers(
@@ -5126,22 +5264,31 @@ def evaluate_constitutive_modifiers(
 
     Returns ``(route_log_mod, route_mod_active, mod_valid)``:
     - ``route_log_mod`` [route]: composed sum of ``ln(m_k)`` across all modifiers attached to each
-      route (``0.0`` where no modifiers attach or where a discrete gate is zero);
+      route (``0.0`` where no modifiers attach or where a discrete gate or zero binding factor is
+      zero);
     - ``route_mod_active`` [route] bool: True iff every attached modifier is strictly positive;
     - ``mod_valid`` scalar bool: True iff all runtime inputs (binary shaft states, finite external
-      signals) and all active modifier log-factors are finite.
+      signals, non-negative finite referenced amounts, valid ratios/sensors) and all active
+      modifier log-factors are finite.
     """
     n_routes = net.node.shape[0]
     if not _has_constitutive_modifiers(p):
+        _constitutive_modifier_kwargs(p, motor_cw, external_signals)
         return (
             xp.zeros(n_routes, dtype=xp.float64),
             xp.ones(n_routes, dtype=bool),
             xp.asarray(True),
         )
-    safe_vol_node = xp.where((net.volume > 0.0) & xp.isfinite(net.volume), net.volume, 1.0)
-    safe_amounts = xp.where((amounts > 0.0) & xp.isfinite(amounts), amounts, 1.0)
-    c = safe_amounts / safe_vol_node[None, :]
-    log_c = xp.log(safe_amounts) - xp.log(safe_vol_node)[None, :]
+    fin_v = xp.isfinite(net.volume)
+    vol_ok = fin_v & (xp.where(fin_v, net.volume, 0.0) > 0.0)
+    safe_vol_node = xp.where(vol_ok, net.volume, 1.0)
+    fin_a = xp.isfinite(amounts)
+    safe_fin_a = xp.where(fin_a, amounts, 0.0)
+    pos_a = fin_a & (safe_fin_a > 0.0)
+    nonneg_a = fin_a & (safe_fin_a >= 0.0)
+    safe_pos_a = xp.where(pos_a, amounts, 1.0)
+    c = xp.where(pos_a, amounts, 0.0) / safe_vol_node[None, :]
+    log_c = xp.log(safe_pos_a) - xp.log(safe_vol_node)[None, :]
     n_nodes = c.shape[1]
 
     kind = p.reaction_mod_kind
@@ -5150,6 +5297,9 @@ def evaluate_constitutive_modifiers(
     f0 = p.reaction_mod_float0
     f1 = p.reaction_mod_float1
     mod_node = net.node[p.reaction_mod_route]
+    active_node = net.mask
+    mod_node_active = active_node[mod_node]
+    vol_valid = xp.all(xp.where(mod_node_active, vol_ok[mod_node], True))
     n_mod = kind.shape[0]
 
     mod_log = xp.zeros(n_mod, dtype=xp.float64)
@@ -5157,8 +5307,27 @@ def evaluate_constitutive_modifiers(
 
     # 1 & 3: collective_team_activity and rational_activity_factor.
     n_teams = p.reaction_mod_team_params.shape[0]
-    log_ch_a, log_ch_1ma, log_wt, ext_valid = evaluate_collective_teams(
-        c, log_c, p, xp=xp, external_signals=external_signals
+    if n_teams > 0:
+        team_node_mask = (
+            _node_sum(
+                (((kind == 1) | (kind == 3)) & mod_node_active).astype(xp.float64),
+                mod_node,
+                n_nodes,
+                xp=xp,
+            )
+            > 0.0
+        )
+    else:
+        team_node_mask = active_node
+    log_ch_a, log_ch_1ma, log_wt, team_valid = evaluate_collective_teams(
+        c,
+        log_c,
+        p,
+        xp=xp,
+        external_signals=external_signals,
+        pos_a=pos_a,
+        nonneg_a=nonneg_a,
+        node_mask=team_node_mask,
     )
     if n_teams > 0:
         is_ct = kind == 1
@@ -5175,17 +5344,23 @@ def evaluate_constitutive_modifiers(
 
         is_ra = kind == 3
         safe_ra_ch = xp.where(is_ra, int0, 0)
-        ra_a = xp.exp(
+        ra_log_src = xp.where(
+            is_ra,
             xp.where(
                 int1 == 0,
                 log_ch_a[safe_ra_ch, mod_node],
                 log_ch_1ma[safe_ra_ch, mod_node],
-            )
+            ),
+            0.0,
         )
-        ra_log = xp.log(f0 + f1) - xp.log(f0 + ra_a)
+        ra_a = xp.where(is_ra, xp.exp(ra_log_src), 0.0)
+        safe_ra_f0 = xp.where(is_ra, f0, 1.0)
+        safe_ra_f1 = xp.where(is_ra, f1, 0.0)
+        ra_log = xp.log(safe_ra_f0 + safe_ra_f1) - xp.log(safe_ra_f0 + ra_a)
         mod_log = xp.where(is_ra, ra_log, mod_log)
 
-    # 2: workload_competition (overflow-safe shifted log-sum-exp denominator).
+    # 2: workload_competition (overflow-safe shifted log-sum-exp denominator; exact c == 0 limit).
+    wc_ok = xp.asarray(True)
     n_wc = p.reaction_mod_wc_params.shape[0]
     if n_wc > 0:
         budget = p.reaction_mod_wc_params[:, 0:1]
@@ -5194,19 +5369,24 @@ def evaluate_constitutive_modifiers(
         demand = p.reaction_mod_wc_demand
         pos_d = demand > 0.0
         safe_d = xp.where(pos_d, demand, 1.0)
-        log_c_sp = log_c[p.reaction_mod_wc_species, :]
-        log_c_cof = xp.where(
-            p.reaction_mod_wc_has_cofactor[:, :, None],
-            log_c[p.reaction_mod_wc_cofactor, :],
-            0.0,
-        )
+        wc_sp = p.reaction_mod_wc_species
+        wc_has_cof = p.reaction_mod_wc_has_cofactor[:, :, None]
+        wc_cof = p.reaction_mod_wc_cofactor
+        wc_sp_pos = pos_a[wc_sp, :]
+        wc_sp_nn = nonneg_a[wc_sp, :]
+        wc_cof_pos = (~wc_has_cof) | pos_a[wc_cof, :]
+        wc_cof_nn = (~wc_has_cof) | nonneg_a[wc_cof, :]
+        pos_t = pos_d[:, :, None] & wc_sp_pos & wc_cof_pos
+        wc_nn_2d = xp.all(xp.where(pos_d[:, :, None], wc_sp_nn & wc_cof_nn, True), axis=1)
+        log_c_sp = xp.where(pos_t, log_c[wc_sp, :], 0.0)
+        log_c_cof = xp.where(pos_t & wc_has_cof, log_c[wc_cof, :], 0.0)
         log_t = xp.log(safe_d)[:, :, None] + log_c_sp + log_c_cof
-        m_terms = xp.where(pos_d[:, :, None], log_t, log_half[:, :, None])
+        m_terms = xp.where(pos_t, log_t, log_half[:, :, None])
         m_max = xp.maximum(log_half, xp.max(m_terms, axis=1))
         exp_half = xp.exp(log_half - m_max)
         exp_terms = xp.where(
-            pos_d[:, :, None],
-            xp.exp(xp.where(pos_d[:, :, None], log_t - m_max[:, None, :], 0.0)),
+            pos_t,
+            xp.exp(xp.where(pos_t, log_t - m_max[:, None, :], 0.0)),
             0.0,
         )
         denom_scaled = exp_half + species_sum(xp.moveaxis(exp_terms, 1, 0), xp=xp)
@@ -5214,12 +5394,21 @@ def evaluate_constitutive_modifiers(
         is_wc = kind == 2
         safe_wc = xp.where(is_wc, int0, 0)
         mod_log = xp.where(is_wc, log_wc[safe_wc, mod_node], mod_log)
+        wc_ok = xp.all(xp.where(is_wc & mod_node_active, wc_nn_2d[safe_wc, mod_node], True))
 
-    # 4: power_binding (exact integer exponent m >= 1 in log space).
+    # 4: power_binding (exact integer exponent m >= 1 in log space; exact c == 0 zero-gate).
     is_pb = kind == 4
     safe_pb_sp = xp.where(is_pb, int0, 0)
-    pb_log = int1.astype(xp.float64) * (log_c[safe_pb_sp, mod_node] - xp.log(f0))
-    mod_log = xp.where(is_pb, pb_log, mod_log)
+    pb_pos = pos_a[safe_pb_sp, mod_node]
+    pb_nn = nonneg_a[safe_pb_sp, mod_node]
+    pb_zero = is_pb & pb_nn & ~pb_pos
+    pb_ok = xp.all(xp.where(is_pb & mod_node_active, pb_nn, True))
+    safe_pb_f0 = xp.where(is_pb, f0, 1.0)
+    safe_pb_log_c = xp.where(is_pb & pb_pos, log_c[safe_pb_sp, mod_node], 0.0)
+    pb_exp = xp.where(is_pb, int1.astype(xp.float64), 0.0)
+    pb_log = pb_exp * (safe_pb_log_c - xp.log(safe_pb_f0))
+    mod_log = xp.where(is_pb & pb_pos, pb_log, mod_log)
+    mod_zero = mod_zero | pb_zero
 
     # 5: discrete_motor_gate (binary CW/CCW state; supports exact 0.0 gate without log(0)).
     cw_2d, cw_valid = _resolve_motor_cw(motor_cw, p, n_nodes, xp=xp)
@@ -5241,19 +5430,28 @@ def evaluate_constitutive_modifiers(
         mod_log = xp.where(is_mg, mg_log, mod_log)
         mod_zero = mod_zero | mg_zero
 
-    # 6: precursor_renewal (overflow/underflow-safe product of (P_i / (c_i + K_i))^n_i).
+    # 6: precursor_renewal (overflow/underflow-safe product of (P_i / (c_i + K_i))^n_i;
+    # exact finite limit (P_i / K_i)^n_i at c_i == 0).
+    pr_ok = xp.asarray(True)
     n_pr = p.reaction_mod_pr_species.shape[0]
     if n_pr > 0:
         valid_pr = p.reaction_mod_pr_valid[:, :, None]
+        pr_sp = p.reaction_mod_pr_species
+        pr_pos = pos_a[pr_sp, :]
+        pr_nn = nonneg_a[pr_sp, :]
+        pr_nn_2d = xp.all(xp.where(valid_pr, pr_nn, True), axis=1)
         log_p_i = xp.log(p.reaction_mod_pr_scale_mM)[:, :, None]
         log_k_i = xp.log(p.reaction_mod_pr_half_mM)[:, :, None]
-        log_c_i = log_c[p.reaction_mod_pr_species, :]
+        pr_use_pos = valid_pr & pr_pos
+        safe_log_c_i = xp.where(pr_use_pos, log_c[pr_sp, :], 0.0)
+        log_denom_i = xp.where(pr_use_pos, xp.logaddexp(safe_log_c_i, log_k_i), log_k_i)
         n_i = p.reaction_mod_pr_exponent[:, :, None]
-        pr_terms = xp.where(valid_pr, n_i * (log_p_i - xp.logaddexp(log_c_i, log_k_i)), 0.0)
+        pr_terms = xp.where(valid_pr, n_i * (log_p_i - log_denom_i), 0.0)
         log_pr = species_sum(xp.moveaxis(pr_terms, 1, 0), xp=xp)
         is_pr = kind == 6
         safe_pr = xp.where(is_pr, int0, 0)
         mod_log = xp.where(is_pr, log_pr[safe_pr, mod_node], mod_log)
+        pr_ok = xp.all(xp.where(is_pr & mod_node_active, pr_nn_2d[safe_pr, mod_node], True))
 
     # Compose multiple modifiers per route via deterministic serial left-fold (species_sum).
     pad_log = xp.concatenate((mod_log, xp.zeros((1,), dtype=xp.float64)), axis=0)
@@ -5266,9 +5464,15 @@ def evaluate_constitutive_modifiers(
         route_mod_active, species_sum(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
     )
     mod_valid = (
-        ext_valid
+        vol_valid
+        & team_valid
+        & wc_ok
+        & pb_ok
         & cw_valid
-        & xp.all(xp.where(route_mod_active, xp.isfinite(route_log_mod), True))
+        & pr_ok
+        & xp.all(
+            xp.where(route_mod_active & active_node[net.node], xp.isfinite(route_log_mod), True)
+        )
     )
     return route_log_mod, route_mod_active, mod_valid
 
@@ -5354,7 +5558,7 @@ def _extended_route_rates(
     has_mods = _has_constitutive_modifiers(p)
     if has_mods:
         route_log_mod, route_mod_active, mod_valid = evaluate_constitutive_modifiers(
-            safe_amounts,
+            amounts,
             net,
             p,
             xp=xp,
@@ -6262,11 +6466,7 @@ def _extended_stage_report(
     state, control, p, dt, volumes=None, *, motor_cw=None, external_signals=None
 ):
     multiplier = np.asarray(control.reaction_multiplier)
-    mod_kw = (
-        dict(motor_cw=motor_cw, external_signals=external_signals)
-        if _has_constitutive_modifiers(p)
-        else {}
-    )
+    mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
     step = _extended_half_step_terms(
         state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes, **mod_kw
     )
@@ -6831,11 +7031,7 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
                 else (view.volume, view.extracellular_volume)
             )
             active = None if view.active is p.active else view.active
-        mod_kw = (
-            dict(motor_cw=motor_cw, external_signals=external_signals)
-            if _has_constitutive_modifiers(p)
-            else {}
-        )
+        mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
         if labels is None:
             return _extended_reactions_half_step(
                 state, m, h, p, xp=xp, volumes=volumes, active=active, **mod_kw
@@ -6893,12 +7089,19 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
         buf = _extended_buffer_context(state, net, p, xp=np)
         if buf is not None:
             n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
-        mod_kw = (
-            dict(motor_cw=motor_cw, external_signals=external_signals)
-            if _has_constitutive_modifiers(p)
-            else {}
-        )
-        rates, _ = _extended_route_rates(n, net, p, xp=np, include_consumption=False, **mod_kw)
+        has_mods = _has_constitutive_modifiers(p)
+        mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
+        if has_mods:
+            rates, _, mod_valid = _extended_route_rates(
+                n, net, p, xp=np, include_consumption=False, return_mod_valid=True, **mod_kw
+            )
+            if not bool(mod_valid):
+                raise ConfigError(
+                    f"{LAW_ID}: invalid constitutive modifier runtime inputs or non-finite "
+                    "modifier evaluation in observe"
+                )
+        else:
+            rates, _ = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
         rate = np.asarray(rates.rate)
         passive_mask = (
             net.passive
@@ -7052,11 +7255,7 @@ class DormantExtendedLocalSpeciesReactions(ExtendedLocalSpeciesReactions):
             outside_active = (
                 None if view.outside_active is p.outside_active else view.outside_active
             )
-        mod_kw = (
-            dict(motor_cw=motor_cw, external_signals=external_signals)
-            if _has_constitutive_modifiers(p)
-            else {}
-        )
+        mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
         if labels is None:
             return _extended_reactions_half_step(
                 state,
