@@ -3769,6 +3769,192 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
                 atol=1e-22,
             )
 
+    # Review 4 Finding 4 (NumPy): repeated historical reads of the identical saved 0->4 ms
+    # segment (before and after advancing to 6 ms) remain 0-ULP invariant across manual and
+    # automatic division paths, both with propulsion attached only at division and with
+    # pre-division propulsion, plus manual divide_cell -> set_propulsion_couplings and
+    # fail-closed missing historical division/propulsion history.
+    def _assert_identical_propulsion_steps(st_before, st_after):
+        assert set(st_before.keys()) == set(st_after.keys())
+        for bid_c in st_before:
+            a, b = st_before[bid_c], st_after[bid_c]
+            for fld in (
+                "position_m",
+                "raw_position_m",
+                "orientation",
+                "displacement_lab_m",
+                "rotation_body_rad",
+            ):
+                assert np.array_equal(getattr(a, fld), getattr(b, fld))
+            pa, pb = a.propulsion_state, b.propulsion_state
+            assert pa.frame == pb.frame and pa.rotor_ids == pb.rotor_ids
+            for fld in (
+                "rotor_speed_rad_s",
+                "linear_velocity_m_per_s",
+                "angular_velocity_rad_per_s",
+                "body_frame_integrated_displacement_m",
+                "body_frame_integrated_rotation_rad",
+                "body_frame_mean_linear_velocity_m_per_s",
+                "body_frame_mean_angular_velocity_rad_per_s",
+                "total_viscous_power_pJ_s",
+            ):
+                va, vb = getattr(pa, fld), getattr(pb, fld)
+                if isinstance(va, np.ndarray):
+                    assert np.array_equal(va, vb)
+                else:
+                    assert va == vb
+
+    raw_r4 = _copy.deepcopy(raw)
+    center_r4 = [float(dx), float(dx), float(0.5 * dx)]
+    for op_r4 in raw_r4["model"]["operators"]:
+        if op_r4["law"] == cfe_op.LAW_ID:
+            for pt_r4 in op_r4["ports"]:
+                pt_r4["initial_position_m"] = list(center_r4)
+    for pid_r4 in raw_r4["experiment"][cfe_op.TRAJECTORIES_KEY]:
+        raw_r4["experiment"][cfe_op.TRAJECTORIES_KEY][pid_r4] = [
+            dict(time=0.0, position_m=list(center_r4))
+        ]
+    spec_r4 = parse_spec(raw_r4)
+
+    with LiveMotorSession(spec_r4, propulsion=None) as s_r4_one:
+        s_r4_one.set_division_thresholds(
+            length_m=5.0e-6,
+            volume_fraction=0.5,
+            area_fraction=0.5,
+            rotor_fraction=0.5,
+            separation_axis=(1.0, 0.0, 0.0),
+            separation_m=2.0e-6,
+            propulsion_factory=_f1_gr_factory,
+            auto_trigger=True,
+        )
+        seg_r4_6 = s_r4_one.advance_to(0.006, observe=None)
+        st_r4_6 = s_r4_one.step_propulsion(seg_r4_6)
+
+    for init_p_r4 in (None, {"cell_0": gr0}):
+        for mode_r4 in ("manual", "auto"):
+            with LiveMotorSession(spec_r4, propulsion=init_p_r4) as s_r4:
+                s_r4.set_division_thresholds(
+                    length_m=5.0e-6,
+                    volume_fraction=0.5,
+                    area_fraction=0.5,
+                    rotor_fraction=0.5,
+                    separation_axis=(1.0, 0.0, 0.0),
+                    separation_m=2.0e-6,
+                    propulsion_factory=_f1_gr_factory,
+                    auto_trigger=(mode_r4 == "auto"),
+                )
+                seg_r4_4 = s_r4.advance_to(0.004, observe=None)
+                if mode_r4 == "manual":
+                    divs_r4 = s_r4.evaluate_division_triggers()
+                    assert len(divs_r4) == 1 and divs_r4[0].executed is True
+                st_r4_before = s_r4.step_propulsion(seg_r4_4)
+                seg_r4_46 = s_r4.advance_to(0.006, observe=None)
+                st_r4_after = s_r4.step_propulsion(seg_r4_4)
+                _assert_identical_propulsion_steps(st_r4_before, st_r4_after)
+                x_sep_r4 = float(
+                    st_r4_after["cell_1"].position_m[0] - st_r4_after["cell_0"].position_m[0]
+                )
+                assert x_sep_r4 == pytest.approx(2.0e-6, rel=0.0, abs=1e-18)
+                if init_p_r4 is None:
+                    st_r4_46 = s_r4.step_propulsion(
+                        seg_r4_46,
+                        positions={k: v.position_m for k, v in st_r4_after.items()},
+                        orientations={k: v.orientation for k, v in st_r4_after.items()},
+                    )
+                    for bid_r4 in ("cell_0", "cell_1"):
+                        ps_r4 = st_r4_after[bid_r4].propulsion_state
+                        assert np.array_equal(st_r4_after[bid_r4].displacement_lab_m, np.zeros(3))
+                        assert np.array_equal(
+                            ps_r4.body_frame_integrated_displacement_m, np.zeros(3)
+                        )
+                        np.testing.assert_allclose(
+                            st_r4_6[bid_r4].displacement_lab_m,
+                            st_r4_after[bid_r4].displacement_lab_m
+                            + st_r4_46[bid_r4].displacement_lab_m,
+                            rtol=1e-14,
+                            atol=1e-22,
+                        )
+                        np.testing.assert_allclose(
+                            st_r4_6[bid_r4].position_m,
+                            st_r4_46[bid_r4].position_m,
+                            rtol=1e-14,
+                            atol=1e-22,
+                        )
+                        np.testing.assert_allclose(
+                            st_r4_6[bid_r4].orientation,
+                            st_r4_46[bid_r4].orientation,
+                            rtol=1e-14,
+                            atol=1e-15,
+                        )
+                else:
+                    assert float(np.linalg.norm(st_r4_after["cell_0"].displacement_lab_m)) > 0.0
+                    assert np.array_equal(st_r4_after["cell_1"].displacement_lab_m, np.zeros(3))
+                    np.testing.assert_allclose(
+                        st_r4_after["cell_0"].orientation,
+                        st_r4_after["cell_1"].orientation,
+                        rtol=0.0,
+                        atol=1e-15,
+                    )
+
+    # Manual divide_cell followed by separate set_propulsion_couplings at 4 ms + earlier
+    # non-dividing 0->2 ms historical read returning {} + reload refusal.
+    snap_r4_pend = tmp_path / "snap_r4_manual_4ms"
+    with LiveMotorSession(spec_r4, propulsion=None) as s_r4_sep:
+        seg_sep_2 = s_r4_sep.advance_to(0.002, observe=None)
+        seg_sep_4 = s_r4_sep.advance_to(0.004, observe=None)
+        div_sep = s_r4_sep.divide_cell(
+            "cell_0",
+            volume_fraction=0.5,
+            area_fraction=0.5,
+            rotor_fraction=0.5,
+            separation_axis=(1.0, 0.0, 0.0),
+            separation_m=2.0e-6,
+        )
+        assert div_sep.executed is True
+        s_r4_sep.set_propulsion_couplings(
+            {
+                "cell_0": _f1_pm_factory(
+                    "cell_0",
+                    volume_pL=0.0,
+                    area_m2=0.0,
+                    length_m=0.0,
+                    rotor_ids=("r_0",),
+                    coupling_id=None,
+                    is_daughter=False,
+                ),
+                "cell_1": _f1_pm_factory(
+                    "cell_1",
+                    volume_pL=0.0,
+                    area_m2=0.0,
+                    length_m=0.0,
+                    rotor_ids=("r_1",),
+                    coupling_id=None,
+                    is_daughter=True,
+                ),
+            }
+        )
+        prop_r4_sep = dict(s_r4_sep.propulsion_couplings)
+        assert s_r4_sep.step_propulsion(seg_sep_2) == {}
+        st_sep_before = s_r4_sep.step_propulsion(seg_sep_4)
+        s_r4_sep.save_snapshot(snap_r4_pend)
+        s_r4_sep.advance_to(0.006, observe=None)
+        st_sep_after = s_r4_sep.step_propulsion(seg_sep_4)
+        assert s_r4_sep.step_propulsion(seg_sep_2) == {}
+        _assert_identical_propulsion_steps(st_sep_before, st_sep_after)
+        assert np.array_equal(st_sep_after["cell_0"].displacement_lab_m, np.zeros(3))
+        assert float(
+            st_sep_after["cell_1"].position_m[0] - st_sep_after["cell_0"].position_m[0]
+        ) == pytest.approx(2.0e-6, rel=0.0, abs=1e-18)
+
+    with LiveMotorSession.load_snapshot(snap_r4_pend, propulsion=prop_r4_sep) as s_r4_rel:
+        with pytest.raises(ConfigError, match="live_session_historical_propulsion_unavailable"):
+            s_r4_rel.step_propulsion(seg_sep_4)
+        seg_rel_6 = s_r4_rel.advance_to(0.006, observe=None)
+        st_rel_6 = s_r4_rel.step_propulsion(seg_rel_6)
+        assert set(st_rel_6.keys()) == {"cell_0", "cell_1"}
+        with pytest.raises(ConfigError, match="live_session_historical_propulsion_unavailable"):
+            s_r4_rel.step_propulsion(seg_sep_4)
+
     # Review Track 2 Finding 5: prescribed 2-event asymmetric divisions (2 ms, 4 ms) produce
     # identical division_history[*].split_work_pJ and division_records.npz regardless of caller
     # advance_to boundaries (6 ms vs 4 ms+6 ms vs 2 ms+4 ms+6 ms) and across snapshot/restart.
