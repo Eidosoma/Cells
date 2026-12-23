@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
-import { ROOT } from "../tools/lib/build_page.mjs";
+import { FINE_BUDGET, ROOT } from "../tools/lib/build_page.mjs";
 import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/lenses/machines_data.js";
 import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords, organelleSizeWords } from "../src/lenses/machines_card.js";
 import { Library } from "../src/lenses/laws_data.js";
@@ -2195,7 +2195,8 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
       lens.ensureShelf().root.visible = true;
       const cost = lens.cost();
       console.log(`# ${species} at ${level}: ${JSON.stringify(cost)}`);
-      assert.ok(cost.draws <= row.ceiling.draws && cost.triangles <= row.ceiling.triangles, `${species} at ${level}: ${JSON.stringify(cost)}`);
+      // With room for a chosen machine's finer copy besides, the largest there may be.
+      assert.ok(cost.draws + 1 <= row.ceiling.draws && cost.triangles + FINE_BUDGET.triangles <= row.ceiling.triangles, `${species} at ${level}: ${JSON.stringify(cost)}`);
       const now = drawn(lens);
       if (!thinned) {
         assert.equal(now.length, before.length);

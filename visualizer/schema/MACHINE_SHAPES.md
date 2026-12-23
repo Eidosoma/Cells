@@ -410,7 +410,8 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE --finer data
 - The width, and chains or parts, are taken from the shape file. The grid is 0.5 nm unless `--grid` is given, and must be
   finer than the file's own.
 - The budget is its own: 48,000 triangles for one chosen machine, and 1,250,000 bytes. A machine above it is refused;
-  give it the finest grid, in steps of 0.1 nm, that holds it.
+  give it the finest grid, in steps of 0.1 nm, that holds it. By the triangles growing with the square of the grid, about
+  26 of the 131 shapes need that; the rest should fit at 0.5 nm. This is an estimate, not a run.
 - The tool refuses, and writes nothing, where the result is not the same shape: another entry, other surfaces, other
   residues, or a volume more than 2% off.
 - The file is of the same format, with one field more. `finer` names the file it stands for (`of`), that file's grid
