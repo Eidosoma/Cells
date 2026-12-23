@@ -3645,6 +3645,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Adds `lean/CellsProofs/Chemistry/ATPSynthaseMachine.lean` (proving ATP synthase clamp identities) and `lean/checks/atp_synthase_machine.py` (recording D539 replay and resolved boundary cases), and links the published machine replay to proof and source checks in `lean/claims/atp-synthase-stall.md`, `lean/claims.json`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, and `lean/README.md` (`189` claims: `184` checked / `5` failed).
   - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 15710639b79da518ed8c1eb48578b379b7933fbd /mnt/workspaces/Cells/lean-o2-machine-20261222/qualification-d539 5e9f3ee6fb9cbf081e1b81fa968ed78d002f957c` returned **`GO`**: Lane B gate `done = 0` (`409` selected files, `0 changed`), gated head exact tip, empty patch, clean trial merge touching `8` strictly `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`.
 
+## D542: `visualizer` head 23 (`a175e11bc` → `64fe36755`, D541 refresh & declared machine) landed, and cold `nightly/20261223` passed
+
+2026-12-23.
+
+- **`visualizer` head 23 (`origin/visualizer` `a175e11bc108` → `64fe3675544c`, `36` files strictly under `visualizer/`, `0` `src/` or watched parity files, `+0` pytest IDs):**
+  - Refreshes the Engine map, Laws library, Machines bench, and cards to D541 (`d2118347b`, clean: `declarations.json`, `standing.json`, and new companion `machines.json` byte-for-byte from `python -m cells declarations`; `121` pieces, `15` models, `23` stated pieces, `3` stated models, `1` declared runnable machine `cells.machine.atp_synthase@1`, `189` Lean claims `184` checked / `5` failed from `15710639b`).
+  - Places `cells.machine.atp_synthase@1` on the Engine map ("Declared machines") and Machines bench in the engine's words (landed not qualified, 5 of 6 bound pieces runnable, 4 `stoichiometry_only` preparations, FR-13 three-layer machine unbuilt, schematic drawing distinct from engine machine; held to manifest by 15 planted faults), adds D540's three moving-swimmer upgrades and D541's `landed` promotions (`triangulated_membrane_mechanics@1`, `volume_surface_exchange@1`) beside prior `development` records, and closes older card/map link gaps.
+  - Viewer checks at `2f01c5821` / `b942ac6be` (note-only commit above): Node `1,236` passed / `0` failed / `1` not run; browser `128/129` (`3,682/3,683` under host load, sole chart-wait miss in `spatial-shapes` passing `3/3` standalone and `74/74` after `b942ac6be` wait fix); privacy scan `0/0/0/0`.
+- **Lane B `strace`-scoped non-`src/` stack gate (`/mnt/workspaces/Cells/gate-viz-h23-20261223/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `8.2 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `64fe3675544c` [tree `0478c841c978`] landed bit-for-bit on `main` `d2118347b`):** `preflight` 0, IDs `12,358 → 12,358` (`+0`, `0` missing), pre-lock `7/7` (`151 s`, `cold 0`), `strace`-selected Tiers 1+2 **`54/54` `0 changed`** (`47` ran + `7` reused, `341 s`, `cold 0`), privacy scan `0/0/0/0`.
+- **Cold `nightly/20261223` (`d2118347b`, Lane A):** **[PASSED](/mnt/workspaces/Cells/nightly/20261223/verdict.json)** (`tiers_exit: 0`, `map_exit: 0`, `map_verdict: "passed"`, `0 changed`, `526/529` traced, fresh `scope-map.json` published).
+
 
 
 

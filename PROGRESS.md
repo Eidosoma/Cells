@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-22 UTC (post-D541).
+Last updated: 2026-12-23 UTC (post-D542).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D541; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D542; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-22 (D541)
+## Active tracks as of 2026-12-23 (D542)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,13 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `15710639b` (`4679e4c79`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (`184` numerical checked / `5` failed — `moving-slot-rotors` cleared on D534; **`75/75` standalone laws & `40/40` operators — 100% coverage** pinned cleanly to D534 `0abc6e761`, plus `ATPSynthaseMachine.lean` clamp proofs and D539 `atp_synthase_machine.py` replay linked to `atp-synthase-stall`).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 23 December 2026
+
+- **`visualizer` head 23 (`a175e11bc` → `64fe36755`, D541 refresh & declared machine) landed (D542), and cold `nightly/20261223` PASSED:**
+  - `36` strictly `visualizer/`-only files (`0` watched files, `+0` IDs): refreshes Engine map, Laws library, Machines bench, and cards to `d2118347b` (`declarations.json`, `standing.json`, and new `machines.json` byte-for-byte; `lean/` at `15710639b`), displays `cells.machine.atp_synthase@1` on the Engine map and Machines bench (with 15 planted manifest checks), updates D540 moving-swimmer entries and D541 `landed` promotions (Node `1,236/1,236`, browser `128/129` + `spatial-shapes` `74/74` after `b942ac6be`).
+  - **[Lane B non-`src/` stack gate](/mnt/workspaces/Cells/gate-viz-h23-20261223/out/gate/gate.log) PASS (`done = 0`, `8.2 min`, exact tree `0478c841c978`):** `preflight 0`, IDs `12,358 → 12,358`, pre-lock `7/7`, `strace`-selected Tiers 1+2 **`54/54` `0 changed`**, cold `0`, privacy `0/0/0/0`.
+  - **Cold `nightly/20261223` (`d2118347b`, Lane A):** **[PASSED](/mnt/workspaces/Cells/nightly/20261223/verdict.json)** (`tiers_exit: 0`, `map_exit: 0`, `0 changed`, `526/529` traced, fresh `scope-map.json` published).
 
 ## 22 December 2026
 
