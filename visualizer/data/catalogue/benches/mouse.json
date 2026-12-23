@@ -36452,16 +36452,14 @@
    "size": {
     "shape": "stack",
     "across_um": [
-     0.5,
      1
     ],
     "label": "Golgi apparatus",
-    "text": "a review's general figure for mammalian cells, not a measurement in one cell type: “In mammalian cells, this organelle consists of a pile of flat, disk-like membranes, the cisternae”; “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”, and the cisternae of a stack are “usually numbering between 3 and 11”",
+    "text": "in the insulin-making beta cells of healthy mice (C57BLKS/J db/+, the paper's comparison for its diabetic ones), by electron microscopy: “thin Golgi cisternae that were organized into long stacks”, “with cisternal lengths greater than 1 μm” and “averaging 6 cisternae per stack”. That is a limit and not a mean the paper gives",
     "sources": [
-     "mouse:martinezalonso2013"
+     "mouse:boyer2023"
     ],
-    "general": true,
-    "what": "the review's diameter of the cisternae, drawn as the widest cisterna's"
+    "what": "the paper's limit, so the least that such a cisterna would be; how many cisternae a stack is drawn with is the Cell view's"
    }
   },
   {
@@ -36498,17 +36496,19 @@
     "file": "data/species/mouse.json"
    },
    "size": {
-    "shape": "sphere",
+    "shape": "capsule",
     "across_um": [
-     0.5,
-     1.5
+     0.279
+    ],
+    "long_um": [
+     0.389
     ],
     "label": "Autophagosome",
-    "text": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
+    "text": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more",
     "sources": [
-     "mouse:wikipedia-autophagosome"
+     "mouse:takahashi2022"
     ],
-    "general": true
+    "what": "the median of each"
    }
   }
  ]

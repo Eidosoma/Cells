@@ -41908,19 +41908,18 @@
     "part": "golgi",
     "file": "data/species/planarian.json"
    },
+   "illustration": "golgi-stack",
    "size": {
     "shape": "stack",
     "across_um": [
-     0.5,
      1
     ],
     "label": "Golgi apparatus",
-    "text": "a review's general figure for mammalian cells, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”",
+    "text": "a review's general figure, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December, 22 December and 23 December 2026). “The size of the cisterna is approximately 1 μm in diameter and 20 nm in thickness”, of the stack that is the Golgi apparatus's unit “in most species”; the number of cisternae in one, 3 to 20 by the same review, goes by species and by the cell's state",
     "sources": [
-     "catalogue:martinezalonso2013"
+     "catalogue:tachikawa2023"
     ],
-    "general": true,
-    "what": "the review's diameter of the cisternae, drawn as the widest cisterna's"
+    "general": true
    }
   },
   {

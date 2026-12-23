@@ -42336,16 +42336,14 @@
    "size": {
     "shape": "sheet",
     "thick_nm": [
-     30,
      50
     ],
     "label": "Endoplasmic reticulum",
-    "text": "a review's general figure, not a measurement in one cell type: the reticulum's membrane “is formed into sheets and tubules of roughly 80–100 nm diameter”, and “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
+    "text": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy; the figure leaves out the membrane on each side of it",
     "sources": [
-     "human:perkins2021"
+     "human:shen2019"
     ],
-    "general": true,
-    "what": "the review's bilayer separation, the distance between a sheet's two membranes, drawn as the sheet's whole thickness"
+    "what": "the space inside a sheet, drawn as the sheet's whole thickness"
    }
   },
   {
@@ -42429,17 +42427,20 @@
     "file": "data/species/human.json"
    },
    "size": {
-    "shape": "sphere",
+    "shape": "capsule",
     "across_um": [
-     0.5,
-     1.5
+     0.279
+    ],
+    "long_um": [
+     0.389
     ],
     "label": "Autophagosome",
-    "text": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
+    "text": "measured in the cells of a mouse, another mammal, and not a measurement of a human cell: no open paper read gives a size of a human cell's autophagosomes (looked for in Europe PMC's open-access papers on 23 December 2026). In fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more",
     "sources": [
-     "human:wikipedia-autophagosome"
+     "catalogue:takahashi2022"
     ],
-    "general": true
+    "relative": "a mouse",
+    "what": "the median of each"
    }
   },
   {

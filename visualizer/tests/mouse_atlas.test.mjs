@@ -195,7 +195,7 @@ test("the atlas holds found to a family that makes the machine itself; its produ
 test("every source states its terms and its class; the tools behind UniProt's statements are named, read through UniProt and counted", () => {
   assert.deepEqual(shelves.sources.map((source) => [source.name, source.class, source.through ?? null]), SHELF_SOURCES);
   for (const source of shelves.sources.filter((item) => item.through)) assert.match(source.holds, /^Nothing was downloaded from it/, source.name);
-  assert.deepEqual(Object.entries(species.sources).map(([key, source]) => [key, source.class]), [["uniprot", "permissive"], ["islam2021", "permissive"], ["muller2020", "permissive"], ["martinezalonso2013", "permissive"], ["wikipedia-autophagosome", "permissive"], ["wang2025", "permissive"]]);
+  assert.deepEqual(Object.entries(species.sources).map(([key, source]) => [key, source.class]), [["uniprot", "permissive"], ["islam2021", "permissive"], ["muller2020", "permissive"], ["wang2025", "permissive"], ["takahashi2022", "permissive"], ["boyer2023", "permissive"]]);
   const section = note.slice(note.indexOf("## What rests on non-commercial or unlicensed sources"));
   for (const name of ["PROSITE", "TMHMM", "Phobius", "SignalP", "TargetP", "Memsat", "Predotar", "big-PI", "MGI"]) assert.ok(section.includes(name), name);
 });

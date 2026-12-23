@@ -581,11 +581,11 @@ test("a size held from a paper under a non-commercial licence stays in the held 
   const entries = Object.entries(held.species).flatMap(([species, kinds]) => Object.values(kinds).map((entry) => ({ ...entry, species })));
   assert.ok(entries.length && entries.every((entry) => entry.source.class === "non-commercial" && (entry.drawn_um?.length || Object.values(entry.drawn || {}).length) && entry.working));
   const carried = ["data/catalogue/catalogue.json", "data/architecture/architecture.scene.json", ...readdirSync(path.join(ROOT, "data/catalogue/benches")).map((name) => `data/catalogue/benches/${name}`)];
-  // A number as the paper gives it is not to stand in the catalogue, in a bench, or in its own species' part of the scene. The scene's
-  // other species may state the same number of another thing from a source of their own ("about 50 nm", of the E. coli flagellum's
-  // hook); the paper's DOI and name stand nowhere at all. "50 nm" is not the "30–50 nm" of another paper's range.
+  // A number as the paper gives it is not to stand in the catalogue, or in its own species' bench or part of the scene. Another
+  // species may state the same number from a source of its own ("about 50 nm", of the E. coli flagellum's hook, and of the human's
+  // reticulum from an open paper: 23 December 2026); the paper's DOI and name stand nowhere at all. "50 nm" is not the "30–50 nm" of another paper's range.
   const breaches = (file, text) => {
-    const whole = file.endsWith("scene.json") ? (species) => JSON.stringify(JSON.parse(text).species.find((item) => item.id === species)) : () => text;
+    const whole = file.endsWith("scene.json") ? (species) => JSON.stringify(JSON.parse(text).species.find((item) => item.id === species)) : file.includes("/benches/") ? (species) => (file.endsWith(`/${species}.json`) ? text : "") : () => text;
     // The paper's DOI, its first author's whole surname ("van der Beek", not "van"), and its numbers as read, with or without their units.
     const surname = (entry) => entry.source.text.split(" and others")[0].replace(/ [A-Z]{1,3}$/, "");
     const alone = (word) => new RegExp(`(?<![\\d.–-])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`);

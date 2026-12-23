@@ -495,7 +495,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     under `drawn`, by the names above (a sheet's `thick_nm`).
   - *A simple model*: an organelle the Cell view has no model of is named by the species' file's `cell.parts.shelf`, a list the Cell
     view does not read, and stands as a simple model of its own (`SIMPLE`, asked for on 20 November 2026: no flat cards), at its
-    size: a sphere of one or two membranes cut open over a darker lumen (a lysosome, a peroxisome, an autophagosome), a sphere with
+    size: a sphere of one or two membranes cut open over a darker lumen (a lysosome, a peroxisome, an autophagosome; an egg shape where the source gives a length and a width), a sphere with
     knobs for its coat (a COPI vesicle), a sphere with short tubules (an endocytic vesicle), a body pointed at both ends (a
     rhabdite), a plain sphere (a lipid droplet). It claims no structure beyond its plain line and its source; the panel says which
     part is the source's size and which the picture's choice. Where one number does not set the whole, the model is made at the size

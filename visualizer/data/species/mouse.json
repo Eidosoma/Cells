@@ -183,16 +183,16 @@
    },
    {
     "label": "Golgi apparatus",
-    "value": "a review's general figure for mammalian cells, not a measurement in one cell type: “In mammalian cells, this organelle consists of a pile of flat, disk-like membranes, the cisternae”; “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”, and the cisternae of a stack are “usually numbering between 3 and 11”",
+    "value": "in the insulin-making beta cells of healthy mice (C57BLKS/J db/+, the paper's comparison for its diabetic ones), by electron microscopy: “thin Golgi cisternae that were organized into long stacks”, “with cisternal lengths greater than 1 μm” and “averaging 6 cisternae per stack”. That is a limit and not a mean the paper gives",
     "sources": [
-     "martinezalonso2013"
+     "boyer2023"
     ]
    },
    {
     "label": "Autophagosome",
-    "value": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
+    "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more",
     "sources": [
-     "wikipedia-autophagosome"
+     "takahashi2022"
     ]
    },
    {
@@ -239,23 +239,23 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "martinezalonso2013": {
-   "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
-   "doi": "10.3389/fendo.2013.00041",
-   "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
-   "class": "permissive",
-   "accessed": "2026-11-20"
-  },
-  "wikipedia-autophagosome": {
-   "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-   "url": "https://en.wikipedia.org/wiki/Autophagosome",
-   "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
-   "class": "permissive",
-   "accessed": "2026-11-20"
-  },
   "wang2025": {
    "text": "Wang and others (2025) Mitochondrial ultrastructural pathology in diabetic cardiomyopathy: integrated analysis via scanning electron microscopy and 3D visualization imaging. Cardiovascular Diabetology 24:331. Section “Freeze-fracture SEM observations of mitochondria” and Fig. 6C. Read as Europe PMC full text PMC12345013.",
    "doi": "10.1186/s12933-025-02884-5",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "takahashi2022": {
+   "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
+   "doi": "10.1247/csf.22071",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "boyer2023": {
+   "text": "Boyer and others (2023) Synchronized proinsulin trafficking reveals delayed Golgi export accompanies β-cell secretory dysfunction in rodent models of hyperglycemia. Scientific Reports 13:5218. Its Results, on Fig. 7A to C. Read as Europe PMC full text PMC10063606.",
+   "doi": "10.1038/s41598-023-32322-z",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"

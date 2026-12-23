@@ -56,7 +56,7 @@ export const SIMPLE = {
   "cell-bridge": { make: "bridge", hue: "bioCell", words: "an open-ended bridge with an outer coat and inner membrane", choice: "the layer spacing and longitudinal cut are illustrative" },
   lysosome: { make: "shell", layers: 1, hue: "bioSignal", words: "a sphere of one membrane, cut open over its darker lumen", choice: "the membrane's thickness, the lumen's shade and where it is cut open are the picture's choice" },
   peroxisome: { make: "shell", layers: 1, hue: "bioFuel", words: "a sphere of one membrane, cut open over its darker lumen", choice: "the membrane's thickness, the lumen's shade and where it is cut open are the picture's choice" },
-  autophagosome: { make: "shell", layers: 2, hue: "bioPump", words: "a sphere of two membranes, cut open over its darker lumen", choice: "its cargo is not drawn, and the membranes' thickness and the gap between them, the lumen's shade and where it is cut open are the picture's choice" },
+  autophagosome: { make: "shell", layers: 2, hue: "bioPump", words: (size) => `${size?.long_um ? "a body a little longer than it is wide" : "a sphere"}, of two membranes, cut open over its darker lumen`, choice: "its cargo is not drawn, and the membranes' thickness and the gap between them, the lumen's shade and where it is cut open are the picture's choice" },
   "copi-vesicle": { make: "coat", hue: "bioGolgi", words: "a small sphere of membrane studded with knobs that stand for its coat", choice: "the size above is the whole's, coat included, and how many knobs, how large and how thick the coat is are the picture's choice" },
   "endocytic-vesicle": { make: "tubules", hue: "bioWater", words: "a small sphere with short tubules, for the vesicles and tubules its source measured", choice: "the size above is the sphere's, and how many tubules, how long and how wide are the picture's choice" },
   rhabdite: { make: "spindle", hue: "bioSignal", words: "a slender body pointed at both ends", choice: "its width, how its ends taper and its shade are the picture's choice" },
@@ -495,6 +495,7 @@ export function simpleModel(kind, { long = 1, drawn = null } = {}) {
       root.add(shell(outer, 0.08), shell(outer - step * 0.55, -0.05));
     }
     root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5 - layers * 2.2 * step + step * 0.6, 24, 16), material(-0.45, { roughness: 0.7 })));
+    root.scale.x = long; // an egg shape where its source gives a length beside the width
   } else if (spec.make === "coat") {
     // The vesicle's membrane, and knobs spread evenly over it (a Fibonacci lattice), reaching half a unit from its middle.
     root.add(new THREE.Mesh(new THREE.SphereGeometry(0.37, 32, 22), material(0.15)));
@@ -524,7 +525,7 @@ export function simpleModel(kind, { long = 1, drawn = null } = {}) {
     root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 28).rotateZ(Math.PI / 2), material(0)));
   } else root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28), material(0, { roughness: 0.3 })));
   const box = boxOf(root);
-  const measure = spec.make === "envelope" ? {thick:1} : ["bridge","tubular-cristae","capsule","spindle"].includes(spec.make) ? { across: spec.make === "bridge" ? box.max.y - box.min.y : 1, long } : { across: 1 };
+  const measure = spec.make === "envelope" ? {thick:1} : ["bridge","tubular-cristae","capsule","spindle","shell"].includes(spec.make) ? { across: spec.make === "bridge" ? box.max.y - box.min.y : 1, long } : { across: 1 };
   lighten(root);
   return { kind, root, box, measure, planes: [], materials: [...materialsOf(root)], words: spec.words, choice: spec.choice, simple: true };
 }

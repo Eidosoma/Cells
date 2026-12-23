@@ -8810,13 +8810,6 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
-  "catalogue:martinezalonso2013": {
-   "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
-   "doi": "10.3389/fendo.2013.00041",
-   "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
-   "class": "permissive",
-   "accessed": "2026-11-20"
-  },
   "catalogue:pain2026": {
    "text": "Pain and others (2026) Built different: ER cisternae formed by the Arabidopsis Lunapark proteins differ in ultrastructure and affect ER–Golgi transport. New Phytologist 250(6):3828–3845. Its Introduction, on plants; for the tubules' width it cites Pain and others (2019) Nature Communications 10:984. Read as Europe PMC full text PMC13193348.",
    "doi": "10.1111/nph.71217",
@@ -9733,6 +9726,13 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
+  "catalogue:takahashi2022": {
+   "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
+   "doi": "10.1247/csf.22071",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "catalogue:wight2020": {
    "text": "Wight, Ide and Damer (2020) Copine A regulates the size and exocytosis of contractile vacuoles and postlysosomes in Dictyostelium. FEBS Open Bio 10(6):979. Its Results, on Figures 4D and 6D. Read as Europe PMC full text PMC7262877.",
    "doi": "10.1002/2211-5463.12874",
@@ -10378,13 +10378,6 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "human:perkins2021": {
-   "text": "Perkins and Allan (2021) Intertwined and Finely Balanced: Endoplasmic Reticulum Morphology, Dynamics, Function, and Diseases. Cells 10(9):2341. Section 2, “Morphology”: a review's general statement, which names no species or cell type there. Read as Europe PMC full text PMC8472773.",
-   "doi": "10.3390/cells10092341",
-   "licence": "CC BY, as the article states (“distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license”)",
-   "class": "permissive",
-   "accessed": "2026-11-20"
-  },
   "human:shami2021": {
    "text": "Shami GJ and others (2021) Three-dimensional ultrastructure of giant mitochondria in human non-alcoholic fatty liver disease. Scientific Reports 11:3319. Results, the sentence that begins “On average GM were 3.5 × longer”, which gives the widths and lengths of the giant (GM) and normal (NM) mitochondria; the Methods give the data as total means ± S.D. combining the measurements from each patient, four cells from each (16 cells in total). Read on the journal's page.",
    "doi": "10.1038/s41598-021-82884-z",
@@ -10392,12 +10385,12 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "human:wikipedia-autophagosome": {
-   "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-   "url": "https://en.wikipedia.org/wiki/Autophagosome",
-   "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
+  "human:shen2019": {
+   "text": "Shen and others (2019) Calumenin-1 Interacts with Climp63 to Cooperatively Determine the Luminal Width and Distribution of Endoplasmic Reticulum Sheets. iScience 22:70–80. Its Results, on Figs. 1C and 1D. Read as Europe PMC full text PMC6931119.",
+   "doi": "10.1016/j.isci.2019.10.067",
+   "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
-   "accessed": "2026-11-20"
+   "accessed": "2026-12-23"
   },
   "human:wikipedia-lipid-droplet": {
    "text": "Wikipedia, the article “Lipid droplet”, its first section: an encyclopedia's general range, which cites Fujimoto and Parton, Cold Spring Harbor Perspectives in Biology 3(3):a004838, 2011. Read on en.wikipedia.org (the page as last edited on 27 September 2026).",
@@ -10413,12 +10406,12 @@
    "class": "permissive",
    "accessed": "2026-11-20"
   },
-  "mouse:martinezalonso2013": {
-   "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
-   "doi": "10.3389/fendo.2013.00041",
-   "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
+  "mouse:boyer2023": {
+   "text": "Boyer and others (2023) Synchronized proinsulin trafficking reveals delayed Golgi export accompanies β-cell secretory dysfunction in rodent models of hyperglycemia. Scientific Reports 13:5218. Its Results, on Fig. 7A to C. Read as Europe PMC full text PMC10063606.",
+   "doi": "10.1038/s41598-023-32322-z",
+   "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
-   "accessed": "2026-11-20"
+   "accessed": "2026-12-23"
   },
   "mouse:muller2020": {
    "text": "Müller and others (2020) 3D FIB-SEM reconstruction of microtubule–organelle interaction in whole primary mouse β cells. Journal of Cell Biology 220(2):e202010039. Section “Organelle fractions are heterogeneous across cells” and its Table 1. Read as Europe PMC full text PMC7748794.",
@@ -10426,6 +10419,13 @@
    "licence": "CC BY 4.0, as the article states (“available under a Creative Commons License (Attribution 4.0 International”)",
    "class": "permissive",
    "accessed": "2026-11-20"
+  },
+  "mouse:takahashi2022": {
+   "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
+   "doi": "10.1247/csf.22071",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   },
   "mouse:uniprot": {
    "text": "UniProt Consortium, UniProt release 2026_04: the reference proteome UP000000589 (Mus musculus (strain C57BL/6J)), its entries and its gene-by-gene set.",
@@ -10440,13 +10440,6 @@
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"
-  },
-  "mouse:wikipedia-autophagosome": {
-   "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-   "url": "https://en.wikipedia.org/wiki/Autophagosome",
-   "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
-   "class": "permissive",
-   "accessed": "2026-11-20"
   },
   "mpneumoniae:genbank": {
    "text": "Himmelreich R, Hilbert H, Li B-C; Suyama M, Dandekar T, Herrmann R (1996, 2000) Mycoplasma pneumoniae M129, complete genome. GenBank U00089.2.",

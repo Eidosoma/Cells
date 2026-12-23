@@ -1724,6 +1724,10 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
   const human = read("data/species/human.json");
   for (const item of shelf.filter((value) => value.size && !(value.size.held && !value.size.text))) {
     const fact = human.cell.facts.find((value) => value.label === item.size.label);
+    if (item.size.relative) {
+      assert.equal(fact, undefined, `${item.id}: a relative's size, and no fact of the human's file`);
+      continue;
+    }
     assert.equal(item.size.text, fact.value, `${item.id}: its size is its species' file's fact, whole`);
     for (const key of fact.sources) assert.equal(human.sources[key].class, "permissive", `${item.id}: ${key}`);
   }
@@ -1754,15 +1758,15 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
   assert.deepEqual(drawn.filter((entry) => entry.type === "card").map((entry) => entry.id), [], "every organelle of the human's shelf is drawn (20 November 2026, step D)");
   assert.ok(lens.shelf.root.visible === false && lens.cost().triangles < CEILING.triangles, "at the bench's stop the shelf is not drawn, and the bench costs what it did");
   assert.deepEqual(lens.railOf().map((stop) => stop.id).filter((id) => !id.startsWith("nm")), ["shelf", "small", "bench"]);
-  // Step D (20 November 2026): the rest as 3D models. The reticulum and the Golgi by the Cell view's models, at a general figure's
-  // sheet and cisterna; a centriole as one barrel of the Cell view's centrosome; the others simple models of their own; the small
+  // Step D (20 November 2026): the rest as 3D models. The reticulum and the Golgi by the Cell view's models, at a measured
+  // sheet and a general figure's cisterna; a centriole as one barrel of the Cell view's centrosome; the others simple models of their own; the small
   // ones on a plank of their own, with a stop of their own between the bench's and the shelf's.
   const model = (id) => lens.shelf.holders.get(id);
   const scaled = (id, key) => model(id).model.measure[key] * model(id).holder.scale.x;
-  assert.ok(Math.abs(scaled("organelle:endoplasmic-reticulum", "thick") - 4) < 0.01, "the reticulum's sheets 40 nm thick, the middle of 30 to 50 nm");
+  assert.ok(Math.abs(scaled("organelle:endoplasmic-reticulum", "thick") - 5) < 0.01, "the reticulum's sheets 50 nm thick, as U2OS cells' are inside (23 December 2026; 40 nm until then, a general figure's middle)");
   assert.ok(Math.abs(scaled("organelle:golgi-apparatus", "cisterna") - 75) < 0.01, "the Golgi's widest cisterna 0.75 µm, the middle of 0.5 to 1 µm");
   assert.ok(Math.abs(at("organelle:centriole").w - 40) < 0.5 && Math.abs(Math.max(at("organelle:centriole").h, at("organelle:centriole").d) - 20) < 0.5, "a centriole about 0.4 µm long and 0.2 µm across, held (one figure each)");
-  assert.ok(Math.abs(at("organelle:endocytic-vesicle").h - 15) < 0.5 && Math.abs(at("organelle:copi-vesicle").w - 12.6) < 0.2 && Math.abs(at("organelle:autophagosome").h - 100) < 0.5 && Math.abs(at("organelle:lipid-droplet").w - 255) < 0.5);
+  assert.ok(Math.abs(at("organelle:endocytic-vesicle").h - 15) < 0.5 && Math.abs(at("organelle:copi-vesicle").w - 12.6) < 0.2 && Math.abs(at("organelle:autophagosome").w - 38.9) < 0.1 && Math.abs(at("organelle:autophagosome").h - 27.9) < 0.1 && Math.abs(at("organelle:lipid-droplet").w - 255) < 0.5);
   for (const id of ["organelle:lysosome", "organelle:peroxisome", "organelle:autophagosome", "organelle:copi-vesicle", "organelle:endocytic-vesicle", "organelle:lipid-droplet"]) {
     assert.ok(model(id).model.simple && model(id).model.materials.every((material) => material.userData.look?.hue), `${id}: a simple model, every material painted from the page's palette`);
     assert.match(lens.drawnWords(id), /a simple model of its own, since the Cell view has none; .*the picture's choice\. An illustration/, id);
@@ -1820,9 +1824,9 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
     for (const word of [entry.source.doi, entry.source.text.split(" and others")[0], "non-commercial", ...(entry.read.results.match(/\d+(?:[–-]\d+)? nm/g) || [])]) assert.ok(!text.includes(word), `${id}: ${word}`);
   }
   // A general figure says it is one.
-  for (const label of ["Endoplasmic reticulum", "Golgi apparatus", "Lipid droplet", "Autophagosome"]) assert.match(human.cell.facts.find((fact) => fact.label === label).value, /general (figure|range)/, label);
+  for (const label of ["Golgi apparatus", "Lipid droplet", "Peroxisome"]) assert.match(human.cell.facts.find((fact) => fact.label === label).value, /general (figure|range)/, label);
   const mouse = read("data/species/mouse.json");
-  assert.deepEqual(mouse.cell.facts.filter((fact) => /general (figure|range)/.test(fact.value)).map((fact) => fact.label), ["Golgi apparatus", "Autophagosome"], "a general figure in a species' own file is for mammalian cells; any wider one is the overlay's");
+  assert.deepEqual(mouse.cell.facts.filter((fact) => /general (figure|range)/.test(fact.value)).map((fact) => fact.label), [], "a general figure in a species' own file is for mammalian cells; any wider one is the overlay's (the mouse's own file held two until 23 December 2026, now each a measurement in its cells)");
   assert.ok(Math.abs(lensFor("mouse").lens.ensureShelf().layout.items.find((entry) => entry.id === "organelle:nucleus").w - 620) < 2, "the mouse's nucleus 6.2 µm across, a sphere of 126 µm³ (ours)");
   // The planarian's shelf (22 December 2026): three at a general figure, which each says it is and no measurement of a planarian; the
   // rhabdite at another planarian's length, its width said to be the picture's choice wherever its size is given, never as a size.
@@ -1966,7 +1970,7 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
       return !first.includes(none) || !panel.chips.some(({ label }) => label === chip) || (entry.size.general ? !/general (?:figure|range)/.test(first) : !first.includes(entry.size.relative));
     }).map((entry) => `${entry.species} ${entry.id}`);
   };
-  assert.ok(borrowed(raw).length >= 16, `${borrowed(raw).length} sizes that are no measurement of the species' own cells`);
+  assert.ok(borrowed(raw).length >= 14, `${borrowed(raw).length} sizes that are no measurement of the species' own cells`);
   assert.deepEqual(unsaid(raw), []);
   assert.deepEqual(unsaid({ ...raw, organelles: raw.organelles.map((entry) => (entry.species === "thalecress" && entry.size?.general ? { ...entry, size: { ...entry.size, text: entry.size.text.slice(entry.size.text.indexOf(". ") + 2) } } : entry)) }), ["thalecress endoplasmic-reticulum"], "planted: a general figure whose panel does not say it is one");
   const plant = lensFor("thalecress").lens.ensureShelf().layout.items.find((entry) => entry.id === "organelle:chloroplast");
