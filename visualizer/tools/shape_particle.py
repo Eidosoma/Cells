@@ -484,7 +484,7 @@ def solids(points, kinds, parts, chains, width, grid):
     return made
 
 
-def frame_of(data, every, args, chosen):
+def frame_of(data, every, args, chosen, exclude=()):
     """The measuring tool's frame: its origin, its three axes, and its words (the same as the measure's, so that a shape sits on its ellipsoid)."""
     if args.ribosome:
         large, small = chosen["large"], chosen["small"]
@@ -498,6 +498,9 @@ def frame_of(data, every, args, chosen):
     if args.frame_from:
         start, end = M.spread(chosen[args.frame_from])["centre"], M.spread(chosen[args.frame_to])["centre"]
         return whole["centre"], M.framed(whole, M.unit([end[i] - start[i] for i in range(3)])), f"the measuring tool's frame: origin at the centre of the whole's atoms; y from the part {args.frame_from}'s centre to the part {args.frame_to}'s; x the whole's longest axis made square to y; z = x × y"
+    if args.frame_turn:
+        y, _ = M.turned_y(data, Path(args.entry).name, *args.frame_turn[:2], exclude)
+        return whole["centre"], M.framed(whole, y), f"the measuring tool's frame: origin at the centre of the whole's atoms; {args.frame_turn[2]}; x the whole's longest axis made square to y; z = x × y"
     return whole["centre"], M.framed(whole), "the measuring tool's frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y"
 
 
@@ -558,7 +561,7 @@ def shape(path, args):
     for name, (by, ids) in parts.items():
         for one in ids:
             owner[(by, one)] = name
-    origin, axes, frame_words = frame_of(data, every, args, chosen)
+    origin, axes, frame_words = frame_of(data, every, args, chosen, exclude)
     inside = lambda vector: [M.dot(vector, axis) for axis in axes]  # noqa: E731
     # What each surface is drawn from: a chain's residues, or a part's (its protein and nucleic acid together).
     groups = {}
@@ -659,6 +662,9 @@ def from_measure(args):
     said = re.search(r"y from the part (\S+)'s centre to the part (\S+)'s", frame)
     if said:
         args.frame_from, args.frame_to = said.groups()
+    turned = re.search(r"y the axis that the chains of (\S+) turn about, (towards|away from) (\S+);", frame)
+    if turned:
+        args.frame_turn = (M.part_of(f"turn={turned[1]}")[1], M.end_of(turned[3], "up" if turned[2] == "towards" else "down"), turned[0][:-1])
     laid = re.search(r"x along the part (\S+)'s longest axis", frame)
     if laid:
         args.frame_along = laid.group(1)
@@ -683,6 +689,7 @@ def main():
     parser.add_argument("--most-triangles", type=int, default=12000, help="the budget: refuse where one chosen machine would draw more triangles, as its solids or its tones (default 12,000)")
     parser.add_argument("--most-bytes", type=int, default=250000, help="the budget: refuse a file above this many bytes (default 250,000)")
     args = parser.parse_args()
+    args.frame_turn = None  # a frame on the axis that like chains turn about: from a measure's record alone
     if args.measure:
         if args.part or args.exclude or args.frame_from or args.frame_to or args.frame_along or args.ribosome or args.large or args.small:
             raise SystemExit("--measure gives the parts, the frame and what is left out: give none of them besides")

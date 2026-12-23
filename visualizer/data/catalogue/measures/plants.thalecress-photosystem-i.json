@@ -1,0 +1,968 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part PsaA-PsaB's centre to the part PsaC's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8J6Z": {
+   "entry": "8J6Z",
+   "title": "Cryo-EM structure of the Arabidopsis thaliana photosystem I(PSI-LHCII-ST2)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.79",
+   "left_out": [
+    {
+     "entity": "18",
+     "description": "Chlorophyll a-b binding protein 2, chloroplastic"
+    },
+    {
+     "entity": "19",
+     "description": "Chlorophyll a-b binding protein 2.1, chloroplastic"
+    }
+   ],
+   "whole": {
+    "atoms": 25862,
+    "axes": [
+     [
+      0.9996,
+      -0.0297,
+      0.0
+     ],
+     [
+      -0.0033,
+      -0.1112,
+      0.9938
+     ],
+     [
+      -0.0295,
+      -0.9933,
+      -0.1113
+     ]
+    ],
+    "across_nm": [
+     16.5,
+     14.0,
+     9.4
+    ],
+    "farthest_nm": [
+     17.0,
+     15.4,
+     10.9
+    ],
+    "middle_98_percent_nm": [
+     15.1,
+     12.9,
+     8.6
+    ],
+    "radius_of_gyration_nm": 5.28
+   },
+   "frame": {
+    "from": "PsaA-PsaB",
+    "to": "PsaC",
+    "between_centres_nm": 4.3
+   },
+   "parts": {
+    "PsaA-PsaB": {
+     "by": "entities",
+     "ids": [
+      "5",
+      "6"
+     ],
+     "atoms": 11661,
+     "centre_nm": [
+      -0.2,
+      -0.63,
+      -1.03
+     ],
+     "axes": [
+      [
+       0.9746,
+       -0.0602,
+       0.2159
+      ],
+      [
+       0.0479,
+       0.997,
+       0.0615
+      ],
+      [
+       -0.2189,
+       -0.0496,
+       0.9745
+      ]
+     ],
+     "across_nm": [
+      14.1,
+      8.5,
+      6.7
+     ],
+     "farthest_nm": [
+      14.0,
+      8.2,
+      8.1
+     ],
+     "radius_of_gyration_nm": 3.97
+    },
+    "PsaC": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 616,
+     "centre_nm": [
+      -0.2,
+      3.64,
+      -1.03
+     ],
+     "axes": [
+      [
+       -0.1234,
+       0.5751,
+       0.8087
+      ],
+      [
+       0.6967,
+       0.6306,
+       -0.3421
+      ],
+      [
+       -0.7067,
+       0.5212,
+       -0.4785
+      ]
+     ],
+     "across_nm": [
+      4.9,
+      2.6,
+      2.3
+     ],
+     "farthest_nm": [
+      5.1,
+      2.6,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    }
+   },
+   "chains": [
+    {
+     "chain": "1",
+     "entity": "1",
+     "description": "Chlorophyll a-b binding protein 6, chloroplastic",
+     "atoms": 1496,
+     "centre_nm": [
+      -6.46,
+      0.21,
+      2.4
+     ],
+     "axes": [
+      [
+       0.1928,
+       0.9708,
+       0.1428
+      ],
+      [
+       0.6418,
+       -0.2349,
+       0.73
+      ],
+      [
+       0.7422,
+       -0.0491,
+       -0.6684
+      ]
+     ],
+     "across_nm": [
+      6.9,
+      5.7,
+      3.4
+     ],
+     "farthest_nm": [
+      5.5,
+      5.4,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "2",
+     "entity": "2",
+     "description": "Photosystem I chlorophyll a/b-binding protein 2, chloroplastic",
+     "atoms": 1566,
+     "centre_nm": [
+      2.08,
+      -0.36,
+      5.54
+     ],
+     "axes": [
+      [
+       -0.312,
+       0.9477,
+       0.0668
+      ],
+      [
+       0.8511,
+       0.3101,
+       -0.4236
+      ],
+      [
+       -0.4222,
+       -0.0753,
+       -0.9034
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      5.7,
+      3.4
+     ],
+     "farthest_nm": [
+      5.5,
+      5.8,
+      3.5
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    {
+     "chain": "3",
+     "entity": "3",
+     "description": "Photosystem I chlorophyll a/b-binding protein 3-1, chloroplastic",
+     "atoms": 1666,
+     "centre_nm": [
+      6.17,
+      -0.15,
+      2.98
+     ],
+     "axes": [
+      [
+       -0.2591,
+       0.9571,
+       0.1296
+      ],
+      [
+       -0.445,
+       -0.2374,
+       0.8635
+      ],
+      [
+       0.8572,
+       0.166,
+       0.4875
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      5.7,
+      3.5
+     ],
+     "farthest_nm": [
+      5.7,
+      5.7,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "4",
+     "entity": "4",
+     "description": "Chlorophyll a-b binding protein 4, chloroplastic",
+     "atoms": 1551,
+     "centre_nm": [
+      -2.82,
+      -0.27,
+      5.33
+     ],
+     "axes": [
+      [
+       -0.4388,
+       0.886,
+       -0.1499
+      ],
+      [
+       0.8939,
+       0.4474,
+       0.0284
+      ],
+      [
+       0.0922,
+       -0.1215,
+       -0.9883
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      5.7,
+      3.3
+     ],
+     "farthest_nm": [
+      6.4,
+      6.0,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "A",
+     "entity": "5",
+     "description": "Photosystem I P700 chlorophyll a apoprotein A1",
+     "atoms": 5807,
+     "centre_nm": [
+      2.35,
+      -0.8,
+      -0.43
+     ],
+     "axes": [
+      [
+       -0.4629,
+       0.8852,
+       0.0451
+      ],
+      [
+       0.7688,
+       0.3756,
+       0.5176
+      ],
+      [
+       0.4412,
+       0.2743,
+       -0.8545
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      7.5,
+      6.5
+     ],
+     "farthest_nm": [
+      8.8,
+      8.3,
+      7.6
+     ],
+     "radius_of_gyration_nm": 2.98
+    },
+    {
+     "chain": "B",
+     "entity": "6",
+     "description": "Photosystem I P700 chlorophyll a apoprotein A2",
+     "atoms": 5854,
+     "centre_nm": [
+      -2.74,
+      -0.47,
+      -1.62
+     ],
+     "axes": [
+      [
+       0.6515,
+       0.7582,
+       -0.0269
+      ],
+      [
+       0.7579,
+       -0.6489,
+       0.0674
+      ],
+      [
+       0.0336,
+       -0.0643,
+       -0.9974
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      7.4,
+      6.7
+     ],
+     "farthest_nm": [
+      9.1,
+      8.2,
+      6.9
+     ],
+     "radius_of_gyration_nm": 3.0
+    },
+    {
+     "chain": "C",
+     "entity": "7",
+     "description": "Photosystem I iron-sulfur center",
+     "atoms": 616,
+     "centre_nm": [
+      -0.2,
+      3.64,
+      -1.03
+     ],
+     "axes": [
+      [
+       -0.1234,
+       0.5751,
+       0.8087
+      ],
+      [
+       0.6967,
+       0.6306,
+       -0.3421
+      ],
+      [
+       -0.7067,
+       0.5212,
+       -0.4785
+      ]
+     ],
+     "across_nm": [
+      4.9,
+      2.6,
+      2.3
+     ],
+     "farthest_nm": [
+      5.1,
+      2.6,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "D",
+     "entity": "8",
+     "description": "Photosystem I reaction center subunit II-2, chloroplastic",
+     "atoms": 1128,
+     "centre_nm": [
+      1.0,
+      3.85,
+      -2.0
+     ],
+     "axes": [
+      [
+       0.9698,
+       0.0226,
+       -0.2428
+      ],
+      [
+       0.1716,
+       0.644,
+       0.7455
+      ],
+      [
+       0.1732,
+       -0.7647,
+       0.6207
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      3.9,
+      3.2
+     ],
+     "farthest_nm": [
+      6.7,
+      4.4,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.02
+    },
+    {
+     "chain": "E",
+     "entity": "9",
+     "description": "Photosystem I reaction center subunit IV A, chloroplastic",
+     "atoms": 517,
+     "centre_nm": [
+      -1.08,
+      3.75,
+      1.29
+     ],
+     "axes": [
+      [
+       -0.1241,
+       0.985,
+       0.1197
+      ],
+      [
+       -0.0166,
+       -0.1227,
+       0.9923
+      ],
+      [
+       0.9921,
+       0.1211,
+       0.0316
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      2.6,
+      2.4
+     ],
+     "farthest_nm": [
+      3.7,
+      3.0,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.17
+    },
+    {
+     "chain": "F",
+     "entity": "10",
+     "description": "Photosystem I reaction center subunit III, chloroplastic",
+     "atoms": 1208,
+     "centre_nm": [
+      -1.11,
+      -1.42,
+      2.35
+     ],
+     "axes": [
+      [
+       -0.0527,
+       0.9654,
+       0.2555
+      ],
+      [
+       0.9981,
+       0.0426,
+       0.0452
+      ],
+      [
+       0.0327,
+       0.2573,
+       -0.9658
+      ]
+     ],
+     "across_nm": [
+      10.1,
+      5.2,
+      2.3
+     ],
+     "farthest_nm": [
+      7.6,
+      5.0,
+      2.6
+     ],
+     "radius_of_gyration_nm": 2.59
+    },
+    {
+     "chain": "G",
+     "entity": "11",
+     "description": "Photosystem I reaction center subunit V, chloroplastic",
+     "atoms": 708,
+     "centre_nm": [
+      -6.55,
+      1.13,
+      -1.19
+     ],
+     "axes": [
+      [
+       0.4772,
+       0.856,
+       -0.199
+      ],
+      [
+       0.7787,
+       -0.5168,
+       -0.3558
+      ],
+      [
+       -0.4074,
+       0.0148,
+       -0.9131
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.3,
+      2.7
+     ],
+     "farthest_nm": [
+      6.1,
+      3.4,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.79
+    },
+    {
+     "chain": "H",
+     "entity": "12",
+     "description": "Photosystem I reaction center subunit VI-2, chloroplastic",
+     "atoms": 693,
+     "centre_nm": [
+      0.14,
+      0.41,
+      -5.14
+     ],
+     "axes": [
+      [
+       0.5134,
+       0.8518,
+       -0.1044
+      ],
+      [
+       0.0439,
+       0.0954,
+       0.9945
+      ],
+      [
+       0.857,
+       -0.5152,
+       0.0116
+      ]
+     ],
+     "across_nm": [
+      12.2,
+      5.8,
+      3.0
+     ],
+     "farthest_nm": [
+      9.4,
+      5.3,
+      3.0
+     ],
+     "radius_of_gyration_nm": 3.09
+    },
+    {
+     "chain": "I",
+     "entity": "13",
+     "description": "Photosystem I reaction center subunit VIII",
+     "atoms": 239,
+     "centre_nm": [
+      -1.38,
+      0.31,
+      -4.51
+     ],
+     "axes": [
+      [
+       0.2601,
+       0.9426,
+       0.2093
+      ],
+      [
+       0.8924,
+       -0.3175,
+       0.3207
+      ],
+      [
+       0.3688,
+       0.1033,
+       -0.9238
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      1.4,
+      1.0
+     ],
+     "farthest_nm": [
+      5.2,
+      1.4,
+      1.0
+     ],
+     "radius_of_gyration_nm": 1.44
+    },
+    {
+     "chain": "J",
+     "entity": "14",
+     "description": "Photosystem I reaction center subunit IX",
+     "atoms": 327,
+     "centre_nm": [
+      0.23,
+      -0.66,
+      2.71
+     ],
+     "axes": [
+      [
+       0.5939,
+       0.8031,
+       0.0483
+      ],
+      [
+       0.7547,
+       -0.5769,
+       0.3123
+      ],
+      [
+       0.2787,
+       -0.149,
+       -0.9488
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      1.9,
+      1.7
+     ],
+     "farthest_nm": [
+      5.6,
+      2.0,
+      1.8
+     ],
+     "radius_of_gyration_nm": 1.7
+    },
+    {
+     "chain": "K",
+     "entity": "15",
+     "description": "Photosystem I reaction center subunit psaK, chloroplastic",
+     "atoms": 593,
+     "centre_nm": [
+      6.67,
+      -0.19,
+      -1.03
+     ],
+     "axes": [
+      [
+       -0.0817,
+       0.9831,
+       0.1637
+      ],
+      [
+       0.6039,
+       -0.0819,
+       0.7928
+      ],
+      [
+       0.7928,
+       0.1636,
+       -0.5871
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.0,
+      1.9
+     ],
+     "farthest_nm": [
+      5.0,
+      3.2,
+      2.0
+     ],
+     "radius_of_gyration_nm": 1.58
+    },
+    {
+     "chain": "L",
+     "entity": "16",
+     "description": "Photosystem I reaction center subunit XI, chloroplastic",
+     "atoms": 1207,
+     "centre_nm": [
+      1.24,
+      0.88,
+      -5.16
+     ],
+     "axes": [
+      [
+       0.3649,
+       0.8723,
+       0.3254
+      ],
+      [
+       0.8167,
+       -0.4677,
+       0.3381
+      ],
+      [
+       0.4471,
+       0.1424,
+       -0.8831
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      4.6,
+      2.8
+     ],
+     "farthest_nm": [
+      6.9,
+      5.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 2.09
+    },
+    {
+     "chain": "O",
+     "entity": "17",
+     "description": "Photosystem I subunit O",
+     "atoms": 686,
+     "centre_nm": [
+      4.53,
+      -0.58,
+      -3.92
+     ],
+     "axes": [
+      [
+       0.1502,
+       0.9811,
+       0.1223
+      ],
+      [
+       0.8622,
+       -0.1905,
+       0.4695
+      ],
+      [
+       0.4839,
+       0.0349,
+       -0.8744
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      3.4,
+      2.1
+     ],
+     "farthest_nm": [
+      5.0,
+      3.6,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.7
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Chlorophyll a-b binding protein 6, chloroplastic",
+     "copies": 1,
+     "sequence_length": 241,
+     "residues_modelled_per_copy": 193.0,
+     "modelled_share": 0.801,
+     "atoms_per_modelled_residue": 7.75
+    },
+    {
+     "entity": "2",
+     "description": "Photosystem I chlorophyll a/b-binding protein 2, chloroplastic",
+     "copies": 1,
+     "sequence_length": 257,
+     "residues_modelled_per_copy": 201.0,
+     "modelled_share": 0.782,
+     "atoms_per_modelled_residue": 7.79
+    },
+    {
+     "entity": "3",
+     "description": "Photosystem I chlorophyll a/b-binding protein 3-1, chloroplastic",
+     "copies": 1,
+     "sequence_length": 273,
+     "residues_modelled_per_copy": 218.0,
+     "modelled_share": 0.799,
+     "atoms_per_modelled_residue": 7.64
+    },
+    {
+     "entity": "4",
+     "description": "Chlorophyll a-b binding protein 4, chloroplastic",
+     "copies": 1,
+     "sequence_length": 251,
+     "residues_modelled_per_copy": 196.0,
+     "modelled_share": 0.781,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "5",
+     "description": "Photosystem I P700 chlorophyll a apoprotein A1",
+     "copies": 1,
+     "sequence_length": 750,
+     "residues_modelled_per_copy": 737.0,
+     "modelled_share": 0.983,
+     "atoms_per_modelled_residue": 7.88
+    },
+    {
+     "entity": "6",
+     "description": "Photosystem I P700 chlorophyll a apoprotein A2",
+     "copies": 1,
+     "sequence_length": 734,
+     "residues_modelled_per_copy": 732.0,
+     "modelled_share": 0.997,
+     "atoms_per_modelled_residue": 8.0
+    },
+    {
+     "entity": "7",
+     "description": "Photosystem I iron-sulfur center",
+     "copies": 1,
+     "sequence_length": 81,
+     "residues_modelled_per_copy": 80.0,
+     "modelled_share": 0.988,
+     "atoms_per_modelled_residue": 7.7
+    },
+    {
+     "entity": "8",
+     "description": "Photosystem I reaction center subunit II-2, chloroplastic",
+     "copies": 1,
+     "sequence_length": 204,
+     "residues_modelled_per_copy": 143.0,
+     "modelled_share": 0.701,
+     "atoms_per_modelled_residue": 7.89
+    },
+    {
+     "entity": "9",
+     "description": "Photosystem I reaction center subunit IV A, chloroplastic",
+     "copies": 1,
+     "sequence_length": 143,
+     "residues_modelled_per_copy": 64.0,
+     "modelled_share": 0.448,
+     "atoms_per_modelled_residue": 8.08
+    },
+    {
+     "entity": "10",
+     "description": "Photosystem I reaction center subunit III, chloroplastic",
+     "copies": 1,
+     "sequence_length": 221,
+     "residues_modelled_per_copy": 152.0,
+     "modelled_share": 0.688,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "11",
+     "description": "Photosystem I reaction center subunit V, chloroplastic",
+     "copies": 1,
+     "sequence_length": 160,
+     "residues_modelled_per_copy": 91.0,
+     "modelled_share": 0.569,
+     "atoms_per_modelled_residue": 7.78
+    },
+    {
+     "entity": "12",
+     "description": "Photosystem I reaction center subunit VI-2, chloroplastic",
+     "copies": 1,
+     "sequence_length": 145,
+     "residues_modelled_per_copy": 90.0,
+     "modelled_share": 0.621,
+     "atoms_per_modelled_residue": 7.7
+    },
+    {
+     "entity": "13",
+     "description": "Photosystem I reaction center subunit VIII",
+     "copies": 1,
+     "sequence_length": 37,
+     "residues_modelled_per_copy": 31.0,
+     "modelled_share": 0.838,
+     "atoms_per_modelled_residue": 7.71
+    },
+    {
+     "entity": "14",
+     "description": "Photosystem I reaction center subunit IX",
+     "copies": 1,
+     "sequence_length": 44,
+     "residues_modelled_per_copy": 41.0,
+     "modelled_share": 0.932,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "15",
+     "description": "Photosystem I reaction center subunit psaK, chloroplastic",
+     "copies": 1,
+     "sequence_length": 130,
+     "residues_modelled_per_copy": 84.0,
+     "modelled_share": 0.646,
+     "atoms_per_modelled_residue": 7.06
+    },
+    {
+     "entity": "16",
+     "description": "Photosystem I reaction center subunit XI, chloroplastic",
+     "copies": 1,
+     "sequence_length": 219,
+     "residues_modelled_per_copy": 160.0,
+     "modelled_share": 0.731,
+     "atoms_per_modelled_residue": 7.54
+    },
+    {
+     "entity": "17",
+     "description": "Photosystem I subunit O",
+     "copies": 1,
+     "sequence_length": 140,
+     "residues_modelled_per_copy": 86.0,
+     "modelled_share": 0.614,
+     "atoms_per_modelled_residue": 7.98
+    }
+   ]
+  }
+ }
+}

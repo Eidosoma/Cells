@@ -219,14 +219,16 @@ export function layoutOf(items, groups, { columns = 3, measured = {}, ions = "io
       out.push({ id: item.id, item, type: "card", x: column * (CARD.w + CARD.gap) + CARD.w / 2, z: z + row * (CARD.d + CARD.gap) + CARD.d / 2, w: CARD.w, d: CARD.d, h: CARD.h });
     });
     if (cards.length) z += Math.ceil(cards.length / across) * (CARD.d + CARD.gap) - CARD.gap + (shapes.length ? BETWEEN : 0);
-    // The shapes, in rows across the tray's middle, each at its own size; a row that is full goes on below.
+    // The shapes, in rows across the tray's middle, each at its own size; a row that is full goes on below. A tray is made as wide
+    // as its row (`need`), the same sum added in another order: its last shape stays in the row where only the rounding differs
+    // (23 December 2026: the mouse's myosin II stood in a row of its own, its name over the axonemal dynein behind it).
     let x = 0, rowDepth = 0, row = [];
     const centre = () => {
       const used = x - BETWEEN;
       for (const entry of row) entry.x += Math.max(0, (inside - used) / 2);
     };
     for (const { item, shape } of shapes) {
-      if (x > 0 && x + shape.w > inside) { centre(); x = 0; z += rowDepth + BETWEEN; rowDepth = 0; row = []; }
+      if (x > 0 && x + shape.w > inside + 1e-6) { centre(); x = 0; z += rowDepth + BETWEEN; rowDepth = 0; row = []; }
       const entry = { id: item.id, item, type: "shape", shape, x: x + shape.w / 2, z: z + shape.d / 2, w: shape.w, d: shape.d, h: shape.h };
       out.push(entry);
       row.push(entry);

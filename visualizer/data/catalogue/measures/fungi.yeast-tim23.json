@@ -1,0 +1,209 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "8SCX": {
+   "entry": "8SCX",
+   "title": "Cryo-EM structure of the core TIM23 complex from S. cerevisiae",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.7",
+   "left_out": [
+    {
+     "entity": "4",
+     "description": "Antibody Fab fragment light chain"
+    },
+    {
+     "entity": "5",
+     "description": "Antibody Fab fragment heavy chain"
+    }
+   ],
+   "whole": {
+    "atoms": 3896,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     8.0,
+     6.3,
+     5.5
+    ],
+    "farthest_nm": [
+     7.6,
+     6.9,
+     7.3
+    ],
+    "middle_98_percent_nm": [
+     6.8,
+     6.0,
+     6.0
+    ],
+    "radius_of_gyration_nm": 2.59
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Mitochondrial import inner membrane translocase subunit TIM17",
+     "atoms": 978,
+     "centre_nm": [
+      1.35,
+      0.3,
+      1.11
+     ],
+     "axes": [
+      [
+       0.5528,
+       0.7691,
+       0.3209
+      ],
+      [
+       -0.6021,
+       0.6348,
+       -0.4843
+      ],
+      [
+       -0.5761,
+       0.0745,
+       0.8139
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.0,
+      3.3
+     ],
+     "farthest_nm": [
+      6.4,
+      5.2,
+      3.4
+     ],
+     "radius_of_gyration_nm": 1.9
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Mitochondrial import inner membrane translocase subunit TIM23",
+     "atoms": 971,
+     "centre_nm": [
+      1.42,
+      -0.2,
+      -0.93
+     ],
+     "axes": [
+      [
+       0.7766,
+       -0.6297,
+       -0.018
+      ],
+      [
+       0.5909,
+       0.7182,
+       0.3676
+      ],
+      [
+       -0.2186,
+       -0.2961,
+       0.9298
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      3.6,
+      2.5
+     ],
+     "farthest_nm": [
+      6.8,
+      4.3,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Mitochondrial import inner membrane translocase subunit TIM44",
+     "atoms": 1947,
+     "centre_nm": [
+      -1.39,
+      -0.05,
+      -0.09
+     ],
+     "axes": [
+      [
+       0.1206,
+       0.9098,
+       -0.3971
+      ],
+      [
+       0.6989,
+       -0.3619,
+       -0.6169
+      ],
+      [
+       -0.7049,
+       -0.2031,
+       -0.6796
+      ]
+     ],
+     "across_nm": [
+      7.3,
+      5.6,
+      3.9
+     ],
+     "farthest_nm": [
+      7.9,
+      6.2,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.23
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Mitochondrial import inner membrane translocase subunit TIM17",
+     "copies": 1,
+     "sequence_length": 158,
+     "residues_modelled_per_copy": 133.0,
+     "modelled_share": 0.842,
+     "atoms_per_modelled_residue": 7.35
+    },
+    {
+     "entity": "2",
+     "description": "Mitochondrial import inner membrane translocase subunit TIM23",
+     "copies": 1,
+     "sequence_length": 222,
+     "residues_modelled_per_copy": 135.0,
+     "modelled_share": 0.608,
+     "atoms_per_modelled_residue": 7.19
+    },
+    {
+     "entity": "3",
+     "description": "Mitochondrial import inner membrane translocase subunit TIM44",
+     "copies": 1,
+     "sequence_length": 431,
+     "residues_modelled_per_copy": 264.0,
+     "modelled_share": 0.613,
+     "atoms_per_modelled_residue": 7.38
+    }
+   ]
+  }
+ }
+}

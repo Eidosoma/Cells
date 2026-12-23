@@ -1,0 +1,2197 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part ND1's centre to the part NDUFV1's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8B9Z": {
+   "entry": "8B9Z",
+   "title": "Drosophila melanogaster complex I in the Active state (Dm1)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.28",
+   "left_out": [],
+   "whole": {
+    "atoms": 65703,
+    "axes": [
+     [
+      0.6276,
+      0.7786,
+      0.0
+     ],
+     [
+      0.7407,
+      -0.597,
+      -0.3082
+     ],
+     [
+      -0.2399,
+      0.1934,
+      -0.9513
+     ]
+    ],
+    "across_nm": [
+     31.1,
+     15.2,
+     9.9
+    ],
+    "farthest_nm": [
+     29.7,
+     18.8,
+     12.2
+    ],
+    "middle_98_percent_nm": [
+     26.5,
+     15.1,
+     9.5
+    ],
+    "radius_of_gyration_nm": 8.05
+   },
+   "frame": {
+    "from": "ND1",
+    "to": "NDUFV1",
+    "between_centres_nm": 11.9
+   },
+   "parts": {
+    "ND1": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 2571,
+     "centre_nm": [
+      4.41,
+      -0.89,
+      -1.32
+     ],
+     "axes": [
+      [
+       -0.1228,
+       0.635,
+       0.7627
+      ],
+      [
+       0.848,
+       -0.3321,
+       0.413
+      ],
+      [
+       0.5156,
+       0.6975,
+       -0.4977
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      5.0,
+      4.2
+     ],
+     "farthest_nm": [
+      7.2,
+      5.9,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    "NDUFV1": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 3381,
+     "centre_nm": [
+      4.41,
+      11.04,
+      -1.32
+     ],
+     "axes": [
+      [
+       -0.4377,
+       0.7895,
+       0.4302
+      ],
+      [
+       -0.1949,
+       -0.5504,
+       0.8118
+      ],
+      [
+       0.8777,
+       0.2715,
+       0.3948
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.1,
+      3.9
+     ],
+     "farthest_nm": [
+      8.4,
+      5.1,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.28
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "NADH-ubiquinone oxidoreductase chain 3",
+     "atoms": 956,
+     "centre_nm": [
+      3.03,
+      -1.23,
+      -1.06
+     ],
+     "axes": [
+      [
+       0.1968,
+       0.5441,
+       0.8156
+      ],
+      [
+       0.755,
+       -0.6148,
+       0.228
+      ],
+      [
+       0.6255,
+       0.5709,
+       -0.5318
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      6.3,
+      1.7
+     ],
+     "farthest_nm": [
+      8.1,
+      5.5,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "LD31474p",
+     "atoms": 1435,
+     "centre_nm": [
+      5.13,
+      2.03,
+      0.76
+     ],
+     "axes": [
+      [
+       0.8636,
+       -0.3891,
+       0.3206
+      ],
+      [
+       0.502,
+       0.7227,
+       -0.4751
+      ],
+      [
+       -0.0468,
+       0.5713,
+       0.8194
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      4.3,
+      3.3
+     ],
+     "farthest_nm": [
+      6.3,
+      4.7,
+      3.8
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 3, mitochondrial",
+     "atoms": 1726,
+     "centre_nm": [
+      1.53,
+      4.46,
+      -0.6
+     ],
+     "axes": [
+      [
+       0.3444,
+       -0.4232,
+       0.8381
+      ],
+      [
+       0.5811,
+       0.7972,
+       0.1638
+      ],
+      [
+       -0.7374,
+       0.4305,
+       0.5204
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      5.3,
+      3.3
+     ],
+     "farthest_nm": [
+      7.3,
+      5.7,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.19
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Complex I-49kD",
+     "atoms": 3421,
+     "centre_nm": [
+      2.8,
+      2.99,
+      -1.44
+     ],
+     "axes": [
+      [
+       0.6722,
+       0.7245,
+       -0.1525
+      ],
+      [
+       -0.4825,
+       0.5848,
+       0.652
+      ],
+      [
+       0.5616,
+       -0.3647,
+       0.7427
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      5.5,
+      3.6
+     ],
+     "farthest_nm": [
+      14.1,
+      5.9,
+      4.3
+     ],
+     "radius_of_gyration_nm": 3.16
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "NADH dehydrogenase (Ubiquinone) 24 kDa subunit, isoform A",
+     "atoms": 1679,
+     "centre_nm": [
+      6.08,
+      10.99,
+      0.21
+     ],
+     "axes": [
+      [
+       -0.1104,
+       -0.4484,
+       0.887
+      ],
+      [
+       0.8646,
+       -0.4835,
+       -0.1368
+      ],
+      [
+       0.4902,
+       0.7518,
+       0.4411
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      5.7,
+      3.1
+     ],
+     "farthest_nm": [
+      6.6,
+      6.6,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 1, mitochondrial",
+     "atoms": 3381,
+     "centre_nm": [
+      4.41,
+      11.04,
+      -1.32
+     ],
+     "axes": [
+      [
+       -0.4377,
+       0.7895,
+       0.4302
+      ],
+      [
+       -0.1949,
+       -0.5504,
+       0.8118
+      ],
+      [
+       0.8777,
+       0.2715,
+       0.3948
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.1,
+      3.9
+     ],
+     "farthest_nm": [
+      8.4,
+      5.1,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.28
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "NADH-ubiquinone oxidoreductase 75 kDa subunit, mitochondrial",
+     "atoms": 5146,
+     "centre_nm": [
+      3.14,
+      7.59,
+      2.75
+     ],
+     "axes": [
+      [
+       -0.1602,
+       -0.3522,
+       0.9221
+      ],
+      [
+       -0.5766,
+       0.7916,
+       0.2022
+      ],
+      [
+       -0.8011,
+       -0.4993,
+       -0.3299
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      6.2,
+      5.0
+     ],
+     "farthest_nm": [
+      9.1,
+      6.6,
+      6.4
+     ],
+     "radius_of_gyration_nm": 2.79
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "NADH-ubiquinone oxidoreductase chain 1",
+     "atoms": 2571,
+     "centre_nm": [
+      4.41,
+      -0.89,
+      -1.32
+     ],
+     "axes": [
+      [
+       -0.1228,
+       0.635,
+       0.7627
+      ],
+      [
+       0.848,
+       -0.3321,
+       0.413
+      ],
+      [
+       0.5156,
+       0.6975,
+       -0.4977
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      5.0,
+      4.2
+     ],
+     "farthest_nm": [
+      7.2,
+      5.9,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.07
+    },
+    {
+     "chain": "I",
+     "entity": "9",
+     "description": "NADH dehydrogenase (ubiquinone) 23 kDa subunit",
+     "atoms": 1485,
+     "centre_nm": [
+      4.92,
+      3.65,
+      -0.81
+     ],
+     "axes": [
+      [
+       0.3193,
+       0.6111,
+       0.7243
+      ],
+      [
+       0.6844,
+       -0.6773,
+       0.2698
+      ],
+      [
+       0.6555,
+       0.4096,
+       -0.6345
+      ]
+     ],
+     "across_nm": [
+      12.2,
+      4.5,
+      3.2
+     ],
+     "farthest_nm": [
+      10.1,
+      5.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 3.0
+    },
+    {
+     "chain": "J",
+     "entity": "10",
+     "description": "NADH-ubiquinone oxidoreductase chain 6",
+     "atoms": 1397,
+     "centre_nm": [
+      2.82,
+      -2.76,
+      -0.47
+     ],
+     "axes": [
+      [
+       -0.598,
+       0.7909,
+       0.13
+      ],
+      [
+       0.2161,
+       0.0029,
+       0.9764
+      ],
+      [
+       0.7718,
+       0.612,
+       -0.1726
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      6.6,
+      2.0
+     ],
+     "farthest_nm": [
+      6.9,
+      5.9,
+      2.3
+     ],
+     "radius_of_gyration_nm": 2.22
+    },
+    {
+     "chain": "K",
+     "entity": "11",
+     "description": "NADH-ubiquinone oxidoreductase chain 4L",
+     "atoms": 793,
+     "centre_nm": [
+      1.77,
+      -2.81,
+      -0.36
+     ],
+     "axes": [
+      [
+       -0.5919,
+       0.7902,
+       0.1587
+      ],
+      [
+       -0.1012,
+       -0.2683,
+       0.958
+      ],
+      [
+       0.7996,
+       0.551,
+       0.2388
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      3.6,
+      1.6
+     ],
+     "farthest_nm": [
+      5.5,
+      3.3,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "L",
+     "entity": "12",
+     "description": "NADH-ubiquinone oxidoreductase chain 5",
+     "atoms": 4606,
+     "centre_nm": [
+      -7.41,
+      -5.77,
+      1.48
+     ],
+     "axes": [
+      [
+       0.9577,
+       0.2587,
+       -0.1263
+      ],
+      [
+       -0.1774,
+       0.8759,
+       0.4488
+      ],
+      [
+       0.2267,
+       -0.4074,
+       0.8847
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      6.5,
+      5.3
+     ],
+     "farthest_nm": [
+      13.0,
+      7.0,
+      6.9
+     ],
+     "radius_of_gyration_nm": 3.23
+    },
+    {
+     "chain": "M",
+     "entity": "13",
+     "description": "NADH-ubiquinone oxidoreductase chain 4",
+     "atoms": 3617,
+     "centre_nm": [
+      -4.62,
+      -4.95,
+      -0.68
+     ],
+     "axes": [
+      [
+       -0.6375,
+       0.7695,
+       0.0382
+      ],
+      [
+       -0.2349,
+       -0.2414,
+       0.9416
+      ],
+      [
+       0.7337,
+       0.5913,
+       0.3347
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      5.5,
+      4.1
+     ],
+     "farthest_nm": [
+      7.0,
+      6.1,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "N",
+     "entity": "14",
+     "description": "NADH-ubiquinone oxidoreductase chain 2",
+     "atoms": 2796,
+     "centre_nm": [
+      -0.92,
+      -3.41,
+      -1.25
+     ],
+     "axes": [
+      [
+       0.8279,
+       -0.523,
+       0.2025
+      ],
+      [
+       0.5484,
+       0.8306,
+       -0.0972
+      ],
+      [
+       -0.1174,
+       0.1915,
+       0.9744
+      ]
+     ],
+     "across_nm": [
+      7.0,
+      4.9,
+      3.7
+     ],
+     "farthest_nm": [
+      7.6,
+      5.4,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.08
+    },
+    {
+     "chain": "O",
+     "entity": "15",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 10, mitochondrial",
+     "atoms": 3007,
+     "centre_nm": [
+      -2.19,
+      0.37,
+      -2.41
+     ],
+     "axes": [
+      [
+       0.8869,
+       0.3202,
+       -0.3329
+      ],
+      [
+       -0.1299,
+       0.8645,
+       0.4855
+      ],
+      [
+       0.4433,
+       -0.3873,
+       0.8084
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      5.9,
+      4.0
+     ],
+     "farthest_nm": [
+      6.1,
+      6.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.18
+    },
+    {
+     "chain": "P",
+     "entity": "16",
+     "description": "NADH dehydrogenase (Ubiquinone) 39 kDa subunit, isoform A",
+     "atoms": 3032,
+     "centre_nm": [
+      3.75,
+      1.12,
+      3.7
+     ],
+     "axes": [
+      [
+       0.5108,
+       0.8526,
+       0.1098
+      ],
+      [
+       0.66,
+       -0.4708,
+       0.5854
+      ],
+      [
+       0.5508,
+       -0.2266,
+       -0.8033
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      4.8,
+      4.3
+     ],
+     "farthest_nm": [
+      7.1,
+      5.6,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.19
+    },
+    {
+     "chain": "Q",
+     "entity": "17",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 4, mitochondrial",
+     "atoms": 1214,
+     "centre_nm": [
+      1.57,
+      5.67,
+      1.17
+     ],
+     "axes": [
+      [
+       0.5428,
+       0.8071,
+       0.2324
+      ],
+      [
+       0.5841,
+       -0.5616,
+       0.5861
+      ],
+      [
+       0.6035,
+       -0.1824,
+       -0.7762
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      6.1,
+      3.1
+     ],
+     "farthest_nm": [
+      10.5,
+      6.3,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.94
+    },
+    {
+     "chain": "R",
+     "entity": "18",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 6, mitochondrial",
+     "atoms": 716,
+     "centre_nm": [
+      6.28,
+      5.91,
+      1.42
+     ],
+     "axes": [
+      [
+       0.18,
+       0.8086,
+       -0.5601
+      ],
+      [
+       0.2525,
+       0.5123,
+       0.8208
+      ],
+      [
+       0.9507,
+       -0.2892,
+       -0.1119
+      ]
+     ],
+     "across_nm": [
+      8.3,
+      2.8,
+      2.2
+     ],
+     "farthest_nm": [
+      6.3,
+      3.4,
+      2.4
+     ],
+     "radius_of_gyration_nm": 2.02
+    },
+    {
+     "chain": "T",
+     "entity": "19",
+     "description": "Acyl carrier protein, mitochondrial",
+     "atoms": 615,
+     "centre_nm": [
+      -1.13,
+      1.37,
+      2.59
+     ],
+     "axes": [
+      [
+       0.2956,
+       0.7102,
+       0.639
+      ],
+      [
+       -0.2244,
+       -0.5985,
+       0.769
+      ],
+      [
+       0.9286,
+       -0.3707,
+       -0.0176
+      ]
+     ],
+     "across_nm": [
+      3.4,
+      3.0,
+      2.5
+     ],
+     "farthest_nm": [
+      3.2,
+      3.4,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.16
+    },
+    {
+     "chain": "U",
+     "entity": "19",
+     "description": "Acyl carrier protein, mitochondrial",
+     "atoms": 684,
+     "centre_nm": [
+      -9.08,
+      -1.63,
+      2.81
+     ],
+     "axes": [
+      [
+       -0.0271,
+       0.2605,
+       0.9651
+      ],
+      [
+       0.9188,
+       -0.3737,
+       0.1267
+      ],
+      [
+       0.3937,
+       0.8902,
+       -0.2292
+      ]
+     ],
+     "across_nm": [
+      4.0,
+      3.0,
+      2.4
+     ],
+     "farthest_nm": [
+      3.7,
+      3.0,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.24
+    },
+    {
+     "chain": "V",
+     "entity": "20",
+     "description": "NADH dehydrogenase (Ubiquinone) 13 kDa B subunit",
+     "atoms": 922,
+     "centre_nm": [
+      0.07,
+      4.05,
+      -2.8
+     ],
+     "axes": [
+      [
+       0.0213,
+       0.6098,
+       0.7923
+      ],
+      [
+       0.9829,
+       -0.1577,
+       0.095
+      ],
+      [
+       0.1829,
+       0.7767,
+       -0.6027
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      4.0,
+      2.6
+     ],
+     "farthest_nm": [
+      7.6,
+      3.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 2.09
+    },
+    {
+     "chain": "W",
+     "entity": "21",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 6",
+     "atoms": 968,
+     "centre_nm": [
+      0.91,
+      2.77,
+      1.82
+     ],
+     "axes": [
+      [
+       0.771,
+       -0.0993,
+       0.629
+      ],
+      [
+       -0.1399,
+       0.9372,
+       0.3196
+      ],
+      [
+       -0.6212,
+       -0.3344,
+       0.7087
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      4.9,
+      2.6
+     ],
+     "farthest_nm": [
+      5.7,
+      4.8,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.81
+    },
+    {
+     "chain": "X",
+     "entity": "22",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 8",
+     "atoms": 1383,
+     "centre_nm": [
+      4.86,
+      -5.51,
+      -2.55
+     ],
+     "axes": [
+      [
+       0.9708,
+       0.2388,
+       0.0217
+      ],
+      [
+       -0.1801,
+       0.786,
+       -0.5914
+      ],
+      [
+       -0.1583,
+       0.5703,
+       0.8061
+      ]
+     ],
+     "across_nm": [
+      12.8,
+      4.6,
+      3.3
+     ],
+     "farthest_nm": [
+      11.0,
+      4.8,
+      3.6
+     ],
+     "radius_of_gyration_nm": 3.13
+    },
+    {
+     "chain": "Y",
+     "entity": "23",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 11",
+     "atoms": 1277,
+     "centre_nm": [
+      -0.52,
+      -5.26,
+      0.95
+     ],
+     "axes": [
+      [
+       -0.3979,
+       0.2039,
+       0.8945
+      ],
+      [
+       0.3261,
+       0.9428,
+       -0.0699
+      ],
+      [
+       -0.8576,
+       0.2638,
+       -0.4416
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      5.5,
+      3.3
+     ],
+     "farthest_nm": [
+      8.6,
+      5.5,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "Z",
+     "entity": "24",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 13",
+     "atoms": 1201,
+     "centre_nm": [
+      4.64,
+      -3.35,
+      -1.77
+     ],
+     "axes": [
+      [
+       0.0795,
+       0.9244,
+       -0.3731
+      ],
+      [
+       -0.0813,
+       0.379,
+       0.9218
+      ],
+      [
+       0.9935,
+       -0.043,
+       0.1053
+      ]
+     ],
+     "across_nm": [
+      17.2,
+      5.3,
+      3.3
+     ],
+     "farthest_nm": [
+      13.5,
+      5.2,
+      3.3
+     ],
+     "radius_of_gyration_nm": 4.1
+    },
+    {
+     "chain": "a",
+     "entity": "25",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 1",
+     "atoms": 601,
+     "centre_nm": [
+      6.34,
+      -3.05,
+      -1.26
+     ],
+     "axes": [
+      [
+       -0.067,
+       0.9973,
+       -0.0284
+      ],
+      [
+       0.9976,
+       0.0665,
+       -0.0194
+      ],
+      [
+       -0.0174,
+       -0.0296,
+       -0.9994
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      3.0,
+      2.0
+     ],
+     "farthest_nm": [
+      8.6,
+      3.3,
+      2.3
+     ],
+     "radius_of_gyration_nm": 2.19
+    },
+    {
+     "chain": "b",
+     "entity": "26",
+     "description": "RH45008p",
+     "atoms": 519,
+     "centre_nm": [
+      3.71,
+      -3.2,
+      -4.05
+     ],
+     "axes": [
+      [
+       -0.3785,
+       0.9243,
+       -0.0484
+      ],
+      [
+       0.5845,
+       0.2792,
+       0.7618
+      ],
+      [
+       0.7177,
+       0.2601,
+       -0.6459
+      ]
+     ],
+     "across_nm": [
+      9.8,
+      2.2,
+      2.0
+     ],
+     "farthest_nm": [
+      7.4,
+      2.2,
+      2.5
+     ],
+     "radius_of_gyration_nm": 2.3
+    },
+    {
+     "chain": "d",
+     "entity": "27",
+     "description": "NADH dehydrogenase [ubiquinone] 1 subunit C2",
+     "atoms": 907,
+     "centre_nm": [
+      -1.99,
+      -5.81,
+      -2.85
+     ],
+     "axes": [
+      [
+       -0.1879,
+       0.9045,
+       -0.3827
+      ],
+      [
+       0.7848,
+       -0.096,
+       -0.6123
+      ],
+      [
+       -0.5906,
+       -0.4154,
+       -0.6918
+      ]
+     ],
+     "across_nm": [
+      10.1,
+      4.8,
+      2.6
+     ],
+     "farthest_nm": [
+      7.7,
+      5.6,
+      2.9
+     ],
+     "radius_of_gyration_nm": 2.56
+    },
+    {
+     "chain": "e",
+     "entity": "28",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 5",
+     "atoms": 828,
+     "centre_nm": [
+      2.89,
+      -5.52,
+      -0.75
+     ],
+     "axes": [
+      [
+       0.6926,
+       -0.086,
+       0.7162
+      ],
+      [
+       0.6287,
+       0.5588,
+       -0.5408
+      ],
+      [
+       -0.3537,
+       0.8248,
+       0.4411
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      3.5,
+      2.5
+     ],
+     "farthest_nm": [
+      7.2,
+      3.9,
+      2.5
+     ],
+     "radius_of_gyration_nm": 2.18
+    },
+    {
+     "chain": "f",
+     "entity": "29",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 1",
+     "atoms": 429,
+     "centre_nm": [
+      -4.3,
+      -6.2,
+      -3.6
+     ],
+     "axes": [
+      [
+       -0.3362,
+       0.9417,
+       0.013
+      ],
+      [
+       0.9413,
+       0.3365,
+       -0.0284
+      ],
+      [
+       -0.0312,
+       0.0027,
+       -0.9995
+      ]
+     ],
+     "across_nm": [
+      8.3,
+      2.6,
+      1.8
+     ],
+     "farthest_nm": [
+      6.3,
+      3.1,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.98
+    },
+    {
+     "chain": "g",
+     "entity": "30",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 11, mitochondrial",
+     "atoms": 883,
+     "centre_nm": [
+      -5.58,
+      -6.1,
+      -1.69
+     ],
+     "axes": [
+      [
+       -0.4184,
+       0.8863,
+       -0.1984
+      ],
+      [
+       0.7377,
+       0.459,
+       0.495
+      ],
+      [
+       0.5298,
+       0.0608,
+       -0.846
+      ]
+     ],
+     "across_nm": [
+      14.7,
+      4.6,
+      2.5
+     ],
+     "farthest_nm": [
+      10.9,
+      4.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 3.49
+    },
+    {
+     "chain": "h",
+     "entity": "31",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 5, mitochondrial",
+     "atoms": 1234,
+     "centre_nm": [
+      -3.69,
+      -6.05,
+      -2.51
+     ],
+     "axes": [
+      [
+       0.9993,
+       -0.0249,
+       -0.0295
+      ],
+      [
+       0.0345,
+       0.9199,
+       0.3907
+      ],
+      [
+       0.0174,
+       -0.3914,
+       0.92
+      ]
+     ],
+     "across_nm": [
+      16.5,
+      7.6,
+      3.0
+     ],
+     "farthest_nm": [
+      14.5,
+      8.0,
+      3.5
+     ],
+     "radius_of_gyration_nm": 4.11
+    },
+    {
+     "chain": "i",
+     "entity": "32",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 6",
+     "atoms": 1302,
+     "centre_nm": [
+      -8.15,
+      -5.1,
+      -1.11
+     ],
+     "axes": [
+      [
+       -0.0807,
+       0.9793,
+       0.1857
+      ],
+      [
+       0.494,
+       -0.1225,
+       0.8608
+      ],
+      [
+       0.8657,
+       0.1613,
+       -0.4739
+      ]
+     ],
+     "across_nm": [
+      13.3,
+      5.5,
+      4.2
+     ],
+     "farthest_nm": [
+      9.9,
+      5.3,
+      5.1
+     ],
+     "radius_of_gyration_nm": 3.35
+    },
+    {
+     "chain": "j",
+     "entity": "33",
+     "description": "GEO11417p1",
+     "atoms": 541,
+     "centre_nm": [
+      -10.24,
+      -6.85,
+      2.33
+     ],
+     "axes": [
+      [
+       -0.1844,
+       0.9224,
+       -0.3393
+      ],
+      [
+       0.645,
+       0.374,
+       0.6663
+      ],
+      [
+       0.7416,
+       -0.096,
+       -0.664
+      ]
+     ],
+     "across_nm": [
+      12.1,
+      3.4,
+      1.7
+     ],
+     "farthest_nm": [
+      9.4,
+      3.7,
+      2.2
+     ],
+     "radius_of_gyration_nm": 2.84
+    },
+    {
+     "chain": "k",
+     "entity": "34",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 3",
+     "atoms": 671,
+     "centre_nm": [
+      -10.73,
+      -4.25,
+      2.99
+     ],
+     "axes": [
+      [
+       0.2767,
+       0.8443,
+       0.459
+      ],
+      [
+       0.11,
+       -0.5023,
+       0.8577
+      ],
+      [
+       0.9546,
+       -0.1869,
+       -0.2319
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      3.8,
+      1.7
+     ],
+     "farthest_nm": [
+      7.5,
+      4.8,
+      1.9
+     ],
+     "radius_of_gyration_nm": 2.35
+    },
+    {
+     "chain": "l",
+     "entity": "35",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 8, mitochondrial",
+     "atoms": 1215,
+     "centre_nm": [
+      -6.08,
+      -4.42,
+      2.51
+     ],
+     "axes": [
+      [
+       0.3981,
+       0.9111,
+       -0.1064
+      ],
+      [
+       0.7946,
+       -0.2846,
+       0.5362
+      ],
+      [
+       0.4583,
+       -0.2981,
+       -0.8373
+      ]
+     ],
+     "across_nm": [
+      14.0,
+      3.6,
+      3.5
+     ],
+     "farthest_nm": [
+      11.7,
+      3.8,
+      4.3
+     ],
+     "radius_of_gyration_nm": 3.33
+    },
+    {
+     "chain": "m",
+     "entity": "36",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 4",
+     "atoms": 892,
+     "centre_nm": [
+      -4.88,
+      -4.12,
+      1.51
+     ],
+     "axes": [
+      [
+       -0.2855,
+       0.9579,
+       0.0313
+      ],
+      [
+       0.4862,
+       0.1166,
+       0.866
+      ],
+      [
+       0.8259,
+       0.2625,
+       -0.499
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      5.0,
+      2.8
+     ],
+     "farthest_nm": [
+      9.0,
+      5.0,
+      3.4
+     ],
+     "radius_of_gyration_nm": 3.15
+    },
+    {
+     "chain": "n",
+     "entity": "37",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 9",
+     "atoms": 1152,
+     "centre_nm": [
+      -7.89,
+      -2.46,
+      2.35
+     ],
+     "axes": [
+      [
+       -0.0728,
+       -0.2367,
+       0.9688
+      ],
+      [
+       0.4811,
+       0.8426,
+       0.242
+      ],
+      [
+       -0.8736,
+       0.4837,
+       0.0526
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      4.6,
+      2.6
+     ],
+     "farthest_nm": [
+      7.5,
+      4.5,
+      3.0
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "o",
+     "entity": "38",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 7",
+     "atoms": 937,
+     "centre_nm": [
+      -8.76,
+      -9.51,
+      2.32
+     ],
+     "axes": [
+      [
+       0.3605,
+       -0.2565,
+       0.8968
+      ],
+      [
+       -0.0986,
+       0.9456,
+       0.3101
+      ],
+      [
+       -0.9275,
+       -0.2002,
+       0.3156
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      3.5,
+      2.6
+     ],
+     "farthest_nm": [
+      6.4,
+      3.8,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.94
+    },
+    {
+     "chain": "p",
+     "entity": "39",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 10",
+     "atoms": 1266,
+     "centre_nm": [
+      -5.58,
+      -8.4,
+      -1.08
+     ],
+     "axes": [
+      [
+       0.9607,
+       -0.1323,
+       0.244
+      ],
+      [
+       -0.275,
+       -0.3339,
+       0.9016
+      ],
+      [
+       -0.0378,
+       -0.9333,
+       -0.3572
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      5.8,
+      2.0
+     ],
+     "farthest_nm": [
+      7.7,
+      5.3,
+      3.0
+     ],
+     "radius_of_gyration_nm": 2.56
+    },
+    {
+     "chain": "q",
+     "entity": "40",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 12",
+     "atoms": 1118,
+     "centre_nm": [
+      6.88,
+      3.13,
+      -0.08
+     ],
+     "axes": [
+      [
+       -0.3724,
+       0.544,
+       0.7519
+      ],
+      [
+       0.076,
+       0.8253,
+       -0.5596
+      ],
+      [
+       -0.925,
+       -0.1513,
+       -0.3487
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      4.0,
+      2.5
+     ],
+     "farthest_nm": [
+      9.6,
+      3.9,
+      3.1
+     ],
+     "radius_of_gyration_nm": 2.3
+    },
+    {
+     "chain": "r",
+     "entity": "41",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 7",
+     "atoms": 724,
+     "centre_nm": [
+      4.12,
+      4.46,
+      -2.46
+     ],
+     "axes": [
+      [
+       0.7067,
+       -0.6961,
+       -0.1266
+      ],
+      [
+       0.6927,
+       0.6443,
+       0.324
+      ],
+      [
+       -0.144,
+       -0.3167,
+       0.9375
+      ]
+     ],
+     "across_nm": [
+      12.4,
+      6.7,
+      1.9
+     ],
+     "farthest_nm": [
+      9.1,
+      5.8,
+      2.1
+     ],
+     "radius_of_gyration_nm": 3.19
+    },
+    {
+     "chain": "s",
+     "entity": "42",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 3, mitochondrial",
+     "atoms": 456,
+     "centre_nm": [
+      5.48,
+      12.68,
+      0.5
+     ],
+     "axes": [
+      [
+       0.7355,
+       0.3144,
+       -0.6002
+      ],
+      [
+       -0.4349,
+       0.8983,
+       -0.0624
+      ],
+      [
+       0.5195,
+       0.307,
+       0.7974
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      2.6,
+      2.2
+     ],
+     "farthest_nm": [
+      5.9,
+      3.4,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.59
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "NADH-ubiquinone oxidoreductase chain 3",
+     "copies": 1,
+     "sequence_length": 117,
+     "residues_modelled_per_copy": 117.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.17
+    },
+    {
+     "entity": "2",
+     "description": "LD31474p",
+     "copies": 1,
+     "sequence_length": 182,
+     "residues_modelled_per_copy": 182.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.88
+    },
+    {
+     "entity": "3",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 3, mitochondrial",
+     "copies": 1,
+     "sequence_length": 209,
+     "residues_modelled_per_copy": 209.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.26
+    },
+    {
+     "entity": "4",
+     "description": "Complex I-49kD",
+     "copies": 1,
+     "sequence_length": 430,
+     "residues_modelled_per_copy": 429.0,
+     "modelled_share": 0.998,
+     "atoms_per_modelled_residue": 7.97
+    },
+    {
+     "entity": "5",
+     "description": "NADH dehydrogenase (Ubiquinone) 24 kDa subunit, isoform A",
+     "copies": 1,
+     "sequence_length": 214,
+     "residues_modelled_per_copy": 214.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.85
+    },
+    {
+     "entity": "6",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 1, mitochondrial",
+     "copies": 1,
+     "sequence_length": 441,
+     "residues_modelled_per_copy": 441.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.67
+    },
+    {
+     "entity": "7",
+     "description": "NADH-ubiquinone oxidoreductase 75 kDa subunit, mitochondrial",
+     "copies": 1,
+     "sequence_length": 731,
+     "residues_modelled_per_copy": 677.0,
+     "modelled_share": 0.926,
+     "atoms_per_modelled_residue": 7.6
+    },
+    {
+     "entity": "8",
+     "description": "NADH-ubiquinone oxidoreductase chain 1",
+     "copies": 1,
+     "sequence_length": 315,
+     "residues_modelled_per_copy": 315.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "9",
+     "description": "NADH dehydrogenase (ubiquinone) 23 kDa subunit",
+     "copies": 1,
+     "sequence_length": 186,
+     "residues_modelled_per_copy": 186.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "10",
+     "description": "NADH-ubiquinone oxidoreductase chain 6",
+     "copies": 1,
+     "sequence_length": 173,
+     "residues_modelled_per_copy": 173.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.08
+    },
+    {
+     "entity": "11",
+     "description": "NADH-ubiquinone oxidoreductase chain 4L",
+     "copies": 1,
+     "sequence_length": 96,
+     "residues_modelled_per_copy": 96.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.26
+    },
+    {
+     "entity": "12",
+     "description": "NADH-ubiquinone oxidoreductase chain 5",
+     "copies": 1,
+     "sequence_length": 577,
+     "residues_modelled_per_copy": 577.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "13",
+     "description": "NADH-ubiquinone oxidoreductase chain 4",
+     "copies": 1,
+     "sequence_length": 446,
+     "residues_modelled_per_copy": 446.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.11
+    },
+    {
+     "entity": "14",
+     "description": "NADH-ubiquinone oxidoreductase chain 2",
+     "copies": 1,
+     "sequence_length": 341,
+     "residues_modelled_per_copy": 341.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.2
+    },
+    {
+     "entity": "15",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 10, mitochondrial",
+     "copies": 1,
+     "sequence_length": 368,
+     "residues_modelled_per_copy": 368.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.17
+    },
+    {
+     "entity": "16",
+     "description": "NADH dehydrogenase (Ubiquinone) 39 kDa subunit, isoform A",
+     "copies": 1,
+     "sequence_length": 377,
+     "residues_modelled_per_copy": 377.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.04
+    },
+    {
+     "entity": "17",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 4, mitochondrial",
+     "copies": 1,
+     "sequence_length": 151,
+     "residues_modelled_per_copy": 151.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.04
+    },
+    {
+     "entity": "18",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 6, mitochondrial",
+     "copies": 1,
+     "sequence_length": 89,
+     "residues_modelled_per_copy": 89.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.04
+    },
+    {
+     "entity": "19",
+     "description": "Acyl carrier protein, mitochondrial",
+     "copies": 2,
+     "sequence_length": 85,
+     "residues_modelled_per_copy": 81.0,
+     "modelled_share": 0.953,
+     "atoms_per_modelled_residue": 8.02
+    },
+    {
+     "entity": "20",
+     "description": "NADH dehydrogenase (Ubiquinone) 13 kDa B subunit",
+     "copies": 1,
+     "sequence_length": 118,
+     "residues_modelled_per_copy": 118.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "21",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 6",
+     "copies": 1,
+     "sequence_length": 114,
+     "residues_modelled_per_copy": 114.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.49
+    },
+    {
+     "entity": "22",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 8",
+     "copies": 1,
+     "sequence_length": 174,
+     "residues_modelled_per_copy": 174.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "23",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 11",
+     "copies": 1,
+     "sequence_length": 167,
+     "residues_modelled_per_copy": 167.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.65
+    },
+    {
+     "entity": "24",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 13",
+     "copies": 1,
+     "sequence_length": 146,
+     "residues_modelled_per_copy": 146.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.23
+    },
+    {
+     "entity": "25",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 1",
+     "copies": 1,
+     "sequence_length": 73,
+     "residues_modelled_per_copy": 73.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.23
+    },
+    {
+     "entity": "26",
+     "description": "RH45008p",
+     "copies": 1,
+     "sequence_length": 66,
+     "residues_modelled_per_copy": 66.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.86
+    },
+    {
+     "entity": "27",
+     "description": "NADH dehydrogenase [ubiquinone] 1 subunit C2",
+     "copies": 1,
+     "sequence_length": 115,
+     "residues_modelled_per_copy": 115.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.89
+    },
+    {
+     "entity": "28",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 5",
+     "copies": 1,
+     "sequence_length": 100,
+     "residues_modelled_per_copy": 100.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.28
+    },
+    {
+     "entity": "29",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 1",
+     "copies": 1,
+     "sequence_length": 55,
+     "residues_modelled_per_copy": 55.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "30",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 11, mitochondrial",
+     "copies": 1,
+     "sequence_length": 108,
+     "residues_modelled_per_copy": 108.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.18
+    },
+    {
+     "entity": "31",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 5, mitochondrial",
+     "copies": 1,
+     "sequence_length": 145,
+     "residues_modelled_per_copy": 145.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.51
+    },
+    {
+     "entity": "32",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 6",
+     "copies": 1,
+     "sequence_length": 161,
+     "residues_modelled_per_copy": 161.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "33",
+     "description": "GEO11417p1",
+     "copies": 1,
+     "sequence_length": 66,
+     "residues_modelled_per_copy": 66.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.2
+    },
+    {
+     "entity": "34",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 3",
+     "copies": 1,
+     "sequence_length": 84,
+     "residues_modelled_per_copy": 84.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.99
+    },
+    {
+     "entity": "35",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 8, mitochondrial",
+     "copies": 1,
+     "sequence_length": 146,
+     "residues_modelled_per_copy": 146.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.32
+    },
+    {
+     "entity": "36",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 4",
+     "copies": 1,
+     "sequence_length": 108,
+     "residues_modelled_per_copy": 108.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.26
+    },
+    {
+     "entity": "37",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 9",
+     "copies": 1,
+     "sequence_length": 134,
+     "residues_modelled_per_copy": 134.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.6
+    },
+    {
+     "entity": "38",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 7",
+     "copies": 1,
+     "sequence_length": 112,
+     "residues_modelled_per_copy": 112.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.37
+    },
+    {
+     "entity": "39",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 10",
+     "copies": 1,
+     "sequence_length": 151,
+     "residues_modelled_per_copy": 151.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.38
+    },
+    {
+     "entity": "40",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 12",
+     "copies": 1,
+     "sequence_length": 133,
+     "residues_modelled_per_copy": 133.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.41
+    },
+    {
+     "entity": "41",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 7",
+     "copies": 1,
+     "sequence_length": 103,
+     "residues_modelled_per_copy": 89.0,
+     "modelled_share": 0.864,
+     "atoms_per_modelled_residue": 8.13
+    },
+    {
+     "entity": "42",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 3, mitochondrial",
+     "copies": 1,
+     "sequence_length": 62,
+     "residues_modelled_per_copy": 62.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.35
+    }
+   ]
+  }
+ }
+}

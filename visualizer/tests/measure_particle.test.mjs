@@ -197,6 +197,64 @@ test("any machine: the whole but for what is left out, named parts, each chain, 
   }
 });
 
+/**
+ * A made-up channel: four like chains of twelve residues, each climbing 60 Å along an axis that lies askew in the file, a
+ * quarter turn one from the next about it. `askew` turns the last chain about another axis (a planted fault).
+ */
+function madeChannel({ askew = false } = {}) {
+  const u = [2 / 3, 1 / 3, 2 / 3], v = [-1 / 3, -2 / 3, 2 / 3], w = [2 / 3, -2 / 3, -1 / 3]; // the axis and two square to it
+  const atoms = [];
+  [0, 1, 2, 3].forEach((k) => {
+    for (let n = 0; n < 12; n++) {
+      const angle = (k * Math.PI) / 2 + n * 0.1, radius = 12 + n, height = -30 + (60 * n) / 11;
+      let [a, b, c] = [height, radius * Math.cos(angle), radius * Math.sin(angle)];
+      if (askew && k === 3) [a, b] = [b, a];
+      atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", "ABCD"[k], 1, n + 1, "?", ...[0, 1, 2].map((i) => (50 + a * u[i] + b * v[i] + c * w[i]).toFixed(4)), 1, 0, "ABCD"[k], 1].join(" "));
+    }
+  });
+  return ["data_MADE", "#", "_struct.title 'A made-up channel'", "_exptl.method 'ELECTRON MICROSCOPY'", "#", "loop_", "_entity.id", "_entity.type", "_entity.pdbx_description", "1 polymer 'Channel'", "#", "loop_", ...COLUMNS.map((name) => `_atom_site.${name}`), ...atoms, "#", ""].join("\n");
+}
+
+test("a machine of like chains stands on the axis they turn about, the end the caller names up; refused where they turn about no one axis, or that end is neither", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
+  try {
+    const file = path.join(folder, "made.cif"), out = path.join(folder, "out.json");
+    writeFileSync(file, madeChannel());
+    const by = (...end) => run("--machine", file, "--frame-turn", "1", ...end);
+    const high = JSON.parse(by("--frame-up", "1:10-12").stdout), low = JSON.parse(by("--frame-down", "1:10-12").stdout);
+    assert.match(high.frame, /y the axis that the chains of 1 turn about, towards 1:10-12; x the whole's longest axis made square to y/);
+    assert.match(low.frame, /turn about, away from 1:10-12;/);
+    const { frame, chains, whole } = high.measured.MADE;
+    assert.deepEqual([frame.turn.chains, frame.turn.turns_deg, frame.turn.axes_apart_deg], [["A", "B", "C", "D"], [90, 180, 90], 0]);
+    assert.deepEqual(frame.up, { entity: "1", residues: [[10, 12]], from_the_middle_nm: 2.5 });
+    // The four chains stand round the axis at one height, and each leans the same way up; turned over, the other way.
+    for (const chain of chains) assert.ok(Math.abs(chain.centre_nm[1]) < 0.02 && Math.abs(Math.hypot(chain.centre_nm[0], chain.centre_nm[2]) - Math.hypot(chains[0].centre_nm[0], chains[0].centre_nm[2])) < 0.02, JSON.stringify(chain.centre_nm));
+    const outward = ({ centre_nm: [x, , z], axes: [[a, b, c]] }) => Math.sign(b * (a * x + c * z));
+    assert.ok(high.measured.MADE.chains.every((chain) => outward(chain) > 0) && low.measured.MADE.chains.every((chain) => outward(chain) < 0), "the wider end up, and down");
+    // No size moves with the frame: the whole's own axes are as wide in any.
+    const plain = JSON.parse(run("--machine", file).stdout).measured.MADE.whole;
+    assert.deepEqual([whole.across_nm, whole.farthest_nm], [plain.across_nm, plain.farthest_nm]);
+    // Planted: an end that lies in the middle; no end; an end with no axis; and a chain turned about another axis.
+    for (const [given, said] of [
+      [["--frame-turn", "1", "--frame-up", "1:6-7"], /--frame-up's residues lie 0\.\d+ nm from the chains' middle along the axis, at neither end/],
+      [["--frame-turn", "1"], /--frame-turn goes with --frame-up or --frame-down, one of the two/],
+      [["--frame-up", "1:10-12"], /--frame-turn goes with --frame-up or --frame-down/],
+      [["--frame-turn", "chains:A", "--frame-up", "1:10-12"], /--frame-turn needs two like chains or more; it has 1/],
+    ]) {
+      const done = run("--machine", file, ...given, "--out", out);
+      assert.notEqual(done.status, 0, given.join(" "));
+      assert.match(done.stderr, said);
+    }
+    writeFileSync(file, madeChannel({ askew: true }));
+    const done = by("--frame-up", "1:10-12", "--out", out);
+    assert.notEqual(done.status, 0);
+    assert.match(done.stderr, /the chains A,B,C,D do not turn about one axis/);
+    assert.equal(existsSync(out), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("a biological assembly's file is the machine: its id and assembly named, its copies counted as the chains it holds", () => {
   const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
   try {
@@ -236,23 +294,23 @@ test("the machine mode refuses, and writes nothing, where a part names no atom o
 /**
  * A made-up ring: one unit (its atoms 30 to 60 Å from an axis through (100, 100) along z, from z = -20 to +20 Å) and the
  * operators of its first assembly, each a quarter turn more about that axis, one a row as a large entry gives them. `turn`
- * gives an operator's axis another tilt (a planted fault).
+ * gives an operator's axis another tilt (a planted fault). `twice` lists the three turned copies over again, as 9SOB does.
  */
-function madeRing({ tilt = false, oneList = false } = {}) {
+function madeRing({ tilt = false, oneList = false, twice = false } = {}) {
   const atoms = [];
   for (const [r, z] of [[30, -20], [60, 20], [45, 0], [40, 10]]) atoms.push(["ATOM", atoms.length + 1, "C", "CA", ".", "ALA", "A", 1, atoms.length + 1, "?", 100 + r, 100, z, 1, 0, "A", 1].join(" "));
-  const operators = [0, 1, 2, 3].map((k) => {
+  const operators = (twice ? [0, 1, 2, 3, 1, 2, 3] : [0, 1, 2, 3]).map((k, at) => {
     const a = (k * Math.PI) / 2, c = Math.round(Math.cos(a)), sn = Math.round(Math.sin(a));
     // A rotation about z by k quarter turns, its axis kept at (100, 100): t = p - R p. Planted: the last one about x instead.
     const R = tilt && k === 3 ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[c, -sn, 0], [sn, c, 0], [0, 0, 1]];
     const t = [100 - (R[0][0] * 100 + R[0][1] * 100), 100 - (R[1][0] * 100 + R[1][1] * 100), -(R[2][0] * 100 + R[2][1] * 100)];
-    return `${k + 1} 'point symmetry operation' ${R[0][0]} ${R[0][1]} ${R[0][2]} ${t[0]} ${R[1][0]} ${R[1][1]} ${R[1][2]} ${t[1]} ${R[2][0]} ${R[2][1]} ${R[2][2]} ${t[2]}`;
+    return `${at + 1} 'point symmetry operation' ${R[0][0]} ${R[0][1]} ${R[0][2]} ${t[0]} ${R[1][0]} ${R[1][1]} ${R[1][2]} ${t[1]} ${R[2][0]} ${R[2][1]} ${R[2][2]} ${t[2]}`;
   });
   return [
     "data_MADE", "#", "_struct.title 'A made-up ring'", "_exptl.method 'ELECTRON MICROSCOPY'", "#",
     "loop_", "_entity.id", "_entity.type", "_entity.pdbx_description", "1 polymer 'Spoke protein'", "#",
     "loop_", "_pdbx_struct_assembly_gen.assembly_id", "_pdbx_struct_assembly_gen.oper_expression", "_pdbx_struct_assembly_gen.asym_id_list",
-    ...(oneList ? ["1 '(1-4)' A"] : ["1 1 A", "1 2 A", "1 3 A", "1 4 A"]), "#",
+    ...(oneList ? [twice ? "1 '(1-7)' A" : "1 '(1-4)' A"] : ["1 1 A", "1 2 A", "1 3 A", "1 4 A"]), "#",
     "loop_", ...["id", "type", "matrix[1][1]", "matrix[1][2]", "matrix[1][3]", "vector[1]", "matrix[2][1]", "matrix[2][2]", "matrix[2][3]", "vector[2]", "matrix[3][1]", "matrix[3][2]", "matrix[3][3]", "vector[3]"].map((name) => `_pdbx_struct_oper_list.${name}`), ...operators, "#",
     "loop_", ...COLUMNS.map((name) => `_atom_site.${name}`), ...atoms, "#", "",
   ].join("\n");
@@ -261,16 +319,17 @@ function madeRing({ tilt = false, oneList = false } = {}) {
 test("the ring mode: a ring of copies of the deposited unit, its axis the one its assembly's operators turn about; across, opening and height; refused where the operators turn about no one axis", () => {
   const folder = mkdtempSync(path.join(tmpdir(), "particle-"));
   try {
-    for (const oneList of [false, true]) {
+    // Listed twice over (the last pair), a place is one copy: four, not seven.
+    for (const [oneList, twice] of [[false, false], [true, false], [true, true]]) {
       const file = path.join(folder, "made.cif");
-      writeFileSync(file, madeRing({ oneList }));
+      writeFileSync(file, madeRing({ oneList, twice }));
       const done = run("--ring", file);
       assert.equal(done.status, 0, done.stderr);
       const record = JSON.parse(done.stdout);
       assert.equal(record.format, "cells.visualizer.ring-measure@1");
       const ring = record.measured.MADE.ring;
       // Across: twice the farthest atom's distance from the axis (60 Å); the opening twice the nearest's (30 Å); the height 40 Å.
-      assert.deepEqual([ring.copies, ring.atoms_in_unit, ring.across_nm, ring.opening_nm, ring.height_nm, ring.axis_point_nm.slice(0, 2)], [4, 4, 12, 6, 4, [10, 10]], `operators ${oneList ? "in one list" : "one a row"}`);
+      assert.deepEqual([ring.copies, ring.atoms_in_unit, ring.across_nm, ring.opening_nm, ring.height_nm, ring.axis_point_nm.slice(0, 2)], [4, 4, 12, 6, 4, [10, 10]], `operators ${oneList ? "in one list" : "one a row"}${twice ? ", twice over" : ""}`);
       assert.deepEqual(ring.axis.map(Math.abs), [0, 0, 1]);
     }
     // Planted: one operator turning about another axis; and a biological assembly's file, which is no deposited unit.

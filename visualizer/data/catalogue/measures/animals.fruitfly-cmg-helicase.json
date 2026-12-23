@@ -1,0 +1,718 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "6RAY": {
+   "entry": "6RAY",
+   "title": "D. melanogaster CMG-DNA, State 2A",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.28",
+   "left_out": [
+    {
+     "entity": "12",
+     "description": "DNA (5'-D(P*AP*TP*TP*TP*TP*TP*TP*TP*TP*TP*TP*TP*T)-3')"
+    }
+   ],
+   "whole": {
+    "atoms": 38632,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     20.5,
+     13.6,
+     10.8
+    ],
+    "farthest_nm": [
+     20.2,
+     13.4,
+     11.9
+    ],
+    "middle_98_percent_nm": [
+     17.4,
+     11.3,
+     9.6
+    ],
+    "radius_of_gyration_nm": 6.0
+   },
+   "parts": {
+    "mcm-ring": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "11"
+     ],
+     "atoms": 28147,
+     "centre_nm": [
+      -2.22,
+      0.05,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9664,
+       -0.257,
+       -0.0034
+      ],
+      [
+       0.257,
+       0.9659,
+       0.0309
+      ],
+      [
+       -0.0047,
+       -0.0308,
+       0.9995
+      ]
+     ],
+     "across_nm": [
+      13.7,
+      13.1,
+      11.7
+     ],
+     "farthest_nm": [
+      14.5,
+      13.9,
+      11.9
+     ],
+     "radius_of_gyration_nm": 4.99
+    },
+    "gins": {
+     "by": "entities",
+     "ids": [
+      "7",
+      "8",
+      "9",
+      "10"
+     ],
+     "atoms": 5930,
+     "centre_nm": [
+      5.77,
+      -2.67,
+      -0.04
+     ],
+     "axes": [
+      [
+       0.5965,
+       0.5911,
+       -0.543
+      ],
+      [
+       0.495,
+       0.2615,
+       0.8286
+      ],
+      [
+       0.6318,
+       -0.763,
+       -0.1366
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      7.2,
+      5.1
+     ],
+     "farthest_nm": [
+      10.7,
+      7.4,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.05
+    },
+    "cdc45": {
+     "by": "entities",
+     "ids": [
+      "6"
+     ],
+     "atoms": 4555,
+     "centre_nm": [
+      6.23,
+      3.14,
+      0.02
+     ],
+     "axes": [
+      [
+       0.8371,
+       0.2653,
+       0.4783
+      ],
+      [
+       -0.4923,
+       0.7466,
+       0.4474
+      ],
+      [
+       -0.2384,
+       -0.61,
+       0.7557
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      6.5,
+      4.6
+     ],
+     "farthest_nm": [
+      10.0,
+      6.8,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.8
+    }
+   },
+   "chains": [
+    {
+     "chain": "3",
+     "entity": "1",
+     "description": "DNA replication licensing factor Mcm3",
+     "atoms": 4685,
+     "centre_nm": [
+      -0.53,
+      -3.31,
+      0.52
+     ],
+     "axes": [
+      [
+       -0.1994,
+       -0.0151,
+       0.9798
+      ],
+      [
+       0.9157,
+       -0.3588,
+       0.1808
+      ],
+      [
+       0.3488,
+       0.9333,
+       0.0854
+      ]
+     ],
+     "across_nm": [
+      12.0,
+      6.2,
+      5.5
+     ],
+     "farthest_nm": [
+      10.6,
+      6.5,
+      6.3
+     ],
+     "radius_of_gyration_nm": 3.25
+    },
+    {
+     "chain": "4",
+     "entity": "2",
+     "description": "DNA replication licensing factor MCM4",
+     "atoms": 4901,
+     "centre_nm": [
+      -6.05,
+      0.31,
+      -0.5
+     ],
+     "axes": [
+      [
+       -0.2471,
+       0.0752,
+       0.9661
+      ],
+      [
+       0.9342,
+       0.2834,
+       0.2168
+      ],
+      [
+       -0.2575,
+       0.956,
+       -0.1402
+      ]
+     ],
+     "across_nm": [
+      11.0,
+      6.5,
+      5.3
+     ],
+     "farthest_nm": [
+      10.7,
+      6.8,
+      5.9
+     ],
+     "radius_of_gyration_nm": 3.08
+    },
+    {
+     "chain": "7",
+     "entity": "3",
+     "description": "DNA replication licensing factor Mcm7",
+     "atoms": 4577,
+     "centre_nm": [
+      -4.3,
+      -3.04,
+      -0.29
+     ],
+     "axes": [
+      [
+       -0.2134,
+       0.0406,
+       0.9761
+      ],
+      [
+       0.0719,
+       0.9971,
+       -0.0257
+      ],
+      [
+       -0.9743,
+       0.0647,
+       -0.2157
+      ]
+     ],
+     "across_nm": [
+      12.0,
+      5.9,
+      5.2
+     ],
+     "farthest_nm": [
+      10.9,
+      6.5,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.21
+    },
+    {
+     "chain": "6",
+     "entity": "4",
+     "description": "DNA replication licensing factor Mcm6",
+     "atoms": 4748,
+     "centre_nm": [
+      -3.9,
+      3.4,
+      -0.21
+     ],
+     "axes": [
+      [
+       -0.1794,
+       0.2093,
+       0.9613
+      ],
+      [
+       -0.4529,
+       0.8498,
+       -0.2696
+      ],
+      [
+       -0.8733,
+       -0.4837,
+       -0.0576
+      ]
+     ],
+     "across_nm": [
+      11.7,
+      6.0,
+      5.1
+     ],
+     "farthest_nm": [
+      10.9,
+      6.1,
+      6.3
+     ],
+     "radius_of_gyration_nm": 3.15
+    },
+    {
+     "chain": "5",
+     "entity": "5",
+     "description": "DNA replication licensing factor Mcm5",
+     "atoms": 4505,
+     "centre_nm": [
+      1.75,
+      -0.36,
+      0.33
+     ],
+     "axes": [
+      [
+       -0.1462,
+       -0.0295,
+       0.9888
+      ],
+      [
+       0.9858,
+       0.0797,
+       0.1481
+      ],
+      [
+       -0.0831,
+       0.9964,
+       0.0174
+      ]
+     ],
+     "across_nm": [
+      12.5,
+      6.0,
+      5.4
+     ],
+     "farthest_nm": [
+      10.8,
+      6.7,
+      6.3
+     ],
+     "radius_of_gyration_nm": 3.33
+    },
+    {
+     "chain": "A",
+     "entity": "6",
+     "description": "CDC45L",
+     "atoms": 4555,
+     "centre_nm": [
+      6.23,
+      3.14,
+      0.02
+     ],
+     "axes": [
+      [
+       0.8371,
+       0.2653,
+       0.4783
+      ],
+      [
+       -0.4923,
+       0.7466,
+       0.4474
+      ],
+      [
+       -0.2384,
+       -0.61,
+       0.7557
+      ]
+     ],
+     "across_nm": [
+      9.6,
+      6.5,
+      4.6
+     ],
+     "farthest_nm": [
+      10.0,
+      6.8,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.8
+    },
+    {
+     "chain": "H",
+     "entity": "7",
+     "description": "IP07275p",
+     "atoms": 1504,
+     "centre_nm": [
+      6.16,
+      -1.96,
+      1.78
+     ],
+     "axes": [
+      [
+       0.5177,
+       0.7858,
+       -0.3384
+      ],
+      [
+       0.7233,
+       -0.6132,
+       -0.3175
+      ],
+      [
+       -0.457,
+       -0.0804,
+       -0.8858
+      ]
+     ],
+     "across_nm": [
+      9.9,
+      3.9,
+      2.5
+     ],
+     "farthest_nm": [
+      8.8,
+      4.8,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.45
+    },
+    {
+     "chain": "L",
+     "entity": "8",
+     "description": "Probable DNA replication complex GINS protein PSF2",
+     "atoms": 1422,
+     "centre_nm": [
+      5.9,
+      -1.87,
+      -2.17
+     ],
+     "axes": [
+      [
+       0.5827,
+       0.7614,
+       -0.284
+      ],
+      [
+       0.6375,
+       -0.2115,
+       0.7409
+      ],
+      [
+       0.504,
+       -0.6127,
+       -0.6087
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      4.1,
+      2.7
+     ],
+     "farthest_nm": [
+      8.3,
+      4.2,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.19
+    },
+    {
+     "chain": "M",
+     "entity": "9",
+     "description": "AT18545p",
+     "atoms": 1377,
+     "centre_nm": [
+      3.55,
+      -3.73,
+      0.52
+     ],
+     "axes": [
+      [
+       0.3043,
+       0.7324,
+       -0.6091
+      ],
+      [
+       0.5459,
+       0.3899,
+       0.7416
+      ],
+      [
+       0.7806,
+       -0.5582,
+       -0.2812
+      ]
+     ],
+     "across_nm": [
+      8.1,
+      3.7,
+      2.8
+     ],
+     "farthest_nm": [
+      7.7,
+      3.5,
+      3.0
+     ],
+     "radius_of_gyration_nm": 2.08
+    },
+    {
+     "chain": "N",
+     "entity": "10",
+     "description": "DNA replication complex GINS protein SLD5",
+     "atoms": 1627,
+     "centre_nm": [
+      7.17,
+      -3.13,
+      -0.33
+     ],
+     "axes": [
+      [
+       -0.5179,
+       -0.5558,
+       0.6503
+      ],
+      [
+       0.4128,
+       0.5034,
+       0.7591
+      ],
+      [
+       -0.7493,
+       0.6615,
+       -0.0313
+      ]
+     ],
+     "across_nm": [
+      7.3,
+      5.6,
+      3.1
+     ],
+     "farthest_nm": [
+      7.5,
+      5.5,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.18
+    },
+    {
+     "chain": "2",
+     "entity": "11",
+     "description": "DNA replication licensing factor Mcm2",
+     "atoms": 4731,
+     "centre_nm": [
+      -0.03,
+      3.15,
+      0.22
+     ],
+     "axes": [
+      [
+       -0.1042,
+       0.0256,
+       0.9942
+      ],
+      [
+       0.1695,
+       0.9855,
+       -0.0076
+      ],
+      [
+       -0.98,
+       0.1677,
+       -0.107
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      5.9,
+      5.2
+     ],
+     "farthest_nm": [
+      10.9,
+      6.9,
+      5.9
+     ],
+     "radius_of_gyration_nm": 3.18
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "DNA replication licensing factor Mcm3",
+     "copies": 1,
+     "sequence_length": 819,
+     "residues_modelled_per_copy": 600.0,
+     "modelled_share": 0.733,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "2",
+     "description": "DNA replication licensing factor MCM4",
+     "copies": 1,
+     "sequence_length": 866,
+     "residues_modelled_per_copy": 617.0,
+     "modelled_share": 0.712,
+     "atoms_per_modelled_residue": 7.94
+    },
+    {
+     "entity": "3",
+     "description": "DNA replication licensing factor Mcm7",
+     "copies": 1,
+     "sequence_length": 720,
+     "residues_modelled_per_copy": 587.0,
+     "modelled_share": 0.815,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "4",
+     "description": "DNA replication licensing factor Mcm6",
+     "copies": 1,
+     "sequence_length": 817,
+     "residues_modelled_per_copy": 600.0,
+     "modelled_share": 0.734,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "5",
+     "description": "DNA replication licensing factor Mcm5",
+     "copies": 1,
+     "sequence_length": 733,
+     "residues_modelled_per_copy": 577.0,
+     "modelled_share": 0.787,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "6",
+     "description": "CDC45L",
+     "copies": 1,
+     "sequence_length": 575,
+     "residues_modelled_per_copy": 567.0,
+     "modelled_share": 0.986,
+     "atoms_per_modelled_residue": 8.03
+    },
+    {
+     "entity": "7",
+     "description": "IP07275p",
+     "copies": 1,
+     "sequence_length": 202,
+     "residues_modelled_per_copy": 189.0,
+     "modelled_share": 0.936,
+     "atoms_per_modelled_residue": 7.96
+    },
+    {
+     "entity": "8",
+     "description": "Probable DNA replication complex GINS protein PSF2",
+     "copies": 1,
+     "sequence_length": 203,
+     "residues_modelled_per_copy": 177.0,
+     "modelled_share": 0.872,
+     "atoms_per_modelled_residue": 8.03
+    },
+    {
+     "entity": "9",
+     "description": "AT18545p",
+     "copies": 1,
+     "sequence_length": 212,
+     "residues_modelled_per_copy": 167.0,
+     "modelled_share": 0.788,
+     "atoms_per_modelled_residue": 8.25
+    },
+    {
+     "entity": "10",
+     "description": "DNA replication complex GINS protein SLD5",
+     "copies": 1,
+     "sequence_length": 228,
+     "residues_modelled_per_copy": 206.0,
+     "modelled_share": 0.904,
+     "atoms_per_modelled_residue": 7.9
+    },
+    {
+     "entity": "11",
+     "description": "DNA replication licensing factor Mcm2",
+     "copies": 1,
+     "sequence_length": 887,
+     "residues_modelled_per_copy": 600.0,
+     "modelled_share": 0.676,
+     "atoms_per_modelled_residue": 7.88
+    }
+   ]
+  }
+ }
+}

@@ -6500,7 +6500,7 @@
      0.895
     ],
     "beside": null,
-    "note": "FtsH inside the cage that HflK and HflC build round it, twelve of each; of FtsH's 24 chains only about a tenth of the sequence stands in the coordinates, the part in the membrane and the periplasm: its cytoplasmic part, which unfolds and cuts proteins, is in no entry found and is not drawn",
+    "note": "FtsH inside the cage that HflK and HflC build round it, twelve of each; of FtsH's 24 chains only about a tenth of the sequence stands in the coordinates, the part in the membrane and the periplasm: its cytoplasmic part, which unfolds and cuts proteins, is not in them and is not drawn; another entry, 7WI4, holds six chains of that part alone",
     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part ftsh's centre to the part hflc's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
     "sources": [
      "catalogue:pdb7vhp"

@@ -1,0 +1,1361 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part ring's centre to the part head's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "6FKF": {
+   "entry": "6FKF",
+   "title": "Chloroplast F1Fo conformation 1",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.15",
+   "left_out": [],
+   "whole": {
+    "atoms": 39052,
+    "axes": [
+     [
+      -0.0416,
+      0.9991,
+      0.0023
+     ],
+     [
+      0.9991,
+      0.0416,
+      0.0
+     ],
+     [
+      -0.0001,
+      0.0023,
+      -1.0
+     ]
+    ],
+    "across_nm": [
+     25.7,
+     11.4,
+     9.4
+    ],
+    "farthest_nm": [
+     22.5,
+     13.1,
+     11.9
+    ],
+    "middle_98_percent_nm": [
+     20.4,
+     10.7,
+     9.4
+    ],
+    "radius_of_gyration_nm": 6.63
+   },
+   "frame": {
+    "from": "ring",
+    "to": "head",
+    "between_centres_nm": 11.9
+   },
+   "parts": {
+    "head": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2"
+     ],
+     "atoms": 22393,
+     "centre_nm": [
+      -0.56,
+      3.4,
+      0.03
+     ],
+     "axes": [
+      [
+       0.5682,
+       0.1983,
+       0.7986
+      ],
+      [
+       0.8221,
+       -0.178,
+       -0.5407
+      ],
+      [
+       0.0349,
+       0.9638,
+       -0.2642
+      ]
+     ],
+     "across_nm": [
+      11.4,
+      11.1,
+      9.9
+     ],
+     "farthest_nm": [
+      12.3,
+      12.1,
+      11.9
+     ],
+     "radius_of_gyration_nm": 4.18
+    },
+    "central-stalk": {
+     "by": "entities",
+     "ids": [
+      "3",
+      "9"
+     ],
+     "atoms": 3507,
+     "centre_nm": [
+      -0.38,
+      -2.53,
+      0.03
+     ],
+     "axes": [
+      [
+       -0.1371,
+       0.9904,
+       0.0195
+      ],
+      [
+       0.7321,
+       0.1145,
+       -0.6715
+      ],
+      [
+       -0.6673,
+       -0.0777,
+       -0.7408
+      ]
+     ],
+     "across_nm": [
+      10.5,
+      5.4,
+      4.6
+     ],
+     "farthest_nm": [
+      11.8,
+      6.4,
+      5.6
+     ],
+     "radius_of_gyration_nm": 2.83
+    },
+    "peripheral-stalk": {
+     "by": "entities",
+     "ids": [
+      "4",
+      "5",
+      "6"
+     ],
+     "atoms": 3795,
+     "centre_nm": [
+      3.2,
+      3.02,
+      -0.35
+     ],
+     "axes": [
+      [
+       -0.1832,
+       0.9831,
+       0.0
+      ],
+      [
+       0.9699,
+       0.1807,
+       0.1634
+      ],
+      [
+       0.1606,
+       0.0299,
+       -0.9866
+      ]
+     ],
+     "across_nm": [
+      29.1,
+      8.6,
+      4.2
+     ],
+     "farthest_nm": [
+      21.9,
+      8.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 6.85
+    },
+    "ring": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 7616,
+     "centre_nm": [
+      -0.56,
+      -8.5,
+      0.03
+     ],
+     "axes": [
+      [
+       -0.0348,
+       0.9934,
+       -0.1096
+      ],
+      [
+       -0.0172,
+       0.1091,
+       0.9939
+      ],
+      [
+       0.9992,
+       0.0365,
+       0.0133
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      7.2,
+      7.2
+     ],
+     "farthest_nm": [
+      6.7,
+      6.2,
+      6.3
+     ],
+     "radius_of_gyration_nm": 2.86
+    },
+    "stator-foot": {
+     "by": "entities",
+     "ids": [
+      "7"
+     ],
+     "atoms": 1741,
+     "centre_nm": [
+      3.42,
+      -8.08,
+      0.21
+     ],
+     "axes": [
+      [
+       -0.2049,
+       0.5498,
+       0.8098
+      ],
+      [
+       0.4506,
+       0.7874,
+       -0.4206
+      ],
+      [
+       -0.8689,
+       0.2787,
+       -0.4091
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      5.1,
+      3.4
+     ],
+     "farthest_nm": [
+      6.4,
+      5.4,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.03
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "ATP synthase subunit alpha, chloroplastic",
+     "atoms": 3858,
+     "centre_nm": [
+      2.56,
+      3.22,
+      -1.11
+     ],
+     "axes": [
+      [
+       -0.0108,
+       0.9951,
+       0.098
+      ],
+      [
+       0.9713,
+       0.0337,
+       -0.2353
+      ],
+      [
+       -0.2375,
+       0.0927,
+       -0.967
+      ]
+     ],
+     "across_nm": [
+      10.2,
+      5.3,
+      3.9
+     ],
+     "farthest_nm": [
+      9.5,
+      6.1,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.71
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "ATP synthase subunit beta, chloroplastic",
+     "atoms": 3627,
+     "centre_nm": [
+      -0.08,
+      3.02,
+      -3.23
+     ],
+     "axes": [
+      [
+       0.1214,
+       0.9791,
+       0.1632
+      ],
+      [
+       -0.5714,
+       -0.0655,
+       0.818
+      ],
+      [
+       0.8116,
+       -0.1925,
+       0.5515
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      4.6,
+      4.0
+     ],
+     "farthest_nm": [
+      9.1,
+      5.4,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.56
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "ATP synthase subunit alpha, chloroplastic",
+     "atoms": 3834,
+     "centre_nm": [
+      -3.26,
+      3.39,
+      -1.93
+     ],
+     "axes": [
+      [
+       0.3073,
+       0.9487,
+       0.0745
+      ],
+      [
+       0.8103,
+       -0.3019,
+       0.5023
+      ],
+      [
+       0.499,
+       -0.094,
+       -0.8615
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      4.7,
+      3.7
+     ],
+     "farthest_nm": [
+      10.6,
+      5.3,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.73
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "ATP synthase subunit beta, chloroplastic",
+     "atoms": 3619,
+     "centre_nm": [
+      -3.43,
+      3.56,
+      1.13
+     ],
+     "axes": [
+      [
+       -0.0881,
+       0.9831,
+       -0.1605
+      ],
+      [
+       0.972,
+       0.0495,
+       -0.2297
+      ],
+      [
+       -0.2179,
+       -0.1763,
+       -0.9599
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      4.7,
+      4.1
+     ],
+     "farthest_nm": [
+      9.1,
+      5.8,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.54
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "ATP synthase subunit alpha, chloroplastic",
+     "atoms": 3819,
+     "centre_nm": [
+      -0.92,
+      3.7,
+      3.24
+     ],
+     "axes": [
+      [
+       -0.0837,
+       0.9502,
+       -0.3002
+      ],
+      [
+       -0.0826,
+       0.2936,
+       0.9523
+      ],
+      [
+       0.9931,
+       0.1045,
+       0.0539
+      ]
+     ],
+     "across_nm": [
+      11.0,
+      4.7,
+      3.7
+     ],
+     "farthest_nm": [
+      11.6,
+      5.4,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.81
+    },
+    {
+     "chain": "F",
+     "entity": "2",
+     "description": "ATP synthase subunit beta, chloroplastic",
+     "atoms": 3636,
+     "centre_nm": [
+      1.73,
+      3.52,
+      2.08
+     ],
+     "axes": [
+      [
+       -0.0338,
+       0.999,
+       0.0275
+      ],
+      [
+       0.6514,
+       0.0011,
+       0.7588
+      ],
+      [
+       0.758,
+       0.0436,
+       -0.6508
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      4.7,
+      4.1
+     ],
+     "farthest_nm": [
+      9.0,
+      5.6,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    {
+     "chain": "g",
+     "entity": "3",
+     "description": "ATP synthase gamma chain, chloroplastic",
+     "atoms": 2497,
+     "centre_nm": [
+      -0.95,
+      -1.86,
+      0.06
+     ],
+     "axes": [
+      [
+       0.0918,
+       0.9953,
+       -0.0299
+      ],
+      [
+       -0.2538,
+       0.0524,
+       0.9658
+      ],
+      [
+       0.9629,
+       -0.0811,
+       0.2574
+      ]
+     ],
+     "across_nm": [
+      10.9,
+      4.7,
+      2.9
+     ],
+     "farthest_nm": [
+      11.9,
+      5.3,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.74
+    },
+    {
+     "chain": "d",
+     "entity": "4",
+     "description": "ATP synthase delta chain, chloroplastic",
+     "atoms": 1383,
+     "centre_nm": [
+      0.74,
+      8.54,
+      -0.62
+     ],
+     "axes": [
+      [
+       0.9686,
+       -0.1197,
+       -0.2179
+      ],
+      [
+       0.1349,
+       -0.4833,
+       0.865
+      ],
+      [
+       -0.2088,
+       -0.8672,
+       -0.452
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      3.8,
+      3.1
+     ],
+     "farthest_nm": [
+      7.3,
+      3.8,
+      3.4
+     ],
+     "radius_of_gyration_nm": 2.08
+    },
+    {
+     "chain": "p",
+     "entity": "5",
+     "description": "ATP synthase subunit b', chloroplastic",
+     "atoms": 1124,
+     "centre_nm": [
+      4.77,
+      -1.06,
+      0.43
+     ],
+     "axes": [
+      [
+       0.0752,
+       0.9971,
+       0.0105
+      ],
+      [
+       0.4448,
+       -0.043,
+       0.8946
+      ],
+      [
+       0.8925,
+       -0.0626,
+       -0.4468
+      ]
+     ],
+     "across_nm": [
+      26.4,
+      2.7,
+      1.9
+     ],
+     "farthest_nm": [
+      20.0,
+      3.5,
+      2.7
+     ],
+     "radius_of_gyration_nm": 5.95
+    },
+    {
+     "chain": "b",
+     "entity": "6",
+     "description": "ATP synthase subunit b, chloroplastic",
+     "atoms": 1288,
+     "centre_nm": [
+      4.47,
+      0.64,
+      -0.75
+     ],
+     "axes": [
+      [
+       0.019,
+       0.9955,
+       0.0928
+      ],
+      [
+       0.7408,
+       -0.0764,
+       0.6674
+      ],
+      [
+       0.6715,
+       0.0561,
+       -0.7389
+      ]
+     ],
+     "across_nm": [
+      27.5,
+      4.5,
+      1.7
+     ],
+     "farthest_nm": [
+      20.6,
+      4.9,
+      2.2
+     ],
+     "radius_of_gyration_nm": 6.23
+    },
+    {
+     "chain": "a",
+     "entity": "7",
+     "description": "ATP synthase subunit a, chloroplastic",
+     "atoms": 1741,
+     "centre_nm": [
+      3.42,
+      -8.08,
+      0.21
+     ],
+     "axes": [
+      [
+       -0.2049,
+       0.5498,
+       0.8098
+      ],
+      [
+       0.4506,
+       0.7874,
+       -0.4206
+      ],
+      [
+       -0.8689,
+       0.2787,
+       -0.4091
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      5.1,
+      3.4
+     ],
+     "farthest_nm": [
+      6.4,
+      5.4,
+      4.1
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "S",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -2.43,
+      -8.45,
+      1.15
+     ],
+     "axes": [
+      [
+       -0.0041,
+       0.9987,
+       -0.0511
+      ],
+      [
+       0.9747,
+       -0.0075,
+       -0.2235
+      ],
+      [
+       -0.2236,
+       -0.0508,
+       -0.9734
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "N",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -0.27,
+      -8.74,
+      -2.13
+     ],
+     "axes": [
+      [
+       -0.1207,
+       0.9856,
+       -0.1182
+      ],
+      [
+       -0.4266,
+       0.056,
+       0.9027
+      ],
+      [
+       0.8964,
+       0.1593,
+       0.4137
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "O",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -1.22,
+      -8.77,
+      -2.04
+     ],
+     "axes": [
+      [
+       -0.1127,
+       0.9894,
+       -0.091
+      ],
+      [
+       -0.0069,
+       0.0908,
+       0.9958
+      ],
+      [
+       0.9936,
+       0.1129,
+       -0.0034
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.3,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "P",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -2.06,
+      -8.75,
+      -1.54
+     ],
+     "axes": [
+      [
+       -0.0962,
+       0.9933,
+       -0.0643
+      ],
+      [
+       0.4251,
+       0.0994,
+       0.8997
+      ],
+      [
+       0.9,
+       0.0592,
+       -0.4318
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "Q",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -2.6,
+      -8.68,
+      -0.74
+     ],
+     "axes": [
+      [
+       -0.0634,
+       0.997,
+       -0.0451
+      ],
+      [
+       0.7766,
+       0.0777,
+       0.6252
+      ],
+      [
+       0.6268,
+       0.0046,
+       -0.7791
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "R",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -2.73,
+      -8.58,
+      0.23
+     ],
+     "axes": [
+      [
+       -0.0364,
+       0.9983,
+       -0.0448
+      ],
+      [
+       0.9739,
+       0.0455,
+       0.2223
+      ],
+      [
+       0.224,
+       -0.0355,
+       -0.9739
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "M",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      0.64,
+      -8.65,
+      -1.8
+     ],
+     "axes": [
+      [
+       -0.1071,
+       0.9828,
+       -0.1506
+      ],
+      [
+       0.7661,
+       -0.0149,
+       -0.6425
+      ],
+      [
+       -0.6337,
+       -0.1842,
+       -0.7513
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "T",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -1.77,
+      -8.34,
+      1.85
+     ],
+     "axes": [
+      [
+       0.0207,
+       0.9968,
+       -0.0769
+      ],
+      [
+       0.7829,
+       -0.064,
+       -0.6188
+      ],
+      [
+       -0.6218,
+       -0.0474,
+       -0.7817
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.6
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "G",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      -0.86,
+      -8.25,
+      2.19
+     ],
+     "axes": [
+      [
+       0.0309,
+       0.9933,
+       -0.1113
+      ],
+      [
+       -0.4515,
+       0.1132,
+       0.8851
+      ],
+      [
+       0.8917,
+       0.0229,
+       0.452
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.6
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      0.12,
+      -8.22,
+      2.1
+     ],
+     "axes": [
+      [
+       0.026,
+       0.9894,
+       -0.1425
+      ],
+      [
+       0.0014,
+       0.1425,
+       0.9898
+      ],
+      [
+       0.9997,
+       -0.026,
+       0.0023
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "L",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      1.31,
+      -8.54,
+      -1.1
+     ],
+     "axes": [
+      [
+       -0.0855,
+       0.9812,
+       -0.1732
+      ],
+      [
+       0.9644,
+       0.0378,
+       -0.2616
+      ],
+      [
+       -0.2501,
+       -0.1894,
+       -0.9495
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.4,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "K",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      1.61,
+      -8.43,
+      -0.17
+     ],
+     "axes": [
+      [
+       -0.0539,
+       0.9803,
+       -0.1901
+      ],
+      [
+       0.9713,
+       0.0956,
+       0.2179
+      ],
+      [
+       0.2318,
+       -0.1729,
+       -0.9573
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.4,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "J",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      1.48,
+      -8.32,
+      0.79
+     ],
+     "axes": [
+      [
+       -0.0156,
+       0.9822,
+       -0.1871
+      ],
+      [
+       0.7757,
+       0.13,
+       0.6176
+      ],
+      [
+       0.631,
+       -0.1354,
+       -0.7639
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.5,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "I",
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "atoms": 544,
+     "centre_nm": [
+      0.94,
+      -8.24,
+      1.61
+     ],
+     "axes": [
+      [
+       0.0074,
+       0.9856,
+       -0.1688
+      ],
+      [
+       0.4164,
+       0.1505,
+       0.8967
+      ],
+      [
+       0.9092,
+       -0.077,
+       -0.4093
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      2.3,
+      1.3
+     ],
+     "farthest_nm": [
+      6.6,
+      2.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.85
+    },
+    {
+     "chain": "e",
+     "entity": "9",
+     "description": "ATP synthase epsilon chain, chloroplastic",
+     "atoms": 1010,
+     "centre_nm": [
+      1.03,
+      -4.2,
+      -0.04
+     ],
+     "axes": [
+      [
+       -0.1079,
+       0.2611,
+       0.9593
+      ],
+      [
+       0.929,
+       0.37,
+       0.0038
+      ],
+      [
+       -0.354,
+       0.8916,
+       -0.2825
+      ]
+     ],
+     "across_nm": [
+      5.9,
+      3.4,
+      2.4
+     ],
+     "farthest_nm": [
+      5.6,
+      3.7,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.61
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "ATP synthase subunit alpha, chloroplastic",
+     "copies": 3,
+     "sequence_length": 507,
+     "residues_modelled_per_copy": 499.3,
+     "modelled_share": 0.985,
+     "atoms_per_modelled_residue": 7.68
+    },
+    {
+     "entity": "2",
+     "description": "ATP synthase subunit beta, chloroplastic",
+     "copies": 3,
+     "sequence_length": 498,
+     "residues_modelled_per_copy": 479.0,
+     "modelled_share": 0.962,
+     "atoms_per_modelled_residue": 7.57
+    },
+    {
+     "entity": "3",
+     "description": "ATP synthase gamma chain, chloroplastic",
+     "copies": 1,
+     "sequence_length": 364,
+     "residues_modelled_per_copy": 321.0,
+     "modelled_share": 0.882,
+     "atoms_per_modelled_residue": 7.78
+    },
+    {
+     "entity": "4",
+     "description": "ATP synthase delta chain, chloroplastic",
+     "copies": 1,
+     "sequence_length": 257,
+     "residues_modelled_per_copy": 179.0,
+     "modelled_share": 0.696,
+     "atoms_per_modelled_residue": 7.73
+    },
+    {
+     "entity": "5",
+     "description": "ATP synthase subunit b', chloroplastic",
+     "copies": 1,
+     "sequence_length": 222,
+     "residues_modelled_per_copy": 143.0,
+     "modelled_share": 0.644,
+     "atoms_per_modelled_residue": 7.86
+    },
+    {
+     "entity": "6",
+     "description": "ATP synthase subunit b, chloroplastic",
+     "copies": 1,
+     "sequence_length": 184,
+     "residues_modelled_per_copy": 160.0,
+     "modelled_share": 0.87,
+     "atoms_per_modelled_residue": 8.05
+    },
+    {
+     "entity": "7",
+     "description": "ATP synthase subunit a, chloroplastic",
+     "copies": 1,
+     "sequence_length": 247,
+     "residues_modelled_per_copy": 223.0,
+     "modelled_share": 0.903,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "8",
+     "description": "ATP synthase subunit c, chloroplastic",
+     "copies": 14,
+     "sequence_length": 81,
+     "residues_modelled_per_copy": 79.0,
+     "modelled_share": 0.975,
+     "atoms_per_modelled_residue": 6.89
+    },
+    {
+     "entity": "9",
+     "description": "ATP synthase epsilon chain, chloroplastic",
+     "copies": 1,
+     "sequence_length": 134,
+     "residues_modelled_per_copy": 131.0,
+     "modelled_share": 0.978,
+     "atoms_per_modelled_residue": 7.71
+    }
+   ]
+  }
+ }
+}

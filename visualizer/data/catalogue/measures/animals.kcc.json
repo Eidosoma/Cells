@@ -2,7 +2,7 @@
  "format": "cells.visualizer.machine-measure@1",
  "tool": "tools/measure_particle.py",
  "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
- "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:142-149,226-248,298-419,474-504; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
  "measured": {
   "6KKR": {
    "entry": "6KKR",
@@ -15,11 +15,11 @@
     "axes": [
      [
       1.0,
-      0.0,
+      -0.0002,
       0.0
      ],
      [
-      0.0,
+      0.0002,
       1.0,
       0.0
      ],
@@ -46,6 +46,41 @@
     ],
     "radius_of_gyration_nm": 3.26
    },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B"
+     ],
+     "turns_deg": [
+      180.0
+     ],
+     "axes_apart_deg": 0.0,
+     "fit_rms_nm": 0.0
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       142,
+       149
+      ],
+      [
+       226,
+       248
+      ],
+      [
+       298,
+       419
+      ],
+      [
+       474,
+       504
+      ]
+     ],
+     "from_the_middle_nm": 2.4
+    }
+   },
    "parts": {},
    "chains": [
     {
@@ -60,18 +95,18 @@
      ],
      "axes": [
       [
-       0.0944,
+       0.0946,
        0.9868,
        0.1317
       ],
       [
-       0.3837,
-       -0.1581,
+       0.3836,
+       -0.1582,
        0.9098
       ],
       [
        0.9186,
-       -0.0354,
+       -0.0356,
        -0.3935
       ]
      ],
@@ -99,18 +134,18 @@
      ],
      "axes": [
       [
-       -0.0949,
-       0.9867,
-       -0.1317
+       -0.0947,
+       0.9868,
+       -0.1316
       ],
       [
        0.3839,
-       0.1583,
+       0.1582,
        0.9097
       ],
       [
        0.9185,
-       0.0358,
+       0.0356,
        -0.3938
       ]
      ],

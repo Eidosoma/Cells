@@ -1,0 +1,37 @@
+{
+ "format": "cells.visualizer.ring-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "a ring of copies of the deposited unit round one axis: the unit's polymer atoms (model 1, one place for an atom given in alternatives), and the axis that its first biological assembly's own operators turn about (_pdbx_struct_assembly_gen and _pdbx_struct_oper_list); across, twice the farthest atom's distance from the axis; the opening, twice the nearest atom's; the height, the atoms' extent along the axis; each beside it for the middle 98% of the atoms. Each number rests on single atoms of a model",
+ "measured": {
+  "9SOB": {
+   "entry": "9SOB",
+   "title": "Structural Model of the Nuclear Pore Complex in Arabidopsis thaliana",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "35",
+   "left_out": [],
+   "ring": {
+    "copies": 8,
+    "atoms_in_unit": 402561,
+    "chains_in_unit": 70,
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "axis_point_nm": [
+     87.04,
+     87.04,
+     0.0
+    ],
+    "across_nm": 130.9,
+    "opening_nm": 44.2,
+    "height_nm": 67.5,
+    "middle_98_percent": {
+     "across_nm": 119.8,
+     "opening_nm": 53.1,
+     "height_nm": 61.5
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,645 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "9MU7": {
+   "entry": "9MU7",
+   "title": "Structure of a native Drosophila melanogaster Pol II Elongation Complex with a well-defined Rpb4/Rpb7 stalk",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.44",
+   "left_out": [
+    {
+     "entity": "12",
+     "description": "RNA"
+    },
+    {
+     "entity": "13",
+     "description": "Template DNA"
+    },
+    {
+     "entity": "14",
+     "description": "Non-template DNA"
+    }
+   ],
+   "whole": {
+    "atoms": 31842,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     14.1,
+     13.8,
+     11.8
+    ],
+    "farthest_nm": [
+     16.5,
+     14.9,
+     13.4
+    ],
+    "middle_98_percent_nm": [
+     14.1,
+     12.8,
+     11.4
+    ],
+    "radius_of_gyration_nm": 5.14
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "DNA-directed RNA polymerase II subunit RPB1",
+     "atoms": 11634,
+     "centre_nm": [
+      0.6,
+      0.69,
+      1.17
+     ],
+     "axes": [
+      [
+       0.1905,
+       0.8868,
+       -0.4211
+      ],
+      [
+       -0.6353,
+       0.4383,
+       0.6358
+      ],
+      [
+       0.7484,
+       0.1464,
+       0.6469
+      ]
+     ],
+     "across_nm": [
+      12.6,
+      11.7,
+      7.5
+     ],
+     "farthest_nm": [
+      13.2,
+      12.2,
+      9.0
+     ],
+     "radius_of_gyration_nm": 4.2
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "DNA-directed RNA polymerase II subunit RPB2",
+     "atoms": 9257,
+     "centre_nm": [
+      -1.78,
+      0.75,
+      -1.98
+     ],
+     "axes": [
+      [
+       -0.4598,
+       0.888,
+       -0.0106
+      ],
+      [
+       0.7726,
+       0.3941,
+       -0.4978
+      ],
+      [
+       -0.4379,
+       -0.2371,
+       -0.8672
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      9.7,
+      7.1
+     ],
+     "farthest_nm": [
+      9.8,
+      10.3,
+      7.8
+     ],
+     "radius_of_gyration_nm": 3.68
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "DNA-directed RNA polymerase II subunit RPB3",
+     "atoms": 2156,
+     "centre_nm": [
+      -2.39,
+      -4.57,
+      -1.09
+     ],
+     "axes": [
+      [
+       -0.0904,
+       -0.137,
+       0.9864
+      ],
+      [
+       0.849,
+       -0.5284,
+       0.0044
+      ],
+      [
+       0.5207,
+       0.8378,
+       0.164
+      ]
+     ],
+     "across_nm": [
+      8.6,
+      5.6,
+      3.1
+     ],
+     "farthest_nm": [
+      7.9,
+      6.4,
+      3.9
+     ],
+     "radius_of_gyration_nm": 2.41
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "DNA-directed RNA polymerase II subunit Rpb4",
+     "atoms": 1058,
+     "centre_nm": [
+      7.86,
+      -0.73,
+      -0.88
+     ],
+     "axes": [
+      [
+       0.4733,
+       0.8809,
+       0.0011
+      ],
+      [
+       0.8702,
+       -0.4678,
+       0.1549
+      ],
+      [
+       0.137,
+       -0.0724,
+       -0.9879
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.9,
+      2.7
+     ],
+     "farthest_nm": [
+      6.0,
+      4.6,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "F",
+     "entity": "5",
+     "description": "DNA-directed RNA polymerases I, II, and III subunit RPABC2",
+     "atoms": 678,
+     "centre_nm": [
+      3.26,
+      -1.85,
+      1.41
+     ],
+     "axes": [
+      [
+       0.2634,
+       0.8851,
+       0.3837
+      ],
+      [
+       -0.3114,
+       -0.2984,
+       0.9022
+      ],
+      [
+       0.913,
+       -0.3572,
+       0.197
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      2.6,
+      2.4
+     ],
+     "farthest_nm": [
+      4.6,
+      3.0,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.42
+    },
+    {
+     "chain": "G",
+     "entity": "6",
+     "description": "DNA-directed RNA polymerase II subunit RPB7",
+     "atoms": 1344,
+     "centre_nm": [
+      6.54,
+      -1.02,
+      -1.73
+     ],
+     "axes": [
+      [
+       -0.6641,
+       -0.2132,
+       0.7166
+      ],
+      [
+       0.3838,
+       0.7253,
+       0.5715
+      ],
+      [
+       -0.6416,
+       0.6546,
+       -0.3999
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      3.2,
+      2.7
+     ],
+     "farthest_nm": [
+      7.4,
+      3.5,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.24
+    },
+    {
+     "chain": "H",
+     "entity": "7",
+     "description": "DNA-directed RNA polymerases I, II, and III subunit RPABC3",
+     "atoms": 1186,
+     "centre_nm": [
+      -1.45,
+      -3.72,
+      4.42
+     ],
+     "axes": [
+      [
+       -0.0426,
+       0.814,
+       0.5793
+      ],
+      [
+       0.9175,
+       -0.1976,
+       0.3451
+      ],
+      [
+       0.3954,
+       0.5462,
+       -0.7385
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      4.2,
+      3.1
+     ],
+     "farthest_nm": [
+      5.3,
+      3.8,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.55
+    },
+    {
+     "chain": "I",
+     "entity": "8",
+     "description": "DNA-directed RNA polymerase II subunit RPB9",
+     "atoms": 959,
+     "centre_nm": [
+      -3.71,
+      4.46,
+      0.74
+     ],
+     "axes": [
+      [
+       0.4777,
+       0.866,
+       -0.1476
+      ],
+      [
+       0.6749,
+       -0.2543,
+       0.6927
+      ],
+      [
+       0.5624,
+       -0.4305,
+       -0.706
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      7.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.2
+    },
+    {
+     "chain": "J",
+     "entity": "9",
+     "description": "DNA-directed RNA polymerases I, II, and III subunit RPABC5",
+     "atoms": 530,
+     "centre_nm": [
+      -3.45,
+      -2.92,
+      -1.97
+     ],
+     "axes": [
+      [
+       -0.3843,
+       -0.3557,
+       0.852
+      ],
+      [
+       0.9134,
+       -0.2806,
+       0.2949
+      ],
+      [
+       0.1342,
+       0.8915,
+       0.4327
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      3.1,
+      1.9
+     ],
+     "farthest_nm": [
+      4.9,
+      3.2,
+      1.9
+     ],
+     "radius_of_gyration_nm": 1.39
+    },
+    {
+     "chain": "K",
+     "entity": "10",
+     "description": "DNA-directed RNA polymerase II subunit RPB11",
+     "atoms": 935,
+     "centre_nm": [
+      -0.71,
+      -5.13,
+      0.5
+     ],
+     "axes": [
+      [
+       0.8684,
+       0.4336,
+       0.2405
+      ],
+      [
+       0.0209,
+       -0.5166,
+       0.856
+      ],
+      [
+       0.4954,
+       -0.7383,
+       -0.4577
+      ]
+     ],
+     "across_nm": [
+      6.0,
+      5.0,
+      2.3
+     ],
+     "farthest_nm": [
+      6.2,
+      5.5,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.81
+    },
+    {
+     "chain": "L",
+     "entity": "11",
+     "description": "DNA-directed RNA polymerase II subunit RPB12",
+     "atoms": 390,
+     "centre_nm": [
+      -1.23,
+      -2.22,
+      -4.72
+     ],
+     "axes": [
+      [
+       0.097,
+       -0.6467,
+       0.7565
+      ],
+      [
+       0.8518,
+       -0.3392,
+       -0.3992
+      ],
+      [
+       0.5148,
+       0.6831,
+       0.5179
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      2.8,
+      1.7
+     ],
+     "farthest_nm": [
+      5.2,
+      2.8,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.44
+    },
+    {
+     "chain": "E",
+     "entity": "15",
+     "description": "DNA-directed RNA polymerase II subunit RPB5",
+     "atoms": 1715,
+     "centre_nm": [
+      2.08,
+      3.31,
+      3.42
+     ],
+     "axes": [
+      [
+       -0.3671,
+       0.8694,
+       0.3308
+      ],
+      [
+       0.7181,
+       0.4909,
+       -0.4933
+      ],
+      [
+       -0.5912,
+       0.0565,
+       -0.8045
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.4,
+      3.2
+     ],
+     "farthest_nm": [
+      6.7,
+      4.4,
+      3.7
+     ],
+     "radius_of_gyration_nm": 1.91
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "DNA-directed RNA polymerase II subunit RPB1",
+     "copies": 1,
+     "sequence_length": 1470,
+     "residues_modelled_per_copy": 1470.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "2",
+     "description": "DNA-directed RNA polymerase II subunit RPB2",
+     "copies": 1,
+     "sequence_length": 1164,
+     "residues_modelled_per_copy": 1164.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "3",
+     "description": "DNA-directed RNA polymerase II subunit RPB3",
+     "copies": 1,
+     "sequence_length": 269,
+     "residues_modelled_per_copy": 269.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.01
+    },
+    {
+     "entity": "4",
+     "description": "DNA-directed RNA polymerase II subunit Rpb4",
+     "copies": 1,
+     "sequence_length": 130,
+     "residues_modelled_per_copy": 130.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.14
+    },
+    {
+     "entity": "5",
+     "description": "DNA-directed RNA polymerases I, II, and III subunit RPABC2",
+     "copies": 1,
+     "sequence_length": 84,
+     "residues_modelled_per_copy": 84.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.07
+    },
+    {
+     "entity": "6",
+     "description": "DNA-directed RNA polymerase II subunit RPB7",
+     "copies": 1,
+     "sequence_length": 173,
+     "residues_modelled_per_copy": 173.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.77
+    },
+    {
+     "entity": "7",
+     "description": "DNA-directed RNA polymerases I, II, and III subunit RPABC3",
+     "copies": 1,
+     "sequence_length": 147,
+     "residues_modelled_per_copy": 147.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.07
+    },
+    {
+     "entity": "8",
+     "description": "DNA-directed RNA polymerase II subunit RPB9",
+     "copies": 1,
+     "sequence_length": 116,
+     "residues_modelled_per_copy": 116.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.27
+    },
+    {
+     "entity": "9",
+     "description": "DNA-directed RNA polymerases I, II, and III subunit RPABC5",
+     "copies": 1,
+     "sequence_length": 67,
+     "residues_modelled_per_copy": 67.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.91
+    },
+    {
+     "entity": "10",
+     "description": "DNA-directed RNA polymerase II subunit RPB11",
+     "copies": 1,
+     "sequence_length": 116,
+     "residues_modelled_per_copy": 116.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.06
+    },
+    {
+     "entity": "11",
+     "description": "DNA-directed RNA polymerase II subunit RPB12",
+     "copies": 1,
+     "sequence_length": 46,
+     "residues_modelled_per_copy": 46.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.48
+    },
+    {
+     "entity": "15",
+     "description": "DNA-directed RNA polymerase II subunit RPB5",
+     "copies": 1,
+     "sequence_length": 210,
+     "residues_modelled_per_copy": 210.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.17
+    }
+   ]
+  }
+ }
+}

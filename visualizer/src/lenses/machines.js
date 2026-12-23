@@ -53,7 +53,7 @@ const columnsFor = (stage) => (stage.width && stage.height && stage.width < stag
 
 /** What each visual difference stands for: the legend's words. `when` says when a mark is drawn at all. */
 export const MARKS = [
-  { id: SWATCH.sized, label: "A shape: drawn to scale from a size in hand", description: "A simple shape at a size in hand, every one at the same scale (the scale bar on the bench is 100 nm): a size a paper or a species' file gives, or the viewer's own measure from a structure of the Protein Data Bank. Shapes, not structures.", when: (lens) => lens.counts.sized > 0 },
+  { id: SWATCH.sized, label: "A shape: drawn to scale from a size in hand", description: "A simple shape at a size in hand, every one at the same scale (the scale bar on the bench is 100 nm): a size a paper or a species' file gives, or the viewer's own measure from a structure of the Protein Data Bank. Where that structure is a relative's (another organism's, or a near relative of the protein), the panel says so first. Shapes, not structures.", when: (lens) => lens.counts.sized > 0 },
   { id: SWATCH.card, label: "A card: no size in hand, not to scale", description: "A machine whose size no source in hand gives: a card with its name, the same size for all. It is a label, not a shape.", when: (lens) => lens.counts.cards > 0 },
   { id: "mach-found", label: "Forward: found; faint: not found", description: "While a search is set, the machines it finds stand as they are and the rest fade.", when: (lens) => Boolean(lens.query) },
   { id: SWATCH.organelle, label: "On the shelf: organelles, at the same scale", description: "Behind the bench, the cell's organelles at the bench's one scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail at the side travels between the bench and the shelf.", when: (lens) => (lens.organelles?.length || 0) > 0 },
@@ -233,11 +233,12 @@ export class MachinesLens {
     // many trays); the back rim of each wears its group's colour, as an instance colour.
     const boxes = [], backs = [];
     const t = 0.45;
+    // The floor and the side rims end where the back rim begins: two faces in one place, of two colours, flicker as the view turns.
     for (const tray of trays) {
-      boxes.push({ x: tray.x, y: 0.15, z: tray.z, w: tray.w, h: 0.3, d: tray.d });
+      boxes.push({ x: tray.x, y: 0.15, z: tray.z + t / 2, w: tray.w, h: 0.3, d: tray.d - t });
       boxes.push({ x: tray.x, y: TRAY.h / 2, z: tray.z + tray.d / 2 - t / 2, w: tray.w, h: TRAY.h, d: t });
-      boxes.push({ x: tray.x - tray.w / 2 + t / 2, y: TRAY.h / 2, z: tray.z, w: t, h: TRAY.h, d: tray.d });
-      boxes.push({ x: tray.x + tray.w / 2 - t / 2, y: TRAY.h / 2, z: tray.z, w: t, h: TRAY.h, d: tray.d });
+      boxes.push({ x: tray.x - tray.w / 2 + t / 2, y: TRAY.h / 2, z: tray.z + t / 2, w: t, h: TRAY.h, d: tray.d - t });
+      boxes.push({ x: tray.x + tray.w / 2 - t / 2, y: TRAY.h / 2, z: tray.z + t / 2, w: t, h: TRAY.h, d: tray.d - t });
       backs.push({ x: tray.x, y: TRAY.h / 2, z: tray.z - tray.d / 2 + t / 2, w: tray.w, h: TRAY.h, d: t, group: tray.group });
     }
     const instanced = (items, material) => {
@@ -766,11 +767,14 @@ export class MachinesLens {
     // Its shade. At Parts, a part drawn as its chains is one colour: its hue, or the group's in one of two shades by
     // part. At Subunits, by its kind of chain where the entry has several; where it has one, by the part that holds
     // it, with neighbours a little apart, so that the parts and the chains of a machine of one kind of chain are told apart.
+    // A chain that no named part holds is in the full colour, its neighbour a little apart: a chosen channel of one kind of
+    // chain is never as pale as the machines that are not chosen (22 December 2026).
+    const second = (at) => at > 0 && at % 2 === 1;
     const shadeOf = (body, index) => {
       if (level < 2) return 0;
-      if (level === 2 && body.part) return body.hue ? 0 : shape.parts.findIndex((part) => part.id === body.part) % 2 ? 1 : 0;
+      if (level === 2 && body.part) return !body.hue && second(shape.parts.findIndex((part) => part.id === body.part)) ? 1 : 0;
       if (entities.length > 1 && body.entity) return entities.indexOf(body.entity) / (entities.length - 1);
-      if (body.entity) return (shape.parts.indexOf(partOf(body)) % 2 ? 0.7 : 0) + (index % 2) * 0.3;
+      if (body.entity) return (second(shape.parts.indexOf(partOf(body))) ? 0.7 : 0) + (index % 2) * 0.3;
       return body.hue ? 0 : index % 2 ? 1 : 0;
     };
     // What a body is chosen as: at Parts, its part (a chain's body carries its part's id); at Subunits, itself.
@@ -853,7 +857,7 @@ export class MachinesLens {
       seen.set(partId, within);
       if (!within.has(row.id)) within.set(row.id, within.size);
       const apart = (within.get(row.id) % 2) * 0.18 + (kind === "nucleic" ? 0.35 : 0);
-      return base.lerp(ground, Math.min(0.8, (part?.hue ? 0 : index % 2 ? 0.45 : 0) + apart));
+      return base.lerp(ground, Math.min(0.8, (part?.hue ? 0 : index > 0 && index % 2 ? 0.45 : 0) + apart));
     };
   }
 
@@ -1304,7 +1308,7 @@ export class MachinesLens {
         // A species whose dossier looks by family: how many machines its own records name, and how many are candidates by family.
         stats: structural?.structures ? [[structural.machines, "3D entries"], [structural.structures, "PDB records"], ...(structural.organelles ? [[structural.organelles, this.shelfLabel.toLowerCase()]] : [])] : counts.family || counts.none ? [[counts.named, "named by its own records"], [counts.family, "candidates by family"], [counts.laws, "in the law inventory"]] : [[counts.machines, "machines"], [counts.sized, "drawn to scale"], [counts.laws, "in the law inventory"]],
         own: () => this.cardNoneFound(),
-        text: structural?.structures ? `Choose an entry to inspect its measured surface and individual chains. Related experimental structures are listed on each card. Use the scale rail to visit the ${this.shelfLabel.toLowerCase()} shelf.` : `Illustration: simple shapes at a size in hand (a paper's, a species file's, or the viewer's own measure from a structure), not structures, and cards where no size is in hand. ${engineWords(this.catalogue, this.species)}${counts.laws ? " The membrane machines in the tray of moving ions are units of the law inventory; each panel says what the inventory states of its laws, and which of them an active model declares." : ""}${this.organelles.length ? ` Behind the bench, a shelf holds ${label}'s organelles at the same scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail travels between them.` : ""}`,
+        text: structural?.structures ? `Choose an entry to inspect its measured surface and individual chains. Related experimental structures are listed on each card. Use the scale rail to visit the ${this.shelfLabel.toLowerCase()} shelf.` : `Illustration: simple shapes at a size in hand (a paper's, a species file's, or the viewer's own measure from a structure, some of them a relative's: each panel says whose), not structures, and cards where no size is in hand. ${engineWords(this.catalogue, this.species)}${counts.laws ? " The membrane machines in the tray of moving ions are units of the law inventory; each panel says what the inventory states of its laws, and which of them an active model declares." : ""}${this.organelles.length ? ` Behind the bench, a shelf holds ${label}'s organelles at the same scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail travels between them.` : ""}`,
         sources: [
           { name: "The species' files and their own proteins", holds: "which machines each species has, how many, and the proteins its data marks with each (tools/build_catalogue.py)", licence: "each source's own, named in each panel; the files are the project's own, MIT" },
           { name: "Sizes", holds: "from the species' files, each with its sources (the attachment organelle's length); from the flagellar motor's own file; and the viewer's own measures from entries of the Protein Data Bank (the ribosome), each naming its entry, its definition and its tool", licence: "each source's own, named in each panel; the Protein Data Bank's entries CC0 1.0" },
@@ -1504,6 +1508,7 @@ export class MachinesLens {
     const bars = (nm) => `${Number((nm / 100).toPrecision(3)).toLocaleString("en-US")} of the bench's bars`;
     const um = (value) => `${Number(value.toPrecision(3))} µm`;
     if (size.shape === "sphere" || size.shape === "lens") return `${um(middle(size.across_um))} across, ${bars(middle(size.across_um) * 1000)}`;
+    if (size.width_choice) return `${um(middle(size.long_um))} long, ${bars(middle(size.long_um) * 1000)}; its width is the picture's choice`;
     if (size.shape === "capsule") return `${um(middle(size.across_um))} across and ${um(middle(size.long_um))} long, ${bars(middle(size.across_um) * 1000)} across`;
     if (size.shape === "stack") return `${um(middle(size.across_um))} across, ${bars(middle(size.across_um) * 1000)}`;
     if (size.shape === "sheet") return `a sheet ${Number(middle(size.thick_nm).toPrecision(3))} nm thick`;
@@ -1516,6 +1521,7 @@ export class MachinesLens {
     if (!size) return "a card";
     const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
     const um = (value) => `${Number(value.toPrecision(3))} µm`;
+    if (size.width_choice) return `${um(middle(size.long_um))} long`;
     if (size.shape === "capsule") return `${Number(middle(size.across_um).toPrecision(3))} by ${um(middle(size.long_um))}`;
     if (size.shape === "stack") return `cisternae ${um(middle(size.across_um))}`;
     if (size.shape === "sheet") return `sheets ${Number(middle(size.thick_nm).toPrecision(3))} nm`;
@@ -1583,6 +1589,18 @@ export class MachinesLens {
     return { left: start - 6 - shift, right: start + real + 6 - shift, top: at.y - lift - h, bottom: at.y - lift };
   }
 
+  /** The boxes a plank's organelles take on the screen at a stop's view, in pixels from the picture's middle. */
+  bodyBoxes(plank, view) {
+    return this.shelf.layout.items.filter((entry) => entry.plank === plank).map((entry) => {
+      const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+      for (const x of [entry.x - entry.w / 2, entry.x + entry.w / 2]) for (const y of [0, entry.h]) for (const z of [entry.z - entry.d / 2, entry.z + entry.d / 2]) {
+        const at = this.screenAt(view, new THREE.Vector3(x, y, z));
+        box.left = Math.min(box.left, at.x), box.right = Math.max(box.right, at.x), box.top = Math.min(box.top, at.y), box.bottom = Math.max(box.bottom, at.y);
+      }
+      return box;
+    });
+  }
+
   /** Whether two boxes on the screen meet. */
   static meets(one, other) {
     return one.left < other.right && one.right > other.left && one.top < other.bottom && one.bottom > other.top;
@@ -1592,9 +1610,10 @@ export class MachinesLens {
    * Names in rows across the picture, about a point of the scene (`centre`, as the stop's `view` shows it), `fill` pixels wide: each
    * row holds as many as fit across it, each anchored where its words have room, each row at the lift nearest its own where none of
    * its names meets another name of the stop, so that no name gives way to a neighbour. The rows run along the camera's own right,
-   * so that at the stop they stand level. Each name is measured as the page draws it.
+   * so that at the stop they stand level. Each name is measured as the page draws it. `clear` holds boxes of what is drawn: a row
+   * keeps off them too, where some lift lets it.
    */
-  nameRows(labels, entries, centre, view, { lift = 6, priority = 720, fill = 600 } = {}) {
+  nameRows(labels, entries, centre, view, { lift = 6, priority = 720, fill = 600, clear = [] } = {}) {
     const span = Math.max(60, fill);
     const made = entries.map((entry) => ({ entry, ...this.addName(labels, { id: entry.id, text: entry.text, title: entry.title, anchor: centre.clone(), priority, kind: "part", lift }) }));
     const step = Math.max(26, ...made.map((value) => value.h + 2));
@@ -1638,7 +1657,8 @@ export class MachinesLens {
       });
       const boxesAt = (rowLift) => placed.map(({ w, h, screen }) => this.nameBox(screen, w, h, rowLift));
       const tries = [0, 1, 2, 3, 4, 5, 6, 7, 8, -1, -2, -3, -4, -5, -6].map((k) => lift + (index + k) * step);
-      const rowLift = tries.find((value) => boxesAt(value).every((box) => inside(box) && !reserved.some((other) => MachinesLens.meets(box, other)))) ?? lift + index * step;
+      const free = (others) => tries.find((value) => boxesAt(value).every((box) => inside(box) && !others.some((other) => MachinesLens.meets(box, other))));
+      const rowLift = (clear.length ? free([...reserved, ...clear]) : undefined) ?? free(reserved) ?? lift + index * step;
       reserved.push(...boxesAt(rowLift));
       for (const { label, anchor } of placed) {
         if (!label) continue;
@@ -1727,9 +1747,10 @@ export class MachinesLens {
     this.benchMark(labels, phone ? 6 : 44, this.viewFor(this.shelfView())); // on a wide window lifted clear of the hint line at the picture's foot; on a phone low, where it would cover the small organelles above the bench
     const small = this.shelfOrder().filter((item) => this.plankOf(item.id) === "small");
     if (small.length) {
-      // In the free strip before the shelf's organelles, across the shelf's width: on a phone one name, with how many more.
+      // In the free strip before the shelf's organelles, across the shelf's width: on a phone one name, with how many more, clear of
+      // the organelles' bodies too (on a 390 px phone it lay over the Golgi, and no press reached it: 23 December 2026).
       const z = layout.front + SHELF.front * 0.35, b = layout.bounds;
-      if (phone) this.nameRows(labels, [{ id: small[0].id, text: `↓ Small ${this.shelfLabel.toLowerCase()}: ${small[0].label}${small.length > 1 ? `, and ${small.length - 1} more` : ""}` }], new THREE.Vector3((b.minX + b.maxX) / 2, 0, z), this.viewFor(this.shelfView()), { priority: 760, fill: 0.92 * this.freeWidth() });
+      if (phone) this.nameRows(labels, [{ id: small[0].id, text: `↓ Small ${this.shelfLabel.toLowerCase()}: ${small[0].label}${small.length > 1 ? `, and ${small.length - 1} more` : ""}` }], new THREE.Vector3((b.minX + b.maxX) / 2, 0, z), this.viewFor(this.shelfView()), { priority: 760, fill: 0.92 * this.freeWidth(), clear: this.bodyBoxes("shelf", this.viewFor(this.shelfView())) });
       else this.nameRows(labels, small.map((item) => ({ id: item.id, text: `↓ ${item.label}`, title: `${item.label}, ${this.sizeShort(item)}: travel to it on the small organelles' plank` })), new THREE.Vector3((b.minX + b.maxX) / 2, 0, z), this.viewFor(this.shelfView()), { priority: 760, fill: 0.86 * this.freeWidth() });
     }
     const info = this.loupeInfo;

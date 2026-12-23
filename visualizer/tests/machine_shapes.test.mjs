@@ -82,6 +82,12 @@ const CALLS = {
   "animals.pmca.json": ["planarian/wwpdb-units-m/6A69.cif.gz", "data/catalogue/measures/animals.pmca.json"],
   "animals.ncx.json": ["planarian/wwpdb-units-m/8SGJ.cif.gz", "data/catalogue/measures/animals.ncx.json"],
   "animals.kcc.json": ["planarian/wwpdb-units-m/6KKR.cif.gz", "data/catalogue/measures/animals.kcc.json"],
+  // Two more units' own proteins, and the relatives that stand in for units with no structure of their own (22 December 2026).
+  "animals.cx50-channel.json": ["planarian/wwpdb-units-h/7JJP.cif.gz", "data/catalogue/measures/animals.cx50-channel.json"],
+  "animals.kv4-2.json": ["planarian/wwpdb-units-h/7E8H.cif.gz", "data/catalogue/measures/animals.kv4-2.json"],
+  "animals.bk.json": ["planarian/wwpdb-units-h/6V38.cif.gz", "data/catalogue/measures/animals.bk.json"],
+  "animals.kir2-1.json": ["planarian/wwpdb-units-h/7ZDZ.cif.gz", "data/catalogue/measures/animals.kir2-1.json"],
+  "animals.nkcc1.json": ["planarian/wwpdb-units-h/9C0H.cif.gz", "data/catalogue/measures/animals.nkcc1.json"],
   "ecoli.ftsz.json": ["ecoli/wwpdb-ftsz-m/9WSD.cif.gz", "data/catalogue/measures/ecoli.ftsz.json"],
   "human.proteasome.json": ["human/wwpdb-proteasome-g/7QYB.cif.gz", "data/catalogue/measures/human.proteasome.json", 1.5],
   "human.atp-synthase.json": ["human/wwpdb-atp-synthase-g/8H9T.cif.gz", "data/catalogue/measures/human.atp-synthase.json"],
@@ -127,6 +133,32 @@ const CALLS = {
   "physarum.i-ppoi.json": ["visualizer/physarum-pdb/1A73-assembly1.cif.gz", "data/catalogue/measures/physarum.i-ppoi.json", 0.44],
   "physarum.myosin-ii-regulatory-domain.json": ["visualizer/physarum-pdb/2BL0-assembly1.cif.gz", "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json", 0.40],
   "physarum.spherulin-3a.json": ["visualizer/physarum-pdb/1HDF-assembly1.cif.gz", "data/catalogue/measures/physarum.spherulin-3a.json", 0.32],
+  // 22 December 2026: the species' own structures and the relatives' that fill the mouse's, the fruit fly's and the thale cress's benches;
+  // coarser than the setting where a machine is large, so that the benches' packs stay few.
+  "ecoli.ftsh-cytosolic.json": ["mpneumoniae/wwpdb-relatives-h/7WI4.cif.gz", "data/catalogue/measures/ecoli.ftsh-cytosolic.json"], // FtsH without the cage of E. coli's bench, for the two small bacteria
+  "fungi.yeast-tim23.json": ["human/wwpdb-relatives-h/8SCX.cif.gz", "data/catalogue/measures/fungi.yeast-tim23.json"],
+  "animals.mouse-complex-i.json": ["mouse/wwpdb-complex-i-g/7PSA.cif.gz", "data/catalogue/measures/animals.mouse-complex-i.json", 1.7],
+  "animals.mouse-complex-iii.json": ["mouse/wwpdb-complex-iii-g/7O3H.cif.gz", "data/catalogue/measures/animals.mouse-complex-iii.json", 1.3],
+  "animals.mouse-complex-iv.json": ["mouse/wwpdb-complex-iv-g/8PW6.cif.gz", "data/catalogue/measures/animals.mouse-complex-iv.json"],
+  "animals.mouse-v-atpase.json": ["mouse/wwpdb-v-atpase-g/9BRS.cif.gz", "data/catalogue/measures/animals.mouse-v-atpase.json", 1.6],
+  "animals.fruitfly-rna-polymerase.json": ["fruitfly/wwpdb-rna-polymerase-g/9MU7.cif.gz", "data/catalogue/measures/animals.fruitfly-rna-polymerase.json", 1.2],
+  "animals.fruitfly-complex-i.json": ["fruitfly/wwpdb-complex-i-g/8B9Z.cif.gz", "data/catalogue/measures/animals.fruitfly-complex-i.json", 1.7],
+  "animals.fruitfly-tom-complex.json": ["fruitfly/wwpdb-tom-complex-g/9ETM.cif.gz", "data/catalogue/measures/animals.fruitfly-tom-complex.json"],
+  "animals.fruitfly-cmg-helicase.json": ["fruitfly/wwpdb-cmg-helicase-g/6RAY.cif.gz", "data/catalogue/measures/animals.fruitfly-cmg-helicase.json", 1.3],
+  "animals.fruitfly-origin-recognition-complex.json": ["fruitfly/wwpdb-origin-recognition-complex-g/7JK6.cif.gz", "data/catalogue/measures/animals.fruitfly-origin-recognition-complex.json"],
+  "plants.thalecress-complex-i.json": ["thalecress/wwpdb-complex-i-g/8BPX.cif.gz", "data/catalogue/measures/plants.thalecress-complex-i.json", 1.7],
+  "plants.thalecress-complex-iii.json": ["thalecress/wwpdb-complex-i-g/8BPX.cif.gz", "data/catalogue/measures/plants.thalecress-complex-iii.json", 1.3],
+  "plants.thalecress-v-atpase.json": ["thalecress/wwpdb-v-atpase-g/36QU.cif.gz", "data/catalogue/measures/plants.thalecress-v-atpase.json", 1.6],
+  "plants.thalecress-photosystem-i.json": ["thalecress/wwpdb-photosystem-i-g/8J6Z.cif.gz", "data/catalogue/measures/plants.thalecress-photosystem-i.json", 1.2],
+  "plants.thalecress-photosystem-ii.json": ["thalecress/wwpdb-photosystem-ii-g/9I4T.cif.gz", "data/catalogue/measures/plants.thalecress-photosystem-ii.json", 1.6],
+  "plants.thalecress-rubisco.json": ["thalecress/wwpdb-relatives-h/9L58.cif.gz", "data/catalogue/measures/plants.thalecress-rubisco.json", 1.3],
+  "plants.spinach-chloroplast-atp-synthase.json": ["thalecress/wwpdb-relatives-h/6FKF.cif.gz", "data/catalogue/measures/plants.spinach-chloroplast-atp-synthase.json", 1.3],
+  "plants.spinach-cytochrome-b6f.json": ["thalecress/wwpdb-relatives-h/9ES7.cif.gz", "data/catalogue/measures/plants.spinach-cytochrome-b6f.json", 1.2],
+  "plants.thalecress-mitochondrial-ribosome.json": ["thalecress/wwpdb-mitochondrial-ribosome-g/6XYW.cif.gz", "data/catalogue/measures/plants.thalecress-mitochondrial-ribosome.json", 2.3, "--by", "parts"],
+  "plants.mustard-plastid-ribosome.json": ["thalecress/wwpdb-relatives-h/31VK.cif.gz", "data/catalogue/measures/plants.mustard-plastid-ribosome.json", 2.0, "--by", "parts"],
+  // 22 December 2026: the species' own structures and the relatives' that fill the mouse's, the fruit fly's and the thale cress's benches;
+  // coarser than the setting where a machine is large, so that the benches' packs stay few.
+
 };
 const run = (...args) => spawnSync("python3", ["-I", TOOL, ...args], { encoding: "utf8" });
 
@@ -482,7 +514,7 @@ test("each shape file is the tool's shape of its entry, made again byte for byte
   const kept = [...new Set(here.map(([saved]) => path.join(DATASETS, path.dirname(saved))))].filter((folder) => existsSync(path.join(folder, "MANIFEST.json")));
   if (await passedBefore(t, { downloads: kept, files: here.map(([saved]) => path.join(DATASETS, saved)), env: ["CELLS_DATASETS"] })) return;
   const folder = mkdtempSync(path.join(tmpdir(), "shape-"));
-  // Two at a time: the largest takes about 13 s and 650 MB.
+  // Four at a time, each taking the next as it ends, the largest downloads first: the largest takes about 13 s and 650 MB.
   const remake = ([name, [saved, measure, width, ...more]]) =>
     new Promise((resolve) => {
       const out = path.join(folder, name);
@@ -494,7 +526,10 @@ test("each shape file is the tool's shape of its entry, made again byte for byte
     const missing = Object.keys(CALLS).length - waiting.length;
     if (missing) console.log(`# ${missing} entries are not on this machine; their files are not made again`);
     const done = [];
-    while (waiting.length) done.push(...(await Promise.all(waiting.splice(0, 2).map(remake))));
+    waiting.sort((one, other) => statSync(path.join(DATASETS, other[1][0])).size - statSync(path.join(DATASETS, one[1][0])).size);
+    const worker = async () => { while (waiting.length) done.push(await remake(waiting.shift())); };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    assert.equal(done.length, Object.keys(CALLS).length - missing, "every entry on this machine is made again");
     for (const { name, error, stderr, out } of done) {
       assert.equal(error, null, `${name}: ${stderr}`);
       assert.ok(readFileSync(out).equals(readFileSync(path.join(SHAPES, name))), `${name} is made again byte for byte`);
