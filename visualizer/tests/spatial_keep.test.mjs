@@ -72,8 +72,8 @@ const bytesOf = (n, seed = 1) => Uint8Array.from({ length: n }, (_, k) => (k * 3
 /**
  * A Cache Storage of the test's own over `store` (name -> Map(address -> { bytes, headers })), shared by every visit made
  * on it: each `match` a fresh answer, as the browser's. `refuse` plants a fault: "open" (a private window), "put" (no room),
- * "keys" (a Cache Storage that will not list), "delete" (a cache the browser will not let go). It counts what was asked of
- * it.
+ * "keys" (a Cache Storage that will not list), "delete" (a cache the browser will not let go), or a function of a file's
+ * address as it is put, true where that one is refused. It counts what was asked of it.
  */
 function cacheStorage(store = new Map(), { refuse = null } = {}) {
   const asked = { keys: 0, open: [], put: 0, match: 0 };
@@ -86,7 +86,7 @@ function cacheStorage(store = new Map(), { refuse = null } = {}) {
       },
       async put(address, response) {
         asked.put += 1;
-        if (refuse === "put" && !String(address).endsWith("/record")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        if (!String(address).endsWith("/record") && (refuse === "put" || (typeof refuse === "function" && refuse(String(address))))) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
         entries.set(String(address), { bytes: new Uint8Array(await response.arrayBuffer()), headers: [...response.headers] });
       },
       async delete(address) {
@@ -342,6 +342,57 @@ test("the keep refused: a put the browser refuses, a Cache Storage that will not
 const heldBytes = (store, prefix = KEEP_PREFIX) => [...store].filter(([name]) => name.startsWith(prefix)).reduce((sum, [, entries]) => sum + [...entries].filter(([address]) => address.includes("/sha256/")).reduce((part, [, found]) => part + found.bytes.byteLength, 0), 0);
 /** The bytes the records of a store say. */
 const saidBytes = (store) => [...store].filter(([name]) => name.startsWith(KEEP_PREFIX)).reduce((sum, [, entries]) => sum + (JSON.parse(new TextDecoder().decode(entries.get("https://keep.invalid/record")?.bytes ?? new TextEncoder().encode("{}"))).bytes ?? NaN), 0);
+
+/**
+ * Files asked for together, kept in one turn: a file that does not fit, and a file the browser refuses, each among others that
+ * are kept. What the store holds against what its record says, as each file is put and after. What is not so.
+ */
+async function togetherFindings() {
+  const { found, expect } = findings();
+  for (const [what, quota, sizes, refused, kept] of [
+    ["all fit", 2000, [300, 200, 100], [], 600],
+    ["one does not fit", 2000, [300, 300, 600, 100], [], 600],
+    ["one is refused", 2000, [300, 200, 100], [1], 400],
+    ["all are refused", 2000, [300, 200, 100], [0, 1, 2], 0],
+  ]) {
+    const store = new Map(), locks = lockManager(), turns = [], short = [];
+    const counting = { request: (...asked) => (turns.push(asked[0]), locks.request(...asked)) };
+    const refuse = (address) => {
+      if (saidBytes(store) < heldBytes(store) + sizes[Number(address.at(-1))]) short.push(address);
+      return refused.includes(Number(address.at(-1)));
+    };
+    const keep = packageKeep(H1, { caches: cacheStorage(store, { refuse }), locks: counting, storage: { estimate: async () => ({ quota, usage: 0 }) } });
+    await keep.get("none"); // begun, so that what is counted is the files' own turns
+    turns.length = 0;
+    await Promise.all(sizes.map((size, k) => keep.put(`f${k}`, bytesOf(size, k).buffer)));
+    expect(turns.length === 1, `${what}: ${sizes.length} files asked for together took ${turns.length} turns`);
+    expect(heldBytes(store) === kept, `${what}: ${heldBytes(store)} bytes of files kept, not ${kept}`);
+    expect(saidBytes(store) === heldBytes(store), `${what}: the record says ${saidBytes(store)}, the files are ${heldBytes(store)}`);
+    expect(!short.length, `${what}: a file put before its record counted it`);
+    const { stored, full } = keep.account();
+    expect(stored === filesIn(store, H1), `${what}: ${stored} said to be stored, ${filesIn(store, H1)} there`);
+    expect(full === (what !== "all fit"), `${what}: ${full ? "nothing more" : "more"} kept after it`);
+  }
+  return found;
+}
+
+test("files asked for together are kept in one turn; where one does not fit or is refused the others stay, and the record says what is there (planted: a turn for each file; the refused not taken off the record; counted after they are put)", async () => {
+  assert.deepEqual(await togetherFindings(), []);
+  const each = await planted(Kept.prototype, "put", (original) => function (...file) {
+    return (this.line = (this.line ?? Promise.resolve()).then(() => original.call(this, ...file)));
+  }, togetherFindings);
+  assert.ok(each.includes("all fit: 3 files asked for together took 3 turns"), `the planted turn for each file is found: ${each}`);
+  const kept = await planted(Ledger.prototype, "write", (original) => async function (name, cache, entry) {
+    if (entry.bytes >= (this.entries.get(name)?.bytes ?? 0)) await original.call(this, name, cache, entry);
+  }, togetherFindings);
+  assert.deepEqual(kept, ["one is refused: the record says 600, the files are 400", "all are refused: the record says 600, the files are 0"], "the planted count of refused files is found");
+  const after = await planted(Ledger.prototype, "write", (original) => function (...record) {
+    if (!this.entries.get(record[0])) return original.call(this, ...record);
+    setTimeout(() => original.call(this, ...record), 2);
+    return undefined;
+  }, togetherFindings);
+  assert.ok(after.includes("all fit: a file put before its record counted it"), `the planted late count is found: ${after}`);
+});
 
 /**
  * Pages of one browser, open at once: one store, one lock manager, a Cache Storage object and so a count of each page's own.
