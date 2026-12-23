@@ -766,11 +766,14 @@ export class MachinesLens {
     // Its shade. At Parts, a part drawn as its chains is one colour: its hue, or the group's in one of two shades by
     // part. At Subunits, by its kind of chain where the entry has several; where it has one, by the part that holds
     // it, with neighbours a little apart, so that the parts and the chains of a machine of one kind of chain are told apart.
+    // A chain that no named part holds is in the full colour, its neighbour a little apart: a chosen channel of one kind of
+    // chain is never as pale as the machines that are not chosen (22 December 2026).
+    const second = (at) => at > 0 && at % 2 === 1;
     const shadeOf = (body, index) => {
       if (level < 2) return 0;
-      if (level === 2 && body.part) return body.hue ? 0 : shape.parts.findIndex((part) => part.id === body.part) % 2 ? 1 : 0;
+      if (level === 2 && body.part) return !body.hue && second(shape.parts.findIndex((part) => part.id === body.part)) ? 1 : 0;
       if (entities.length > 1 && body.entity) return entities.indexOf(body.entity) / (entities.length - 1);
-      if (body.entity) return (shape.parts.indexOf(partOf(body)) % 2 ? 0.7 : 0) + (index % 2) * 0.3;
+      if (body.entity) return (second(shape.parts.indexOf(partOf(body))) ? 0.7 : 0) + (index % 2) * 0.3;
       return body.hue ? 0 : index % 2 ? 1 : 0;
     };
     // What a body is chosen as: at Parts, its part (a chain's body carries its part's id); at Subunits, itself.
@@ -853,7 +856,7 @@ export class MachinesLens {
       seen.set(partId, within);
       if (!within.has(row.id)) within.set(row.id, within.size);
       const apart = (within.get(row.id) % 2) * 0.18 + (kind === "nucleic" ? 0.35 : 0);
-      return base.lerp(ground, Math.min(0.8, (part?.hue ? 0 : index % 2 ? 0.45 : 0) + apart));
+      return base.lerp(ground, Math.min(0.8, (part?.hue ? 0 : index > 0 && index % 2 ? 0.45 : 0) + apart));
     };
   }
 

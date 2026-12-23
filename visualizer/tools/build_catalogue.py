@@ -212,6 +212,17 @@ def unit_measures(overlay, inputs, own_source):
     return {unit: {finding: units[unit][finding] for finding in overlay["unit_sizes"]["units"][unit]} for unit in order}
 
 
+def joined_to(machine, dossier, spec, where):
+    """The dossier's machine whose proteins a measured structure's chains and parts are joined to: only where the structure is of
+    the species' own (22 December 2026: a relative's joins none on any bench) and its dossier names them by its own records, not
+    by family. No relative's size is borrowed for a machine that no protein of the species is named with."""
+    # Genus and species: a dossier names its strain.
+    its_own = bool(dossier) and (dossier.get("organism") or "").split()[:2] == spec["of"].split()[:2]
+    if machine and not its_own and not (machine.get("proteins") or {}).get("rows"):
+        raise Breach(f"{where}: no protein of the species is named with this machine, so no relative's size is borrowed for it")
+    return machine if its_own and dossier.get("route") != "family" else None
+
+
 RING_FORMAT = "cells.visualizer.ring-measure@1"
 RING_KEYS = ("across_nm", "opening_nm", "height_nm")
 
@@ -893,8 +904,8 @@ def build():
             elif isinstance(size, dict) and "measure" in size:
                 # A dossier by family names candidates, never the machine's parts: a size borrowed from a relative's structure
                 # joins none of that structure's proteins to the species' own (its parts and chains carry no protein).
-                own = machine if (dossier or {}).get("route") != "family" else None
-                entry["size"] = measured_from_file(overlay["measures"][size["measure"]], where, inputs, own_source, own)
+                spec = overlay["measures"][size["measure"]]
+                entry["size"] = measured_from_file(spec, where, inputs, own_source, joined_to(machine, dossier, spec, where))
             elif isinstance(size, dict) and "fact" in size:
                 found = fact(species_file, size["fact"], where)
                 numbers = [str(n) for n in size["long_nm"]]

@@ -2,7 +2,7 @@
  "format": "cells.visualizer.machine-measure@1",
  "tool": "tools/measure_particle.py",
  "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
- "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:107-128,148-156; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
  "measured": {
   "7ZDZ": {
    "entry": "7ZDZ",
@@ -14,19 +14,19 @@
     "atoms": 10366,
     "axes": [
      [
+      -0.0049,
       1.0,
-      0.0,
+      0.0024
+     ],
+     [
+      1.0,
+      0.0049,
       0.0
      ],
      [
       0.0,
-      1.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
-      1.0
+      0.0024,
+      -1.0
      ]
     ],
     "across_nm": [
@@ -46,6 +46,37 @@
     ],
     "radius_of_gyration_nm": 3.81
    },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B",
+      "C",
+      "D"
+     ],
+     "turns_deg": [
+      89.8,
+      179.5,
+      90.7
+     ],
+     "axes_apart_deg": 0.12,
+     "fit_rms_nm": 0.21
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       107,
+       128
+      ],
+      [
+       148,
+       156
+      ]
+     ],
+     "from_the_middle_nm": 5.4
+    }
+   },
    "parts": {},
    "chains": [
     {
@@ -54,25 +85,25 @@
      "description": "Inward rectifier potassium channel 2",
      "atoms": 2611,
      "centre_nm": [
-      0.04,
       1.33,
+      -0.03,
       -0.93
      ],
      "axes": [
       [
-       0.9314,
-       0.3403,
-       0.1292
+       -0.3449,
+       0.93,
+       -0.127
       ],
       [
-       -0.2455,
-       0.3251,
-       0.9132
+       0.3239,
+       0.2449,
+       0.9138
       ],
       [
-       0.2688,
-       -0.8823,
-       0.3864
+       0.881,
+       0.274,
+       -0.3857
       ]
      ],
      "across_nm": [
@@ -93,25 +124,25 @@
      "description": "Inward rectifier potassium channel 2",
      "atoms": 2575,
      "centre_nm": [
-      0.0,
       -0.94,
+      0.0,
       -1.32
      ],
      "axes": [
       [
-       0.9309,
-       0.1251,
-       -0.3432
+       -0.1296,
+       0.9295,
+       0.3454
       ],
       [
-       -0.237,
-       0.9217,
-       -0.3071
+       0.9205,
+       0.2423,
+       -0.3065
       ],
       [
-       0.2779,
-       0.3672,
-       0.8876
+       -0.3686,
+       0.2783,
+       -0.887
       ]
      ],
      "across_nm": [
@@ -132,25 +163,25 @@
      "description": "Inward rectifier potassium channel 2",
      "atoms": 2572,
      "centre_nm": [
-      -0.04,
       -1.33,
+      0.03,
       0.92
      ],
      "axes": [
       [
-       0.9275,
-       -0.3513,
-       -0.1277
+       0.3468,
+       0.9289,
+       0.13
       ],
       [
-       0.2471,
-       0.3198,
-       0.9147
+       0.3211,
+       -0.2478,
+       0.9141
       ],
       [
-       -0.2805,
-       -0.8799,
-       0.3835
+       0.8813,
+       -0.2753,
+       -0.3841
       ]
      ],
      "across_nm": [
@@ -171,25 +202,25 @@
      "description": "Inward rectifier potassium channel 2",
      "atoms": 2608,
      "centre_nm": [
-      0.0,
       0.92,
+      0.0,
       1.34
      ],
      "axes": [
       [
-       0.927,
-       -0.1343,
-       0.3501
+       0.1298,
+       0.9285,
+       -0.3479
       ],
       [
-       0.2487,
-       0.9189,
-       -0.3061
+       0.9201,
+       -0.2435,
+       -0.3067
       ],
       [
-       -0.2806,
-       0.3708,
-       0.8853
+       -0.3695,
+       -0.2803,
+       -0.8859
       ]
      ],
      "across_nm": [

@@ -1,0 +1,3089 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part large's centre to the part small's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "31VK": {
+   "entry": "31VK",
+   "title": "Chloroplast 70S ribosome (Sinapis alba)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "1.76",
+   "left_out": [
+    {
+     "entity": "48",
+     "description": "Ribosome hibernation promotion factor PSRP1"
+    },
+    {
+     "entity": "62",
+     "description": "tRNA-Phe"
+    }
+   ],
+   "whole": {
+    "atoms": 149935,
+    "axes": [
+     [
+      0.1718,
+      0.9851,
+      0.0
+     ],
+     [
+      0.7934,
+      -0.1383,
+      -0.5928
+     ],
+     [
+      -0.584,
+      0.1018,
+      -0.8053
+     ]
+    ],
+    "across_nm": [
+     26.6,
+     21.8,
+     19.0
+    ],
+    "farthest_nm": [
+     26.9,
+     25.7,
+     23.7
+    ],
+    "middle_98_percent_nm": [
+     22.8,
+     21.0,
+     18.5
+    ],
+    "radius_of_gyration_nm": 8.79
+   },
+   "frame": {
+    "from": "large",
+    "to": "small",
+    "between_centres_nm": 10.5
+   },
+   "parts": {
+    "large": {
+     "by": "entities",
+     "ids": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "16",
+      "17",
+      "18",
+      "19",
+      "20",
+      "21",
+      "22",
+      "23",
+      "24",
+      "25",
+      "26",
+      "27",
+      "28",
+      "29",
+      "30",
+      "49",
+      "50",
+      "51",
+      "52",
+      "53"
+     ],
+     "atoms": 94866,
+     "centre_nm": [
+      0.0,
+      -3.84,
+      0.0
+     ],
+     "axes": [
+      [
+       0.8528,
+       0.2179,
+       0.4747
+      ],
+      [
+       -0.487,
+       0.0036,
+       0.8734
+      ],
+      [
+       0.1886,
+       -0.976,
+       0.1091
+      ]
+     ],
+     "across_nm": [
+      21.2,
+      20.4,
+      14.7
+     ],
+     "farthest_nm": [
+      24.0,
+      22.5,
+      17.9
+     ],
+     "radius_of_gyration_nm": 7.35
+    },
+    "small": {
+     "by": "entities",
+     "ids": [
+      "31",
+      "32",
+      "33",
+      "34",
+      "35",
+      "36",
+      "37",
+      "38",
+      "39",
+      "40",
+      "41",
+      "42",
+      "43",
+      "44",
+      "45",
+      "46",
+      "47",
+      "54",
+      "55",
+      "56",
+      "57",
+      "58",
+      "59",
+      "60",
+      "61"
+     ],
+     "atoms": 55069,
+     "centre_nm": [
+      0.0,
+      6.62,
+      0.0
+     ],
+     "axes": [
+      [
+       0.797,
+       0.1144,
+       -0.593
+      ],
+      [
+       0.5803,
+       0.1273,
+       0.8044
+      ],
+      [
+       0.1675,
+       -0.9853,
+       0.0351
+      ]
+     ],
+     "across_nm": [
+      24.1,
+      15.8,
+      11.1
+     ],
+     "farthest_nm": [
+      23.3,
+      18.2,
+      13.5
+     ],
+     "radius_of_gyration_nm": 6.91
+    }
+   },
+   "chains": [
+    {
+     "chain": "0",
+     "entity": "1",
+     "description": "50S ribosomal protein bL28c",
+     "atoms": 630,
+     "centre_nm": [
+      -1.45,
+      -3.49,
+      -6.11
+     ],
+     "axes": [
+      [
+       0.6421,
+       -0.0128,
+       0.7665
+      ],
+      [
+       0.7514,
+       0.2086,
+       -0.626
+      ],
+      [
+       -0.1519,
+       0.9779,
+       0.1435
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      2.3,
+      2.2
+     ],
+     "farthest_nm": [
+      6.3,
+      2.8,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.69
+    },
+    {
+     "chain": "1",
+     "entity": "2",
+     "description": "50S ribosomal protein uL29c",
+     "atoms": 926,
+     "centre_nm": [
+      -6.96,
+      -7.5,
+      -3.73
+     ],
+     "axes": [
+      [
+       0.735,
+       0.0002,
+       -0.6781
+      ],
+      [
+       -0.3666,
+       0.8414,
+       -0.3971
+      ],
+      [
+       0.5704,
+       0.5405,
+       0.6185
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.6,
+      2.8
+     ],
+     "farthest_nm": [
+      6.6,
+      3.8,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.82
+    },
+    {
+     "chain": "3",
+     "entity": "3",
+     "description": "Large ribosomal subunit protein bL32c",
+     "atoms": 419,
+     "centre_nm": [
+      -3.66,
+      -6.3,
+      3.74
+     ],
+     "axes": [
+      [
+       0.9071,
+       0.1261,
+       -0.4016
+      ],
+      [
+       0.4091,
+       -0.4887,
+       0.7706
+      ],
+      [
+       -0.0991,
+       -0.8633,
+       -0.4949
+      ]
+     ],
+     "across_nm": [
+      8.4,
+      2.7,
+      1.8
+     ],
+     "farthest_nm": [
+      6.5,
+      2.8,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.01
+    },
+    {
+     "chain": "5",
+     "entity": "4",
+     "description": "50S ribosomal protein bL34c",
+     "atoms": 467,
+     "centre_nm": [
+      -3.76,
+      -4.63,
+      -2.22
+     ],
+     "axes": [
+      [
+       -0.2482,
+       0.6417,
+       0.7257
+      ],
+      [
+       0.9394,
+       -0.0235,
+       0.3421
+      ],
+      [
+       0.2366,
+       0.7666,
+       -0.5969
+      ]
+     ],
+     "across_nm": [
+      4.9,
+      3.1,
+      2.6
+     ],
+     "farthest_nm": [
+      4.8,
+      3.5,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.43
+    },
+    {
+     "chain": "6",
+     "entity": "5",
+     "description": "50S ribosomal protein bL35c",
+     "atoms": 602,
+     "centre_nm": [
+      3.3,
+      -5.64,
+      -2.86
+     ],
+     "axes": [
+      [
+       0.7331,
+       0.6797,
+       -0.0226
+      ],
+      [
+       -0.6321,
+       0.6688,
+       -0.3912
+      ],
+      [
+       -0.2508,
+       0.3011,
+       0.92
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      3.2,
+      1.9
+     ],
+     "farthest_nm": [
+      5.9,
+      3.2,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    {
+     "chain": "7",
+     "entity": "6",
+     "description": "50S ribosomal protein bL36c",
+     "atoms": 309,
+     "centre_nm": [
+      3.26,
+      -1.7,
+      5.94
+     ],
+     "axes": [
+      [
+       0.4515,
+       0.8574,
+       0.247
+      ],
+      [
+       0.3508,
+       -0.4251,
+       0.8344
+      ],
+      [
+       0.8204,
+       -0.2901,
+       -0.4927
+      ]
+     ],
+     "across_nm": [
+      3.1,
+      2.2,
+      1.9
+     ],
+     "farthest_nm": [
+      2.8,
+      1.9,
+      2.0
+     ],
+     "radius_of_gyration_nm": 0.94
+    },
+    {
+     "chain": "8",
+     "entity": "7",
+     "description": "50S ribosomal protein cL37/PSRP5",
+     "atoms": 428,
+     "centre_nm": [
+      -7.55,
+      -1.82,
+      -2.29
+     ],
+     "axes": [
+      [
+       0.4543,
+       -0.4936,
+       0.7416
+      ],
+      [
+       0.6866,
+       -0.3364,
+       -0.6445
+      ],
+      [
+       0.5676,
+       0.802,
+       0.1861
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      2.2,
+      1.5
+     ],
+     "farthest_nm": [
+      6.4,
+      2.6,
+      1.8
+     ],
+     "radius_of_gyration_nm": 1.87
+    },
+    {
+     "chain": "9",
+     "entity": "8",
+     "description": "50S ribosomal protein cL38/PSRP6",
+     "atoms": 373,
+     "centre_nm": [
+      3.5,
+      -6.59,
+      3.67
+     ],
+     "axes": [
+      [
+       -0.1338,
+       0.9862,
+       -0.0972
+      ],
+      [
+       0.7592,
+       0.1651,
+       0.6296
+      ],
+      [
+       0.637,
+       0.0104,
+       -0.7708
+      ]
+     ],
+     "across_nm": [
+      10.5,
+      3.7,
+      1.1
+     ],
+     "farthest_nm": [
+      8.7,
+      3.2,
+      1.4
+     ],
+     "radius_of_gyration_nm": 2.49
+    },
+    {
+     "chain": "B",
+     "entity": "9",
+     "description": "5S ribosomal RNA",
+     "atoms": 2586,
+     "centre_nm": [
+      8.6,
+      -3.31,
+      0.13
+     ],
+     "axes": [
+      [
+       0.6899,
+       0.2827,
+       -0.6664
+      ],
+      [
+       0.6618,
+       -0.6194,
+       0.4223
+      ],
+      [
+       -0.2934,
+       -0.7324,
+       -0.6144
+      ]
+     ],
+     "across_nm": [
+      12.9,
+      5.3,
+      3.8
+     ],
+     "farthest_nm": [
+      10.5,
+      6.5,
+      4.1
+     ],
+     "radius_of_gyration_nm": 3.23
+    },
+    {
+     "chain": "C",
+     "entity": "10",
+     "description": "4.5S ribosomal RNA",
+     "atoms": 2194,
+     "centre_nm": [
+      -4.9,
+      -4.09,
+      5.78
+     ],
+     "axes": [
+      [
+       -0.593,
+       0.7712,
+       -0.2316
+      ],
+      [
+       -0.3075,
+       0.0489,
+       0.9503
+      ],
+      [
+       0.7442,
+       0.6347,
+       0.2082
+      ]
+     ],
+     "across_nm": [
+      13.2,
+      4.2,
+      3.6
+     ],
+     "farthest_nm": [
+      12.6,
+      5.5,
+      4.2
+     ],
+     "radius_of_gyration_nm": 3.2
+    },
+    {
+     "chain": "D",
+     "entity": "11",
+     "description": "50S ribosomal protein uL1c",
+     "atoms": 1773,
+     "centre_nm": [
+      5.25,
+      -1.76,
+      -8.52
+     ],
+     "axes": [
+      [
+       0.897,
+       0.2629,
+       0.3553
+      ],
+      [
+       -0.3064,
+       -0.2096,
+       0.9286
+      ],
+      [
+       0.3186,
+       -0.9418,
+       -0.1075
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      4.3,
+      3.4
+     ],
+     "farthest_nm": [
+      6.3,
+      5.3,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.01
+    },
+    {
+     "chain": "E",
+     "entity": "12",
+     "description": "Large ribosomal subunit protein uL2c",
+     "atoms": 1891,
+     "centre_nm": [
+      -3.13,
+      -0.15,
+      -4.03
+     ],
+     "axes": [
+      [
+       0.6323,
+       -0.406,
+       0.6598
+      ],
+      [
+       0.77,
+       0.2356,
+       -0.5929
+      ],
+      [
+       0.0853,
+       0.883,
+       0.4616
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      5.2,
+      3.2
+     ],
+     "farthest_nm": [
+      7.4,
+      5.1,
+      4.0
+     ],
+     "radius_of_gyration_nm": 2.2
+    },
+    {
+     "chain": "F",
+     "entity": "13",
+     "description": "50S ribosomal protein uL3c",
+     "atoms": 1682,
+     "centre_nm": [
+      -2.54,
+      -3.47,
+      6.62
+     ],
+     "axes": [
+      [
+       -0.2643,
+       -0.2461,
+       0.9325
+      ],
+      [
+       -0.4386,
+       0.8918,
+       0.1111
+      ],
+      [
+       -0.8589,
+       -0.3796,
+       -0.3437
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.0,
+      3.9
+     ],
+     "farthest_nm": [
+      7.1,
+      5.4,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.26
+    },
+    {
+     "chain": "G",
+     "entity": "14",
+     "description": "50S ribosomal protein uL4c",
+     "atoms": 1669,
+     "centre_nm": [
+      0.07,
+      -9.91,
+      -2.54
+     ],
+     "axes": [
+      [
+       -0.2028,
+       0.9156,
+       0.3473
+      ],
+      [
+       0.9792,
+       0.1902,
+       0.0704
+      ],
+      [
+       -0.0016,
+       0.3543,
+       -0.9351
+      ]
+     ],
+     "across_nm": [
+      11.0,
+      4.6,
+      2.7
+     ],
+     "farthest_nm": [
+      9.9,
+      5.1,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.74
+    },
+    {
+     "chain": "I",
+     "entity": "15",
+     "description": "50S ribosomal protein uL6c",
+     "atoms": 1372,
+     "centre_nm": [
+      2.63,
+      -2.2,
+      8.58
+     ],
+     "axes": [
+      [
+       -0.4952,
+       0.8539,
+       -0.16
+      ],
+      [
+       -0.5079,
+       -0.1351,
+       0.8508
+      ],
+      [
+       0.7049,
+       0.5025,
+       0.5006
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      4.0,
+      2.7
+     ],
+     "farthest_nm": [
+      6.8,
+      4.2,
+      3.0
+     ],
+     "radius_of_gyration_nm": 2.06
+    },
+    {
+     "chain": "J",
+     "entity": "16",
+     "description": "50S ribosomal protein bL9c",
+     "atoms": 354,
+     "centre_nm": [
+      -1.17,
+      -2.23,
+      -8.25
+     ],
+     "axes": [
+      [
+       0.5897,
+       -0.2755,
+       0.7592
+      ],
+      [
+       0.6561,
+       -0.3848,
+       -0.6492
+      ],
+      [
+       0.471,
+       0.8809,
+       -0.0461
+      ]
+     ],
+     "across_nm": [
+      3.4,
+      2.3,
+      2.1
+     ],
+     "farthest_nm": [
+      3.6,
+      2.1,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.03
+    },
+    {
+     "chain": "K",
+     "entity": "17",
+     "description": "50S ribosomal protein uL10c",
+     "atoms": 1042,
+     "centre_nm": [
+      7.11,
+      -0.86,
+      9.42
+     ],
+     "axes": [
+      [
+       -0.2682,
+       0.6212,
+       0.7363
+      ],
+      [
+       0.6289,
+       -0.466,
+       0.6224
+      ],
+      [
+       0.7298,
+       0.63,
+       -0.2657
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      3.7,
+      2.8
+     ],
+     "farthest_nm": [
+      4.9,
+      3.8,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.46
+    },
+    {
+     "chain": "L",
+     "entity": "18",
+     "description": "50S ribosomal protein uL11c",
+     "atoms": 1050,
+     "centre_nm": [
+      6.06,
+      2.2,
+      7.77
+     ],
+     "axes": [
+      [
+       0.7046,
+       -0.2238,
+       -0.6733
+      ],
+      [
+       0.4426,
+       -0.603,
+       0.6637
+      ],
+      [
+       -0.5546,
+       -0.7657,
+       -0.3258
+      ]
+     ],
+     "across_nm": [
+      6.7,
+      3.4,
+      2.8
+     ],
+     "farthest_nm": [
+      5.7,
+      3.8,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.8
+    },
+    {
+     "chain": "N",
+     "entity": "19",
+     "description": "50S ribosomal protein uL13c",
+     "atoms": 1348,
+     "centre_nm": [
+      1.09,
+      -6.45,
+      6.07
+     ],
+     "axes": [
+      [
+       0.0009,
+       0.9728,
+       0.2319
+      ],
+      [
+       0.4155,
+       -0.2113,
+       0.8847
+      ],
+      [
+       0.9096,
+       0.0955,
+       -0.4044
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      3.7,
+      3.0
+     ],
+     "farthest_nm": [
+      7.1,
+      4.4,
+      3.9
+     ],
+     "radius_of_gyration_nm": 2.01
+    },
+    {
+     "chain": "O",
+     "entity": "20",
+     "description": "Large ribosomal subunit protein uL14c",
+     "atoms": 952,
+     "centre_nm": [
+      -2.31,
+      0.69,
+      4.94
+     ],
+     "axes": [
+      [
+       -0.4049,
+       -0.5967,
+       0.6928
+      ],
+      [
+       -0.3262,
+       0.8021,
+       0.5002
+      ],
+      [
+       -0.8542,
+       -0.0235,
+       -0.5194
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      3.5,
+      2.8
+     ],
+     "farthest_nm": [
+      4.9,
+      3.7,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.4
+    },
+    {
+     "chain": "P",
+     "entity": "21",
+     "description": "50S ribosomal protein uL15c",
+     "atoms": 1402,
+     "centre_nm": [
+      3.05,
+      -7.3,
+      -4.13
+     ],
+     "axes": [
+      [
+       -0.463,
+       -0.0076,
+       0.8863
+      ],
+      [
+       -0.0494,
+       0.9986,
+       -0.0172
+      ],
+      [
+       -0.885,
+       -0.0517,
+       -0.4628
+      ]
+     ],
+     "across_nm": [
+      11.8,
+      7.2,
+      3.2
+     ],
+     "farthest_nm": [
+      10.1,
+      6.7,
+      3.6
+     ],
+     "radius_of_gyration_nm": 3.16
+    },
+    {
+     "chain": "R",
+     "entity": "22",
+     "description": "50S ribosomal protein bL17c",
+     "atoms": 945,
+     "centre_nm": [
+      -6.17,
+      -4.06,
+      4.2
+     ],
+     "axes": [
+      [
+       0.8503,
+       -0.4416,
+       -0.2864
+      ],
+      [
+       0.4323,
+       0.8963,
+       -0.0987
+      ],
+      [
+       0.3003,
+       -0.0399,
+       0.953
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.6,
+      2.9
+     ],
+     "farthest_nm": [
+      4.8,
+      3.7,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.54
+    },
+    {
+     "chain": "S",
+     "entity": "23",
+     "description": "50S ribosomal protein uL18c",
+     "atoms": 952,
+     "centre_nm": [
+      9.48,
+      -3.85,
+      -2.56
+     ],
+     "axes": [
+      [
+       0.7991,
+       0.5581,
+       -0.2235
+      ],
+      [
+       -0.3985,
+       0.7701,
+       0.4981
+      ],
+      [
+       0.4501,
+       -0.309,
+       0.8378
+      ]
+     ],
+     "across_nm": [
+      4.1,
+      4.1,
+      2.5
+     ],
+     "farthest_nm": [
+      4.3,
+      4.7,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.42
+    },
+    {
+     "chain": "T",
+     "entity": "24",
+     "description": "50S ribosomal protein bL19c",
+     "atoms": 960,
+     "centre_nm": [
+      -4.62,
+      -0.37,
+      6.17
+     ],
+     "axes": [
+      [
+       -0.0189,
+       0.7498,
+       -0.6614
+      ],
+      [
+       0.4798,
+       0.5872,
+       0.6519
+      ],
+      [
+       0.8772,
+       -0.305,
+       -0.3709
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      4.1,
+      2.4
+     ],
+     "farthest_nm": [
+      6.4,
+      4.9,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.67
+    },
+    {
+     "chain": "U",
+     "entity": "25",
+     "description": "Large ribosomal subunit protein bL20c",
+     "atoms": 986,
+     "centre_nm": [
+      1.47,
+      -7.95,
+      3.67
+     ],
+     "axes": [
+      [
+       0.623,
+       -0.1142,
+       0.7738
+      ],
+      [
+       0.6335,
+       -0.5067,
+       -0.5848
+      ],
+      [
+       0.4589,
+       0.8545,
+       -0.2433
+      ]
+     ],
+     "across_nm": [
+      10.9,
+      2.8,
+      2.4
+     ],
+     "farthest_nm": [
+      8.6,
+      3.7,
+      2.6
+     ],
+     "radius_of_gyration_nm": 2.57
+    },
+    {
+     "chain": "V",
+     "entity": "26",
+     "description": "50S ribosomal protein bL21c",
+     "atoms": 945,
+     "centre_nm": [
+      2.24,
+      -9.59,
+      3.73
+     ],
+     "axes": [
+      [
+       0.3469,
+       -0.5568,
+       0.7547
+      ],
+      [
+       0.2968,
+       0.8285,
+       0.4748
+      ],
+      [
+       -0.8897,
+       0.0593,
+       0.4527
+      ]
+     ],
+     "across_nm": [
+      7.8,
+      3.5,
+      2.4
+     ],
+     "farthest_nm": [
+      7.1,
+      3.9,
+      3.0
+     ],
+     "radius_of_gyration_nm": 1.99
+    },
+    {
+     "chain": "W",
+     "entity": "27",
+     "description": "Large ribosomal subunit protein uL22c",
+     "atoms": 925,
+     "centre_nm": [
+      -3.88,
+      -7.43,
+      2.73
+     ],
+     "axes": [
+      [
+       0.2987,
+       0.7816,
+       -0.5477
+      ],
+      [
+       -0.3828,
+       0.6238,
+       0.6814
+      ],
+      [
+       0.8742,
+       0.0062,
+       0.4855
+      ]
+     ],
+     "across_nm": [
+      7.1,
+      3.0,
+      2.2
+     ],
+     "farthest_nm": [
+      7.2,
+      3.8,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.8
+    },
+    {
+     "chain": "X",
+     "entity": "28",
+     "description": "Large ribosomal subunit protein uL23c",
+     "atoms": 752,
+     "centre_nm": [
+      -7.08,
+      -6.04,
+      -2.12
+     ],
+     "axes": [
+      [
+       0.9128,
+       -0.1033,
+       0.395
+      ],
+      [
+       -0.4066,
+       -0.3173,
+       0.8567
+      ],
+      [
+       0.0369,
+       -0.9427,
+       -0.3316
+      ]
+     ],
+     "across_nm": [
+      5.4,
+      3.1,
+      2.2
+     ],
+     "farthest_nm": [
+      5.7,
+      3.2,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.49
+    },
+    {
+     "chain": "Y",
+     "entity": "29",
+     "description": "50S ribosomal protein uL24c",
+     "atoms": 1186,
+     "centre_nm": [
+      -4.8,
+      -10.33,
+      -1.57
+     ],
+     "axes": [
+      [
+       -0.2571,
+       0.6413,
+       0.723
+      ],
+      [
+       0.946,
+       0.3198,
+       0.0527
+      ],
+      [
+       -0.1974,
+       0.6975,
+       -0.6889
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.1,
+      4.0
+     ],
+     "farthest_nm": [
+      6.5,
+      4.6,
+      4.5
+     ],
+     "radius_of_gyration_nm": 1.9
+    },
+    {
+     "chain": "Z",
+     "entity": "30",
+     "description": "50S ribosomal protein bL27c",
+     "atoms": 895,
+     "centre_nm": [
+      5.84,
+      -5.81,
+      -0.63
+     ],
+     "axes": [
+      [
+       0.1967,
+       0.9748,
+       -0.1055
+      ],
+      [
+       0.9739,
+       -0.2066,
+       -0.0936
+      ],
+      [
+       -0.113,
+       -0.0844,
+       -0.99
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      5.1,
+      2.4
+     ],
+     "farthest_nm": [
+      8.5,
+      5.9,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.48
+    },
+    {
+     "chain": "b",
+     "entity": "31",
+     "description": "30S ribosomal protein bS1c",
+     "atoms": 1618,
+     "centre_nm": [
+      -0.73,
+      9.49,
+      -6.23
+     ],
+     "axes": [
+      [
+       -0.3194,
+       0.3246,
+       0.8903
+      ],
+      [
+       0.9193,
+       -0.1218,
+       0.3742
+      ],
+      [
+       0.2299,
+       0.938,
+       -0.2595
+      ]
+     ],
+     "across_nm": [
+      12.2,
+      4.3,
+      2.5
+     ],
+     "farthest_nm": [
+      10.8,
+      4.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.95
+    },
+    {
+     "chain": "c",
+     "entity": "32",
+     "description": "Small ribosomal subunit protein uS2c",
+     "atoms": 1858,
+     "centre_nm": [
+      -0.57,
+      10.65,
+      -3.39
+     ],
+     "axes": [
+      [
+       0.9846,
+       0.1134,
+       0.1329
+      ],
+      [
+       -0.1485,
+       0.9441,
+       0.2942
+      ],
+      [
+       -0.0921,
+       -0.3094,
+       0.9464
+      ]
+     ],
+     "across_nm": [
+      7.3,
+      4.1,
+      3.3
+     ],
+     "farthest_nm": [
+      6.8,
+      5.0,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.02
+    },
+    {
+     "chain": "g",
+     "entity": "33",
+     "description": "30S ribosomal protein bS6c",
+     "atoms": 911,
+     "centre_nm": [
+      -3.66,
+      3.5,
+      -6.43
+     ],
+     "axes": [
+      [
+       0.6789,
+       -0.6317,
+       -0.3742
+      ],
+      [
+       0.6674,
+       0.7434,
+       -0.0442
+      ],
+      [
+       0.3062,
+       -0.2197,
+       0.9263
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      3.2,
+      2.7
+     ],
+     "farthest_nm": [
+      4.8,
+      3.6,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.51
+    },
+    {
+     "chain": "h",
+     "entity": "34",
+     "description": "30S ribosomal protein uS7c",
+     "atoms": 1179,
+     "centre_nm": [
+      5.02,
+      5.07,
+      -5.16
+     ],
+     "axes": [
+      [
+       0.9609,
+       0.1457,
+       -0.2356
+      ],
+      [
+       -0.0697,
+       0.9503,
+       0.3036
+      ],
+      [
+       0.2681,
+       -0.2753,
+       0.9232
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      4.0,
+      2.9
+     ],
+     "farthest_nm": [
+      5.7,
+      4.4,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    {
+     "chain": "j",
+     "entity": "35",
+     "description": "30S ribosomal protein uS9c",
+     "atoms": 1111,
+     "centre_nm": [
+      6.65,
+      7.95,
+      -4.74
+     ],
+     "axes": [
+      [
+       -0.5416,
+       -0.4288,
+       0.723
+      ],
+      [
+       0.8406,
+       -0.2869,
+       0.4595
+      ],
+      [
+       0.0104,
+       0.8566,
+       0.5158
+      ]
+     ],
+     "across_nm": [
+      6.8,
+      3.7,
+      2.7
+     ],
+     "farthest_nm": [
+      7.1,
+      4.4,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "k",
+     "entity": "36",
+     "description": "30S ribosomal protein uS10c",
+     "atoms": 787,
+     "centre_nm": [
+      6.72,
+      9.96,
+      -1.67
+     ],
+     "axes": [
+      [
+       0.5455,
+       0.8056,
+       -0.2311
+      ],
+      [
+       -0.5611,
+       0.5559,
+       0.6133
+      ],
+      [
+       0.6226,
+       -0.2048,
+       0.7553
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      2.5,
+      2.0
+     ],
+     "farthest_nm": [
+      6.9,
+      2.8,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.91
+    },
+    {
+     "chain": "l",
+     "entity": "37",
+     "description": "Small ribosomal subunit protein uS11c",
+     "atoms": 860,
+     "centre_nm": [
+      0.9,
+      3.5,
+      -6.01
+     ],
+     "axes": [
+      [
+       -0.2489,
+       0.1739,
+       0.9528
+      ],
+      [
+       0.9684,
+       0.0302,
+       0.2475
+      ],
+      [
+       0.0143,
+       0.9843,
+       -0.1759
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      3.7,
+      2.5
+     ],
+     "farthest_nm": [
+      5.6,
+      4.0,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.58
+    },
+    {
+     "chain": "m",
+     "entity": "38",
+     "description": "30S ribosomal protein uS12c",
+     "atoms": 950,
+     "centre_nm": [
+      -0.21,
+      5.46,
+      2.82
+     ],
+     "axes": [
+      [
+       0.767,
+       -0.063,
+       0.6386
+      ],
+      [
+       -0.5761,
+       -0.5058,
+       0.642
+      ],
+      [
+       0.2825,
+       -0.8603,
+       -0.4243
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      3.4,
+      3.3
+     ],
+     "farthest_nm": [
+      7.5,
+      3.9,
+      3.9
+     ],
+     "radius_of_gyration_nm": 2.01
+    },
+    {
+     "chain": "n",
+     "entity": "39",
+     "description": "30S ribosomal protein uS13c",
+     "atoms": 894,
+     "centre_nm": [
+      8.43,
+      3.75,
+      -1.74
+     ],
+     "axes": [
+      [
+       -0.5825,
+       0.1361,
+       0.8014
+      ],
+      [
+       0.7468,
+       -0.2996,
+       0.5937
+      ],
+      [
+       0.3209,
+       0.9443,
+       0.0729
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      3.4,
+      2.4
+     ],
+     "farthest_nm": [
+      6.3,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.93
+    },
+    {
+     "chain": "o",
+     "entity": "40",
+     "description": "30S ribosomal protein uS14c",
+     "atoms": 821,
+     "centre_nm": [
+      7.14,
+      7.69,
+      0.56
+     ],
+     "axes": [
+      [
+       0.8583,
+       -0.3582,
+       0.3675
+      ],
+      [
+       -0.4248,
+       -0.094,
+       0.9004
+      ],
+      [
+       -0.288,
+       -0.9289,
+       -0.2329
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      3.4,
+      2.2
+     ],
+     "farthest_nm": [
+      6.8,
+      4.0,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.0
+    },
+    {
+     "chain": "p",
+     "entity": "41",
+     "description": "Small ribosomal subunit protein uS15c",
+     "atoms": 591,
+     "centre_nm": [
+      -5.36,
+      4.71,
+      -2.62
+     ],
+     "axes": [
+      [
+       0.7654,
+       -0.5207,
+       -0.3782
+      ],
+      [
+       0.6414,
+       0.5692,
+       0.5144
+      ],
+      [
+       -0.0526,
+       -0.6363,
+       0.7697
+      ]
+     ],
+     "across_nm": [
+      5.2,
+      2.4,
+      2.3
+     ],
+     "farthest_nm": [
+      4.8,
+      2.4,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.37
+    },
+    {
+     "chain": "q",
+     "entity": "42",
+     "description": "Small ribosomal subunit protein bS16c",
+     "atoms": 630,
+     "centre_nm": [
+      -5.1,
+      7.74,
+      5.28
+     ],
+     "axes": [
+      [
+       0.9671,
+       0.2218,
+       0.1242
+      ],
+      [
+       -0.2541,
+       0.86,
+       0.4426
+      ],
+      [
+       -0.0086,
+       -0.4596,
+       0.8881
+      ]
+     ],
+     "across_nm": [
+      4.0,
+      3.2,
+      2.2
+     ],
+     "farthest_nm": [
+      4.1,
+      3.2,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.25
+    },
+    {
+     "chain": "r",
+     "entity": "43",
+     "description": "30S ribosomal protein uS17c",
+     "atoms": 623,
+     "centre_nm": [
+      -6.19,
+      5.51,
+      0.97
+     ],
+     "axes": [
+      [
+       0.8281,
+       0.5341,
+       -0.17
+      ],
+      [
+       0.4666,
+       -0.4889,
+       0.7371
+      ],
+      [
+       0.3106,
+       -0.6897,
+       -0.6541
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      2.9,
+      2.5
+     ],
+     "farthest_nm": [
+      5.0,
+      3.9,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.45
+    },
+    {
+     "chain": "s",
+     "entity": "44",
+     "description": "Small ribosomal subunit protein bS18c",
+     "atoms": 481,
+     "centre_nm": [
+      -2.25,
+      5.19,
+      -5.96
+     ],
+     "axes": [
+      [
+       -0.3037,
+       0.9245,
+       0.2303
+      ],
+      [
+       0.9177,
+       0.2189,
+       0.3315
+      ],
+      [
+       0.2561,
+       0.3121,
+       -0.9149
+      ]
+     ],
+     "across_nm": [
+      3.5,
+      2.9,
+      2.0
+     ],
+     "farthest_nm": [
+      3.2,
+      3.2,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.12
+    },
+    {
+     "chain": "t",
+     "entity": "45",
+     "description": "Small ribosomal subunit protein uS19c",
+     "atoms": 620,
+     "centre_nm": [
+      8.15,
+      4.86,
+      1.7
+     ],
+     "axes": [
+      [
+       0.8991,
+       0.2687,
+       0.3455
+      ],
+      [
+       -0.2718,
+       -0.2758,
+       0.922
+      ],
+      [
+       0.3431,
+       -0.9229,
+       -0.175
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      2.8,
+      2.5
+     ],
+     "farthest_nm": [
+      5.1,
+      3.3,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.34
+    },
+    {
+     "chain": "u",
+     "entity": "46",
+     "description": "30S ribosomal protein bS20c",
+     "atoms": 824,
+     "centre_nm": [
+      -7.75,
+      3.39,
+      4.56
+     ],
+     "axes": [
+      [
+       0.7472,
+       0.2693,
+       0.6076
+      ],
+      [
+       -0.0142,
+       0.9205,
+       -0.3905
+      ],
+      [
+       -0.6644,
+       0.2832,
+       0.6916
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      2.5,
+      2.0
+     ],
+     "farthest_nm": [
+      7.3,
+      2.7,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.91
+    },
+    {
+     "chain": "x",
+     "entity": "47",
+     "description": "30S ribosomal protein bS23c/PSRP3",
+     "atoms": 649,
+     "centre_nm": [
+      -0.37,
+      11.08,
+      -8.13
+     ],
+     "axes": [
+      [
+       0.4017,
+       -0.0742,
+       0.9128
+      ],
+      [
+       -0.5502,
+       0.7772,
+       0.3053
+      ],
+      [
+       -0.7321,
+       -0.6249,
+       0.2713
+      ]
+     ],
+     "across_nm": [
+      4.5,
+      2.8,
+      2.4
+     ],
+     "farthest_nm": [
+      4.1,
+      3.1,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.3
+    },
+    {
+     "chain": "A",
+     "entity": "49",
+     "description": "23S ribosomal RNA",
+     "atoms": 59381,
+     "centre_nm": [
+      -0.68,
+      -3.79,
+      -0.6
+     ],
+     "axes": [
+      [
+       0.5399,
+       0.1339,
+       0.831
+      ],
+      [
+       0.8395,
+       -0.0146,
+       -0.5431
+      ],
+      [
+       -0.0606,
+       0.9909,
+       -0.1203
+      ]
+     ],
+     "across_nm": [
+      19.2,
+      17.6,
+      14.2
+     ],
+     "farthest_nm": [
+      21.3,
+      19.8,
+      17.2
+     ],
+     "radius_of_gyration_nm": 6.64
+    },
+    {
+     "chain": "H",
+     "entity": "50",
+     "description": "50S ribosomal protein uL5c",
+     "atoms": 1452,
+     "centre_nm": [
+      9.04,
+      0.47,
+      -1.77
+     ],
+     "axes": [
+      [
+       0.9212,
+       -0.0583,
+       0.3847
+      ],
+      [
+       0.3014,
+       0.7321,
+       -0.6109
+      ],
+      [
+       -0.246,
+       0.6787,
+       0.692
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      3.9,
+      3.1
+     ],
+     "farthest_nm": [
+      6.1,
+      4.0,
+      3.4
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "Q",
+     "entity": "51",
+     "description": "Large ribosomal subunit protein uL16c",
+     "atoms": 1027,
+     "centre_nm": [
+      4.79,
+      -1.84,
+      2.77
+     ],
+     "axes": [
+      [
+       0.59,
+       0.206,
+       0.7807
+      ],
+      [
+       -0.4986,
+       0.8534,
+       0.1516
+      ],
+      [
+       -0.635,
+       -0.4787,
+       0.6062
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      3.1,
+      2.8
+     ],
+     "farthest_nm": [
+      6.1,
+      3.6,
+      3.6
+     ],
+     "radius_of_gyration_nm": 1.67
+    },
+    {
+     "chain": "2",
+     "entity": "52",
+     "description": "50S ribosomal protein bL31c",
+     "atoms": 555,
+     "centre_nm": [
+      9.75,
+      2.38,
+      -1.6
+     ],
+     "axes": [
+      [
+       0.0063,
+       0.6922,
+       0.7217
+      ],
+      [
+       0.6098,
+       0.5693,
+       -0.5514
+      ],
+      [
+       -0.7925,
+       0.4436,
+       -0.4185
+      ]
+     ],
+     "across_nm": [
+      12.0,
+      2.9,
+      1.9
+     ],
+     "farthest_nm": [
+      8.9,
+      3.4,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.78
+    },
+    {
+     "chain": "4",
+     "entity": "53",
+     "description": "Large ribosomal subunit protein bL33c",
+     "atoms": 436,
+     "centre_nm": [
+      5.29,
+      -2.96,
+      -4.39
+     ],
+     "axes": [
+      [
+       -0.3124,
+       0.7701,
+       0.5561
+      ],
+      [
+       0.9232,
+       0.1081,
+       0.3688
+      ],
+      [
+       0.2239,
+       0.6286,
+       -0.7448
+      ]
+     ],
+     "across_nm": [
+      4.6,
+      2.1,
+      1.8
+     ],
+     "farthest_nm": [
+      4.1,
+      2.2,
+      1.8
+     ],
+     "radius_of_gyration_nm": 1.21
+    },
+    {
+     "chain": "a",
+     "entity": "54",
+     "description": "16S ribosomal RNA",
+     "atoms": 31450,
+     "centre_nm": [
+      -0.29,
+      5.98,
+      0.88
+     ],
+     "axes": [
+      [
+       0.852,
+       0.1388,
+       -0.5049
+      ],
+      [
+       0.4485,
+       0.3041,
+       0.8404
+      ],
+      [
+       0.2702,
+       -0.9425,
+       0.1968
+      ]
+     ],
+     "across_nm": [
+      23.6,
+      14.1,
+      8.7
+     ],
+     "farthest_nm": [
+      22.9,
+      15.8,
+      10.3
+     ],
+     "radius_of_gyration_nm": 6.45
+    },
+    {
+     "chain": "d",
+     "entity": "55",
+     "description": "Small ribosomal subunit protein uS3c",
+     "atoms": 1699,
+     "centre_nm": [
+      4.36,
+      9.77,
+      0.21
+     ],
+     "axes": [
+      [
+       0.9566,
+       0.2839,
+       0.0649
+      ],
+      [
+       -0.128,
+       0.2097,
+       0.9694
+      ],
+      [
+       0.2616,
+       -0.9356,
+       0.2369
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      4.3,
+      3.4
+     ],
+     "farthest_nm": [
+      5.8,
+      4.4,
+      3.8
+     ],
+     "radius_of_gyration_nm": 1.89
+    },
+    {
+     "chain": "e",
+     "entity": "56",
+     "description": "Small ribosomal subunit protein uS4c",
+     "atoms": 1535,
+     "centre_nm": [
+      -1.2,
+      10.04,
+      3.96
+     ],
+     "axes": [
+      [
+       -0.2457,
+       0.5144,
+       0.8216
+      ],
+      [
+       0.9691,
+       0.1101,
+       0.2208
+      ],
+      [
+       0.0232,
+       0.8504,
+       -0.5256
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      4.0,
+      3.0
+     ],
+     "farthest_nm": [
+      5.9,
+      5.3,
+      3.6
+     ],
+     "radius_of_gyration_nm": 1.71
+    },
+    {
+     "chain": "f",
+     "entity": "57",
+     "description": "30S ribosomal protein uS5c",
+     "atoms": 1743,
+     "centre_nm": [
+      -1.08,
+      9.93,
+      -0.98
+     ],
+     "axes": [
+      [
+       -0.0092,
+       -0.5625,
+       0.8267
+      ],
+      [
+       0.9987,
+       -0.0465,
+       -0.0205
+      ],
+      [
+       0.05,
+       0.8255,
+       0.5622
+      ]
+     ],
+     "across_nm": [
+      9.8,
+      7.6,
+      4.2
+     ],
+     "farthest_nm": [
+      7.7,
+      7.1,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.92
+    },
+    {
+     "chain": "i",
+     "entity": "58",
+     "description": "Small ribosomal subunit protein uS8c",
+     "atoms": 1027,
+     "centre_nm": [
+      -4.17,
+      8.77,
+      -0.95
+     ],
+     "axes": [
+      [
+       -0.2295,
+       -0.1189,
+       0.966
+      ],
+      [
+       0.8555,
+       0.4487,
+       0.2584
+      ],
+      [
+       -0.4642,
+       0.8857,
+       -0.0012
+      ]
+     ],
+     "across_nm": [
+      5.1,
+      3.7,
+      2.8
+     ],
+     "farthest_nm": [
+      4.8,
+      4.5,
+      3.1
+     ],
+     "radius_of_gyration_nm": 1.54
+    },
+    {
+     "chain": "v",
+     "entity": "59",
+     "description": "30S ribosomal protein bS21c",
+     "atoms": 563,
+     "centre_nm": [
+      0.51,
+      5.02,
+      -5.48
+     ],
+     "axes": [
+      [
+       0.8899,
+       0.1467,
+       -0.4318
+      ],
+      [
+       0.4015,
+       0.197,
+       0.8944
+      ],
+      [
+       0.2163,
+       -0.9694,
+       0.1164
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      4.7,
+      2.5
+     ],
+     "farthest_nm": [
+      9.1,
+      4.2,
+      3.1
+     ],
+     "radius_of_gyration_nm": 2.38
+    },
+    {
+     "chain": "w",
+     "entity": "60",
+     "description": "30S ribosomal protein cS22/PSRP2",
+     "atoms": 1239,
+     "centre_nm": [
+      -6.37,
+      6.43,
+      10.16
+     ],
+     "axes": [
+      [
+       -0.4967,
+       0.7013,
+       -0.5113
+      ],
+      [
+       -0.2236,
+       0.4658,
+       0.8562
+      ],
+      [
+       0.8386,
+       0.5396,
+       -0.0745
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      3.3,
+      2.7
+     ],
+     "farthest_nm": [
+      7.3,
+      4.0,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.33
+    },
+    {
+     "chain": "y",
+     "entity": "61",
+     "description": "30S ribosomal protein bTHXc/PSRP4",
+     "atoms": 406,
+     "centre_nm": [
+      7.78,
+      5.21,
+      -3.43
+     ],
+     "axes": [
+      [
+       0.3523,
+       0.4253,
+       0.8337
+      ],
+      [
+       0.9269,
+       -0.2818,
+       -0.2479
+      ],
+      [
+       0.1295,
+       0.8601,
+       -0.4935
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      3.6,
+      2.2
+     ],
+     "farthest_nm": [
+      6.8,
+      3.4,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.23
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "50S ribosomal protein bL28c",
+     "copies": 1,
+     "sequence_length": 142,
+     "residues_modelled_per_copy": 77.0,
+     "modelled_share": 0.542,
+     "atoms_per_modelled_residue": 8.18
+    },
+    {
+     "entity": "2",
+     "description": "50S ribosomal protein uL29c",
+     "copies": 1,
+     "sequence_length": 171,
+     "residues_modelled_per_copy": 113.0,
+     "modelled_share": 0.661,
+     "atoms_per_modelled_residue": 8.19
+    },
+    {
+     "entity": "3",
+     "description": "Large ribosomal subunit protein bL32c",
+     "copies": 1,
+     "sequence_length": 52,
+     "residues_modelled_per_copy": 51.0,
+     "modelled_share": 0.981,
+     "atoms_per_modelled_residue": 8.22
+    },
+    {
+     "entity": "4",
+     "description": "50S ribosomal protein bL34c",
+     "copies": 1,
+     "sequence_length": 163,
+     "residues_modelled_per_copy": 59.0,
+     "modelled_share": 0.362,
+     "atoms_per_modelled_residue": 7.92
+    },
+    {
+     "entity": "5",
+     "description": "50S ribosomal protein bL35c",
+     "copies": 1,
+     "sequence_length": 148,
+     "residues_modelled_per_copy": 73.0,
+     "modelled_share": 0.493,
+     "atoms_per_modelled_residue": 8.25
+    },
+    {
+     "entity": "6",
+     "description": "50S ribosomal protein bL36c",
+     "copies": 1,
+     "sequence_length": 37,
+     "residues_modelled_per_copy": 37.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.35
+    },
+    {
+     "entity": "7",
+     "description": "50S ribosomal protein cL37/PSRP5",
+     "copies": 1,
+     "sequence_length": 143,
+     "residues_modelled_per_copy": 49.0,
+     "modelled_share": 0.343,
+     "atoms_per_modelled_residue": 8.73
+    },
+    {
+     "entity": "8",
+     "description": "50S ribosomal protein cL38/PSRP6",
+     "copies": 1,
+     "sequence_length": 111,
+     "residues_modelled_per_copy": 45.0,
+     "modelled_share": 0.405,
+     "atoms_per_modelled_residue": 8.29
+    },
+    {
+     "entity": "9",
+     "description": "5S ribosomal RNA",
+     "copies": 1,
+     "sequence_length": 121,
+     "residues_modelled_per_copy": 121.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 21.37
+    },
+    {
+     "entity": "10",
+     "description": "4.5S ribosomal RNA",
+     "copies": 1,
+     "sequence_length": 103,
+     "residues_modelled_per_copy": 102.0,
+     "modelled_share": 0.99,
+     "atoms_per_modelled_residue": 21.51
+    },
+    {
+     "entity": "11",
+     "description": "50S ribosomal protein uL1c",
+     "copies": 1,
+     "sequence_length": 338,
+     "residues_modelled_per_copy": 229.0,
+     "modelled_share": 0.678,
+     "atoms_per_modelled_residue": 7.74
+    },
+    {
+     "entity": "12",
+     "description": "Large ribosomal subunit protein uL2c",
+     "copies": 1,
+     "sequence_length": 274,
+     "residues_modelled_per_copy": 246.0,
+     "modelled_share": 0.898,
+     "atoms_per_modelled_residue": 7.69
+    },
+    {
+     "entity": "13",
+     "description": "50S ribosomal protein uL3c",
+     "copies": 1,
+     "sequence_length": 270,
+     "residues_modelled_per_copy": 221.0,
+     "modelled_share": 0.819,
+     "atoms_per_modelled_residue": 7.61
+    },
+    {
+     "entity": "14",
+     "description": "50S ribosomal protein uL4c",
+     "copies": 1,
+     "sequence_length": 284,
+     "residues_modelled_per_copy": 215.0,
+     "modelled_share": 0.757,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "15",
+     "description": "50S ribosomal protein uL6c",
+     "copies": 1,
+     "sequence_length": 224,
+     "residues_modelled_per_copy": 175.0,
+     "modelled_share": 0.781,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "16",
+     "description": "50S ribosomal protein bL9c",
+     "copies": 1,
+     "sequence_length": 196,
+     "residues_modelled_per_copy": 45.0,
+     "modelled_share": 0.23,
+     "atoms_per_modelled_residue": 7.87
+    },
+    {
+     "entity": "17",
+     "description": "50S ribosomal protein uL10c",
+     "copies": 1,
+     "sequence_length": 222,
+     "residues_modelled_per_copy": 130.0,
+     "modelled_share": 0.586,
+     "atoms_per_modelled_residue": 8.02
+    },
+    {
+     "entity": "18",
+     "description": "50S ribosomal protein uL11c",
+     "copies": 1,
+     "sequence_length": 219,
+     "residues_modelled_per_copy": 143.0,
+     "modelled_share": 0.653,
+     "atoms_per_modelled_residue": 7.34
+    },
+    {
+     "entity": "19",
+     "description": "50S ribosomal protein uL13c",
+     "copies": 1,
+     "sequence_length": 247,
+     "residues_modelled_per_copy": 167.0,
+     "modelled_share": 0.676,
+     "atoms_per_modelled_residue": 8.07
+    },
+    {
+     "entity": "20",
+     "description": "Large ribosomal subunit protein uL14c",
+     "copies": 1,
+     "sequence_length": 122,
+     "residues_modelled_per_copy": 122.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "21",
+     "description": "50S ribosomal protein uL15c",
+     "copies": 1,
+     "sequence_length": 274,
+     "residues_modelled_per_copy": 184.0,
+     "modelled_share": 0.672,
+     "atoms_per_modelled_residue": 7.62
+    },
+    {
+     "entity": "22",
+     "description": "50S ribosomal protein bL17c",
+     "copies": 1,
+     "sequence_length": 211,
+     "residues_modelled_per_copy": 116.0,
+     "modelled_share": 0.55,
+     "atoms_per_modelled_residue": 8.15
+    },
+    {
+     "entity": "23",
+     "description": "50S ribosomal protein uL18c",
+     "copies": 1,
+     "sequence_length": 171,
+     "residues_modelled_per_copy": 121.0,
+     "modelled_share": 0.708,
+     "atoms_per_modelled_residue": 7.87
+    },
+    {
+     "entity": "24",
+     "description": "50S ribosomal protein bL19c",
+     "copies": 1,
+     "sequence_length": 218,
+     "residues_modelled_per_copy": 118.0,
+     "modelled_share": 0.541,
+     "atoms_per_modelled_residue": 8.14
+    },
+    {
+     "entity": "25",
+     "description": "Large ribosomal subunit protein bL20c",
+     "copies": 1,
+     "sequence_length": 117,
+     "residues_modelled_per_copy": 115.0,
+     "modelled_share": 0.983,
+     "atoms_per_modelled_residue": 8.57
+    },
+    {
+     "entity": "26",
+     "description": "50S ribosomal protein bL21c",
+     "copies": 1,
+     "sequence_length": 200,
+     "residues_modelled_per_copy": 117.0,
+     "modelled_share": 0.585,
+     "atoms_per_modelled_residue": 8.08
+    },
+    {
+     "entity": "27",
+     "description": "Large ribosomal subunit protein uL22c",
+     "copies": 1,
+     "sequence_length": 160,
+     "residues_modelled_per_copy": 116.0,
+     "modelled_share": 0.725,
+     "atoms_per_modelled_residue": 7.97
+    },
+    {
+     "entity": "28",
+     "description": "Large ribosomal subunit protein uL23c",
+     "copies": 1,
+     "sequence_length": 93,
+     "residues_modelled_per_copy": 92.0,
+     "modelled_share": 0.989,
+     "atoms_per_modelled_residue": 8.17
+    },
+    {
+     "entity": "29",
+     "description": "50S ribosomal protein uL24c",
+     "copies": 1,
+     "sequence_length": 198,
+     "residues_modelled_per_copy": 148.0,
+     "modelled_share": 0.747,
+     "atoms_per_modelled_residue": 8.01
+    },
+    {
+     "entity": "30",
+     "description": "50S ribosomal protein bL27c",
+     "copies": 1,
+     "sequence_length": 198,
+     "residues_modelled_per_copy": 111.0,
+     "modelled_share": 0.561,
+     "atoms_per_modelled_residue": 8.06
+    },
+    {
+     "entity": "31",
+     "description": "30S ribosomal protein bS1c",
+     "copies": 1,
+     "sequence_length": 418,
+     "residues_modelled_per_copy": 209.0,
+     "modelled_share": 0.5,
+     "atoms_per_modelled_residue": 7.74
+    },
+    {
+     "entity": "32",
+     "description": "Small ribosomal subunit protein uS2c",
+     "copies": 1,
+     "sequence_length": 236,
+     "residues_modelled_per_copy": 232.0,
+     "modelled_share": 0.983,
+     "atoms_per_modelled_residue": 8.01
+    },
+    {
+     "entity": "33",
+     "description": "30S ribosomal protein bS6c",
+     "copies": 1,
+     "sequence_length": 208,
+     "residues_modelled_per_copy": 113.0,
+     "modelled_share": 0.543,
+     "atoms_per_modelled_residue": 8.06
+    },
+    {
+     "entity": "34",
+     "description": "30S ribosomal protein uS7c",
+     "copies": 1,
+     "sequence_length": 155,
+     "residues_modelled_per_copy": 151.0,
+     "modelled_share": 0.974,
+     "atoms_per_modelled_residue": 7.81
+    },
+    {
+     "entity": "35",
+     "description": "30S ribosomal protein uS9c",
+     "copies": 1,
+     "sequence_length": 211,
+     "residues_modelled_per_copy": 143.0,
+     "modelled_share": 0.678,
+     "atoms_per_modelled_residue": 7.77
+    },
+    {
+     "entity": "36",
+     "description": "30S ribosomal protein uS10c",
+     "copies": 1,
+     "sequence_length": 199,
+     "residues_modelled_per_copy": 97.0,
+     "modelled_share": 0.487,
+     "atoms_per_modelled_residue": 8.11
+    },
+    {
+     "entity": "37",
+     "description": "Small ribosomal subunit protein uS11c",
+     "copies": 1,
+     "sequence_length": 138,
+     "residues_modelled_per_copy": 114.0,
+     "modelled_share": 0.826,
+     "atoms_per_modelled_residue": 7.54
+    },
+    {
+     "entity": "38",
+     "description": "30S ribosomal protein uS12c",
+     "copies": 1,
+     "sequence_length": 123,
+     "residues_modelled_per_copy": 121.0,
+     "modelled_share": 0.984,
+     "atoms_per_modelled_residue": 7.85
+    },
+    {
+     "entity": "39",
+     "description": "30S ribosomal protein uS13c",
+     "copies": 1,
+     "sequence_length": 169,
+     "residues_modelled_per_copy": 110.0,
+     "modelled_share": 0.651,
+     "atoms_per_modelled_residue": 8.13
+    },
+    {
+     "entity": "40",
+     "description": "30S ribosomal protein uS14c",
+     "copies": 1,
+     "sequence_length": 100,
+     "residues_modelled_per_copy": 99.0,
+     "modelled_share": 0.99,
+     "atoms_per_modelled_residue": 8.29
+    },
+    {
+     "entity": "41",
+     "description": "Small ribosomal subunit protein uS15c",
+     "copies": 1,
+     "sequence_length": 88,
+     "residues_modelled_per_copy": 69.0,
+     "modelled_share": 0.784,
+     "atoms_per_modelled_residue": 8.57
+    },
+    {
+     "entity": "42",
+     "description": "Small ribosomal subunit protein bS16c",
+     "copies": 1,
+     "sequence_length": 88,
+     "residues_modelled_per_copy": 77.0,
+     "modelled_share": 0.875,
+     "atoms_per_modelled_residue": 8.18
+    },
+    {
+     "entity": "43",
+     "description": "30S ribosomal protein uS17c",
+     "copies": 1,
+     "sequence_length": 143,
+     "residues_modelled_per_copy": 77.0,
+     "modelled_share": 0.538,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "44",
+     "description": "Small ribosomal subunit protein bS18c",
+     "copies": 1,
+     "sequence_length": 101,
+     "residues_modelled_per_copy": 59.0,
+     "modelled_share": 0.584,
+     "atoms_per_modelled_residue": 8.15
+    },
+    {
+     "entity": "45",
+     "description": "Small ribosomal subunit protein uS19c",
+     "copies": 1,
+     "sequence_length": 92,
+     "residues_modelled_per_copy": 77.0,
+     "modelled_share": 0.837,
+     "atoms_per_modelled_residue": 8.05
+    },
+    {
+     "entity": "46",
+     "description": "30S ribosomal protein bS20c",
+     "copies": 1,
+     "sequence_length": 190,
+     "residues_modelled_per_copy": 103.0,
+     "modelled_share": 0.542,
+     "atoms_per_modelled_residue": 8.0
+    },
+    {
+     "entity": "47",
+     "description": "30S ribosomal protein bS23c/PSRP3",
+     "copies": 1,
+     "sequence_length": 165,
+     "residues_modelled_per_copy": 79.0,
+     "modelled_share": 0.479,
+     "atoms_per_modelled_residue": 8.22
+    },
+    {
+     "entity": "49",
+     "description": "23S ribosomal RNA",
+     "copies": 1,
+     "sequence_length": 2810,
+     "residues_modelled_per_copy": 2764.0,
+     "modelled_share": 0.984,
+     "atoms_per_modelled_residue": 21.48
+    },
+    {
+     "entity": "50",
+     "description": "50S ribosomal protein uL5c",
+     "copies": 1,
+     "sequence_length": 261,
+     "residues_modelled_per_copy": 187.0,
+     "modelled_share": 0.716,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "51",
+     "description": "Large ribosomal subunit protein uL16c",
+     "copies": 1,
+     "sequence_length": 135,
+     "residues_modelled_per_copy": 130.0,
+     "modelled_share": 0.963,
+     "atoms_per_modelled_residue": 7.9
+    },
+    {
+     "entity": "52",
+     "description": "50S ribosomal protein bL31c",
+     "copies": 1,
+     "sequence_length": 147,
+     "residues_modelled_per_copy": 68.0,
+     "modelled_share": 0.463,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "53",
+     "description": "Large ribosomal subunit protein bL33c",
+     "copies": 1,
+     "sequence_length": 66,
+     "residues_modelled_per_copy": 53.0,
+     "modelled_share": 0.803,
+     "atoms_per_modelled_residue": 8.23
+    },
+    {
+     "entity": "54",
+     "description": "16S ribosomal RNA",
+     "copies": 1,
+     "sequence_length": 1491,
+     "residues_modelled_per_copy": 1465.0,
+     "modelled_share": 0.983,
+     "atoms_per_modelled_residue": 21.47
+    },
+    {
+     "entity": "55",
+     "description": "Small ribosomal subunit protein uS3c",
+     "copies": 1,
+     "sequence_length": 218,
+     "residues_modelled_per_copy": 210.0,
+     "modelled_share": 0.963,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "56",
+     "description": "Small ribosomal subunit protein uS4c",
+     "copies": 1,
+     "sequence_length": 201,
+     "residues_modelled_per_copy": 187.0,
+     "modelled_share": 0.93,
+     "atoms_per_modelled_residue": 8.21
+    },
+    {
+     "entity": "57",
+     "description": "30S ribosomal protein uS5c",
+     "copies": 1,
+     "sequence_length": 302,
+     "residues_modelled_per_copy": 230.0,
+     "modelled_share": 0.762,
+     "atoms_per_modelled_residue": 7.58
+    },
+    {
+     "entity": "58",
+     "description": "Small ribosomal subunit protein uS8c",
+     "copies": 1,
+     "sequence_length": 134,
+     "residues_modelled_per_copy": 126.0,
+     "modelled_share": 0.94,
+     "atoms_per_modelled_residue": 8.15
+    },
+    {
+     "entity": "59",
+     "description": "30S ribosomal protein bS21c",
+     "copies": 1,
+     "sequence_length": 186,
+     "residues_modelled_per_copy": 64.0,
+     "modelled_share": 0.344,
+     "atoms_per_modelled_residue": 8.8
+    },
+    {
+     "entity": "60",
+     "description": "30S ribosomal protein cS22/PSRP2",
+     "copies": 1,
+     "sequence_length": 260,
+     "residues_modelled_per_copy": 158.0,
+     "modelled_share": 0.608,
+     "atoms_per_modelled_residue": 7.84
+    },
+    {
+     "entity": "61",
+     "description": "30S ribosomal protein bTHXc/PSRP4",
+     "copies": 1,
+     "sequence_length": 118,
+     "residues_modelled_per_copy": 50.0,
+     "modelled_share": 0.424,
+     "atoms_per_modelled_residue": 8.12
+    }
+   ]
+  }
+ }
+}

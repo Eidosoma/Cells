@@ -173,7 +173,15 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   longest axis is the frame's x and the frame's y runs from the one part to the other made square to it, so that the
   machine lies along the tray on that part with the rest standing on it, and the card says which part lies along the
   tray (`laid_along`; the axonemal dynein's arm on its strip of doublet). The shape tool reads the same option from the
-  measure's frame, so that a shape sits in it. A measure's spec in the overlay names its entry
+  measure's frame, so that a shape sits in it. With `--frame-turn ENTITY` (22 December 2026) y is the axis that an entity's
+  like chains turn about, a channel's pore: the first chain is laid on each of the others by least squares, and there is an axis
+  only where every such turn's lies within 2° of their mean and leaves one line in place; `--frame-up` (or `--frame-down`) names
+  the residues, or the entity, that lie towards its upper (or lower) end, by UniProt's topology or what the protein is, and is
+  refused where they lie at neither. No size moves with the frame. The channels, the paired carriers, the V-type ATPases,
+  complex III, cytochrome b6f, photosystem II and the TOM complex stand so: a channel with the outside of the cell up, the
+  receptor in the reticulum with the reticulum's inside up, the energy machines with the head's side up (the matrix, the stroma).
+  A structure whose chains give no such axis (a sodium or calcium channel of one long chain, a carrier of one chain) stands on
+  its own axes, and may lie over. A measure's spec in the overlay names its entry
   (and one beside it), its parts with their labels (and a hue of the page's palette for a part a
   visitor should tell apart), whether its chains are drawn, and its outline: its parts, or the
   whole where it has none. A measured machine's levels are Outline (its outline's bodies in its
@@ -227,7 +235,20 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   number (`borrowedWords` in `src/lenses/machines_card.js`): the entry, the organism, and that it is an approximation for the
   species (`borrowed_sizes.species.<species>.says`, one sentence each); in cases 3 and 4, first that it is not a structure of what
   the unit names, then which protein stands there and why (the unit's `stand_in`, below). A borrowed structure joins none of its
-  chains to the species' own proteins, never makes a candidate by family a part, and says nothing of what Cells models.
+  chains to the species' own proteins (`joined_to` in the builder), never makes a candidate by family a part, and says nothing of
+  what Cells models. Where the gathering picked an entry of the species' own that is not measured (it holds a part, or too few of
+  its proteins' residues), the size says so by its entry, and never that none is in hand. The builder refuses a relative's size for
+  a machine that no protein of the species is named with: on the thale cress's bench the TOM complex, dynactin, axonemal dynein and
+  myosin II stay cards for that, and cytoplasmic dynein because only its light chains are named (`no_size`).
+- **Which entry, on the other benches** (22 December 2026). The species' own first: the mouse's complexes I (7PSA), III (7O3H) and IV
+  (8PW6, out of a respirasome) and V-type ATPase (9BRS); the fruit fly's RNA polymerase II (9MU7), complex I (8B9Z), TOM complex
+  (9ETM), CMG helicase (6RAY) and origin recognition complex (7JK6); the thale cress's mitochondrial ribosome (6XYW), complexes I
+  and III (8BPX, one entry, each without the other), nuclear pore (9SOB, a model at 35 Å), V-type ATPase (36QU), photosystems I
+  (8J6Z) and II (9I4T) and Rubisco (9L58). A dossier's rule on how much of its proteins an entry holds counts the proteins it names
+  and their whole length, so it passes over whole machines whose proteins lose a leader or are the plastid's own (the thale
+  cress's atlas holds none of those); these are measured, each with its reason (`chosen`). Then the nearest relative: spinach's
+  chloroplast ATP synthase (6FKF) and cytochrome b6f (9ES7), white mustard's plastid ribosome (31VK), baker's yeast's TIM23 core
+  (8SCX, on the human's bench too: no animal's is known), the alga's axonemal dynein; else the human's, already measured.
 - **A repeat along an axis** (`size.shape: "repeat"`, 16 December 2026): a filament, drawn as a
   stretch of its repeat. The tool's repeat mode (`tools/measure_particle.py --repeat UNIT NEXT
   [--along NEXT_ALONG]`) fits, by least squares on the alpha carbons the unit's chains share with
@@ -259,7 +280,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   (`tools/measure_particle.py --ring`) finds the axis the assembly's operators turn about (they must turn about one axis and
   leave it in place) and gives, from the unit's polymer atoms, the ring's width across (twice the farthest atom's distance
   from the axis), its opening (twice the nearest's) and its height along the axis, each beside the middle 98% of the atoms;
-  the copies are never built. The overlay's measure names the models it is read from (`models`) and the one it is drawn at
+  the copies are never built, and a place the entry lists twice is one copy. The overlay's measure names the models it is read from (`models`) and the one it is drawn at
   (`entry`): a ring is never drawn at a size worked out from several models. The size carries the drawn model's three
   numbers, each model's, and the range they span with the model at each end (`range`), and the panel gives the range
   first, as an indication from models, then each model, then what is drawn. The bench draws it as the closer view's own
@@ -321,7 +342,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     of the atlas offers the machines its dossier makes it a part of, or names it with.
   - *A machine that stays a card* says why in one line (`no_size`, a dated decision): the human's
     nuclear pore did from 17 November to 16 December 2026 (its entry an integrative model holding about a third of its
-    proteins; since then a ring, above).
+    proteins; since then a ring, above); five of the thale cress's do since 22 December 2026 (above).
 - **The eight dossiers** (since 18 November 2026: E. coli, the human, the mouse, the fruit fly and the
   thale cress by their own reviewed entries; the planarian, Syn3A and M. pneumoniae by family).
   What the panel says of each, each said as what it is and with its source:
@@ -445,7 +466,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   (`shapes/<name>.json`), whose it is, its entry and assembly, its definition and setting (a chain
   at 1.0 nm; a ribosome's subunits as solids at 1.6 nm; where a file was made coarser to hold its
   budget, both widths) and its triangles. Every measured machine and unit has one since 18
-  November 2026: E. coli's six (and seventeen more since 13 December 2026: every machine of its bench), the human's nine (the vault's since 19 November 2026; twenty more since 13 December 2026), and the animals' 80S and five units (eighteen more since 13 December 2026, five since 22 December 2026). The builder stops where
+  November 2026: E. coli's six (and seventeen more since 13 December 2026: every machine of its bench), the human's nine (the vault's since 19 November 2026; twenty more since 13 December 2026), and the animals' 80S and five units (eighteen more since 13 December 2026, five since 22 December 2026) and the twenty
+  that fill the other benches (the mouse's, the fruit fly's, the thale cress's and their relatives', 22 December 2026). The builder stops where
   the shape's entry is not the measured one, or a surface names a chain or part the size does not.
   The page asks for a shape file only where the size names one, through the pack it is published in (since 13 December
   2026: the page's `catalogue.shape_packs`, `schema/MACHINE_SHAPES.md`). On every bench, a chosen machine at

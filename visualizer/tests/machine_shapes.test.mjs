@@ -133,6 +133,31 @@ const CALLS = {
   "physarum.i-ppoi.json": ["visualizer/physarum-pdb/1A73-assembly1.cif.gz", "data/catalogue/measures/physarum.i-ppoi.json", 0.44],
   "physarum.myosin-ii-regulatory-domain.json": ["visualizer/physarum-pdb/2BL0-assembly1.cif.gz", "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json", 0.40],
   "physarum.spherulin-3a.json": ["visualizer/physarum-pdb/1HDF-assembly1.cif.gz", "data/catalogue/measures/physarum.spherulin-3a.json", 0.32],
+  // 22 December 2026: the species' own structures and the relatives' that fill the mouse's, the fruit fly's and the thale cress's benches;
+  // coarser than the setting where a machine is large, so that the benches' packs stay few.
+  "fungi.yeast-tim23.json": ["human/wwpdb-relatives-h/8SCX.cif.gz", "data/catalogue/measures/fungi.yeast-tim23.json"],
+  "animals.mouse-complex-i.json": ["mouse/wwpdb-complex-i-g/7PSA.cif.gz", "data/catalogue/measures/animals.mouse-complex-i.json", 1.7],
+  "animals.mouse-complex-iii.json": ["mouse/wwpdb-complex-iii-g/7O3H.cif.gz", "data/catalogue/measures/animals.mouse-complex-iii.json", 1.3],
+  "animals.mouse-complex-iv.json": ["mouse/wwpdb-complex-iv-g/8PW6.cif.gz", "data/catalogue/measures/animals.mouse-complex-iv.json"],
+  "animals.mouse-v-atpase.json": ["mouse/wwpdb-v-atpase-g/9BRS.cif.gz", "data/catalogue/measures/animals.mouse-v-atpase.json", 1.6],
+  "animals.fruitfly-rna-polymerase.json": ["fruitfly/wwpdb-rna-polymerase-g/9MU7.cif.gz", "data/catalogue/measures/animals.fruitfly-rna-polymerase.json", 1.2],
+  "animals.fruitfly-complex-i.json": ["fruitfly/wwpdb-complex-i-g/8B9Z.cif.gz", "data/catalogue/measures/animals.fruitfly-complex-i.json", 1.7],
+  "animals.fruitfly-tom-complex.json": ["fruitfly/wwpdb-tom-complex-g/9ETM.cif.gz", "data/catalogue/measures/animals.fruitfly-tom-complex.json"],
+  "animals.fruitfly-cmg-helicase.json": ["fruitfly/wwpdb-cmg-helicase-g/6RAY.cif.gz", "data/catalogue/measures/animals.fruitfly-cmg-helicase.json", 1.3],
+  "animals.fruitfly-origin-recognition-complex.json": ["fruitfly/wwpdb-origin-recognition-complex-g/7JK6.cif.gz", "data/catalogue/measures/animals.fruitfly-origin-recognition-complex.json"],
+  "plants.thalecress-complex-i.json": ["thalecress/wwpdb-complex-i-g/8BPX.cif.gz", "data/catalogue/measures/plants.thalecress-complex-i.json", 1.7],
+  "plants.thalecress-complex-iii.json": ["thalecress/wwpdb-complex-i-g/8BPX.cif.gz", "data/catalogue/measures/plants.thalecress-complex-iii.json", 1.3],
+  "plants.thalecress-v-atpase.json": ["thalecress/wwpdb-v-atpase-g/36QU.cif.gz", "data/catalogue/measures/plants.thalecress-v-atpase.json", 1.6],
+  "plants.thalecress-photosystem-i.json": ["thalecress/wwpdb-photosystem-i-g/8J6Z.cif.gz", "data/catalogue/measures/plants.thalecress-photosystem-i.json", 1.2],
+  "plants.thalecress-photosystem-ii.json": ["thalecress/wwpdb-photosystem-ii-g/9I4T.cif.gz", "data/catalogue/measures/plants.thalecress-photosystem-ii.json", 1.6],
+  "plants.thalecress-rubisco.json": ["thalecress/wwpdb-relatives-h/9L58.cif.gz", "data/catalogue/measures/plants.thalecress-rubisco.json", 1.3],
+  "plants.spinach-chloroplast-atp-synthase.json": ["thalecress/wwpdb-relatives-h/6FKF.cif.gz", "data/catalogue/measures/plants.spinach-chloroplast-atp-synthase.json", 1.3],
+  "plants.spinach-cytochrome-b6f.json": ["thalecress/wwpdb-relatives-h/9ES7.cif.gz", "data/catalogue/measures/plants.spinach-cytochrome-b6f.json", 1.2],
+  "plants.thalecress-mitochondrial-ribosome.json": ["thalecress/wwpdb-mitochondrial-ribosome-g/6XYW.cif.gz", "data/catalogue/measures/plants.thalecress-mitochondrial-ribosome.json", 2.3, "--by", "parts"],
+  "plants.mustard-plastid-ribosome.json": ["thalecress/wwpdb-relatives-h/31VK.cif.gz", "data/catalogue/measures/plants.mustard-plastid-ribosome.json", 2.0, "--by", "parts"],
+  // 22 December 2026: the species' own structures and the relatives' that fill the mouse's, the fruit fly's and the thale cress's benches;
+  // coarser than the setting where a machine is large, so that the benches' packs stay few.
+
 };
 const run = (...args) => spawnSync("python3", ["-I", TOOL, ...args], { encoding: "utf8" });
 

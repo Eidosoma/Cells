@@ -1,0 +1,897 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "8PW6": {
+   "entry": "8PW6",
+   "title": "C respirasome from murine liver",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.3",
+   "left_out": [
+    {
+     "entity": "1",
+     "description": "Cytochrome b-c1 complex subunit 1, mitochondrial"
+    },
+    {
+     "entity": "2",
+     "description": "Cytochrome b-c1 complex subunit 2, mitochondrial"
+    },
+    {
+     "entity": "3",
+     "description": "Cytochrome b"
+    },
+    {
+     "entity": "4",
+     "description": "Cytochrome c1, heme protein, mitochondrial"
+    },
+    {
+     "entity": "5",
+     "description": "Cytochrome b-c1 complex subunit Rieske, mitochondrial"
+    },
+    {
+     "entity": "6",
+     "description": "Cytochrome b-c1 complex subunit 7"
+    },
+    {
+     "entity": "7",
+     "description": "Cytochrome b-c1 complex subunit 8"
+    },
+    {
+     "entity": "8",
+     "description": "Cytochrome b-c1 complex subunit 6, mitochondrial"
+    },
+    {
+     "entity": "9",
+     "description": "Cytochrome b-c1 complex subunit 9"
+    },
+    {
+     "entity": "10",
+     "description": "Cytochrome b-c1 complex subunit 10"
+    },
+    {
+     "entity": "24",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 7, mitochondrial"
+    },
+    {
+     "entity": "25",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 3, mitochondrial"
+    },
+    {
+     "entity": "26",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 2, mitochondrial"
+    },
+    {
+     "entity": "27",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 2, mitochondrial"
+    },
+    {
+     "entity": "28",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 1, mitochondrial"
+    },
+    {
+     "entity": "29",
+     "description": "NADH-ubiquinone oxidoreductase 75 kDa subunit, mitochondrial"
+    },
+    {
+     "entity": "30",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 8, mitochondrial"
+    },
+    {
+     "entity": "31",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 9, mitochondrial"
+    },
+    {
+     "entity": "32",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 4, mitochondrial"
+    },
+    {
+     "entity": "33",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 6, mitochondrial"
+    },
+    {
+     "entity": "34",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 2"
+    },
+    {
+     "entity": "35",
+     "description": "Acyl carrier protein, mitochondrial"
+    },
+    {
+     "entity": "36",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 5"
+    },
+    {
+     "entity": "37",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 6"
+    },
+    {
+     "entity": "38",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 12"
+    },
+    {
+     "entity": "39",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 7"
+    },
+    {
+     "entity": "40",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 3, mitochondrial"
+    },
+    {
+     "entity": "41",
+     "description": "NADH-ubiquinone oxidoreductase chain 3"
+    },
+    {
+     "entity": "42",
+     "description": "NADH-ubiquinone oxidoreductase chain 1"
+    },
+    {
+     "entity": "43",
+     "description": "NADH-ubiquinone oxidoreductase chain 6"
+    },
+    {
+     "entity": "44",
+     "description": "NADH-ubiquinone oxidoreductase chain 4L"
+    },
+    {
+     "entity": "45",
+     "description": "NADH-ubiquinone oxidoreductase chain 5"
+    },
+    {
+     "entity": "46",
+     "description": "NADH-ubiquinone oxidoreductase chain 4"
+    },
+    {
+     "entity": "47",
+     "description": "NADH-ubiquinone oxidoreductase chain 2"
+    },
+    {
+     "entity": "48",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 10, mitochondrial"
+    },
+    {
+     "entity": "49",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 8"
+    },
+    {
+     "entity": "50",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 11"
+    },
+    {
+     "entity": "51",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 13"
+    },
+    {
+     "entity": "52",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 1"
+    },
+    {
+     "entity": "53",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 3"
+    },
+    {
+     "entity": "54",
+     "description": "NADH dehydrogenase [ubiquinone] 1 subunit C1, mitochondrial"
+    },
+    {
+     "entity": "55",
+     "description": "NADH dehydrogenase [ubiquinone] 1 subunit C2"
+    },
+    {
+     "entity": "56",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 5"
+    },
+    {
+     "entity": "57",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 1"
+    },
+    {
+     "entity": "58",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 11, mitochondrial"
+    },
+    {
+     "entity": "59",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 5, mitochondrial"
+    },
+    {
+     "entity": "60",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 6"
+    },
+    {
+     "entity": "61",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 2, mitochondrial"
+    },
+    {
+     "entity": "62",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 3"
+    },
+    {
+     "entity": "63",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 8, mitochondrial"
+    },
+    {
+     "entity": "64",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 4"
+    },
+    {
+     "entity": "65",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 9"
+    },
+    {
+     "entity": "66",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 7"
+    },
+    {
+     "entity": "67",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 10"
+    }
+   ],
+   "whole": {
+    "atoms": 14059,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     12.1,
+     10.0,
+     6.2
+    ],
+    "farthest_nm": [
+     13.0,
+     10.9,
+     7.2
+    ],
+    "middle_98_percent_nm": [
+     11.1,
+     9.1,
+     5.6
+    ],
+    "radius_of_gyration_nm": 3.79
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "n",
+     "entity": "11",
+     "description": "Cytochrome c oxidase subunit 1",
+     "atoms": 4021,
+     "centre_nm": [
+      0.3,
+      0.13,
+      -0.28
+     ],
+     "axes": [
+      [
+       0.9718,
+       -0.2291,
+       0.0563
+      ],
+      [
+       0.2351,
+       0.9608,
+       -0.1469
+      ],
+      [
+       -0.0204,
+       0.156,
+       0.9875
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      5.2,
+      4.9
+     ],
+     "farthest_nm": [
+      7.1,
+      5.1,
+      5.3
+     ],
+     "radius_of_gyration_nm": 2.26
+    },
+    {
+     "chain": "o",
+     "entity": "12",
+     "description": "Cytochrome c oxidase subunit 2",
+     "atoms": 1817,
+     "centre_nm": [
+      -2.07,
+      1.77,
+      0.68
+     ],
+     "axes": [
+      [
+       0.9497,
+       -0.0387,
+       0.3106
+      ],
+      [
+       -0.3129,
+       -0.1506,
+       0.9378
+      ],
+      [
+       0.0105,
+       -0.9878,
+       -0.1551
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      4.3,
+      3.5
+     ],
+     "farthest_nm": [
+      8.8,
+      4.8,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.41
+    },
+    {
+     "chain": "p",
+     "entity": "13",
+     "description": "Cytochrome c oxidase subunit 3",
+     "atoms": 2118,
+     "centre_nm": [
+      -0.75,
+      -2.9,
+      0.14
+     ],
+     "axes": [
+      [
+       0.9325,
+       -0.3001,
+       -0.201
+      ],
+      [
+       -0.0147,
+       -0.5875,
+       0.8091
+      ],
+      [
+       -0.3609,
+       -0.7515,
+       -0.5523
+      ]
+     ],
+     "across_nm": [
+      7.4,
+      5.0,
+      3.5
+     ],
+     "farthest_nm": [
+      7.5,
+      5.5,
+      3.5
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "q",
+     "entity": "14",
+     "description": "Cytochrome c oxidase subunit 4 isoform 1, mitochondrial",
+     "atoms": 1156,
+     "centre_nm": [
+      1.77,
+      2.21,
+      -0.66
+     ],
+     "axes": [
+      [
+       0.9421,
+       -0.3254,
+       0.0814
+      ],
+      [
+       0.1028,
+       0.5113,
+       0.8533
+      ],
+      [
+       -0.3193,
+       -0.7954,
+       0.5151
+      ]
+     ],
+     "across_nm": [
+      15.3,
+      4.5,
+      2.9
+     ],
+     "farthest_nm": [
+      10.4,
+      4.5,
+      3.3
+     ],
+     "radius_of_gyration_nm": 3.62
+    },
+    {
+     "chain": "r",
+     "entity": "15",
+     "description": "Cytochrome c oxidase subunit 5A, mitochondrial",
+     "atoms": 842,
+     "centre_nm": [
+      4.63,
+      1.56,
+      1.46
+     ],
+     "axes": [
+      [
+       0.0594,
+       0.8445,
+       -0.5323
+      ],
+      [
+       0.7968,
+       -0.3613,
+       -0.4843
+      ],
+      [
+       -0.6013,
+       -0.3954,
+       -0.6944
+      ]
+     ],
+     "across_nm": [
+      4.1,
+      3.5,
+      2.7
+     ],
+     "farthest_nm": [
+      4.0,
+      3.4,
+      2.9
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "s",
+     "entity": "16",
+     "description": "Cytochrome c oxidase subunit 5B, mitochondrial",
+     "atoms": 717,
+     "centre_nm": [
+      3.31,
+      -2.08,
+      0.73
+     ],
+     "axes": [
+      [
+       0.4667,
+       0.8662,
+       0.1788
+      ],
+      [
+       0.7245,
+       -0.2585,
+       -0.639
+      ],
+      [
+       -0.5073,
+       0.4278,
+       -0.7481
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      3.1,
+      2.4
+     ],
+     "farthest_nm": [
+      6.2,
+      3.8,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.72
+    },
+    {
+     "chain": "t",
+     "entity": "17",
+     "description": "Cytochrome c oxidase subunit 6A1, mitochondrial",
+     "atoms": 620,
+     "centre_nm": [
+      -2.81,
+      -3.36,
+      0.29
+     ],
+     "axes": [
+      [
+       0.6162,
+       -0.5673,
+       0.5463
+      ],
+      [
+       0.7868,
+       0.4738,
+       -0.3955
+      ],
+      [
+       -0.0344,
+       0.6736,
+       0.7383
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      3.8,
+      2.2
+     ],
+     "farthest_nm": [
+      6.5,
+      3.9,
+      2.4
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "u",
+     "entity": "18",
+     "description": "Cytochrome c oxidase subunit 6B1",
+     "atoms": 654,
+     "centre_nm": [
+      -4.51,
+      -0.06,
+      1.44
+     ],
+     "axes": [
+      [
+       0.5048,
+       0.7423,
+       0.4406
+      ],
+      [
+       0.7695,
+       -0.1556,
+       -0.6194
+      ],
+      [
+       -0.3913,
+       0.6517,
+       -0.6498
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.6,
+      2.4
+     ],
+     "farthest_nm": [
+      4.0,
+      3.4,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.3
+    },
+    {
+     "chain": "v",
+     "entity": "19",
+     "description": "Cytochrome c oxidase subunit 6C",
+     "atoms": 567,
+     "centre_nm": [
+      -0.58,
+      3.14,
+      1.44
+     ],
+     "axes": [
+      [
+       0.9596,
+       -0.1593,
+       0.2319
+      ],
+      [
+       -0.0772,
+       0.6435,
+       0.7615
+      ],
+      [
+       -0.2706,
+       -0.7487,
+       0.6052
+      ]
+     ],
+     "across_nm": [
+      12.7,
+      2.3,
+      1.6
+     ],
+     "farthest_nm": [
+      9.8,
+      2.9,
+      2.1
+     ],
+     "radius_of_gyration_nm": 2.91
+    },
+    {
+     "chain": "x",
+     "entity": "20",
+     "description": "Cytochrome c oxidase subunit 7B, mitochondrial",
+     "atoms": 383,
+     "centre_nm": [
+      0.15,
+      3.34,
+      -1.55
+     ],
+     "axes": [
+      [
+       0.9649,
+       -0.2237,
+       -0.1375
+      ],
+      [
+       0.2058,
+       0.3189,
+       0.9252
+      ],
+      [
+       -0.1631,
+       -0.921,
+       0.3537
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      2.0,
+      1.4
+     ],
+     "farthest_nm": [
+      7.6,
+      2.4,
+      1.6
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "y",
+     "entity": "21",
+     "description": "Cytochrome c oxidase subunit 7C, mitochondrial",
+     "atoms": 386,
+     "centre_nm": [
+      0.84,
+      -0.05,
+      -2.45
+     ],
+     "axes": [
+      [
+       0.938,
+       -0.3271,
+       0.1145
+      ],
+      [
+       0.3372,
+       0.7852,
+       -0.5195
+      ],
+      [
+       0.08,
+       0.5259,
+       0.8468
+      ]
+     ],
+     "across_nm": [
+      7.3,
+      2.7,
+      1.4
+     ],
+     "farthest_nm": [
+      6.0,
+      3.1,
+      1.7
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    {
+     "chain": "z",
+     "entity": "22",
+     "description": "Cytochrome c oxidase subunit 8A, mitochondrial",
+     "atoms": 343,
+     "centre_nm": [
+      0.73,
+      1.16,
+      -2.69
+     ],
+     "axes": [
+      [
+       0.966,
+       -0.067,
+       0.2497
+      ],
+      [
+       -0.2542,
+       -0.4228,
+       0.8699
+      ],
+      [
+       0.0472,
+       -0.9038,
+       -0.4254
+      ]
+     ],
+     "across_nm": [
+      8.4,
+      2.2,
+      1.4
+     ],
+     "farthest_nm": [
+      6.6,
+      2.9,
+      1.5
+     ],
+     "radius_of_gyration_nm": 1.98
+    },
+    {
+     "chain": "w",
+     "entity": "23",
+     "description": "Cytochrome c oxidase subunit 7A2, mitochondrial",
+     "atoms": 435,
+     "centre_nm": [
+      0.53,
+      -2.98,
+      -1.98
+     ],
+     "axes": [
+      [
+       -0.6353,
+       0.6737,
+       -0.3775
+      ],
+      [
+       0.7704,
+       0.5194,
+       -0.3696
+      ],
+      [
+       -0.0529,
+       -0.5257,
+       -0.849
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      2.6,
+      1.5
+     ],
+     "farthest_nm": [
+      6.7,
+      3.3,
+      1.9
+     ],
+     "radius_of_gyration_nm": 2.01
+    }
+   ],
+   "entities": [
+    {
+     "entity": "11",
+     "description": "Cytochrome c oxidase subunit 1",
+     "copies": 1,
+     "sequence_length": 514,
+     "residues_modelled_per_copy": 514.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "12",
+     "description": "Cytochrome c oxidase subunit 2",
+     "copies": 1,
+     "sequence_length": 227,
+     "residues_modelled_per_copy": 227.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.0
+    },
+    {
+     "entity": "13",
+     "description": "Cytochrome c oxidase subunit 3",
+     "copies": 1,
+     "sequence_length": 261,
+     "residues_modelled_per_copy": 260.0,
+     "modelled_share": 0.996,
+     "atoms_per_modelled_residue": 8.15
+    },
+    {
+     "entity": "14",
+     "description": "Cytochrome c oxidase subunit 4 isoform 1, mitochondrial",
+     "copies": 1,
+     "sequence_length": 169,
+     "residues_modelled_per_copy": 139.0,
+     "modelled_share": 0.822,
+     "atoms_per_modelled_residue": 8.32
+    },
+    {
+     "entity": "15",
+     "description": "Cytochrome c oxidase subunit 5A, mitochondrial",
+     "copies": 1,
+     "sequence_length": 146,
+     "residues_modelled_per_copy": 104.0,
+     "modelled_share": 0.712,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "16",
+     "description": "Cytochrome c oxidase subunit 5B, mitochondrial",
+     "copies": 1,
+     "sequence_length": 128,
+     "residues_modelled_per_copy": 93.0,
+     "modelled_share": 0.727,
+     "atoms_per_modelled_residue": 7.71
+    },
+    {
+     "entity": "17",
+     "description": "Cytochrome c oxidase subunit 6A1, mitochondrial",
+     "copies": 1,
+     "sequence_length": 111,
+     "residues_modelled_per_copy": 76.0,
+     "modelled_share": 0.685,
+     "atoms_per_modelled_residue": 8.16
+    },
+    {
+     "entity": "18",
+     "description": "Cytochrome c oxidase subunit 6B1",
+     "copies": 1,
+     "sequence_length": 86,
+     "residues_modelled_per_copy": 79.0,
+     "modelled_share": 0.919,
+     "atoms_per_modelled_residue": 8.28
+    },
+    {
+     "entity": "19",
+     "description": "Cytochrome c oxidase subunit 6C",
+     "copies": 1,
+     "sequence_length": 76,
+     "residues_modelled_per_copy": 71.0,
+     "modelled_share": 0.934,
+     "atoms_per_modelled_residue": 7.99
+    },
+    {
+     "entity": "20",
+     "description": "Cytochrome c oxidase subunit 7B, mitochondrial",
+     "copies": 1,
+     "sequence_length": 80,
+     "residues_modelled_per_copy": 49.0,
+     "modelled_share": 0.613,
+     "atoms_per_modelled_residue": 7.82
+    },
+    {
+     "entity": "21",
+     "description": "Cytochrome c oxidase subunit 7C, mitochondrial",
+     "copies": 1,
+     "sequence_length": 63,
+     "residues_modelled_per_copy": 47.0,
+     "modelled_share": 0.746,
+     "atoms_per_modelled_residue": 8.21
+    },
+    {
+     "entity": "22",
+     "description": "Cytochrome c oxidase subunit 8A, mitochondrial",
+     "copies": 1,
+     "sequence_length": 69,
+     "residues_modelled_per_copy": 44.0,
+     "modelled_share": 0.638,
+     "atoms_per_modelled_residue": 7.8
+    },
+    {
+     "entity": "23",
+     "description": "Cytochrome c oxidase subunit 7A2, mitochondrial",
+     "copies": 1,
+     "sequence_length": 83,
+     "residues_modelled_per_copy": 57.0,
+     "modelled_share": 0.687,
+     "atoms_per_modelled_residue": 7.63
+    }
+   ]
+  }
+ }
+}

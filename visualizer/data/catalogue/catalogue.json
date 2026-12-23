@@ -23,6 +23,11 @@
    "data/catalogue/measures/animals.cav3-3.json",
    "data/catalogue/measures/animals.connexin-channel.json",
    "data/catalogue/measures/animals.cx50-channel.json",
+   "data/catalogue/measures/animals.fruitfly-cmg-helicase.json",
+   "data/catalogue/measures/animals.fruitfly-complex-i.json",
+   "data/catalogue/measures/animals.fruitfly-origin-recognition-complex.json",
+   "data/catalogue/measures/animals.fruitfly-rna-polymerase.json",
+   "data/catalogue/measures/animals.fruitfly-tom-complex.json",
    "data/catalogue/measures/animals.hcn1.json",
    "data/catalogue/measures/animals.hcn4.json",
    "data/catalogue/measures/animals.innexin-channel.json",
@@ -34,6 +39,10 @@
    "data/catalogue/measures/animals.kv2-1.json",
    "data/catalogue/measures/animals.kv3-1.json",
    "data/catalogue/measures/animals.kv4-2.json",
+   "data/catalogue/measures/animals.mouse-complex-i.json",
+   "data/catalogue/measures/animals.mouse-complex-iii.json",
+   "data/catalogue/measures/animals.mouse-complex-iv.json",
+   "data/catalogue/measures/animals.mouse-v-atpase.json",
    "data/catalogue/measures/animals.nav1-2.json",
    "data/catalogue/measures/animals.nav1-3.json",
    "data/catalogue/measures/animals.nav1-6.json",
@@ -65,6 +74,7 @@
    "data/catalogue/measures/ecoli.tat-translocase.json",
    "data/catalogue/measures/ecoli.translocon.json",
    "data/catalogue/measures/ecoli.type-1-pilus.json",
+   "data/catalogue/measures/fungi.yeast-tim23.json",
    "data/catalogue/measures/haloferax.cetz1.json",
    "data/catalogue/measures/haloferax.cetz2.json",
    "data/catalogue/measures/haloferax.dihydrofolate-reductase.json",
@@ -125,6 +135,17 @@
    "data/catalogue/measures/physarum.i-ppoi.json",
    "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json",
    "data/catalogue/measures/physarum.spherulin-3a.json",
+   "data/catalogue/measures/plants.mustard-plastid-ribosome.json",
+   "data/catalogue/measures/plants.spinach-chloroplast-atp-synthase.json",
+   "data/catalogue/measures/plants.spinach-cytochrome-b6f.json",
+   "data/catalogue/measures/plants.thalecress-complex-i.json",
+   "data/catalogue/measures/plants.thalecress-complex-iii.json",
+   "data/catalogue/measures/plants.thalecress-mitochondrial-ribosome.json",
+   "data/catalogue/measures/plants.thalecress-nuclear-pore.json",
+   "data/catalogue/measures/plants.thalecress-photosystem-i.json",
+   "data/catalogue/measures/plants.thalecress-photosystem-ii.json",
+   "data/catalogue/measures/plants.thalecress-rubisco.json",
+   "data/catalogue/measures/plants.thalecress-v-atpase.json",
    "data/catalogue/overlay.json",
    "data/catalogue/shapes/animals.bk.json",
    "data/catalogue/shapes/animals.cav1-2.json",
@@ -136,6 +157,11 @@
    "data/catalogue/shapes/animals.cav3-3.json",
    "data/catalogue/shapes/animals.connexin-channel.json",
    "data/catalogue/shapes/animals.cx50-channel.json",
+   "data/catalogue/shapes/animals.fruitfly-cmg-helicase.json",
+   "data/catalogue/shapes/animals.fruitfly-complex-i.json",
+   "data/catalogue/shapes/animals.fruitfly-origin-recognition-complex.json",
+   "data/catalogue/shapes/animals.fruitfly-rna-polymerase.json",
+   "data/catalogue/shapes/animals.fruitfly-tom-complex.json",
    "data/catalogue/shapes/animals.hcn1.json",
    "data/catalogue/shapes/animals.hcn4.json",
    "data/catalogue/shapes/animals.innexin-channel.json",
@@ -147,6 +173,10 @@
    "data/catalogue/shapes/animals.kv2-1.json",
    "data/catalogue/shapes/animals.kv3-1.json",
    "data/catalogue/shapes/animals.kv4-2.json",
+   "data/catalogue/shapes/animals.mouse-complex-i.json",
+   "data/catalogue/shapes/animals.mouse-complex-iii.json",
+   "data/catalogue/shapes/animals.mouse-complex-iv.json",
+   "data/catalogue/shapes/animals.mouse-v-atpase.json",
    "data/catalogue/shapes/animals.nav1-2.json",
    "data/catalogue/shapes/animals.nav1-3.json",
    "data/catalogue/shapes/animals.nav1-6.json",
@@ -179,6 +209,7 @@
    "data/catalogue/shapes/ecoli.tat-translocase.json",
    "data/catalogue/shapes/ecoli.translocon.json",
    "data/catalogue/shapes/ecoli.type-1-pilus.json",
+   "data/catalogue/shapes/fungi.yeast-tim23.json",
    "data/catalogue/shapes/haloferax.cetz1.json",
    "data/catalogue/shapes/haloferax.cetz2.json",
    "data/catalogue/shapes/haloferax.dihydrofolate-reductase.json",
@@ -236,6 +267,16 @@
    "data/catalogue/shapes/physarum.i-ppoi.json",
    "data/catalogue/shapes/physarum.myosin-ii-regulatory-domain.json",
    "data/catalogue/shapes/physarum.spherulin-3a.json",
+   "data/catalogue/shapes/plants.mustard-plastid-ribosome.json",
+   "data/catalogue/shapes/plants.spinach-chloroplast-atp-synthase.json",
+   "data/catalogue/shapes/plants.spinach-cytochrome-b6f.json",
+   "data/catalogue/shapes/plants.thalecress-complex-i.json",
+   "data/catalogue/shapes/plants.thalecress-complex-iii.json",
+   "data/catalogue/shapes/plants.thalecress-mitochondrial-ribosome.json",
+   "data/catalogue/shapes/plants.thalecress-photosystem-i.json",
+   "data/catalogue/shapes/plants.thalecress-photosystem-ii.json",
+   "data/catalogue/shapes/plants.thalecress-rubisco.json",
+   "data/catalogue/shapes/plants.thalecress-v-atpase.json",
    "data/catalogue/structures/haloferax.json",
    "data/catalogue/structures/physarum.json",
    "data/machines/ecoli.flagellar-motor.json",
@@ -2355,18 +2396,18 @@
       "axes": [
        [
         1.0,
-        0.0,
+        0.0001,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
+        0.0003,
         1.0
+       ],
+       [
+        0.0001,
+        -1.0,
+        0.0003
        ]
       ]
      },
@@ -2384,24 +2425,24 @@
        ],
        "centre_nm": [
         0.16,
-        5.48,
-        0.0
+        0.0,
+        -5.48
        ],
        "axes": [
         [
-         0.1929,
-         -0.4229,
-         0.8854
+         0.1928,
+         0.8856,
+         0.4226
         ],
         [
          0.8709,
-         0.4895,
-         0.0441
+         0.044,
+         -0.4896
         ],
         [
          -0.4521,
-         0.7626,
-         0.4627
+         0.4624,
+         -0.7627
         ]
        ]
       },
@@ -2416,24 +2457,24 @@
        ],
        "centre_nm": [
         -5.48,
-        0.16,
-        0.0
+        0.0,
+        -0.16
        ],
        "axes": [
         [
-         0.4225,
-         0.1926,
-         0.8857
+         0.4224,
+         0.8856,
+         -0.1929
         ],
         [
-         -0.4894,
-         0.8709,
-         0.0441
+         0.4894,
+         -0.0438,
+         0.871
         ],
         [
-         -0.7629,
-         -0.4521,
-         0.4622
+         0.7629,
+         -0.4623,
+         -0.4519
         ]
        ]
       },
@@ -2448,24 +2489,24 @@
        ],
        "centre_nm": [
         -0.16,
-        -5.48,
-        0.0
+        0.0,
+        5.48
        ],
        "axes": [
         [
-         -0.1927,
-         0.4223,
-         0.8857
+         -0.1928,
+         0.8856,
+         -0.4226
         ],
         [
-         0.8709,
-         0.4894,
-         -0.0439
+         0.871,
+         -0.044,
+         -0.4894
         ],
         [
          -0.452,
-         0.763,
-         -0.4621
+         -0.4624,
+         -0.7628
         ]
        ]
       },
@@ -2480,24 +2521,24 @@
        ],
        "centre_nm": [
         5.48,
-        -0.16,
-        0.0
+        0.0,
+        0.16
        ],
        "axes": [
         [
-         -0.4224,
-         -0.1929,
-         0.8856
+         -0.4225,
+         0.8857,
+         0.1926
         ],
         [
-         -0.4895,
-         0.8709,
-         -0.0438
+         0.4895,
+         0.0441,
+         0.8709
         ],
         [
-         -0.7629,
-         -0.452,
-         -0.4623
+         0.7628,
+         0.4622,
+         -0.4522
         ]
        ]
       }
@@ -2509,8 +2550,8 @@
       0.817
      ],
      "beside": null,
-     "note": "the type 3 receptor, a tetramer, with no ligand bound",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the type 3 receptor, a tetramer, with no ligand bound; it stands on its pore, the axis its four chains turn about, the reticulum's inside up, so that the cytoplasm lies below it as below the tray's other channels",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:2224-2235,2286-2325,2390-2496; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb6dqj"
      ],
@@ -4555,19 +4596,19 @@
       ],
       "axes": [
        [
+        -0.0011,
         1.0,
-        0.0,
+        -0.001
+       ],
+       [
+        1.0,
+        0.0011,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        -0.001,
+        -1.0
        ]
       ]
      },
@@ -4584,25 +4625,25 @@
         3.0
        ],
        "centre_nm": [
-        0.01,
         1.77,
+        0.0,
         1.22
        ],
        "axes": [
         [
+         0.0577,
          0.9951,
-         -0.0588,
-         0.0797
+         -0.0808
         ],
         [
-         -0.0451,
-         0.4481,
-         0.8929
+         0.448,
+         0.0465,
+         0.8928
         ],
         [
-         -0.0882,
-         -0.8921,
-         0.4432
+         0.8922,
+         -0.0877,
+         -0.4431
         ]
        ]
       },
@@ -4616,25 +4657,25 @@
         3.0
        ],
        "centre_nm": [
-        0.0,
         1.23,
+        0.0,
         -1.76
        ],
        "axes": [
         [
-         0.995,
-         0.0802,
-         0.0596
+         -0.0813,
+         0.9948,
+         -0.0606
         ],
         [
-         -0.0454,
-         0.8942,
-         -0.4454
+         0.8941,
+         0.0459,
+         -0.4455
         ],
         [
-         -0.089,
-         0.4405,
-         0.8933
+         -0.4404,
+         -0.0904,
+         -0.8932
         ]
        ]
       },
@@ -4648,25 +4689,25 @@
         3.0
        ],
        "centre_nm": [
-        -0.01,
         -1.76,
+        0.0,
         -1.23
        ],
        "axes": [
         [
-         0.995,
-         0.0566,
-         -0.0819
+         -0.0577,
+         0.9951,
+         0.0808
         ],
         [
-         0.0482,
-         0.4452,
-         0.8941
+         0.4453,
+         -0.0468,
+         0.8942
         ],
         [
-         0.0871,
-         -0.8936,
-         0.4403
+         0.8935,
+         0.0876,
+         -0.4404
         ]
        ]
       },
@@ -4680,25 +4721,25 @@
         3.0
        ],
        "centre_nm": [
-        0.0,
         -1.23,
+        0.01,
         1.76
        ],
        "axes": [
         [
-         0.9948,
-         -0.084,
-         -0.0583
+         0.0829,
+         0.9949,
+         0.0573
         ],
         [
-         0.0494,
          0.8942,
+         -0.0489,
          -0.445
         ],
         [
-         0.0896,
-         0.4398,
-         0.8936
+         -0.4399,
+         0.0881,
+         -0.8937
         ]
        ]
       }
@@ -4710,8 +4751,8 @@
       0.404
      ],
      "beside": null,
-     "note": "the four Kv1.3 subunits",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four Kv1.3 subunits; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:254-294,349-362,418-458; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb7ssx"
      ],
@@ -4746,18 +4787,18 @@
       "axes": [
        [
         1.0,
-        0.0,
+        0.0027,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
+        -0.0013,
         1.0
+       ],
+       [
+        0.0027,
+        -1.0,
+        -0.0013
        ]
       ]
      },
@@ -4775,24 +4816,24 @@
        ],
        "centre_nm": [
         -2.19,
-        -0.68,
-        0.0
+        0.0,
+        0.68
        ],
        "axes": [
         [
-         0.8961,
-         -0.2637,
-         0.3569
+         0.8952,
+         0.359,
+         0.2642
         ],
         [
-         -0.3908,
-         -0.0879,
-         0.9162
+         -0.3933,
+         0.9151,
+         0.0891
         ],
         [
-         -0.2103,
-         -0.9606,
-         -0.1819
+         -0.2098,
+         -0.1837,
+         0.9603
         ]
        ]
       },
@@ -4807,24 +4848,24 @@
        ],
        "centre_nm": [
         0.68,
-        -2.19,
-        0.0
+        0.0,
+        2.19
        ],
        "axes": [
         [
-         0.261,
-         0.898,
-         0.3543
+         -0.2601,
+         -0.3562,
+         0.8975
         ],
         [
-         0.093,
-         -0.3887,
-         0.9167
+         0.0905,
+         0.9164,
+         0.3899
         ],
         [
-         0.9608,
-         -0.2063,
-         -0.185
+         -0.9613,
+         0.1827,
+         -0.2061
         ]
        ]
       },
@@ -4839,24 +4880,24 @@
        ],
        "centre_nm": [
         -0.68,
-        2.18,
-        0.0
+        0.0,
+        -2.18
        ],
        "axes": [
         [
-         0.2641,
-         0.8955,
-         -0.3582
+         -0.2651,
+         0.3563,
+         0.896
         ],
         [
-         -0.0881,
-         0.3923,
-         0.9156
+         -0.0905,
+         0.9159,
+         -0.3911
         ],
         [
-         0.9605,
-         -0.2103,
-         0.1825
+         -0.96,
+         -0.1848,
+         -0.2105
         ]
        ]
       },
@@ -4871,24 +4912,24 @@
        ],
        "centre_nm": [
         2.18,
-        0.68,
-        0.0
+        0.01,
+        -0.68
        ],
        "axes": [
         [
-         0.8981,
-         -0.2614,
-         -0.3536
+         0.8991,
+         -0.3515,
+         0.2609
         ],
         [
-         0.3877,
-         0.0913,
-         0.9173
+         0.3852,
+         0.9184,
+         -0.0901
         ],
         [
-         -0.2075,
-         -0.9609,
-         0.1833
+         -0.208,
+         0.1815,
+         0.9611
         ]
        ]
       }
@@ -4900,8 +4941,8 @@
       0.304
      ],
      "beside": null,
-     "note": "the four Kv2.1 subunits, as far as the entry holds them",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four Kv2.1 subunits, as far as the entry holds them; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:209-228,281-294,352-364,385-391; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb9o10"
      ],
@@ -4935,19 +4976,19 @@
       ],
       "axes": [
        [
+        0.0011,
         1.0,
-        0.0,
+        -0.0002
+       ],
+       [
+        1.0,
+        -0.0011,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        -0.0002,
+        -1.0
        ]
       ]
      },
@@ -4964,25 +5005,25 @@
         3.1
        ],
        "centre_nm": [
-        0.0,
         -1.83,
+        0.0,
         -0.72
        ],
        "axes": [
         [
-         0.9726,
-         0.0737,
-         0.2203
+         -0.0726,
+         0.9727,
+         -0.2205
         ],
         [
-         -0.2314,
-         0.392,
-         0.8904
+         0.3923,
+         0.2311,
+         0.8903
         ],
         [
-         -0.0208,
-         -0.917,
-         0.3983
+         0.917,
+         -0.0218,
+         -0.3983
         ]
        ]
       },
@@ -4996,25 +5037,25 @@
         3.1
        ],
        "centre_nm": [
-        0.0,
         1.84,
+        0.0,
         0.71
        ],
        "axes": [
         [
+         0.0735,
          0.9729,
-         -0.0725,
-         -0.2194
+         0.2193
         ],
         [
-         0.2299,
-         0.4,
+         0.3997,
+         -0.2302,
          0.8872
         ],
         [
-         0.0235,
-         -0.9136,
-         0.4058
+         0.9137,
+         0.0224,
+         -0.4058
         ]
        ]
       },
@@ -5028,25 +5069,25 @@
         3.1
        ],
        "centre_nm": [
-        0.0,
         -0.72,
+        0.0,
         1.83
        ],
        "axes": [
         [
-         0.9724,
-         0.2215,
-         -0.0732
+         -0.2205,
+         0.9727,
+         0.0731
         ],
         [
-         -0.2323,
-         0.8899,
+         0.8901,
+         0.2313,
          -0.3927
         ],
         [
-         -0.0218,
-         0.3988,
-         0.9168
+         -0.3989,
+         -0.0215,
+         -0.9168
         ]
        ]
       },
@@ -5060,25 +5101,25 @@
         3.1
        ],
        "centre_nm": [
-        0.0,
         0.72,
+        0.0,
         -1.83
        ],
        "axes": [
         [
-         0.9728,
-         -0.2198,
-         0.0727
+         0.2209,
+         0.9726,
+         -0.0729
         ],
         [
-         0.2305,
-         0.8903,
-         -0.3927
+         0.8901,
+         -0.2316,
+         -0.3926
         ],
         [
-         0.0216,
-         0.3988,
-         0.9168
+         -0.3987,
+         0.0219,
+         -0.9168
         ]
        ]
       }
@@ -5090,8 +5131,8 @@
       0.764
      ],
      "beside": null,
-     "note": "the four Kv3.1 subunits, with nothing bound",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four Kv3.1 subunits, with nothing bound; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, away from 1:1-190; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb7phh"
      ],
@@ -5125,19 +5166,19 @@
       ],
       "axes": [
        [
+        -0.0003,
         1.0,
-        0.0,
+        -0.0002
+       ],
+       [
+        1.0,
+        0.0003,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        -0.0002,
+        -1.0
        ]
       ]
      },
@@ -5154,25 +5195,25 @@
         2.9
        ],
        "centre_nm": [
-        0.0,
         -0.29,
+        0.0,
         -1.66
        ],
        "axes": [
         [
-         0.7974,
-         0.5716,
-         0.1934
+         -0.5719,
+         0.7972,
+         -0.1935
         ],
         [
-         -0.5213,
-         0.4911,
-         0.6979
+         0.4909,
+         0.5216,
+         0.6978
         ],
         [
-         0.304,
-         -0.6573,
-         0.6896
+         0.6572,
+         0.3041,
+         -0.6896
         ]
        ]
       },
@@ -5186,25 +5227,25 @@
         2.9
        ],
        "centre_nm": [
-        0.0,
         1.66,
+        0.0,
         -0.29
        ],
        "axes": [
         [
-         0.7972,
-         -0.1933,
-         0.5719
+         0.1931,
+         0.7971,
+         -0.5721
         ],
         [
-         0.5219,
-         0.6969,
-         -0.4919
+         0.697,
+         -0.5218,
+         -0.4918
         ],
         [
-         -0.3035,
-         0.6906,
-         0.6564
+         -0.6905,
+         -0.3038,
+         -0.6564
         ]
        ]
       },
@@ -5218,25 +5259,25 @@
         2.9
        ],
        "centre_nm": [
-        0.0,
         0.29,
+        0.0,
         1.66
        ],
        "axes": [
         [
-         0.7971,
-         -0.5722,
-         -0.1931
+         0.5719,
+         0.7973,
+         0.1929
         ],
         [
-         0.5219,
-         0.4918,
-         0.697
+         0.492,
+         -0.5216,
+         0.6971
         ],
         [
-         -0.3038,
-         -0.6563,
-         0.6906
+         0.6564,
+         -0.3037,
+         -0.6906
         ]
        ]
       },
@@ -5250,25 +5291,25 @@
         2.9
        ],
        "centre_nm": [
-        0.0,
         -1.66,
+        0.0,
         0.29
        ],
        "axes": [
         [
-         0.7973,
-         0.1932,
-         -0.5718
+         -0.1934,
+         0.7974,
+         0.5717
         ],
         [
-         -0.5211,
-         0.6982,
-         -0.4908
+         0.6981,
+         0.5213,
+         -0.4909
         ],
         [
-         0.3045,
-         0.6893,
-         0.6574
+         -0.6894,
+         0.3041,
+         -0.6574
         ]
        ]
       }
@@ -5280,8 +5321,8 @@
       0.73
      ],
      "beside": null,
-     "note": "the four HCN1 subunits",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four HCN1 subunits; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:165-173,237-260,319-344,367-371; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb5u6o"
      ],
@@ -5315,19 +5356,19 @@
       ],
       "axes": [
        [
+        -0.0001,
         1.0,
-        0.0,
+        0.0001
+       ],
+       [
+        1.0,
+        0.0001,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        0.0001,
+        -1.0
        ]
       ]
      },
@@ -5344,25 +5385,25 @@
         3.0
        ],
        "centre_nm": [
-        0.0,
         0.12,
+        0.0,
         -1.73
        ],
        "axes": [
         [
-         0.7934,
-         0.5021,
-         0.3442
+         -0.5022,
+         0.7933,
+         -0.3441
         ],
         [
-         -0.5407,
-         0.3213,
+         0.3212,
+         0.5406,
          0.7775
         ],
         [
-         0.2798,
-         -0.8029,
-         0.5263
+         0.8029,
+         0.2799,
+         -0.5263
         ]
        ]
       },
@@ -5376,25 +5417,25 @@
         3.0
        ],
        "centre_nm": [
-        0.0,
         1.73,
+        0.0,
         0.12
        ],
        "axes": [
         [
-         0.793,
-         -0.3445,
-         0.5024
+         0.3444,
+         0.7931,
+         -0.5023
         ],
         [
-         0.5411,
-         0.7773,
-         -0.321
+         0.7774,
+         -0.5409,
+         -0.3211
         ],
         [
+         -0.5264,
          -0.2799,
-         0.5264,
-         0.8028
+         -0.8029
         ]
        ]
       },
@@ -5408,25 +5449,25 @@
         3.0
        ],
        "centre_nm": [
-        0.0,
         -0.12,
+        0.0,
         1.73
        ],
        "axes": [
         [
+         0.5022,
          0.7933,
-         -0.5023,
-         -0.3441
+         0.3442
         ],
         [
-         0.5406,
          0.3212,
-         0.7776
+         -0.5406,
+         0.7775
         ],
         [
-         -0.28,
-         -0.8029,
-         0.5263
+         0.8029,
+         -0.2799,
+         -0.5263
         ]
        ]
       },
@@ -5440,25 +5481,25 @@
         3.0
        ],
        "centre_nm": [
-        0.0,
         -1.73,
+        0.0,
         -0.12
        ],
        "axes": [
         [
-         0.7936,
-         0.3442,
-         -0.5018
+         -0.3442,
+         0.7935,
+         0.5019
         ],
         [
-         -0.5405,
-         0.7775,
-         -0.3215
+         0.7774,
+         0.5406,
+         -0.3214
         ],
         [
+         -0.5264,
          0.2795,
-         0.5263,
-         0.803
+         -0.803
         ]
        ]
       }
@@ -5470,8 +5511,8 @@
       0.95
      ],
      "beside": null,
-     "note": "the four HCN4 subunits",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four HCN4 subunits; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:89-95,162-180,239-266,289-293; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb6gyn"
      ],
@@ -6704,11 +6745,11 @@
       "axes": [
        [
         1.0,
-        0.0,
+        -0.0002,
         0.0
        ],
        [
-        0.0,
+        0.0002,
         1.0,
         0.0
        ],
@@ -6738,18 +6779,18 @@
        ],
        "axes": [
         [
-         0.0944,
+         0.0946,
          0.9868,
          0.1317
         ],
         [
-         0.3837,
-         -0.1581,
+         0.3836,
+         -0.1582,
          0.9098
         ],
         [
          0.9186,
-         -0.0354,
+         -0.0356,
          -0.3935
         ]
        ]
@@ -6770,18 +6811,18 @@
        ],
        "axes": [
         [
-         -0.0949,
-         0.9867,
-         -0.1317
+         -0.0947,
+         0.9868,
+         -0.1316
         ],
         [
          0.3839,
-         0.1583,
+         0.1582,
          0.9097
         ],
         [
          0.9185,
-         0.0358,
+         0.0356,
          -0.3938
         ]
        ]
@@ -6794,8 +6835,8 @@
       0.49
      ],
      "beside": null,
-     "note": "KCC1, a pair of two chains",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "KCC1, a pair of two chains; it stands on the axis its two chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:142-149,226-248,298-419,474-504; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb6kkr"
      ],
@@ -6829,19 +6870,19 @@
       ],
       "axes": [
        [
+        -0.0049,
         1.0,
-        0.0,
+        0.0024
+       ],
+       [
+        1.0,
+        0.0049,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        0.0024,
+        -1.0
        ]
       ]
      },
@@ -6858,25 +6899,25 @@
         3.1
        ],
        "centre_nm": [
-        0.04,
         1.33,
+        -0.03,
         -0.93
        ],
        "axes": [
         [
-         0.9314,
-         0.3403,
-         0.1292
+         -0.3449,
+         0.93,
+         -0.127
         ],
         [
-         -0.2455,
-         0.3251,
-         0.9132
+         0.3239,
+         0.2449,
+         0.9138
         ],
         [
-         0.2688,
-         -0.8823,
-         0.3864
+         0.881,
+         0.274,
+         -0.3857
         ]
        ]
       },
@@ -6890,25 +6931,25 @@
         3.1
        ],
        "centre_nm": [
-        0.0,
         -0.94,
+        0.0,
         -1.32
        ],
        "axes": [
         [
-         0.9309,
-         0.1251,
-         -0.3432
+         -0.1296,
+         0.9295,
+         0.3454
         ],
         [
-         -0.237,
-         0.9217,
-         -0.3071
+         0.9205,
+         0.2423,
+         -0.3065
         ],
         [
-         0.2779,
-         0.3672,
-         0.8876
+         -0.3686,
+         0.2783,
+         -0.887
         ]
        ]
       },
@@ -6922,25 +6963,25 @@
         3.0
        ],
        "centre_nm": [
-        -0.04,
         -1.33,
+        0.03,
         0.92
        ],
        "axes": [
         [
-         0.9275,
-         -0.3513,
-         -0.1277
+         0.3468,
+         0.9289,
+         0.13
         ],
         [
-         0.2471,
-         0.3198,
-         0.9147
+         0.3211,
+         -0.2478,
+         0.9141
         ],
         [
-         -0.2805,
-         -0.8799,
-         0.3835
+         0.8813,
+         -0.2753,
+         -0.3841
         ]
        ]
       },
@@ -6954,25 +6995,25 @@
         3.1
        ],
        "centre_nm": [
-        0.0,
         0.92,
+        0.0,
         1.34
        ],
        "axes": [
         [
-         0.927,
-         -0.1343,
-         0.3501
+         0.1298,
+         0.9285,
+         -0.3479
         ],
         [
-         0.2487,
-         0.9189,
-         -0.3061
+         0.9201,
+         -0.2435,
+         -0.3067
         ],
         [
-         -0.2806,
-         0.3708,
-         0.8853
+         -0.3695,
+         -0.2803,
+         -0.8859
         ]
        ]
       }
@@ -6984,8 +7025,8 @@
       0.756
      ],
      "beside": null,
-     "note": "the four Kir2.1 subunits",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four Kir2.1 subunits; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:107-128,148-156; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb7zdz"
      ],
@@ -7019,19 +7060,19 @@
       ],
       "axes": [
        [
+        -0.004,
         1.0,
-        0.0,
+        0.0003
+       ],
+       [
+        1.0,
+        0.004,
         0.0
        ],
        [
         0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        0.0003,
+        -1.0
        ]
       ]
      },
@@ -7048,25 +7089,25 @@
         4.5
        ],
        "centre_nm": [
-        0.0,
         -1.05,
+        0.0,
         0.85
        ],
        "axes": [
         [
-         0.746,
-         0.658,
-         0.1026
+         -0.661,
+         0.7434,
+         -0.1024
         ],
         [
-         -0.6638,
-         0.7471,
-         0.0348
+         0.7444,
+         0.6668,
+         0.035
         ],
         [
-         -0.0537,
-         -0.0941,
-         0.9941
+         0.0943,
+         -0.0531,
+         -0.9941
         ]
        ]
       },
@@ -7080,25 +7121,25 @@
         4.5
        ],
        "centre_nm": [
-        0.0,
         1.05,
+        0.0,
         -0.85
        ],
        "axes": [
         [
-         0.7406,
-         -0.664,
-         -0.1027
+         0.661,
+         0.7433,
+         0.1029
         ],
         [
-         0.6699,
-         0.7416,
-         0.0361
+         0.7443,
+         -0.6669,
+         0.0359
         ],
         [
-         0.0522,
-         -0.0955,
-         0.9941
+         0.0953,
+         0.0528,
+         -0.994
         ]
        ]
       }
@@ -7110,8 +7151,8 @@
       0.721
      ],
      "beside": null,
-     "note": "the two NKCC1 subunits, each with its part inside the cell; the drug bound in the entry, bumetanide, is left out of the measure",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the two NKCC1 subunits, each with its part inside the cell; the drug bound in the entry, bumetanide, is left out of the measure; it stands on the axis its two chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:396-405,455-486,542-598; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb9c0h"
      ],
@@ -8437,19 +8478,19 @@
       ],
       "axes": [
        [
-        1.0,
-        0.0,
+        0.0418,
+        0.9983,
+        0.0397
+       ],
+       [
+        0.9991,
+        -0.0419,
         0.0
        ],
        [
-        0.0,
-        1.0,
-        0.0
-       ],
-       [
-        0.0,
-        0.0,
-        1.0
+        0.0017,
+        0.0396,
+        -0.9992
        ]
       ]
      },
@@ -8466,25 +8507,25 @@
         5.5
        ],
        "centre_nm": [
-        0.04,
         -2.16,
-        1.12
+        0.0,
+        1.11
        ],
        "axes": [
         [
-         0.7356,
-         -0.6142,
-         -0.2858
+         0.644,
+         0.6973,
+         0.3147
         ],
         [
-         0.665,
-         0.7351,
-         0.1317
+         0.7064,
+         -0.6999,
+         0.1052
         ],
         [
-         0.1292,
-         -0.287,
-         0.9492
+         0.2937,
+         0.1546,
+         -0.9433
         ]
        ]
       },
@@ -8498,25 +8539,25 @@
         5.5
        ],
        "centre_nm": [
-        -0.14,
         1.12,
+        0.0,
         2.15
        ],
        "axes": [
         [
-         0.6848,
-         -0.2883,
-         0.6693
+         0.3178,
+         0.6981,
+         -0.6416
         ],
         [
-         0.7218,
-         0.1417,
-         -0.6774
+         -0.1125,
+         0.6997,
+         0.7055
         ],
         [
-         0.1005,
-         0.947,
-         0.3051
+         0.9415,
+         -0.152,
+         0.3009
         ]
        ]
       },
@@ -8530,25 +8571,25 @@
         5.5
        ],
        "centre_nm": [
-        -0.04,
         2.15,
-        -1.12
+        0.0,
+        -1.11
        ],
        "axes": [
         [
-         0.6565,
-         0.6725,
-         0.3417
+         -0.6439,
+         0.6971,
+         -0.3154
         ],
         [
-         0.7321,
-         -0.6772,
-         -0.0739
+         0.7071,
+         0.6996,
+         0.1028
         ],
         [
-         0.1817,
-         0.2987,
-         -0.9369
+         0.2923,
+         -0.1568,
+         -0.9434
         ]
        ]
       },
@@ -8562,25 +8603,25 @@
         5.5
        ],
        "centre_nm": [
-        0.13,
         -1.11,
+        0.0,
         -2.15
        ],
        "axes": [
         [
-         0.7096,
-         0.342,
-         -0.6161
+         -0.3131,
+         0.6983,
+         0.6437
         ],
         [
-         0.6741,
-         -0.0751,
-         0.7348
+         -0.1045,
+         -0.699,
+         0.7074
         ],
         [
-         0.205,
-         -0.9367,
-         -0.2839
+         0.944,
+         0.1542,
+         0.2918
         ]
        ]
       }
@@ -8592,8 +8633,8 @@
       0.821
      ],
      "beside": null,
-     "note": "the four Slo1 subunits of a BK channel, with calcium bound",
-     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "note": "the four Slo1 subunits of a BK channel, with calcium bound; it stands on its pore, the axis its four chains turn about, the outside of the cell up",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:1-21,135-149,196-199,257-270,294-302; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
      "sources": [
       "catalogue:pdb6v38"
      ],
@@ -8717,6 +8758,22 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-signal-recognition-particle-g/2XXA-assembly1.cif.gz"
   },
+  "catalogue:pdb31vk": {
+   "text": "Protein Data Bank entry 31VK: Chloroplast 70S ribosome (Sinapis alba). Electron microscopy, 1.76 Å; Sinapis alba, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/31VK",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "thalecress/wwpdb-relatives-h/31VK.cif.gz"
+  },
+  "catalogue:pdb36qu": {
+   "text": "Protein Data Bank entry 36QU: Arabidopsis thaliana V-type ATPase, State 1. Electron microscopy, 3 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/36QU",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "thalecress/wwpdb-v-atpase-g/36QU.cif.gz"
+  },
   "catalogue:pdb3lut": {
    "text": "Protein Data Bank entry 3LUT: A Structural Model for the Full-length Shaker Potassium Channel Kv1.2. X-ray diffraction, 2.9 Å; its first biological assembly; Rattus norvegicus, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/3LUT",
@@ -8805,6 +8862,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-spliceosome-g/6FF7.cif.gz"
   },
+  "catalogue:pdb6fkf": {
+   "text": "Protein Data Bank entry 6FKF: Chloroplast F1Fo conformation 1. Electron microscopy, 3.15 Å; Spinacia oleracea, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6FKF",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "thalecress/wwpdb-relatives-h/6FKF.cif.gz"
+  },
   "catalogue:pdb6gyn": {
    "text": "Protein Data Bank entry 6GYN: Structure of human HCN4 hyperpolarization-activated cyclic nucleotide-gated ion channel. Electron microscopy, 3.4 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/6GYN",
@@ -8869,6 +8934,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-rna-polymerase/6P1K.cif.gz"
   },
+  "catalogue:pdb6ray": {
+   "text": "Protein Data Bank entry 6RAY: D. melanogaster CMG-DNA, State 2A. Electron microscopy, 4.28 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6RAY",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "fruitfly/wwpdb-cmg-helicase-g/6RAY.cif.gz"
+  },
   "catalogue:pdb6s7o": {
    "text": "Protein Data Bank entry 6S7O: Cryo-EM structure of human oligosaccharyltransferase complex OST-A. Electron microscopy, 3.5 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/6S7O",
@@ -8917,6 +8990,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-cmg-helicase-g/6XTX.cif.gz"
   },
+  "catalogue:pdb6xyw": {
+   "text": "Protein Data Bank entry 6XYW: Structure of the plant mitochondrial ribosome. Electron microscopy, 3.86 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6XYW",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "thalecress/wwpdb-mitochondrial-ribosome-g/6XYW.cif.gz"
+  },
   "catalogue:pdb7d59": {
    "text": "Protein Data Bank entry 7D59: cryo-EM structure of human RNA polymerase III in apo state. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7D59",
@@ -8948,6 +9029,14 @@
    "class": "permissive",
    "accessed": "2026-12-22",
    "saved": "planarian/wwpdb-units-h/7JJP.cif.gz"
+  },
+  "catalogue:pdb7jk6": {
+   "text": "Protein Data Bank entry 7JK6: Structure of Drosophila ORC in the active conformation. Electron microscopy, 4 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7JK6",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "fruitfly/wwpdb-origin-recognition-complex-g/7JK6.cif.gz"
   },
   "catalogue:pdb7kzm": {
    "text": "Protein Data Bank entry 7KZM: Outer dynein arm bound to doublet microtubules from C. reinhardtii. Electron microscopy, 7.5 Å; Chlamydomonas reinhardtii, by the entry's own source records.",
@@ -8989,6 +9078,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-signal-recognition-particle-g/7NFX.cif.gz"
   },
+  "catalogue:pdb7o3h": {
+   "text": "Protein Data Bank entry 7O3H: Murine CIII2 focus-refined from supercomplex CICIII2. Electron microscopy, 2.6 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7O3H",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "mouse/wwpdb-complex-iii-g/7O3H.cif.gz"
+  },
   "catalogue:pdb7oba": {
    "text": "Protein Data Bank entry 7OBA: Cryo-EM structure of human RNA Polymerase I in complex with RRN3. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7OBA",
@@ -9004,6 +9101,14 @@
    "class": "permissive",
    "accessed": "2026-12-13",
    "saved": "planarian/wwpdb-units-m/7PHH.cif.gz"
+  },
+  "catalogue:pdb7psa": {
+   "text": "Protein Data Bank entry 7PSA: The acetogenin-bound complex I of Mus musculus resolved to 3.4 angstroms. Electron microscopy, 3.4 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7PSA",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "mouse/wwpdb-complex-i-g/7PSA.cif.gz"
   },
   "catalogue:pdb7qyb": {
    "text": "Protein Data Bank entry 7QYB: Proteasome-ZFAND5 Complex Z-C state. Electron microscopy, 4.1 Å; Homo sapiens, by the entry's own source records.",
@@ -9117,6 +9222,14 @@
    "accessed": "2026-12-22",
    "saved": "planarian/wwpdb-units-h/7ZDZ.cif.gz"
   },
+  "catalogue:pdb8b9z": {
+   "text": "Protein Data Bank entry 8B9Z: Drosophila melanogaster complex I in the Active state (Dm1). Electron microscopy, 3.28 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8B9Z",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "fruitfly/wwpdb-complex-i-g/8B9Z.cif.gz"
+  },
   "catalogue:pdb8bkz": {
    "text": "Protein Data Bank entry 8BKZ: GroEL:GroES-ATP complex under continuous turnover conditions. Electron microscopy, 2.3 Å; Escherichia coli, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8BKZ",
@@ -9124,6 +9237,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-chaperonin-g/8BKZ.cif.gz"
+  },
+  "catalogue:pdb8bpx": {
+   "text": "Protein Data Bank entry 8BPX: Cryo-EM structure of the Arabidopsis thaliana I+III2 supercomplex (Complete composition). Electron microscopy, 2.09 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8BPX",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "thalecress/wwpdb-complex-i-g/8BPX.cif.gz"
   },
   "catalogue:pdb8c5v": {
    "text": "Protein Data Bank entry 8C5V: Chemotaxis core signalling unit from E protein lysed E. coli cells. Electron microscopy, 12.0 Å; Escherichia coli, by the entry's own source records.",
@@ -9172,6 +9293,22 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-emc-g/8J0N.cif.gz"
   },
+  "catalogue:pdb8j6z": {
+   "text": "Protein Data Bank entry 8J6Z: Cryo-EM structure of the Arabidopsis thaliana photosystem I(PSI-LHCII-ST2). Electron microscopy, 2.79 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8J6Z",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "thalecress/wwpdb-photosystem-i-g/8J6Z.cif.gz"
+  },
+  "catalogue:pdb8pw6": {
+   "text": "Protein Data Bank entry 8PW6: C respirasome from murine liver. Electron microscopy, 3.3 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8PW6",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "mouse/wwpdb-complex-iv-g/8PW6.cif.gz"
+  },
   "catalogue:pdb8s0d": {
    "text": "Protein Data Bank entry 8S0D: H. sapiens MCM bound to double stranded DNA and ORC1-6. Electron microscopy, 3.6 Å; Homo sapiens (the chains measured), by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8S0D",
@@ -9179,6 +9316,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-origin-recognition-complex-g/8S0D.cif.gz"
+  },
+  "catalogue:pdb8scx": {
+   "text": "Protein Data Bank entry 8SCX: Cryo-EM structure of the core TIM23 complex from S. cerevisiae. Electron microscopy, 2.7 Å; Mus musculus, Saccharomyces cerevisiae, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8SCX",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "human/wwpdb-relatives-h/8SCX.cif.gz"
   },
   "catalogue:pdb8sgj": {
    "text": "Protein Data Bank entry 8SGJ: Cryo-EM structure of human NCX1 in apo inactivated state. Electron microscopy, 3.1 Å; Homo sapiens (the chains measured), by the entry's own source records.",
@@ -9244,6 +9389,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-cytoplasmic-dynein-g/9BLY.cif.gz"
   },
+  "catalogue:pdb9brs": {
+   "text": "Protein Data Bank entry 9BRS: Intact V-ATPase State 2 in synaptophysin knock-out isolated synaptic vesicles. Electron microscopy, 4.4 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9BRS",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "mouse/wwpdb-v-atpase-g/9BRS.cif.gz"
+  },
   "catalogue:pdb9c0h": {
    "text": "Protein Data Bank entry 9C0H: Phosphorylated human NKCC1 in complex with bumetanide. Electron microscopy, 2.5 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9C0H",
@@ -9259,6 +9412,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-tat-translocase-g/9DZZ.cif.gz"
+  },
+  "catalogue:pdb9es7": {
+   "text": "Protein Data Bank entry 9ES7: Cryo-EM structure of Spinacia oleracea cytochrome b6f complex with water molecules at 1.94 A resolution. Electron microscopy, 1.94 Å; Spinacia oleracea, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9ES7",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "thalecress/wwpdb-relatives-h/9ES7.cif.gz"
+  },
+  "catalogue:pdb9etm": {
+   "text": "Protein Data Bank entry 9ETM: cryoEM structure of the Drosophila melanogaster TOM core complex. Electron microscopy, 3.35 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9ETM",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "fruitfly/wwpdb-tom-complex-g/9ETM.cif.gz"
   },
   "catalogue:pdb9ga4": {
    "text": "Protein Data Bank entry 9GA4: MtUvrA2UvrB2 bound to damaged oligonucleotide. Electron microscopy, 3.7 Å; its proteins of Mycobacterium tuberculosis, by the entry's own source records.",
@@ -9284,6 +9453,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-complex-i-g/9I4I.cif.gz"
   },
+  "catalogue:pdb9i4t": {
+   "text": "Protein Data Bank entry 9I4T: Photosystem II from Arabidopsis thaliana. Electron microscopy, 2.44 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9I4T",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "thalecress/wwpdb-photosystem-ii-g/9I4T.cif.gz"
+  },
   "catalogue:pdb9i7u": {
    "text": "Protein Data Bank entry 9I7U: Cryo-EM structure of NDUFA4 bound complex IV within the respirasome complex. Electron microscopy, 3.15 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9I7U",
@@ -9299,6 +9476,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-complex-ii-g/9KC4.cif.gz"
+  },
+  "catalogue:pdb9l58": {
+   "text": "Protein Data Bank entry 9L58: CryoEM structure of Arabidopsis thaliana Col-0 Rubisco with D4 symmetry. Electron microscopy, 1.76 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9L58",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "thalecress/wwpdb-relatives-h/9L58.cif.gz"
+  },
+  "catalogue:pdb9mu7": {
+   "text": "Protein Data Bank entry 9MU7: Structure of a native Drosophila melanogaster Pol II Elongation Complex with a well-defined Rpb4/Rpb7 stalk. Electron microscopy, 3.44 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9MU7",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17",
+   "saved": "fruitfly/wwpdb-rna-polymerase-g/9MU7.cif.gz"
   },
   "catalogue:pdb9mxv": {
    "text": "Protein Data Bank entry 9MXV: Human Vault Cage in complex with ADP. Electron microscopy, 2.68 Å; its first biological assembly; Homo sapiens, by the entry's own source records.",
@@ -9347,6 +9540,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-mitochondrial-ribosome-g/9S7C.cif.gz"
+  },
+  "catalogue:pdb9sob": {
+   "text": "Protein Data Bank entry 9SOB: Structural Model of the Nuclear Pore Complex in Arabidopsis thaliana. Electron microscopy, 35 Å; an integrative model; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9SOB",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "thalecress/wwpdb-relatives-h/9SOB.cif.gz"
   },
   "catalogue:pdb9tsz": {
    "text": "Protein Data Bank entry 9TSZ: Human condensin II bound to ADP-BeF3 in autoinhibited conformation. Electron microscopy, 4.6 Å; Homo sapiens, by the entry's own source records.",
@@ -9594,36 +9795,6 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
-  "gathered:fruitfly:pdb6ray": {
-   "text": "Protein Data Bank entry 6RAY: D. melanogaster CMG-DNA, State 2A. Electron microscopy, 4.28 Å.",
-   "url": "https://www.rcsb.org/structure/6RAY",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:fruitfly:pdb7jk6": {
-   "text": "Protein Data Bank entry 7JK6: Structure of Drosophila ORC in the active conformation. Electron microscopy, 4.0 Å.",
-   "url": "https://www.rcsb.org/structure/7JK6",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:fruitfly:pdb8b9z": {
-   "text": "Protein Data Bank entry 8B9Z: Drosophila melanogaster complex I in the Active state (Dm1). Electron microscopy, 3.28 Å.",
-   "url": "https://www.rcsb.org/structure/8B9Z",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:fruitfly:pdb9etm": {
-   "text": "Protein Data Bank entry 9ETM: cryoEM structure of the Drosophila melanogaster TOM core complex. Electron microscopy, 3.35 Å.",
-   "url": "https://www.rcsb.org/structure/9ETM",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:fruitfly:pdb9mu7": {
-   "text": "Protein Data Bank entry 9MU7: Structure of a native Drosophila melanogaster Pol II Elongation Complex with a well-defined Rpb4/Rpb7 stalk. Electron microscopy, 3.44 Å.",
-   "url": "https://www.rcsb.org/structure/9MU7",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:fruitfly:uniprot": {
    "text": "UniProtKB, release 2026_04: the entries the species' atlas keeps, one for each gene, reviewed or not, of the reference proteome UP000000803 (Drosophila melanogaster), their keywords and the Gene Ontology terms UniProt gives them, read from the saved copies in fruitfly/uniprot-fruitfly-reference-proteome, the keywords from fruitfly/uniprot-fruitfly-keywords-g (release 2026_04), the SUBUNIT comments from fruitfly/uniprot-fruitfly-subunit-g (release 2026_04).",
    "url": "https://www.uniprot.org",
@@ -9742,24 +9913,6 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
-  "gathered:mouse:pdb7o3h": {
-   "text": "Protein Data Bank entry 7O3H: Murine CIII2 focus-refined from supercomplex CICIII2. Electron microscopy, 2.6 Å.",
-   "url": "https://www.rcsb.org/structure/7O3H",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:mouse:pdb7psa": {
-   "text": "Protein Data Bank entry 7PSA: The acetogenin-bound complex I of Mus musculus resolved to 3.4 angstroms. Electron microscopy, 3.4 Å.",
-   "url": "https://www.rcsb.org/structure/7PSA",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:mouse:pdb8pw6": {
-   "text": "Protein Data Bank entry 8PW6: C respirasome from murine liver. Electron microscopy, 3.3 Å.",
-   "url": "https://www.rcsb.org/structure/8PW6",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:mouse:pdb8q6t": {
    "text": "Protein Data Bank entry 8Q6T: Helical reconstruction of the relaxed thick filament from FIB milled left ventricular mouse myofibrils. Electron microscopy, 18.0 Å.",
    "url": "https://www.rcsb.org/structure/8Q6T",
@@ -9775,12 +9928,6 @@
   "gathered:mouse:pdb9a8l": {
    "text": "Protein Data Bank entry 9A8L: Modeling of Mouse NPC basket. RCSB's record of the entry gives no experimental method and no resolution.",
    "url": "https://www.rcsb.org/structure/9A8L",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:mouse:pdb9brs": {
-   "text": "Protein Data Bank entry 9BRS: Intact V-ATPase State 2 in synaptophysin knock-out isolated synaptic vesicles. Electron microscopy, 4.4 Å.",
-   "url": "https://www.rcsb.org/structure/9BRS",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -9948,45 +10095,9 @@
    "licence": "CC BY 4.0, as PaxDb's home page declares for the database; saved in human/terms-paxdb-g",
    "class": "permissive"
   },
-  "gathered:thalecress:pdb36qu": {
-   "text": "Protein Data Bank entry 36QU: Arabidopsis thaliana V-type ATPase, State 1. Electron microscopy, 3.0 Å.",
-   "url": "https://www.rcsb.org/structure/36QU",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:thalecress:pdb6xyw": {
-   "text": "Protein Data Bank entry 6XYW: Structure of the plant mitochondrial ribosome. Electron microscopy, 3.86 Å.",
-   "url": "https://www.rcsb.org/structure/6XYW",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:thalecress:pdb8bpx": {
-   "text": "Protein Data Bank entry 8BPX: Cryo-EM structure of the Arabidopsis thaliana I+III2 supercomplex (Complete composition). Electron microscopy, 2.09 Å.",
-   "url": "https://www.rcsb.org/structure/8BPX",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:thalecress:pdb8j6z": {
-   "text": "Protein Data Bank entry 8J6Z: Cryo-EM structure of the Arabidopsis thaliana photosystem I(PSI-LHCII-ST2). Electron microscopy, 2.79 Å.",
-   "url": "https://www.rcsb.org/structure/8J6Z",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
   "gathered:thalecress:pdb9h3g": {
    "text": "Protein Data Bank entry 9H3G: Structure of the Arabidopsis thaliana 80S ribosome in complex with P- and E-site tRNAs and mRNA. Electron microscopy, 1.82 Å.",
    "url": "https://www.rcsb.org/structure/9H3G",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:thalecress:pdb9i4t": {
-   "text": "Protein Data Bank entry 9I4T: Photosystem II from Arabidopsis thaliana. Electron microscopy, 2.44 Å.",
-   "url": "https://www.rcsb.org/structure/9I4T",
-   "licence": "CC0 1.0",
-   "class": "permissive"
-  },
-  "gathered:thalecress:pdb9sob": {
-   "text": "Protein Data Bank entry 9SOB: Structural Model of the Nuclear Pore Complex in Arabidopsis thaliana. Electron microscopy, 35.0 Å.",
-   "url": "https://www.rcsb.org/structure/9SOB",
    "licence": "CC0 1.0",
    "class": "permissive"
   },

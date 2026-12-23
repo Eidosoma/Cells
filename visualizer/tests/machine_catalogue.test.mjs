@@ -355,7 +355,7 @@ test("a species' machines: its own entries, and the law inventory's units its at
   assert.equal(catalogue.item("ecoli", "machine:uvrabc").size.of, "Mycobacterium tuberculosis", "no entry holds E. coli's own UvrA and UvrB together");
   assert.ok(!catalogue.item("syn3a", "machine:ftsh").sized, "Syn3A's FtsH takes no size from E. coli's cage: a card");
   // The thale cress: its 80S drawn at the human's measure, and its ER calcium pump at the human's SERCA2b, the unit its atlas finds.
-  assert.deepEqual(catalogue.of("thalecress").filter((item) => item.sized).map((item) => item.id).sort(), ["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44", "unit.U45"]); // the units its atlas finds there, each at a human structure: two calcium pumps and, since 22 December 2026 both, the two cotransporters of chloride
+  assert.deepEqual(catalogue.of("thalecress").filter((item) => item.unit).map((item) => [item.id, Boolean(item.sized)]), [["unit.U40", true], ["unit.U41", true], ["unit.U44", true], ["unit.U45", true]]); // the units its atlas finds there, each at a human structure: two calcium pumps and, since 22 December 2026 both, the two cotransporters of chloride
   // The list and the text page: every machine once, by group (what was looked for by family and not found, apart).
   for (const species of SPECIES) {
     const shelfLabel = core.benches[species]?.shelf_label || "Organelles";
@@ -526,12 +526,50 @@ test("the animals' benches: the machines they share, each measured from a struct
   const arm = catalogue.item("planarian", "machine:axonemal-dynein");
   assert.deepEqual([arm.size.entry, arm.size.of, arm.size.parts.map((part) => part.id)], ["7KZM", "Chlamydomonas reinhardtii", ["arm", "docking-complex", "doublet"]]);
   assert.match(howBig("planarian", "machine:axonemal-dynein"), /Protein Data Bank entry 7KZM, a structure of Chlamydomonas reinhardtii \(one of Schmidtea mediterranea: none in hand\).* An approximation for this species.* a piece of a cilium's axoneme, not the whole: one outer dynein arm .* standing on a strip of its doublet microtubule's wall, two protofilaments seven tubulins long/);
-  assert.ok(!catalogue.item("human", "machine:axonemal-dynein").size, "the human's own entry (8J07) holds the arm's heavy chains at 16 to 18 per cent: its card stays, as only the planarian borrows a size");
+// On the human's own bench too since 22 December 2026: its own entry (8J07) holds the arm's heavy chains at 16 to 18 per cent.
+  assert.match(howBig("human", "machine:axonemal-dynein"), /^Drawn from Protein Data Bank entry 7KZM, a structure of Chlamydomonas reinhardtii \(the gathering's pick of Homo sapiens's own, entry 8J07, is not measured\)\. An approximation for this species/);
+  // Every machine of the human's, the mouse's and the fruit fly's benches is drawn since 22 December 2026, and the thale cress's but
+  // five: four that no protein of it is named with, and cytoplasmic dynein, of which it is named with light chains alone.
+  const cards = (species) => catalogue.of(species).filter((item) => !item.size).map((item) => item.id.replace("machine:", "")).sort();
+  assert.deepEqual(["human", "mouse", "fruitfly", "thalecress"].map(cards), [[], [], [], ["axonemal-dynein", "cytoplasmic-dynein", "dynactin", "myosin-ii", "tom-complex"]]);
+  for (const id of cards("thalecress")) assert.match(howBig("thalecress", `machine:${id}`), id === "cytoplasmic-dynein" ? /are light chains, and none is a heavy chain, which is its motor/ : /name none of its proteins with this machine/, id);
+  // A species' own structure first, wherever one holds the machine: these, and no other (its filaments, vault and ribosome are told above).
+  const OWN = {
+    mouse: { "complex-i": "7PSA", "complex-iii": "7O3H", "complex-iv": "8PW6", "v-atpase": "9BRS" },
+    fruitfly: { "cmg-helicase": "6RAY", "complex-i": "8B9Z", "origin-recognition-complex": "7JK6", "rna-polymerase": "9MU7", "tom-complex": "9ETM" },
+    thalecress: { "complex-i": "8BPX", "complex-iii": "8BPX", "mitochondrial-ribosome": "6XYW", "nuclear-pore": "9SOB", "photosystem-i": "8J6Z", "photosystem-ii": "9I4T", rubisco: "9L58", "v-atpase": "36QU" },
+  };
+  const organismOf = (species) => read(`data/species/${species}.json`).organism.split(" ").slice(0, 2).join(" ");
+  for (const [species, entries] of Object.entries(OWN)) {
+    const own = catalogue.of(species).filter((item) => !item.unit && item.size?.of === organismOf(species));
+    assert.deepEqual(Object.fromEntries(own.map((item) => [item.id.replace("machine:", ""), item.size.entry]).sort()), entries, species);
+    for (const item of own) assert.doesNotMatch(howBig(species, item.id), /approximation|none in hand/, `${species} ${item.id}`);
+  }
+  // A relative's structure joins none of its proteins to the species' own; the species' own does. Planted: a relative's size with a
+  // protein on a chain; and in the builder, a size borrowed for a machine that no protein of the species is named with.
+  const joined = (from) => ["human", "mouse", "planarian", "fruitfly", "thalecress"].flatMap((species) => from.of(species).filter((item) => !item.unit && item.size?.of && item.size.of !== organismOf(species) && [...(item.size.chains || []), ...(item.size.parts || [])].some((body) => body.protein || body.proteins)).map((item) => `${species} ${item.id}`));
+  assert.deepEqual(joined(catalogue), []);
+  assert.ok(catalogue.item("mouse", "machine:complex-i").size.chains.filter((chain) => chain.protein).length >= 40, "the mouse's own complex I: its chains are its proteins");
+  const planted = structuredClone(raw.entries);
+  planted.find((entry) => entry.species === "mouse" && entry.id === "atp-synthase").size.chains[0].protein = "P25705";
+  assert.deepEqual(joined(new Catalogue({ ...raw, entries: planted }, scene)), ["mouse machine:atp-synthase"]);
+  const asked = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b
+def tried(rows, of, route=None):
+    machine = {"kind": "made", "proteins": {"rows": rows}}
+    try:
+        return b.joined_to(machine, {"organism": "Mus musculus C57BL/6", "route": route}, {"of": of}, "made") is machine
+    except b.Breach as error:
+        return str(error)
+print(json.dumps([tried([1], "Mus musculus"), tried([1], "Homo sapiens"), tried([1], "Mus musculus", "family"), tried([], "Homo sapiens")]))`, path.join(ROOT, "tools")], { encoding: "utf8" }));
+  assert.deepEqual(asked.slice(0, 3), [true, false, false], "joined: the species' own, by its own records; not a relative's, nor by family");
+  assert.match(asked[3], /no protein of the species is named with this machine, so no relative's size is borrowed for it/);
+  // One model alone gives the thale cress's own pore: said as one, and its size as an indication from it.
+  assert.match(howBig("thalecress", "machine:nuclear-pore"), /^A ring .* 130\.9 nm across and 67\.5 nm tall, with an opening of 44\.2 nm, by the viewer's own measure of a model, a structure of Arabidopsis thaliana: an indication, from one model\. The model: 9SOB/);
   // Laid along its strip (the measure's --frame-along), the arm standing on it, as its card says; the human entry's two kinds of
-  // outer-arm heavy chain beside the alga's three, and that no source in hand gives a planarian's. Planted: laid along a part
+  // outer-arm heavy chain beside the alga's three, and that no source in hand gives another species'. Planted: laid along a part
   // the size does not hold, the card says nothing of it.
   assert.equal(arm.size.laid_along, "doublet");
-  assert.match(howBig("planarian", "machine:axonemal-dynein"), /The human's entry 8J07 holds two kinds of outer-arm heavy chain, DNAH5 and DNAH9, four copies each in its 96 nm repeat, where the alga's arm drawn here holds three; no source in hand gives a planarian's\..* Laid with a strip of its doublet's wall along the tray, the rest standing on it\./);
+  assert.match(howBig("planarian", "machine:axonemal-dynein"), /The human's entry 8J07 holds two kinds of outer-arm heavy chain, DNAH5 and DNAH9, four copies each in its 96 nm repeat, where the alga's arm drawn here holds three; no source in hand gives the number for the other species it is drawn for\..* Laid with a strip of its doublet's wall along the tray, the rest standing on it\./);
   assert.doesNotMatch(sizeWords(catalogue, { ...arm.size, laid_along: "stalk" }, { organism: "Schmidtea mediterranea", species: "planarian" }), /along the tray/);
   assert.deepEqual(arm.size.parts.find((part) => part.id === "doublet").axes[0], [1, 0, 0], "the strip's longest axis along the tray");
   assert.ok(arm.size.parts.find((part) => part.id === "arm").centre_nm[1] > arm.size.parts.find((part) => part.id === "doublet").centre_nm[1], "the arm above its strip");
@@ -748,6 +786,50 @@ print(json.dumps([tried(lambda units: None), tried(lambda units: units["unit.U05
   const shades = lens.bodyColours("unit.U36");
   assert.ok(new Set(shades).size >= 2, "the chains of one kind are told apart by the hemichannel that holds them");
   assert.notEqual(shades[0], shades[8], "the two hemichannels differ");
+  // A machine or unit chosen is never as pale as those that are not: at Subunits a body of it at least is within a tenth of the way
+  // from its full colour (its part's hue, or its tray's) to the ground, and with one kind of chain and no named part every body is within a seventh of the way to the ground;
+  // at Shape a chain that no part holds has that colour too (22 December 2026: the BK channel stood washed out). Planted: the shades
+  // it had then.
+  const paleness = (view, id) => {
+    const { bodies } = view.built.get(id).bodies.userData, palette = view.stage.palette;
+    const group = palette[GROUP_HUE[view.shapeMeshes.get(id).entry.group]] || palette.ghost, ground = new THREE.Color(palette.bg);
+    return bodies.map((body, index) => {
+      const full = new THREE.Color(palette[body.hue] || group), now = new THREE.Color();
+      view.built.get(id).bodies.getColorAt(index, now);
+      const all = Math.hypot(ground.r - full.r, ground.g - full.g, ground.b - full.b);
+      return Math.hypot(now.r - full.r, now.g - full.g, now.b - full.b) / all;
+    });
+  };
+  const washed = (view, id) => { const pale = paleness(view, id); return Math.min(...pale) > 0.1 || (!view.item(id).size.parts.length && new Set(view.item(id).size.chains.map((chain) => chain.entity)).size === 1 && Math.max(...pale) > 1 / 7); };
+  for (const species of SPECIES) {
+    const { lens: bench } = lensFor(species);
+    for (const item of catalogue.of(species).filter((value) => value.size?.shape === "measured" && value.size.chains?.length > 1)) {
+      bench.setSelection(item.id);
+      bench.setMode("3");
+      assert.ok(!washed(bench, item.id), `${species} ${item.id}: ${paleness(bench, item.id).map((share) => share.toFixed(2)).join(" ")}`);
+      const [first] = item.size.chains, part = item.size.parts.find((value) => value.entities?.includes(first.entity) || value.chains?.includes(first.id));
+      if (!part && !first.hue) assert.equal(bench.surfaceColour(bench.shapeMeshes.get(item.id).entry)(null, "protein", first).getHexString(), new THREE.Color(bench.stage.palette[GROUP_HUE[item.group]] || bench.stage.palette.ghost).getHexString(), `${species} ${item.id}: at Shape`);
+    }
+  }
+  lens.setSelection("unit.U33");
+  assert.equal(lens.built.get("unit.U33").level, 3, "with no named part it opens at its chains");
+  assert.ok(!washed(lens, "unit.U33"));
+  lens.built.get("unit.U33").bodies.userData.bodies.forEach((body, index) => { body.shade = 0.7 + (index % 2) * 0.3; });
+  lens.shadeParts("unit.U33");
+  assert.ok(washed(lens, "unit.U33"));
+  // A unit of like chains stands on the axis they turn about (22 December 2026), wherever its measure gives one: a ring's chains at
+  // one height and one distance from it. Planted: the same channel on its side.
+  const lying = (size) => [...(size.parts.length ? size.parts : [null])].some((part) => {
+    const like = size.chains.filter((chain) => chain.entity === size.chains[0].entity && (!part || part.entities?.includes(chain.entity) || part.chains?.includes(chain.id)));
+    if (like.length < 2) return false;
+    const heights = like.map((chain) => chain.centre_nm[1]), out = like.map((chain) => Math.hypot(chain.centre_nm[0], chain.centre_nm[2]));
+    return Math.max(...heights) - Math.min(...heights) > 0.2 || Math.max(...out) - Math.min(...out) > 0.2;
+  });
+  const upright = units.map((id) => catalogue.item("human", id).size).filter((size) => size.chains.length > 1);
+  assert.deepEqual(upright.filter(lying).map((size) => size.entry), []);
+  for (const id of ["unit.U07", "unit.U11", "unit.U13", "unit.U19", "unit.U20", "unit.U22", "unit.U33"]) assert.match(big("human", id), /it stands on its pore, the axis its four chains turn about, the outside of the cell up/, id);
+  const bk = catalogue.item("human", "unit.U33").size;
+  assert.ok(lying({ ...bk, chains: bk.chains.map((chain) => ({ ...chain, centre_nm: [chain.centre_nm[1], chain.centre_nm[0], chain.centre_nm[2]] })) }));
 });
 
 test("a measured machine chosen shows its parts, each in its own shade, and each can be chosen", () => {
@@ -911,7 +993,7 @@ test("the dossiers on the benches: which machines, named by what, their proteins
   const back = doorsFor({ id: `own:human:p@x:${door.find}` }, scene, { species: "human" });
   assert.ok(back.some((value) => value.lens === "machines" && value.value === "machine:proteasome" && /^It is a part of the proteasome: show it in Machines$/.test(value.label)), JSON.stringify(back));
   // The thale cress's ribosome: the human's structure, said plainly; the ER calcium pump's choice of entry, said in the overlay.
-  assert.match(fact(words("thalecress", "machine:ribosome"), "How big"), /a structure of Homo sapiens \(one of Arabidopsis thaliana: none in hand\)/);
+  assert.match(fact(words("thalecress", "machine:ribosome"), "How big"), /a structure of Homo sapiens \(the gathering's pick of Arabidopsis thaliana's own, entry 9H3G, is not measured\)/);
   assert.match(overlay.measures["animals-serca"].chosen, /1SU4/);
   // "Also named by" is a dossier's sentence with its sources, never a file's text (a record's words stay the record's).
   for (const species of SPECIES) for (const item of catalogue.of(species)) if (item.entry?.also_named) assert.ok(typeof item.entry.also_named.text === "string" && item.entry.also_named.text.length < 600 && item.entry.also_named.sources?.length, `${species} ${item.id}`);

@@ -334,16 +334,17 @@ try {
     // Another species: the thale cress, its 80S drawn at the human's measure, and four units at the human structures of
     // the proteins they name (its ER and plasma-membrane calcium pumps and its two chloride cotransporters, the last since 22 December 2026, the others since 13
     // December 2026), and since 16 December 2026 its microtubule and actin filament, stretches of their repeats at the human
-    // structures' measure; its other machines are cards, and the legend holds the card mark.
+    // structures' measure; since 22 December 2026 its other machines too, at its own structures or a relative's, but for five,
+    // which stay cards, and the legend holds the card mark.
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
     const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
-    check("the thale cress's bench: its ribosome, its two filaments and four units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44", "unit.U45"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    check("the thale cress's bench: 35 machines and four units drawn to scale, five cards, and the card mark held in the legend", plant.shapes.length === 39 && ["machine:actin-filament", "machine:microtubule", "machine:ribosome", "machine:photosystem-ii", "machine:rubisco", "machine:nuclear-pore", "unit.U40", "unit.U41", "unit.U44", "unit.U45"].every((id) => plant.shapes.includes(id)) && plant.cards === 5 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
     // A real press on one of its cards.
-    const plantCard = await itemAt("machine:rna-polymerase");
+    const plantCard = await itemAt("machine:tom-complex");
     if (plantCard) await click(plantCard.x, plantCard.y, 1500);
     s = await state();
-    check("a real press on the thale cress's RNA polymerase, a card, chooses it", s.selected === "machine:rna-polymerase" && (await evaluate(`${L}.layout.items.find((i) => i.id === "machine:rna-polymerase")?.type`)) === "card", JSON.stringify([plantCard, s.selected]));
+    check("a real press on the thale cress's TOM complex, a card, chooses it", s.selected === "machine:tom-complex" && (await evaluate(`${L}.layout.items.find((i) => i.id === "machine:tom-complex")?.type`)) === "card", JSON.stringify([plantCard, s.selected]));
     await shot(`${NAME}-thalecress`);
     await errorsAtEnd();
   } else if (CASE === "animals") {
@@ -722,7 +723,7 @@ try {
       ["human", "machine:ribosome", "a machine drawn to scale"],
       ["planarian", "machine:proteasome", "a machine drawn at a relative's size; the planarian is the page's first species"],
       ["mouse", "unit.U39", "a unit drawn to scale"],
-      ["thalecress", "machine:rna-polymerase", "a card"],
+      ["thalecress", "machine:tom-complex", "a card"],
       ["human", "machine:proteasome:chain-U", "a chain of a machine drawn to scale"],
       ["mouse", "machine:ribosome:small", "a part of a machine drawn to scale"],
       ["fruitfly", "machine:ribosome:large", "a part, with no lens named: the address opens Machines"],

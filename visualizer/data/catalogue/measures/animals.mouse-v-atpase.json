@@ -1,0 +1,1480 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 13 turn about, towards 14; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "9BRS": {
+   "entry": "9BRS",
+   "title": "Intact V-ATPase State 2 in synaptophysin knock-out isolated synaptic vesicles",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.4",
+   "left_out": [],
+   "whole": {
+    "atoms": 65548,
+    "axes": [
+     [
+      0.0846,
+      0.9959,
+      -0.033
+     ],
+     [
+      0.9964,
+      -0.0847,
+      0.0
+     ],
+     [
+      -0.0028,
+      -0.0329,
+      -0.9995
+     ]
+    ],
+    "across_nm": [
+     31.9,
+     14.7,
+     12.4
+    ],
+    "farthest_nm": [
+     28.4,
+     16.6,
+     14.0
+    ],
+    "middle_98_percent_nm": [
+     25.5,
+     13.8,
+     11.5
+    ],
+    "radius_of_gyration_nm": 8.32
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "g",
+      "h",
+      "i",
+      "j",
+      "k",
+      "l",
+      "m",
+      "n",
+      "o"
+     ],
+     "turns_deg": [
+      34.6,
+      72.7,
+      107.3,
+      142.7,
+      175.9,
+      145.6,
+      110.3,
+      76.0
+     ],
+     "axes_apart_deg": 1.38,
+     "fit_rms_nm": 0.14
+    },
+    "up": {
+     "entity": "14",
+     "residues": [],
+     "from_the_middle_nm": 14.5
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "8",
+     "entity": "1",
+     "description": "V-type proton ATPase subunit E 1",
+     "atoms": 1823,
+     "centre_nm": [
+      -4.29,
+      7.02,
+      -0.18
+     ],
+     "axes": [
+      [
+       0.2029,
+       0.9706,
+       0.1297
+      ],
+      [
+       0.8823,
+       -0.1237,
+       -0.4541
+      ],
+      [
+       -0.4247,
+       0.2066,
+       -0.8815
+      ]
+     ],
+     "across_nm": [
+      22.4,
+      3.5,
+      3.3
+     ],
+     "farthest_nm": [
+      17.4,
+      4.3,
+      4.6
+     ],
+     "radius_of_gyration_nm": 5.12
+    },
+    {
+     "chain": "9",
+     "entity": "1",
+     "description": "V-type proton ATPase subunit E 1",
+     "atoms": 1823,
+     "centre_nm": [
+      3.08,
+      7.2,
+      3.92
+     ],
+     "axes": [
+      [
+       0.08,
+       0.9654,
+       -0.2483
+      ],
+      [
+       0.9484,
+       0.0029,
+       0.317
+      ],
+      [
+       0.3067,
+       -0.2608,
+       -0.9154
+      ]
+     ],
+     "across_nm": [
+      22.2,
+      4.0,
+      3.3
+     ],
+     "farthest_nm": [
+      17.2,
+      4.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 5.09
+    },
+    {
+     "chain": "Q",
+     "entity": "1",
+     "description": "V-type proton ATPase subunit E 1",
+     "atoms": 1823,
+     "centre_nm": [
+      3.1,
+      7.3,
+      -4.62
+     ],
+     "axes": [
+      [
+       -0.231,
+       0.9705,
+       0.0689
+      ],
+      [
+       0.0207,
+       -0.0659,
+       0.9976
+      ],
+      [
+       0.9727,
+       0.2319,
+       -0.0049
+      ]
+     ],
+     "across_nm": [
+      22.0,
+      3.8,
+      3.3
+     ],
+     "farthest_nm": [
+      17.3,
+      4.4,
+      4.6
+     ],
+     "radius_of_gyration_nm": 5.04
+    },
+    {
+     "chain": "R",
+     "entity": "2",
+     "description": "V-type proton ATPase subunit G 2",
+     "atoms": 925,
+     "centre_nm": [
+      -5.19,
+      4.44,
+      -0.65
+     ],
+     "axes": [
+      [
+       0.1057,
+       0.9477,
+       0.3013
+      ],
+      [
+       0.9884,
+       -0.1334,
+       0.0729
+      ],
+      [
+       0.1092,
+       0.2901,
+       -0.9507
+      ]
+     ],
+     "across_nm": [
+      20.3,
+      4.9,
+      2.0
+     ],
+     "farthest_nm": [
+      15.8,
+      5.5,
+      2.3
+     ],
+     "radius_of_gyration_nm": 4.69
+    },
+    {
+     "chain": "T",
+     "entity": "2",
+     "description": "V-type proton ATPase subunit G 2",
+     "atoms": 925,
+     "centre_nm": [
+      3.21,
+      4.62,
+      5.19
+     ],
+     "axes": [
+      [
+       0.2674,
+       0.9149,
+       -0.3023
+      ],
+      [
+       0.5897,
+       0.0928,
+       0.8023
+      ],
+      [
+       0.7621,
+       -0.3928,
+       -0.5148
+      ]
+     ],
+     "across_nm": [
+      20.9,
+      4.9,
+      1.3
+     ],
+     "farthest_nm": [
+      16.0,
+      5.3,
+      1.5
+     ],
+     "radius_of_gyration_nm": 4.8
+    },
+    {
+     "chain": "V",
+     "entity": "2",
+     "description": "V-type proton ATPase subunit G 2",
+     "atoms": 925,
+     "centre_nm": [
+      4.11,
+      4.64,
+      -5.32
+     ],
+     "axes": [
+      [
+       -0.3548,
+       0.9318,
+       -0.0771
+      ],
+      [
+       -0.5047,
+       -0.1215,
+       0.8547
+      ],
+      [
+       0.787,
+       0.3422,
+       0.5134
+      ]
+     ],
+     "across_nm": [
+      20.7,
+      5.0,
+      1.4
+     ],
+     "farthest_nm": [
+      15.9,
+      5.5,
+      1.6
+     ],
+     "radius_of_gyration_nm": 4.78
+    },
+    {
+     "chain": "6",
+     "entity": "3",
+     "description": "V-type proton ATPase subunit C 1",
+     "atoms": 2931,
+     "centre_nm": [
+      4.13,
+      -3.27,
+      1.88
+     ],
+     "axes": [
+      [
+       -0.2357,
+       -0.0258,
+       0.9715
+      ],
+      [
+       0.1348,
+       0.9891,
+       0.059
+      ],
+      [
+       -0.9624,
+       0.1449,
+       -0.2297
+      ]
+     ],
+     "across_nm": [
+      15.1,
+      4.3,
+      3.4
+     ],
+     "farthest_nm": [
+      11.5,
+      4.9,
+      3.7
+     ],
+     "radius_of_gyration_nm": 3.6
+    },
+    {
+     "chain": "U",
+     "entity": "4",
+     "description": "V-type proton ATPase subunit H",
+     "atoms": 3501,
+     "centre_nm": [
+      -5.83,
+      -0.53,
+      0.42
+     ],
+     "axes": [
+      [
+       0.6561,
+       -0.0797,
+       0.7505
+      ],
+      [
+       0.7252,
+       0.3418,
+       -0.5977
+      ],
+      [
+       -0.2089,
+       0.9364,
+       0.282
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      4.0,
+      3.8
+     ],
+     "farthest_nm": [
+      11.4,
+      4.4,
+      4.3
+     ],
+     "radius_of_gyration_nm": 3.27
+    },
+    {
+     "chain": "a",
+     "entity": "5",
+     "description": "V-type proton ATPase 116 kDa subunit a 1",
+     "atoms": 6117,
+     "centre_nm": [
+      -3.77,
+      -6.52,
+      1.0
+     ],
+     "axes": [
+      [
+       0.3083,
+       0.7714,
+       0.5567
+      ],
+      [
+       0.4174,
+       -0.6356,
+       0.6495
+      ],
+      [
+       0.8548,
+       0.0322,
+       -0.5179
+      ]
+     ],
+     "across_nm": [
+      15.8,
+      9.8,
+      4.8
+     ],
+     "farthest_nm": [
+      13.9,
+      10.2,
+      5.3
+     ],
+     "radius_of_gyration_nm": 4.29
+    },
+    {
+     "chain": "e",
+     "entity": "6",
+     "description": "V-type proton ATPase subunit e 2",
+     "atoms": 623,
+     "centre_nm": [
+      -5.49,
+      -9.82,
+      0.67
+     ],
+     "axes": [
+      [
+       -0.4914,
+       0.8077,
+       -0.3258
+      ],
+      [
+       -0.1311,
+       0.3012,
+       0.9445
+      ],
+      [
+       0.861,
+       0.5069,
+       -0.0422
+      ]
+     ],
+     "across_nm": [
+      8.7,
+      2.7,
+      2.5
+     ],
+     "farthest_nm": [
+      6.9,
+      3.0,
+      2.4
+     ],
+     "radius_of_gyration_nm": 2.11
+    },
+    {
+     "chain": "f",
+     "entity": "7",
+     "description": "Ribonuclease kappa",
+     "atoms": 658,
+     "centre_nm": [
+      -4.0,
+      -9.45,
+      3.48
+     ],
+     "axes": [
+      [
+       -0.0418,
+       0.9798,
+       0.1954
+      ],
+      [
+       -0.015,
+       -0.1961,
+       0.9805
+      ],
+      [
+       0.999,
+       0.038,
+       0.0229
+      ]
+     ],
+     "across_nm": [
+      7.6,
+      2.1,
+      2.0
+     ],
+     "farthest_nm": [
+      6.2,
+      2.2,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.82
+    },
+    {
+     "chain": "X",
+     "entity": "8",
+     "description": "V-type proton ATPase subunit F",
+     "atoms": 875,
+     "centre_nm": [
+      1.31,
+      -1.09,
+      -0.14
+     ],
+     "axes": [
+      [
+       0.1365,
+       0.5671,
+       0.8122
+      ],
+      [
+       -0.1646,
+       0.8215,
+       -0.5459
+      ],
+      [
+       -0.9769,
+       -0.0592,
+       0.2055
+      ]
+     ],
+     "across_nm": [
+      4.5,
+      3.5,
+      2.9
+     ],
+     "farthest_nm": [
+      4.9,
+      3.6,
+      3.2
+     ],
+     "radius_of_gyration_nm": 1.43
+    },
+    {
+     "chain": "d",
+     "entity": "9",
+     "description": "V-type proton ATPase subunit d 1",
+     "atoms": 2842,
+     "centre_nm": [
+      0.54,
+      -4.7,
+      0.41
+     ],
+     "axes": [
+      [
+       0.363,
+       0.1716,
+       0.9159
+      ],
+      [
+       0.9294,
+       0.0042,
+       -0.3691
+      ],
+      [
+       -0.0672,
+       0.9852,
+       -0.158
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      5.5,
+      5.1
+     ],
+     "farthest_nm": [
+      6.0,
+      5.8,
+      6.0
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    {
+     "chain": "c",
+     "entity": "10",
+     "description": "V-type proton ATPase subunit S1",
+     "atoms": 1642,
+     "centre_nm": [
+      1.36,
+      -12.99,
+      -0.41
+     ],
+     "axes": [
+      [
+       0.127,
+       0.9797,
+       0.1551
+      ],
+      [
+       0.9843,
+       -0.1051,
+       -0.142
+      ],
+      [
+       -0.1228,
+       0.1707,
+       -0.9776
+      ]
+     ],
+     "across_nm": [
+      10.3,
+      4.4,
+      3.2
+     ],
+     "farthest_nm": [
+      10.9,
+      4.6,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "p",
+     "entity": "11",
+     "description": "Renin receptor cytoplasmic fragment",
+     "atoms": 407,
+     "centre_nm": [
+      1.49,
+      -9.68,
+      -1.58
+     ],
+     "axes": [
+      [
+       0.0785,
+       0.9925,
+       -0.0935
+      ],
+      [
+       0.7073,
+       0.0106,
+       0.7068
+      ],
+      [
+       0.7026,
+       -0.1217,
+       -0.7012
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      2.4,
+      1.3
+     ],
+     "farthest_nm": [
+      8.2,
+      2.7,
+      1.5
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    {
+     "chain": "b",
+     "entity": "12",
+     "description": "V-type proton ATPase 21 kDa proteolipid subunit c''",
+     "atoms": 1484,
+     "centre_nm": [
+      1.8,
+      -9.36,
+      1.68
+     ],
+     "axes": [
+      [
+       0.2532,
+       0.899,
+       0.3573
+      ],
+      [
+       0.4959,
+       -0.4377,
+       0.75
+      ],
+      [
+       0.8306,
+       -0.0127,
+       -0.5567
+      ]
+     ],
+     "across_nm": [
+      9.0,
+      4.9,
+      2.5
+     ],
+     "farthest_nm": [
+      7.6,
+      5.0,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.37
+    },
+    {
+     "chain": "g",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      3.5,
+      -8.69,
+      0.81
+     ],
+     "axes": [
+      [
+       0.0913,
+       0.9947,
+       0.0469
+      ],
+      [
+       0.105,
+       -0.0564,
+       0.9929
+      ],
+      [
+       0.9903,
+       -0.0857,
+       -0.1096
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.7,
+      2.1
+     ],
+     "farthest_nm": [
+      7.0,
+      3.0,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.95
+    },
+    {
+     "chain": "h",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      3.71,
+      -8.67,
+      -1.03
+     ],
+     "axes": [
+      [
+       0.0976,
+       0.9952,
+       0.0051
+      ],
+      [
+       0.7338,
+       -0.0754,
+       0.6751
+      ],
+      [
+       0.6723,
+       -0.0622,
+       -0.7377
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.6,
+      2.1
+     ],
+     "farthest_nm": [
+      7.2,
+      2.6,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.94
+    },
+    {
+     "chain": "i",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      2.83,
+      -8.67,
+      -2.66
+     ],
+     "axes": [
+      [
+       0.084,
+       0.9938,
+       -0.0731
+      ],
+      [
+       0.9897,
+       -0.0747,
+       0.122
+      ],
+      [
+       0.1158,
+       -0.0826,
+       -0.9898
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      2.6,
+      2.1
+     ],
+     "farthest_nm": [
+      7.1,
+      2.8,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "j",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      1.18,
+      -8.69,
+      -3.42
+     ],
+     "axes": [
+      [
+       0.025,
+       0.9956,
+       -0.0904
+      ],
+      [
+       0.882,
+       -0.0646,
+       -0.4668
+      ],
+      [
+       -0.4706,
+       -0.068,
+       -0.8797
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.7,
+      2.0
+     ],
+     "farthest_nm": [
+      7.2,
+      2.8,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.94
+    },
+    {
+     "chain": "k",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      -0.64,
+      -8.71,
+      -3.07
+     ],
+     "axes": [
+      [
+       -0.0203,
+       0.9944,
+       -0.1035
+      ],
+      [
+       -0.4199,
+       0.0855,
+       0.9035
+      ],
+      [
+       0.9073,
+       0.0618,
+       0.4159
+      ]
+     ],
+     "across_nm": [
+      8.1,
+      2.7,
+      2.1
+     ],
+     "farthest_nm": [
+      7.3,
+      2.8,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.96
+    },
+    {
+     "chain": "l",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      -1.94,
+      -8.77,
+      -1.75
+     ],
+     "axes": [
+      [
+       -0.0932,
+       0.9922,
+       -0.0825
+      ],
+      [
+       0.1192,
+       0.0934,
+       0.9885
+      ],
+      [
+       0.9885,
+       0.0823,
+       -0.127
+      ]
+     ],
+     "across_nm": [
+      8.1,
+      2.7,
+      2.1
+     ],
+     "farthest_nm": [
+      7.2,
+      2.8,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.96
+    },
+    {
+     "chain": "m",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      -2.2,
+      -8.75,
+      0.05
+     ],
+     "axes": [
+      [
+       -0.1174,
+       0.9931,
+       -0.0017
+      ],
+      [
+       0.7124,
+       0.0854,
+       0.6965
+      ],
+      [
+       0.6919,
+       0.0806,
+       -0.7175
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.7,
+      2.0
+     ],
+     "farthest_nm": [
+      7.0,
+      2.9,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.94
+    },
+    {
+     "chain": "n",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      -1.33,
+      -8.75,
+      1.69
+     ],
+     "axes": [
+      [
+       -0.0983,
+       0.9924,
+       0.0747
+      ],
+      [
+       0.9758,
+       0.0813,
+       0.2031
+      ],
+      [
+       0.1954,
+       0.0929,
+       -0.9763
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.7,
+      2.1
+     ],
+     "farthest_nm": [
+      7.1,
+      3.0,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.95
+    },
+    {
+     "chain": "o",
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "atoms": 1069,
+     "centre_nm": [
+      0.32,
+      -8.78,
+      2.55
+     ],
+     "axes": [
+      [
+       -0.0316,
+       0.9922,
+       0.1207
+      ],
+      [
+       0.8822,
+       0.0844,
+       -0.4632
+      ],
+      [
+       -0.4697,
+       0.0919,
+       -0.878
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      2.6,
+      2.1
+     ],
+     "farthest_nm": [
+      7.1,
+      2.9,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.95
+    },
+    {
+     "chain": "1",
+     "entity": "14",
+     "description": "V-type proton ATPase catalytic subunit A",
+     "atoms": 4656,
+     "centre_nm": [
+      4.26,
+      5.91,
+      -1.35
+     ],
+     "axes": [
+      [
+       0.1383,
+       0.9898,
+       0.0343
+      ],
+      [
+       0.8506,
+       -0.101,
+       -0.516
+      ],
+      [
+       -0.5072,
+       0.1006,
+       -0.8559
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      6.0,
+      4.1
+     ],
+     "farthest_nm": [
+      10.3,
+      6.3,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.88
+    },
+    {
+     "chain": "2",
+     "entity": "14",
+     "description": "V-type proton ATPase catalytic subunit A",
+     "atoms": 4671,
+     "centre_nm": [
+      -2.02,
+      5.9,
+      -2.94
+     ],
+     "axes": [
+      [
+       0.043,
+       0.9877,
+       -0.1503
+      ],
+      [
+       0.8739,
+       0.0357,
+       0.4849
+      ],
+      [
+       0.4843,
+       -0.1522,
+       -0.8616
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.0,
+      4.1
+     ],
+     "farthest_nm": [
+      10.4,
+      6.4,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.9
+    },
+    {
+     "chain": "0",
+     "entity": "14",
+     "description": "V-type proton ATPase catalytic subunit A",
+     "atoms": 4656,
+     "centre_nm": [
+      -0.07,
+      5.7,
+      3.48
+     ],
+     "axes": [
+      [
+       -0.1538,
+       0.9821,
+       -0.1087
+      ],
+      [
+       0.0358,
+       0.1155,
+       0.9927
+      ],
+      [
+       0.9874,
+       0.1488,
+       -0.0529
+      ]
+     ],
+     "across_nm": [
+      10.9,
+      5.9,
+      4.1
+     ],
+     "farthest_nm": [
+      10.7,
+      6.6,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.92
+    },
+    {
+     "chain": "4",
+     "entity": "15",
+     "description": "V-type proton ATPase subunit B, brain isoform",
+     "atoms": 3610,
+     "centre_nm": [
+      3.17,
+      5.98,
+      1.78
+     ],
+     "axes": [
+      [
+       -0.2363,
+       0.9616,
+       0.1398
+      ],
+      [
+       0.8955,
+       0.1597,
+       0.4153
+      ],
+      [
+       0.377,
+       0.2233,
+       -0.8989
+      ]
+     ],
+     "across_nm": [
+      9.8,
+      4.9,
+      3.9
+     ],
+     "farthest_nm": [
+      9.2,
+      5.6,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.6
+    },
+    {
+     "chain": "5",
+     "entity": "15",
+     "description": "V-type proton ATPase subunit B, brain isoform",
+     "atoms": 3667,
+     "centre_nm": [
+      1.39,
+      6.05,
+      -3.53
+     ],
+     "axes": [
+      [
+       0.2176,
+       0.9694,
+       0.1135
+      ],
+      [
+       0.0686,
+       -0.1311,
+       0.989
+      ],
+      [
+       0.9736,
+       -0.2074,
+       -0.095
+      ]
+     ],
+     "across_nm": [
+      9.7,
+      5.1,
+      3.9
+     ],
+     "farthest_nm": [
+      9.1,
+      6.0,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.6
+    },
+    {
+     "chain": "3",
+     "entity": "15",
+     "description": "V-type proton ATPase subunit B, brain isoform",
+     "atoms": 3667,
+     "centre_nm": [
+      -2.49,
+      5.87,
+      0.56
+     ],
+     "axes": [
+      [
+       0.0806,
+       0.9733,
+       -0.2151
+      ],
+      [
+       0.756,
+       -0.2003,
+       -0.6232
+      ],
+      [
+       -0.6496,
+       -0.1124,
+       -0.7519
+      ]
+     ],
+     "across_nm": [
+      9.9,
+      4.9,
+      3.8
+     ],
+     "farthest_nm": [
+      9.4,
+      5.7,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.61
+    },
+    {
+     "chain": "7",
+     "entity": "16",
+     "description": "V-type proton ATPase subunit D",
+     "atoms": 1676,
+     "centre_nm": [
+      0.27,
+      1.3,
+      -0.07
+     ],
+     "axes": [
+      [
+       0.0864,
+       0.9949,
+       -0.0512
+      ],
+      [
+       0.0712,
+       0.045,
+       0.9964
+      ],
+      [
+       0.9937,
+       -0.0897,
+       -0.0669
+      ]
+     ],
+     "across_nm": [
+      15.6,
+      3.0,
+      2.3
+     ],
+     "farthest_nm": [
+      13.4,
+      3.6,
+      3.2
+     ],
+     "radius_of_gyration_nm": 3.59
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "V-type proton ATPase subunit E 1",
+     "copies": 3,
+     "sequence_length": 226,
+     "residues_modelled_per_copy": 225.0,
+     "modelled_share": 0.996,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "2",
+     "description": "V-type proton ATPase subunit G 2",
+     "copies": 3,
+     "sequence_length": 118,
+     "residues_modelled_per_copy": 114.0,
+     "modelled_share": 0.966,
+     "atoms_per_modelled_residue": 8.11
+    },
+    {
+     "entity": "3",
+     "description": "V-type proton ATPase subunit C 1",
+     "copies": 1,
+     "sequence_length": 382,
+     "residues_modelled_per_copy": 361.0,
+     "modelled_share": 0.945,
+     "atoms_per_modelled_residue": 8.12
+    },
+    {
+     "entity": "4",
+     "description": "V-type proton ATPase subunit H",
+     "copies": 1,
+     "sequence_length": 483,
+     "residues_modelled_per_copy": 426.0,
+     "modelled_share": 0.882,
+     "atoms_per_modelled_residue": 8.22
+    },
+    {
+     "entity": "5",
+     "description": "V-type proton ATPase 116 kDa subunit a 1",
+     "copies": 1,
+     "sequence_length": 838,
+     "residues_modelled_per_copy": 752.0,
+     "modelled_share": 0.897,
+     "atoms_per_modelled_residue": 8.13
+    },
+    {
+     "entity": "6",
+     "description": "V-type proton ATPase subunit e 2",
+     "copies": 1,
+     "sequence_length": 81,
+     "residues_modelled_per_copy": 77.0,
+     "modelled_share": 0.951,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "7",
+     "description": "Ribonuclease kappa",
+     "copies": 1,
+     "sequence_length": 98,
+     "residues_modelled_per_copy": 85.0,
+     "modelled_share": 0.867,
+     "atoms_per_modelled_residue": 7.74
+    },
+    {
+     "entity": "8",
+     "description": "V-type proton ATPase subunit F",
+     "copies": 1,
+     "sequence_length": 119,
+     "residues_modelled_per_copy": 110.0,
+     "modelled_share": 0.924,
+     "atoms_per_modelled_residue": 7.95
+    },
+    {
+     "entity": "9",
+     "description": "V-type proton ATPase subunit d 1",
+     "copies": 1,
+     "sequence_length": 351,
+     "residues_modelled_per_copy": 351.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "10",
+     "description": "V-type proton ATPase subunit S1",
+     "copies": 1,
+     "sequence_length": 463,
+     "residues_modelled_per_copy": 203.0,
+     "modelled_share": 0.438,
+     "atoms_per_modelled_residue": 8.09
+    },
+    {
+     "entity": "11",
+     "description": "Renin receptor cytoplasmic fragment",
+     "copies": 1,
+     "sequence_length": 350,
+     "residues_modelled_per_copy": 49.0,
+     "modelled_share": 0.14,
+     "atoms_per_modelled_residue": 8.31
+    },
+    {
+     "entity": "12",
+     "description": "V-type proton ATPase 21 kDa proteolipid subunit c''",
+     "copies": 1,
+     "sequence_length": 205,
+     "residues_modelled_per_copy": 200.0,
+     "modelled_share": 0.976,
+     "atoms_per_modelled_residue": 7.42
+    },
+    {
+     "entity": "13",
+     "description": "V-type proton ATPase 16 kDa proteolipid subunit c",
+     "copies": 9,
+     "sequence_length": 155,
+     "residues_modelled_per_copy": 150.0,
+     "modelled_share": 0.968,
+     "atoms_per_modelled_residue": 7.13
+    },
+    {
+     "entity": "14",
+     "description": "V-type proton ATPase catalytic subunit A",
+     "copies": 3,
+     "sequence_length": 617,
+     "residues_modelled_per_copy": 600.7,
+     "modelled_share": 0.974,
+     "atoms_per_modelled_residue": 7.76
+    },
+    {
+     "entity": "15",
+     "description": "V-type proton ATPase subunit B, brain isoform",
+     "copies": 3,
+     "sequence_length": 511,
+     "residues_modelled_per_copy": 465.7,
+     "modelled_share": 0.911,
+     "atoms_per_modelled_residue": 7.83
+    },
+    {
+     "entity": "16",
+     "description": "V-type proton ATPase subunit D",
+     "copies": 1,
+     "sequence_length": 247,
+     "residues_modelled_per_copy": 208.0,
+     "modelled_share": 0.842,
+     "atoms_per_modelled_residue": 8.06
+    }
+   ]
+  }
+ }
+}

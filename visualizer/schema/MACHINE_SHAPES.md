@@ -128,7 +128,9 @@ that measure's bodies (their `centre_nm` and `axes` are in the same frame), and 
 the whole machine as it moves and scales its ellipsoids. The file's `frame` says the frame in
 words: the measuring tool's, from the same entry, `--exclude`, `--part`, `--frame-from` and
 `--frame-to` as its measure. Since 18 November 2026 every file is made with `--measure`, which
-reads those options from the measure's own record, so a shape cannot be made in another frame.
+reads those options from the measure's own record, so a shape cannot be made in another frame. A
+measure that stands on the axis its like chains turn about (`--frame-turn`, 22 December 2026) is
+read the same way: the shape tool works the axis out again from the entry.
 
 ## What a consumer may rely on
 
@@ -307,16 +309,16 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `ecoli.type-1-pilus.json` | `ecoli/wwpdb-type-1-pilus-m/6C53.cif.gz` | `data/catalogue/measures/ecoli.type-1-pilus.json` |  | 3,588 | 61,516 |
 | `ecoli.porin.json` | `ecoli/wwpdb-porin-m/2OMF-assembly1.cif.gz` | `data/catalogue/measures/ecoli.porin.json` |  | 1,796 | 32,441 |
 | `human.complex-ii.json` | `human/wwpdb-complex-ii-g/9KC4.cif.gz` | `data/catalogue/measures/human.complex-ii.json` |  | 1,944 | 34,687 |
-| `human.complex-iii.json` | `human/wwpdb-complex-iii-g/5XTE.cif.gz` | `data/catalogue/measures/human.complex-iii.json` |  | 8,648 | 150,733 |
+| `human.complex-iii.json` | `human/wwpdb-complex-iii-g/5XTE.cif.gz` | `data/catalogue/measures/human.complex-iii.json` | | 8,648 | 150,666 |
 | `human.complex-iv.json` | `human/wwpdb-complex-iv-g/9I7U.cif.gz` | `data/catalogue/measures/human.complex-iv.json` |  | 4,900 | 84,813 |
 | `human.protein-translocon.json` | `human/wwpdb-protein-translocon-g/8DNV.cif.gz` | `data/catalogue/measures/human.protein-translocon.json` |  | 1,240 | 22,335 |
 | `human.oligosaccharyltransferase.json` | `human/wwpdb-oligosaccharyltransferase-g/6S7O.cif.gz` | `data/catalogue/measures/human.oligosaccharyltransferase.json` |  | 4,416 | 79,062 |
 | `human.signal-recognition-particle.json` | `human/wwpdb-signal-recognition-particle-g/7NFX.cif.gz` | `data/catalogue/measures/human.signal-recognition-particle.json` |  | 3,468 | 65,129 |
 | `human.emc.json` | `human/wwpdb-emc-g/8J0N.cif.gz` | `data/catalogue/measures/human.emc.json` |  | 4,404 | 77,642 |
-| `human.tom-complex.json` | `human/wwpdb-tom-complex-g/7VBY.cif.gz` | `data/catalogue/measures/human.tom-complex.json` |  | 2,916 | 49,999 |
+| `human.tom-complex.json` | `human/wwpdb-tom-complex-g/7VBY.cif.gz` | `data/catalogue/measures/human.tom-complex.json` | | 2,916 | 49,951 |
 | `human.tim22.json` | `human/wwpdb-tim22-g/9WV1.cif.gz` | `data/catalogue/measures/human.tim22.json` |  | 4,080 | 69,106 |
 | `human.cct.json` | `human/wwpdb-cct-g/9S72.cif.gz` | `data/catalogue/measures/human.cct.json` | `--width 1.1` | 11,384 | 204,086 |
-| `human.v-atpase.json` | `human/wwpdb-v-atpase-g/6WM2.cif.gz` | `data/catalogue/measures/human.v-atpase.json` | `--width 1.2` | 11,232 | 195,687 |
+| `human.v-atpase.json` | `human/wwpdb-v-atpase-g/6WM2.cif.gz` | `data/catalogue/measures/human.v-atpase.json` | `--width 1.2` | 11,232 | 195,809 |
 | `human.cytoplasmic-dynein.json` | `human/wwpdb-cytoplasmic-dynein-g/9BLY.cif.gz` | `data/catalogue/measures/human.cytoplasmic-dynein.json` | `--width 1.3` | 6,648 | 123,320 |
 | `human.dynactin.json` | `human/wwpdb-dynactin-g/9B7J.cif.gz` | `data/catalogue/measures/human.dynactin.json` | `--width 1.1` | 10,596 | 191,828 |
 | `human.myosin-ii.json` | `human/wwpdb-myosin-ii-g/9Z4Q.cif.gz` | `data/catalogue/measures/human.myosin-ii.json` |  | 4,552 | 81,750 |
@@ -329,11 +331,11 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.nav1-2.json` | `planarian/wwpdb-units-m/6J8E.cif.gz` | `data/catalogue/measures/animals.nav1-2.json` | | 1,804 | 33,341 |
 | `animals.nav1-3.json` | `planarian/wwpdb-units-m/7W77.cif.gz` | `data/catalogue/measures/animals.nav1-3.json` | | 2,048 | 37,191 |
 | `animals.nav1-6.json` | `planarian/wwpdb-units-m/25II.cif.gz` | `data/catalogue/measures/animals.nav1-6.json` | | 2,108 | 39,029 |
-| `animals.kv1-3.json` | `planarian/wwpdb-units-m/7SSX.cif.gz` | `data/catalogue/measures/animals.kv1-3.json` | | 3,536 | 64,502 |
-| `animals.kv2-1.json` | `planarian/wwpdb-units-m/9O10.cif.gz` | `data/catalogue/measures/animals.kv2-1.json` | | 2,424 | 43,172 |
-| `animals.kv3-1.json` | `planarian/wwpdb-units-m/7PHH.cif.gz` | `data/catalogue/measures/animals.kv3-1.json` | | 3,792 | 68,877 |
-| `animals.hcn1.json` | `planarian/wwpdb-units-m/5U6O.cif.gz` | `data/catalogue/measures/animals.hcn1.json` | | 3,732 | 67,877 |
-| `animals.hcn4.json` | `planarian/wwpdb-units-m/6GYN.cif.gz` | `data/catalogue/measures/animals.hcn4.json` | | 3,900 | 70,823 |
+| `animals.kv1-3.json` | `planarian/wwpdb-units-m/7SSX.cif.gz` | `data/catalogue/measures/animals.kv1-3.json` | | 3,536 | 64,169 |
+| `animals.kv2-1.json` | `planarian/wwpdb-units-m/9O10.cif.gz` | `data/catalogue/measures/animals.kv2-1.json` | | 2,424 | 43,191 |
+| `animals.kv3-1.json` | `planarian/wwpdb-units-m/7PHH.cif.gz` | `data/catalogue/measures/animals.kv3-1.json` | | 3,792 | 68,590 |
+| `animals.hcn1.json` | `planarian/wwpdb-units-m/5U6O.cif.gz` | `data/catalogue/measures/animals.hcn1.json` | | 3,732 | 68,055 |
+| `animals.hcn4.json` | `planarian/wwpdb-units-m/6GYN.cif.gz` | `data/catalogue/measures/animals.hcn4.json` | | 3,900 | 70,941 |
 | `animals.cav1-2.json` | `planarian/wwpdb-units-m/8WE6.cif.gz` | `data/catalogue/measures/animals.cav1-2.json` | | 3,552 | 65,081 |
 | `animals.cav1-3.json` | `planarian/wwpdb-units-m/7UHG.cif.gz` | `data/catalogue/measures/animals.cav1-3.json` | | 3,472 | 63,684 |
 | `animals.cav2-1.json` | `planarian/wwpdb-units-m/8X90.cif.gz` | `data/catalogue/measures/animals.cav2-1.json` | | 3,736 | 68,750 |
@@ -343,12 +345,12 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.cav3-3.json` | `planarian/wwpdb-units-m/7WLI.cif.gz` | `data/catalogue/measures/animals.cav3-3.json` | | 1,500 | 28,173 |
 | `animals.pmca.json` | `planarian/wwpdb-units-m/6A69.cif.gz` | `data/catalogue/measures/animals.pmca.json` | | 1,856 | 34,184 |
 | `animals.ncx.json` | `planarian/wwpdb-units-m/8SGJ.cif.gz` | `data/catalogue/measures/animals.ncx.json` | | 1,252 | 23,549 |
-| `animals.kcc.json` | `planarian/wwpdb-units-m/6KKR.cif.gz` | `data/catalogue/measures/animals.kcc.json` | | 1,580 | 29,070 |
+| `animals.kcc.json` | `planarian/wwpdb-units-m/6KKR.cif.gz` | `data/catalogue/measures/animals.kcc.json` | | 1,580 | 29,121 |
 | `animals.cx50-channel.json` | `planarian/wwpdb-units-h/7JJP.cif.gz` | `data/catalogue/measures/animals.cx50-channel.json` | | 5,340 | 93,689 |
 | `animals.kv4-2.json` | `planarian/wwpdb-units-h/7E8H.cif.gz` | `data/catalogue/measures/animals.kv4-2.json` | | 9,608 | 172,925 |
-| `animals.bk.json` | `planarian/wwpdb-units-h/6V38.cif.gz` | `data/catalogue/measures/animals.bk.json` | | 5,448 | 99,639 |
-| `animals.kir2-1.json` | `planarian/wwpdb-units-h/7ZDZ.cif.gz` | `data/catalogue/measures/animals.kir2-1.json` | | 3,004 | 54,019 |
-| `animals.nkcc1.json` | `planarian/wwpdb-units-h/9C0H.cif.gz` | `data/catalogue/measures/animals.nkcc1.json` | | 2,612 | 48,009 |
+| `animals.bk.json` | `planarian/wwpdb-units-h/6V38.cif.gz` | `data/catalogue/measures/animals.bk.json` | | 5,448 | 99,770 |
+| `animals.kir2-1.json` | `planarian/wwpdb-units-h/7ZDZ.cif.gz` | `data/catalogue/measures/animals.kir2-1.json` | | 3,004 | 54,299 |
+| `animals.nkcc1.json` | `planarian/wwpdb-units-h/9C0H.cif.gz` | `data/catalogue/measures/animals.nkcc1.json` | | 2,612 | 48,089 |
 | `ecoli.ftsz.json` | `ecoli/wwpdb-ftsz-m/9WSD.cif.gz` | `data/catalogue/measures/ecoli.ftsz.json` | | 1,980 | 35,293 |
 | `human.proteasome.json` | `human/wwpdb-proteasome-g/7QYB.cif.gz` | `data/catalogue/measures/human.proteasome.json` | `--width 1.5` | 10,896 | 184,515 |
 | `human.atp-synthase.json` | `human/wwpdb-atp-synthase-g/8H9T.cif.gz` | `data/catalogue/measures/human.atp-synthase.json` | | 11,280 | 197,004 |
@@ -361,11 +363,32 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.ribosome.json` | `human/wwpdb-ribosome-80s-b/8YOP.cif.gz` | `data/catalogue/measures/animals.ribosome.json` | `--width 2.0` | 3,944 / 7,820 in tones | 220,669 |
 | `animals.sodium-pump.json` | `human/wwpdb-sodium-pump/7E1Z.cif.gz` | `data/catalogue/measures/animals.sodium-pump.json` | | 2,192 | 39,905 |
 | `animals.serca.json` | `human/wwpdb-serca/6LLE.cif.gz` | `data/catalogue/measures/animals.serca.json` | | 1,548 | 29,069 |
-| `animals.ip3r.json` | `human/wwpdb-ip3r/6DQJ.cif.gz` | `data/catalogue/measures/animals.ip3r.json` | `--width 1.1` | 10,688 | 207,132 |
+| `animals.ip3r.json` | `human/wwpdb-ip3r/6DQJ.cif.gz` | `data/catalogue/measures/animals.ip3r.json` | `--width 1.1` | 10,688 | 207,306 |
 | `animals.kv1-2.json` | `human/wwpdb-kv-channel/3LUT-assembly1.cif.gz` | `data/catalogue/measures/animals.kv1-2.json` | | 5,704 | 102,250 |
 | `animals.connexin-channel.json` | `human/wwpdb-gap-junction-cx43/7Z22.cif.gz` | `data/catalogue/measures/animals.connexin-channel.json` | | 5,352 | 94,064 |
 | `animals.innexin-channel.json` | `planarian/wwpdb-innexin-channel/5H1R.cif.gz` | `data/catalogue/measures/animals.innexin-channel.json` | | 11,680 | 209,460 |
 | `chlamydomonas.axonemal-dynein.json` | `planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz` | `data/catalogue/measures/chlamydomonas.axonemal-dynein.json` | `--width 1.5` | 11,860 | 212,931 |
+
+| `fungi.yeast-tim23.json` | `human/wwpdb-relatives-h/8SCX.cif.gz` | `data/catalogue/measures/fungi.yeast-tim23.json` | | 1,180 | 21,196 |
+| `animals.mouse-complex-i.json` | `mouse/wwpdb-complex-i-g/7PSA.cif.gz` | `data/catalogue/measures/animals.mouse-complex-i.json` | `--width 1.7` | 6,968 | 118,662 |
+| `animals.mouse-complex-iii.json` | `mouse/wwpdb-complex-iii-g/7O3H.cif.gz` | `data/catalogue/measures/animals.mouse-complex-iii.json` | `--width 1.3` | 5,540 | 94,611 |
+| `animals.mouse-complex-iv.json` | `mouse/wwpdb-complex-iv-g/8PW6.cif.gz` | `data/catalogue/measures/animals.mouse-complex-iv.json` | | 4,280 | 78,268 |
+| `animals.mouse-v-atpase.json` | `mouse/wwpdb-v-atpase-g/9BRS.cif.gz` | `data/catalogue/measures/animals.mouse-v-atpase.json` | `--width 1.6` | 6,876 | 116,778 |
+| `animals.fruitfly-rna-polymerase.json` | `fruitfly/wwpdb-rna-polymerase-g/9MU7.cif.gz` | `data/catalogue/measures/animals.fruitfly-rna-polymerase.json` | `--width 1.2` | 4,556 | 80,556 |
+| `animals.fruitfly-complex-i.json` | `fruitfly/wwpdb-complex-i-g/8B9Z.cif.gz` | `data/catalogue/measures/animals.fruitfly-complex-i.json` | `--width 1.7` | 6,492 | 110,343 |
+| `animals.fruitfly-tom-complex.json` | `fruitfly/wwpdb-tom-complex-g/9ETM.cif.gz` | `data/catalogue/measures/animals.fruitfly-tom-complex.json` | | 2,632 | 45,004 |
+| `animals.fruitfly-cmg-helicase.json` | `fruitfly/wwpdb-cmg-helicase-g/6RAY.cif.gz` | `data/catalogue/measures/animals.fruitfly-cmg-helicase.json` | `--width 1.3` | 4,580 | 80,737 |
+| `animals.fruitfly-origin-recognition-complex.json` | `fruitfly/wwpdb-origin-recognition-complex-g/7JK6.cif.gz` | `data/catalogue/measures/animals.fruitfly-origin-recognition-complex.json` | | 3,952 | 71,068 |
+| `plants.thalecress-complex-i.json` | `thalecress/wwpdb-complex-i-g/8BPX.cif.gz` | `data/catalogue/measures/plants.thalecress-complex-i.json` | `--width 1.7` | 6,636 | 113,960 |
+| `plants.thalecress-complex-iii.json` | `thalecress/wwpdb-complex-i-g/8BPX.cif.gz` | `data/catalogue/measures/plants.thalecress-complex-iii.json` | `--width 1.3` | 4,756 | 85,986 |
+| `plants.thalecress-v-atpase.json` | `thalecress/wwpdb-v-atpase-g/36QU.cif.gz` | `data/catalogue/measures/plants.thalecress-v-atpase.json` | `--width 1.6` | 6,420 | 108,805 |
+| `plants.thalecress-photosystem-i.json` | `thalecress/wwpdb-photosystem-i-g/8J6Z.cif.gz` | `data/catalogue/measures/plants.thalecress-photosystem-i.json` | `--width 1.2` | 4,872 | 83,844 |
+| `plants.thalecress-photosystem-ii.json` | `thalecress/wwpdb-photosystem-ii-g/9I4T.cif.gz` | `data/catalogue/measures/plants.thalecress-photosystem-ii.json` | `--width 1.6` | 7,372 | 123,194 |
+| `plants.thalecress-rubisco.json` | `thalecress/wwpdb-relatives-h/9L58.cif.gz` | `data/catalogue/measures/plants.thalecress-rubisco.json` | `--width 1.3` | 4,764 | 82,336 |
+| `plants.spinach-chloroplast-atp-synthase.json` | `thalecress/wwpdb-relatives-h/6FKF.cif.gz` | `data/catalogue/measures/plants.spinach-chloroplast-atp-synthase.json` | `--width 1.3` | 6,972 | 118,807 |
+| `plants.spinach-cytochrome-b6f.json` | `thalecress/wwpdb-relatives-h/9ES7.cif.gz` | `data/catalogue/measures/plants.spinach-cytochrome-b6f.json` | `--width 1.2` | 3,296 | 56,377 |
+| `plants.thalecress-mitochondrial-ribosome.json` | `thalecress/wwpdb-mitochondrial-ribosome-g/6XYW.cif.gz` | `data/catalogue/measures/plants.thalecress-mitochondrial-ribosome.json` | `--width 2.3 --by parts` | 2,704 / 5,104 in tones | 143,605 |
+| `plants.mustard-plastid-ribosome.json` | `thalecress/wwpdb-relatives-h/31VK.cif.gz` | `data/catalogue/measures/plants.mustard-plastid-ribosome.json` | `--width 2.0 --by parts` | 3,168 / 4,948 in tones | 149,424 |
 
 The same call made twice gives the same bytes. `tests/machine_shapes.test.mjs` makes every file
 again, two at a time, and compares them byte for byte, wherever the downloads are on the

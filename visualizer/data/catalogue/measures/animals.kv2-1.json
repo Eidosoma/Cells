@@ -2,7 +2,7 @@
  "format": "cells.visualizer.machine-measure@1",
  "tool": "tools/measure_particle.py",
  "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
- "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:209-228,281-294,352-364,385-391; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
  "measured": {
   "9O10": {
    "entry": "9O10",
@@ -15,18 +15,18 @@
     "axes": [
      [
       1.0,
-      0.0,
+      0.0027,
       0.0
      ],
      [
       0.0,
-      1.0,
-      0.0
-     ],
-     [
-      0.0,
-      0.0,
+      -0.0013,
       1.0
+     ],
+     [
+      0.0027,
+      -1.0,
+      -0.0013
      ]
     ],
     "across_nm": [
@@ -46,6 +46,45 @@
     ],
     "radius_of_gyration_nm": 3.36
    },
+   "frame": {
+    "turn": {
+     "chains": [
+      "B",
+      "A",
+      "C",
+      "D"
+     ],
+     "turns_deg": [
+      90.2,
+      90.0,
+      179.9
+     ],
+     "axes_apart_deg": 0.16,
+     "fit_rms_nm": 0.07
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       209,
+       228
+      ],
+      [
+       281,
+       294
+      ],
+      [
+       352,
+       364
+      ],
+      [
+       385,
+       391
+      ]
+     ],
+     "from_the_middle_nm": 1.7
+    }
+   },
    "parts": {},
    "chains": [
     {
@@ -55,24 +94,24 @@
      "atoms": 4122,
      "centre_nm": [
       -2.19,
-      -0.68,
-      0.0
+      0.0,
+      0.68
      ],
      "axes": [
       [
-       0.8961,
-       -0.2637,
-       0.3569
+       0.8952,
+       0.359,
+       0.2642
       ],
       [
-       -0.3908,
-       -0.0879,
-       0.9162
+       -0.3933,
+       0.9151,
+       0.0891
       ],
       [
-       -0.2103,
-       -0.9606,
-       -0.1819
+       -0.2098,
+       -0.1837,
+       0.9603
       ]
      ],
      "across_nm": [
@@ -94,24 +133,24 @@
      "atoms": 4122,
      "centre_nm": [
       0.68,
-      -2.19,
-      0.0
+      0.0,
+      2.19
      ],
      "axes": [
       [
-       0.261,
-       0.898,
-       0.3543
+       -0.2601,
+       -0.3562,
+       0.8975
       ],
       [
-       0.093,
-       -0.3887,
-       0.9167
+       0.0905,
+       0.9164,
+       0.3899
       ],
       [
-       0.9608,
-       -0.2063,
-       -0.185
+       -0.9613,
+       0.1827,
+       -0.2061
       ]
      ],
      "across_nm": [
@@ -133,24 +172,24 @@
      "atoms": 4122,
      "centre_nm": [
       -0.68,
-      2.18,
-      0.0
+      0.0,
+      -2.18
      ],
      "axes": [
       [
-       0.2641,
-       0.8955,
-       -0.3582
+       -0.2651,
+       0.3563,
+       0.896
       ],
       [
-       -0.0881,
-       0.3923,
-       0.9156
+       -0.0905,
+       0.9159,
+       -0.3911
       ],
       [
-       0.9605,
-       -0.2103,
-       0.1825
+       -0.96,
+       -0.1848,
+       -0.2105
       ]
      ],
      "across_nm": [
@@ -172,24 +211,24 @@
      "atoms": 4122,
      "centre_nm": [
       2.18,
-      0.68,
-      0.0
+      0.01,
+      -0.68
      ],
      "axes": [
       [
-       0.8981,
-       -0.2614,
-       -0.3536
+       0.8991,
+       -0.3515,
+       0.2609
       ],
       [
-       0.3877,
-       0.0913,
-       0.9173
+       0.3852,
+       0.9184,
+       -0.0901
       ],
       [
-       -0.2075,
-       -0.9609,
-       0.1833
+       -0.208,
+       0.1815,
+       0.9611
       ]
      ],
      "across_nm": [

@@ -31,7 +31,7 @@ const organismOf = (scene, id) => scene?.catalogue?.benches?.[id]?.organism || (
 /** Whether two organisms' names are of one species: their first two words (a strain's name after them does not count). */
 const sameOrganism = (a, b) => Boolean(a && b) && a.split(/\s+/).slice(0, 2).join(" ") === b.split(/\s+/).slice(0, 2).join(" ");
 /** "<the structure's organism>", and, where the species shown is of another, that none of its own is in hand. */
-const elsewhereWords = (organism, of) => (organism && !sameOrganism(organism, of) ? `${of} (one of ${organism}: none in hand)` : of);
+const elsewhereWords = (organism, of, pick = null) => (organism && !sameOrganism(organism, of) ? `${of} (${pick ? `the gathering's pick of ${organism}'s own, entry ${pick.entry}, is not measured` : `one of ${organism}: none in hand`})` : of);
 
 export const speciesLabel = (scene, id) => scene?.catalogue?.benches?.[id]?.label || (scene?.species || []).find((item) => item.id === id)?.label || (scene?.proteins?.atlases || []).find((item) => item.id === id)?.label || id;
 const uniprotLink = (id) => ({ text: `UniProt ${id}`, url: `https://www.uniprot.org/uniprotkb/${id}/entry` });
@@ -44,24 +44,24 @@ const chainItem = (chain) => ({ label: chain.label, detail: chain.organism, link
  * `borrowed_sizes`) adds that it is an approximation for it. `entries` are the words for the entry or the models. Null for the
  * species' own, and where the species' file says whose it is (`whose`).
  */
-export function borrowedWords(catalogue, size, { organism = null, species = null, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
+export function borrowedWords(catalogue, size, { organism = null, species = null, pick = null, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
   if (!size?.of || size.whose) return null;
   const elsewhere = organism && !sameOrganism(organism, size.of);
   const says = elsewhere ? catalogue?.raw?.borrowed_sizes?.species?.[species]?.says : null;
   const stand = size.stand_in;
   if (stand) return [`This is not a structure of ${stand.not}. What stands here is ${stand.stands} (${entries}, a structure of ${size.of}), an approximation for this unit.`, stand.why, says].filter(Boolean).join(" ");
-  return says ? `Drawn from ${entries}, ${size.models ? "each " : ""}a structure of ${elsewhereWords(organism, size.of)}. ${says}` : null;
+  return says ? `Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${elsewhereWords(organism, size.of, pick)}. ${says}` : null;
 }
 
 /**
  * What a size says, in words, with what it rests on. `organism` is the organism of the species shown: where the
  * structure measured is of another, the words say so, and that none of the species' own is in hand.
  */
-export function sizeWords(catalogue, size, { organism = null, species = null } = {}) {
+export function sizeWords(catalogue, size, { organism = null, species = null, pick = null } = {}) {
   if (!size) return null;
   if (size.dimension) return size.text;
   const source = size.sources?.map((key) => citeShort(catalogue.source(key))).join(", ");
-  const borrowed = borrowedWords(catalogue, size, { organism, species, ...(size.shape === "ring" ? { entries: `${size.models?.length} models of the Protein Data Bank` } : {}) });
+  const borrowed = borrowedWords(catalogue, size, { organism, species, pick, ...(size.shape === "ring" ? { entries: size.models?.length === 1 ? `a model, Protein Data Bank entry ${size.entry}` : `${size.models?.length} models of the Protein Data Bank` } : {}) });
   if (size.shape === "measured") {
     const by = (list) => list.map((n) => Number(n).toFixed(1)).join(" by ");
     return [
@@ -103,13 +103,14 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
   if (size.shape === "ring") {
     // A ring with an opening, from models: the range its models span, which model gives each end, and the one it is drawn at.
     const n = (value) => Number(value).toFixed(1);
+    const one = size.models.length === 1;
     const span = (key) => { const { nm, entries } = size.range[key]; return nm[0] === nm[1] ? `${n(nm[0])} nm` : `${n(nm[0])} to ${n(nm[1])} nm (${entries[0]} to ${entries[1]})`; };
     return [
       borrowed || "",
-      `A ring with an opening through its middle: ${span("across_nm")} across and ${span("height_nm")} tall, with an opening of ${span("opening_nm")}, by the viewer's own measure of ${borrowed ? "those models" : `${size.models.length} models, each a structure of ${elsewhereWords(organism, size.of)}`}: an indication, from models, and not one number.`,
-      `The models: ${size.models.map((model) => `${model.entry}, “${model.title}”${model.resolution_A ? ` (${Number(model.resolution_A)} Å)` : ""}, ${n(model.across_nm)} across, ${n(model.opening_nm)} open, ${n(model.height_nm)} tall`).join("; ")}.`,
-      size.note ? `Of the models: ${size.note}.` : "",
-      `Drawn at ${size.entry}'s: ${n(size.across_nm)} nm across, ${n(size.height_nm)} tall, open ${n(size.opening_nm)} nm, its axis upright; a ring is never drawn at a size worked out from several models. (${source})`,
+      `A ring with an opening through its middle: ${span("across_nm")} across and ${span("height_nm")} tall, with an opening of ${span("opening_nm")}, by the viewer's own measure of ${borrowed ? (one ? "that model" : "those models") : `${one ? "a model," : `${size.models.length} models, each`} a structure of ${elsewhereWords(organism, size.of)}`}: an indication, from ${one ? "one model" : "models, and not one number"}.`,
+      `The model${one ? "" : "s"}: ${size.models.map((model) => `${model.entry}, “${model.title}”${model.resolution_A ? ` (${Number(model.resolution_A)} Å)` : ""}, ${n(model.across_nm)} across, ${n(model.opening_nm)} open, ${n(model.height_nm)} tall`).join("; ")}.`,
+      size.note ? `Of the model${one ? "" : "s"}: ${size.note}.` : "",
+      `Drawn at ${size.entry}'s: ${n(size.across_nm)} nm across, ${n(size.height_nm)} tall, open ${n(size.opening_nm)} nm, its axis upright${one ? "" : "; a ring is never drawn at a size worked out from several models"}. (${source})`,
     ].filter(Boolean).join(" ");
   }
   if (size.shape === "ellipsoid") return `${size.across_nm.join(" by ")} nm, as its species' file states it (${size.part}${size.says ? `: ${size.says}` : ""}; ${source}). Drawn as an ellipsoid of those widths.`;
@@ -186,7 +187,7 @@ export function describePart(catalogue, species, owner, partId, { scene = catalo
       ["How big", `${by(part.across_nm)} nm, the ellipsoid of the same spread as its atoms${part.farthest_nm ? ` (its farthest atoms ${by(part.farthest_nm)} nm)` : ""}`],
       ["Where", `Its centre at ${part.centre_nm.map((n) => Number(n).toFixed(1)).join(", ")} nm from the machine's, in the measure's frame`],
       ...(partsByChains(size) && size.parts.includes(part) ? [["Drawn as", `Its ${size.chains.filter((chain) => partOfChainIn(size, chain) === part).length} chains' ellipsoids, in its colour; the size above is the part's own ellipsoid, of the same spread as all its atoms`]] : []),
-      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
+      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of, item.entry?.gathered?.pick)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
     ],
     sections: deposited && part.protein ? [{ title: "Protein record", count: false, items: [chainItem(part)] }] : proteins.length ? [{ title: "Its proteins", items: proteins.map(gatheredItem) }] : [],
     doors: [
@@ -705,7 +706,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   else if (entry.per_cell?.length === 1) facts.push(["How many", perCellWords(catalogue, entry.per_cell[0])]);
   else if (entry.per_cell?.length) facts.push(["How many", `${entry.per_cell.length} numbers, each in its own condition (below); none is picked`]);
   else if (!entry.structures) facts.push(["How many", "No count in hand for this species"]);
-  const size = sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species });
+  const size = sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species, pick });
   if (entry.structures) facts.push(["Resolved span", `${entry.size.whole.farthest_nm.map((nm) => nm.toFixed(1)).join(" × ")} nm`]);
   else if (size) facts.push(["How big", size]);
   else if (entry.closer) facts.push(["How big", "As its closer view draws it: each part's size is in its own panel, with its paper"]);
@@ -719,7 +720,8 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   if (gathered.no_structure && !item.size) facts.push(["A structure of its own", gathered.no_structure]);
   if (gathered.elsewhere) facts.push(["A structure elsewhere", `Protein Data Bank entry ${gathered.elsewhere.entry}${gathered.elsewhere.title ? `, “${gathered.elsewhere.title}”` : ""}${gathered.elsewhere.resolution_A ? ` (${gathered.elsewhere.resolution_A} Å)` : ""}, a structure of ${gathered.elsewhere.organism}; none of ${where}'s own is in hand`]);
   const levels = levelsOf(item);
-  const tiers = TIERS.map(([tier, title]) => ({ title, items: (entry.gathered?.proteins || []).filter((row) => row[3] === tier) }));
+  // Where the size is measured from another entry than the dossier's, the structure that holds these parts is the dossier's, not the one drawn.
+  const tiers = TIERS.map(([tier, title]) => ({ title: tier === "part" && pick && item.size ? `Its parts, held by the gathering's pick, entry ${pick.entry}` : title, items: (entry.gathered?.proteins || []).filter((row) => row[3] === tier) }));
   const candidates = family ? gathered.proteins : [];
   if (entry.structures) facts.push(["Source organisms", [...new Set(entry.size.chains.map((chain) => chain.organism))].join(" · ")]);
   else if (entry.proteins) facts.push(["Its proteins", `${number(entry.proteins.items.length)} in ${where}'s data carry the mark “${entry.proteins.label}: ${entry.proteins.value}”. ${entry.proteins.by || ""}`.trim()]);

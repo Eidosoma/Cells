@@ -1,0 +1,775 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, away from 3; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "9ES7": {
+   "entry": "9ES7",
+   "title": "Cryo-EM structure of Spinacia oleracea cytochrome b6f complex with water molecules at 1.94 A resolution",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "1.94",
+   "left_out": [
+    {
+     "entity": "9",
+     "description": "Thylakoid soluble phosphoprotein"
+    }
+   ],
+   "whole": {
+    "atoms": 14714,
+    "axes": [
+     [
+      1.0,
+      0.0001,
+      0.0
+     ],
+     [
+      -0.0001,
+      1.0,
+      -0.0001
+     ],
+     [
+      0.0,
+      0.0001,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     13.3,
+     11.5,
+     8.0
+    ],
+    "farthest_nm": [
+     13.0,
+     10.9,
+     8.3
+    ],
+    "middle_98_percent_nm": [
+     11.4,
+     9.4,
+     7.0
+    ],
+    "radius_of_gyration_nm": 4.32
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "I"
+     ],
+     "turns_deg": [
+      180.0
+     ],
+     "axes_apart_deg": 0.0,
+     "fit_rms_nm": 0.0
+    },
+    "down": {
+     "entity": "3",
+     "residues": [],
+     "from_the_middle_nm": 3.1
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Cytochrome b6",
+     "atoms": 1697,
+     "centre_nm": [
+      1.21,
+      1.21,
+      0.02
+     ],
+     "axes": [
+      [
+       -0.0268,
+       0.9655,
+       -0.2589
+      ],
+      [
+       0.5728,
+       0.2271,
+       0.7876
+      ],
+      [
+       0.8193,
+       -0.1272,
+       -0.5592
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.2,
+      3.7
+     ],
+     "farthest_nm": [
+      6.4,
+      5.8,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.27
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Cytochrome b6-f complex subunit 4",
+     "atoms": 1226,
+     "centre_nm": [
+      2.6,
+      1.69,
+      0.42
+     ],
+     "axes": [
+      [
+       -0.1876,
+       0.9463,
+       -0.2634
+      ],
+      [
+       0.3597,
+       0.3157,
+       0.878
+      ],
+      [
+       0.914,
+       0.07,
+       -0.3996
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      5.6,
+      3.0
+     ],
+     "farthest_nm": [
+      8.1,
+      5.0,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.51
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Cytochrome f",
+     "atoms": 2168,
+     "centre_nm": [
+      3.8,
+      -1.94,
+      -0.49
+     ],
+     "axes": [
+      [
+       -0.3901,
+       0.7237,
+       -0.5693
+      ],
+      [
+       0.1119,
+       0.651,
+       0.7508
+      ],
+      [
+       0.9139,
+       0.2291,
+       -0.335
+      ]
+     ],
+     "across_nm": [
+      12.4,
+      5.1,
+      3.5
+     ],
+     "farthest_nm": [
+      11.8,
+      5.8,
+      4.0
+     ],
+     "radius_of_gyration_nm": 3.09
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Cytochrome b6-f complex iron-sulfur subunit, chloroplastic",
+     "atoms": 1260,
+     "centre_nm": [
+      -1.3,
+      -1.51,
+      -2.32
+     ],
+     "axes": [
+      [
+       0.5146,
+       0.8474,
+       -0.1308
+      ],
+      [
+       0.8489,
+       -0.482,
+       0.217
+      ],
+      [
+       0.1209,
+       -0.2227,
+       -0.9674
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      4.3,
+      2.9
+     ],
+     "farthest_nm": [
+      10.2,
+      4.5,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.76
+    },
+    {
+     "chain": "E",
+     "entity": "5",
+     "description": "Cytochrome b6-f complex subunit 6",
+     "atoms": 244,
+     "centre_nm": [
+      3.19,
+      2.18,
+      -3.03
+     ],
+     "axes": [
+      [
+       -0.4406,
+       0.8311,
+       -0.3394
+      ],
+      [
+       0.5905,
+       0.5531,
+       0.5878
+      ],
+      [
+       0.6762,
+       0.0585,
+       -0.7344
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      1.3,
+      1.1
+     ],
+     "farthest_nm": [
+      4.7,
+      1.4,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.42
+    },
+    {
+     "chain": "F",
+     "entity": "6",
+     "description": "Cytochrome b6-f complex subunit 7",
+     "atoms": 269,
+     "centre_nm": [
+      3.71,
+      2.0,
+      -1.67
+     ],
+     "axes": [
+      [
+       -0.1261,
+       0.8534,
+       -0.5059
+      ],
+      [
+       0.1349,
+       0.5199,
+       0.8435
+      ],
+      [
+       0.9828,
+       0.0381,
+       -0.1807
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      1.2,
+      1.0
+     ],
+     "farthest_nm": [
+      5.8,
+      1.4,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.7
+    },
+    {
+     "chain": "G",
+     "entity": "7",
+     "description": "Cytochrome b6-f complex subunit 5",
+     "atoms": 270,
+     "centre_nm": [
+      3.55,
+      2.07,
+      -0.22
+     ],
+     "axes": [
+      [
+       0.2348,
+       0.9651,
+       0.1163
+      ],
+      [
+       0.0676,
+       -0.1356,
+       0.9885
+      ],
+      [
+       0.9697,
+       -0.2242,
+       -0.0971
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      1.3,
+      1.1
+     ],
+     "farthest_nm": [
+      5.7,
+      1.6,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.65
+    },
+    {
+     "chain": "H",
+     "entity": "8",
+     "description": "Cytochrome b6-f complex subunit 8",
+     "atoms": 223,
+     "centre_nm": [
+      3.01,
+      1.57,
+      -2.02
+     ],
+     "axes": [
+      [
+       -0.1199,
+       0.9482,
+       0.2941
+      ],
+      [
+       0.0408,
+       -0.2913,
+       0.9558
+      ],
+      [
+       0.9919,
+       0.1266,
+       -0.0038
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      1.7,
+      1.0
+     ],
+     "farthest_nm": [
+      4.2,
+      1.8,
+      1.1
+     ],
+     "radius_of_gyration_nm": 1.31
+    },
+    {
+     "chain": "I",
+     "entity": "1",
+     "description": "Cytochrome b6",
+     "atoms": 1697,
+     "centre_nm": [
+      -1.21,
+      1.21,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.0268,
+       0.9655,
+       0.2589
+      ],
+      [
+       0.5728,
+       -0.2271,
+       0.7876
+      ],
+      [
+       0.8193,
+       0.1272,
+       -0.5592
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.2,
+      3.7
+     ],
+     "farthest_nm": [
+      6.4,
+      5.8,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.27
+    },
+    {
+     "chain": "J",
+     "entity": "2",
+     "description": "Cytochrome b6-f complex subunit 4",
+     "atoms": 1226,
+     "centre_nm": [
+      -2.6,
+      1.69,
+      -0.42
+     ],
+     "axes": [
+      [
+       0.1876,
+       0.9463,
+       0.2634
+      ],
+      [
+       0.3597,
+       -0.3157,
+       0.878
+      ],
+      [
+       0.914,
+       -0.07,
+       -0.3996
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      5.6,
+      3.0
+     ],
+     "farthest_nm": [
+      8.1,
+      5.0,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.51
+    },
+    {
+     "chain": "K",
+     "entity": "3",
+     "description": "Cytochrome f",
+     "atoms": 2168,
+     "centre_nm": [
+      -3.8,
+      -1.94,
+      0.49
+     ],
+     "axes": [
+      [
+       0.3904,
+       0.7236,
+       0.5692
+      ],
+      [
+       0.1124,
+       -0.6511,
+       0.7506
+      ],
+      [
+       0.9138,
+       -0.229,
+       -0.3355
+      ]
+     ],
+     "across_nm": [
+      12.4,
+      5.1,
+      3.5
+     ],
+     "farthest_nm": [
+      11.8,
+      5.8,
+      4.0
+     ],
+     "radius_of_gyration_nm": 3.09
+    },
+    {
+     "chain": "L",
+     "entity": "4",
+     "description": "Cytochrome b6-f complex iron-sulfur subunit, chloroplastic",
+     "atoms": 1260,
+     "centre_nm": [
+      1.3,
+      -1.51,
+      2.32
+     ],
+     "axes": [
+      [
+       -0.5146,
+       0.8474,
+       0.1308
+      ],
+      [
+       0.8489,
+       0.482,
+       0.217
+      ],
+      [
+       0.1209,
+       0.2227,
+       -0.9674
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      4.3,
+      2.9
+     ],
+     "farthest_nm": [
+      10.2,
+      4.5,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.76
+    },
+    {
+     "chain": "M",
+     "entity": "5",
+     "description": "Cytochrome b6-f complex subunit 6",
+     "atoms": 244,
+     "centre_nm": [
+      -3.19,
+      2.18,
+      3.03
+     ],
+     "axes": [
+      [
+       0.4407,
+       0.831,
+       0.3394
+      ],
+      [
+       0.5893,
+       -0.5531,
+       0.5889
+      ],
+      [
+       0.6771,
+       -0.0595,
+       -0.7335
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      1.3,
+      1.1
+     ],
+     "farthest_nm": [
+      4.7,
+      1.4,
+      1.3
+     ],
+     "radius_of_gyration_nm": 1.42
+    },
+    {
+     "chain": "N",
+     "entity": "6",
+     "description": "Cytochrome b6-f complex subunit 7",
+     "atoms": 269,
+     "centre_nm": [
+      -3.71,
+      2.0,
+      1.67
+     ],
+     "axes": [
+      [
+       0.1261,
+       0.8534,
+       0.5058
+      ],
+      [
+       0.1341,
+       -0.5199,
+       0.8436
+      ],
+      [
+       0.9829,
+       -0.0385,
+       -0.18
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      1.2,
+      1.0
+     ],
+     "farthest_nm": [
+      5.8,
+      1.4,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.7
+    },
+    {
+     "chain": "O",
+     "entity": "7",
+     "description": "Cytochrome b6-f complex subunit 5",
+     "atoms": 270,
+     "centre_nm": [
+      -3.55,
+      2.07,
+      0.22
+     ],
+     "axes": [
+      [
+       -0.2347,
+       0.9651,
+       -0.1161
+      ],
+      [
+       0.0684,
+       0.1356,
+       0.9884
+      ],
+      [
+       0.9696,
+       0.2241,
+       -0.0979
+      ]
+     ],
+     "across_nm": [
+      7.2,
+      1.3,
+      1.1
+     ],
+     "farthest_nm": [
+      5.7,
+      1.6,
+      1.4
+     ],
+     "radius_of_gyration_nm": 1.65
+    },
+    {
+     "chain": "P",
+     "entity": "8",
+     "description": "Cytochrome b6-f complex subunit 8",
+     "atoms": 223,
+     "centre_nm": [
+      -3.01,
+      1.57,
+      2.01
+     ],
+     "axes": [
+      [
+       0.12,
+       0.9482,
+       -0.2941
+      ],
+      [
+       0.0407,
+       0.2913,
+       0.9558
+      ],
+      [
+       0.9919,
+       -0.1267,
+       -0.0036
+      ]
+     ],
+     "across_nm": [
+      5.5,
+      1.7,
+      1.0
+     ],
+     "farthest_nm": [
+      4.2,
+      1.8,
+      1.1
+     ],
+     "radius_of_gyration_nm": 1.31
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Cytochrome b6",
+     "copies": 2,
+     "sequence_length": 215,
+     "residues_modelled_per_copy": 214.0,
+     "modelled_share": 0.995,
+     "atoms_per_modelled_residue": 7.93
+    },
+    {
+     "entity": "2",
+     "description": "Cytochrome b6-f complex subunit 4",
+     "copies": 2,
+     "sequence_length": 160,
+     "residues_modelled_per_copy": 159.0,
+     "modelled_share": 0.994,
+     "atoms_per_modelled_residue": 7.71
+    },
+    {
+     "entity": "3",
+     "description": "Cytochrome f",
+     "copies": 2,
+     "sequence_length": 320,
+     "residues_modelled_per_copy": 279.0,
+     "modelled_share": 0.872,
+     "atoms_per_modelled_residue": 7.77
+    },
+    {
+     "entity": "4",
+     "description": "Cytochrome b6-f complex iron-sulfur subunit, chloroplastic",
+     "copies": 2,
+     "sequence_length": 230,
+     "residues_modelled_per_copy": 166.0,
+     "modelled_share": 0.722,
+     "atoms_per_modelled_residue": 7.59
+    },
+    {
+     "entity": "5",
+     "description": "Cytochrome b6-f complex subunit 6",
+     "copies": 2,
+     "sequence_length": 31,
+     "residues_modelled_per_copy": 31.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.87
+    },
+    {
+     "entity": "6",
+     "description": "Cytochrome b6-f complex subunit 7",
+     "copies": 2,
+     "sequence_length": 131,
+     "residues_modelled_per_copy": 37.0,
+     "modelled_share": 0.282,
+     "atoms_per_modelled_residue": 7.27
+    },
+    {
+     "entity": "7",
+     "description": "Cytochrome b6-f complex subunit 5",
+     "copies": 2,
+     "sequence_length": 37,
+     "residues_modelled_per_copy": 34.0,
+     "modelled_share": 0.919,
+     "atoms_per_modelled_residue": 7.94
+    },
+    {
+     "entity": "8",
+     "description": "Cytochrome b6-f complex subunit 8",
+     "copies": 2,
+     "sequence_length": 29,
+     "residues_modelled_per_copy": 29.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.69
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,1133 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 50 turn about, towards 49; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8BPX": {
+   "entry": "8BPX",
+   "title": "Cryo-EM structure of the Arabidopsis thaliana I+III2 supercomplex (Complete composition)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.09",
+   "left_out": [
+    {
+     "entity": "1",
+     "description": "NADH-ubiquinone oxidoreductase chain 3"
+    },
+    {
+     "entity": "2",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 7, mitochondrial"
+    },
+    {
+     "entity": "3",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 3"
+    },
+    {
+     "entity": "4",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 2"
+    },
+    {
+     "entity": "5",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 2, mitochondrial"
+    },
+    {
+     "entity": "6",
+     "description": "NADH dehydrogenase [ubiquinone] flavoprotein 1, mitochondrial"
+    },
+    {
+     "entity": "7",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 1, mitochondrial"
+    },
+    {
+     "entity": "8",
+     "description": "NADH-ubiquinone oxidoreductase chain 1"
+    },
+    {
+     "entity": "9",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 8-A, mitochondrial"
+    },
+    {
+     "entity": "10",
+     "description": "NADH-ubiquinone oxidoreductase chain 6"
+    },
+    {
+     "entity": "11",
+     "description": "NADH-ubiquinone oxidoreductase chain 4L"
+    },
+    {
+     "entity": "12",
+     "description": "NADH-ubiquinone oxidoreductase chain 5"
+    },
+    {
+     "entity": "13",
+     "description": "NADH-ubiquinone oxidoreductase chain 4"
+    },
+    {
+     "entity": "14",
+     "description": "NADH-ubiquinone oxidoreductase chain 2"
+    },
+    {
+     "entity": "15",
+     "description": "2Fe-2S ferredoxin-like superfamily protein"
+    },
+    {
+     "entity": "16",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 9, mitochondrial"
+    },
+    {
+     "entity": "17",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 4, mitochondrial"
+    },
+    {
+     "entity": "18",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 6, mitochondrial"
+    },
+    {
+     "entity": "19",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 2"
+    },
+    {
+     "entity": "20",
+     "description": "Acyl carrier protein 1, mitochondrial"
+    },
+    {
+     "entity": "21",
+     "description": "Acyl carrier protein 2, mitochondrial"
+    },
+    {
+     "entity": "22",
+     "description": "Probable NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 5, mitochondrial"
+    },
+    {
+     "entity": "23",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 6"
+    },
+    {
+     "entity": "24",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 8-B"
+    },
+    {
+     "entity": "25",
+     "description": "Outer envelope pore protein 16-3, chloroplastic/mitochondrial"
+    },
+    {
+     "entity": "26",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 13-A"
+    },
+    {
+     "entity": "27",
+     "description": "NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 1"
+    },
+    {
+     "entity": "28",
+     "description": "At2g46540/F11C10.23"
+    },
+    {
+     "entity": "29",
+     "description": "Transmembrane protein"
+    },
+    {
+     "entity": "30",
+     "description": "Excitatory amino acid transporter"
+    },
+    {
+     "entity": "31",
+     "description": "NADH dehydrogenase [ubiquinone] iron-sulfur protein 5-B"
+    },
+    {
+     "entity": "32",
+     "description": "At4g16450"
+    },
+    {
+     "entity": "33",
+     "description": "ESSS subunit of NADH:ubiquinone oxidoreductase (Complex I) protein"
+    },
+    {
+     "entity": "34",
+     "description": "At1g67350"
+    },
+    {
+     "entity": "35",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 2"
+    },
+    {
+     "entity": "36",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 3-A"
+    },
+    {
+     "entity": "37",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 8, mitochondrial"
+    },
+    {
+     "entity": "38",
+     "description": "AT2G31490 protein"
+    },
+    {
+     "entity": "39",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 9"
+    },
+    {
+     "entity": "40",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 7"
+    },
+    {
+     "entity": "41",
+     "description": "NADH dehydrogenase [ubiquinone] 1 beta subcomplex subunit 10-B"
+    },
+    {
+     "entity": "42",
+     "description": "Probable NADH dehydrogenase [ubiquinone] 1 alpha subcomplex subunit 12"
+    },
+    {
+     "entity": "43",
+     "description": "Uncharacterized protein At1g67785"
+    },
+    {
+     "entity": "44",
+     "description": "Uncharacterized protein At2g27730, mitochondrial"
+    },
+    {
+     "entity": "45",
+     "description": "Gamma carbonic anhydrase-like 2, mitochondrial"
+    },
+    {
+     "entity": "46",
+     "description": "Gamma carbonic anhydrase 2, mitochondrial"
+    },
+    {
+     "entity": "47",
+     "description": "Gamma carbonic anhydrase 1, mitochondrial"
+    }
+   ],
+   "whole": {
+    "atoms": 33096,
+    "axes": [
+     [
+      0.0008,
+      1.0,
+      -0.0019
+     ],
+     [
+      1.0,
+      -0.0008,
+      0.0
+     ],
+     [
+      0.0,
+      -0.0019,
+      -1.0
+     ]
+    ],
+    "across_nm": [
+     18.2,
+     12.3,
+     10.5
+    ],
+    "farthest_nm": [
+     15.9,
+     13.9,
+     12.0
+    ],
+    "middle_98_percent_nm": [
+     14.0,
+     11.4,
+     9.8
+    ],
+    "radius_of_gyration_nm": 5.45
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "AC",
+      "BC"
+     ],
+     "turns_deg": [
+      179.9
+     ],
+     "axes_apart_deg": 0.0,
+     "fit_rms_nm": 0.02
+    },
+    "up": {
+     "entity": "49",
+     "residues": [],
+     "from_the_middle_nm": 5.1
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "AA",
+     "entity": "48",
+     "description": "Probable mitochondrial-processing peptidase subunit alpha-1, mitochondrial",
+     "atoms": 3431,
+     "centre_nm": [
+      2.03,
+      4.86,
+      -1.56
+     ],
+     "axes": [
+      [
+       -0.1799,
+       0.564,
+       0.806
+      ],
+      [
+       0.9673,
+       0.2505,
+       0.0407
+      ],
+      [
+       -0.179,
+       0.7869,
+       -0.5906
+      ]
+     ],
+     "across_nm": [
+      8.0,
+      5.8,
+      4.6
+     ],
+     "farthest_nm": [
+      6.9,
+      6.1,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.43
+    },
+    {
+     "chain": "AB",
+     "entity": "49",
+     "description": "Probable mitochondrial-processing peptidase subunit beta, mitochondrial",
+     "atoms": 3834,
+     "centre_nm": [
+      3.73,
+      2.85,
+      -0.61
+     ],
+     "axes": [
+      [
+       0.7067,
+       0.4801,
+       0.5197
+      ],
+      [
+       -0.1769,
+       -0.5914,
+       0.7868
+      ],
+      [
+       0.685,
+       -0.6479,
+       -0.333
+      ]
+     ],
+     "across_nm": [
+      9.3,
+      6.0,
+      4.9
+     ],
+     "farthest_nm": [
+      10.4,
+      6.0,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.7
+    },
+    {
+     "chain": "AC",
+     "entity": "50",
+     "description": "Cytochrome b",
+     "atoms": 3093,
+     "centre_nm": [
+      0.58,
+      -2.25,
+      1.83
+     ],
+     "axes": [
+      [
+       0.1915,
+       0.9814,
+       0.0129
+      ],
+      [
+       -0.3513,
+       0.0562,
+       0.9346
+      ],
+      [
+       0.9165,
+       -0.1835,
+       0.3556
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      6.0,
+      3.8
+     ],
+     "farthest_nm": [
+      7.5,
+      6.3,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.35
+    },
+    {
+     "chain": "AD",
+     "entity": "51",
+     "description": "Cytochrome b-c1 complex subunit Rieske-1, mitochondrial",
+     "atoms": 1528,
+     "centre_nm": [
+      1.88,
+      -3.86,
+      -1.91
+     ],
+     "axes": [
+      [
+       0.2683,
+       0.7748,
+       0.5724
+      ],
+      [
+       0.2526,
+       -0.63,
+       0.7344
+      ],
+      [
+       0.9296,
+       -0.0525,
+       -0.3647
+      ]
+     ],
+     "across_nm": [
+      15.9,
+      4.2,
+      3.0
+     ],
+     "farthest_nm": [
+      12.6,
+      4.0,
+      3.5
+     ],
+     "radius_of_gyration_nm": 3.74
+    },
+    {
+     "chain": "AE",
+     "entity": "52",
+     "description": "Cytochrome c1 2, heme protein, mitochondrial",
+     "atoms": 1917,
+     "centre_nm": [
+      2.21,
+      -5.09,
+      1.54
+     ],
+     "axes": [
+      [
+       0.1831,
+       0.9828,
+       0.0241
+      ],
+      [
+       -0.1179,
+       -0.0024,
+       0.993
+      ],
+      [
+       0.976,
+       -0.1846,
+       0.1154
+      ]
+     ],
+     "across_nm": [
+      9.9,
+      5.7,
+      3.8
+     ],
+     "farthest_nm": [
+      9.9,
+      6.6,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.69
+    },
+    {
+     "chain": "AF",
+     "entity": "53",
+     "description": "Cytochrome b-c1 complex subunit 7-2, mitochondrial",
+     "atoms": 976,
+     "centre_nm": [
+      0.71,
+      0.91,
+      3.14
+     ],
+     "axes": [
+      [
+       0.9267,
+       -0.1869,
+       0.3261
+      ],
+      [
+       -0.3612,
+       -0.2026,
+       0.9102
+      ],
+      [
+       -0.1041,
+       -0.9613,
+       -0.2552
+      ]
+     ],
+     "across_nm": [
+      6.0,
+      4.1,
+      2.6
+     ],
+     "farthest_nm": [
+      5.5,
+      4.3,
+      3.5
+     ],
+     "radius_of_gyration_nm": 1.74
+    },
+    {
+     "chain": "AG",
+     "entity": "54",
+     "description": "Cytochrome b-c1 complex subunit 8-1, mitochondrial",
+     "atoms": 581,
+     "centre_nm": [
+      2.26,
+      -1.53,
+      3.24
+     ],
+     "axes": [
+      [
+       0.2651,
+       0.8016,
+       -0.5359
+      ],
+      [
+       0.9227,
+       -0.3723,
+       -0.1003
+      ],
+      [
+       -0.2799,
+       -0.4679,
+       -0.8383
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      3.9,
+      2.5
+     ],
+     "farthest_nm": [
+      8.5,
+      4.4,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.71
+    },
+    {
+     "chain": "AH",
+     "entity": "55",
+     "description": "Cytochrome b-c1 complex subunit 6-1, mitochondrial",
+     "atoms": 518,
+     "centre_nm": [
+      2.63,
+      -5.85,
+      4.21
+     ],
+     "axes": [
+      [
+       0.7196,
+       0.1021,
+       -0.6869
+      ],
+      [
+       0.489,
+       0.6278,
+       0.6056
+      ],
+      [
+       0.493,
+       -0.7717,
+       0.4018
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      2.3,
+      2.1
+     ],
+     "farthest_nm": [
+      5.2,
+      2.5,
+      2.2
+     ],
+     "radius_of_gyration_nm": 1.46
+    },
+    {
+     "chain": "AI",
+     "entity": "56",
+     "description": "Cytochrome b-c1 complex subunit 9, mitochondrial",
+     "atoms": 476,
+     "centre_nm": [
+      3.89,
+      -3.08,
+      0.01
+     ],
+     "axes": [
+      [
+       0.0137,
+       0.9603,
+       -0.2787
+      ],
+      [
+       0.5774,
+       0.22,
+       0.7863
+      ],
+      [
+       0.8164,
+       -0.1717,
+       -0.5514
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      2.5,
+      1.4
+     ],
+     "farthest_nm": [
+      7.3,
+      2.6,
+      1.7
+     ],
+     "radius_of_gyration_nm": 2.15
+    },
+    {
+     "chain": "AJ",
+     "entity": "57",
+     "description": "Cytochrome b-c1 complex subunit 10, mitochondrial",
+     "atoms": 203,
+     "centre_nm": [
+      3.16,
+      -2.01,
+      -1.65
+     ],
+     "axes": [
+      [
+       0.0204,
+       0.9675,
+       -0.2522
+      ],
+      [
+       -0.336,
+       0.2442,
+       0.9096
+      ],
+      [
+       0.9416,
+       0.0662,
+       0.3301
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      1.9,
+      1.0
+     ],
+     "farthest_nm": [
+      4.1,
+      2.0,
+      1.1
+     ],
+     "radius_of_gyration_nm": 1.27
+    },
+    {
+     "chain": "BA",
+     "entity": "48",
+     "description": "Probable mitochondrial-processing peptidase subunit alpha-1, mitochondrial",
+     "atoms": 3436,
+     "centre_nm": [
+      -2.04,
+      4.84,
+      1.55
+     ],
+     "axes": [
+      [
+       -0.1938,
+       -0.5683,
+       0.7997
+      ],
+      [
+       0.9695,
+       -0.2356,
+       0.0675
+      ],
+      [
+       0.1501,
+       0.7884,
+       0.5966
+      ]
+     ],
+     "across_nm": [
+      7.9,
+      5.8,
+      4.6
+     ],
+     "farthest_nm": [
+      6.9,
+      6.0,
+      5.6
+     ],
+     "radius_of_gyration_nm": 2.43
+    },
+    {
+     "chain": "BB",
+     "entity": "49",
+     "description": "Probable mitochondrial-processing peptidase subunit beta, mitochondrial",
+     "atoms": 3834,
+     "centre_nm": [
+      -3.73,
+      2.84,
+      0.59
+     ],
+     "axes": [
+      [
+       0.7103,
+       -0.4769,
+       0.5177
+      ],
+      [
+       -0.1849,
+       0.5832,
+       0.791
+      ],
+      [
+       -0.6791,
+       -0.6576,
+       0.3261
+      ]
+     ],
+     "across_nm": [
+      9.3,
+      6.0,
+      4.9
+     ],
+     "farthest_nm": [
+      10.5,
+      5.9,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.7
+    },
+    {
+     "chain": "BC",
+     "entity": "50",
+     "description": "Cytochrome b",
+     "atoms": 3093,
+     "centre_nm": [
+      -0.58,
+      -2.25,
+      -1.83
+     ],
+     "axes": [
+      [
+       -0.1892,
+       0.9818,
+       -0.0171
+      ],
+      [
+       -0.3538,
+       -0.0519,
+       0.9339
+      ],
+      [
+       0.916,
+       0.1827,
+       0.3571
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      6.0,
+      3.8
+     ],
+     "farthest_nm": [
+      7.7,
+      6.3,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.35
+    },
+    {
+     "chain": "BD",
+     "entity": "51",
+     "description": "Cytochrome b-c1 complex subunit Rieske-1, mitochondrial",
+     "atoms": 1519,
+     "centre_nm": [
+      -1.87,
+      -3.91,
+      1.93
+     ],
+     "axes": [
+      [
+       -0.2744,
+       0.7716,
+       -0.5739
+      ],
+      [
+       0.2288,
+       0.632,
+       0.7404
+      ],
+      [
+       0.934,
+       0.0719,
+       -0.3499
+      ]
+     ],
+     "across_nm": [
+      15.7,
+      4.1,
+      3.0
+     ],
+     "farthest_nm": [
+      12.4,
+      4.0,
+      3.3
+     ],
+     "radius_of_gyration_nm": 3.7
+    },
+    {
+     "chain": "BE",
+     "entity": "52",
+     "description": "Cytochrome c1 2, heme protein, mitochondrial",
+     "atoms": 1917,
+     "centre_nm": [
+      -2.21,
+      -5.1,
+      -1.53
+     ],
+     "axes": [
+      [
+       -0.1837,
+       0.9826,
+       -0.029
+      ],
+      [
+       -0.1168,
+       0.0075,
+       0.9931
+      ],
+      [
+       0.976,
+       0.1858,
+       0.1134
+      ]
+     ],
+     "across_nm": [
+      9.9,
+      5.7,
+      3.8
+     ],
+     "farthest_nm": [
+      10.1,
+      6.6,
+      4.3
+     ],
+     "radius_of_gyration_nm": 2.7
+    },
+    {
+     "chain": "BF",
+     "entity": "53",
+     "description": "Cytochrome b-c1 complex subunit 7-2, mitochondrial",
+     "atoms": 976,
+     "centre_nm": [
+      -0.69,
+      0.91,
+      -3.15
+     ],
+     "axes": [
+      [
+       0.93,
+       0.1863,
+       0.3169
+      ],
+      [
+       -0.3525,
+       0.2075,
+       0.9125
+      ],
+      [
+       0.1042,
+       -0.9603,
+       0.2586
+      ]
+     ],
+     "across_nm": [
+      6.0,
+      4.1,
+      2.6
+     ],
+     "farthest_nm": [
+      5.6,
+      4.3,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.73
+    },
+    {
+     "chain": "BG",
+     "entity": "54",
+     "description": "Cytochrome b-c1 complex subunit 8-1, mitochondrial",
+     "atoms": 572,
+     "centre_nm": [
+      -2.29,
+      -1.56,
+      -3.26
+     ],
+     "axes": [
+      [
+       -0.2802,
+       0.8016,
+       0.5282
+      ],
+      [
+       0.8874,
+       0.4262,
+       -0.176
+      ],
+      [
+       -0.3661,
+       0.4194,
+       -0.8307
+      ]
+     ],
+     "across_nm": [
+      11.2,
+      3.6,
+      2.4
+     ],
+     "farthest_nm": [
+      8.6,
+      4.0,
+      2.7
+     ],
+     "radius_of_gyration_nm": 2.69
+    },
+    {
+     "chain": "BH",
+     "entity": "55",
+     "description": "Cytochrome b-c1 complex subunit 6-1, mitochondrial",
+     "atoms": 511,
+     "centre_nm": [
+      -2.64,
+      -5.84,
+      -4.23
+     ],
+     "axes": [
+      [
+       0.7183,
+       -0.1288,
+       -0.6837
+      ],
+      [
+       0.6183,
+       -0.3323,
+       0.7122
+      ],
+      [
+       -0.3189,
+       -0.9344,
+       -0.1591
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      2.3,
+      2.0
+     ],
+     "farthest_nm": [
+      5.6,
+      2.4,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.46
+    },
+    {
+     "chain": "BI",
+     "entity": "56",
+     "description": "Cytochrome b-c1 complex subunit 9, mitochondrial",
+     "atoms": 476,
+     "centre_nm": [
+      -3.9,
+      -3.13,
+      0.08
+     ],
+     "axes": [
+      [
+       -0.0245,
+       0.947,
+       0.3203
+      ],
+      [
+       0.6648,
+       -0.2239,
+       0.7127
+      ],
+      [
+       0.7466,
+       0.2304,
+       -0.6241
+      ]
+     ],
+     "across_nm": [
+      9.2,
+      2.4,
+      1.7
+     ],
+     "farthest_nm": [
+      7.2,
+      2.6,
+      1.9
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "BJ",
+     "entity": "57",
+     "description": "Cytochrome b-c1 complex subunit 10, mitochondrial",
+     "atoms": 205,
+     "centre_nm": [
+      -3.16,
+      -2.15,
+      1.66
+     ],
+     "axes": [
+      [
+       0.0474,
+       0.987,
+       0.1535
+      ],
+      [
+       -0.3294,
+       -0.1296,
+       0.9352
+      ],
+      [
+       0.943,
+       -0.0949,
+       0.319
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      2.1,
+      1.0
+     ],
+     "farthest_nm": [
+      4.1,
+      2.2,
+      1.2
+     ],
+     "radius_of_gyration_nm": 1.25
+    }
+   ],
+   "entities": [
+    {
+     "entity": "48",
+     "description": "Probable mitochondrial-processing peptidase subunit alpha-1, mitochondrial",
+     "copies": 2,
+     "sequence_length": 503,
+     "residues_modelled_per_copy": 450.5,
+     "modelled_share": 0.896,
+     "atoms_per_modelled_residue": 7.62
+    },
+    {
+     "entity": "49",
+     "description": "Probable mitochondrial-processing peptidase subunit beta, mitochondrial",
+     "copies": 2,
+     "sequence_length": 531,
+     "residues_modelled_per_copy": 487.0,
+     "modelled_share": 0.917,
+     "atoms_per_modelled_residue": 7.87
+    },
+    {
+     "entity": "50",
+     "description": "Cytochrome b",
+     "copies": 2,
+     "sequence_length": 393,
+     "residues_modelled_per_copy": 387.0,
+     "modelled_share": 0.985,
+     "atoms_per_modelled_residue": 7.99
+    },
+    {
+     "entity": "51",
+     "description": "Cytochrome b-c1 complex subunit Rieske-1, mitochondrial",
+     "copies": 2,
+     "sequence_length": 272,
+     "residues_modelled_per_copy": 195.5,
+     "modelled_share": 0.719,
+     "atoms_per_modelled_residue": 7.79
+    },
+    {
+     "entity": "52",
+     "description": "Cytochrome c1 2, heme protein, mitochondrial",
+     "copies": 2,
+     "sequence_length": 307,
+     "residues_modelled_per_copy": 244.0,
+     "modelled_share": 0.795,
+     "atoms_per_modelled_residue": 7.86
+    },
+    {
+     "entity": "53",
+     "description": "Cytochrome b-c1 complex subunit 7-2, mitochondrial",
+     "copies": 2,
+     "sequence_length": 122,
+     "residues_modelled_per_copy": 116.0,
+     "modelled_share": 0.951,
+     "atoms_per_modelled_residue": 8.41
+    },
+    {
+     "entity": "54",
+     "description": "Cytochrome b-c1 complex subunit 8-1, mitochondrial",
+     "copies": 2,
+     "sequence_length": 72,
+     "residues_modelled_per_copy": 68.5,
+     "modelled_share": 0.951,
+     "atoms_per_modelled_residue": 8.42
+    },
+    {
+     "entity": "55",
+     "description": "Cytochrome b-c1 complex subunit 6-1, mitochondrial",
+     "copies": 2,
+     "sequence_length": 69,
+     "residues_modelled_per_copy": 63.5,
+     "modelled_share": 0.92,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "56",
+     "description": "Cytochrome b-c1 complex subunit 9, mitochondrial",
+     "copies": 2,
+     "sequence_length": 72,
+     "residues_modelled_per_copy": 57.0,
+     "modelled_share": 0.792,
+     "atoms_per_modelled_residue": 8.35
+    },
+    {
+     "entity": "57",
+     "description": "Cytochrome b-c1 complex subunit 10, mitochondrial",
+     "copies": 2,
+     "sequence_length": 57,
+     "residues_modelled_per_copy": 28.0,
+     "modelled_share": 0.491,
+     "atoms_per_modelled_residue": 7.29
+    }
+   ]
+  }
+ }
+}
