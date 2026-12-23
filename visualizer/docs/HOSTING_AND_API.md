@@ -1154,14 +1154,20 @@ own cache keeps none of them.
 Since section 12, the page keeps a package's data files itself (`src/lenses/spatial_keep.js`):
 
 - **What is kept.** A package's data files, each by its SHA-256, in the browser's Cache Storage: one cache for each
-  package, named by the package's hash in the store (`cells-keep-1-<hash>`), so that a release carrying the same package
+  package, named by the package's hash in the store (`cells-keep-2-<hash>`), so that a release carrying the same package
   finds it kept. The reader holds each kept copy to its digest before it gives it, and lets go of one that is not that
   digest's bytes and fetches the file. A visitor who opens a package again in the same browser fetches none of its data
   files again; its documents (the manifest, each run's documents) are fetched again.
 - **The bound.** All the packages kept together hold at most the least of 768 MiB (three packages at the cap) and half
   of the room the browser's own estimate gives the site. A file that would go over it first lets go of the package
-  least lately used, whole, then the next, never the one open; where it still does not fit, it is not kept. Packages
-  opened in turn in one page are held to the one bound together.
+  least lately used, whole, then the next, never the one open in that page; where it still does not fit, it is not kept.
+  Packages opened in turn in one page are held to the one bound together, and so are pages open at once.
+- **One count for every page of the browser** (23 December 2026, after a review: each page counted by itself, and two open
+  at once kept more than the bound and wrote over each other's records). Every change of what is kept is made under one Web
+  Lock (`cells-keep`) and begins by reading the packages' records again; a file is counted before it is put, and a package
+  is taken off the count only once its cache is gone. A page whose package another page let go fetches from then on. A page
+  waits two seconds at most for the lock, then keeps nothing more and plays on. A browser with no Web Locks keeps nothing.
+  The caches of the release before (`cells-keep-1-<hash>`), whose records may say too little, are let go at the first use.
 - **Where it is never given.** An unlisted page, a local page, the artifact's page, a release with no files block (staged
   before the store), a folder the visitor chose; nor where Cache Storage is missing or refuses (a private window): there
   the page plays as before and keeps nothing, and a visitor who opens a package again fetches it again.
@@ -1576,7 +1582,7 @@ planted page names. New rows, each with its planted fault:
 | The shell: each page (the root, the release's, the unlisted) holds no module script and no scene of its own and names the store's, which answer with the bytes `release.json` lists; each page's raw bytes are its listed bytes, and the bytes as sent (brotli and gzip) are recorded | The old whole page (the script and the scene put back into the shell) served as the root page |
 | In the browser, over every request of the run's visits made while the site is served as staged: each under `/r/<id>/` is a file of the release's own, each under `/r/store/` at an address `release.json` lists, none elsewhere; the script, the scene, three.js, the fonts, the cards and a package's files each asked there | The root page with its files block taken out: it asks for the cards at the release's folder |
 | One visit to a package fetches no data file twice (each package, at both pages) | The page fetching one of its data files again |
-| On the public page, a package's second visit in the same browser fetches no data file, its first having fetched them; the keep's own account (`account()`) says the first kept one copy for each digest fetched and found none, and the second found every data file in Cache Storage and let none go; every run's check sound both times; and the site's Cache Storage holds that package's keep (`cells-keep-1-<its hash>`) alone | The keep let go between the two visits: the second fetches the data files again, and its keep finds none |
+| On the public page, a package's second visit in the same browser fetches no data file, its first having fetched them; the keep's own account (`account()`) says the first kept one copy for each digest fetched and found none, and the second found every data file in Cache Storage and let none go; every run's check sound both times; and the site's Cache Storage holds that package's keep (`cells-keep-2-<its hash>`) alone | The keep let go between the two visits: the second fetches the data files again, and its keep finds none |
 | About on the public page, a package open and its data kept: its part holds the About words' `kept` sentence, the line "Kept now: <the keep's total> of replay data." and the button "Forget kept replay data", seen | Cache Storage cleared before About opens: the line says nothing is kept, and there is no button |
 | That button pressed: the line reads "Forgotten: nothing is kept now, and nothing more is kept until the page is opened again.", the browser lists no cache of the keep, and the package open goes on playing | A Cache Storage that refuses every delete: the keep's cache stays |
 | About on the unlisted page: no part on what this browser keeps, and Cache Storage holds nothing of the site's | Such a part put into its panel; a keep's cache opened |

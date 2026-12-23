@@ -11,32 +11,54 @@
 // a release that carries the same package. Each file stands under an address made of its digest alone, never fetched
 // (keep.invalid is no host), as `cacheKeep` has it; beside them, the package's record (KEEP_FORMAT): the bytes it keeps
 // and when it was last used. Cache Storage says no sizes, so the records are what the bound is held by. A cache of this
-// page's own name with no readable record is let go at the first use.
+// page's own name with no readable record is let go.
 //
 // The bound (KEEP_MOST, ROOM_SHARE). All the packages kept together hold at most three public packages at their cap
 // (PACKAGE_MOST, 256 MiB each: 768 MiB), and at most half of the room the browser's own estimate gives the site
 // (`navigator.storage.estimate()`: its quota, less what the site uses, plus what is kept already), read once at the
 // first use in a page's life. A file that would take the whole over the bound first lets go of the package least
-// lately used, whole, then the next, never the one in use; where it still does not fit, it is not kept, and nothing
-// more of that package is in this page's life. A put the browser refuses (no room, a private window) is the same.
+// lately used, whole, then the next, never the one in use in this page; where it still does not fit, it is not kept, and
+// nothing more of that package is in this page's life. A put the browser refuses (no room, a private window) is the same.
 // Where Cache Storage is not there at all, or refuses to open (a private window), there is no keep: the page plays as
 // before, and says nothing.
 //
-// One count for each Cache Storage in a page's life (Ledger): the records read once at the first use, then every
-// package's bytes and last use kept there as the page keeps and lets go, so that packages opened in turn in one page
-// (one, another, the first again) are held to one bound together. A package is stamped as used each time it becomes the
-// one in use, its record written then. Nothing is done as a keep is made: Cache Storage is first touched at the first
-// `get` or `put`, so that a page that makes a package's resolver and reads no data file (a package not on the release's
-// list, refused unread) opens no cache. One package's state is shared by every keep made for it in a page's life.
+// One count for every page of the browser (23 December 2026, after a review: each page had counted by itself, so that two
+// open at once kept more than the bound, and the last to write a record wrote over the other's). The records in Cache
+// Storage are the count, and what a page remembers of them is only what it read last. Every change of them (the first use,
+// a file kept or let go, a package let go, a stamp, a forgetting) is made alone, under one Web Lock that every page of the
+// site takes (LOCK), and begins by reading the records again. A file is counted in its record before it is put, and taken
+// off after it is gone, so that a page closed half way leaves a record that says too much, never too little. A package is
+// taken off the count only once its cache is gone: a cache the browser will not let go stays counted, and the next is
+// tried. A page waits for the lock at most LOCK_WAIT, for the reader waits for each file it hands on: past it the page
+// keeps nothing more, and plays. A browser with no Web Locks has no keep, for its bound could not be held.
+//
+// A package another page let go (for room, or forgotten there) is not kept again by a page that had it open: that page
+// fetches from then on, so that two pages never let go of each other's packages in turn. Its reads take no lock.
+//
+// The keep's first form (OLD_PREFIX, the release v66) had no lock, and its records may say less than its caches hold: its
+// caches are let go at the first use, and where the browser will not, nothing is kept. A page of such a release opened
+// later keeps by itself again, under that prefix and its own bound, until a page of this form is next used.
+//
+// In a page's life (Ledger): packages opened in turn in one page (one, another, the first again) are held to the one bound
+// together, and a package is stamped as used each time it becomes the one in use. Nothing is done as a keep is made: Cache
+// Storage is first touched at the first `get` or `put`, so that a page that makes a package's resolver and reads no data
+// file (a package not on the release's list, refused unread) opens no cache. One package's state is shared by every keep
+// made for it in a page's life.
 //
 // What a visitor is told, and can undo (src/ui/about.js, KeptPart; the About words' `kept`). On a page where a keep can
 // stand (`keepStorage`, and the viewer's `keepsHere`), About says how much is kept now (`keptNow`: the packages' records
 // summed, read as About opens and never before, letting go of nothing and making no cache), and a button forgets it
-// all (`forgetKept`): every cache of KEEP_PREFIX let go, and nothing more kept in this page's life. A package open then
+// all (`forgetKept`): every cache of the keep's let go, of either form, and nothing more kept in this page's life. A package open then
 // goes on playing: the reader finds no kept copy and fetches the file, as on a page with no keep.
 
 /** The name of each package's cache begins so; the rest is the package's hash in the store. */
-export const KEEP_PREFIX = "cells-keep-1-";
+export const KEEP_PREFIX = "cells-keep-2-";
+/** The names of the caches of the keep's first form (v66), counted by each page alone: let go at the first use. */
+export const OLD_PREFIX = "cells-keep-1-";
+/** The one Web Lock every page of the site changes the count under. */
+export const LOCK = "cells-keep";
+/** How long a page waits for another to let go of the lock, in milliseconds: past it, it keeps nothing more. */
+export const LOCK_WAIT = 2000;
 /** A public package's cap, as the site's staging holds it (docs/HOSTING_AND_API.md, section 11): 256 MiB. */
 export const PACKAGE_MOST = 256 * 1024 * 1024;
 /** What all the packages kept may hold together at most: three packages at the cap. */
@@ -64,6 +86,15 @@ function cachesOf() {
 function storageOf() {
   try {
     return globalThis.navigator?.storage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The page's lock manager (Web Locks), or null. */
+function locksOf() {
+  try {
+    return globalThis.navigator?.locks ?? null;
   } catch {
     return null;
   }
@@ -98,12 +129,13 @@ const LEDGERS = new WeakMap();
 
 /**
  * The keep of the package whose hash in the store is `hash`, or null where there is none to be had (no such hash, no
- * Cache Storage). Options, for the Node test: `caches` (the browser's own by default), `storage` (its estimate) and `now`;
- * the first keep made on a Cache Storage in a page's life gives its count these.
+ * Cache Storage, no Web Locks). Options, for the Node test: `caches` (the browser's own by default), `storage` (its
+ * estimate), `locks` (its lock manager), `now` and `wait` (LOCK_WAIT); the first keep made on a Cache Storage in a page's
+ * life gives its count these.
  */
-export function packageKeep(hash, { caches = cachesOf(), storage = storageOf(), now = () => Date.now() } = {}) {
-  if (!HASH.test(String(hash ?? "")) || !keepStorage(caches)) return null;
-  const kept = ledgerOf(caches, { storage, now }).package(`${KEEP_PREFIX}${hash}`);
+export function packageKeep(hash, { caches = cachesOf(), storage = storageOf(), locks = locksOf(), now = () => Date.now(), wait = LOCK_WAIT } = {}) {
+  if (!HASH.test(String(hash ?? "")) || !keepStorage(caches) || typeof locks?.request !== "function") return null;
+  const kept = ledgerOf(caches, { storage, locks, now, wait }).package(`${KEEP_PREFIX}${hash}`);
   return {
     kind: "cache",
     name: kept.name,
@@ -125,39 +157,42 @@ export function keptNow({ caches = cachesOf() } = {}) {
 }
 
 /**
- * Forget what the keep holds in this browser: every cache of KEEP_PREFIX let go, and nothing more kept in this page's
+ * Forget what the keep holds in this browser: every cache of its two prefixes let go, and nothing more kept in this page's
  * life (a package open now goes on playing, its files fetched where it reads them). Returns { released, left }: the
  * caches let go, and how many of the keep's are there still (a delete the browser refused); null where there is no Cache
  * Storage, or it refuses.
  */
-export function forgetKept({ caches = cachesOf() } = {}) {
-  return keepStorage(caches) ? ledgerOf(caches).forget() : Promise.resolve(null);
+export function forgetKept({ caches = cachesOf(), locks = locksOf() } = {}) {
+  return keepStorage(caches) ? ledgerOf(caches, { locks }).forget() : Promise.resolve(null);
 }
 
-/** The count of a Cache Storage in this page's life, made at its first keep (which gives it `storage` and `now`) or its first sum or forgetting. */
-function ledgerOf(caches, { storage = storageOf(), now = () => Date.now() } = {}) {
-  if (!LEDGERS.has(caches)) LEDGERS.set(caches, new Ledger(caches, { storage, now }));
+/** The count of a Cache Storage in this page's life, made at its first keep (which gives it its options) or its first sum or forgetting. */
+function ledgerOf(caches, { storage = storageOf(), locks = locksOf(), now = () => Date.now(), wait = LOCK_WAIT } = {}) {
+  if (!LEDGERS.has(caches)) LEDGERS.set(caches, new Ledger(caches, { storage, locks, now, wait }));
   return LEDGERS.get(caches);
 }
 
 /**
- * What one Cache Storage keeps, as this page counts it: every package's bytes and last use, one bound, one put's turn at
- * a time. Exported, with Kept, for the Node test's planted faults (tests/spatial_keep.test.mjs); the page makes neither.
+ * What one Cache Storage keeps: every package's bytes and last use as its records give them, read again (`read`) in each
+ * turn that changes them (`alone`), one bound for all. Exported, with Kept, for the Node test's planted faults
+ * (tests/spatial_keep.test.mjs); the page makes neither.
  */
 export class Ledger {
-  constructor(caches, { storage, now }) {
+  constructor(caches, { storage = null, locks = null, now = () => Date.now(), wait = LOCK_WAIT } = {}) {
     this.caches = caches;
     this.storage = storage;
+    this.locks = typeof locks?.request === "function" ? locks : null;
     this.now = now;
-    this.entries = new Map(); // name -> { bytes, opened }: each package kept, its bytes and when it was last used
+    this.wait = wait;
+    this.entries = new Map(); // name -> { bytes, opened }: each package kept, its bytes and when it was last used, as last read
     this.packages = new Map(); // name -> Kept, made in this page's life
     this.limit = KEEP_MOST;
-    this.current = null; // the package last used
-    this.released = []; // the packages let go in this page's life (for room, and caches with no record)
+    this.current = null; // the package last used in this page
+    this.released = []; // the packages this page let go (for room, and caches with no record)
     this.opening = null;
     this.off = false; // Cache Storage refused: no keep in this page's life
     this.forgotten = false; // the visitor forgot what was kept: nothing more kept in this page's life
-    this.queue = Promise.resolve(true);
+    this.queue = Promise.resolve();
   }
 
   package(name) {
@@ -165,10 +200,36 @@ export class Ledger {
     return this.packages.get(name);
   }
 
-  /** Whether the count can be used: the records read once (true), or Cache Storage refused or the keep forgotten (false). */
+  /**
+   * `change` made alone: after every change this page asked for before it, and with no other page's at the same time (LOCK).
+   * This page's own wait for each other first, so that `wait` measures another page alone. Rejects as `change` does, and
+   * where another page holds the lock longer than `wait`. Never asked for inside a change: a lock is not taken twice.
+   */
+  alone(change) {
+    const turn = () => (this.locks ? this.locked(change) : change());
+    const done = this.queue.then(turn, turn);
+    this.queue = done.catch(() => {});
+    return done;
+  }
+
+  /** `change` under the lock, or a rejection once `wait` has passed with the lock another page's. */
+  async locked(change) {
+    const waiting = new AbortController();
+    const timer = setTimeout(() => waiting.abort(new DOMException("another page holds what is kept", "TimeoutError")), this.wait);
+    try {
+      return await this.locks.request(LOCK, { signal: waiting.signal }, () => {
+        clearTimeout(timer);
+        return change();
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Whether the keep can be used: begun once (true), or Cache Storage refused or the keep forgotten (false). */
   ready() {
     if (this.off || this.forgotten) return Promise.resolve(false);
-    this.opening ??= this.begin().then(
+    this.opening ??= this.alone(() => this.begin()).then(
       () => true,
       () => {
         this.off = true;
@@ -178,20 +239,35 @@ export class Ledger {
     return this.opening;
   }
 
-  /** The first use in a page's life: every package's record, a cache with none let go, and the bound. */
+  /** The first use in a page's life, alone: the caches of the keep's first form let go, every package's record, and the bound. */
   async begin() {
-    for (const name of await this.names()) {
-      const record = await recordOf(await (await this.caches.open(name)).match(RECORD));
-      if (record) this.entries.set(name, record);
-      else await this.unread(name);
-    }
+    for (const name of await this.names(OLD_PREFIX)) if (!(await this.unread(name))) throw new Error("a cache of the keep's first form cannot be let go");
+    await this.read();
     await this.measure();
   }
 
-  /** A cache of the keep's name whose record cannot be read: let go, whole (its bytes are not known, so not counted). */
+  /** Every package's record, read again from Cache Storage; a cache with none let go. Only ever alone. */
+  async read() {
+    const entries = new Map();
+    for (const name of await this.names()) {
+      const record = await recordOf(await this.caches.match(RECORD, { cacheName: name }));
+      if (record) entries.set(name, record);
+      else if (!(await this.unread(name))) throw new Error("a cache whose bytes are not known cannot be let go");
+    }
+    this.entries = entries;
+  }
+
+  /** A cache whose bytes are not known (no record, or the keep's first form): let go, whole. Whether it is gone. */
   async unread(name) {
-    await this.caches.delete(name);
+    if (!(await this.gone(name))) return false;
     this.released.push(name);
+    return true;
+  }
+
+  /** A cache let go. Whether it is gone: a browser that refuses, and says so or throws, has it still; one let go already is gone. */
+  async gone(name) {
+    if (await this.caches.delete(name).catch(() => false)) return true;
+    return !(await this.caches.keys()).includes(name);
   }
 
   /** The bound for this page's life, from the browser's estimate (limitOf). */
@@ -199,9 +275,9 @@ export class Ledger {
     this.limit = await limitOf(this.storage, this.total());
   }
 
-  /** The names of the keep's caches in this Cache Storage. */
-  async names() {
-    return (await this.caches.keys()).filter((name) => String(name).startsWith(KEEP_PREFIX));
+  /** The names of the keep's caches in this Cache Storage: of this form, or of `prefix`. */
+  async names(prefix = KEEP_PREFIX) {
+    return (await this.caches.keys()).filter((name) => String(name).startsWith(prefix));
   }
 
   total() {
@@ -211,48 +287,48 @@ export class Ledger {
   }
 
   /**
-   * Room for `bytes` more of the package `name`, in turn with every other put: true once they are counted, after the
+   * Room for `bytes` more of the package `name`, alone and with the records just read: true where they fit, after the
    * packages least lately used are let go, whole, as far as needed (never `name`); false where they do not fit even with
-   * every other package let go, or where `name` itself was let go meanwhile.
+   * every other package let go that the browser lets go.
    */
-  room(name, bytes) {
-    const fit = async () => {
-      for (;;) {
-        const entry = this.entries.get(name);
-        if (!entry) return false;
-        if (this.total() + bytes <= this.limit) {
-          entry.bytes += bytes;
-          return true;
-        }
-        const oldest = this.leastLately(name);
-        if (!oldest) return false;
-        await this.letGo(oldest);
-      }
-    };
-    this.queue = this.queue.then(fit, fit);
-    return this.queue;
+  async room(name, bytes) {
+    const stays = new Set(); // the packages the browser would not let go
+    for (;;) {
+      if (!this.entries.has(name)) return false;
+      if (this.total() + bytes <= this.limit) return true;
+      const oldest = this.leastLately(name, stays);
+      if (!oldest) return false;
+      if (!(await this.letGo(oldest))) stays.add(oldest);
+    }
   }
 
-  /** The package to let go first for room for `name`: the least lately used of the others, never `name`; null where there is none. */
-  leastLately(name) {
+  /** The package to let go first for room for `name`: the least lately used of the others, never `name` nor one that `stays`; null where there is none. */
+  leastLately(name, stays = new Set()) {
     let oldest = null;
-    for (const [other, its] of this.entries) if (other !== name && (!oldest || its.opened < oldest[1].opened)) oldest = [other, its];
+    for (const [other, its] of this.entries) if (other !== name && !stays.has(other) && (!oldest || its.opened < oldest[1].opened)) oldest = [other, its];
     return oldest?.[0] ?? null;
   }
 
-  /** A package let go, whole: its cache deleted, and its state in this page begun again at its next use. */
+  /** A package let go, whole: once its cache is gone it is off the count, and its state in this page begun again at its next use. Whether it is. */
   async letGo(name) {
+    if (!(await this.gone(name))) return false;
     this.entries.delete(name);
     this.packages.get(name)?.reset();
     this.released.push(name);
-    await this.caches.delete(name).catch(() => false);
+    return true;
   }
 
-  /** What the keep holds now (keptNow): the records of its caches summed, read by name so that no cache is made. */
+  /** A package's record written, and what this page remembers of it: `entry`, { bytes, opened }. Only ever alone. */
+  async write(name, cache, entry) {
+    await cache.put(RECORD, new Response(JSON.stringify({ format: KEEP_FORMAT, ...entry }), { headers: { "content-type": "application/json" } }));
+    this.entries.set(name, entry);
+  }
+
+  /** What the keep holds now (keptNow): the records of its caches summed, of either form, read by name so that no cache is made. */
   async sum() {
     try {
       let bytes = 0, packages = 0;
-      for (const name of await this.names()) {
+      for (const name of [...(await this.names(OLD_PREFIX)), ...(await this.names())]) {
         const record = await recordOf(await this.caches.match(RECORD, { cacheName: name }));
         if (!record) continue;
         bytes += record.bytes;
@@ -264,20 +340,24 @@ export class Ledger {
     }
   }
 
-  /** Every cache of the keep let go, and nothing more kept in this page's life (forgetKept). */
+  /**
+   * Every cache of the keep let go, of either form, and nothing more kept in this page's life (forgetKept). Alone; where
+   * another page holds the lock too long it is done all the same, for the visitor asked for it.
+   */
   async forget() {
     this.forgotten = true;
-    this.entries.clear();
     this.current = null;
     for (const kept of this.packages.values()) kept.reset();
-    try {
-      const released = [];
-      for (const name of await this.names()) if (await this.caches.delete(name).catch(() => false)) released.push(name);
+    const all = async () => {
+      const released = [], every = async () => [...(await this.names(OLD_PREFIX)), ...(await this.names())];
+      for (const name of await every()) if (await this.gone(name)) released.push(name);
+      this.entries.clear();
       this.released.push(...released);
-      return { released, left: (await this.names()).length };
-    } catch {
-      return null;
-    }
+      return { released, left: (await every()).length };
+    };
+    let begun = false;
+    const once = () => ((begun = true), all());
+    return this.alone(once).catch(() => (begun ? null : all().catch(() => null)));
   }
 }
 
@@ -294,14 +374,12 @@ export class Kept {
     this.reset();
   }
 
-  /** As before its first use: the next `get` or `put` begins again (its package let go for room). */
+  /** As before its first use: the next `get` or `put` begins again (its package let go for room by this page). */
   reset() {
     this.opening = null;
     this.cache = null;
     this.full = false; // no more of this package is kept in this page's life
     this.putting = new Set(); // the digests put in this page's life
-    this.saving = null;
-    this.again = false;
   }
 
   /** Whether the keep can be used, stamped as used where another package was the one in use; never once it is forgotten. */
@@ -319,28 +397,41 @@ export class Kept {
     return true;
   }
 
-  /** Its first use (or its first after being let go): the count read, its cache opened, and its entry in the count. */
+  /** Its first use (or its first after being let go): its cache opened and its record written, stamped, in one turn, so that no page finds the one without the other. */
   async begin() {
-    if (!(await this.ledger.ready())) throw new Error("Cache Storage refused, or the keep forgotten");
-    const cache = await this.ledger.caches.open(this.name);
-    // Forgotten while it opened: the cache it made let go again.
-    if (this.ledger.forgotten) {
-      await this.ledger.caches.delete(this.name).catch(() => false);
-      throw new Error("the keep forgotten");
-    }
-    this.cache = cache;
-    if (!this.ledger.entries.has(this.name)) this.ledger.entries.set(this.name, { bytes: 0, opened: this.ledger.now() });
+    const ledger = this.ledger;
+    if (!(await ledger.ready())) throw new Error("Cache Storage refused, or the keep forgotten");
+    await ledger.alone(async () => {
+      if (ledger.forgotten) throw new Error("the keep forgotten");
+      await ledger.read();
+      const cache = await ledger.caches.open(this.name);
+      try {
+        await ledger.write(this.name, cache, { bytes: ledger.entries.get(this.name)?.bytes ?? 0, opened: ledger.now() });
+      } catch (error) {
+        // A new cache whose record the browser refused: let go, not left with no record.
+        if (!ledger.entries.has(this.name)) await ledger.gone(this.name);
+        throw error;
+      }
+      this.cache = cache;
+      ledger.current = this.name;
+    });
   }
 
-  /** Stamped as used, and its record written, where another package (or none yet in this page's life) was the one in use. */
+  /** Stamped as used, in its record, where another package was the one in use in this page. */
   use() {
-    const ledger = this.ledger, entry = ledger.entries.get(this.name);
-    if (!entry || ledger.current === this.name) return undefined;
+    const ledger = this.ledger;
+    if (ledger.current === this.name) return undefined;
     ledger.current = this.name;
-    entry.opened = ledger.now();
-    return this.save();
+    return ledger
+      .alone(async () => {
+        await ledger.read();
+        const entry = ledger.entries.get(this.name);
+        if (entry) await ledger.write(this.name, await ledger.caches.open(this.name), { ...entry, opened: ledger.now() });
+      })
+      .catch(() => {});
   }
 
+  /** A kept copy, or undefined. Past the first use it waits for no other page. */
   async get(digest) {
     if (!(await this.ready())) return undefined;
     try {
@@ -355,68 +446,56 @@ export class Kept {
   }
 
   async put(digest, buffer) {
-    const bytes = buffer?.byteLength;
+    const bytes = buffer?.byteLength, ledger = this.ledger;
     if (!Number.isFinite(bytes) || !(await this.ready()) || this.full || this.putting.has(digest)) return;
     this.putting.add(digest);
-    if (!(await this.ledger.room(this.name, bytes))) {
-      this.full = true;
-      return;
-    }
-    if (this.ledger.forgotten || !this.cache) return;
-    try {
-      await this.cache.put(FILE(digest), new Response(buffer.slice(0), { headers: { "content-type": "application/octet-stream", [BYTES]: String(bytes) } }));
+    const opening = this.opening;
+    // Whether it may go on keeping: false where the file does not fit, the browser refused, or its cache is no more its own.
+    const keep = async () => {
+      if (ledger.forgotten || this.full || this.opening !== opening) return true;
+      await ledger.read();
+      if (!ledger.entries.has(this.name)) return false; // another page let it go
+      const cache = await ledger.caches.open(this.name);
+      this.cache = cache;
+      if (await cache.match(FILE(digest))) return true; // another page kept it, and counted it
+      if (!(await ledger.room(this.name, bytes))) return false;
+      const before = ledger.entries.get(this.name);
+      await ledger.write(this.name, cache, { ...before, bytes: before.bytes + bytes }); // counted, then put
+      try {
+        await cache.put(FILE(digest), new Response(buffer.slice(0), { headers: { "content-type": "application/octet-stream", [BYTES]: String(bytes) } }));
+      } catch {
+        await ledger.write(this.name, cache, before);
+        return false;
+      }
       this.stored += 1;
-    } catch {
-      // Refused (no room, a private window): nothing more of this package is kept in this page's life.
-      const entry = this.ledger.entries.get(this.name);
-      if (entry) entry.bytes = Math.max(0, entry.bytes - bytes);
-      this.full = true;
-    }
-    await this.save();
+      return true;
+    };
+    if (!(await ledger.alone(keep).catch(() => false)) && this.opening === opening) this.full = true;
   }
 
   async delete(digest) {
     if (!(await this.ready())) return;
-    try {
-      const found = await this.cache.match(FILE(digest));
-      const bytes = Number(found?.headers?.get(BYTES));
-      if (!(await this.cache.delete(FILE(digest)))) return;
-      this.letGo += 1;
-      const entry = this.ledger.entries.get(this.name);
-      if (entry && Number.isFinite(bytes)) entry.bytes = Math.max(0, entry.bytes - bytes);
-      this.putting.delete(digest);
-      await this.save();
-    } catch {}
-  }
-
-  /** This package's record written from its entry in the count, once for every change made while one is being written. */
-  save() {
-    if (this.saving) {
-      this.again = true;
-      return this.saving;
-    }
-    const cache = this.cache, entries = this.ledger.entries, name = this.name;
-    this.saving = (async () => {
-      try {
-        do {
-          this.again = false;
-          const entry = entries.get(name);
-          if (!entry || !cache) break;
-          await cache.put(RECORD, new Response(JSON.stringify({ format: KEEP_FORMAT, bytes: entry.bytes, opened: entry.opened }), { headers: { "content-type": "application/json" } }));
-        } while (this.again);
-      } catch {
-      } finally {
-        this.saving = null;
-      }
-    })();
-    return this.saving;
+    const ledger = this.ledger;
+    await ledger
+      .alone(async () => {
+        await ledger.read();
+        const entry = ledger.entries.get(this.name);
+        if (!entry || ledger.forgotten) return;
+        const cache = await ledger.caches.open(this.name);
+        const bytes = Number((await cache.match(FILE(digest)))?.headers?.get(BYTES));
+        if (!(await cache.delete(FILE(digest)))) return; // the browser has it still, or it was let go already
+        this.letGo += 1;
+        this.putting.delete(digest);
+        if (Number.isFinite(bytes)) await ledger.write(this.name, cache, { ...entry, bytes: Math.max(0, entry.bytes - bytes) });
+      })
+      .catch(() => {});
   }
 
   /**
    * What the keep has done in this page's life: `found` copies it gave the resolver, `letGo` copies the resolver let go
    * (not their digest's bytes), `stored` files it kept; its bytes, all that its Cache Storage keeps (`total`) and the
-   * bound; the other packages kept, and the packages let go in this page's life; whether it stopped keeping (`full`),
-   * Cache Storage refused it (`off`), or the visitor forgot what was kept (`forgotten`).
+   * bound, as this page last read the records; the other packages kept, and the packages this page let go; whether it
+   * stopped keeping (`full`), Cache Storage refused it (`off`), or the visitor forgot what was kept (`forgotten`).
    */
   account() {
     const ledger = this.ledger;
