@@ -462,3 +462,37 @@ refusal. Its repository's own description was read instead.
 6. **May anything move at rest?** The drifting crowd and the shimmer are decoration. They
    stop for reduced motion and while flux shows. Or should the resting cell be still?
 7. **Should water, signals and fuel flow too,** or ions only at first?
+
+## 13. Quality levels
+
+Added on 23 December 2026. Nobody has looked at a picture above Standard yet, and no frame of one has been timed:
+what follows says what is built, not how it looks or how fast it is.
+
+- **Standard** is the picture the page has always drawn, to the last number. A view that lists no levels has it alone.
+- **A level above it changes surfaces, light and shadow, never what is said**: what stands where, how large it is, how
+  many there are, how clear a clear part is and what a colour stands for are the same at every level.
+- The levels are the Rich look's. With the look at Plain a view is drawn at Standard.
+- `src/core/quality.js` holds what every view shares (the picture's pixels, the shadow map's size); each view's own part
+  stands in a table beside it (`src/lenses/machines_levels.js`).
+
+### The Machines shelves at High
+
+- **Light from one side.** What faces up and what faces the visitor takes as much light from the sun and the sky
+  together as at Standard (worked out, not chosen: `oneSided`), so a tray's colour outside a shadow stays the
+  legend's. All that is added falls from the left.
+- **Soft shadows**, at half strength at most, on the bench, the trays, the planks, the organelles and the machines. Cards,
+  the scale's line and the blue of a choice take none. A part seen through more than it is seen throws none, and a cut
+  part's shadow is cut with it.
+- **Contact shade that follows the camera.** At the bench's stop it reaches 5 nm, as at Standard; toward the shelf it
+  grows with the camera's distance, where 5 nm was a quarter of a pixel.
+- **Richer surfaces for the organelles**, by what each part is: a membrane, what lies inside, small bodies, a thread, a
+  protein body, a droplet of fat (`SURFACES`). The gloss is the picture's: no source is read for it, and the legend's note
+  says that light, shadow and gloss stand for nothing.
+- **Three grounds** to choose from, each darker than the last, in both themes.
+
+### Words in the address
+
+| Word | What it does |
+| --- | --- |
+| `quality=high` | draws the views that have it at High |
+| `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; `slate` where none is named, `plain` the page's own |

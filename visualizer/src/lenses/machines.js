@@ -25,6 +25,7 @@ import { catalogueOf, describe as describeItem, describePart, engineWords, secti
 import { h } from "../ui/dom.js";
 import { loadShape, buildShape } from "./machine_shape.js";
 import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
+import { MACHINES_LEVELS, Finery } from "./machines_levels.js";
 import { organelleModels, simpleModel, placeModel, scaleFor, drawnSize, paintModel, MODELS as SHELF_MODELS, SIMPLE } from "./machines_shelf.js";
 
 /** The look this view asks of the stage (core/look.js), as the Laws library's: natural colours under filmic light. */
@@ -61,6 +62,8 @@ export const MARKS = [
   { id: SWATCH.chosen, label: "Blue light: your choice", description: "The machine you chose rises from its tray and is lit; a part or a chain you chose in it is lit the same blue.", when: () => true },
 ];
 export const MACHINES_NOTE = "The bench, the trays and the scale bar's line are the room, and stand for nothing; a tray's colour is the group's.";
+/** What the legend's note adds above Standard, where light and surfaces are richer (machines_levels.js). */
+export const LEVEL_NOTE = "Light, shadow and gloss stand for nothing either.";
 
 export class MachinesLens {
   constructor(stage, model, labels) {
@@ -81,6 +84,7 @@ export class MachinesLens {
     this.columns = columnsFor(stage);
     this.wantsLeftRoom = true; // the viewer leaves the bench clear of its cards on the left (stage.setInsets left), as for the Laws library
     this.materials = this.makeMaterials();
+    this.finery = new Finery(this); // what the view wears above Standard (machines_levels.js); nothing at Standard
     this.counts = { machines: 0, sized: 0, cards: 0, laws: 0, groups: 0 };
     this.organelles = []; // the species' organelles, on the shelf behind the bench
     this.shelf = null; // the shelf as drawn: its layout, its models and their holders (made when first wanted)
@@ -332,6 +336,11 @@ export class MachinesLens {
    */
   get shelfLabel() { return this.catalogue?.raw.benches?.[this.species]?.shelf_label || "Organelles"; }
 
+  /** Whether the shelf's models keep every face: some species' do at Standard, all of them above it. */
+  wholeShelf() {
+    return Boolean(this.catalogue?.raw.benches?.[this.species]?.shelf_whole || this.levelRow?.whole);
+  }
+
   ensureShelf() {
     if (this.shelf || !this.organelles.length || !this.layout) return this.shelf;
     const file = (this.model.raw.species || []).find((item) => item.id === this.species);
@@ -340,7 +349,7 @@ export class MachinesLens {
     let models = new Map();
     try {
       // Only those with a size in hand are built: the others stand as cards.
-      if (cell.shape) models = organelleModels(cell, this.organelles.filter((item) => item.size && !item.entry?.illustration).map((item) => item.kind.id).filter((kind) => SHELF_MODELS[kind]), { whole: Boolean(this.catalogue?.raw.benches?.[this.species]?.shelf_whole) });
+      if (cell.shape) models = organelleModels(cell, this.organelles.filter((item) => item.size && !item.entry?.illustration).map((item) => item.kind.id).filter((kind) => SHELF_MODELS[kind]), { whole: this.wholeShelf() });
     } catch (error) {
       console.warn(`the shelf's models could not be built: ${error.message}`);
     }
@@ -391,7 +400,7 @@ export class MachinesLens {
         holders.set(entry.id, { holder: card });
       }
     }
-    this.shelf = { species: this.species, anchor: this.layout.bounds.minZ, count: this.organelles.length, layout, root, holders, models };
+    this.shelf = { whole: this.wholeShelf(), species: this.species, anchor: this.layout.bounds.minZ, count: this.organelles.length, layout, root, holders, models };
     this.root.add(root);
     this.views = null;
     if (this.stage.rig && this.active) this.stage.rig.limits = { ...this.stage.rig.limits, maxDistance: this.farthest() };
@@ -404,6 +413,7 @@ export class MachinesLens {
   dropShelf() {
     if (!this.shelf) return;
     this.root.remove(this.shelf.root);
+    this.finery.strip(this.shelf.root);
     disposeTree(this.shelf.root);
     this.shelf = this.shelfCards = this.loupeGroup = this.loupeInfo = this.loupeBox = null;
     this.views = null;
@@ -617,6 +627,7 @@ export class MachinesLens {
     this.lastDistance = distance;
     this.placeShelfVisibility();
     const { bench, small, shelf } = this.layout ? this.stopViews() : {};
+    if (this.levelRow && bench) this.followReach(distance, bench.distance);
     // Which stop's names the picture shows: the one whose distance is nearest on a scale of powers of ten; with the loupe held, or
     // an organelle chosen and looked at, its own plank's; looking at the shelf's plank, the shelf's; looking at the small organelles'
     // plank from nearer than its stop, theirs (a small organelle framed close brings the camera as near as the bench's stop).
@@ -860,6 +871,7 @@ export class MachinesLens {
     built.bodies.visible = false;
     built.group.add(drawn.mesh);
     this.shadeParts(entry.id);
+    this.finery.dress();
     this.stage.invalidate?.();
     this.onChrome?.();
   }
@@ -972,6 +984,7 @@ export class MachinesLens {
         this.reading.delete(entry.id);
         const shown = this.shapeMeshes?.get(entry.id);
         if (shown) this.buildMachineAt(shown.entry, shown.holder);
+        this.finery.dress();
         this.stage.invalidate?.();
       })
       .catch(() => this.reading.delete(entry.id));
@@ -1343,7 +1356,7 @@ export class MachinesLens {
       legend: {
         title: "What the marks stand for",
         items: [...shown.map((mark) => ({ id: mark.id, label: mark.id === SWATCH.organelle ? `On the shelf · ${this.shelfLabel.toLowerCase()}` : mark.label, description: mark.id === SWATCH.organelle ? "Use the scale rail to visit the shelf. Each item lists the evidence for its size." : mark.description, count: count[mark.id] ?? 0, swatch: mark.id })), ...groups.map((group) => ({ id: groupSwatch(group.id), label: group.label, description: group.plain, count: this.catalogue.inGroup(this.species, group.id).length, swatch: groupSwatch(group.id) }))],
-        note: { swatch: "mach-room", text: MACHINES_NOTE },
+        note: { swatch: "mach-room", text: this.levelRow ? `${MACHINES_NOTE} ${LEVEL_NOTE}` : MACHINES_NOTE },
       },
       stamp: "Illustration",
       // The rail (the page's own, as the Cell view's levels): the bench, the shelf and the powers of ten between them, and a mark for what is chosen.
@@ -1394,8 +1407,10 @@ export class MachinesLens {
       stage.sun.position.set(this.layout.bounds.maxX * 0.6, 120, 90);
       stage.sun.target?.position.set(0, 0, this.layout.bench.z);
     }
-    stage.dress?.(MACHINES_LOOK);
+    stage.dress?.(MACHINES_LOOK, MACHINES_LEVELS);
+    this.finery.wear(this.levelRow);
     this.light();
+    this.stopLevel ??= stage.onLevel?.(() => this.active && this.restyle());
     this.stopLook ??= stage.look?.onChange?.(() => this.active && this.light());
     if (!this.stopRestore && stage.canvas?.addEventListener) {
       // A lost context that comes back: the names are written again and sent again.
@@ -1426,12 +1441,43 @@ export class MachinesLens {
     stage.scene.environmentIntensity = dark ? 0.8 : 0.95;
     if (stage.sky) stage.sky.intensity = dark ? 0.9 : 1.3;
     if (stage.sun) stage.sun.intensity = dark ? 2 : 1.8;
+    this.finery.light({ sun: dark ? 2 : 1.8, sky: dark ? 0.9 : 1.3, dark });
+  }
+
+  /** The view's row of its levels' table while it is drawn above Standard, else null. */
+  get levelRow() {
+    return MACHINES_LEVELS[this.stage.level] || null;
+  }
+
+  /** The level changed while the view is shown: the same bench and shelf in the other dress. Only a shelf thinned at Standard is made again, from the same streams. */
+  restyle() {
+    const again = this.shelf && this.shelf.whole !== this.wholeShelf(), row = this.levelRow;
+    this.finery.wear(null);
+    if (again) this.dropShelf();
+    this.finery.wear(row);
+    if (again) this.ensureShelf();
+    this.reachNow = null;
+    if (!row) this.stage.dress?.(MACHINES_LOOK, MACHINES_LEVELS);
+    this.light();
+    this.refresh();
+    this.afterMove();
+    this.onChrome?.();
+  }
+
+  /** Above Standard the contact shade's reach follows the camera out to the shelf (as the Cell view's does), a step at a time. */
+  followReach(distance, bench) {
+    const reach = this.finery.reach(distance, bench, MACHINES_LOOK.reach);
+    if (Math.abs(reach - (this.reachNow || 0)) <= 0.04 * reach) return;
+    this.reachNow = reach;
+    this.stage.dress?.({ ...MACHINES_LOOK, reach }, MACHINES_LEVELS);
   }
 
   deactivate() {
     const { stage } = this;
     this.active = false;
     this.travel = null;
+    this.finery.wear(null);
+    this.reachNow = null;
     stage.dress?.({ rich: false });
     stage.scene.remove(this.root);
     if (stage.scene) stage.scene.environment = null;
@@ -1990,6 +2036,7 @@ export class MachinesLens {
     this.materials.loupeFrame?.color.copy(tone(palette.fg, "#12283a"));
     this.materials.loupeGlass?.color.copy(tone(palette.accent, "#1f6fd0"));
     this.materials.loupeLine?.color.copy(tone(palette.fg, "#12283a"));
+    this.finery.dress();
   }
 
   /** A move toward what was chosen: its shape or card with its neighbours in the tray. */
@@ -2137,7 +2184,9 @@ export class MachinesLens {
       else cards = true;
     }
     if (cards) this.placeCards();
-    return moving || travelling || waiting;
+    if (moving) this.finery.renew();
+    const shading = this.active && this.finery.tick(dt, Boolean(this.restingView()));
+    return moving || travelling || waiting || shading;
   }
 
   applyPalette(palette) {
@@ -2150,6 +2199,7 @@ export class MachinesLens {
     }
     for (const { model } of this.shelf?.holders.values() || []) if (model) paintModel(model, palette);
     if (this.active) this.writeNames();
+    if (this.active && this.levelRow) this.light();
   }
 
   /** What one frame costs to draw, counted from the scene: draws and triangles of every visible thing. */
@@ -2167,7 +2217,9 @@ export class MachinesLens {
   }
 
   dispose() {
+    this.finery.wear(null);
     this.dropShelf();
+    this.stopLevel?.();
     this.stopLook?.();
     this.stopRestore?.();
     disposeTree(this.root);

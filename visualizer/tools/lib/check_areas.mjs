@@ -34,7 +34,7 @@ const SPATIAL = "^spatial-";
 export const AREAS = [
   {
     area: "the Machines tab",
-    files: ["src/lenses/machines.js", "src/lenses/machines_card.js", "src/lenses/machines_data.js", "src/lenses/machines_layout.js", "src/lenses/machines_styles.js",
+    files: ["src/lenses/machines.js", "src/lenses/machines_card.js", "src/lenses/machines_data.js", "src/lenses/machines_layout.js", "src/lenses/machines_levels.js", "src/lenses/machines_styles.js",
       "src/lenses/machine_parts.js", "src/lenses/machine_shape.js", "src/lenses/outline_parts.js", "src/lenses/shapes.js",
       "data/catalogue/**", "data/machines/**", "data/measures/**"],
     scenarios: ["^catalogue-", "^stages-", "^machine-(main|phone)$", "^fetches$"],

@@ -7,6 +7,7 @@ import { readPalette, watchTheme } from "./theme.js";
 import { Look, Decoration } from "./look.js";
 import { Finish } from "./passes.js";
 import { lookNumbers } from "./materials.js";
+import { Quality, pixelsFor, GROUNDS } from "./quality.js";
 import { drawGuarded } from "./frame_guard.js";
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
@@ -79,6 +80,13 @@ export class Stage {
     this.decoration = new Decoration({ still: this.reducedMotion });
     this.numbers = lookNumbers();
     this.fit = { ...FIT };
+    // The quality levels (core/quality.js): the level reached, the shown view's own table of them (null for a view
+    // that has Standard alone), and the level its picture is drawn at now.
+    this.quality = new Quality();
+    this.levels = null;
+    this.level = "standard";
+    this.levelListeners = new Set();
+    this.quality.onChange(() => this.applyLevel());
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
     this.moving = false;
     this.look.onChange(() => this.applyLook());
@@ -221,15 +229,55 @@ export class Stage {
    *   exposure  how much light filmic light lets in: a little over 1 keeps the middle tones where they were;
    *   contact   false while nothing solid is near enough for contact shade to show;
    *   reach     how far one part closes another in, in the scene's units; shade  how dark, 0 to 1.
+   * `levels` is the view's own table of what it has above Standard (core/quality.js), or null.
    */
-  dress(fit = {}) {
+  dress(fit = {}, levels = null) {
     this.fit = { ...FIT, ...fit };
+    this.levels = levels;
     this.look.want(this.fit.rich);
+    this.applyLevel?.(true);
     this.applyLook();
+  }
+
+  /** The level the picture is to be drawn at: the one reached, where the view shown has it and the look is Rich; else Standard. */
+  levelNow() {
+    return this.look.rich && this.levels?.[this.quality.level] ? this.quality.level : "standard";
+  }
+
+  /** Brings the picture to its level: the pixels it is drawn with, and the view's own dress (`onLevel`; `quiet` while the view is asking and sees to its own). */
+  applyLevel(quiet = false) {
+    const level = this.levelNow();
+    if (level === this.level) return;
+    this.level = level;
+    this.applyPixels();
+    if (!quiet) for (const callback of this.levelListeners) callback(level);
+    this.invalidate();
+  }
+
+  /** Calls back when the level the shown view is drawn at has changed under it. Returns how to stop it. */
+  onLevel(callback) {
+    this.levelListeners.add(callback);
+    return () => this.levelListeners.delete(callback);
+  }
+
+  /** The picture's own pixels for each of the page's, by its level. */
+  applyPixels() {
+    const ratio = pixelsFor(this.level, window.devicePixelRatio, this.width, this.height);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+  }
+
+  /**
+   * The ground behind the picture, where a level asks for one (`null`: the page's own). The address may name another
+   * (`groundAsked`, GROUNDS); who draws it listens (`onGround`: the page, whose colour it is).
+   */
+  setGround(name) {
+    this.ground = name && GROUNDS.includes(this.groundAsked) ? this.groundAsked : name;
+    this.onGround?.(this.ground);
   }
 
   /** Bring the renderer, the shared numbers and the passes in line with the look as it now is. */
   applyLook() {
+    this.applyLevel?.(); // the levels are the Rich look's: Plain is always Standard
     const { look, fit, numbers } = this;
     numbers.translucency.value = look.on("translucency") ? 1 : 0;
     numbers.texture.value = look.on("texture") ? 1 : 0;
@@ -273,7 +321,7 @@ export class Stage {
     if (!width || !height) return;
     this.width = width;
     this.height = height;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(pixelsFor(this.level, window.devicePixelRatio, width, height));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     // A tall, narrow screen needs a wider field of view to keep the subject in frame.
@@ -405,6 +453,7 @@ export class Stage {
     this.beforeDraw.clear();
     this.afterRender.clear();
     this.paletteListeners.clear();
+    this.levelListeners.clear();
     this.frames?.stop();
     this.stopWatching();
     this.observer.disconnect();

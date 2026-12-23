@@ -18,7 +18,8 @@ import { NOT_STATED, signWords, standingOf } from "../src/lenses/laws_standing.j
 import { layoutOf, shapeOf, shelfCeiling, UNIT_NM, CARD, CEILING, TRAY } from "../src/lenses/machines_layout.js";
 import { SIMPLE, simpleModel, drawnSize, costOf } from "../src/lenses/machines_shelf.js";
 import { SHAPE_PACK_FORMAT } from "../src/lenses/machine_shape.js";
-import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
+import { MachinesLens, MARKS, GROUP_HUE, MACHINES_LOOK } from "../src/lenses/machines.js";
+import { MACHINES_LEVELS, oneSided, SURFACES } from "../src/lenses/machines_levels.js";
 import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
 import { organelles as organellesOfCell } from "../src/lenses/cell_structures.js";
@@ -2132,4 +2133,59 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
   assert.ok(reach.cell.facts.some((fact) => fact.sources.includes("trussart2017") && /most of the room in the cell/.test(fact.value)) && /^Trussart and others \(2017\)/.test(reach.sources.trussart2017.text));
   const plant = lensFor("thalecress").lens.ensureShelf().layout.items.find((entry) => entry.id === "organelle:chloroplast");
   assert.ok(plant.type === "shape" && Math.abs(plant.w - 560) < 2, `the chloroplast as its file states it, 5.6 µm across: ${plant.w}`);
+});
+
+// The quality levels (src/core/quality.js) on this view: a little over a second, for it builds each species' bench and shelf once more.
+test("above Standard the same bench and shelf wear richer surfaces and one-sided light, within the level's ceiling, and take them off whole", () => {
+  /** All that is drawn, with its place, its geometry, its surface's own numbers and its flags. */
+  const drawn = (lens) => {
+    const rows = [];
+    lens.root.updateMatrixWorld(true);
+    lens.root.traverse((object) => rows.push([object, object.geometry, object.material, object.matrixWorld.elements.join(), object.castShadow, object.receiveShadow, object.material?.opacity, object.material?.color?.getHexString()]));
+    return rows;
+  };
+  const raise = (lens, level) => {
+    Object.assign(lens.stage, { level, sun: lens.stage.sun || new THREE.DirectionalLight(0xffffff, 1.8), sky: lens.stage.sky || new THREE.HemisphereLight(0xffffff, 0x9fb0c0, 1.3) });
+    lens.restyle();
+  };
+  for (const species of SPECIES.filter((name) => catalogue.organellesOf(name).length)) {
+    const { lens, stage } = lensFor(species);
+    lens.ensureShelf().root.visible = true;
+    const before = drawn(lens), thinned = !lens.shelf.whole;
+    for (const [level, row] of Object.entries(MACHINES_LEVELS)) {
+      raise(lens, level);
+      lens.ensureShelf().root.visible = true;
+      const cost = lens.cost();
+      console.log(`# ${species} at ${level}: ${JSON.stringify(cost)}`);
+      assert.ok(cost.draws <= row.ceiling.draws && cost.triangles <= row.ceiling.triangles, `${species} at ${level}: ${JSON.stringify(cost)}`);
+      const now = drawn(lens);
+      if (!thinned) {
+        assert.equal(now.length, before.length);
+        now.forEach(([object, geometry, , place, , , opacity, colour], at) => assert.deepEqual([object === before[at][0], geometry === before[at][1], place, opacity, colour], [true, true, before[at][3], before[at][6], before[at][7]], `${species} at ${level}: only the surface and the light differ`));
+      }
+      const rich = now.filter(([, , material]) => material?.isMeshPhysicalMaterial);
+      assert.ok(rich.length > 0 && rich.every(([object, , material]) => !material.transmission && material.clipShadows && (!material.transparent || material.opacity >= 0.5 || !object.castShadow)), `${species} at ${level}`);
+      // The room takes shadows and throws none; a card and the scale's line do neither; the blue of a choice takes none.
+      for (const mesh of lens.trayMeshes) assert.deepEqual([mesh.castShadow, mesh.receiveShadow], [false, true]);
+      for (const mesh of [lens.cardBody, lens.cardTab, lens.scaleBar].filter(Boolean)) assert.deepEqual([mesh.castShadow, mesh.receiveShadow], [false, false]);
+      assert.ok(row.shadow.strength <= 0.5, "a shadow falls on the trays, whose colours are the legend's");
+      assert.match(JSON.stringify(lens.chrome().legend.note), /Light, shadow and gloss stand for nothing either/);
+    }
+    raise(lens, "standard");
+    lens.ensureShelf().root.visible = true;
+    const back = drawn(lens);
+    assert.equal(back.length, before.length);
+    back.forEach((row, at) => assert.deepEqual(row.slice(thinned ? 3 : 0).map((value, index) => (!thinned && index < 3 ? value === before[at][index] : value)), before[at].slice(thinned ? 3 : 0).map((value, index) => (!thinned && index < 3 ? true : value)), `${species}: back at Standard as it was`));
+    assert.doesNotMatch(JSON.stringify(lens.chrome().legend.note), /gloss/);
+    assert.equal(stage.sun.castShadow, false);
+  }
+  // What faces up, and what faces the visitor, takes from sun and sky together what it takes at Standard, in both themes.
+  const from = new THREE.Vector3(33, 120, 131), up = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1), ground = 0.42;
+  const falls = (normal, way, sun, sky) => sun * Math.max(0, normal.dot(way.clone().normalize())) + sky * (0.5 + 0.5 * normal.y + (0.5 - 0.5 * normal.y) * ground);
+  for (const { light } of Object.values(MACHINES_LEVELS)) for (const [theme, sun, sky] of [["light", 1.8, 1.3], ["dark", 2, 0.9]]) {
+    const lit = oneSided({ sun, sky, from, ground }, light[theme]);
+    for (const normal of [up, front]) assert.ok(Math.abs(falls(normal, lit.direction, lit.sun, lit.sky) - falls(normal, from, sun, sky)) < 1e-9, theme);
+    assert.ok(lit.direction.x < 0 && lit.sky < sky, "the light falls from the left, and less of it from the sky");
+  }
+  assert.ok(MACHINES_LOOK.reach === 0.5 && Object.values(SURFACES).every((surface) => !("transmission" in surface)));
 });

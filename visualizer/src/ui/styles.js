@@ -11,6 +11,13 @@ h2, h3, h4, p, ul, dl, dd { margin: 0; }
 ul { padding: 0; list-style: none; }
 
 .stage { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--bg-glow), var(--bg) 78%); }
+/* A darker ground behind the picture, above the Standard quality level (core/quality.js, GROUNDS; the colours in page.css): the
+   words that stand on it without a card of their own take the full ink, so that they read as they did. */
+.frame[data-ground="mist"] { --ground: var(--ground-mist); --ground-glow: var(--ground-mist-glow); }
+.frame[data-ground="slate"] { --ground: var(--ground-slate); --ground-glow: var(--ground-slate-glow); }
+.frame[data-ground="dusk"] { --ground: var(--ground-dusk); --ground-glow: var(--ground-dusk-glow); }
+.frame[data-ground] .stage { background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--ground-glow), var(--ground) 78%); }
+.frame[data-ground] :is(.labels, .hint, .caveat, .scalebar) { --muted: var(--fg); }
 canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 

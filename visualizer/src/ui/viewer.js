@@ -398,6 +398,12 @@ class CellsViewer extends HTMLElement {
     // effect on; "fps=1" shows the frame rate with a switch for each effect, for judging on a device.
     if (this.stage && query.get("look")) this.stage.look.choose(query.get("look"));
     if (this.stage && query.get("fps")) this.stage.look.trial = true;
+    // The quality levels (core/quality.js): "quality=high" draws the views that have it at High; "ground=" names the ground behind them.
+    if (this.stage) {
+      this.stage.onGround = (name) => (name && name !== "plain" ? (this.frame.dataset.ground = name) : delete this.frame.dataset.ground);
+      this.stage.groundAsked = query.get("ground");
+      this.stage.quality.ask(query.get("quality"));
+    }
     // "frames=1": a small readout at the foot of the picture of the frames the device really draws (core/stage.js).
     if (this.stage && query.get("frames")) this.stage.showFrames(this.frame);
     // An unlisted experiment's page opens on its experiment unless the address names another tab.
