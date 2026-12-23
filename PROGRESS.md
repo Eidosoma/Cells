@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D542).
+Last updated: 2026-12-23 UTC (post-D543).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D542; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D543; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D542)
+## Active tracks as of 2026-12-23 (D543)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,12 +29,15 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
   Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`, `aaf0f2a97`, `4cf9106d2`, `b4a6e59a7`, `b7fd693f8`, `4679e4c79`; D471, D480, D493, D494, D496, D498, D499, D501, D506, D516, D520, D535, D537, D541):**
-  Merged through `15710639b` (`4679e4c79`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (`184` numerical checked / `5` failed — `moving-slot-rotors` cleared on D534; **`75/75` standalone laws & `40/40` operators — 100% coverage** pinned cleanly to D534 `0abc6e761`, plus `ATPSynthaseMachine.lean` clamp proofs and D539 `atp_synthase_machine.py` replay linked to `atp-synthase-stall`).
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`, `aaf0f2a97`, `4cf9106d2`, `b4a6e59a7`, `b7fd693f8`, `4679e4c79`, `125a368cb`; D471, D480, D493, D494, D496, D498, D499, D501, D506, D516, D520, D535, D537, D541, D543):**
+  Merged through `67c8ce527` (`125a368cb`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (**`75/75` standalone laws & `40/40` operators — 100% coverage** refreshed for D540 moved operator links, plus `ATPSynthaseMachine.lean` clamp proofs, `BoxContact.lean` proofs, and `lean/checks/box_contact.py` flagging a compiled CPU JAX aligned-box sampling discrepancy queued for engine fix).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **Lean D540 operator-link refresh & box-contact proofs/reproducer (`lean-d540-box-contact-20261222` `67c8ce527` → `125a368cb`) landed (D543):**
+  - `9` strictly `lean/`-only files (`+0` IDs): includes `b0be02df4` (9 moved D540 operator source links refreshed; `75/75` laws & `40/40` operators), `BoxContact.lean` proofs, and `lean/checks/box_contact.py` (`80/80` NumPy-geometry allocations pass; flags compiled CPU JAX aligned-box sampling discrepancy on `6/16` events in `continuum_grid._box_overlap_stencils`, queued for immediate fix). Exact-tip `lean-ready.sh` returned **`GO`** against `2b3d1fb7b` (privacy `0/0/0/0`).
 
 - **`visualizer` head 23 (`a175e11bc` → `64fe36755`, D541 refresh & declared machine) landed (D542), and cold `nightly/20261223` PASSED:**
   - `36` strictly `visualizer/`-only files (`0` watched files, `+0` IDs): refreshes Engine map, Laws library, Machines bench, and cards to `d2118347b` (`declarations.json`, `standing.json`, and new `machines.json` byte-for-byte; `lean/` at `15710639b`), displays `cells.machine.atp_synthase@1` on the Engine map and Machines bench (with 15 planted manifest checks), updates D540 moving-swimmer entries and D541 `landed` promotions (Node `1,236/1,236`, browser `128/129` + `spatial-shapes` `74/74` after `b942ac6be`).

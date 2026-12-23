@@ -3657,6 +3657,15 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS (`done = 0`, `8.2 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=tiers`, `SELECT=auto`, exact gated trial commit `64fe3675544c` [tree `0478c841c978`] landed bit-for-bit on `main` `d2118347b`):** `preflight` 0, IDs `12,358 → 12,358` (`+0`, `0` missing), pre-lock `7/7` (`151 s`, `cold 0`), `strace`-selected Tiers 1+2 **`54/54` `0 changed`** (`47` ran + `7` reused, `341 s`, `cold 0`), privacy scan `0/0/0/0`.
 - **Cold `nightly/20261223` (`d2118347b`, Lane A):** **[PASSED](/mnt/workspaces/Cells/nightly/20261223/verdict.json)** (`tiers_exit: 0`, `map_exit: 0`, `map_verdict: "passed"`, `0 changed`, `526/529` traced, fresh `scope-map.json` published).
 
+## D543: Lean D540 operator-link refresh & box-contact proofs/reproducer (`lean-d540-box-contact-20261222` `67c8ce527` → `125a368cb`) landed
+
+2026-12-23.
+
+- **Lean D540 inventory & box-contact branch (`lean-d540-box-contact-20261222` `67c8ce527a25` → `125a368cb6a5`, `9` strictly `lean/`-only files, `+0` pytest IDs):**
+  - Includes `b0be02df4` (refreshes `lean/registry.json` & `lean/COVERAGE.md` for nine operator source links moved by D540, retaining `75/75` laws and `40/40` operators) plus `lean/CellsProofs/Tissue/BoxContact.lean`, `lean/checks/box_contact.py`, and updated `lean/claims/overlapping-field-exchange.md` / `lean/claims.json` / `lean/PROGRESS.md` / `lean/README.md`.
+  - All `80/80` NumPy-geometry allocation and return cases pass; opens an actionable compiled CPU JAX sampling finding on D540 aligned physical box contacts (`6/16` field events fail under compiled CPU JAX while `8/8` NumPy pass, linked to XLA FMA/lower-edge rounding in `src/cells/numerics/continuum_grid.py:_box_overlap_stencils`) — queued for immediate engine fix.
+  - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 67c8ce527 /mnt/workspaces/Cells/lean-d540-box-contact-20261222/qualification origin/main` returned **`GO`** against `2b3d1fb7b`: gate `done = 0`, gated head exact tip, empty patch, clean trial merge (`9` strictly `lean/`-only files), all cited commits valid, privacy scan `0/0/0/0`.
+
 
 
 
