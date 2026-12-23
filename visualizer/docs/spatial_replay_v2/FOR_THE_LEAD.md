@@ -3538,3 +3538,56 @@ files say so.
 - **A tray's name can still cover small shapes** in the tray behind it on a phone, and one name does on the mouse's wide bench.
 - **Published files are close to one ceiling**: 506 of the 511 that an artifact's version may hold. The live site has no such ceiling.
   The next shapes need fewer or larger packs.
+
+### The twenty-fifth head: the shelves hold shapes, and three findings of a review mended, 23 December 2026
+
+One push over the twenty-fourth head, with main at `07dde1695` merged in. It needs a gate and a merge, and no decision. Everything is
+under `visualizer/`; no file the gate watches changes, nothing of `src/`, and no engine file is read anew: the engine's data stays that
+of the twenty-third head, and the next refresh waits for the lead's target.
+
+**The three findings of 23 December**, forwarded by the lead. Each was found to be so, and each is mended.
+
+- **Finding 9, what a browser keeps of replays could pass its bound.** Found again in two real tabs of one profile, by the review's own
+  numbers: 16,000 bytes of files under a bound of 10,000, with a record that said 8,000. Every change of what is kept is now made alone,
+  under one Web Lock that all the site's pages take, and begins by reading the records again. A file is counted before it is put; a
+  package leaves the count only once its cache is gone. Where a browser has no Web Locks, nothing is kept. The first form's caches are
+  let go at the first use. Files that arrive together share one turn, so the first visit to the largest public replay (246 files, 44 MB)
+  takes about 0.9 s for keeping them where it took 0.8 s.
+- **Finding 10, a borrowed size given before its species.** Wider than the three cards named: the vault on the mouse's and the
+  planarian's benches, the panels of single parts, and the order of the facts on Physarum's and Haloferax's benches had it too. One row
+  now reads every machine and every part on all ten benches, and fails for a bench of which it read none. The shelves got the same rule
+  and a row of their own, in all six places where a size is read.
+- **Finding 11, an error that stayed after a retry had worked.** The first try's words are cleared when the shape is found. The row goes
+  through the page's own loader: one read refused, the next answered.
+
+**The shelves behind the benches.**
+
+- **Sixteen of eighteen flat cards are shapes now**, on the mouse's, fruit fly's, thale cress's, Physarum's and Haloferax's shelves.
+  Two stay cards and say why: Physarum's slime vesicle and Haloferax's possible storage granule.
+- **E. coli, *M. pneumoniae* and JCVI-syn3A have a shelf of cell structures**: a nucleoid, a flagellum and the layers of the envelope for
+  E. coli, and the one membrane of each of the other two. The mouse, the fruit fly and thale cress have six organelles more between them.
+- **Where a size comes from** is one rule for every shelf now (`schema/MACHINE_CATALOGUE.md`): the species' own cells; the same from a
+  paper under a non-commercial licence, whose own number the page does not show; a close relative's; a general figure. A size that is
+  not of the species' own cells says whose it is before any number. Until now a general figure that names no species stood on the
+  human's shelf and, since the twenty-fourth head, the planarian's alone.
+- **Nothing is said anew of what Cells models**, of any organelle or any species, and no status changes.
+
+**Who decided what.** The owner asked for the shapes still missing, as near to scale as can be, and for the three bacteria's shelves.
+What stands on them, and the rule for sizes, are the viewer lane's.
+
+**How it was checked.**
+
+- **The whole release check at `24843dd14`**, the stack's top before this note. The browser's release set: all 129 scenarios, 3,709 of
+  3,709 checks, on the graphics card. The Node release set: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a
+  folder of a real run's output).
+- **Every new quotation and number was looked up again in its paper's text**, and every new source's licence in Europe PMC's record and in
+  the article itself, apart from the builder's own reading. All agreed.
+- **Two tabs in a real browser** for finding 9, before and after: over the bound in some rounds before, within it in every round after.
+
+**What is not level, said plainly.**
+
+- **Some sizes are weaker than others**, and their panels say how: the fruit fly's mitochondrion joins two papers; its Golgi and the
+  mouse's are drawn at a limit their papers give, not a mean; E. coli's flagellum is half-way between two papers' widths that disagree;
+  Physarum's vacuole is worked out from an area measured in *Dictyostelium*; the membrane on each side of the human's and the mouse's
+  reticulum is the viewer's own addition.
+- **On a phone, some names on a crowded plank stand well above their things**, joined to them by a short line.
