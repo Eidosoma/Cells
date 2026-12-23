@@ -424,23 +424,43 @@ test("two pages of one browser at once: one bound and one count between them, by
   assert.ok(early.some((words) => words.startsWith("a package the browser will not let go: 16000 bytes kept, over the bound")), `the planted letting go is found: ${early}`);
 });
 
-test("another page that holds the lock: this one waits its time and no longer, then plays on and keeps nothing more; a forgetting is done all the same", async () => {
+/** A page whose lock another holds and does not let go: eight files of the package it plays, and a second package begun. What is not so. */
+async function heldFindings() {
+  const { found, expect } = findings();
   const store = new Map(), locks = lockManager(), caches = cacheStorage(store), wait = 40;
-  const keep = packageKeep(H1, { caches, locks, wait });
+  let asked = 0;
+  const counted = { request: (...args) => ((asked += 1), locks.request(...args)) };
+  const keep = packageKeep(H1, { caches, locks: counted, wait });
   await keep.put("a", bytesOf(100).buffer);
   let free;
   const other = locks.request(LOCK, {}, () => new Promise((resolve) => (free = resolve)));
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const from = performance.now();
-  assert.equal((await keep.get("a"))?.byteLength, 100, "a kept copy is read without the lock");
-  assert.ok(performance.now() - from < wait, "and without a wait");
-  await Promise.all([keep.put("b", bytesOf(100).buffer), keep.put("c", bytesOf(100).buffer)]);
-  const waited = performance.now() - from;
-  assert.ok(waited >= wait - 5 && waited < 20 * wait, `the wait ends: ${waited.toFixed(0)} ms`);
-  assert.deepEqual([keep.account().full, filesIn(store, H1)], [true, 1]);
-  assert.deepEqual(await forgetKept({ caches }), { released: [`${KEEP_PREFIX}${H1}`], left: 0 });
+  asked = 0;
+  expect((await keep.get("a"))?.byteLength === 100 && asked === 0, "a kept copy is read without the lock");
+  // As the reader does: every file waits for its put. One wait for all of them, by how often the lock is asked for.
+  await Promise.all([...Array.from({ length: 8 }, (_, k) => keep.put(`b${k}`, bytesOf(100, k).buffer)), packageKeep(H2, { caches }).get("x")]);
+  await keep.put("c", bytesOf(100).buffer);
+  await packageKeep(H3, { caches }).put("d", bytesOf(100).buffer);
+  await keep.delete("b1");
+  expect(asked === 1, `the lock asked for once while another page holds it, not once for each file: ${asked}`);
+  expect(keep.account().late === true && filesIn(store, H1) === 1 && !store.has(`${KEEP_PREFIX}${H2}`), "nothing more kept");
+  expect((await keep.get("a"))?.byteLength === 100, "what was kept before is read still");
+  expect(JSON.stringify(await forgetKept({ caches })) === JSON.stringify({ released: [`${KEEP_PREFIX}${H1}`], left: 0 }), "a forgetting is done all the same");
   free();
   await other;
+  return found;
+}
+
+test("another page that holds the lock: this one waits for it once, not once for each file, then plays on and keeps nothing more; a forgetting is done all the same (planted: a wait for each)", async () => {
+  assert.deepEqual(await heldFindings(), []);
+  const each = await planted(Ledger.prototype, "locked", (original) => async function (change) {
+    try {
+      return await original.call(this, change);
+    } finally {
+      this.late = false;
+    }
+  }, heldFindings);
+  assert.ok(each.some((words) => /not once for each file: ([2-9]|\d\d)$/.test(words)), `the planted wait for each file is found: ${each}`);
   assert.ok(LOCK_WAIT >= 1000 && LOCK_WAIT <= 5000, "seconds, not minutes: the reader waits for each file it hands on");
 });
 

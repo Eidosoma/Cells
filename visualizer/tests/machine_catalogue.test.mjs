@@ -17,6 +17,7 @@ import { Library } from "../src/lenses/laws_data.js";
 import { NOT_STATED, signWords, standingOf } from "../src/lenses/laws_standing.js";
 import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING, TRAY } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
+import { SHAPE_PACK_FORMAT } from "../src/lenses/machine_shape.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
 import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
@@ -1615,23 +1616,40 @@ test("a unit whose shape file cannot be read says why in its panel, as a machine
   // The page builds a unit's panel through `present`: it says why all the same.
   const panel = present(scene.entities.find((entity) => entity.id === "unit.U39"), scene, "planarian");
   assert.equal(panel.facts.find(([label]) => label === "Its shape")[1], "The shape file shapes/animals.sodium-pump.json could not be read (a test).");
-  // Read at the next try (23 December 2026, a review's finding): the surface is drawn, what was said of the failed try is gone from
-  // the panel, and the open panel is told once to be made again.
+  // Read at the next try (23 December 2026, a review's finding), by the page's own loader, from the pack the shape is published in:
+  // the server refuses it once, then gives it. The surface is drawn, what was said of the failed try is gone from the panel, and
+  // the open panel is told once to be made again.
+  const FILE = "shapes/animals.sodium-pump.json", PACK = "shapes/pack-of-the-test.json", own = { fetch: globalThis.fetch, packs: raw.shape_packs };
   const shapeSaid = () => present(scene.entities.find((entity) => entity.id === "unit.U39"), scene, "planarian").facts.find(([label]) => label === "Its shape")[1];
-  let opened = 0;
-  lens.onOpen = () => (opened += 1);
-  const again = async () => { lens.setMode("2"); await settle(); lens.setMode("4"); await settle(); };
-  lens.surfaces.set("shapes/animals.sodium-pump.json", { status: "found", data: read("data/catalogue/shapes/animals.sodium-pump.json"), words: null });
-  opened = 0;
-  await again();
-  assert.ok(lens.built.get("unit.U39").surface && !lens.built.get("unit.U39").bodies.visible);
-  assert.ok(!lens.catalogue.shapeWords.has("shapes/animals.sodium-pump.json"), "a failed try's words outlive the try that read the file");
-  assert.match(shapeSaid(), /^The viewer's own smooth surface of Protein Data Bank entry /);
-  const told = opened;
-  opened = 0;
-  await again();
-  assert.equal(told - opened, 1, "the open panel is made again for the words that went, and not where none went");
-  lens.catalogue.shapeWords.clear();
+  const answers = [{ ok: false, status: 503 }, { ok: true, status: 200, json: async () => ({ format: SHAPE_PACK_FORMAT, shapes: { [FILE]: read("data/catalogue/shapes/animals.sodium-pump.json") } }) }];
+  let opened = 0, asked = 0;
+  const again = async (ended) => {
+    lens.setMode("2");
+    lens.setMode("4");
+    opened = 0;
+    for (let k = 0; k < 200 && !ended(); k += 1) await settle();
+    assert.ok(ended(), "the try ends");
+  };
+  try {
+    globalThis.fetch = async () => answers[Math.min(asked++, answers.length - 1)];
+    raw.shape_packs = { [FILE]: PACK };
+    lens.surfaces = undefined;
+    lens.catalogue.shapeWords.clear();
+    lens.onOpen = () => (opened += 1);
+    await again(() => lens.catalogue.shapeWords.has(FILE));
+    assert.match(shapeSaid(), /^The shape file shapes\/animals\.sodium-pump\.json could not be read \(in shapes\/pack-of-the-test\.json: .* answered 503\)\.$/);
+    assert.ok(!lens.built.get("unit.U39").surface);
+    await again(() => Boolean(lens.built.get("unit.U39").surface));
+    assert.ok(!lens.catalogue.shapeWords.has(FILE), "a failed try's words outlive the try that read the file");
+    assert.match(shapeSaid(), /^The viewer's own smooth surface of Protein Data Bank entry /);
+    assert.deepEqual([asked, opened, lens.built.get("unit.U39").bodies.visible], [2, 1, false], "asked for twice, and the open panel made again once");
+    await again(() => Boolean(lens.built.get("unit.U39").surface));
+    assert.deepEqual([asked, opened], [2, 0], "read once and kept: no words went, and the panel is left alone");
+  } finally {
+    globalThis.fetch = own.fetch;
+    if (own.packs) raw.shape_packs = own.packs; else delete raw.shape_packs;
+    lens.catalogue.shapeWords.clear();
+  }
 });
 
 test("each bench is published beside the page at catalogue/<species>.json, and the local server answers it", async () => {

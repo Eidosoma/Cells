@@ -1166,7 +1166,7 @@ Since section 12, the page keeps a package's data files itself (`src/lenses/spat
   at once kept more than the bound and wrote over each other's records). Every change of what is kept is made under one Web
   Lock (`cells-keep`) and begins by reading the packages' records again; a file is counted before it is put, and a package
   is taken off the count only once its cache is gone. A page whose package another page let go fetches from then on. A page
-  waits two seconds at most for the lock, then keeps nothing more and plays on. A browser with no Web Locks keeps nothing.
+  waits for another's lock two seconds at most, once, then asks for it no more, keeps nothing more and plays on. A browser with no Web Locks keeps nothing.
   The caches of the release before (`cells-keep-1-<hash>`), whose records may say too little, are let go at the first use.
 - **Where it is never given.** An unlisted page, a local page, the artifact's page, a release with no files block (staged
   before the store), a folder the visitor chose; nor where Cache Storage is missing or refuses (a private window): there

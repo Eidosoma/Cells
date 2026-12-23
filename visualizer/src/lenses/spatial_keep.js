@@ -29,8 +29,8 @@
 // site takes (LOCK), and begins by reading the records again. A file is counted in its record before it is put, and taken
 // off after it is gone, so that a page closed half way leaves a record that says too much, never too little. A package is
 // taken off the count only once its cache is gone: a cache the browser will not let go stays counted, and the next is
-// tried. A page waits for the lock at most LOCK_WAIT, for the reader waits for each file it hands on: past it the page
-// keeps nothing more, and plays. A browser with no Web Locks has no keep, for its bound could not be held.
+// tried. A page waits for another's lock at most LOCK_WAIT, once in its life, for the reader waits for each file it hands
+// on: past it the page asks for the lock no more, keeps nothing more, and plays, reading what it kept before. A browser with no Web Locks has no keep, for its bound could not be held.
 //
 // A package another page let go (for room, or forgotten there) is not kept again by a page that had it open: that page
 // fetches from then on, so that two pages never let go of each other's packages in turn. Its reads take no lock.
@@ -192,6 +192,7 @@ export class Ledger {
     this.opening = null;
     this.off = false; // Cache Storage refused: no keep in this page's life
     this.forgotten = false; // the visitor forgot what was kept: nothing more kept in this page's life
+    this.late = false; // another page held the lock past `wait`: this one asks for it no more
     this.queue = Promise.resolve();
   }
 
@@ -203,10 +204,14 @@ export class Ledger {
   /**
    * `change` made alone: after every change this page asked for before it, and with no other page's at the same time (LOCK).
    * This page's own wait for each other first, so that `wait` measures another page alone. Rejects as `change` does, and
-   * where another page holds the lock longer than `wait`. Never asked for inside a change: a lock is not taken twice.
+   * where another page holds the lock longer than `wait`: then every change waiting behind it and every later one rejects
+   * at once, so that the page waits once, not once for each file. Never asked for inside a change: a lock is not taken twice.
    */
   alone(change) {
-    const turn = () => (this.locks ? this.locked(change) : change());
+    const turn = () => {
+      if (this.late) throw new Error("another page held the lock too long");
+      return this.locks ? this.locked(change) : change();
+    };
     const done = this.queue.then(turn, turn);
     this.queue = done.catch(() => {});
     return done;
@@ -215,7 +220,10 @@ export class Ledger {
   /** `change` under the lock, or a rejection once `wait` has passed with the lock another page's. */
   async locked(change) {
     const waiting = new AbortController();
-    const timer = setTimeout(() => waiting.abort(new DOMException("another page holds what is kept", "TimeoutError")), this.wait);
+    const timer = setTimeout(() => {
+      this.late = true;
+      waiting.abort(new DOMException("another page holds what is kept", "TimeoutError"));
+    }, this.wait);
     try {
       return await this.locks.request(LOCK, { signal: waiting.signal }, () => {
         clearTimeout(timer);
@@ -447,7 +455,7 @@ export class Kept {
 
   async put(digest, buffer) {
     const bytes = buffer?.byteLength, ledger = this.ledger;
-    if (!Number.isFinite(bytes) || !(await this.ready()) || this.full || this.putting.has(digest)) return;
+    if (!Number.isFinite(bytes) || ledger.late || !(await this.ready()) || this.full || this.putting.has(digest)) return;
     this.putting.add(digest);
     const opening = this.opening;
     // Whether it may go on keeping: false where the file does not fit, the browser refused, or its cache is no more its own.
@@ -495,10 +503,11 @@ export class Kept {
    * What the keep has done in this page's life: `found` copies it gave the resolver, `letGo` copies the resolver let go
    * (not their digest's bytes), `stored` files it kept; its bytes, all that its Cache Storage keeps (`total`) and the
    * bound, as this page last read the records; the other packages kept, and the packages this page let go; whether it
-   * stopped keeping (`full`), Cache Storage refused it (`off`), or the visitor forgot what was kept (`forgotten`).
+   * stopped keeping (`full`), Cache Storage refused it (`off`), another page held the lock too long (`late`), or the
+   * visitor forgot what was kept (`forgotten`).
    */
   account() {
     const ledger = this.ledger;
-    return { name: this.name, found: this.found, letGo: this.letGo, stored: this.stored, bytes: ledger.entries.get(this.name)?.bytes ?? 0, total: ledger.total(), limit: ledger.limit, others: [...ledger.entries.keys()].filter((name) => name !== this.name), released: [...ledger.released], full: this.full, off: this.off || ledger.off, forgotten: ledger.forgotten };
+    return { name: this.name, found: this.found, letGo: this.letGo, stored: this.stored, bytes: ledger.entries.get(this.name)?.bytes ?? 0, total: ledger.total(), limit: ledger.limit, others: [...ledger.entries.keys()].filter((name) => name !== this.name), released: [...ledger.released], full: this.full, off: this.off || ledger.off, late: ledger.late, forgotten: ledger.forgotten };
   }
 }
