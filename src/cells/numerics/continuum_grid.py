@@ -2060,10 +2060,13 @@ def _box_overlap_stencils(
         a_hi, a_lo = pair_add((c_hi, c_lo), (-half_d, z_p), xp=xp)
         b_hi, b_lo = pair_add((c_hi, c_lo), (half_d, z_p), xp=xp)
 
-        q0 = a_hi / dx_b
-        if xp is not np:
-            q0 = _barrier(q0, xp)
-        i0 = xp.floor(q0).astype(xp.int64)
+        if xp is np:
+            with np.errstate(invalid="ignore", over="ignore"):
+                q0 = a_hi / dx_b
+                i0 = np.floor(q0).astype(np.int64)
+        else:
+            q0 = _barrier(a_hi / dx_b, xp)
+            i0 = xp.floor(q0).astype(xp.int64)
         p0_hi, p0_lo = _two_prod(i0.astype(xp.float64), dx_b, xp=xp, y_split=dx_split)
         ra_hi, ra_lo = pair_add((a_hi, a_lo), (-p0_hi, -p0_lo), xp=xp)
         ra_minus_dx_hi, _ = pair_add((ra_hi, ra_lo), (-dx_b, z_p), xp=xp)
@@ -2081,8 +2084,11 @@ def _box_overlap_stencils(
 
         local_a = _dd_div(ra_hi, ra_lo, dx_b, xp=xp, d_split=dx_split)
         local_b = _dd_div(rb_hi, rb_lo, dx_b, xp=xp, d_split=dx_split)
-        width_d = safe_size[:, d] / dx_b
-        if xp is not np:
+        if xp is np:
+            with np.errstate(invalid="ignore", over="ignore"):
+                width_d = safe_size[:, d] / dx_b
+        else:
+            width_d = safe_size[:, d] / dx_b
             local_a, local_b, width_d = _barrier((local_a, local_b, width_d), xp)
         # Preserve exact width symmetry when ra/dx is so tiny (< 0.5 ULP of width_d)
         # that local_b = fl(ra/dx + width_d) already rounded back to width_d.
