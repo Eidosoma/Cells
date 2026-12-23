@@ -135,6 +135,7 @@ const CALLS = {
   "physarum.spherulin-3a.json": ["visualizer/physarum-pdb/1HDF-assembly1.cif.gz", "data/catalogue/measures/physarum.spherulin-3a.json", 0.32],
   // 22 December 2026: the species' own structures and the relatives' that fill the mouse's, the fruit fly's and the thale cress's benches;
   // coarser than the setting where a machine is large, so that the benches' packs stay few.
+  "ecoli.ftsh-cytosolic.json": ["mpneumoniae/wwpdb-relatives-h/7WI4.cif.gz", "data/catalogue/measures/ecoli.ftsh-cytosolic.json"], // FtsH without the cage of E. coli's bench, for the two small bacteria
   "fungi.yeast-tim23.json": ["human/wwpdb-relatives-h/8SCX.cif.gz", "data/catalogue/measures/fungi.yeast-tim23.json"],
   "animals.mouse-complex-i.json": ["mouse/wwpdb-complex-i-g/7PSA.cif.gz", "data/catalogue/measures/animals.mouse-complex-i.json", 1.7],
   "animals.mouse-complex-iii.json": ["mouse/wwpdb-complex-iii-g/7O3H.cif.gz", "data/catalogue/measures/animals.mouse-complex-iii.json", 1.3],

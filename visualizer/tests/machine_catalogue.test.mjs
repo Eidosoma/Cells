@@ -465,7 +465,43 @@ test("a species' machines: its own entries, and the law inventory's units its at
     assert.match(item.label, name, `${id}: its name on the bench says what is drawn`);
   }
   assert.equal(catalogue.item("ecoli", "machine:uvrabc").size.of, "Mycobacterium tuberculosis", "no entry holds E. coli's own UvrA and UvrB together");
-  assert.ok(!catalogue.item("syn3a", "machine:ftsh").sized, "Syn3A's FtsH takes no size from E. coli's cage: a card");
+  // The two small bacteria (22 December 2026): their machines at E. coli's measures, but for the degradosome, a card: its one piece in
+  // hand is of RNase E, for which neither has a candidate.
+  const fact = (panel, label) => panel.facts.find(([name]) => name === label)?.[1] || "";
+  const SMALL = { ribosome: "7K00", "rna-polymerase": "6P1K", "atp-synthase": "6OQR", "protein-translocon": "9RBF", ftsh: "7WI4", lon: "6U5Z", "signal-recognition-particle": "2XXA-assembly1", "dna-polymerase-iii": "9OYH" };
+  const entriesOf = (species) => Object.fromEntries(catalogue.of(species).filter((item) => item.size?.entry).map((item) => [item.id.replace("machine:", ""), item.size.entry]).sort());
+  assert.deepEqual(entriesOf("syn3a"), Object.fromEntries(Object.entries(SMALL).sort()));
+  assert.deepEqual(entriesOf("mpneumoniae"), Object.fromEntries(Object.entries({ ...SMALL, chaperonin: "8BKZ" }).sort()));
+  for (const species of ["syn3a", "mpneumoniae"]) {
+    assert.deepEqual(catalogue.of(species).filter((item) => !item.size).map((item) => item.id), ["machine:degradosome"], species);
+    assert.match(fact(describe(catalogue, species, "machine:degradosome", { scene }), "How big"), /^No shape stands for it: .* RNase E, .* has none by its family\./);
+    for (const item of catalogue.of(species).filter((value) => value.size?.entry && value.id !== "machine:ribosome")) assert.match(fact(describe(catalogue, species, item.id, { scene }), "How big"), /^Drawn from Protein Data Bank entry \S+, a structure of Escherichia coli \(.*\)\. An approximation for this species: /, `${species} ${item.id}`);
+  }
+  // FtsH is drawn alone, never in the cage of E. coli's bench: of the named parts of what is drawn, fewer than half may be proteins
+  // looked for with no candidate. Planted: the cage.
+  const strangers = (species, id, measure) => {
+    const found = new Set(catalogue.item(species, id).entry.gathered.looked_for.filter((row) => row[2] === "candidates").map((row) => row[0]));
+    const parts = Object.values(overlay.measures[measure].parts).filter((part) => part.genes);
+    return parts.length ? parts.filter((part) => !part.genes.some((gene) => found.has(gene))).length / parts.length : 0;
+  };
+  const measureOf = (species, id) => overlay.species[species].find((item) => `machine:${item.kind}` === id).size?.measure;
+  for (const species of ["syn3a", "mpneumoniae"]) {
+    for (const item of catalogue.of(species).filter((value) => measureOf(species, value.id))) assert.ok(strangers(species, item.id, measureOf(species, item.id)) < 0.5, `${species} ${item.id}`);
+    assert.ok(strangers(species, "machine:ftsh", "ecoli-ftsh") > 0.5, "the cage: two of its three parts are HflK and HflC");
+  }
+  // Why M. pneumoniae's own entries of two machines are passed over is said; and the builder refuses such words beside an own size.
+  const passed = catalogue.of("mpneumoniae").filter((item) => item.size?.own_not_taken).map((item) => item.id).sort();
+  assert.deepEqual(passed, ["machine:protein-translocon", "machine:rna-polymerase"]);
+  for (const id of passed) assert.match(fact(describe(catalogue, "mpneumoniae", id, { scene }), "How big"), /Its own entries hold .* set .*into maps of whole cells \(9SL.* Å\): their shape is the .*, not a measurement/, id);
+  const words = JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; sys.path.insert(0, sys.argv[1]); import build_catalogue as b
+def tried(of):
+    try:
+        return b.not_taken("Why", {"of": of}, "Mycoplasma pneumoniae M129", "made")
+    except b.Breach as error:
+        return str(error)
+print(json.dumps([tried("Escherichia coli"), tried("Mycoplasma pneumoniae")]))`, path.join(ROOT, "tools")], { encoding: "utf8" }));
+  assert.equal(words[0], "Why");
+  assert.match(words[1], /own_not_taken stands beside a size that is of the species' own/);
   // The thale cress: its 80S drawn at the human's measure, and its ER calcium pump at the human's SERCA2b, the unit its atlas finds.
   assert.deepEqual(catalogue.of("thalecress").filter((item) => item.unit).map((item) => [item.id, Boolean(item.sized)]), [["unit.U40", true], ["unit.U41", true], ["unit.U44", true], ["unit.U45", true]]); // the units its atlas finds there, each at a human structure: two calcium pumps and, since 22 December 2026 both, the two cotransporters of chloride
   // The list and the text page: every machine once, by group (what was looked for by family and not found, apart).
@@ -659,7 +695,7 @@ test("the animals' benches: the machines they share, each measured from a struct
   }
   // A relative's structure joins none of its proteins to the species' own; the species' own does. Planted: a relative's size with a
   // protein on a chain; and in the builder, a size borrowed for a machine that no protein of the species is named with.
-  const joined = (from) => ["human", "mouse", "planarian", "fruitfly", "thalecress"].flatMap((species) => from.of(species).filter((item) => !item.unit && item.size?.of && item.size.of !== organismOf(species) && [...(item.size.chains || []), ...(item.size.parts || [])].some((body) => body.protein || body.proteins)).map((item) => `${species} ${item.id}`));
+  const joined = (from) => ["human", "mouse", "planarian", "fruitfly", "thalecress", "syn3a", "mpneumoniae"].flatMap((species) => from.of(species).filter((item) => !item.unit && item.size?.of && item.size.of !== organismOf(species) && [...(item.size.chains || []), ...(item.size.parts || [])].some((body) => body.protein || body.proteins)).map((item) => `${species} ${item.id}`));
   assert.deepEqual(joined(catalogue), []);
   assert.ok(catalogue.item("mouse", "machine:complex-i").size.chains.filter((chain) => chain.protein).length >= 40, "the mouse's own complex I: its chains are its proteins");
   const planted = structuredClone(raw.entries);
@@ -1124,7 +1160,8 @@ test("the Shape level: offered where a shape file is published, one draw, each s
   for (const species of SPECIES) for (const item of catalogue.of(species)) if (item.size?.shape === "measured") assert.ok(item.size.surface, `${species} ${item.id}: a measured size, and its shape`);
   assert.equal(catalogue.item("syn3a", "machine:ribosome").size.surface.file, "shapes/ecoli.ribosome.json");
   assert.equal(catalogue.item("planarian", "unit.U39").size.surface.file, "shapes/animals.sodium-pump.json");
-  assert.ok(!(levelsOf(catalogue.item("syn3a", "machine:ftsh")) || []).some((level) => level.label === "Shape"), "no size, no shape, no level");
+  assert.equal(catalogue.item("syn3a", "machine:ftsh").size.surface.file, "shapes/ecoli.ftsh-cytosolic.json");
+  assert.ok(!(levelsOf(catalogue.item("syn3a", "machine:degradosome")) || []).some((level) => level.label === "Shape"), "no size, no shape, no level");
   // On every bench, a chosen machine or unit at Shape stays within the ceiling: the bench's draws and triangles plus its shape's.
   for (const species of SPECIES) {
     const { lens: bench } = lensFor(species, { width: 390, height: 844 });
@@ -1467,7 +1504,8 @@ test("a bench by family holds only the machines its species' records name or tha
     }
   }
   // (The planarian's axonemal dynein was its last card by family, "candidates for 13 of 14 parts,", until it was drawn on 16 December 2026.)
-  assert.ok(lensFor("syn3a").lens.plaques.some((plaque) => plaque.text === "candidates for 4 of 6 parts," && plaque.tone === "soft"));
+  // (Syn3A's DNA polymerase III, "candidates for 4 of 6 parts,", was drawn on 22 December 2026: the degradosome is its one card.)
+  assert.ok(lensFor("syn3a").lens.plaques.some((plaque) => plaque.text === "candidates for 1 of 2 parts," && plaque.tone === "soft"));
   // Listed apart: in the List under its own heading with the caveat, each with its reference; the search finds it there.
   const list = sections(catalogue, "syn3a");
   const apart = list.find((section) => section.label === "Looked for by family, no candidate found");

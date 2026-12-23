@@ -63,6 +63,7 @@
    "data/catalogue/measures/ecoli.cytochrome-bo3.json",
    "data/catalogue/measures/ecoli.degradosome.json",
    "data/catalogue/measures/ecoli.dna-polymerase-iii.json",
+   "data/catalogue/measures/ecoli.ftsh-cytosolic.json",
    "data/catalogue/measures/ecoli.ftsh.json",
    "data/catalogue/measures/ecoli.ftsz.json",
    "data/catalogue/measures/ecoli.hslv.json",
@@ -197,6 +198,7 @@
    "data/catalogue/shapes/ecoli.cytochrome-bo3.json",
    "data/catalogue/shapes/ecoli.degradosome.json",
    "data/catalogue/shapes/ecoli.dna-polymerase-iii.json",
+   "data/catalogue/shapes/ecoli.ftsh-cytosolic.json",
    "data/catalogue/shapes/ecoli.ftsh.json",
    "data/catalogue/shapes/ecoli.ftsz.json",
    "data/catalogue/shapes/ecoli.hslv.json",
@@ -8732,6 +8734,12 @@
    },
    "thalecress": {
     "says": "An approximation for this species: the viewer has measured no whole structure of the thale cress's own, so the size is that of a relative's, the organism and entry named here (decided 22 December 2026)."
+   },
+   "syn3a": {
+    "says": "An approximation for this species: the Protein Data Bank holds no structure of JCVI-syn3A (a search by its taxon on 17 November 2026 found none), so the size is that of a relative's structure, the organism and entry named here (decided 22 December 2026)."
+   },
+   "mpneumoniae": {
+    "says": "An approximation for this species: the viewer has measured no structure of M. pneumoniae's own for it, so the size is that of a relative's, the organism and entry named here (decided 22 December 2026)."
    }
   }
  },
@@ -9237,6 +9245,14 @@
    "class": "permissive",
    "accessed": "2026-12-13",
    "saved": "planarian/wwpdb-units-m/7W77.cif.gz"
+  },
+  "catalogue:pdb7wi4": {
+   "text": "Protein Data Bank entry 7WI4: Cryo-EM structure of E.Coli FtsH protease cytosolic domains. Electron microscopy, 3.4 Å; Escherichia coli K-12, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7WI4",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-23",
+   "saved": "mpneumoniae/wwpdb-relatives-h/7WI4.cif.gz"
   },
   "catalogue:pdb7wli": {
    "text": "Protein Data Bank entry 7WLI: CryoEM structure of human low-voltage activated T-type calcium channel CaV3.3 (apo). Electron microscopy, 3.3 Å; Homo sapiens, by the entry's own source records.",

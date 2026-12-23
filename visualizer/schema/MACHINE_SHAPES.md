@@ -369,6 +369,7 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.innexin-channel.json` | `planarian/wwpdb-innexin-channel/5H1R.cif.gz` | `data/catalogue/measures/animals.innexin-channel.json` | | 11,680 | 209,460 |
 | `chlamydomonas.axonemal-dynein.json` | `planarian/wwpdb-axonemal-dynein-m/7KZM.cif.gz` | `data/catalogue/measures/chlamydomonas.axonemal-dynein.json` | `--width 1.5` | 11,860 | 212,931 |
 
+| `ecoli.ftsh-cytosolic.json` | `mpneumoniae/wwpdb-relatives-h/7WI4.cif.gz` | `data/catalogue/measures/ecoli.ftsh-cytosolic.json` | | 4,612 | 83,284 |
 | `fungi.yeast-tim23.json` | `human/wwpdb-relatives-h/8SCX.cif.gz` | `data/catalogue/measures/fungi.yeast-tim23.json` | | 1,180 | 21,196 |
 | `animals.mouse-complex-i.json` | `mouse/wwpdb-complex-i-g/7PSA.cif.gz` | `data/catalogue/measures/animals.mouse-complex-i.json` | `--width 1.7` | 6,968 | 118,662 |
 | `animals.mouse-complex-iii.json` | `mouse/wwpdb-complex-iii-g/7O3H.cif.gz` | `data/catalogue/measures/animals.mouse-complex-iii.json` | `--width 1.3` | 5,540 | 94,611 |

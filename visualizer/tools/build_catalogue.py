@@ -223,6 +223,13 @@ def joined_to(machine, dossier, spec, where):
     return machine if its_own and dossier.get("route") != "family" else None
 
 
+def not_taken(words, spec, organism, where):
+    """The overlay's words on why an entry of the species' own is not the one measured: only beside a relative's size."""
+    if spec["of"].split()[:2] == organism.split()[:2]:
+        raise Breach(f"{where}: own_not_taken stands beside a size that is of the species' own")
+    return plain(words, where)
+
+
 RING_FORMAT = "cells.visualizer.ring-measure@1"
 RING_KEYS = ("across_nm", "opening_nm", "height_nm")
 
@@ -960,6 +967,8 @@ def build():
                 # joins none of that structure's proteins to the species' own (its parts and chains carry no protein).
                 spec = overlay["measures"][size["measure"]]
                 entry["size"] = measured_from_file(spec, where, inputs, own_source, joined_to(machine, dossier, spec, where))
+                if size.get("own_not_taken"):
+                    entry["size"]["own_not_taken"] = not_taken(size["own_not_taken"], spec, species_file["organism"], where)
             elif isinstance(size, dict) and "fact" in size:
                 found = fact(species_file, size["fact"], where)
                 numbers = [str(n) for n in size["long_nm"]]

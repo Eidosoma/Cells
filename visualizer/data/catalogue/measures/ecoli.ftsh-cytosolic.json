@@ -1,0 +1,330 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:141-160; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "7WI4": {
+   "entry": "7WI4",
+   "title": "Cryo-EM structure of E.Coli FtsH protease cytosolic domains",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.4",
+   "left_out": [],
+   "whole": {
+    "atoms": 19014,
+    "axes": [
+     [
+      1.0,
+      -0.0002,
+      0.0
+     ],
+     [
+      0.0,
+      -0.0005,
+      1.0
+     ],
+     [
+      -0.0002,
+      -1.0,
+      -0.0005
+     ]
+    ],
+    "across_nm": [
+     13.1,
+     13.1,
+     8.9
+    ],
+    "farthest_nm": [
+     12.4,
+     13.0,
+     7.8
+    ],
+    "middle_98_percent_nm": [
+     10.5,
+     11.2,
+     6.8
+    ],
+    "radius_of_gyration_nm": 4.6
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "D",
+      "E",
+      "F",
+      "B",
+      "C"
+     ],
+     "turns_deg": [
+      60.2,
+      120.1,
+      179.9,
+      119.9,
+      60.1
+     ],
+     "axes_apart_deg": 0.07,
+     "fit_rms_nm": 0.11
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       141,
+       160
+      ]
+     ],
+     "from_the_middle_nm": 2.3
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "atoms": 3169,
+     "centre_nm": [
+      3.38,
+      0.0,
+      1.23
+     ],
+     "axes": [
+      [
+       0.0929,
+       0.7681,
+       -0.6335
+      ],
+      [
+       0.5201,
+       0.5051,
+       0.6887
+      ],
+      [
+       0.849,
+       -0.3935,
+       -0.3526
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.1,
+      3.6
+     ],
+     "farthest_nm": [
+      8.9,
+      7.4,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.88
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "atoms": 3169,
+     "centre_nm": [
+      0.63,
+      0.0,
+      3.54
+     ],
+     "axes": [
+      [
+       0.5948,
+       0.7672,
+       -0.24
+      ],
+      [
+       -0.3446,
+       0.5131,
+       0.7861
+      ],
+      [
+       0.7263,
+       -0.3849,
+       0.5696
+      ]
+     ],
+     "across_nm": [
+      10.8,
+      6.1,
+      3.6
+     ],
+     "farthest_nm": [
+      9.1,
+      7.5,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.88
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "atoms": 3169,
+     "centre_nm": [
+      -2.75,
+      0.0,
+      2.31
+     ],
+     "axes": [
+      [
+       0.5056,
+       0.7658,
+       0.3973
+      ],
+      [
+       0.8541,
+       -0.5094,
+       -0.1049
+      ],
+      [
+       0.1221,
+       0.3924,
+       -0.9117
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.1,
+      3.6
+     ],
+     "farthest_nm": [
+      8.8,
+      7.2,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.87
+    },
+    {
+     "chain": "F",
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "atoms": 3169,
+     "centre_nm": [
+      -3.38,
+      0.0,
+      -1.23
+     ],
+     "axes": [
+      [
+       -0.0952,
+       0.771,
+       0.6296
+      ],
+      [
+       0.5237,
+       -0.4991,
+       0.6904
+      ],
+      [
+       0.8466,
+       0.3955,
+       -0.3563
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.1,
+      3.6
+     ],
+     "farthest_nm": [
+      8.8,
+      7.4,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.87
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "atoms": 3169,
+     "centre_nm": [
+      -0.62,
+      -0.01,
+      -3.54
+     ],
+     "axes": [
+      [
+       -0.5948,
+       0.7682,
+       0.2369
+      ],
+      [
+       -0.3429,
+       -0.509,
+       0.7895
+      ],
+      [
+       0.7271,
+       0.3884,
+       0.5661
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.1,
+      3.6
+     ],
+     "farthest_nm": [
+      8.6,
+      7.4,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.87
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "atoms": 3169,
+     "centre_nm": [
+      2.75,
+      0.0,
+      -2.31
+     ],
+     "axes": [
+      [
+       -0.506,
+       0.7668,
+       -0.3949
+      ],
+      [
+       0.8534,
+       0.5116,
+       -0.0999
+      ],
+      [
+       0.1254,
+       -0.3875,
+       -0.9133
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.1,
+      3.6
+     ],
+     "farthest_nm": [
+      8.8,
+      7.8,
+      4.7
+     ],
+     "radius_of_gyration_nm": 2.88
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "ATP-dependent zinc metalloprotease FtsH",
+     "copies": 6,
+     "sequence_length": 644,
+     "residues_modelled_per_copy": 410.0,
+     "modelled_share": 0.637,
+     "atoms_per_modelled_residue": 7.73
+    }
+   ]
+  }
+ }
+}

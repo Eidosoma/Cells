@@ -50,7 +50,7 @@ export function borrowedWords(catalogue, size, { organism = null, species = null
   const says = elsewhere ? catalogue?.raw?.borrowed_sizes?.species?.[species]?.says : null;
   const stand = size.stand_in;
   if (stand) return [`This is not a structure of ${stand.not}. What stands here is ${stand.stands} (${entries}, a structure of ${size.of}), an approximation for this unit.`, stand.why, says].filter(Boolean).join(" ");
-  return says ? `Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${elsewhereWords(organism, size.of, pick)}. ${says}` : null;
+  return says ? `Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${elsewhereWords(organism, size.of, pick)}. ${says}${size.own_not_taken ? ` ${size.own_not_taken}.` : ""}` : null;
 }
 
 /**

@@ -270,6 +270,13 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   cress's atlas holds none of those); these are measured, each with its reason (`chosen`). Then the nearest relative: spinach's
   chloroplast ATP synthase (6FKF) and cytochrome b6f (9ES7), white mustard's plastid ribosome (31VK), baker's yeast's TIM23 core
   (8SCX, on the human's bench too: no animal's is known), the alga's axonemal dynein; else the human's, already measured.
+- **The two small bacteria** (22 December 2026): each machine at the measure of E. coli's, the reference their dossiers look by,
+  but where that would show mostly proteins they are not found to have. So FtsH is drawn alone (7WI4, its part inside the cell),
+  without the cage of HflK and HflC that E. coli's bench draws (7VHP); and the RNA degradosome stays a card (`no_size`), for its
+  one piece in hand is of RNase E, for which neither has a candidate. *M. pneumoniae*'s own entries of its RNA polymerase (9SL7,
+  9SL5) and its translocon (9SLF, 9SLC) hold models, for the translocon a predicted one by the entries' own record, set as rigid
+  bodies into maps of whole cells: their shape is no measurement, so E. coli's stands, and the size says why
+  (`size.own_not_taken`, which the builder refuses beside a size of the species' own).
 - **A repeat along an axis** (`size.shape: "repeat"`, 16 December 2026): a filament, drawn as a
   stretch of its repeat. The tool's repeat mode (`tools/measure_particle.py --repeat UNIT NEXT
   [--along NEXT_ALONG]`) fits, by least squares on the alpha carbons the unit's chains share with
@@ -487,8 +494,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   (`shapes/<name>.json`), whose it is, its entry and assembly, its definition and setting (a chain
   at 1.0 nm; a ribosome's subunits as solids at 1.6 nm; where a file was made coarser to hold its
   budget, both widths) and its triangles. Every measured machine and unit has one since 18
-  November 2026: E. coli's six (and seventeen more since 13 December 2026: every machine of its bench), the human's nine (the vault's since 19 November 2026; twenty more since 13 December 2026), and the animals' 80S and five units (eighteen more since 13 December 2026, five since 22 December 2026) and the twenty
-  that fill the other benches (the mouse's, the fruit fly's, the thale cress's and their relatives', 22 December 2026). The builder stops where
+  November 2026: E. coli's six (and seventeen more since 13 December 2026: every machine of its bench), the human's nine (the vault's since 19 November 2026; twenty more since 13 December 2026), and the animals' 80S and five units (eighteen more since 13 December 2026, five since 22 December 2026) and the twenty-one
+  that fill the other benches (the mouse's, the fruit fly's, the thale cress's and their relatives', and E. coli's FtsH alone, 22
+  December 2026). The builder stops where
   the shape's entry is not the measured one, or a surface names a chain or part the size does not.
   The page asks for a shape file only where the size names one, through the pack it is published in (since 13 December
   2026: the page's `catalogue.shape_packs`, `schema/MACHINE_SHAPES.md`). On every bench, a chosen machine at
