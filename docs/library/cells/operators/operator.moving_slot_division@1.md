@@ -217,7 +217,7 @@ Declared test: not yet extracted; the composite's operator contract has no test 
 
 - **Status:** `landed`
 - **Scope:** Landed on CPU with independent non-builder reviews for fixed preallocated slot capacity (monotonic dormant-slot awakening), LiveMotorSession online division with chronological daughter placement and observation-invariant propulsion (D513, D534), exact Dekker/Veltkamp motor-allocation floor (D534), and mid-step field sub-tick division guard (D540); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.
-- **Source:** [`docs/DECISIONS.md` (D534)](../../../DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe)
+- **Source:** [`docs/DECISIONS.md` (D540)](../../../DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed)
 - **Scoped records:**
   - `landed` ([`docs/DECISIONS.md` (D509)](../../../DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed)): FR-65/FR-73 Phase B1 moving_slot_division@1 operator landed on CPU with 2-round independent non-builder review and full stack gate.
   - `landed` ([`docs/DECISIONS.md` (D513)](../../../DECISIONS.md#d513-fr-65fr-73-phase-b2-b95005ded-and-moving_slot_division--spatial_replay-hygiene-fixes-46ea58787-landed)): FR-65/FR-73 Phase B2 LiveMotorSession online division and empty-population hygiene fixes landed on CPU with 2-round independent review.

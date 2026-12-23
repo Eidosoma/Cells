@@ -347,6 +347,40 @@ def test_atp_synthase_machine_declaration_preparations_and_refusals():
     assert abs(float(pr_def.modes.x[0, 0])) <= 1e-12
     assert abs(float(pr_def.modes.j[0, 0])) <= 1e-12 * float(pr_def.modes.j_plus[0, 0])
 
+    # Default internal pH consistency: thermodynamic_stall_delta_ph() and
+    # build_atp_synthase_vesicle_definition() share DEFAULT_PH_N = 7.4 (and DEFAULT_PH_P = 6.8),
+    # so plugging default-ph_n stall delta-pH into default-ph_n vesicle builder yields exact stall.
+    assert atp_synthase.DEFAULT_PH_N == 7.4 and atp_synthase.DEFAULT_PH_P == 6.8
+    dph_default_phn = atp_synthase.thermodynamic_stall_delta_ph(
+        n_H=10, n_ATP=3, atp_mM=3.0, adp_mM=0.9, pi_mM=4.5, vm_V=-0.18
+    )
+    dph_explicit_phn = atp_synthase.thermodynamic_stall_delta_ph(
+        n_H=10,
+        n_ATP=3,
+        atp_mM=3.0,
+        adp_mM=0.9,
+        pi_mM=4.5,
+        vm_V=-0.18,
+        ph_n=atp_synthase.DEFAULT_PH_N,
+    )
+    assert abs(dph_default_phn - dph_explicit_phn) <= 1e-15
+    spec_dph_def = parse_spec(
+        machine.build_world_definition(
+            preparation="yeast_mito_c10",
+            ph_p=atp_synthase.DEFAULT_PH_N - dph_default_phn,
+            jit=False,
+        )
+    )
+    impl_dph = get_model(spec_dph_def.model)
+    st_dph, p_dph = impl_dph.initial_values(spec_dph_def)
+    ctrl_dph = impl_dph.Control(*(v[0] for v in control_values(spec_dph_def, [0.0])))
+    ro_dph = impl_dph.readouts(st_dph, ctrl_dph, p_dph, xp=np)
+    pr_dph = transporter.probe(
+        st_dph, np.asarray(ro_dph.field.potential_V), ctrl_dph, p_dph, xp=np
+    )
+    assert abs(float(pr_dph.modes.x[0, 0])) <= 1e-12
+    assert abs(float(pr_dph.modes.j[0, 0])) <= 1e-12 * float(pr_dph.modes.j_plus[0, 0])
+
     # Exact V_stall <-> delta_pH inverse consistency and exact X=0, J=0 check against engine probe
     # across all 4 biological preparations.
     for prep_id in expected_preps:
