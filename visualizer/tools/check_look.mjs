@@ -17,6 +17,8 @@
 //   views     to scale, close to the membrane, the other views, a small species, a phone
 //   motion    decoration: its clock, held from outside, and reduced motion
 //   trial     the readout behind "fps=1"
+//   quality   the quality levels (src/core/quality.js) on the Machines view: Standard for a browser that a program drives,
+//             High by the address, the switch, slow frames, a choice kept over a visit, the trays' colours at High
 //   loss      a lost GPU process: every view pictured, the process lost once, every view pictured again
 //   pictures  for looking, not a check: one load, then one picture for each step that the
 //             file named by STEPS lists as JSON, [{ name, run, size: [width, height, pixel ratio], clip: [x, y, width, height] }];
@@ -37,9 +39,9 @@ import { DEFAULT_SCENE } from "./lib/build_page.mjs";
 
 const scenarios = (process.argv[2] || "look").split(",");
 const outDir = process.argv[3] ? path.resolve(process.argv[3]) : null;
-const unknown = scenarios.find((name) => !["look", "switch", "views", "motion", "trial", "loss", "pictures"].includes(name));
+const unknown = scenarios.find((name) => !["look", "switch", "views", "motion", "trial", "quality", "loss", "pictures"].includes(name));
 if (unknown !== undefined) {
-  console.error(`unknown scenario "${unknown}": look, switch, views, motion, trial, loss or pictures`);
+  console.error(`unknown scenario "${unknown}": look, switch, views, motion, trial, quality, loss or pictures`);
   process.exit(2);
 }
 const looking = scenarios.includes("pictures");
@@ -680,6 +682,93 @@ try {
     for (const [index, [name]] of walk.entries()) {
       check(`${name} comes back from a lost GPU process as it was`, steady[index] && alike(second[index], third[index]), JSON.stringify([second[index], third[index]]));
     }
+  }
+
+  // Written on 23 December 2026 and not run yet: no browser was free. Its two tolerances (a colour's 6 of 255, and the
+  // share of the picture that must differ) are guesses until it has run once.
+  if (scenario === "quality") {
+    await lessMotion(true); // a change of level then simply stands: nothing here waits for a fade
+    const levelled = async () => {
+      for (let tries = 0; tries < 240 && !(await evaluate(`${S}.settled`)); tries++) await sleep(250);
+      return evaluate(`(() => {
+        const v = ${V}, s = v.stage, root = v.shadowRoot, sun = s.sun, contact = s.finish?.contact, row = root.querySelector(".graphics-switch .seg-row");
+        return {
+          settled: s.settled, level: s.level, reached: s.quality.level, choice: s.quality.choice, out: s.quality.out, driven: s.quality.driven, says: root.querySelector(".graphics-note")?.textContent ?? null,
+          row: row ? [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | ") : null,
+          pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, samples: contact?.pass?.gtaoMaterial.defines.SAMPLES ?? null, ground: v.frame.dataset.ground ?? null,
+          address: new URLSearchParams(location.search).get("quality"),
+        };
+      })()`);
+    };
+    /** The colour of each tray's back rim at its left end, where no shadow falls: a point of its front face, read from the picture. */
+    const rims = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, mesh = lens.trayMeshes[1], gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), out = [];
+      const matrix = mesh.matrixWorld.clone(), at = s.camera.position.clone(), pixel = new Uint8Array(4);
+      s.draw();
+      for (let index = 0; index < lens.trayBacks.length; index++) {
+        mesh.getMatrixAt(index, matrix);
+        at.set(-0.45, 0.2, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).project(s.camera);
+        if (Math.abs(at.x) > 0.98 || Math.abs(at.y) > 0.98) { out.push(null); continue; }
+        gl.readPixels(Math.round((at.x + 1) / 2 * s.width * ratio), Math.round((at.y + 1) / 2 * s.height * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        out.push([...pixel]);
+      }
+      return out;
+    })()`);
+    await open("lens=machines");
+    const drawnBy = await evaluate(`(() => { const gl = ${V}.stage.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info"); return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); })()`);
+    exact = /swiftshader/i.test(drawnBy);
+    let q = await levelled();
+    check("a browser that a program drives, with no word in the address: Standard, and nothing said of it", q.settled && q.driven && q.level === "standard" && q.choice === "auto" && q.out === "driven" && q.says === null && !q.sun && !q.map && q.ground === null && q.samples === 12, JSON.stringify(q));
+    check("the switch stands on the view that has levels, with Auto pressed", q.row === "Auto* | Standard | High | Film", String(q.row));
+    const plain = await atRest(), plainRims = await rims();
+    await shot("quality-standard");
+    for (const [word, name, map] of [["high", "High", 4096], ["film", "Film", 8192]]) {
+      await press(button("Graphics", name), `${name} by the scale bar`);
+      q = await levelled();
+      check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
+      const seen = await rims(), apart = seen.map((colour, at) => (colour && plainRims[at] ? Math.max(...[0, 1, 2].map((channel) => Math.abs(colour[channel] - plainRims[at][channel]))) : null)).filter((value) => value !== null);
+      check(`at ${name} a tray's rim, outside a shadow, keeps the legend's colour`, apart.length > 0 && Math.max(...apart) <= 6, JSON.stringify(apart));
+      await shot(`quality-${word}`);
+    }
+    // Chosen by hand it holds, whatever the frames take, and says so.
+    const slowFrames = (milliseconds, count) => evaluate(`(() => { const q = ${S}.quality; let down = 0; for (let i = 0; i < ${count}; i++) if (q.frame(${milliseconds})) down += 1; return down; })()`);
+    let down = await slowFrames(90, 60);
+    q = await levelled();
+    check("Film chosen by hand holds where frames are slow, and the page says they are", down === 0 && q.level === "film" && /moves slowly at Film/.test(q.says || ""), JSON.stringify([down, q.level, q.says]));
+    await press(button("Graphics", "Standard"), "Standard by the scale bar");
+    q = await levelled();
+    const again = await atRest();
+    check("Standard, pressed: the picture as it was, to the last count in software", q.level === "standard" && !q.sun && q.ground === null && same(plain.light, again.light) && same(plain.cover, again.cover) && sameCount(plain.lit, again.lit), JSON.stringify([q.level, plain, again]));
+
+    // The address's word wins, and "auto" there looks at the machine as a visitor's page would.
+    await open("lens=machines&quality=auto");
+    q = await levelled();
+    if (exact) check("quality=auto where no graphics card draws: Standard, and the page says why", q.level === "standard" && q.out === "software" && /without a graphics card/.test(q.says || ""), JSON.stringify(q));
+    else {
+      check("quality=auto on a graphics card: High (or Film, where the card's own timer showed room)", ["high", "film"].includes(q.level) && q.out === null, JSON.stringify(q));
+      note(`the card's own timer: ${await evaluate(`Boolean(${S}.renderer.getContext().getExtension("EXT_disjoint_timer_query_webgl2"))`)}`);
+      const from = q.reached;
+      down = await slowFrames(60, 60);
+      q = await levelled();
+      check("slow frames: one level down, for good, and the page says so", down === 1 && q.reached === (from === "film" ? "high" : "standard") && /could not keep the picture moving smoothly/.test(q.says || ""), JSON.stringify([from, down, q]));
+      await slowFrames(5, 400);
+      q = await levelled();
+      check("fast frames bring nothing back", q.reached === (from === "film" ? "high" : "standard"), q.reached);
+    }
+
+    // A visitor's own browser: it is not driven, so that a choice is kept over a visit.
+    const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false })` });
+    await open("lens=machines&quality=standard");
+    await press(button("Graphics", "High"), "High by the scale bar");
+    q = await levelled();
+    check("a level pressed takes the address's word out", q.level === "high" && q.address === null, JSON.stringify([q.level, q.address]));
+    await open("lens=machines");
+    q = await levelled();
+    check("the choice is kept for the next visit", !q.driven && q.choice === "high" && q.level === "high", JSON.stringify(q));
+    await open("lens=proteins");
+    check("a view without levels has no switch and is drawn at Standard", await evaluate(`${S}.level === "standard" && !${V}.shadowRoot.querySelector(".graphics-switch")?.offsetParent && !${S}.sun.castShadow`));
+    await evaluate(`localStorage.removeItem("cells-quality")`);
+    await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
   if (scenario === "pictures") {

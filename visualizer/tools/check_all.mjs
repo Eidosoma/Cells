@@ -152,6 +152,7 @@ const SUITE = [
   { name: "input-experiments", tool: "check_input.mjs", env: { CHECK_ONLY: "experiments" }, minutes: 2 },
   { name: "input-engine", tool: "check_input.mjs", env: { CHECK_ONLY: "engine" }, minutes: 2 },
   { name: "look-switch", tool: "check_look.mjs", args: ["switch"], minutes: 2 },
+  { name: "look-quality", tool: "check_look.mjs", args: ["quality"], minutes: 4 },
   { name: "look-views", tool: "check_look.mjs", args: ["views"], minutes: 2 },
   // `minutes` only orders the scenarios, the longest first; every scenario has the same limit (--limit, 40 minutes).
   // In software the three walks took 4.7 and 6.2 minutes beside other work (17 November 2026); on the card, 71 s.

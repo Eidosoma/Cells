@@ -7,7 +7,9 @@ import { readPalette, watchTheme } from "./theme.js";
 import { Look, Decoration } from "./look.js";
 import { Finish } from "./passes.js";
 import { lookNumbers } from "./materials.js";
-import { Quality, pixelsFor, GROUNDS } from "./quality.js";
+import { Quality, LEVELS, GRADES, GROUNDS, RULES, pixelsFor, contactFor } from "./quality.js";
+import { GpuTimer } from "./gpu_timer.js";
+import { coverOf } from "./cover.js";
 import { drawGuarded } from "./frame_guard.js";
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
@@ -86,7 +88,12 @@ export class Stage {
     this.levels = null;
     this.level = "standard";
     this.levelListeners = new Set();
-    this.quality.onChange(() => this.applyLevel());
+    this.waiting = null; // the level the picture changes to once the view is still, or null
+    this.stillFor = 0; // and how long it has been, in milliseconds
+    this.cover = null; // the picture as it stood, fading over the new one (core/cover.js)
+    this.warming = null; // while the new picture's shaders are made ready: how to end the wait
+    this.shownAbove = new WeakSet(); // the views' tables already drawn above Standard in this page
+    this.quality.onChange(() => this.applyLook());
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
     this.moving = false;
     this.look.onChange(() => this.applyLook());
@@ -111,6 +118,13 @@ export class Stage {
     // surroundings again, each in its own listener; the picture is then drawn again.
     this.onRestored = () => this.invalidate();
     canvas.addEventListener("webglcontextrestored", this.onRestored);
+    // And what holds the page to Standard from then on (core/quality.js): a card that was lost once was asked for too much.
+    this.onLost = () => {
+      this.uncover();
+      this.timer = null;
+      this.quality.lost();
+    };
+    canvas.addEventListener("webglcontextlost", this.onLost);
     this.resize();
     this.applyPalette();
   }
@@ -175,6 +189,7 @@ export class Stage {
     const gap = time - this.last;
     const { dt, real } = frameTimes(gap);
     this.last = time;
+    const { level } = this;
     let animating = this.rig.update(dt);
     if (document.visibilityState === "visible") {
       for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
@@ -183,14 +198,19 @@ export class Stage {
     if (animating && this.decoration.tick(dt)) this.numbers.time.value = this.decoration.time;
     if (this.needsRender || animating) {
       // A frame drawn into a context just lost fails inside three.js; the frames go on, and the restore draws again (core/frame_guard.js).
-      drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      // While a better picture's shaders are made ready the old one stands (changeOver), and nothing is drawn under it.
+      if (!this.warming) drawGuarded(() => (this.timed ? this.timed() : this.draw()), () => this.renderer.getContext().isContextLost());
       for (const callback of this.afterRender) callback();
       this.needsRender = false;
       // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
       // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
-      if (animating && this.moving) this.look.frame(gap);
+      // Above Standard the quality level is judged first; only at Standard does the look give up effects of its own.
+      if (animating && this.moving) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
     }
     this.moving = animating;
+    animating = this.watchLevel?.(gap) || animating;
+    // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it.
+    if (this.level !== level && !this.warming) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
     if (!this.disposed && animating && document.visibilityState === "visible") {
       this.frameRequest = requestAnimationFrame((next) => this.frame(next));
     } else {
@@ -233,24 +253,52 @@ export class Stage {
    */
   dress(fit = {}, levels = null) {
     this.fit = { ...FIT, ...fit };
+    if (levels !== this.levels && this.uncover) this.uncover();
     this.levels = levels;
+    this.dressing = true; // a view that dresses sees to its own part of a level: it is not called back
     this.look.want(this.fit.rich);
-    this.applyLevel?.(true);
     this.applyLook();
+    this.dressing = false;
   }
 
   /** The level the picture is to be drawn at: the one reached, where the view shown has it and the look is Rich; else Standard. */
   levelNow() {
-    return this.look.rich && this.levels?.[this.quality.level] ? this.quality.level : "standard";
+    if (!this.look.rich || !this.levels) return "standard";
+    // A view without the level reached is drawn at the highest it has below it.
+    return LEVELS.slice(0, LEVELS.indexOf(this.quality.level) + 1).reverse().find((level) => level === "standard" || this.levels[level]);
   }
 
-  /** Brings the picture to its level: the pixels it is drawn with, and the view's own dress (`onLevel`; `quiet` while the view is asking and sees to its own). */
-  applyLevel(quiet = false) {
+  /**
+   * Brings the picture to its level. Down, where the device could not keep up, at once. Up, and at the visitor's own
+   * choice, once the view is still (`watchLevel`). A view opened is drawn at Standard first, so that it never waits;
+   * one already drawn above it in this page opens there.
+   */
+  applyLevel() {
     const level = this.levelNow();
-    if (level === this.level) return;
+    if (level === this.level) {
+      this.waiting = null;
+      return;
+    }
+    const down = LEVELS.indexOf(level) < LEVELS.indexOf(this.level);
+    const now = this.dressing ? down || this.shownAbove.has(this.levels) : down && (this.quality.choice === "auto" || this.quality.out === "lost" || !this.look.rich);
+    if (now) this.takeLevel(level);
+    else if (this.waiting !== level) {
+      this.waiting = level;
+      this.stillFor = 0;
+      this.invalidate();
+    }
+  }
+
+  /** The level taken: the pixels the picture is drawn with, and the view's own dress (`onLevel`). */
+  takeLevel(level) {
+    this.uncover();
     this.level = level;
+    this.waiting = null;
+    if (level !== "standard") this.shownAbove.add(this.levels);
     this.applyPixels();
-    if (!quiet) for (const callback of this.levelListeners) callback(level);
+    this.quality.restart();
+    this.look.restart();
+    if (!this.dressing) for (const callback of this.levelListeners) callback(level);
     this.invalidate();
   }
 
@@ -258,6 +306,125 @@ export class Stage {
   onLevel(callback) {
     this.levelListeners.add(callback);
     return () => this.levelListeners.delete(callback);
+  }
+
+  /**
+   * After each frame: the machine is looked at once the first picture of a view with levels stands and the page is idle;
+   * and a level that waits is taken once the camera has been still for a while. Returns whether frames must go on for it.
+   */
+  watchLevel(gap) {
+    if (this.levels && !this.quality.met && !this.meeting) {
+      this.meeting = true;
+      const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200));
+      idle(() => {
+        this.meeting = false;
+        if (!this.disposed) this.quality.meet(this.quality.wondering ? this.facts() : null);
+      }, { timeout: 3000 });
+    }
+    const { camera, rig } = this, e = camera.projectionMatrix.elements;
+    const place = [...camera.position, ...camera.quaternion, e[0], e[5], e[8], e[9]].join();
+    const still = place === this.place && !rig.pointers?.size;
+    this.place = place;
+    // The first touch ends the fade: the new picture stands.
+    if (!still && this.cover) this.uncover();
+    if (!this.waiting) return false;
+    this.stillFor = still ? this.stillFor + gap : 0;
+    if (this.stillFor < RULES.stillMs && !rig.instant) return true;
+    this.changeOver();
+    return false;
+  }
+
+  /** Whether the picture stands at the level reached, with nothing on its way (what a check waits for). */
+  get settled() {
+    return this.quality.met && !this.waiting && !this.warming && !this.cover;
+  }
+
+  /**
+   * From one picture to the other: the old one is drawn and copied over the canvas in one go, the new one dressed and its
+   * shaders made ready beneath, then the copy fades. Nothing moves: camera, places and sizes are the same in both. With
+   * less motion asked for, or transitions off, the new picture simply stands.
+   */
+  changeOver() {
+    const plainly = this.reducedMotion || this.rig.instant;
+    let cover = null;
+    if (!plainly) {
+      drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      cover = coverOf(this.canvas);
+    }
+    this.takeLevel(this.levelNow());
+    this.applyLook();
+    if (!cover) return;
+    this.cover = cover;
+    const ready = () => {
+      if (this.cover !== cover || !this.warming) return;
+      clearTimeout(this.warming);
+      this.warming = null;
+      // The next frame draws the new picture; the old one fades over it.
+      const drawn = () => {
+        this.afterRender.delete(drawn);
+        if (this.cover === cover) cover.fade(RULES.fadeMs, () => this.cover === cover && (this.cover = null));
+      };
+      this.afterRender.add(drawn);
+      this.invalidate();
+    };
+    this.warming = setTimeout(ready, RULES.warmMs);
+    this.warm(() => this.cover === cover && this.warming, ready);
+  }
+
+  /**
+   * Has the shaders of what is shown made, and calls back once the browser says they stand. (three.js's own `compileAsync`
+   * does this for the whole scene, the views not shown included, and fails where a material is let go while it waits.)
+   */
+  warm(waiting, ready) {
+    const { renderer, scene, camera } = this;
+    const shown = { traverse: (callback) => scene.traverseVisible(callback), traverseVisible() {} }; // its lights are the scene's, counted there
+    const made = renderer.compile(shown, camera, scene);
+    const look = () => {
+      if (!waiting()) return;
+      for (const material of made) if (renderer.properties.get(material).currentProgram?.isReady() !== false) made.delete(material);
+      if (made.size) setTimeout(look, 10);
+      else ready();
+    };
+    look();
+  }
+
+  /** The old picture taken off, wherever its change stands. */
+  uncover() {
+    if (this.warming) clearTimeout(this.warming);
+    this.warming = null;
+    this.cover?.drop();
+    this.cover = null;
+    this.invalidate();
+  }
+
+  /** What the browser says of the machine (core/quality.js, ruledOut). Asked once, after the first picture, and only where the page is left to choose. */
+  facts() {
+    const gl = this.renderer.getContext(), names = gl.getExtension("WEBGL_debug_renderer_info");
+    // The browser's own word that WebGL would be slow here: it refuses a surface asked for on that condition.
+    const trial = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    trial?.getExtension("WEBGL_lose_context")?.loseContext();
+    return {
+      renderer: String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ""),
+      slow: !trial,
+      floats: Boolean(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")),
+      samples: gl.getParameter(gl.MAX_SAMPLES),
+      touch: matchMedia("(pointer: coarse)").matches,
+      side: Math.min(screen.width, screen.height),
+      saveData: navigator.connection?.saveData === true,
+    };
+  }
+
+  /** One picture, with the card's own time for it asked where that could show room to spare for Film. */
+  timed() {
+    const timer = this.quality.timing && this.level === "high" ? (this.timer ??= new GpuTimer(this.renderer.getContext())) : null;
+    const took = timer?.read();
+    if (took) this.quality.drew(took);
+    timer?.begin();
+    try {
+      this.draw();
+    } finally {
+      timer?.end();
+    }
   }
 
   /** The picture's own pixels for each of the page's, by its level. */
@@ -292,7 +459,10 @@ export class Stage {
     const size = fit.contact ? look.contact : 0;
     if (size > 0 || this.finish) {
       this.finish ??= new Finish(this.renderer);
-      this.finish.setContact(size, { reach: fit.reach, strength: fit.shade });
+      const { level = "standard" } = this;
+      // The bloom takes its pictures' size from contact shade's, and glows wider or narrower with it: with flux on, Standard's size.
+      const drawn = this.finish.bloom.strength > 0 ? size : contactFor(level, size, this.width, this.height);
+      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, samples: GRADES[level].contact.samples });
     }
     this.invalidate();
   }
@@ -305,6 +475,7 @@ export class Stage {
     if (!(strength > 0) && !this.finish) return;
     this.finish ??= new Finish(this.renderer);
     this.finish.setBloom(strength, options);
+    if (this.level && this.level !== "standard") this.applyLook(); // the contact pictures' size, which the bloom shares
     this.invalidate();
   }
 
@@ -327,6 +498,8 @@ export class Stage {
     // A tall, narrow screen needs a wider field of view to keep the subject in frame.
     this.camera.fov = width < height ? 46 : 34;
     this.applyInsets();
+    this.uncover(); // the old picture was of another size
+    if (this.level !== "standard") this.applyLook(); // contact shade's own pictures follow the window above Standard
     this.invalidate();
   }
 
@@ -459,6 +632,8 @@ export class Stage {
     this.observer.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    this.uncover();
     this.motion.removeEventListener("change", this.onMotion);
     this.finish?.dispose();
     this.rig.dispose();

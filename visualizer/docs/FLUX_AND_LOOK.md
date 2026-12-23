@@ -472,10 +472,34 @@ what follows says what is built, not how it looks or how fast it is.
 - **A level above it changes surfaces, light and shadow, never what is said**: what stands where, how large it is, how
   many there are, how clear a clear part is and what a colour stands for are the same at every level.
 - The levels are the Rich look's. With the look at Plain a view is drawn at Standard.
-- `src/core/quality.js` holds what every view shares (the picture's pixels, the shadow map's size); each view's own part
+- `src/core/quality.js` holds what every view shares (the picture's pixels, the shadow map's size, contact shade's
+  samples), the rules by which a level is found, and every threshold in one table, `RULES`; each view's own part
   stands in a table beside it (`src/lenses/machines_levels.js`).
 
-### The Machines shelves at High
+### How the level is found
+
+- The first picture is Standard, whatever the machine or the choice, and waits for nothing.
+- Once the page is idle, it looks at the machine. It stays at Standard by itself where the browser draws without a
+  graphics card, lacks what a level needs, asks to save data or is a phone's, and where a program drives the browser.
+  Everything else goes to **High**.
+- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a shadow map of 8,192 texels a
+  side, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
+  graphics card's own timer shows room to spare: the time between frames cannot show it. Where the browser has no such
+  timer the page stays at High, and Film is chosen by hand.
+- Where frames are slow while the picture moves, the page goes down a level at once, for good, and this browser remembers it for
+  30 days. Below High, the look's own steps (section 8) go on as before.
+- A level chosen by hand holds whatever the frames take, with a note where they are slow, also on a browser without a
+  graphics card; it is kept for the next visit where the browser keeps anything.
+- A better picture comes while the camera is still: the old picture is laid over the new one, which is made ready beneath,
+  and fades in 0.3 s. A touch ends the fade. With less motion asked for, the new one simply stands.
+- **No threshold has been measured.** `RULES.measured` says so, and is to be changed with the numbers, their date and place.
+- **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
+  surface is made and cannot be asked for without a pass of our own, so Film smooths edges by drawing more pixels.
+- **Checks stay at Standard.** Every tool that starts a browser starts it so that the browser says it is driven
+  (`navigator.webdriver`), and such a page is at Standard unless its address says otherwise, whoever holds the graphics card.
+  `tests/quality.test.mjs` holds each tool to that way of starting.
+
+### The Machines shelves above Standard
 
 - **Light from one side.** What faces up and what faces the visitor takes as much light from the sun and the sky
   together as at Standard (worked out, not chosen: `oneSided`), so a tray's colour outside a shadow stays the
@@ -488,11 +512,15 @@ what follows says what is built, not how it looks or how fast it is.
 - **Richer surfaces for the organelles**, by what each part is: a membrane, what lies inside, small bodies, a thread, a
   protein body, a droplet of fat (`SURFACES`). The gloss is the picture's: no source is read for it, and the legend's note
   says that light, shadow and gloss stand for nothing.
+- **Smoother round shapes**: spheres, rods, rings and turned profiles made again from the same numbers with two to four times
+  the segments, as many as the level lets one mesh have (`src/core/finer.js`). A shape turned or stretched after it was
+  made is left as it is.
 - **Three grounds** to choose from, each darker than the last, in both themes.
 
 ### Words in the address
 
 | Word | What it does |
 | --- | --- |
-| `quality=high` | draws the views that have it at High |
+| `quality=standard`, `high` or `film` | draws the views that have the level at it, whatever this browser kept, and keeps nothing |
+| `quality=auto` | leaves it to the page, also in a browser that a program drives |
 | `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; `slate` where none is named, `plain` the page's own |

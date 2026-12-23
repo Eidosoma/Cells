@@ -9,6 +9,7 @@
 import { css } from "./styles.js";
 import { h, barLength, formatDate, svg } from "./dom.js";
 import { focalOf } from "../core/focal.js";
+import { CHOICES } from "../core/quality.js";
 import "./legend.js";
 import "./index.js";
 import { item as listed } from "./panel.js";
@@ -398,11 +399,13 @@ class CellsViewer extends HTMLElement {
     // effect on; "fps=1" shows the frame rate with a switch for each effect, for judging on a device.
     if (this.stage && query.get("look")) this.stage.look.choose(query.get("look"));
     if (this.stage && query.get("fps")) this.stage.look.trial = true;
-    // The quality levels (core/quality.js): "quality=high" draws the views that have it at High; "ground=" names the ground behind them.
+    // The quality levels (core/quality.js): "quality=" (auto, standard, high, film) wins over the choice this browser kept;
+    // "ground=" names the ground behind the views drawn above Standard.
     if (this.stage) {
       this.stage.onGround = (name) => (name && name !== "plain" ? (this.frame.dataset.ground = name) : delete this.frame.dataset.ground);
       this.stage.groundAsked = query.get("ground");
-      this.stage.quality.ask(query.get("quality"));
+      this.stage.quality.onChange(() => this.current && this.renderChrome()); // the switch, and what is said beside it
+      this.stage.quality.open(query.get("quality"));
     }
     // "frames=1": a small readout at the foot of the picture of the frames the device really draws (core/stage.js).
     if (this.stage && query.get("frames")) this.stage.showFrames(this.frame);
@@ -1573,12 +1576,16 @@ class CellsViewer extends HTMLElement {
       );
     }
     // The resting look (core/look.js), where the view shown has one: its switch, and what the page says of it.
-    const look = chrome.view?.look;
-    this.lookBox.hidden = !look;
-    if (look) {
+    // Over it, where the view has more than one quality level (core/quality.js; they are the Rich look's), the choice of one.
+    const look = chrome.view?.look, graphics = this.graphicsSwitch();
+    this.lookBox.hidden = !look && !graphics;
+    if (look || graphics) {
       this.lookBox.replaceChildren(
-        h("div", { class: "look-switch card" }, this.segmented("Look", [["rich", "Rich"], ["plain", "Plain"]], look.active, (value) => this.current.setLook(value))),
-        ...look.notes.map((note) => h("p", { class: "look-note" }, note))
+        ...(graphics ? [graphics] : []),
+        ...(look ? [
+          h("div", { class: "look-switch card" }, this.segmented("Look", [["rich", "Rich"], ["plain", "Plain"]], look.active, (value) => this.current.setLook(value))),
+          ...look.notes.map((note) => h("p", { class: "look-note" }, note)),
+        ] : [])
       );
     }
     this.rail.hidden = this.railToggle.hidden = !chrome.rail;
@@ -2443,6 +2450,27 @@ class CellsViewer extends HTMLElement {
     );
   }
 
+  /** The choice of a quality level, with what the page says of the one drawn; null where the view shown has Standard alone. */
+  graphicsSwitch() {
+    const stage = this.stage;
+    if (!stage?.levels || !stage.look.rich) return null;
+    const { quality } = stage, says = quality.says();
+    return h("div", { class: "graphics-switch card" }, this.segmented("Graphics", CHOICES, quality.choice, (word) => this.setQuality(word)), says ? h("p", { class: "graphics-note" }, says) : null);
+  }
+
+  /** The visitor's choice of a quality level: kept for the next visit, and the address's own word, which would win over it there, is taken out. */
+  setQuality(word) {
+    this.stage.quality.choose(word);
+    const url = new URL(location.href);
+    if (!url.searchParams.has("quality")) return;
+    url.searchParams.delete("quality");
+    try {
+      history.replaceState(history.state, "", url);
+    } catch {
+      // A page in a frame that keeps its address.
+    }
+  }
+
   /** Panels that labels must not run under, in the viewer's own coordinates. */
   blockedRects() {
     const origin = this.getBoundingClientRect();
@@ -2450,6 +2478,7 @@ class CellsViewer extends HTMLElement {
     // bar (which moves up over the caveat where the two would meet, and on a phone stands on a panel's top edge), and
     // on a phone the folded rail's and view card's buttons.
     const look = this.lookBox.hidden ? null : this.lookBox.querySelector(".look-switch");
+    const graphics = this.lookBox.hidden ? null : this.lookBox.querySelector(".graphics-switch");
     // The cards on the left stand in a column that scrolls, and its scrollbar is drawn beside them, over the names:
     // each of the two is kept clear of as far as the column's own edge.
     const column = this.cardsLeft.getBoundingClientRect();
@@ -2459,13 +2488,14 @@ class CellsViewer extends HTMLElement {
     // look, LOOK_ROOM above the foot of its box (the switch and its notes), so that the names stand the same
     // whichever look draws the picture, and none runs under a note below the switch.
     const lookBox = look && origin.width > 760 ? this.lookBox.getBoundingClientRect() : null;
-    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.panel, this.index, this.timeline, look, this.atlasNav?.trail, this.atlasNav?.map]
+    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.panel, this.index, this.timeline, look, graphics, this.atlasNav?.trail, this.atlasNav?.map]
       .filter((element) => element && !element.hidden)
       .map((element) => ({ element, rect: element.getBoundingClientRect(), right: inColumn(element) ? column.right : null }))
       .filter(({ rect }) => rect.width && rect.height)
       .map(({ element, rect, right }) => ({
         left: rect.left - origin.left,
-        top: (element === look && lookBox ? Math.min(rect.top, lookBox.bottom - LOOK_ROOM) : rect.top) - origin.top,
+        // The graphics switch stands on the look's box, and is kept clear of from where it stands with the look's most notes.
+        top: (element === look && lookBox ? Math.min(rect.top, lookBox.bottom - LOOK_ROOM) : element === graphics && lookBox ? Math.min(rect.top, lookBox.bottom - LOOK_ROOM - rect.height - 4) : rect.top) - origin.top,
         right: Math.max(rect.right, right ?? rect.right) - origin.left,
         bottom: (element === look && lookBox ? Math.max(rect.bottom, lookBox.bottom) : rect.bottom) - origin.top,
       }));

@@ -1,28 +1,82 @@
-// The quality levels: how richly a view that has more than one level is drawn.
+// The quality levels: how richly a view that has more than one level is drawn, and how the page finds which.
 //
 // Standard is the picture the page has always drawn, and the only one a view without a table of
-// levels has. High is drawn over the same scene: what stands where, how large it is and what a
-// colour says never change with the level (docs/FLUX_AND_LOOK.md, "Quality levels").
+// levels has. High and Film are drawn over the same scene: what stands where, how large it is and
+// what a colour says never change with the level (docs/FLUX_AND_LOOK.md, "Quality levels").
 //
-// A level is reached only by a word in the address (`quality=high`) for now.
+// How the level is found, where the visitor leaves it to the page ("auto"):
+//   1. the first picture is Standard, whatever the machine or the choice, and waits for nothing;
+//   2. once the page is idle after it, what cannot draw more is ruled out (`ruledOut`): a browser
+//      that draws without a graphics card, one that lacks what a level needs, a phone's screen, one
+//      that asks to save data, and one that a program drives (a check's);
+//   3. everything else goes to High, while the view is still;
+//   4. from then on the visitor's own moves are judged, by the look's rule with tighter numbers. A
+//      device that cannot keep up goes down a level, at once and for good: the page never tries again
+//      by itself, and the browser remembers for RULES.rememberDays;
+//   5. Film is reached only where the graphics card's own timer shows room to spare. The time between
+//      frames cannot show it: a screen of 60 frames a second gives 16.7 ms whether the card is idle or
+//      nearly full. Where the browser has no such timer the page stays at High, and Film is chosen by
+//      hand. It climbs once a page at most, and never after a step down: it does not swing.
+// A level chosen by hand holds whatever the frames take, with a note where they are slow, and is
+// kept for the next visit. A word in the address (`quality=`) wins over it and is not kept.
 //
 // No three.js in here, so that the rules can be tested alone and kept if the renderer changes.
 
+import { ended } from "./look.js";
+
 /** The levels, from the lightest up. */
-export const LEVELS = ["standard", "high"];
+export const LEVELS = ["standard", "high", "film"];
+/** Their names on the page, with the choice that leaves it to the page. */
+export const CHOICES = [["auto", "Auto"], ["standard", "Standard"], ["high", "High"], ["film", "Film"]];
+const NAMES = Object.fromEntries(CHOICES);
 
 /**
  * What each level asks of the stage, for any view (what a view adds of its own stands in the view's own
  * table, e.g. src/lenses/machines_levels.js).
- *   pixels  the picture's own pixels for each of the page's: at least, at most, and how many in all at most
- *           (a very large window is drawn a little coarser rather than slower);
- *   shadow  the shadow map's side, in texels.
- * None of these has been measured on a screen yet: they are arithmetic (the graphics design, section 3.3).
+ *   pixels   the picture's own pixels for each of the page's: at least, at most, and how many in all at most
+ *            (a very large window is drawn a little coarser rather than slower). More of them is also what
+ *            smooths edges further: how many samples the browser's own antialiasing takes is fixed when the
+ *            page's drawing surface is made and cannot be asked for in three.js 0.170 without another pass;
+ *   shadow   the shadow map's side, in texels;
+ *   contact  contact shade: its pictures' pixels for each of the page's (against the look's own), its samples,
+ *            and how many pixels in all at most;
+ *   budget   the most a view's table may let a frame draw at this level.
  */
 export const GRADES = {
-  standard: { pixels: { least: 0, most: 2, total: Infinity }, shadow: 2048 },
-  high: { pixels: { least: 1.5, most: 2.5, total: 12e6 }, shadow: 4096 },
+  standard: { pixels: { least: 0, most: 2, total: Infinity }, shadow: 2048, contact: { size: 1, samples: 12, total: Infinity }, budget: { draws: 64, triangles: 240_000 } },
+  high: { pixels: { least: 1.5, most: 2.5, total: 12e6 }, shadow: 4096, contact: { size: 1.5, samples: 16, total: 5e6 }, budget: { draws: 96, triangles: 500_000 } },
+  film: { pixels: { least: 2, most: 3, total: 20e6 }, shadow: 8192, contact: { size: 2, samples: 24, total: 8e6 }, budget: { draws: 200, triangles: 1_500_000 } },
 };
+
+/**
+ * Every threshold of the rules above, in one place. NONE HAS BEEN MEASURED: they are arithmetic and judgement, until a
+ * quiet machine and an ordinary laptop have given the numbers. When one is measured, say so here, with the date and where.
+ */
+export const RULES = {
+  measured: false,
+  // Going down: the middle frame of a window slower than this, under 40 frames a second (Standard's own rule, look.js, says
+  // 40 ms). A screen of 50 Hz (20 ms) is no fault; a browser that holds the page to 30 frames a second to save power goes down.
+  slowMs: 25,
+  // The frames let pass after a change, and the window judged: each ends at a number of frames or at a time, and never before the least.
+  settle: 20, settleMs: 2000, settleLeast: 2,
+  window: 30, windowMs: 3000, windowLeast: 3,
+  // Going up: the card's own time for a frame at High, the middle of so many, under this. Film draws at most about 2.3 times the
+  // pixels and twice the contact shade, so a frame of 5 ms becomes one of 15 at the worst, still inside a 60 Hz screen's 16.7.
+  roomMs: 5, roomFrames: 40,
+  // How long this browser remembers that the device went down.
+  rememberDays: 30,
+  // The change to a better picture: the camera still this long, then the old picture fades over the new one.
+  stillMs: 200, fadeMs: 300,
+  // How long the new picture's shaders may take to be ready before it is shown all the same.
+  warmMs: 2500,
+  // A phone: a screen pressed with a finger whose short side is under this, in the page's pixels.
+  phoneSide: 600,
+  // What a level needs: samples of antialiasing in a drawn picture.
+  samples: 4,
+};
+
+/** Names a browser gives a renderer that draws without a graphics card. */
+export const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render|gdi generic|mesa offscreen/i;
 
 /** How many of the picture's pixels stand for one of the page's, on a screen of `ratio`, in a window of `width` by `height`. */
 export function pixelsFor(level, ratio, width, height) {
@@ -31,29 +85,247 @@ export function pixelsFor(level, ratio, width, height) {
   return Math.min(wanted, Math.max(1, Math.sqrt(total / Math.max(1, width * height))));
 }
 
+/** The size of contact shade's pictures at a level, where the look asks for `size` (1, 0.5, or 0 for off). */
+export function contactFor(level, size, width, height) {
+  const { size: more, total } = (GRADES[level] || GRADES.standard).contact;
+  return size * Math.min(more, Math.max(1, Math.sqrt(total / Math.max(1, width * height))));
+}
+
+/**
+ * Why the page stays at Standard by itself, or null where nothing speaks against more. `facts` is what the browser said
+ * (stage.js, `facts`): the renderer's name, whether it says WebGL would be slow, what it can draw into, the screen, and
+ * whether a program drives it.
+ */
+export function ruledOut({ driven = false, renderer = "", slow = false, floats = true, samples = 16, touch = false, side = Infinity, saveData = false } = {}) {
+  if (driven) return "driven";
+  if (slow || SOFTWARE.test(renderer || "")) return "software";
+  if (!floats || samples < RULES.samples) return "lacking";
+  if (touch && side < RULES.phoneSide) return "phone";
+  if (saveData) return "saving";
+  return null;
+}
+
+/** What the page says of each reason; a browser driven by a program is told nothing. */
+const WHY = {
+  driven: null,
+  software: "Drawn at Standard: this browser draws without a graphics card.",
+  lacking: "Drawn at Standard: this browser cannot draw what the higher levels need.",
+  phone: "Drawn at Standard on a small screen. A higher level can be chosen.",
+  saving: "Drawn at Standard: this browser asks to save data. A higher level can be chosen.",
+  lost: "Drawn at Standard: the graphics card was lost for a moment. A higher level can be chosen again.",
+};
+
 /**
  * The grounds a level may stand on, a little darker each (page.css, --ground-<name>), for the owner to choose from by the
  * address (`ground=`); "plain" is the page's own ground, as at Standard. The ground is the room's and stands for nothing.
  */
 export const GROUNDS = ["plain", "mist", "slate", "dusk"];
 
+const KEY = "cells-quality";
+const DAY = 86_400_000;
+const middleOf = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+const below = (level) => LEVELS[Math.max(0, LEVELS.indexOf(level) - 1)];
+
 export class Quality {
-  constructor() {
+  /** `store` gives the browser's storage, which may be refused; `now` the time of day in milliseconds; `driven` whether a program drives the browser. */
+  constructor({ store = () => globalThis.localStorage, now = () => Date.now(), driven = globalThis.navigator?.webdriver === true } = {}) {
+    Object.assign(this, { store, now, driven });
+    this.choice = "auto"; // what the visitor, or the address, chose
+    this.named = false; // the address chose it: it is not kept
     this.level = "standard"; // the level reached
+    this.met = false; // whether the first picture is over and the machine was looked at
+    this.out = null; // why the page stays at Standard by itself, or null
+    this.top = "film"; // the highest level the page may go to by itself, lowered by a step down
+    this.climbed = false; // whether it has gone up to Film by itself
+    this.stepped = null; // the level it stepped down from in this page, or null
+    this.slow = false; // whether a level chosen by hand draws slowly
     this.listeners = new Set();
+    this.restart();
   }
 
-  /** Calls back whenever the level reached may have changed. Returns how to stop it. */
+  /** Calls back whenever the level reached, the choice or what is said of them may have changed. Returns how to stop it. */
   onChange(callback) {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
   }
 
-  /** The address's word. Any word that is no level is passed over. */
-  ask(word) {
-    if (!LEVELS.includes(word) || word === this.level) return false;
-    this.level = word;
+  changed() {
     for (const callback of this.listeners) callback(this);
+  }
+
+  /** The frames judged so far let go: a window begins afresh. */
+  restart() {
+    this.settling = { frames: 0, ms: 0 };
+    this.times = [];
+    this.windowMs = 0;
+    this.smooth = false; // whether a window at this level has been judged fast enough
+    this.card = [];
+  }
+
+  // ------------------------------------------------------------ what is kept between visits
+
+  read() {
+    try {
+      const kept = JSON.parse(this.store()?.getItem(KEY) || "null");
+      return kept && typeof kept === "object" ? kept : {};
+    } catch {
+      return {}; // refused, or not this page's writing
+    }
+  }
+
+  /** Keeps `change` with what was kept; false where the browser keeps nothing (the choice then holds while the page is open). */
+  keep(change) {
+    try {
+      const storage = this.store();
+      if (!storage) return false;
+      storage.setItem(KEY, JSON.stringify({ ...this.read(), ...change }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * As the page opens: the address's word, else what this browser kept. A browser driven by a program reads only the
+   * address: a check's picture never hangs on who holds the graphics card, nor on what another page of its profile chose.
+   */
+  open(word = null) {
+    const kept = this.driven ? {} : this.read();
+    if (NAMES[word]) Object.assign(this, { choice: word, named: true });
+    else if (NAMES[kept.choice]) this.choice = kept.choice;
+    const down = kept.down;
+    if (LEVELS.includes(down?.to) && this.now() - down.at >= 0 && this.now() - down.at < RULES.rememberDays * DAY) this.top = down.to;
+  }
+
+  // ------------------------------------------------------------ the level
+
+  /** Whether a program drives the browser and its address asked for nothing: Standard, whatever the machine. */
+  get pinned() {
+    return this.driven && !this.named && this.choice === "auto";
+  }
+
+  /** Whether the page must look at the machine before it knows the level (a level chosen by name needs no look). */
+  get wondering() {
+    return !this.met && this.choice === "auto" && !this.pinned;
+  }
+
+  /** The first picture is over: `facts` says what the machine is (read only where the page is left to choose). */
+  meet(facts = null) {
+    if (this.met) return;
+    this.met = true;
+    this.facts = facts;
+    // The address's own "auto" asks to see what the page would do for a visitor: driving the browser is then no reason.
+    this.out = this.pinned || facts ? ruledOut({ ...facts, driven: this.pinned }) : null;
+    this.reach(this.wanted());
+  }
+
+  /** The level the choice asks for now. */
+  wanted() {
+    if (!this.met) return "standard";
+    if (this.choice !== "auto") return this.choice;
+    if (this.out) return "standard";
+    return LEVELS.indexOf(this.top) < LEVELS.indexOf("high") ? this.top : "high";
+  }
+
+  reach(level) {
+    this.level = level;
+    this.restart();
+    this.changed();
+  }
+
+  /**
+   * The visitor's choice: a level by name, or "auto". Kept for the next visit, but not a word of the address's. Choosing
+   * starts afresh: what the page had stepped down from may be tried again.
+   */
+  choose(word) {
+    if (!NAMES[word]) return false;
+    Object.assign(this, { choice: word, named: false, top: "film", climbed: false, stepped: null, slow: false });
+    if (this.out === "lost") this.out = null;
+    if (word === "auto" && this.met && !this.facts) this.met = false; // never looked at the machine: the stage does so now
+    this.keep({ choice: word, down: null });
+    this.reach(this.wanted());
     return true;
+  }
+
+  /** The graphics context was lost: Standard, and no more by itself. */
+  lost() {
+    if (this.level === "standard") return;
+    this.out = "lost";
+    this.slow = false;
+    this.reach("standard");
+  }
+
+  /** Whether the card's own time is still worth asking for: only while it could take the page to Film. */
+  get timing() {
+    return this.choice === "auto" && this.level === "high" && this.top === "film" && !this.climbed && !this.stepped;
+  }
+
+  /**
+   * One frame took this long, in milliseconds (the whole time from the frame before), while the picture was moving at a
+   * level above Standard. Returns true where the page has just gone down a level.
+   */
+  frame(milliseconds) {
+    if (this.level === "standard" || !(milliseconds > 0)) return false;
+    const { settling } = this;
+    if (settling) {
+      settling.frames += 1;
+      settling.ms += milliseconds;
+      if (ended(settling.frames, settling.ms, RULES.settle, RULES.settleMs, RULES.settleLeast)) this.settling = null;
+      return false;
+    }
+    this.times.push(milliseconds);
+    this.windowMs += milliseconds;
+    if (!ended(this.times.length, this.windowMs, RULES.window, RULES.windowMs, RULES.windowLeast)) return false;
+    const slow = middleOf(this.times) > RULES.slowMs;
+    this.times = [];
+    this.windowMs = 0;
+    this.smooth = !slow;
+    if (this.choice !== "auto") {
+      // Chosen by hand it holds; the page says where it is slow, and stops saying so where it no longer is.
+      if (slow !== this.slow) {
+        this.slow = slow;
+        this.changed();
+      }
+      return false;
+    }
+    if (!slow) {
+      this.climb();
+      return false;
+    }
+    this.stepped = this.level;
+    this.top = below(this.level);
+    if (!this.named) this.keep({ down: { to: this.top, at: this.now() } });
+    this.reach(this.top);
+    return true;
+  }
+
+  /** The card's own time for one frame, in milliseconds, where the browser tells it. Nothing, or nought, is no answer. */
+  drew(milliseconds) {
+    if (!this.timing || !(milliseconds > 0)) return;
+    this.card.push(milliseconds);
+    if (this.card.length > RULES.roomFrames) this.card.shift();
+    this.climb();
+  }
+
+  /** Up to Film, once: where the frames of a window kept up and the card's own time shows room to spare. */
+  climb() {
+    if (!this.timing || !this.smooth || this.card.length < RULES.roomFrames || middleOf(this.card) > RULES.roomMs) return;
+    this.climbed = true;
+    this.reach("film");
+  }
+
+  // ------------------------------------------------------------ what the page says
+
+  /** What the page says beside the switch, or null. */
+  says() {
+    if (this.choice !== "auto") {
+      if (this.out === "lost") return WHY.lost;
+      return this.slow ? `The picture moves slowly at ${NAMES[this.level]} on this device.` : null;
+    }
+    if (!this.met) return null;
+    if (this.stepped) return `Drawn at ${NAMES[this.level]}: this device could not keep the picture moving smoothly at ${NAMES[this.stepped]}.`;
+    if (this.out) return WHY[this.out];
+    if (this.top === "standard") return "Drawn at Standard: this device could not keep a richer picture moving smoothly on an earlier visit.";
+    return `Drawn at ${NAMES[this.level]}.`;
   }
 }

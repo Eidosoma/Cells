@@ -10,6 +10,7 @@
 import * as THREE from "../three.js";
 import { GRADES } from "../core/quality.js";
 import { fitShadow, keepSun } from "../core/shadow.js";
+import { finer, finerTimes } from "../core/finer.js";
 
 /**
  * What the view has at each level above Standard, over its look (MACHINES_LOOK, machines.js):
@@ -20,6 +21,7 @@ import { fitShadow, keepSun } from "../core/shadow.js";
  *   shadow         how much of the sun a shadow takes away (never more than half: a shadow falls on the trays, whose colours
  *                  are the legend's), and how wide its edge is on each side, as a share of the picture held;
  *   reflect        how strongly an organelle's surface mirrors the studio, against the trays' and the bench's;
+ *   finer          the most triangles one mesh may be drawn with when its round shapes are made smoother (core/finer.js);
  *   whole          whether the shelf's models keep every face their builders made (Standard thins some species' shelves);
  *   ground         the ground behind the picture where the address names none (page.css, --ground-*);
  *   ceiling        the most a frame may draw, as `cost` counts it (tests/quality.test.mjs holds it to the level's budget).
@@ -30,9 +32,22 @@ export const MACHINES_LEVELS = {
     light: { light: { sky: 0.4, side: 1.6 }, dark: { sky: 0.25, side: 1.6 } },
     shadow: { strength: 0.5, soft: 0.003 },
     reflect: 0.75,
+    finer: 160_000,
     whole: true,
     ground: "slate",
     ceiling: { draws: 96, triangles: 500_000 },
+  },
+  // What today's three.js can do with a strong card and no pass of our own: more pixels, a larger shadow map and more
+  // contact samples (core/quality.js, GRADES), and the smoothest shapes.
+  film: {
+    reachOnScreen: 0.016,
+    light: { light: { sky: 0.4, side: 1.6 }, dark: { sky: 0.25, side: 1.6 } },
+    shadow: { strength: 0.5, soft: 0.003 },
+    reflect: 0.75,
+    finer: 600_000,
+    whole: true,
+    ground: "slate",
+    ceiling: { draws: 200, triangles: 1_500_000 },
   },
 };
 
@@ -97,8 +112,9 @@ export class Finery {
   constructor(lens) {
     this.lens = lens;
     this.row = null; // the level's row of the table, or null at Standard
-    this.had = new WeakMap(); // what each thing was before: whether it cast and took shadows, and its own surface
+    this.had = new WeakMap(); // what each thing was before: whether it cast and took shadows, its own surface and its own geometry
     this.worn = new Map(); // a plain surface and the richer one over it
+    this.smooth = new Map(); // a geometry and the smoother ones made of it, by how many times smoother (null where none can be)
   }
 
   /** Put on for a level (its row), or taken off (null). */
@@ -126,30 +142,44 @@ export class Finery {
 
   off() {
     const { stage, root } = this.lens;
-    this.strip(root);
+    this.undress(root);
+    for (const made of [...this.worn.values(), ...[...this.smooth.values()].flatMap((list) => [...list.values()])]) made?.dispose();
+    this.worn.clear();
+    this.smooth.clear();
     this.giveBack?.();
     if (stage.renderer?.shadowMap && this.type !== undefined) stage.renderer.shadowMap.type = this.type;
     this.giveBack = this.held = this.direction = null;
   }
 
-  /** The shelf's models are about to be let go: their plain surfaces back on them, and the richer ones freed. */
+  /** What `root` holds is about to be let go: its own surfaces and geometries back on it, and what was made over them freed. */
   strip(root) {
     if (!this.row) return;
-    this.undress(root);
-    for (const rich of this.worn.values()) rich.dispose();
-    this.worn.clear();
+    for (const had of this.undress(root)) {
+      if (had.rich) {
+        had.rich.dispose();
+        this.worn.delete(had.plain);
+      }
+      if (had.smoother) {
+        for (const made of this.smooth.get(had.geometry)?.values() || []) made?.dispose();
+        this.smooth.delete(had.geometry);
+      }
+    }
   }
 
-  /** The plain surfaces and flags back on all that `root` holds. */
+  /** The plain surfaces, geometries and flags back on all that `root` holds; returns what was put back. */
   undress(root) {
+    const back = [];
     root?.traverse((object) => {
       const had = this.had.get(object);
       if (!had) return;
       object.castShadow = had.cast;
       object.receiveShadow = had.receive;
-      if (had.plain && object.material === this.worn.get(had.plain)) object.material = had.plain;
+      if (had.rich && object.material === had.rich) object.material = had.plain;
+      if (had.smoother && object.geometry === had.smoother) object.geometry = had.geometry;
       this.had.delete(object);
+      back.push(had);
     });
+    return back;
   }
 
   /** Whether a thing casts a shadow and takes one. The room (bench, planks, trays) takes shadows; a card, the scale's line, words and the blue of a choice take none. */
@@ -167,13 +197,14 @@ export class Finery {
     if (!this.row) return;
     const { root, shelf } = this.lens;
     const kept = (object) => {
-      if (!this.had.has(object)) this.had.set(object, { cast: object.castShadow, receive: object.receiveShadow, plain: null });
+      if (!this.had.has(object)) this.had.set(object, { cast: object.castShadow, receive: object.receiveShadow });
       return this.had.get(object);
     };
     root.traverse((object) => {
       if (!object.isMesh) return;
-      kept(object);
+      const own = kept(object);
       [object.castShadow, object.receiveShadow] = this.shades(object);
+      if (!own.smoother && object.material.visible !== false) this.smoothen(object, own);
     });
     for (const [id, { holder, model }] of shelf?.holders || []) {
       if (!model) continue;
@@ -181,7 +212,7 @@ export class Finery {
         const plain = object.material;
         if (!object.isMesh || !plain.isMeshStandardMaterial || plain.isMeshPhysicalMaterial) return;
         if (!this.worn.has(plain)) this.worn.set(plain, richer(plain, surfaceOf(id.replace(/^organelle:/, ""), object)));
-        kept(object).plain = plain;
+        Object.assign(kept(object), { plain, rich: this.worn.get(plain) });
         object.material = this.worn.get(plain);
       });
     }
@@ -189,6 +220,20 @@ export class Finery {
     if (this.lens.selectedPart) this.lens.built?.get(this.lens.selected)?.group?.traverse((object) => (object.receiveShadow = false));
     this.mirror();
     this.renew();
+  }
+
+  /** A round shape drawn with more faces, as many as the level lets one mesh have. */
+  smoothen(object, own) {
+    // The many small bodies on an organelle are a few pixels each at the shelf's stop: a quarter of what a large shape may have.
+    const small = object.isInstancedMesh && object !== this.lens.outlines && !object.userData.bodies;
+    const { geometry } = object, times = finerTimes(geometry, object.isInstancedMesh ? object.count : 1, this.row.finer / (small ? 4 : 1));
+    if (!times) return;
+    if (!this.smooth.has(geometry)) this.smooth.set(geometry, new Map());
+    const made = this.smooth.get(geometry);
+    if (!made.has(times)) made.set(times, finer(geometry, times));
+    if (!made.get(times)) return;
+    Object.assign(own, { geometry, smoother: made.get(times) });
+    object.geometry = own.smoother;
   }
 
   /** The organelles' surfaces mirror the studio by themselves, a little less than the trays do, so that the side away from the sun is darker. */

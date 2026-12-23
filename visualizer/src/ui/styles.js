@@ -263,6 +263,11 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .look-box { display: grid; justify-items: end; gap: 4px; margin-bottom: 6px; }
 .look-switch { padding: 3px 3px 3px 10px; pointer-events: auto; }
 .look-switch .seg-row { grid-template-columns: auto 124px; }
+.graphics-switch { display: grid; gap: 3px; width: min(312px, calc(100vw - 32px)); padding: 3px 3px 3px 10px; pointer-events: auto; }
+.graphics-switch .seg-row { grid-template-columns: auto minmax(0, 1fr); }
+.graphics-switch .seg { grid-template-columns: auto auto auto auto; }
+.graphics-switch .seg button { padding: 4px 5px; font-size: 12px; white-space: nowrap; }
+.graphics-note { padding: 0 7px 3px 0; font-size: 12px; line-height: 1.4; text-align: right; color: var(--muted); }
 .look-note { max-width: 250px; font-size: 11.5px; line-height: 1.4; text-align: right; color: var(--muted); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
 .fallback { position: absolute; inset: 64px 0 0 0; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); color: var(--muted); }
 /* The note lies over the whole picture, the panel's place included, and stands after the panel: it lets a press through, so
@@ -752,6 +757,7 @@ cells-trace { display: grid; gap: 4px; }
   .has-panel .scalebar { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--sheet, 56%) + 8px); }
   .has-panel .scalebar-line, .has-panel .scalebar-text, .has-panel .look-note { display: none; }
   .has-panel .look-box { margin-bottom: 0; }
+  .has-panel .graphics-switch, .graphics-note { display: none; }
   .run-card { width: min(232px, calc(100% - 32px)); max-height: 40%; padding: 8px 10px; gap: 6px; }
   .run-card .run-plain, .run-card .run-class-note, .run-card details, .run-card .eyebrow { display: none; }
   .run-row { padding: 4px 7px; align-content: center; }

@@ -2161,7 +2161,10 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
       const now = drawn(lens);
       if (!thinned) {
         assert.equal(now.length, before.length);
-        now.forEach(([object, geometry, , place, , , opacity, colour], at) => assert.deepEqual([object === before[at][0], geometry === before[at][1], place, opacity, colour], [true, true, before[at][3], before[at][6], before[at][7]], `${species} at ${level}: only the surface and the light differ`));
+        // A round shape may be drawn smoother: made of the same numbers, more segments apart.
+        const made = ({ parameters = {} }) => JSON.stringify(Object.entries(parameters).filter(([key]) => !/segments/i.test(key)));
+        const smoother = (is, was) => is.type === was.type && made(is) === made(was) && is.attributes.position.count > was.attributes.position.count;
+        now.forEach(([object, geometry, , place, , , opacity, colour], at) => assert.deepEqual([object === before[at][0], !geometry || geometry === before[at][1] || smoother(geometry, before[at][1]), place, opacity, colour], [true, true, before[at][3], before[at][6], before[at][7]], `${species} at ${level}: only the surface and the light differ`));
       }
       const rich = now.filter(([, , material]) => material?.isMeshPhysicalMaterial);
       assert.ok(rich.length > 0 && rich.every(([object, , material]) => !material.transmission && material.clipShadows && (!material.transparent || material.opacity >= 0.5 || !object.castShadow)), `${species} at ${level}`);

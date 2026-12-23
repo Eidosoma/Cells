@@ -81,7 +81,8 @@ export class Finish {
     // and also how far behind a point a thing may lie and still shade it: what is farther is
     // another part in front, not a part touching. `strength` is how much of the shade is laid
     // over the picture (0 to 1), `power` how much the shade is deepened first (1 is as worked out).
-    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, pass: null, picture: null, sized: "" };
+    // `samples` is how many places round a point are looked at, and how many the smoothing after it takes.
+    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, pass: null, picture: null, sized: "" };
     // Bloom. Off at 0. `radius` and `floor` are the pass's own: how wide the glow spreads,
     // and how bright a marked thing must be to shine at all.
     // `shared`: draw the marked things over the contact shade's depth where it is on (false draws the solid parts
@@ -105,11 +106,12 @@ export class Finish {
   }
 
   /** Contact shade at this size (1, 0.5, or 0 for off), reaching this far in the scene's units. */
-  setContact(size, { reach, strength, power } = {}) {
+  setContact(size, { reach, strength, power, samples } = {}) {
     this.contact.size = size > 0 ? size : 0;
     if (reach !== undefined) this.contact.reach = reach;
     if (strength !== undefined) this.contact.strength = strength;
     if (power !== undefined) this.contact.power = power;
+    if (samples !== undefined) this.contact.samples = samples;
   }
 
   /** Bloom at this strength; 0 switches it off. */
@@ -193,6 +195,11 @@ export class Finish {
     contact.pass.scene = scene;
     contact.pass.camera = camera;
     // What follows the scene's scale is set for each frame: these are plain numbers to the pass, no new shader.
+    // (The number of samples is part of the shader: it is made again only where a quality level asks for another.)
+    if (contact.pass.gtaoMaterial.defines.SAMPLES !== contact.samples) {
+      contact.pass.updateGtaoMaterial({ samples: contact.samples });
+      contact.pass.updatePdMaterial({ samples: contact.samples });
+    }
     contact.pass.updateGtaoMaterial({ radius: contact.reach, thickness: contact.reach, scale: contact.power });
     contact.pass.updatePdMaterial({ depthPhi: 2 * contact.reach }); // the smoothing stays on one surface
     return contact.pass;

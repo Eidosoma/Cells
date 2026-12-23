@@ -213,6 +213,7 @@ export class MachinesLens {
 
   build() {
     if (this.labels && this.active) this.labels.clear();
+    this.finery.strip(this.root);
     for (const child of [...this.root.children]) {
       this.root.remove(child);
       if (child.userData.keep) continue;
@@ -1884,6 +1885,7 @@ export class MachinesLens {
     this.built.get(id)?.surface?.dispose();
     for (const child of [...shown.holder.children]) {
       shown.holder.remove(child);
+      this.finery.strip(child);
       disposeTree(child);
     }
     this.built.delete(id);
