@@ -3541,7 +3541,7 @@ files say so.
 
 ### The twenty-fifth head: the shelves hold shapes, and three findings of a review mended, 23 December 2026
 
-One push over the twenty-fourth head, with main at `07dde1695` merged in. It needs a gate and a merge, and no decision. Everything is
+One push over the twenty-fourth head, with main at `238d5e548` merged in. It needs a gate and a merge, and no decision. Everything is
 under `visualizer/`; no file the gate watches changes, nothing of `src/`, and no engine file is read anew: the engine's data stays that
 of the twenty-third head, and the next refresh waits for the lead's target.
 
@@ -3577,9 +3577,10 @@ What stands on them, and the rule for sizes, are the viewer lane's.
 
 **How it was checked.**
 
-- **The whole release check at `24843dd14`**, the stack's top before this note. The browser's release set: all 129 scenarios, 3,709 of
-  3,709 checks, on the graphics card. The Node release set: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a
-  folder of a real run's output).
+- **The whole release check at `24843dd14`**, before this note and before the merge of main at `238d5e548`, which changes nothing under
+  `visualizer/`; the rows that read the engine were run again after it. The browser's release set: all 129 scenarios, 3,709 of 3,709
+  checks, on the graphics card. The Node release set: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a folder
+  of a real run's output).
 - **Every new quotation and number was looked up again in its paper's text**, and every new source's licence in Europe PMC's record and in
   the article itself, apart from the builder's own reading. All agreed.
 - **Two tabs in a real browser** for finding 9, before and after: over the bound in some rounds before, within it in every round after.
