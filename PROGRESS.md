@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D545).
+Last updated: 2026-12-23 UTC (post-D546).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D545; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D546; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D545)
+## Active tracks as of 2026-12-23 (D546)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -30,11 +30,15 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
 - **Spatial replay v2 revision `2.0` (`@3` / `3.0.0`, recorder `0.4.0`, `da7a19d4f`, tag `spatial-replay-v2-rev20-landed-2026-12-11`; D499), `visualizer` follow-up (`1088dbab1`), & 3D continuum replay exporter (`cbc5b97e5`; D500) — LANDED ON `main` (D458–D494, D499–D500):**
   Breaking revision `2.0` (`@3`, `schema_version 3.0.0`, recorder `0.4.0`, refusing `@2` packages) landed at `da7a19d4f` (`tag spatial-replay-v2-rev20-landed-2026-12-11`, `60/60` automated Node parity in `gate.sh`, Milestone 0 re-recorded from a clean frozen snapshot), followed by `1088dbab1` (Engine map/Laws library/cards at `7813b80b9`, public site replay packages, unlisted experiment links, view & reader speed rounds, `120 s` parity clock caps) and `cbc5b97e5` (pure-host zero-JAX `src/cells/records/continuum_replay.py`, public `MIT` Wave 2 Demo A driver `validation/spatial_replay/wave2_coupled_swimmers.py`, and `+4` pure-host D224 unit tests). Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`, `a63db9d53`, `8bf7217a4`, `92f275e59`, `d7c7821c8`, `37c5629f4`, `a028a1385`, `3e5d73939`, `c20be5a24`, `67780b509`, `1be032002`, `aaf0f2a97`, `4cf9106d2`, `b4a6e59a7`, `b7fd693f8`, `4679e4c79`, `125a368cb`, `1ead1ea9a`; D471, D480, D493, D494, D496, D498, D499, D501, D506, D516, D520, D535, D537, D541, D543, D545):**
-  Merged through `8a2277c15` (`1ead1ea9a`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (**`75/75` standalone laws & `40/40` operators — 100% coverage** refreshed for D540 moved operator links, plus `ATPSynthaseMachine.lean` clamp proofs, `FieldClock.lean` `10` theorems & `60/60` split-vs-unsplit/compensated checks, `BoxContact.lean` proofs, and `lean/checks/box_contact.py` flagging a compiled CPU JAX aligned-box sampling discrepancy whose fix is under independent audit).
+  Merged through `8a2277c15` (`1ead1ea9a`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (**`75/75` standalone laws & `40/40` operators — 100% coverage** refreshed for D540 moved operator links, plus `ATPSynthaseMachine.lean` clamp proofs, `FieldClock.lean` `10` theorems & `60/60` split-vs-unsplit/compensated checks, `BoxContact.lean` proofs, and `lean/checks/box_contact.py` whose compiled CPU JAX aligned-box sampling fix landed in D546).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **Compiled CPU JAX physical box-contact sampling fix (`fix-box-contact-fma-20261223` `0cbab0281` → `ce0b5624a`, resolving D543 Lean finding & 23 Dec external review Finding 1) landed (D546):**
+  - `2` files (`src/cells/numerics/continuum_grid.py`, `tests/unit/test_species_exchange.py`; `+0` IDs): barrier-protects IEEE-754 `divide`, `(u_c, h_d)`, `(u_a, u_b, i0)`, `dx_m[d]` (partial `jax.vmap`-safe), and `w_3d` before `compensated_axis_sum` in `_box_overlap_stencils`, preventing XLA `AlgebraicSimplifier` reciprocal strength-reduction and LLVM FMA loop-fusion duplication of `i0` between `idx_d` and `ov`. Preserves strict `0-diff` non-box jaxprs. Independent audit ([REVIEW.md](/mnt/workspaces/Cells/fix-box-contact-fma-audit-20261223/REVIEW.md)): **`APPROVE`** (`lean/checks/box_contact.py` `80/80` + `--events` **`16/16`** exit `0`, `10/10` true IEEE-754 divides in HLO, bitwise `0.0` parity including partial `vmap` & `rho=216`, `9/9` `0-diff` non-box jaxprs).
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-boxfix-o2m2-20261223/out/restack/gate/gate.log) PASS (`done = 0`, `25.0 min`, exact tree `ebccdf530ce5`):** `ruff 0`, IDs `12,358 → 12,358` (`+0`), pre-lock `8/8` (`116 s`), `crossrev` **`11/11` identical** (`114 s`), full Tiers 1+2 **`529/529` `0 changed`** (`1,103 s`), warm G1 **`113/113` equal** (`166 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Lean D540 split-field timing & compensated restaging proofs (`lean-field-clock-20261223` `8a2277c15` → `1ead1ea9a`) landed (D545):**
   - `9` strictly `lean/`-only files (`+0` IDs): adds `FieldClock.lean` (`10` axiom-checked theorems) and `lean/checks/field_clock.py` (`60/60` split-vs-unsplit field comparisons PASS across NumPy & compiled CPU JAX, exact per-port compensated accounting with planted $\pm 2^{-56}\text{ fmol}$ fault caught, `3` engine regressions PASS). Exact-tip `lean-ready.sh` returned **`GO`** against `5b8692dfa` (privacy `0/0/0/0`).
