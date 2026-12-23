@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D543).
+Last updated: 2026-12-23 UTC (post-D544).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D543; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D544; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D543)
+## Active tracks as of 2026-12-23 (D544)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **`visualizer` head 24 (`ae9052170` → `cc77dc279`, 3D PDB-measured Machines bench shapes) landed (D544):**
+  - `99` strictly `visualizer/`-only files (`0` watched files, `+0` IDs): replaces flat Machines bench cards with PDB-measured 3D shapes across species benches (browser `129/129` `3,685/3,685`, Node `1,237/1,237`, borrowed shapes explicitly disclosed without changing Cells claims/statuses).
+  - **[Lane B non-`src/` stack gate](/mnt/workspaces/Cells/gate-viz-h24-r2-20261223/out/gate/gate.log) PASS (`done = 0`, `237 s` tiers, exact tree `4724b3cdcc87`):** `preflight 0`, IDs `12,358 → 12,358`, pre-lock `7/7`, `strace`-selected Tiers 1+2 **`54/54` `0 changed`**, cold `0`, privacy `0/0/0/0`.
 
 - **Lean D540 operator-link refresh & box-contact proofs/reproducer (`lean-d540-box-contact-20261222` `67c8ce527` → `125a368cb`) landed (D543):**
   - `9` strictly `lean/`-only files (`+0` IDs): includes `b0be02df4` (9 moved D540 operator source links refreshed; `75/75` laws & `40/40` operators), `BoxContact.lean` proofs, and `lean/checks/box_contact.py` (`80/80` NumPy-geometry allocations pass; flags compiled CPU JAX aligned-box sampling discrepancy on `6/16` events in `continuum_grid._box_overlap_stencils`, queued for immediate fix). Exact-tip `lean-ready.sh` returned **`GO`** against `2b3d1fb7b` (privacy `0/0/0/0`).
