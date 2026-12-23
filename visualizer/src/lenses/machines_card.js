@@ -8,7 +8,7 @@ import { Catalogue, IONS, PREFIX, ORGANELLE, FAMILY, byFamily, kindOf, organelle
 import { membraneOf, partsByChains, partOfChain as partOfChainIn, SHELF } from "./machines_layout.js";
 import { inSpecies } from "./proteins.js";
 import { Library, pageId as lawPageId } from "./laws_data.js";
-import { signWords, standingOf } from "./laws_standing.js";
+import { machineStanding, signWords, standingOf } from "./laws_standing.js";
 
 /** A swatch for each kind of mark the view draws (machines_styles.js), and one for each group. */
 export const SWATCH = { sized: "mach-sized", card: "mach-card", chosen: "mach-chosen", none: "mach-none", organelle: "mach-organelle" };
@@ -217,6 +217,26 @@ export function lawStanding(law, scene) {
   return { stated: standing.stated, words: standing.stated ? signWords(standing) : standing.words, records: standing.records.length };
 }
 
+/** The record of a kind's line on a machine the engine declares, or null: said only where the record names one that the engine's
+ * machines manifest lists, runnable, at a revision (tools/build_catalogue.py copies the manifest's words beside it). */
+function declaredOf(catalogue, line) {
+  const record = line && typeof line === "object" && typeof line.machine === "string" ? catalogue.record(line.machine) : null;
+  return record?.machine && record.revision && record.declared?.runnable === true && record.declared.representation ? record : null;
+}
+const formOf = (record) => record.declared.representation.replaceAll("_", " ");
+
+/**
+ * What the bench's own card says of the engine: that nothing drawn on the bench is a machine of the engine, and which machines
+ * the engine declares, each by its ID and its form, with the panel that tells of it where this bench holds its kind. It follows
+ * from the records, so it is true on every bench and with any number of declared machines.
+ */
+export function engineWords(catalogue, species) {
+  const here = new Set(catalogue.of(species).map((item) => item.kind?.id).filter(Boolean));
+  const declared = [...catalogue.kinds.values()].flatMap((kind) => (kind.records || []).map((line) => declaredOf(catalogue, line)).filter(Boolean).map((record) => `${record.machine} (its form: ${formOf(record)}), ${here.has(kind.id) ? `which the panel of the ${kind.absent_as || kind.label} tells of` : "of a kind this bench does not hold"}`));
+  if (!declared.length) return "No machine here is in the engine.";
+  return `Nothing drawn here is a machine of the engine. The engine declares ${counted(declared.length)} runnable ${declared.length === 1 ? "machine" : "machines"}: ${declared.join("; ")}.`;
+}
+
 const COUNTS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const counted = (n) => COUNTS[n] || String(n);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -241,7 +261,9 @@ function lawsDetail(standings) {
  * The lines of the record on what Cells models of a machine: each names its record and says only what it says. A kind whose
  * cycle, or whose class, the engine holds in laws has a line on those laws (the overlay's records of them, each a law's ID in
  * its file at a revision), and FR-13's line then says that no model of the machine itself is built, never that the engine has
- * nothing of it.
+ * nothing of it. A kind with a line on a machine the engine declares (a record that names it, with the machines manifest's own
+ * words of it beside: tools/build_catalogue.py) shows that machine first, and FR-13's line then says which of the two is built:
+ * the sentence follows from the record, for any kind that has one, and from no machine's name here.
  */
 export function recordLines(catalogue, item, scene) {
   const lines = [];
@@ -249,7 +271,21 @@ export function recordLines(catalogue, item, scene) {
   // A line on laws is said only where each of its laws is a record that names it, read at a revision.
   const held = (line) => line.laws.length > 0 && line.laws.every((key) => catalogue.record(key)?.law && catalogue.record(key).revision && catalogue.record(key).names?.path);
   const laws = (item.kind?.records || []).some((line) => lawLine(line) && held(line));
+  const machine = (item.kind?.records || []).map((line) => declaredOf(catalogue, line)).find(Boolean) || null;
   for (const line of item.kind?.records || []) {
+    if (typeof line === "object" && "machine" in line) {
+      const record = declaredOf(catalogue, line);
+      if (!record) continue;
+      const standing = machineStanding(record.declared, scene?.laws?.standing), said = { stated: standing.stated, words: standing.stated ? signWords(standing) : standing.words, records: 0 };
+      lines.push({
+        label: line.label,
+        detail: `Declared and runnable; ${said.stated ? "the engine states a level for it, given below with its scope and its record" : "the engine states no level for it"}`,
+        lines: [line.says, lawStandingLine(record.machine, said)],
+        source: { path: record.path, where: record.where, revision: record.revision }, standings: [{ law: record.machine, said }],
+        machine: record.machine, chip: `The engine declares one: ${formOf(record)}, not this drawing`, part: record.map_part || null,
+      });
+      continue;
+    }
     if (lawLine(line)) {
       if (!held(line)) continue;
       const records = line.laws.map((key) => catalogue.record(key));
@@ -296,8 +332,11 @@ export function recordLines(catalogue, item, scene) {
     const named = item.kind.absent_as && (record.names_absent || []).includes(item.kind.absent_as);
     lines.push({
       label: record.label,
-      detail: record.status,
-      lines: [named
+      // Where the engine declares a machine of the kind, the status says which model is not built; every other kind keeps the plain one.
+      detail: (machine && record.status_declared) || record.status,
+      lines: [machine
+        ? `${named ? `It names the ${item.kind.absent_as} among the machines it asks for.` : "It asks for molecular machines in general and does not name this one."} Each is to be one machine in three layers, the aggregate, the cycle's states and the assembly of its subunits, with a level of detail that changes with what is looked at: none is built yet. The machine the engine declares, ${machine.machine} (its form: ${formOf(machine)}), is not such a machine.`
+        : named
         ? (laws ? `It names the ${item.kind.absent_as} among the machines it asks for, and no model of the machine itself is built yet.` : `It names the ${item.kind.absent_as} among the machines the engine has no model of.`)
         : (laws ? "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan." : "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.")],
       source: { path: record.path, where: record.where, revision: record.revision },
@@ -747,13 +786,15 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
     swatch: item.sized ? SWATCH.sized : SWATCH.card,
     status: status && part?.status ? part.status : null,
     as_of: status && part?.as_of ? part.as_of : null,
-    chips: [{ label: entry.structures ? "Structure-derived surface" : "Illustration", title: entry.structures ? "A smoothed surface derived from the deposited polymer coordinates" : "Drawn as a simple shape from a published size, or as a card where no size is in hand: not a structure, and not a run" }, { label: item.sized ? "Drawn to scale" : "No size in hand" }, ...records.filter((line) => line.own).map((line) => ({ label: `${line.detail} · ${line.label.split(",")[0]}`, title: line.lines[0] }))],
+    chips: [{ label: entry.structures ? "Structure-derived surface" : "Illustration", title: entry.structures ? "A smoothed surface derived from the deposited polymer coordinates" : "Drawn as a simple shape from a published size, or as a card where no size is in hand: not a structure, and not a run" }, { label: item.sized ? "Drawn to scale" : "No size in hand" }, ...records.filter((line) => line.machine).map((line) => ({ label: line.chip, title: line.lines[0] })), ...records.filter((line) => line.own).map((line) => ({ label: `${line.detail} · ${line.label.split(",")[0]}`, title: line.lines[0] }))],
     plain: kind.plain,
     note: records.length ? `What Cells models of it: ${records.map((line) => `${line.label.split(",")[0]}: ${line.detail}`).join("; ")}.` : null,
     facts,
     sections,
     ...(entry.structures ? { disclosures: [{ title: "How the coordinates were measured", lines: [size] }] } : {}),
     doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
+    // The Engine view's part that holds the machine the engine declares, where the kind has one.
+    related: records.some((line) => line.part) ? [{ title: "On the Engine view", ids: records.map((line) => line.part).filter(Boolean) }] : [],
     sources: [
       ...records.flatMap((line) => line.sources || [line.source]).filter(Boolean),
       entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.families ? `families, ${entry.named.families.join(", ")}` : `cell.capabilities, ${entry.named.capability}` } : null,

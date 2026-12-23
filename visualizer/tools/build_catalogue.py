@@ -595,7 +595,48 @@ def closer_view_problem(kind_id, text, standing):
     return None
 
 
-def record_line_problem(kind_id, line, records, standing=None):
+MACHINES_FORMAT = "cells.machines_manifest@1"
+
+
+def declared_machines(path):
+    """The engine's declared, runnable machines by their IDs, from its machines manifest (data/engine/machines.json, copied as
+    the engine wrote it): what a bench's line on one may say of its form, its pieces and how it stands."""
+    manifest = read(path)
+    if manifest.get("format") != MACHINES_FORMAT or not manifest.get("machines"):
+        raise Breach(f"{rel(path)} is not {MACHINES_FORMAT}, or it lists no machine")
+    return {machine["id"]: {**machine, "from": rel(path), "revision": manifest["revision"]} for machine in manifest["machines"]}
+
+
+def machine_line_problem(kind_id, line, records, machines, standing=None):
+    """What is wrong with a line of a kind's `records` on a machine the engine declares (22 December 2026), or None. Its record
+    names the machine by its ID in its file at a full revision, and the engine's machines manifest lists that ID, runnable, in
+    that file. The line gives no status of its own: how the machine stands is the manifest's, copied beside the record and said
+    by the page's one resolver. Its words say the ID and the machine's form, and no level of the standing vocabulary that the
+    engine states neither for the machine nor for a piece it binds; a level denied ("not qualified") is not a level said."""
+    if "status" in line:
+        return f"the kind {kind_id}: a line on a declared machine gives no status of its own: how it stands is the engine's, copied from its machines manifest"
+    if "ref" in line or "laws" in line or not (isinstance(line["machine"], str) and line.get("label") and line.get("says")):
+        return f"the kind {kind_id}: a line on a declared machine names one record and gives its label and what it says"
+    record = records.get(line["machine"]) or {}
+    if not record.get("machine") or not re.fullmatch(r"[0-9a-f]{40}", record.get("revision") or "") or not re.search(r"\bline \d+$", record.get("where") or ""):
+        return f"the kind {kind_id}: {line['machine']} is not a record of the overlay that names a declared machine in its file at a full revision"
+    machine = (machines or {}).get(record["machine"])
+    if not machine or machine.get("runnable") is not True or machine.get("module_path") != record.get("path"):
+        return f"the kind {kind_id}: the engine's machines manifest lists no runnable machine {record['machine']} in {record.get('path')}"
+    form = machine["representation"].replace("_", " ")
+    for words in (record["machine"], form):
+        if words not in line["says"]:
+            return f"the kind {kind_id}: its line on a declared machine does not say {words!r}"
+    if standing is not None:
+        vocabulary, stated = standing_words(standing, [piece["id"] for piece in machine.get("bound_pieces") or []])
+        stated.add((machine.get("standing") or {}).get("status"))
+        found = level_word(re.sub(r"\bnot \w+", "", f"{line['label']} {line['says']}"), vocabulary - stated)
+        if found:
+            return f"the kind {kind_id}: its line on a declared machine says {found!r}, a level of the engine's standing vocabulary that the engine states neither for the machine nor for a piece it binds"
+    return None
+
+
+def record_line_problem(kind_id, line, records, standing=None, machines=None):
     """What is wrong with a line of a kind's `records`, or None: a record's key; a line of the kind's own on a record (its
     status and what it says); or, since 16 December 2026, a line on the engine's laws of the machine's cycle or of its class,
     each law a record of the overlay that names it (`law`) in its file at a full revision, with the line of the engine's own
@@ -604,6 +645,8 @@ def record_line_problem(kind_id, line, records, standing=None):
     2026 a line on laws gives no status of its own: how each law stands is the engine's standing file's, which the page says
     by its one resolver; and, given that file, its words carry no level of the file's vocabulary that the file does not state
     for one of its laws (a decision's fact is said as that fact, with its decision's number)."""
+    if isinstance(line, dict) and "machine" in line:
+        return machine_line_problem(kind_id, line, records, machines, standing)
     if isinstance(line, dict) and "laws" in line:
         if "status" in line:
             return f"the kind {kind_id}: a line on laws gives no status of its own: how each law stands is the engine's standing file's, said by the page's one resolver"
@@ -632,6 +675,8 @@ def record_line_problem(kind_id, line, records, standing=None):
         return f"the kind {kind_id} names no record of the overlay: {key}"
     if records[key].get("law"):
         return f"the kind {kind_id}: {key} is a law's record, which only a line on laws names"
+    if records[key].get("machine"):
+        return f"the kind {kind_id}: {key} is a declared machine's record, which only a line on that machine names"
     if isinstance(line, dict) and not (line.get("status") and line.get("says")):
         return f"the kind {kind_id}: a record line of its own gives both its status and what it says"
     return None
@@ -649,6 +694,15 @@ def build():
     standing = read(laws_path).get("standing") if laws_path.exists() else None
     if not standing or not standing.get("status_vocabulary"):
         raise Breach(f"{rel(laws_path)} carries no standing file with its vocabulary: a line on laws cannot be checked against it")
+    # The machines the engine declares, where the overlay names one: each such record gains the manifest's own words of it (its
+    # form, its models, the pieces it binds and how it stands), so that the page says them with no other file to read.
+    machines_path = ROOT / "data" / "engine" / "machines.json"
+    machines = declared_machines(machines_path) if any(record.get("machine") for record in overlay["records"].values()) else {}
+    records = {}
+    for key, record in overlay["records"].items():
+        machine = machines.get(record.get("machine"))
+        records[key] = {**record, "declared": {**{field: machine[field] for field in ("from", "revision", "representation", "runnable", "models", "standing")},
+                                               "bound_pieces": [{"id": piece["id"], "role": piece["role"]} for piece in machine["bound_pieces"]]}} if machine else record
     # The gathered dossiers (schema/MACHINE_DOSSIERS.md): the kinds looked for, and for each species with a dossier file,
     # its machines, their proteins by tier, counts per cell from open papers, and each protein's machines.
     gather_path = ROOT / "data" / "catalogue" / "gather.json"
@@ -669,7 +723,7 @@ def build():
         if kind["group"] not in groups:
             raise Breach(f"the kind {kind['id']} names no group of the overlay: {kind['group']}")
         for line in kind.get("records") or []:
-            problem = record_line_problem(kind["id"], line, overlay["records"], standing)
+            problem = record_line_problem(kind["id"], line, overlay["records"], standing, machines)
             if problem:
                 raise Breach(problem)
         kinds[kind["id"]] = dict(kind)
@@ -689,7 +743,7 @@ def build():
     by_protein = {}
     none_found = {}
     structure_benches = {}
-    inputs = {rel(overlay_path), *([rel(gather_path)] if gather_path.exists() else []), *(f"data/catalogue/dossiers/{species}.json" for species in dossiers)}
+    inputs = {rel(overlay_path), *([rel(machines_path)] if machines else []), *([rel(gather_path)] if gather_path.exists() else []), *(f"data/catalogue/dossiers/{species}.json" for species in dossiers)}
 
     def gathered_source(species, key):
         source = dossiers[species]["sources"].get(key)
@@ -931,7 +985,7 @@ def build():
         "made": {"generator": "visualizer/tools/build_catalogue.py", "from": sorted(inputs)},
         "decided": overlay["decided"],
         "groups": overlay["groups"],
-        "records": overlay["records"],
+        "records": records,
         "units_left_out": overlay["units_left_out"],
         "kinds": list(kinds.values()),
         "entries": entries,

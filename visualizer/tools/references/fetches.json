@@ -29,11 +29,11 @@
   },
   {
    "id": "card-detail",
-   "says": "A card's detail, by its address (20 November 2026): the cards' faces, their details once (one file for every card, cards.details.json), and the stills near the screen of the band the card's detail opens; no run and no model. Its bound was set the same day a tenth above that day's measure (5 files, 347,697 bytes, of which the faces 67,327 and the details 186,709).",
+   "says": "A card's detail, by its address (20 November 2026): the cards' faces, their details once (one file for every card, cards.details.json), and the stills near the screen of the band the card's detail opens; no run and no model. Its bound was set the same day a tenth above that day's measure (5 files, 347,697 bytes, of which the faces 67,327 and the details 186,709). On 22 December 2026, with the map read at main d2118347b, the details grew by 627 bytes to 200,451, as three links of the map's parts that the cards show were mended to name each decision by its whole heading, and the address measured 383,578 bytes in 6 files (the faces 72,426), 578 past that bound: the bound was set again a tenth above the measure.",
    "query": "lens=experiments&select=card:fr1",
    "must": ["cards.json", "cards.details.json"],
    "allowed": ["cards.json", "cards.details.json", "stills/*"],
-   "bytes": 383000
+   "bytes": 422000
   },
   {
    "id": "tissue",

@@ -39,7 +39,16 @@
     "cells.model.resolved_pump_water@1": { "short": "water@1", "boxes": ["models.water"] },
     "cells.model.resolved_pump_water@2": { "short": "water@2", "boxes": ["models.water"] },
     "cells.model.resolved_pump_replacement@1": { "short": "replacement@1", "boxes": ["models.replacement"] },
-    "cells.model.assembly_lineages@2": { "short": "Assembly @2", "boxes": ["models.assembly_lineages_v2"] }
+    "cells.model.assembly_lineages@2": { "short": "Assembly @2", "boxes": ["models.assembly_lineages_v2"] },
+    "cells.model.assembly_lineages@1": { "boxes": ["models.assembly_lineages"] },
+    "cells.model.apical_vertex_mechanics@1": { "boxes": ["models.vertex"] },
+    "cells.model.triangulated_membrane_mechanics@1": { "boxes": ["models.membrane"] },
+    "cells.model.reaction_transport@1": { "boxes": ["models.early"] },
+    "cells.model.resolved_pump_tissue@1": { "boxes": ["models.pump_tissue"] },
+    "cells.model.resolved_pump_tissue@2": { "boxes": ["models.pump_tissue"] },
+    "cells.model.resolved_tissue@1": { "boxes": ["models.resolved"] },
+    "cells.model.resolved_tissue@2": { "boxes": ["models.resolved"] },
+    "cells.model.resolved_tissue@8": { "boxes": ["models.resolved"] }
   },
   "documented_reads": {
     "cells.assembly_mechanics.permeating_lumen@1": {

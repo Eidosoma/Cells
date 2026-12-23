@@ -12862,7 +12862,7 @@
    "ledgers": [
     "growth_volume"
    ],
-   "line": 1682,
+   "line": 1686,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -13152,6 +13152,7 @@
      "field_bc_sink_fmol": "cumulative",
      "field_bc_source_fmol": "cumulative",
      "field_bc_work_pJ": "cumulative",
+     "field_counter_ion_restage_delta_comp_fmol": "cumulative",
      "field_counter_ion_restage_delta_fmol": "cumulative",
      "field_debited_fmol": "cumulative",
      "field_diff_dissipated_energy_pJ": "cumulative",
@@ -13171,6 +13172,7 @@
      "field_post_exchange_concentration_mM": "level",
      "field_reservoir_amount_fmol": "amount",
      "field_reservoir_amount_increment_fmol": "amount",
+     "field_restage_delta_comp_fmol": "cumulative",
      "field_restage_delta_fmol": "cumulative",
      "field_restage_free_energy_pJ": "cumulative",
      "field_sampled_concentration_mM": "level",
@@ -13180,6 +13182,7 @@
      "field_stage_volume_scale": "level",
      "field_stencil_dissipated_energy_pJ": "cumulative",
      "field_step_count": "cumulative",
+     "field_substep_elapsed_s": "level",
      "field_volume_gauge_energy_pJ": "cumulative"
     },
     "record_layers": {},
@@ -13196,7 +13199,7 @@
     "field_debit_sync",
     "field_grid_energy"
    ],
-   "line": 3175,
+   "line": 3505,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -13233,6 +13236,9 @@
     ],
     "field_bc_work_pJ": [
      "field_species"
+    ],
+    "field_counter_ion_restage_delta_comp_fmol": [
+     "field_port"
     ],
     "field_counter_ion_restage_delta_fmol": [
      "field_port"
@@ -13311,6 +13317,10 @@
      "field_species",
      "field_reservoir"
     ],
+    "field_restage_delta_comp_fmol": [
+     "field_species",
+     "field_port"
+    ],
     "field_restage_delta_fmol": [
      "field_species",
      "field_port"
@@ -13340,6 +13350,9 @@
      "field_port"
     ],
     "field_step_count": [
+     "field_clock"
+    ],
+    "field_substep_elapsed_s": [
      "field_clock"
     ],
     "field_volume_gauge_energy_pJ": [
@@ -13437,7 +13450,7 @@
     }
    },
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8",
+   "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed",
    "test": null,
    "units": {
     "extracellular_amount_increment": null,
@@ -13450,6 +13463,7 @@
     "field_bc_sink_fmol": "fmol",
     "field_bc_source_fmol": "fmol",
     "field_bc_work_pJ": "pJ",
+    "field_counter_ion_restage_delta_comp_fmol": "fmol",
     "field_counter_ion_restage_delta_fmol": "fmol",
     "field_debited_fmol": "fmol",
     "field_diff_dissipated_energy_pJ": "pJ",
@@ -13472,6 +13486,7 @@
     "field_post_exchange_concentration_mM": "mM",
     "field_reservoir_amount_fmol": "fmol",
     "field_reservoir_amount_increment_fmol": "fmol",
+    "field_restage_delta_comp_fmol": "fmol",
     "field_restage_delta_fmol": "fmol",
     "field_restage_free_energy_pJ": "pJ",
     "field_sampled_concentration_mM": "mM",
@@ -13481,6 +13496,7 @@
     "field_stage_volume_scale": "1",
     "field_stencil_dissipated_energy_pJ": "pJ",
     "field_step_count": "1",
+    "field_substep_elapsed_s": "s",
     "field_volume_gauge_energy_pJ": "pJ",
     "outside_active": "1"
    },
@@ -13488,7 +13504,9 @@
    "writes": {
     "extracellular_amount_increment": [
      "field_restage_delta_fmol",
-     "field_counter_ion_restage_delta_fmol"
+     "field_restage_delta_comp_fmol",
+     "field_counter_ion_restage_delta_fmol",
+     "field_counter_ion_restage_delta_comp_fmol"
     ]
    }
   },
@@ -13939,7 +13957,7 @@
    "ledgers": [
     "integer_subunits"
    ],
-   "line": 1697,
+   "line": 1698,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15036,7 +15054,7 @@
     "division_material_split",
     "division_geometry_split"
    ],
-   "line": 2687,
+   "line": 2688,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15114,7 +15132,7 @@
    },
    "signs": {},
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed",
+   "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe",
    "test": null,
    "units": {
     "amount_increment": null,
@@ -15678,7 +15696,7 @@
    "ledgers": [
     "lumen_fill"
    ],
-   "line": 420,
+   "line": 421,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -16701,7 +16719,7 @@
     "trafficking_area",
     "trafficking_capacitance"
    ],
-   "line": 827,
+   "line": 828,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -16922,7 +16940,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 559,
+   "line": 560,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -17536,7 +17554,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 2798,
+   "line": 2801,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -18535,7 +18553,7 @@
     "volume_surface_material",
     "volume_surface_moiety"
    ],
-   "line": 1896,
+   "line": 1898,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -18636,8 +18654,8 @@
      "to": "patch_b"
     }
    },
-   "status": "development",
-   "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe",
    "test": null,
    "units": {
     "active": "1",
@@ -18674,5 +18692,5 @@
    }
   }
  ],
- "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b"
+ "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e"
 }

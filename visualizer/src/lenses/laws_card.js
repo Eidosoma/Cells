@@ -590,6 +590,7 @@ function describeRow(library, row) {
 /**
  * The doors this view offers on another view's parts (the viewer asks every view it offers):
  * - an Engine view box that holds the files of declared pieces: one into the library with them picked out;
+ * - an Engine view box that a declared model's card names: one onto that model's card;
  * - an Engine view operator (op.<id>) the manifest declares: one onto that operator;
  * - a unit of the Protein atlas: one onto each of its laws the manifest declares; and for those it
  *   does not, lines of words that open nothing (no lens): one for each mark the law-port inventory
@@ -606,6 +607,9 @@ export function doorsFor(entity, scene) {
   if (mapped?.size) out.push({ label: `Explore ${mapped.size} mapped ${mapped.size === 1 ? "piece" : "pieces"} in the Laws atlas`, lens: "laws", value: "cell/" + entity.id });
   const count = library.inBox(entity.id).length;
   if (count) out.push({ label: `Show its ${count} declared piece${count === 1 ? "" : "s"} in the Laws library`, lens: "laws", value: entity.id });
+  // The models this box stands for, by the links their own cards give ("On the Engine view"): the way back to each card. A part
+  // that is exactly one model (its `engine_id`) has that door beside the model's standing already (map_standing.js).
+  for (const frame of library.frames) if (frame.id !== entity.engine_id && (frame.boxes || []).some((box) => box.id === entity.id)) out.push({ label: `Explore ${frame.id} in the Laws atlas`, lens: "laws", value: pageId(frame.id) });
   const operator = entity.id.startsWith("op.") ? library.piece(entity.id.slice(3)) : null;
   if (operator?.declared?.piece === "operator") out.push({ label: `Explore ${operator.id} in the Laws atlas`, lens: "laws", value: pageId(operator.id) });
   const undeclared = [];
