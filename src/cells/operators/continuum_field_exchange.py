@@ -10672,11 +10672,16 @@ def _batched_nearest_indices(
     if xp is not np:
         import jax
 
-        # Prevent XLA constant-folded reciprocal multiplication (1 / dx) on face boundaries.
-        dx = jax.lax.optimization_barrier(dx)
-    raw_x = xp.floor((safe_pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
-    raw_y = xp.floor((safe_pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
-    raw_z = xp.floor((safe_pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
+        # Prevent XLA constant-folded reciprocal multiplication (1 / dx) on face boundaries;
+        # broadcasting to safe_pos.shape preserves exact binary64 division on XLA-CPU B > 1 too.
+        dx_b = jax.lax.optimization_barrier(xp.broadcast_to(dx, safe_pos.shape))
+        raw_x = xp.floor((safe_pos[..., 0] - low[0]) / dx_b[..., 0]).astype(xp.int32)
+        raw_y = xp.floor((safe_pos[..., 1] - low[1]) / dx_b[..., 1]).astype(xp.int32)
+        raw_z = xp.floor((safe_pos[..., 2] - low[2]) / dx_b[..., 2]).astype(xp.int32)
+    else:
+        raw_x = xp.floor((safe_pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
+        raw_y = xp.floor((safe_pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
+        raw_z = xp.floor((safe_pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
     ix = xp.where(per[0], xp.mod(raw_x, nx), xp.clip(raw_x, 0, nx - 1))
     iy = xp.where(per[1], xp.mod(raw_y, ny), xp.clip(raw_y, 0, ny - 1))
     iz = xp.where(per[2], xp.mod(raw_z, nz), xp.clip(raw_z, 0, nz - 1))

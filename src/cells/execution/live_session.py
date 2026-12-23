@@ -1671,13 +1671,8 @@ class LiveMotorSession:
         )
         has_live_drag = bool(live_drag_ids)
 
-        is_gpu_backend = validated.execution.backend == "gpu"
         if req_dir == "auto":
-            enable_dir = (
-                has_turned and bool(declaration.scheduled_direction)
-                if is_gpu_backend
-                else has_turned
-            )
+            enable_dir = has_turned
         elif req_dir:
             if not has_turned:
                 raise ConfigError(
@@ -1689,11 +1684,7 @@ class LiveMotorSession:
             enable_dir = False
 
         if req_res == "auto":
-            enable_res = (
-                has_couplings and bool(declaration.scheduled_resistance)
-                if is_gpu_backend
-                else has_couplings
-            )
+            enable_res = has_couplings
         elif req_res:
             if not has_couplings:
                 raise ConfigError(
@@ -1705,11 +1696,7 @@ class LiveMotorSession:
             enable_res = False
 
         if req_drag == "auto":
-            enable_drag = (
-                has_live_drag and bool(declaration.scheduled_drag)
-                if is_gpu_backend
-                else has_live_drag
-            )
+            enable_drag = has_live_drag
         elif req_drag:
             if not has_live_drag:
                 raise ConfigError(

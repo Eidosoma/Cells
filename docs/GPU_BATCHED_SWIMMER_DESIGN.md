@@ -2,14 +2,16 @@
 
 ## 1. Scope and Governance
 
-This document describes the lifting of three CPU-only admission gates to deterministic GPU FP64
-execution (under `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`, matching D181, D335, and D482)
-and the accompanying neutral batched GPU swimmer window primitives:
+This document describes the lifting of the CPU-only admission gates needed for moving swimmers
+on deterministic GPU FP64 execution (under `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`,
+matching D181, D335, and D482) and the accompanying neutral batched GPU swimmer window primitives:
 
 1. **`LiveMotorSession`** (`src/cells/execution/live_session.py`):
    admits `execution.backend == "gpu"` when `XLA_FLAGS` unambiguously sets
-   `--xla_gpu_deterministic_ops=true`, and adds a compile-once batched multi-step swimmer window
-   executor (`BatchedSwimmerWindow`, `LiveMotorSession.advance_batched_gpu`).
+   `--xla_gpu_deterministic_ops=true`, enables full CPU-parity `"auto"` live rotor control
+   capabilities (`live_direction`, `live_resistance`, `live_drag`) on deterministic GPU, and adds
+   a compile-once batched multi-step swimmer window executor (`BatchedSwimmerWindow`,
+   `LiveMotorSession.advance_batched_gpu`).
 2. **Buffered proton & passive reaction composition**
    (`src/cells/registry/buffered_proton_composition.py`):
    admits `execution.backend == "gpu"` under the same deterministic GPU flag guard and exposes
@@ -21,6 +23,19 @@ and the accompanying neutral batched GPU swimmer window primitives:
    existing fail-closed refusals for non-deterministic GPU flags, `rk4`, `projective`,
    `fine_windows`, and `energy_check` (X2), plus dynamic batched analytical and 3D grid sampling /
    conservative uptake helpers.
+4. **Rotary transporter extensions** (`src/cells/kinds/transporter.py`):
+   admits four rotor-axis extensions on `execution.backend == "gpu"` under the same unambiguous
+   `--xla_gpu_deterministic_ops=true` guard (retaining all `execution.projective` refusals and
+   all fail-closed `"cpu backend only"` / missing-flag refusals):
+   - coupled rotors (`rotor_couplings`),
+   - scheduled rotor direction, drag, and coupled resistance controls (`scheduled_direction`,
+     `scheduled_drag`, `scheduled_resistance`),
+   - `serial_loaded` rotary kinetics (`cells.cycle.ion_rotary_serial@1`), and
+   - `rotor_proton` moving buffered proton rows under both version-1 proton buffering
+     (`cells.kind.rapid_proton_buffer@1`) and general rapid binding closures
+     (`cells.binding.rapid_binding@1`).
+   Growth (`cell_growth`) and moving-slot division (`moving_slot_division`) beside rotors remain
+   CPU-only and are tracked separately for a future wave.
 
 All existing CPU code paths remain strictly 0-diff (D148): CPU specs take the exact same compiled
 rollouts and host checks as before. Any GPU request missing `--xla_gpu_deterministic_ops=true`, or
@@ -111,7 +126,9 @@ covering:
 - `PiecewiseChebyshevLookup` accuracy and `DiscreteMotorBundleState` exact event boundaries,
 - all 4 issue policies and `compile_count == 1` across multiple dynamic `WorldFieldParams`
   geometries,
-- fail-closed deterministic GPU refusals on all 3 lifted gates when
-  `--xla_gpu_deterministic_ops=true` is missing or conflicting, and
+- fail-closed deterministic GPU refusals on all lifted gates (`LiveMotorSession`,
+  `buffered_proton_composition`, `continuum_field_exchange@1`, and all four `transporter.py`
+  rotor extensions) when `--xla_gpu_deterministic_ops=true` is missing or conflicting, and
 - real NVIDIA L4 GPU vs CPU parity (`pos_err < 1e-12`, `world_energy_closure_pJ < 1e-13`) plus
-  end-to-end deterministic GPU `LiveMotorSession` + `continuum_field_exchange@1` execution.
+  end-to-end deterministic GPU `LiveMotorSession` + `continuum_field_exchange@1` and combined
+  coupled-rotor + scheduled-control + `serial_loaded` + buffered-proton execution.

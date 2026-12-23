@@ -19,10 +19,11 @@ import pytest
 
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.execution import live_session as ls
-from cells.execution import row_checks
+from cells.execution import row_checks, runner
 from cells.execution.devices import cuda_installed
-from cells.kinds import passive_routes, transporter
-from cells.laws.cycles import ion_rotary_step
+from cells.execution.ledger_pairs import end_pairs
+from cells.kinds import passive_routes, proton_buffer, transporter
+from cells.laws.cycles import ion_rotary_serial, ion_rotary_step
 from cells.laws.electrochemistry import F
 from cells.numerics import gpu_eft, surface_imex
 from cells.operators import continuum_field_exchange as cfe
@@ -1016,7 +1017,16 @@ def test_audit_regressions_fail_closed_domain_clamping_empty_marks_and_grid_guar
     assert not bool(ok_neg)
 
     # #8b: constant-folded JIT spacing_m=5e-6 agrees bit-for-bit with NumPy on exact face x=1e-5
-    face_pos = np.array([[1.0e-5, 2.5e-6, 2.5e-6]], dtype=np.float64)
+    # for both B=1 and B=4 (verifying broadcast barrier on XLA-CPU B > 1 as well as GPU)
+    face_pos = np.array(
+        [
+            [1.0e-5, 2.5e-6, 2.5e-6],
+            [5.0e-6, 1.0e-5, 2.5e-6],
+            [2.5e-6, 5.0e-6, 1.0e-5],
+            [1.0e-5, 1.0e-5, 5.0e-6],
+        ],
+        dtype=np.float64,
+    )
     near_np = cfe.batched_grid_sample_uM(
         grid_pos, face_pos, low_m=np.zeros(3), spacing_m=np.full(3, 5e-6),
         footprint_kind="nearest", xp=np,
@@ -1030,10 +1040,380 @@ def test_audit_regressions_fail_closed_domain_clamping_empty_marks_and_grid_guar
     np.testing.assert_array_equal(np.asarray(near_jit), near_np)
 
 
+def _combined_transporter_gpu_raw(
+    *,
+    backend: str = "cpu",
+    buffer_mode: str = "v1",
+    include_couplings: bool = True,
+    include_scheduled_controls: bool = True,
+    kinetics: str = "serial",
+    ion: str = "H",
+    projective: bool = False,
+) -> dict:
+    """Minimal resolved_pump_tissue@3 world exercising coupled rotors, scheduled direction/drag/
+    coupled-resistance controls, serial_loaded kinetics, and buffered proton rotor rows."""
+    ln10 = math.log(10.0)
+    c0_mM = 1000.0
+    t_K = 310.0
+    v_cell, v_bath = 1.0, 1e6
+    area, cap = 5e-10, 5e-12
+    v_m0 = -0.060
+    pk_b = 7.2
+    h_cell0 = c0_mM * 10.0 ** (-7.4)
+    h_bath0 = c0_mM * 10.0 ** (-6.4)
+    b_cell0 = 25.0
+    kb = c0_mM * 10.0 ** (-pk_b)
+    h_eq0 = h_cell0 + b_cell0 * h_cell0 / (h_cell0 + kb) if buffer_mode != "none" else h_cell0
+    b_spec: dict = {"id": "B", "valence": -1, "standard_mu_RT": 0.0}
+    if buffer_mode == "v1":
+        b_spec["protonated_standard_mu_RT"] = -pk_b * ln10
+    elif buffer_mode == "general":
+        b_spec["forms"] = [
+            {"id": "HB", "counts": {"H": 1}, "standard_mu_RT": -pk_b * ln10, "valence": 0}
+        ]
+    species = [
+        {"id": "Na", "valence": 1, "standard_mu_RT": 0.0},
+        {"id": "K", "valence": 1, "standard_mu_RT": 0.0},
+        {"id": "Cl", "valence": -1, "standard_mu_RT": 0.0},
+        {"id": "H", "valence": 1, "standard_mu_RT": 0.0},
+        b_spec,
+    ]
+    cell_conc = {"Na": 10.0, "K": 140.0, "Cl": 20.0, "H": h_eq0, "B": b_cell0}
+    bath_conc = {"Na": 145.0, "K": 5.0, "Cl": 150.0, "H": h_bath0, "B": 1e-9}
+    valences = {"Na": 1, "K": 1, "Cl": -1, "H": 1, "B": -1}
+    charge_per_fmol = F * 1e-15
+    q_cell_fmol = cap * v_m0 / charge_per_fmol
+    fixed_cell = q_cell_fmol - sum(valences[s] * cell_conc[s] * v_cell for s in valences)
+    fixed_bath = -sum(valences[s] * bath_conc[s] * v_bath for s in valences)
+    perm = dict.fromkeys(valences, 0.0)
+    perm["K"] = 5e-10
+
+    def _pop(pid: str, capacity: float) -> dict:
+        if kinetics == "serial":
+            return {
+                "id": pid,
+                "host": "membrane_0",
+                "law": ion_rotary_serial.DECLARED_ID,
+                "orientation": {"N": "a"},
+                "capacity_fmol_s": capacity,
+                "roles": {"ion": ion},
+                "parameters": {
+                    "steps_per_turn": 10,
+                    "intermediate_energy_kT": 1.5,
+                    "inhibition_k_mM": 1e-3 if ion == "H" else 500.0,
+                },
+                "held_rows": [],
+                "one_way": True,
+            }
+        return {
+            "id": pid,
+            "host": "membrane_0",
+            "law": ion_rotary_step.DECLARED_ID,
+            "orientation": {"N": "a"},
+            "capacity_fmol_s": capacity,
+            "roles": {"ion": ion},
+            "parameters": {"steps_per_turn": 10, "load_share": 0.5, "voltage_share": 0.5},
+            "held_rows": [],
+            "one_way": True,
+        }
+
+    cap_pop = 1e-5 if ion == "H" else 1e-9
+    r_mat_0 = [[0.08, 0.015], [0.015, 0.08]]
+    r_mat_1 = [[0.10, -0.01], [-0.01, 0.10]]
+    transporters_block: dict = {
+        "populations": [_pop("m0", cap_pop), _pop("m1", cap_pop), _pop("m2", cap_pop)],
+        "rotors": [
+            {
+                "id": "r0",
+                "host": "membrane_0",
+                "count": 10,
+                "drag": {"value": 0.08, "per": "rad_per_s"},
+                "turned_by": "m0",
+                "external_source": "load",
+            },
+            {
+                "id": "r1",
+                "host": "membrane_0",
+                "count": 10,
+                "drag": {"value": 0.08, "per": "rad_per_s"},
+                "turned_by": "m1",
+                "external_source": "load",
+            },
+            {
+                "id": "r2",
+                "host": "membrane_0",
+                "count": 10,
+                "drag": {"value": 0.05, "per": "rad_per_s"},
+                "turned_by": "m2",
+                "external_source": "load",
+            },
+        ],
+    }
+    if include_couplings:
+        transporters_block[transporter.ROTOR_COUPLINGS_KEY] = [
+            {
+                "id": "g0",
+                "rotors": ["r0", "r1"],
+                "resistance": {"per": "rad_per_s", "matrix": r_mat_0},
+            }
+        ]
+
+    rotor_sched: list[dict] = [
+        {"rotor_id": "r0", "torque": [{"time": 0.0, "torque_pN_nm": -0.2}]},
+        {"rotor_id": "r1", "torque": [{"time": 0.0, "torque_pN_nm": -0.15}]},
+        {"rotor_id": "r2", "torque": [{"time": 0.0, "torque_pN_nm": -0.1}]},
+    ]
+    if include_scheduled_controls:
+        rotor_sched[0]["direction"] = [
+            {"time": 0.0, "direction": 1},
+            {"time": 0.002, "direction": -1},
+        ]
+        rotor_sched[1]["direction"] = [{"time": 0.0, "direction": 1}]
+        rotor_sched[2]["drag"] = [{"time": 0.0, "drag": 0.05}, {"time": 0.002, "drag": 0.09}]
+
+    dt, end = 1e-3, 0.004
+    model_block: dict = {
+        "id": "cells.model.resolved_pump_tissue@3",
+        "temperature_K": t_K,
+        "standard_concentration_mM": c0_mM,
+        "species": species,
+        "cells": [
+            {
+                "id": "cell_0",
+                "volume_pL": v_cell,
+                "initial_amount_fmol": {s: cell_conc[s] * v_cell for s in valences},
+                "fixed_charge_equivalent_fmol": fixed_cell,
+                "initial_charge_C": cap * v_m0,
+            }
+        ],
+        "extracellular": [
+            {
+                "id": "bath",
+                "volume_pL": v_bath,
+                "initial_amount_fmol": {s: bath_conc[s] * v_bath for s in valences},
+                "fixed_charge_equivalent_fmol": fixed_bath,
+                "initial_charge_C": 0.0,
+                "reservoir": True,
+                "boundary_potential_V": 0.0,
+            }
+        ],
+        "closure": {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": None,
+        },
+        "membranes": [
+            {
+                "id": "membrane_0",
+                "inside": "cell_0",
+                "outside": "bath",
+                "area_m2": area,
+                "capacitance_F": cap,
+                "permeability_m_per_s": perm,
+                "law": "cells.route.constant_field@1",
+                "pump": None,
+                "calcium_pump": None,
+            }
+        ],
+        "channels": [],
+        "junctions": [],
+        "faces": [],
+        "heat_bookings": {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING},
+        transporter.MODEL_KEY: transporters_block,
+    }
+    if buffer_mode == "v1":
+        model_block[proton_buffer.MODEL_KEY] = [
+            {
+                "read_id": "cells.kind.rapid_proton_buffer@1",
+                "proton_row": "H",
+                "buffers": {"cell_0": ["B"]},
+                "k_on_per_mM_s": {"B": 1e7},
+            }
+        ]
+    elif buffer_mode == "general":
+        model_block[proton_buffer.MODEL_KEY] = [
+            {
+                "read_id": "cells.binding.rapid_binding@1",
+                "ligand_rows": ["H"],
+                "proton_row": "H",
+                "binders": {"cell_0": ["B"]},
+                "k_on_per_mM_s": {"B": {"H": 1e7}},
+            }
+        ]
+
+    exp_block: dict = {
+        "end_time": end,
+        "observation_times": [0.0, 0.002, end],
+        "membrane_controls": [
+            {"membrane_id": "membrane_0", "schedule": [{"time": 0.0, "availability": 1.0}]}
+        ],
+        "channel_controls": [],
+        "pump_controls": [],
+        "calcium_pump_controls": [],
+        "junction_controls": [],
+        "transporter_controls": [
+            {"transporter_id": pid, "schedule": [{"time": 0.0, "availability": 1.0}]}
+            for pid in ("m0", "m1", "m2")
+        ],
+        transporter.ROTOR_SCHEDULE_KEY: rotor_sched,
+    }
+    if include_couplings and include_scheduled_controls:
+        exp_block[transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+            {
+                "coupling_id": "g0",
+                "per": "rad_per_s",
+                "resistance": [
+                    {"time": 0.0, "matrix": r_mat_0},
+                    {"time": 0.002, "matrix": r_mat_1},
+                ],
+            }
+        ]
+
+    exec_block: dict = {
+        "backend": backend,
+        "solver": surface_imex.ARS222_ID,
+        "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+        "precision": "float64",
+        "dt": dt,
+        "max_steps": 16,
+        "capacity": 1,
+        "extracellular_capacity": 1,
+        "membrane_capacity": 1,
+        "edge_capacity": 0,
+        "face_capacity": 0,
+        "channel_capacity": 0,
+        "max_trace_bytes": 1 << 28,
+        "jit": True,
+        "material_balance_atol_fmol": dict.fromkeys(valences, 1e-10),
+    }
+    if projective:
+        exec_block["projective"] = {
+            "method": "cells.execution.projective_forward_euler@1",
+            "burst_steps": 2,
+            "jump": {"rule": "fixed", "steps": 2, "min_steps": 1},
+        }
+    return {
+        "schema_version": 1,
+        "model": model_block,
+        "experiment": exp_block,
+        "execution": exec_block,
+    }
+
+
+@pytest.mark.parametrize(
+    "bad_xla_flags",
+    [
+        None,
+        "--xla_gpu_deterministic_ops=true --xla_gpu_deterministic_ops=false",
+    ],
+)
+def test_transporter_four_gpu_gates_fail_closed_and_admit_deterministic(monkeypatch, bad_xla_flags):
+    """All 4 transporter.py rotor gates fail closed on missing or conflicting GPU flags."""
+    for bad_env in (
+        "",
+        "--xla_gpu_deterministic_ops=false",
+        "--xla_gpu_deterministic_ops=true --xla_gpu_deterministic_ops=false",
+        "--noxla_gpu_deterministic_ops",
+        "--xla_gpu_deterministic_ops=true --xla_gpu_deterministic_ops=0",
+        "'unterminated",
+    ):
+        assert not transporter._has_gpu_deterministic_ops_flag({"XLA_FLAGS": bad_env})
+    assert not transporter._has_gpu_deterministic_ops_flag({})
+    assert transporter._has_gpu_deterministic_ops_flag(
+        {"XLA_FLAGS": row_checks.GPU_DETERMINISTIC_FLAG}
+    )
+
+    if bad_xla_flags is None:
+        monkeypatch.delenv("XLA_FLAGS", raising=False)
+    else:
+        monkeypatch.setenv("XLA_FLAGS", bad_xla_flags)
+
+    # Gate 4a: coupled rotors (rotor_couplings)
+    raw_coupled = _combined_transporter_gpu_raw(
+        backend="gpu", buffer_mode="none", include_couplings=True,
+        include_scheduled_controls=False, kinetics="monomial", ion="K",
+    )
+    with pytest.raises(ConfigError, match="coupled rotors.*cpu backend only"):
+        parse_spec(raw_coupled)
+
+    # Gate 4b: scheduled rotor direction, drag, and coupled resistance controls
+    raw_sched = _combined_transporter_gpu_raw(
+        backend="gpu", buffer_mode="none", include_couplings=False,
+        include_scheduled_controls=True, kinetics="monomial", ion="K",
+    )
+    with pytest.raises(ConfigError, match="scheduled rotor direction.*cpu backend only"):
+        parse_spec(raw_sched)
+
+    # Gate 4c: serial_loaded kinetics (FR-78)
+    raw_serial = _combined_transporter_gpu_raw(
+        backend="gpu", buffer_mode="none", include_couplings=False,
+        include_scheduled_controls=False, kinetics="serial", ion="K",
+    )
+    with pytest.raises(ConfigError, match="serial_loaded kinetics.*cpu backend only"):
+        parse_spec(raw_serial)
+
+    # Gate 4d: rotor_proton moving buffered proton rows (v1 buffered & general held_protons)
+    raw_buf_v1 = _combined_transporter_gpu_raw(
+        backend="gpu", buffer_mode="v1", include_couplings=False,
+        include_scheduled_controls=False, kinetics="monomial", ion="H",
+    )
+    with pytest.raises(ConfigError, match="has no derivative"):
+        parse_spec(raw_buf_v1)
+
+    raw_buf_gen = _combined_transporter_gpu_raw(
+        backend="gpu", buffer_mode="general", include_couplings=False,
+        include_scheduled_controls=False, kinetics="monomial", ion="H",
+    )
+    with pytest.raises(ConfigError, match="moving buffered proton row.*cpu backend only"):
+        parse_spec(raw_buf_gen)
+
+
+def test_transporter_four_gpu_gates_admit_deterministic_and_keep_projective_refusals(monkeypatch):
+    """Unambiguous --xla_gpu_deterministic_ops=true admits all 4 transporter.py rotor-extension
+    gates individually and combined while keeping execution.projective refused."""
+    monkeypatch.setenv("XLA_FLAGS", row_checks.GPU_DETERMINISTIC_FLAG)
+    for raw_ok in (
+        _combined_transporter_gpu_raw(
+            backend="gpu", buffer_mode="none", include_couplings=True,
+            include_scheduled_controls=False, kinetics="monomial", ion="K",
+        ),
+        _combined_transporter_gpu_raw(
+            backend="gpu", buffer_mode="none", include_couplings=False,
+            include_scheduled_controls=True, kinetics="monomial", ion="K",
+        ),
+        _combined_transporter_gpu_raw(
+            backend="gpu", buffer_mode="none", include_couplings=False,
+            include_scheduled_controls=False, kinetics="serial", ion="K",
+        ),
+        _combined_transporter_gpu_raw(
+            backend="gpu", buffer_mode="v1", include_couplings=False,
+            include_scheduled_controls=False, kinetics="monomial", ion="H",
+        ),
+        _combined_transporter_gpu_raw(
+            backend="gpu", buffer_mode="general", include_couplings=False,
+            include_scheduled_controls=False, kinetics="monomial", ion="H",
+        ),
+        _combined_transporter_gpu_raw(backend="gpu", buffer_mode="v1"),
+        _combined_transporter_gpu_raw(backend="gpu", buffer_mode="general"),
+    ):
+        parsed = parse_spec(raw_ok)
+        assert parsed.execution.backend == "gpu"
+
+    for proj_kwargs in (
+        dict(buffer_mode="none", include_couplings=True, include_scheduled_controls=False,
+             kinetics="monomial", ion="K"),
+        dict(buffer_mode="none", include_couplings=False, include_scheduled_controls=True,
+             kinetics="monomial", ion="K"),
+        dict(buffer_mode="none", include_couplings=False, include_scheduled_controls=False,
+             kinetics="serial", ion="K"),
+    ):
+        with pytest.raises(ConfigError, match="execution.projective"):
+            parse_spec(_combined_transporter_gpu_raw(backend="gpu", projective=True, **proj_kwargs))
+
+
 @pytest.mark.skipif(not _gpu_available(), reason="CUDA GPU not available in this environment")
 def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatch):
     """End-to-end LiveMotorSession + continuum_field_exchange@1 + rotor on real NVIDIA L4 GPU
-    matching CPU FP64 with compile_count == 1."""
+    matching CPU FP64 with auto live_direction/live_drag capabilities and compile_count == 1."""
     monkeypatch.setenv("XLA_FLAGS", row_checks.GPU_DETERMINISTIC_FLAG)
 
     spec_cpu = parse_spec(_minimal_gpu_cfe_rotor_raw(backend="cpu"))
@@ -1041,13 +1421,15 @@ def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatc
 
     with ls.LiveMotorSession(spec_cpu) as s_cpu, ls.LiveMotorSession(spec_gpu) as s_gpu:
         assert s_gpu._device.platform == "gpu"
+        assert s_gpu._live_direction is True
+        assert s_gpu._live_drag is True
         s_cpu.advance_to(0.01)
         s_gpu.advance_to(0.01)
 
         s_cpu.set_port_positions({"p0": (3.0e-6, 1.8e-6, 0.5e-6)})
         s_gpu.set_port_positions({"p0": (3.0e-6, 1.8e-6, 0.5e-6)})
-        s_cpu.set_rotor_controls(torque={"r0": 0.05})
-        s_gpu.set_rotor_controls(torque={"r0": 0.05})
+        s_cpu.set_rotor_controls(torque={"r0": 0.05}, directions={"r0": -1}, drag={"r0": 0.12})
+        s_gpu.set_rotor_controls(torque={"r0": 0.05}, directions={"r0": -1}, drag={"r0": 0.12})
 
         s_cpu.advance_to(0.03)
         s_gpu.advance_to(0.03)
@@ -1063,3 +1445,47 @@ def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatc
         np.testing.assert_allclose(
             e_gpu.rotor_angle_rad, e_cpu.rotor_angle_rad, rtol=1e-12, atol=1e-12
         )
+
+
+@pytest.mark.skipif(not _gpu_available(), reason="CUDA GPU not available in this environment")
+@pytest.mark.parametrize("buffer_mode", ["v1", "general"])
+def test_real_l4_gpu_combined_coupled_serial_scheduled_buffered_rotor_parity(
+    monkeypatch, buffer_mode
+):
+    """Combined world with coupled rotors + scheduled direction/drag/coupled resistance +
+    serial_loaded kinetics + buffered proton rows runs natively on real L4 GPU, passes all
+    conservation/energy/rotor ledgers, and matches CPU FP64 within < 1e-12."""
+    monkeypatch.setenv("XLA_FLAGS", row_checks.GPU_DETERMINISTIC_FLAG)
+
+    spec_cpu = parse_spec(_combined_transporter_gpu_raw(backend="cpu", buffer_mode=buffer_mode))
+    spec_gpu = parse_spec(_combined_transporter_gpu_raw(backend="gpu", buffer_mode=buffer_mode))
+    assert spec_gpu.execution.backend == "gpu"
+
+    res_cpu = runner.run(spec_cpu)
+    res_gpu = runner.run(spec_gpu)
+
+    # All conservation, energy, and rotor ledgers close on real L4 GPU
+    assert res_gpu.diagnostics["max_rotor_energy_error_pJ"] <= 1e-16
+    assert res_gpu.diagnostics["max_rotor_turns_error_rad"] <= 1e-10
+    assert all(abs(r) <= tol for r, tol in end_pairs(res_gpu).values())
+
+    # Exact CPU-vs-L4 GPU parity (< 1e-12) across EVERY final state field
+    st_cpu = res_cpu.final.state
+    st_gpu = res_gpu.final.state
+    assert st_gpu._fields == st_cpu._fields
+    for field_name in st_cpu._fields:
+        arr_cpu = np.asarray(getattr(st_cpu, field_name))
+        arr_gpu = np.asarray(getattr(st_gpu, field_name))
+        np.testing.assert_allclose(
+            arr_gpu,
+            arr_cpu,
+            rtol=1e-12,
+            atol=1e-12,
+            err_msg=f"CPU vs L4 GPU mismatch on {field_name} ({buffer_mode})",
+        )
+
+    # Confirm direction reversal on r0 actually took effect at t=0.002 on GPU
+    mid_idx = int(np.argmin(np.abs(np.asarray(res_gpu.times) - 0.002)))
+    ang_mid = float(np.asarray(res_gpu.history.rotor_angle_rad)[mid_idx, 0])
+    ang_end = float(np.asarray(st_gpu.rotor_angle_rad)[0])
+    assert ang_mid > 0.0 and ang_end < ang_mid

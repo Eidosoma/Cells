@@ -234,6 +234,8 @@ src/cells) composes from them, never from private names.
 
 import hashlib
 import math
+import os
+import shlex
 import threading
 from dataclasses import dataclass
 from decimal import Decimal
@@ -4541,6 +4543,29 @@ def cycle_checks(spec):
     return tuple(out)
 
 
+_GPU_DETERMINISTIC_FLAG = "--xla_gpu_deterministic_ops=true"
+
+
+def _has_gpu_deterministic_ops_flag(env=None) -> bool:
+    """Whether XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D335/D482)."""
+    raw = (os.environ if env is None else env).get("XLA_FLAGS", "")
+    if not isinstance(raw, str) or not raw:
+        return False
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        return False
+    matches = [tok for tok in tokens if "xla_gpu_deterministic_ops" in tok.lower()]
+    return bool(matches) and all(tok == _GPU_DETERMINISTIC_FLAG for tok in matches)
+
+
+def _backend_admits_rotor_extensions(backend) -> bool:
+    """Whether `backend` is CPU or deterministic GPU (--xla_gpu_deterministic_ops=true)."""
+    if backend == "cpu":
+        return True
+    return backend == "gpu" and _has_gpu_deterministic_ops_flag()
+
+
 def _check_population_axis(spec, declaration):
     """The population axis's refusals at the definition: a registry potential for every species a
     mode converts, the form's temperature domain, §5.2's boundary for moved fuel (with its one
@@ -4563,10 +4588,14 @@ def _check_population_axis(spec, declaration):
     buffered = {(row, node) for node, rows in buffers for row in (proton, *rows)}
     picked = dict(getattr(m, "heat_bookings", ())).get(KIND_ID)
     backend = getattr(getattr(spec, "execution", None), "backend", None)
+    admits_backend = _backend_admits_rotor_extensions(backend)
     has_projective = getattr(spec, "projective", None) is not None
     if isinstance(declaration, RotorDeclaration) and declaration.couplings:
-        if backend != "cpu":
-            raise ConfigError("coupled rotors (rotor_couplings) are qualified on the cpu backend only")
+        if not admits_backend:
+            raise ConfigError(
+                "coupled rotors (rotor_couplings) are qualified on the cpu backend only "
+                f"(or gpu with XLA_FLAGS including {_GPU_DETERMINISTIC_FLAG})"
+            )
         if has_projective:
             raise ConfigError("coupled rotors (rotor_couplings) are refused beside execution.projective")
     if isinstance(declaration, RotorDeclaration) and (
@@ -4574,10 +4603,11 @@ def _check_population_axis(spec, declaration):
         or declaration.scheduled_drag
         or declaration.scheduled_resistance
     ):
-        if backend != "cpu":
+        if not admits_backend:
             raise ConfigError(
                 "scheduled rotor direction, drag, and coupled resistance controls are qualified "
-                "on the cpu backend only"
+                "on the cpu backend only (or gpu with XLA_FLAGS including "
+                f"{_GPU_DETERMINISTIC_FLAG})"
             )
         if has_projective:
             raise ConfigError(
@@ -4606,10 +4636,11 @@ def _check_population_axis(spec, declaration):
         form, roles = cycle_form(t.law), dict(t.roles)
         if form.kinetics == "monomial":  # K6: each reference resolves, or the parse refuses.
             monomial_expanded(spec, t, forms.resolved(form, dict(t.parameters)))
-        if form.kinetics == "serial_loaded":  # FR-78: CPU-only and fine-engine-only in version 1.
-            if backend != "cpu":
+        if form.kinetics == "serial_loaded":  # FR-78: CPU or deterministic GPU; fine-engine only.
+            if not admits_backend:
                 raise ConfigError(
-                    f"{where}: {t.law} (serial_loaded kinetics) is qualified on the cpu backend only"
+                    f"{where}: {t.law} (serial_loaded kinetics) is qualified on the cpu backend "
+                    f"only (or gpu with XLA_FLAGS including {_GPU_DETERMINISTIC_FLAG})"
                 )
             if has_projective:
                 raise ConfigError(
@@ -4651,20 +4682,25 @@ def _check_population_axis(spec, declaration):
                 and form.rotation is not None
                 and base
             )
-            on_cpu = backend == "cpu"
             for species, node in _rows(t, held=False):
                 if (species, node) in buffered:
-                    if rotor_proton and on_cpu and species == proton:
+                    if rotor_proton and admits_backend and species == proton:
                         continue
                     raise ConfigError(
                         f"{where}: {t.law} declares a material term and moves {species} at {node}, "
                         "a row that version 1's proton buffer holds: its read has no derivative "
                         "for the term, so nothing would bound the row (a general closure's has)"
                     )
-                if rotor_proton and not on_cpu and species == proton and node in held_protons:
+                if (
+                    rotor_proton
+                    and not admits_backend
+                    and species == proton
+                    and node in held_protons
+                ):
                     raise ConfigError(
                         f"{where}: {t.law} moving buffered proton row {species} at {node} is "
-                        "qualified on the cpu backend only"
+                        "qualified on the cpu backend only (or gpu with XLA_FLAGS including "
+                        f"{_GPU_DETERMINISTIC_FLAG})"
                     )
     # One law moves a species by ATP on a patch (D175). Version 2 of the ATP-driven law is the
     # equation of @3's own calcium pump and of version 1's two laws (docs/
