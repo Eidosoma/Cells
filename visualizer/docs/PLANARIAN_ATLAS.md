@@ -350,7 +350,8 @@ basal body; those found hold a part: one doublet's 96 nm repeat (the human's 8J0
 central apparatus alone (Chlamydomonas reinhardtii's 7SQC, the mouse sperm's 9IJJ, in situ) and the centriole's
 cartwheel (Trichonympha agilis's SAS-6, 9ZMK).
 
-On 22 December 2026 the last of its cards were drawn too, by the owner's decision of that day. All 39 of its units of the law
+On 22 December 2026 the last of its cards were drawn too: the owner asked for the shapes still missing, and the viewer lane set
+the rules by which they were chosen. All 39 of its units of the law
 inventory stand at a size: 23 at a structure of the unit's own protein in another organism (or of the family the planarian
 builds it from), and sixteen at a relative's that stands in for a unit with none, each panel saying first that it is not a
 structure of what the unit names (`schema/MACHINE_CATALOGUE.md`, "A unit of the law inventory with a size"). On the shelf the

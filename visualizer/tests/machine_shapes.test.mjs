@@ -514,7 +514,7 @@ test("each shape file is the tool's shape of its entry, made again byte for byte
   const kept = [...new Set(here.map(([saved]) => path.join(DATASETS, path.dirname(saved))))].filter((folder) => existsSync(path.join(folder, "MANIFEST.json")));
   if (await passedBefore(t, { downloads: kept, files: here.map(([saved]) => path.join(DATASETS, saved)), env: ["CELLS_DATASETS"] })) return;
   const folder = mkdtempSync(path.join(tmpdir(), "shape-"));
-  // Two at a time: the largest takes about 13 s and 650 MB.
+  // Four at a time, each taking the next as it ends, the largest downloads first: the largest takes about 13 s and 650 MB.
   const remake = ([name, [saved, measure, width, ...more]]) =>
     new Promise((resolve) => {
       const out = path.join(folder, name);
@@ -526,7 +526,10 @@ test("each shape file is the tool's shape of its entry, made again byte for byte
     const missing = Object.keys(CALLS).length - waiting.length;
     if (missing) console.log(`# ${missing} entries are not on this machine; their files are not made again`);
     const done = [];
-    while (waiting.length) done.push(...(await Promise.all(waiting.splice(0, 2).map(remake))));
+    waiting.sort((one, other) => statSync(path.join(DATASETS, other[1][0])).size - statSync(path.join(DATASETS, one[1][0])).size);
+    const worker = async () => { while (waiting.length) done.push(await remake(waiting.shift())); };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    assert.equal(done.length, Object.keys(CALLS).length - missing, "every entry on this machine is made again");
     for (const { name, error, stderr, out } of done) {
       assert.equal(error, null, `${name}: ${stderr}`);
       assert.ok(readFileSync(out).equals(readFileSync(path.join(SHAPES, name))), `${name} is made again byte for byte`);

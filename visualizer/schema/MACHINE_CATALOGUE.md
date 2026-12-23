@@ -248,8 +248,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   synthase, RNA polymerases I, II and III, complex I, the mitochondrial ribosome and the CMG helicase. With the twenty the
   human's bench took the same day (below), 28 of its 30 machines by family are drawn so; the nuclear pore and the axonemal
   dynein stayed cards. Since 16 December 2026 the pore is drawn too, as a ring with an opening (below).
-- **A relative's size, for the units and the other benches** (the owner's decision of 22 December 2026, which extends the one
-  above). Whose structure is drawn, in this order: (1) of the species' own machine; (2) of the same machine or protein in another
+- **A relative's size, for the units and the other benches** (22 December 2026: the owner asked for the shapes still
+  missing, and the viewer lane read that as the units and the other benches too and set these rules, which extend the decision above). Whose structure is drawn, in this order: (1) of the species' own machine; (2) of the same machine or protein in another
   organism; and for a unit of the law inventory alone, (3) of the nearest member of the same protein family, or (4) where the
   unit names a current and no one protein, of one well-studied channel that carries such a current. Experimental structures only.
   What none of these fits honestly stays a card and says why. The size's first words say whose structure stands there, before any
@@ -453,7 +453,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     never as a measurement of that species' cell. It stands on a species' shelf only as far as its reference's own qualifier reaches:
     "in mammalian cells" serves the human and the mouse; a figure that names no species stands on the human's shelf alone (the
     narrow reading); a figure for one cell type serves only that species. A card that no figure reaches says so.
-    On the planarian's shelf it goes further (the owner's decision of 22 December 2026): where no open paper gives a size of its
+    On the planarian's shelf it goes further (22 December 2026, the viewer lane's rule): where no open paper gives a size of its
     own or of a close relative, a general figure for animal cells is drawn, said as what it is. Such a figure is of no species'
     file: the overlay holds it (`general_figures`), the entry names it (`size: { figure, shape, ... }`), and the builder refuses
     one whose words do not say that it is general and no measurement of the species.

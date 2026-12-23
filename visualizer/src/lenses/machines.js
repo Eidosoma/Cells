@@ -233,11 +233,12 @@ export class MachinesLens {
     // many trays); the back rim of each wears its group's colour, as an instance colour.
     const boxes = [], backs = [];
     const t = 0.45;
+    // The floor and the side rims end where the back rim begins: two faces in one place, of two colours, flicker as the view turns.
     for (const tray of trays) {
-      boxes.push({ x: tray.x, y: 0.15, z: tray.z, w: tray.w, h: 0.3, d: tray.d });
+      boxes.push({ x: tray.x, y: 0.15, z: tray.z + t / 2, w: tray.w, h: 0.3, d: tray.d - t });
       boxes.push({ x: tray.x, y: TRAY.h / 2, z: tray.z + tray.d / 2 - t / 2, w: tray.w, h: TRAY.h, d: t });
-      boxes.push({ x: tray.x - tray.w / 2 + t / 2, y: TRAY.h / 2, z: tray.z, w: t, h: TRAY.h, d: tray.d });
-      boxes.push({ x: tray.x + tray.w / 2 - t / 2, y: TRAY.h / 2, z: tray.z, w: t, h: TRAY.h, d: tray.d });
+      boxes.push({ x: tray.x - tray.w / 2 + t / 2, y: TRAY.h / 2, z: tray.z + t / 2, w: t, h: TRAY.h, d: tray.d - t });
+      boxes.push({ x: tray.x + tray.w / 2 - t / 2, y: TRAY.h / 2, z: tray.z + t / 2, w: t, h: TRAY.h, d: tray.d - t });
       backs.push({ x: tray.x, y: TRAY.h / 2, z: tray.z - tray.d / 2 + t / 2, w: tray.w, h: TRAY.h, d: t, group: tray.group });
     }
     const instanced = (items, material) => {
@@ -1307,7 +1308,8 @@ export class MachinesLens {
         // A species whose dossier looks by family: how many machines its own records name, and how many are candidates by family.
         stats: structural?.structures ? [[structural.machines, "3D entries"], [structural.structures, "PDB records"], ...(structural.organelles ? [[structural.organelles, this.shelfLabel.toLowerCase()]] : [])] : counts.family || counts.none ? [[counts.named, "named by its own records"], [counts.family, "candidates by family"], [counts.laws, "in the law inventory"]] : [[counts.machines, "machines"], [counts.sized, "drawn to scale"], [counts.laws, "in the law inventory"]],
         own: () => this.cardNoneFound(),
-        text: structural?.structures ? `Choose an entry to inspect its measured surface and individual chains. Related experimental structures are listed on each card. Use the scale rail to visit the ${this.shelfLabel.toLowerCase()} shelf.` : `Illustration: simple shapes at a size in hand (a paper's, a species file's, or the viewer's own measure from a structure, some of them a relative's: each panel says whose), not structures, and cards where no size is in hand. ${engineWords(this.catalogue, this.species)}${counts.laws ? " The membrane machines in the tray of moving ions are units of the law inventory; each panel says what the inventory states of its laws, and which of them an active model declares." : ""}${this.organelles.length ? ` Behind the bench, a shelf holds ${label}'s organelles at the same scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail travels between them.` : ""}`,        sources: [
+        text: structural?.structures ? `Choose an entry to inspect its measured surface and individual chains. Related experimental structures are listed on each card. Use the scale rail to visit the ${this.shelfLabel.toLowerCase()} shelf.` : `Illustration: simple shapes at a size in hand (a paper's, a species file's, or the viewer's own measure from a structure, some of them a relative's: each panel says whose), not structures, and cards where no size is in hand. ${engineWords(this.catalogue, this.species)}${counts.laws ? " The membrane machines in the tray of moving ions are units of the law inventory; each panel says what the inventory states of its laws, and which of them an active model declares." : ""}${this.organelles.length ? ` Behind the bench, a shelf holds ${label}'s organelles at the same scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail travels between them.` : ""}`,
+        sources: [
           { name: "The species' files and their own proteins", holds: "which machines each species has, how many, and the proteins its data marks with each (tools/build_catalogue.py)", licence: "each source's own, named in each panel; the files are the project's own, MIT" },
           { name: "Sizes", holds: "from the species' files, each with its sources (the attachment organelle's length); from the flagellar motor's own file; and the viewer's own measures from entries of the Protein Data Bank (the ribosome), each naming its entry, its definition and its tool", licence: "each source's own, named in each panel; the Protein Data Bank's entries CC0 1.0" },
           { name: "The law inventory", holds: "its units that are protein assemblies, as the Protein atlas lists them; its leaks and permeabilities are not machines and are left out", licence: "the project's own, MIT" },
