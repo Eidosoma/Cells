@@ -3735,6 +3735,20 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **Restack PASS (`done = 0`, `39.7 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `8fa16e9e61ec` [tree `d76bd83ceb97`] landed bit-for-bit on `main` `238d5e548`):** `preflight` 0, `ruff` 0 (`3` `.py`), IDs `12,360 → 12,360` (`+0`, `0` missing), pre-lock `8/8` (`148 s`, `cold 0`), `crossrev` **`11/11` identical** (`171 s`, `cold 0`), full Tiers 1+2 **`530/530` `0 changed`** (`522` ran + `8` reused, `1,810 s`, `cold 0`), warm G1 **`113/113` equal** (`255 s`, `cold 0`), privacy scan `0/0/0/0`.
   - Closes all **8/8 engine findings** of the 23 December external review across D546–D548.
 
+## D549: M2 coupled moving triangulated Helfrich membrane + FR-69 volume–surface exchange (`m2-coupled-membrane-surface-20261223` `fabd926ae` → `8c6d23ed5`) landed
+
+2026-12-23.
+
+- **M2 coupled moving membrane + volume–surface transport model (`m2-coupled-membrane-surface-20261223` `fabd926aee11` → `8c6d23ed582c`, `12` branch files + folded `tests/test_tiers.json`, `+1` new test file `tests/unit/test_coupled_membrane_transport.py` [cold measured `99.83 s`, Tier 2], `+5` pytest IDs):**
+  - Introduces `cells.model.coupled_membrane_transport@1` (`docs/COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN.md`, `src/cells/definitions/coupled_membrane_spec.py`, `src/cells/laws/mechanics/coupled_membrane_surface.py`, `src/cells/models/coupled_membrane_transport.py`, registered in `specs.py`, `schedule.py`, `model_table.py`, `models.py`, and recorded under `development` in `docs/library/standing.json`) coupling moving triangulated Helfrich membrane mechanics with FR-69 volume–surface solute/solvent exchange via symmetric Strang splitting, exact-Hessian-verified stability bounds, and DAZ/FTZ-immune energy/mass ledger closure.
+  - Uses self-contained uint64 bit-exact Knuth TwoSum law helpers in `coupled_membrane_surface.py` satisfying `tests/unit/test_modules_surface.py` and `tests/unit/test_species_sum_sites.py` with zero extra `cells.*` imports inside `src/cells/laws/`.
+  - Includes a strictly pure-host zero-JAX Spatial Replay v2 `@3` exporter (`src/cells/records/coupled_membrane_replay.py`) and independent reference benchmarks (`validation/membrane/coupled_membrane_benchmarks.py`).
+  - **D224 test-cost note:** `+5` exact pytest IDs in `tests/unit/test_coupled_membrane_transport.py` (cold 1-CPU measured `99.83 s`, `5 passed`, Tier 2, `jax_compilation_cache: disabled`, `/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json`; `0` removed IDs).
+  - **3-round independent read-only audit (`/mnt/workspaces/Cells/m2-coupled-membrane-audit-20261223/REVIEW.md`):** **`APPROVE`** (`0` blockers; Round 3 delta verified self-contained TwoSum helpers pass `test_modules_surface.py` and `test_species_sum_sites.py`).
+- **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-m2-gpu-ws1-ws2-20261223/out/restack/restack/{stack.json,stack.log,gate/gate.log}`):**
+  - In the initial 3-head stack (`M2 + WS1 + WS2`), `stack.sh` cleanly bisected and separated Head 3 (`gpu-ws2-fr89-modifiers-20261223`, whose intentional `EXTENDED_MAX_MOLECULARITY: 12 → 16` replacement of `R4_mol13_refused` requires `removed_ok`) and Head 2 (`gpu-ws1-swimmer-gates-20261223`, one old-ID docstring spelling in `test_gpu_swimmer_gates.py:1053`, fixed in `7d500b85f`), automatically restacking Head 1 (`m2-coupled-membrane-surface-20261223`) solo.
+  - **Restack PASS (`done = 0`, `23.0 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `8c6d23ed582c` [tree `a3f51c386333`] landed bit-for-bit on `main` `f359c1201`):** `preflight` 0, `ruff` 0 (`10` `.py`), IDs `12,360 → 12,365` (`+5`, `0` missing), pre-lock `8/8` (`104 s`, `cold 0`), `crossrev` **`11/11` identical** (`105 s`, `cold 0`), full Tiers 1+2 **`531/531` `0 changed`** (`523` ran + `8` reused, `1,116 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `159 s`, `cold 0`), privacy scan `0/0/0/0`.
+
 
 
 
