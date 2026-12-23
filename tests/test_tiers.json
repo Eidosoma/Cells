@@ -462,7 +462,8 @@
   "/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/gpu-ws1-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/gpu-ws3-measure-20261223/measure/measured.json",
-  "/mnt/workspaces/Cells/gpu-ws5-measure-20261223/measure-r3/measured.json"
+  "/mnt/workspaces/Cells/gpu-ws5-measure-20261223/measure-r3/measured.json",
+  "/mnt/workspaces/Cells/gpu-ws4-measure-20261223/measure-r2/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3944,6 +3945,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/gpu-ws5-hybrid-executor-20261223",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-23T19:20:35+00:00"
+  },
+  {
+   "git_revision": "c864ed09f462be69feb497beea7c6bbb0c48bac2",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/gpu-ws4-zero-overhead-replay-20261223",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-23T22:56:47+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -7222,6 +7230,15 @@
     "counts": {
      "passed": 15,
      "skipped": 4
+    }
+   },
+   {
+    "file": "tests/unit/test_gpu_zero_overhead_replay.py",
+    "seconds": 21.81,
+    "exit_code": 0,
+    "counts": {
+     "passed": 12,
+     "skipped": 1
     }
    },
    {
