@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D546).
+Last updated: 2026-12-23 UTC (post-D547).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D546; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D547; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D546)
+## Active tracks as of 2026-12-23 (D547)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **23 Dec external review Wave A1 — box-contact geometry/memory hardening (`c315929c6` → `36fc5593a`) & 2nd O2 declared machine `cells.machine.bacterial_flagellar_motor@1` + O2 defaults/validation/atomic publication (`687bb10be` → `f3d118f22`) landed as 2-head stack (D547):**
+  - **Head 1 (`review4-box-geom-memory-20261223` `c315929c6` → `36fc5593a`, `3` files, `+0` IDs; Review Findings 1 full-run, 2, 3, 5):** double-double local-voxel `_box_overlap_stencils` (`continuum_grid.py`) eliminates NumPy's `3.47e-17` spurious face-touch overlap (`2.8 µm` exact `0.0`, `-1 ULP` preserved) and `32-ULP` translation occupancy drift (`27.2–10027.2 µm` `+0.0 ULP`), replaces quadratic `(P·K)^2` `footprints_overlap` with $O(PK \log(PK))$ lex-sort + static/device disabled-mode skip (`P=8, K=512` `48.01 → 0.173 MiB`, `277×` reduction across all 4 buffered paths), and adds full 20 ms compiled/host reversed-transfer regressions (`test_species_exchange.py` cold `120.91 s`, `22/22` true IEEE-754 HLO divides, `8/8` `0-diff` non-box jaxprs, Lean `80/80` + `16/16` PASS). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review4-box-geom-audit-20261223/REVIEW.md)): **`APPROVE`**.
+  - **Head 2 (`review4-o2-validation-publish-20261223` `687bb10be` incl. `o2-second-machine-20261223` `bd041f22c` → `f3d118f22`, `16` files + folded `test_tiers.json`, `+2` IDs; 2nd O2 machine + Viz Head-23 doc polish + Review Findings 6, 7, 8):** adds `cells.machine.bacterial_flagellar_motor@1` (`0` O2 infra edits, `5/5` runnable bound pieces, `4` verified `stoichiometry_only` preparations, `test_bacterial_flagellar_motor_machine.py` cold `115.97 s` Tier 2), closes Viz Head-23 doc items, unifies ATP synthase `DEFAULT_PH_N = 7.4` / `DEFAULT_PH_P = 6.8` (`0` flux at default stall, Lean `atp_synthase_machine.py --limits` PASS), hardens `cells.machines_manifest@1` with unhashable-JSON guards & full bidirectional registry reconciliation, and makes multi-file manifest publication atomic via umask-preserving sibling temp files + `os.replace` (`0` partial files on failure; `0` schema key changes; unmodified `extract_laws.py` `0` stderr bytes). Independent audits ([o2-second-machine REVIEW.md](/mnt/workspaces/Cells/o2-second-machine-audit-20261223/REVIEW.md) & [review4-o2 REVIEW.md](/mnt/workspaces/Cells/review4-o2-audit-20261223/REVIEW.md)): **`APPROVE`**.
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-waveA1-boxgeom-o2-20261223/out/gate/gate.log) PASS (`done = 0`, `37.7 min`, exact trees `dd5fbf9b7a87` & `86e9ef3eab23`):** `ruff 0` (`10` `.py`), IDs `12,358 → 12,360` (`+2`), pre-lock `11/11` (`471 s`), `crossrev` **`11/11` identical** (`342 s`), full Tiers 1+2 **`530/530` `0 changed`** (`1,286 s`), warm G1 **`113/113` equal** (`165 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Compiled CPU JAX physical box-contact sampling fix (`fix-box-contact-fma-20261223` `0cbab0281` → `ce0b5624a`, resolving D543 Lean finding & 23 Dec external review Finding 1) landed (D546):**
   - `2` files (`src/cells/numerics/continuum_grid.py`, `tests/unit/test_species_exchange.py`; `+0` IDs): barrier-protects IEEE-754 `divide`, `(u_c, h_d)`, `(u_a, u_b, i0)`, `dx_m[d]` (partial `jax.vmap`-safe), and `w_3d` before `compensated_axis_sum` in `_box_overlap_stencils`, preventing XLA `AlgebraicSimplifier` reciprocal strength-reduction and LLVM FMA loop-fusion duplication of `i0` between `idx_d` and `ov`. Preserves strict `0-diff` non-box jaxprs. Independent audit ([REVIEW.md](/mnt/workspaces/Cells/fix-box-contact-fma-audit-20261223/REVIEW.md)): **`APPROVE`** (`lean/checks/box_contact.py` `80/80` + `--events` **`16/16`** exit `0`, `10/10` true IEEE-754 divides in HLO, bitwise `0.0` parity including partial `vmap` & `rho=216`, `9/9` `0-diff` non-box jaxprs).
