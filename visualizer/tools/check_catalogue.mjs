@@ -331,14 +331,14 @@ try {
     })()`);
     note(`while a card rises: ${JSON.stringify(rising)} (milliseconds of the view's update for each frame)`);
     check(`${WIDTH} by ${HEIGHT}: while a chosen machine rises, the view's update on each frame leaves room at 60 frames a second`, rising.frames > 1 && within(`${WIDTH} by ${HEIGHT}: the most of the view's update on a frame while a chosen card rises`, rising.most, 8), JSON.stringify(rising));
-    // Another species: the thale cress, its 80S drawn at the human's measure, and three units at the human structures of
-    // the proteins they name (its ER and plasma-membrane calcium pumps and the potassium-chloride cotransporter, since 13
+    // Another species: the thale cress, its 80S drawn at the human's measure, and four units at the human structures of
+    // the proteins they name (its ER and plasma-membrane calcium pumps and its two chloride cotransporters, the last since 22 December 2026, the others since 13
     // December 2026), and since 16 December 2026 its microtubule and actin filament, stretches of their repeats at the human
     // structures' measure; its other machines are cards, and the legend holds the card mark.
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
     const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
-    check("the thale cress's bench: its ribosome, its two filaments and three units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    check("the thale cress's bench: its ribosome, its two filaments and four units drawn to scale, the rest cards, and the card mark held in the legend", JSON.stringify([...plant.shapes].sort()) === JSON.stringify(["machine:actin-filament", "machine:microtubule", "machine:ribosome", "unit.U40", "unit.U41", "unit.U44", "unit.U45"]) && plant.cards >= 3 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
     // A real press on one of its cards.
     const plantCard = await itemAt("machine:rna-polymerase");
     if (plantCard) await click(plantCard.x, plantCard.y, 1500);
@@ -353,9 +353,10 @@ try {
     // Since 13 December 2026 its machines by family take a relative's size (the overlay's borrowed_sizes), and eighteen more
     // units a structure of the human protein they name; since 16 December 2026 the nuclear pore is a ring with an opening and
     // the axonemal dynein an outer arm on a strip of its doublet (a relative's, 7KZM), and its two filaments stretches of their
-    // repeats: all 34 of its machines and 23 of its 39 units are drawn.
+    // repeats: all 34 of its machines. Since 22 December 2026 all 39 of its units are drawn too, sixteen at a relative's structure
+    // that stands in for a unit with none of its own protein, and no card is left.
     const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
-    check("the planarian's bench: all 34 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet, the microtubule and the actin filament stretches of their repeats), 23 of its 39 units, all their outlines one instanced mesh, and the scale bar", layout.sized === 57 && layout.shapes.length === 57 && drawn("machine:") === 34 && ["machine:microtubule", "machine:actin-filament"].every((id) => layout.shapes.includes(id)) && drawn("unit.") === 23 && layout.cards.length === 16 && layout.cards.every((id) => id.startsWith("unit.")) && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
+    check("the planarian's bench: all 34 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet, the microtubule and the actin filament stretches of their repeats) and all 39 of its units, no card, all their outlines one instanced mesh, and the scale bar", layout.sized === 73 && layout.shapes.length === 73 && drawn("machine:") === 34 && ["machine:microtubule", "machine:actin-filament"].every((id) => layout.shapes.includes(id)) && drawn("unit.") === 39 && layout.cards.length === 0 && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
     // A real press on a unit's outline, at a point of its box that the page shows uncovered and where the unit is the nearest
     // thing (the middle of its box first): the bench's instanced outlines are picked by their instance. Since 16 December 2026
@@ -400,6 +401,12 @@ try {
     await sleep(1800);
     s = await state();
     check("the planarian's ribosome is measured from the human 80S (8YOP); its panel names that organism, and what the measure leaves out", /8YOP, a structure of Homo sapiens \(one of Schmidtea mediterranea: none in hand\)/.test(s.panel) && /RACK1/.test(s.panel), s.panel.slice(0, 200));
+    // A unit with no structure of its own protein: a relative's stands in for it, and its size says so before any number.
+    await evaluate(`${V}.select("unit.U05", { fly: true })`);
+    await sleep(1800);
+    s = await state();
+    check("the planarian's Kv1.1 is drawn at the rat's Kv1.2 channel (3LUT), and its panel says first that this is not a structure of Kv1.1", s.selected === "unit.U05" && /This is not a structure of the Kv1\.1 channel\. What stands here is the Kv1\.2 channel of the rat \(Protein Data Bank entry 3LUT/.test(s.panel) && /A relative's shape/.test(s.panel), s.panel.slice(0, 200));
+    await shot(`${NAME}-stand-in`);
     // The gap-junction unit: an innexin channel, the family the planarian builds it from; its sixteen chains by the card's Detail.
     await evaluate(`${V}.select("unit.U36", { fly: true })`);
     await sleep(2200);

@@ -175,6 +175,43 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
     }
 
 
+STAND_IN = {"family", "current"}
+
+
+def unit_measures(overlay, inputs, own_source):
+    """The units' sizes, unit by unit and finding by finding. A value of the overlay is a measure's name, where the structure
+    is of the unit's own protein (or of the family the species builds it from), or `{measure, stand_in}`, where it is of a
+    relative's: `stand_in` says for what it stands (`for`: "family", the nearest member of the protein's family, or
+    "current", one channel that carries a current the unit names), what the structure is `not` of, what `stands` there and
+    `why`. A stand-in that does not say all four is no stand-in, and is refused. A measure another unit already carries as
+    its own is not written twice: the stand-in names that unit (`as`, with its `finding`)."""
+    units, held = {}, {}
+    findings = [(unit, finding, value) for unit, by_finding in overlay["unit_sizes"]["units"].items() for finding, value in by_finding.items()]
+    order = list(overlay["unit_sizes"]["units"])
+    for unit, finding, value in sorted(findings, key=lambda row: isinstance(row[2], dict)):  # its own first, so that a stand-in finds them
+        where = f"unit_sizes {unit}"
+        if not re.fullmatch(r"unit\.U\d+", unit) or unit in overlay["units_left_out"]["units"]:
+            raise Breach(f"unit_sizes: {unit} is no unit of the law inventory that is a protein assembly")
+        if finding not in ("found", "different family"):
+            raise Breach(f"unit_sizes: {unit}: {finding!r} is no finding of an atlas")
+        key, stand_in = (value, None) if isinstance(value, str) else (value["measure"], value.get("stand_in"))
+        if not isinstance(value, str) and not (stand_in and stand_in.get("for") in STAND_IN and all(str(stand_in.get(name) or "").strip() for name in ("not", "stands", "why"))):
+            raise Breach(f"{where}: a relative's structure stands in for it, and its stand_in does not say for what, what it is not of, what stands there and why")
+        said = {"stand_in": {name: stand_in[name] for name in ("for", "not", "stands", "why")}} if stand_in else {}
+        if stand_in and key in held:
+            size = {"as": held[key][0], "finding": held[key][1], **said}
+        else:
+            size = measured_from_file(overlay["measures"][key], where, inputs, own_source)
+            # A unit's shape, where one is published for its measure (schema/MACHINE_SHAPES.md: a unit by its page id).
+            shape = shape_of(size, "unit", unit, where, inputs)
+            if shape:
+                size["surface"] = shape
+            size.update(said)
+            held.setdefault(key, (unit, finding))
+        units.setdefault(unit, {})[finding] = size
+    return {unit: {finding: units[unit][finding] for finding in overlay["unit_sizes"]["units"][unit]} for unit in order}
+
+
 RING_FORMAT = "cells.visualizer.ring-measure@1"
 RING_KEYS = ("across_nm", "opening_nm", "height_nm")
 
@@ -269,7 +306,7 @@ TOOL_WORDS = re.compile(r"gather\.json|\.py\b|\((?:data|tools|schema|src)/|liste
 ORGANELLE_SIZES = {"sphere": ("across_um",), "lens": ("across_um",), "stack": ("across_um",), "capsule": ("across_um", "long_um"), "sheet": ("thick_nm",)}
 
 
-def organelle_entry(item, entry, species, species_file, species_path, where, cite):
+def organelle_entry(item, entry, species, species_file, species_path, where, cite, figures=None, own_source=None):
     """An organelle of a species' shelf: what names it (its species' file's cell.parts) and its size (a fact of that file,
     whole, with its sources: the cell type and species the paper measured are in the fact's own words), never a second number."""
     parts = species_file["cell"].get("parts") or {}
@@ -309,19 +346,30 @@ def organelle_entry(item, entry, species, species_file, species_path, where, cit
         across = stated["across_um"] if isinstance(stated["across_um"], list) else [stated["across_um"]]
         out["size"] = {"shape": size["shape"], "across_um": across, "label": size["part"], "text": f"its species' file states its cell's {size['part']} {', '.join(str(n) for n in across)} µm across (cell.parts.organelle_sizes)", "sources": cite(species, stated.get("sources") or [], species_file, where)}
     elif size:
-        found = fact(species_file, size["fact"], where)
+        # A fact of the species' file; or, where no paper gives one of this species or a near relative, a general figure of the
+        # overlay (`general_figures`, 22 December 2026), of no species' file, whose own words say that it is general.
+        if "figure" in size:
+            found = (figures or {}).get(size["figure"])
+            if not found or "general figure" not in found["value"] or "not a measurement" not in found["value"]:
+                raise Breach(f"{where}: the overlay holds no general figure {size['figure']!r} that says it is one, and no measurement of this species")
+        else:
+            found = fact(species_file, size["fact"], where)
         keys = ORGANELLE_SIZES.get(size.get("shape"))
         if not keys or sorted(key for key in size if key.endswith(("_um", "_nm"))) != sorted(keys):
             raise Breach(f"{where}: an organelle's size is one of {sorted(ORGANELLE_SIZES)}, with its numbers")
+        # A length with no width (the rhabdite's): the width is the picture's choice, and `width_choice` says so in words.
+        chosen = size.get("width_choice")
+        if chosen is not None and (size["shape"] != "capsule" or not chosen.startswith("the picture's choice") or re.search(r"\d", chosen)):
+            raise Breach(f"{where}: a width the source does not give is said to be the picture's choice, in words with no number")
         for key in keys:
-            for number in size[key]:
+            for number in [] if chosen and key == "across_um" else size[key]:
                 if not re.search(rf"(^|[^\d.]){re.escape(str(number))}([^\d]|$)", found["value"]):
                     raise Breach(f"{where}: the fact {size['fact']!r} does not give {number}")
         # `what`: words for what the fact's number is, where the model's measure takes it as another (a sheet's bilayer
         # separation drawn as its thickness); words only, never a number.
         if re.search(r"\d", size.get("what", "")):
             raise Breach(f"{where}: a size's `what` is words, with no number")
-        out["size"] = {"shape": size["shape"], **{key: size[key] for key in keys}, "label": found["label"], "text": found["value"], "sources": cite(species, found["sources"], species_file, where), **({"what": size["what"]} if size.get("what") else {})}
+        out["size"] = {"shape": size["shape"], **{key: size[key] for key in keys}, "label": found["label"], "text": found["value"], "sources": [own_source(key) for key in found["sources"]] if "figure" in size else cite(species, found["sources"], species_file, where), **({"what": size["what"]} if size.get("what") else {}), **({"width_choice": chosen} if chosen else {}), **({"general": True} if "figure" in size else {})}
     elif item.get("no_size"):
         out["no_size"] = item["no_size"]
     return out
@@ -745,7 +793,7 @@ def build():
             entry = {"id": kind["id"], "species": species, "label": item.get("label") or kind.get("label")}
             # An organelle (a kind of a group that stands on the shelf): no machine, kept apart from the bench's entries.
             if groups[kind["group"]].get("stands") == "shelf":
-                organelles.append(organelle_entry(item, entry, species, species_file, species_path, where, cite))
+                organelles.append(organelle_entry(item, entry, species, species_file, species_path, where, cite, overlay.get("general_figures"), own_source))
                 continue
             # A label of the species' own where its dossier's one term names the kind with a numeral the kind's label lacks
             # (the human's "RNA polymerase II, core complex": RNA polymerase II, beside I and III).
@@ -900,27 +948,19 @@ def build():
         if not kind.get("plain"):
             raise Breach(f"the kind {kind['id']} has no plain line")
     # The units of the law inventory with a size: by the finding of each species' atlas (the inventory's own species
-    # counts as "found"), a measure of a structure of the unit's own kind, or of the family the species builds it from.
+    # counts as "found"), a measure of a structure of the unit's own protein, or of the family the species builds it from;
+    # else a stand-in (22 December 2026): a relative's measure, with whose it is, what it is not of, and why it was taken.
     unit_sizes = overlay.get("unit_sizes")
     if unit_sizes:
-        units = {}
-        for unit, by_finding in unit_sizes["units"].items():
-            if not re.fullmatch(r"unit\.U\d+", unit) or unit in overlay["units_left_out"]["units"]:
-                raise Breach(f"unit_sizes: {unit} is no unit of the law inventory that is a protein assembly")
-            for finding, key in by_finding.items():
-                if finding not in ("found", "different family"):
-                    raise Breach(f"unit_sizes: {unit}: {finding!r} is no finding of an atlas")
-                size = measured_from_file(overlay["measures"][key], f"unit_sizes {unit}", inputs, own_source)
-                # A unit's shape, where one is published for its measure (schema/MACHINE_SHAPES.md: a unit by its page id).
-                shape = shape_of(size, "unit", unit, f"unit_sizes {unit}", inputs)
-                if shape:
-                    size["surface"] = shape
-                units.setdefault(unit, {})[finding] = size
+        units = unit_measures(overlay, inputs, own_source)
         # Why a unit has no size (the overlay's dated sentences), for the units that stay cards: never one that has a size.
         no_size = unit_sizes.get("no_size") or {}
         for unit in no_size:
             if not re.fullmatch(r"unit\.U\d+", unit) or unit in units:
                 raise Breach(f"unit_sizes: {unit} has a size, or is no unit: it cannot say why it has none")
+        for species in unit_sizes["species"]:
+            if not ((overlay.get("borrowed_sizes") or {}).get("species") or {}).get(species, {}).get("says"):
+                raise Breach(f"unit_sizes: {species}: its units may be drawn from another organism's structure, and the overlay's borrowed_sizes has no sentence that says so")
         unit_sizes = {"note": unit_sizes["note"], "species": unit_sizes["species"], "units": units, **({"no_size": no_size} if no_size else {})}
     for key, source in sources.items():
         if source.get("class") not in ("permissive", "non-commercial", "no stated terms"):

@@ -41884,7 +41884,20 @@
     "part": "er",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a sheet of the endoplasmic reticulum (its thickness) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for the sheets was read (Perkins and Allan 2021); it names no species, and by the narrow reading of how far a general figure reaches it stands on the human's shelf alone. Looked for again on 16 December 2026, in Europe PMC's open-access papers on planarians and other triclads with electron microscopy: no paper read gives a size."
+   "size": {
+    "shape": "sheet",
+    "thick_nm": [
+     30,
+     50
+    ],
+    "label": "Endoplasmic reticulum",
+    "text": "a review's general figure, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
+    "sources": [
+     "catalogue:perkins2021"
+    ],
+    "what": "the review's bilayer separation, the distance between a sheet's two membranes, drawn as the sheet's whole thickness",
+    "general": true
+   }
   },
   {
    "id": "golgi-apparatus",
@@ -41895,7 +41908,20 @@
     "part": "golgi",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a Golgi cisterna or stack (its width) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for mammalian cells was read (Martínez-Alonso and others 2013); it does not reach this species. Looked for again on 16 December 2026, in Europe PMC's open-access papers on planarians and other triclads with electron microscopy: no paper read gives a size."
+   "size": {
+    "shape": "stack",
+    "across_um": [
+     0.5,
+     1
+    ],
+    "label": "Golgi apparatus",
+    "text": "a review's general figure for mammalian cells, not a measurement of a planarian, and borrowed for it: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”",
+    "sources": [
+     "catalogue:martinezalonso2013"
+    ],
+    "what": "the review's diameter of the cisternae, drawn as the widest cisterna's",
+    "general": true
+   }
   },
   {
    "id": "mitochondrion",
@@ -41906,7 +41932,23 @@
     "part": "mitochondria",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a mitochondrion (its width and length) in a cell of the planarian, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. Looked for again on 16 December 2026, in Europe PMC's open-access papers on planarians and other triclads with electron microscopy: no paper read gives a size; the full texts of two papers on planarian mitochondria (2021 and 2024) were not served by Europe PMC that day, and were not asked for again."
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     0.5,
+     1
+    ],
+    "long_um": [
+     1,
+     5
+    ],
+    "label": "Mitochondrion",
+    "text": "a review's general figure, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “Mitochondria typically appear as ovoid or tubular structures approximately 0.5–1 μm in width and 1–5 μm in length”; the review is of the cells that line blood vessels, and names no species there",
+    "sources": [
+     "catalogue:grossini2025"
+    ],
+    "general": true
+   }
   },
   {
    "id": "rhabdite",
@@ -41917,7 +41959,21 @@
     "part": "rhabdites",
     "file": "data/species/planarian.json"
    },
-   "no_size": "Looked for on 16 December 2026: one paper, read in full (Hayes MJ 2017, Biology Open 6:571, doi 10.1242/bio.024554, CC BY 3.0), gives the rhabdites of another planarian, Polycelis tenuis, as pointed, elongated granules 8.5 ± 4.5 µm long by electron microscopy (100 measured): an indication, from one paper and another genus. It gives no width, so the rhabdite stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     1.4
+    ],
+    "long_um": [
+     8.5
+    ],
+    "label": "Rhabdite",
+    "text": "in another planarian, Polycelis tenuis, its rhabdites in the outer ventral epidermal layer, by transmission electron microscopy: “pointed, elongated granules (8.5±4.5 µm long, n =100)”; the paper gives no width, and no length for the other planarian it examined, Schmidtea polychroa",
+    "sources": [
+     "planarian:hayes2017"
+    ],
+    "width_choice": "the picture's choice, about a sixth of its length: the paper gives none"
+   }
   }
  ]
 }

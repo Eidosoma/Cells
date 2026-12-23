@@ -348,10 +348,16 @@ filament of 36 subunits, 99.2 nm (8V2O), each said to be a stretch of a filament
 cilium's larger pieces. No deposited model holds the nine doublets round the central pair, nor a whole centriole or
 basal body; those found hold a part: one doublet's 96 nm repeat (the human's 8J07, Trypanosoma brucei's 9E5C), the
 central apparatus alone (Chlamydomonas reinhardtii's 7SQC, the mouse sperm's 9IJJ, in situ) and the centriole's
-cartwheel (Trichonympha agilis's SAS-6, 9ZMK). On the shelf the rhabdite stands as a card: one paper (Hayes 2017) gives
-another planarian's, Polycelis tenuis's, as 8.5 ± 4.5 µm long by electron microscopy, an indication, and no width. The
-endoplasmic reticulum, the Golgi apparatus and the mitochondrion stay cards: looked for again the same day, no paper
-read gives a size.
+cartwheel (Trichonympha agilis's SAS-6, 9ZMK).
+
+On 22 December 2026 the last of its cards were drawn too, by the owner's decision of that day. All 39 of its units of the law
+inventory stand at a size: 23 at a structure of the unit's own protein in another organism (or of the family the planarian
+builds it from), and sixteen at a relative's that stands in for a unit with none, each panel saying first that it is not a
+structure of what the unit names (`schema/MACHINE_CATALOGUE.md`, "A unit of the law inventory with a size"). On the shelf the
+rhabdite is drawn at another planarian's length, Polycelis tenuis's, 8.5 ± 4.5 µm by electron microscopy (Hayes 2017: one
+paper, an indication); that paper gives no width, and the width is the picture's choice. The endoplasmic reticulum, the
+Golgi apparatus and the mitochondrion are drawn at general figures from three reviews, each said to be general and no
+measurement of a planarian: looked for again, no open paper read gives one in a planarian or another flatworm.
 
 **How the machine dossiers read it: two rules side by side.** A dossier looks for each part of
 a human machine by its narrowest InterPro families (`schema/MACHINE_DOSSIERS.md`). The scan's

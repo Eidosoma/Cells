@@ -82,6 +82,12 @@ const CALLS = {
   "animals.pmca.json": ["planarian/wwpdb-units-m/6A69.cif.gz", "data/catalogue/measures/animals.pmca.json"],
   "animals.ncx.json": ["planarian/wwpdb-units-m/8SGJ.cif.gz", "data/catalogue/measures/animals.ncx.json"],
   "animals.kcc.json": ["planarian/wwpdb-units-m/6KKR.cif.gz", "data/catalogue/measures/animals.kcc.json"],
+  // Two more units' own proteins, and the relatives that stand in for units with no structure of their own (22 December 2026).
+  "animals.cx50-channel.json": ["planarian/wwpdb-units-h/7JJP.cif.gz", "data/catalogue/measures/animals.cx50-channel.json"],
+  "animals.kv4-2.json": ["planarian/wwpdb-units-h/7E8H.cif.gz", "data/catalogue/measures/animals.kv4-2.json"],
+  "animals.bk.json": ["planarian/wwpdb-units-h/6V38.cif.gz", "data/catalogue/measures/animals.bk.json"],
+  "animals.kir2-1.json": ["planarian/wwpdb-units-h/7ZDZ.cif.gz", "data/catalogue/measures/animals.kir2-1.json"],
+  "animals.nkcc1.json": ["planarian/wwpdb-units-h/9C0H.cif.gz", "data/catalogue/measures/animals.nkcc1.json"],
   "ecoli.ftsz.json": ["ecoli/wwpdb-ftsz-m/9WSD.cif.gz", "data/catalogue/measures/ecoli.ftsz.json"],
   "human.proteasome.json": ["human/wwpdb-proteasome-g/7QYB.cif.gz", "data/catalogue/measures/human.proteasome.json", 1.5],
   "human.atp-synthase.json": ["human/wwpdb-atp-synthase-g/8H9T.cif.gz", "data/catalogue/measures/human.atp-synthase.json"],

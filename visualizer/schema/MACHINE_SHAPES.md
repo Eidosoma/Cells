@@ -344,6 +344,11 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `animals.pmca.json` | `planarian/wwpdb-units-m/6A69.cif.gz` | `data/catalogue/measures/animals.pmca.json` | | 1,856 | 34,184 |
 | `animals.ncx.json` | `planarian/wwpdb-units-m/8SGJ.cif.gz` | `data/catalogue/measures/animals.ncx.json` | | 1,252 | 23,549 |
 | `animals.kcc.json` | `planarian/wwpdb-units-m/6KKR.cif.gz` | `data/catalogue/measures/animals.kcc.json` | | 1,580 | 29,070 |
+| `animals.cx50-channel.json` | `planarian/wwpdb-units-h/7JJP.cif.gz` | `data/catalogue/measures/animals.cx50-channel.json` | | 5,340 | 93,689 |
+| `animals.kv4-2.json` | `planarian/wwpdb-units-h/7E8H.cif.gz` | `data/catalogue/measures/animals.kv4-2.json` | | 9,608 | 172,925 |
+| `animals.bk.json` | `planarian/wwpdb-units-h/6V38.cif.gz` | `data/catalogue/measures/animals.bk.json` | | 5,448 | 99,639 |
+| `animals.kir2-1.json` | `planarian/wwpdb-units-h/7ZDZ.cif.gz` | `data/catalogue/measures/animals.kir2-1.json` | | 3,004 | 54,019 |
+| `animals.nkcc1.json` | `planarian/wwpdb-units-h/9C0H.cif.gz` | `data/catalogue/measures/animals.nkcc1.json` | | 2,612 | 48,009 |
 | `ecoli.ftsz.json` | `ecoli/wwpdb-ftsz-m/9WSD.cif.gz` | `data/catalogue/measures/ecoli.ftsz.json` | | 1,980 | 35,293 |
 | `human.proteasome.json` | `human/wwpdb-proteasome-g/7QYB.cif.gz` | `data/catalogue/measures/human.proteasome.json` | `--width 1.5` | 10,896 | 184,515 |
 | `human.atp-synthase.json` | `human/wwpdb-atp-synthase-g/8H9T.cif.gz` | `data/catalogue/measures/human.atp-synthase.json` | | 11,280 | 197,004 |

@@ -13,6 +13,7 @@
    "data/catalogue/dossiers/syn3a.json",
    "data/catalogue/dossiers/thalecress.json",
    "data/catalogue/gather.json",
+   "data/catalogue/measures/animals.bk.json",
    "data/catalogue/measures/animals.cav1-2.json",
    "data/catalogue/measures/animals.cav1-3.json",
    "data/catalogue/measures/animals.cav2-1.json",
@@ -21,19 +22,23 @@
    "data/catalogue/measures/animals.cav3-1.json",
    "data/catalogue/measures/animals.cav3-3.json",
    "data/catalogue/measures/animals.connexin-channel.json",
+   "data/catalogue/measures/animals.cx50-channel.json",
    "data/catalogue/measures/animals.hcn1.json",
    "data/catalogue/measures/animals.hcn4.json",
    "data/catalogue/measures/animals.innexin-channel.json",
    "data/catalogue/measures/animals.ip3r.json",
    "data/catalogue/measures/animals.kcc.json",
+   "data/catalogue/measures/animals.kir2-1.json",
    "data/catalogue/measures/animals.kv1-2.json",
    "data/catalogue/measures/animals.kv1-3.json",
    "data/catalogue/measures/animals.kv2-1.json",
    "data/catalogue/measures/animals.kv3-1.json",
+   "data/catalogue/measures/animals.kv4-2.json",
    "data/catalogue/measures/animals.nav1-2.json",
    "data/catalogue/measures/animals.nav1-3.json",
    "data/catalogue/measures/animals.nav1-6.json",
    "data/catalogue/measures/animals.ncx.json",
+   "data/catalogue/measures/animals.nkcc1.json",
    "data/catalogue/measures/animals.pmca.json",
    "data/catalogue/measures/animals.ribosome.json",
    "data/catalogue/measures/animals.serca.json",
@@ -121,6 +126,7 @@
    "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json",
    "data/catalogue/measures/physarum.spherulin-3a.json",
    "data/catalogue/overlay.json",
+   "data/catalogue/shapes/animals.bk.json",
    "data/catalogue/shapes/animals.cav1-2.json",
    "data/catalogue/shapes/animals.cav1-3.json",
    "data/catalogue/shapes/animals.cav2-1.json",
@@ -129,19 +135,23 @@
    "data/catalogue/shapes/animals.cav3-1.json",
    "data/catalogue/shapes/animals.cav3-3.json",
    "data/catalogue/shapes/animals.connexin-channel.json",
+   "data/catalogue/shapes/animals.cx50-channel.json",
    "data/catalogue/shapes/animals.hcn1.json",
    "data/catalogue/shapes/animals.hcn4.json",
    "data/catalogue/shapes/animals.innexin-channel.json",
    "data/catalogue/shapes/animals.ip3r.json",
    "data/catalogue/shapes/animals.kcc.json",
+   "data/catalogue/shapes/animals.kir2-1.json",
    "data/catalogue/shapes/animals.kv1-2.json",
    "data/catalogue/shapes/animals.kv1-3.json",
    "data/catalogue/shapes/animals.kv2-1.json",
    "data/catalogue/shapes/animals.kv3-1.json",
+   "data/catalogue/shapes/animals.kv4-2.json",
    "data/catalogue/shapes/animals.nav1-2.json",
    "data/catalogue/shapes/animals.nav1-3.json",
    "data/catalogue/shapes/animals.nav1-6.json",
    "data/catalogue/shapes/animals.ncx.json",
+   "data/catalogue/shapes/animals.nkcc1.json",
    "data/catalogue/shapes/animals.pmca.json",
    "data/catalogue/shapes/animals.ribosome.json",
    "data/catalogue/shapes/animals.serca.json",
@@ -2074,7 +2084,7 @@
   }
  ],
  "unit_sizes": {
-  "note": "Decided 17 November 2026 (step C of the Machines tab): a unit of the law inventory takes a size only from a structure of its own kind, of any organism, and its panel names that organism; where a species' atlas finds the unit built from another family, from a structure of that family. A unit with no such structure stays a card. These sizes stand on the animals' benches; the units of the other species stay cards.",
+  "note": "Decided 22 December 2026, by the owner: a unit of the law inventory with no structure of its own protein may be drawn at the size of a relative's, each panel saying plainly whose structure stands there and that it is an approximation (the decision of 13 December 2026, for the machines of the planarian, now for the units and for the other benches). In order: a structure of the species' own protein; of the same protein in another organism; of the nearest member of the protein's family; and, for a unit that names a current, of one well-studied channel that carries such a current. In the last two (`stand_in`) the panel says that the structure is not of what the unit names. A unit none of these fits honestly stays a card with its reason. These sizes stand on the benches of the species listed; the units of the other species stay cards.",
   "species": [
    "human",
    "mouse",
@@ -6799,37 +6809,1850 @@
       "triangles": 1580
      }
     }
+   },
+   "unit.U19": {
+    "found": {
+     "shape": "measured",
+     "entry": "7ZDZ",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.kir2-1.json",
+     "whole": {
+      "across_nm": [
+       13.3,
+       7.5,
+       7.5
+      ],
+      "farthest_nm": [
+       12.1,
+       8.2,
+       8.3
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Inward rectifier potassium channel 2, chain A",
+       "entity": "1",
+       "across_nm": [
+        14.2,
+        5.0,
+        3.1
+       ],
+       "centre_nm": [
+        0.04,
+        1.33,
+        -0.93
+       ],
+       "axes": [
+        [
+         0.9314,
+         0.3403,
+         0.1292
+        ],
+        [
+         -0.2455,
+         0.3251,
+         0.9132
+        ],
+        [
+         0.2688,
+         -0.8823,
+         0.3864
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Inward rectifier potassium channel 2, chain B",
+       "entity": "1",
+       "across_nm": [
+        14.3,
+        5.1,
+        3.1
+       ],
+       "centre_nm": [
+        0.0,
+        -0.94,
+        -1.32
+       ],
+       "axes": [
+        [
+         0.9309,
+         0.1251,
+         -0.3432
+        ],
+        [
+         -0.237,
+         0.9217,
+         -0.3071
+        ],
+        [
+         0.2779,
+         0.3672,
+         0.8876
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Inward rectifier potassium channel 2, chain C",
+       "entity": "1",
+       "across_nm": [
+        14.3,
+        5.0,
+        3.0
+       ],
+       "centre_nm": [
+        -0.04,
+        -1.33,
+        0.92
+       ],
+       "axes": [
+        [
+         0.9275,
+         -0.3513,
+         -0.1277
+        ],
+        [
+         0.2471,
+         0.3198,
+         0.9147
+        ],
+        [
+         -0.2805,
+         -0.8799,
+         0.3835
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Inward rectifier potassium channel 2, chain D",
+       "entity": "1",
+       "across_nm": [
+        14.2,
+        5.1,
+        3.1
+       ],
+       "centre_nm": [
+        0.0,
+        0.92,
+        1.34
+       ],
+       "axes": [
+        [
+         0.927,
+         -0.1343,
+         0.3501
+        ],
+        [
+         0.2487,
+         0.9189,
+         -0.3061
+        ],
+        [
+         -0.2806,
+         0.3708,
+         0.8853
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.756,
+      0.756
+     ],
+     "beside": null,
+     "note": "the four Kir2.1 subunits",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7zdz"
+     ],
+     "surface": {
+      "file": "shapes/animals.kir2-1.json",
+      "of": "animals",
+      "entry": "7ZDZ",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 3004
+     }
+    }
+   },
+   "unit.U45": {
+    "found": {
+     "shape": "measured",
+     "entry": "9C0H",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.nkcc1.json",
+     "whole": {
+      "across_nm": [
+       13.0,
+       12.8,
+       6.1
+      ],
+      "farthest_nm": [
+       13.5,
+       11.1,
+       6.6
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Solute carrier family 12 member 2, chain A",
+       "entity": "1",
+       "across_nm": [
+        16.5,
+        6.5,
+        4.5
+       ],
+       "centre_nm": [
+        0.0,
+        -1.05,
+        0.85
+       ],
+       "axes": [
+        [
+         0.746,
+         0.658,
+         0.1026
+        ],
+        [
+         -0.6638,
+         0.7471,
+         0.0348
+        ],
+        [
+         -0.0537,
+         -0.0941,
+         0.9941
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Solute carrier family 12 member 2, chain B",
+       "entity": "1",
+       "across_nm": [
+        16.5,
+        6.5,
+        4.5
+       ],
+       "centre_nm": [
+        0.0,
+        1.05,
+        -0.85
+       ],
+       "axes": [
+        [
+         0.7406,
+         -0.664,
+         -0.1027
+        ],
+        [
+         0.6699,
+         0.7416,
+         0.0361
+        ],
+        [
+         0.0522,
+         -0.0955,
+         0.9941
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.721,
+      0.721
+     ],
+     "beside": null,
+     "note": "the two NKCC1 subunits, each with its part inside the cell; the drug bound in the entry, bumetanide, is left out of the measure",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb9c0h"
+     ],
+     "surface": {
+      "file": "shapes/animals.nkcc1.json",
+      "of": "animals",
+      "entry": "9C0H",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 2612
+     }
+    }
+   },
+   "unit.U05": {
+    "found": {
+     "as": "unit.U06",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv1.1 channel",
+      "stands": "the Kv1.2 channel of the rat",
+      "why": "The Protein Data Bank holds no whole Kv1.1 channel, only a domain of one (a search of it by the protein's sequence, 22 December 2026). Kv1.2 is of the same family, Kv1, and the one whose structure the law inventory itself names for this unit (entry 2A79, whose data entry 3LUT refines again): of the 503 residues that align, 80% are the same."
+     }
+    }
+   },
+   "unit.U08": {
+    "found": {
+     "as": "unit.U06",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv1.4 channel",
+      "stands": "the Kv1.2 channel of the rat",
+      "why": "The Protein Data Bank holds no whole Kv1.4 channel, only small pieces of one (a search of it by the protein's sequence, 22 December 2026). Kv1.2 is of the same family, Kv1, and the one whose structure the law inventory itself names for this unit (entry 2A79, whose data entry 3LUT refines again): of the 465 residues that align, 73% are the same. Kv1.3, also measured here, is two points nearer."
+     }
+    }
+   },
+   "unit.U09": {
+    "found": {
+     "as": "unit.U06",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv1.5 channel",
+      "stands": "the Kv1.2 channel of the rat",
+      "why": "The Protein Data Bank holds no whole Kv1.5 channel (a search of it by the protein's sequence, 22 December 2026). Kv1.2 is of the same family, Kv1, and the one whose structure the law inventory itself names for this unit (entry 2A79, whose data entry 3LUT refines again): of the 415 residues that align, 77% are the same."
+     }
+    }
+   },
+   "unit.U10": {
+    "found": {
+     "as": "unit.U06",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv1.6 channel",
+      "stands": "the Kv1.2 channel of the rat",
+      "why": "The Protein Data Bank holds no whole Kv1.6 channel (a search of it by the protein's sequence, 22 December 2026). Kv1.2 is of the same family, Kv1, and the one whose structure the law inventory itself names for this unit (entry 2A79, whose data entry 3LUT refines again): of the 492 residues that align, 69% are the same. Kv1.3, also measured here, is two points nearer."
+     }
+    }
+   },
+   "unit.U12": {
+    "found": {
+     "as": "unit.U11",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv2.2 channel",
+      "stands": "the human Kv2.1 channel",
+      "why": "The Protein Data Bank holds no Kv2.2 channel (a search of it by the protein's sequence, 22 December 2026). Kv2.1 is the other member of its family, Kv2: of the 912 residues that align, 63% are the same."
+     }
+    }
+   },
+   "unit.U14": {
+    "found": {
+     "as": "unit.U13",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv3.2 channel",
+      "stands": "the human Kv3.1 channel",
+      "why": "The Protein Data Bank holds no whole Kv3.2 channel (a search of it by the protein's sequence, 22 December 2026). Kv3.1 is the one member of its family, Kv3, that has one there: of the 552 residues that align, 70% are the same."
+     }
+    }
+   },
+   "unit.U15": {
+    "found": {
+     "as": "unit.U13",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv3.3 channel",
+      "stands": "the human Kv3.1 channel",
+      "why": "The Protein Data Bank holds no whole Kv3.3 channel (a search of it by the protein's sequence, 22 December 2026). Kv3.1 is the one member of its family, Kv3, that has one there: of the 592 residues that align, 67% are the same."
+     }
+    }
+   },
+   "unit.U16": {
+    "found": {
+     "as": "unit.U13",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the Kv3.4 channel",
+      "stands": "the human Kv3.1 channel",
+      "why": "The Protein Data Bank holds no whole Kv3.4 channel (a search of it by the protein's sequence, 22 December 2026). Kv3.1 is the one member of its family, Kv3, that has one there: of the 524 residues that align, 73% are the same."
+     }
+    }
+   },
+   "unit.U21": {
+    "found": {
+     "as": "unit.U22",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "the HCN2 channel",
+      "stands": "the human HCN4 channel",
+      "why": "The Protein Data Bank holds no whole HCN2 channel, only one end of it and chimeras of it with HCN1 (a search of it by the protein's sequence, 22 December 2026). HCN4 is its nearest relative there: of the 518 residues that align, 90% are the same. The law inventory refers to HCN1's structure (entry 5U6O), 85% the same."
+     }
+    }
+   },
+   "unit.U37": {
+    "found": {
+     "shape": "measured",
+     "entry": "7JJP",
+     "of": "Ovis aries",
+     "from": "data/catalogue/measures/animals.cx50-channel.json",
+     "whole": {
+      "across_nm": [
+       18.7,
+       8.1,
+       8.1
+      ],
+      "farthest_nm": [
+       15.4,
+       8.7,
+       8.8
+      ],
+      "axes": [
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ]
+      ]
+     },
+     "outline": "parts",
+     "parts": [
+      {
+       "id": "connexon-1",
+       "label": "A connexon, in one cell's membrane",
+       "across_nm": [
+        8.4,
+        8.1,
+        8.1
+       ],
+       "centre_nm": [
+        0.0,
+        -3.73,
+        0.0
+       ],
+       "axes": [
+        [
+         -0.0004,
+         1.0,
+         0.001
+        ],
+        [
+         0.9384,
+         0.0007,
+         -0.3457
+        ],
+        [
+         -0.3457,
+         0.0008,
+         -0.9384
+        ]
+       ],
+       "farthest_nm": [
+        8.1,
+        9.0,
+        8.2
+       ],
+       "chains": [
+        "chain-A",
+        "chain-B",
+        "chain-C",
+        "chain-D",
+        "chain-E",
+        "chain-F"
+       ]
+      },
+      {
+       "id": "connexon-2",
+       "label": "A connexon, in the other cell's membrane",
+       "across_nm": [
+        8.4,
+        8.1,
+        8.1
+       ],
+       "centre_nm": [
+        0.0,
+        3.73,
+        0.0
+       ],
+       "axes": [
+        [
+         0.0004,
+         1.0,
+         -0.0009
+        ],
+        [
+         0.9983,
+         -0.0003,
+         0.0574
+        ],
+        [
+         0.0574,
+         -0.0009,
+         -0.9983
+        ]
+       ],
+       "farthest_nm": [
+        8.1,
+        8.7,
+        8.7
+       ],
+       "chains": [
+        "chain-G",
+        "chain-H",
+        "chain-I",
+        "chain-J",
+        "chain-K",
+        "chain-L"
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Gap junction alpha-8 protein, chain A",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        -1.96,
+        -3.73,
+        -1.29
+       ],
+       "axes": [
+        [
+         0.1647,
+         0.9861,
+         -0.0211
+        ],
+        [
+         0.0777,
+         0.0083,
+         0.9969
+        ],
+        [
+         0.9833,
+         -0.1658,
+         -0.0753
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Gap junction alpha-8 protein, chain B",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        -2.1,
+        -3.73,
+        1.05
+       ],
+       "axes": [
+        [
+         0.064,
+         0.9861,
+         -0.1531
+        ],
+        [
+         0.9023,
+         0.0084,
+         0.4309
+        ],
+        [
+         0.4262,
+         -0.1658,
+         -0.8893
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Gap junction alpha-8 protein, chain C",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        -0.14,
+        -3.73,
+        2.34
+       ],
+       "axes": [
+        [
+         -0.1007,
+         0.9861,
+         -0.132
+        ],
+        [
+         0.8243,
+         0.0084,
+         -0.566
+        ],
+        [
+         -0.5571,
+         -0.1658,
+         -0.8137
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Gap junction alpha-8 protein, chain D",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        1.96,
+        -3.73,
+        1.29
+       ],
+       "axes": [
+        [
+         -0.1647,
+         0.9861,
+         0.0212
+        ],
+        [
+         0.0782,
+         -0.0084,
+         0.9969
+        ],
+        [
+         0.9832,
+         0.1659,
+         -0.0757
+        ]
+       ]
+      },
+      {
+       "id": "chain-E",
+       "label": "Gap junction alpha-8 protein, chain E",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        2.1,
+        -3.73,
+        -1.05
+       ],
+       "axes": [
+        [
+         -0.0641,
+         0.9861,
+         0.1533
+        ],
+        [
+         0.9024,
+         -0.0083,
+         0.4309
+        ],
+        [
+         0.4262,
+         0.1659,
+         -0.8893
+        ]
+       ]
+      },
+      {
+       "id": "chain-F",
+       "label": "Gap junction alpha-8 protein, chain F",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        0.14,
+        -3.73,
+        -2.34
+       ],
+       "axes": [
+        [
+         0.1006,
+         0.9861,
+         0.1321
+        ],
+        [
+         0.8245,
+         -0.0083,
+         -0.5658
+        ],
+        [
+         -0.5568,
+         0.1659,
+         -0.8139
+        ]
+       ]
+      },
+      {
+       "id": "chain-G",
+       "label": "Gap junction alpha-8 protein, chain G",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        -2.01,
+        3.73,
+        1.21
+       ],
+       "axes": [
+        [
+         -0.1637,
+         0.9861,
+         -0.0279
+        ],
+        [
+         -0.1189,
+         0.0084,
+         0.9929
+        ],
+        [
+         0.9793,
+         0.1658,
+         0.1159
+        ]
+       ]
+      },
+      {
+       "id": "chain-H",
+       "label": "Gap junction alpha-8 protein, chain H",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        -2.05,
+        3.73,
+        -1.13
+       ],
+       "axes": [
+        [
+         -0.0577,
+         0.9861,
+         -0.1558
+        ],
+        [
+         0.9193,
+         -0.0084,
+         -0.3934
+        ],
+        [
+         -0.3893,
+         -0.1659,
+         -0.9061
+        ]
+       ]
+      },
+      {
+       "id": "chain-I",
+       "label": "Gap junction alpha-8 protein, chain I",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        -0.05,
+        3.73,
+        -2.35
+       ],
+       "axes": [
+        [
+         0.106,
+         0.9861,
+         -0.1279
+        ],
+        [
+         0.8006,
+         -0.0083,
+         0.5991
+        ],
+        [
+         0.5897,
+         -0.1659,
+         -0.7904
+        ]
+       ]
+      },
+      {
+       "id": "chain-J",
+       "label": "Gap junction alpha-8 protein, chain J",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        2.01,
+        3.73,
+        -1.21
+       ],
+       "axes": [
+        [
+         0.1637,
+         0.9861,
+         0.0278
+        ],
+        [
+         -0.1185,
+         -0.0083,
+         0.9929
+        ],
+        [
+         0.9794,
+         -0.1658,
+         0.1155
+        ]
+       ]
+      },
+      {
+       "id": "chain-K",
+       "label": "Gap junction alpha-8 protein, chain K",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        2.05,
+        3.73,
+        1.13
+       ],
+       "axes": [
+        [
+         0.0577,
+         0.9861,
+         0.1556
+        ],
+        [
+         0.9192,
+         0.0083,
+         -0.3938
+        ],
+        [
+         -0.3896,
+         0.1658,
+         -0.9059
+        ]
+       ]
+      },
+      {
+       "id": "chain-L",
+       "label": "Gap junction alpha-8 protein, chain L",
+       "entity": "1",
+       "across_nm": [
+        8.5,
+        3.4,
+        2.9
+       ],
+       "centre_nm": [
+        0.05,
+        3.73,
+        2.35
+       ],
+       "axes": [
+        [
+         -0.1059,
+         0.9861,
+         0.1277
+        ],
+        [
+         0.8006,
+         0.0084,
+         0.5992
+        ],
+        [
+         0.5898,
+         0.1657,
+         -0.7903
+        ]
+       ]
+      }
+     ],
+     "between_nm": 7.5,
+     "kinds": 1,
+     "modelled": [
+      0.445,
+      0.445
+     ],
+     "beside": null,
+     "note": "the gap-junction channel of the sheep's eye lens, which connexins 46 and 50 build together, held in a nanodisc; this entry builds all twelve of its chains as connexin 50",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part connexon-1's centre to the part connexon-2's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7jjp"
+     ],
+     "surface": {
+      "file": "shapes/animals.cx50-channel.json",
+      "of": "animals",
+      "entry": "7JJP",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 5340
+     },
+     "stand_in": {
+      "for": "family",
+      "not": "a channel of connexin 45",
+      "stands": "the connexin 50 channel of the sheep's eye lens",
+      "why": "The Protein Data Bank holds no channel of connexin 45 (a search of it by the protein's sequence, 22 December 2026). Connexin 50 is the nearest of the connexins that have one there: of the 272 residues that align, 45% are the same."
+     }
+    },
+    "different family": {
+     "as": "unit.U36",
+     "finding": "different family",
+     "stand_in": {
+      "for": "family",
+      "not": "a channel of connexin 45",
+      "stands": "the innexin-6 channel of the worm Caenorhabditis elegans",
+      "why": "The unit names connexins, and this species' atlas finds its gap junctions built from another family, the innexins. What is drawn is of that family, as for the generic gap-junction channel here."
+     }
+    }
+   },
+   "unit.U38": {
+    "found": {
+     "as": "unit.U37",
+     "finding": "found",
+     "stand_in": {
+      "for": "family",
+      "not": "a channel of connexins 40 and 37",
+      "stands": "the connexin 50 channel of the sheep's eye lens",
+      "why": "The Protein Data Bank holds no whole channel of connexin 40 or of connexin 37 (a search of it by the protein's sequence, 22 December 2026). Connexin 50 is the nearest of the connexins that have one there: of the residues that align, 63% are the same as connexin 40's and 57% as connexin 37's. The channel drawn has one kind of connexin in both halves, where the unit has connexin 40 in one and connexin 37 in the other."
+     }
+    },
+    "different family": {
+     "as": "unit.U36",
+     "finding": "different family",
+     "stand_in": {
+      "for": "family",
+      "not": "a channel of connexins 40 and 37",
+      "stands": "the innexin-6 channel of the worm Caenorhabditis elegans",
+      "why": "The unit names connexins, and this species' atlas finds its gap junctions built from another family, the innexins. What is drawn is of that family, as for the generic gap-junction channel here. It has one kind of innexin in both halves, where the unit has two connexins."
+     }
+    }
+   },
+   "unit.U04": {
+    "found": {
+     "as": "unit.U01",
+     "finding": "found",
+     "stand_in": {
+      "for": "current",
+      "not": "the current this unit names, which is of no one protein",
+      "stands": "the human NaV1.2 channel",
+      "why": "It is one of the four sodium channels the law inventory lists as possible carriers of this current, and the one it takes the assembly from. Which of them carries the current is not known here."
+     }
+    }
+   },
+   "unit.U17": {
+    "found": {
+     "shape": "measured",
+     "entry": "7E8H",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.kv4-2.json",
+     "whole": {
+      "across_nm": [
+       26.2,
+       18.5,
+       11.9
+      ],
+      "farthest_nm": [
+       19.4,
+       20.7,
+       14.5
+      ],
+      "axes": [
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        -1.0
+       ]
+      ]
+     },
+     "outline": "parts",
+     "parts": [
+      {
+       "id": "channel",
+       "label": "The channel (four Kv4.2 subunits)",
+       "across_nm": [
+        13.9,
+        9.6,
+        9.6
+       ],
+       "centre_nm": [
+        0.0,
+        -4.7,
+        0.0
+       ],
+       "axes": [
+        [
+         0.0,
+         1.0,
+         0.0
+        ],
+        [
+         0.8066,
+         0.0,
+         -0.5911
+        ],
+        [
+         -0.5911,
+         0.0,
+         -0.8066
+        ]
+       ],
+       "farthest_nm": [
+        11.6,
+        10.3,
+        10.4
+       ],
+       "entities": [
+        "4"
+       ],
+       "hue": "bioIon"
+      },
+      {
+       "id": "kchip",
+       "label": "KChIP1, inside the cell",
+       "across_nm": [
+        15.4,
+        15.3,
+        4.0
+       ],
+       "centre_nm": [
+        0.0,
+        -8.18,
+        0.0
+       ],
+       "axes": [
+        [
+         0.8485,
+         0.0,
+         -0.5292
+        ],
+        [
+         0.5292,
+         0.0,
+         0.8485
+        ],
+        [
+         0.0,
+         -1.0,
+         0.0
+        ]
+       ],
+       "farthest_nm": [
+        12.1,
+        12.0,
+        3.5
+       ],
+       "entities": [
+        "3",
+        "5"
+       ],
+       "hue": "edge"
+      },
+      {
+       "id": "dpp6",
+       "label": "DPP6, outside the cell",
+       "across_nm": [
+        22.7,
+        12.3,
+        9.6
+       ],
+       "centre_nm": [
+        0.0,
+        4.81,
+        0.0
+       ],
+       "axes": [
+        [
+         1.0,
+         0.0,
+         0.0016
+        ],
+        [
+         -0.0016,
+         0.0,
+         1.0
+        ],
+        [
+         0.0,
+         -1.0,
+         0.0
+        ]
+       ],
+       "farthest_nm": [
+        20.7,
+        13.3,
+        13.3
+       ],
+       "entities": [
+        "1",
+        "2"
+       ],
+       "hue": "bioPump"
+      }
+     ],
+     "chains": [
+      {
+       "id": "chain-J",
+       "label": "Dipeptidyl aminopeptidase-like protein 6, chain J",
+       "entity": "1",
+       "across_nm": [
+        9.5,
+        7.0,
+        5.9
+       ],
+       "centre_nm": [
+        2.7,
+        5.52,
+        -2.94
+       ],
+       "axes": [
+        [
+         0.0845,
+         0.9719,
+         -0.2196
+        ],
+        [
+         -0.1323,
+         0.2293,
+         0.9643
+        ],
+        [
+         0.9876,
+         -0.0524,
+         0.1479
+        ]
+       ]
+      },
+      {
+       "id": "chain-I",
+       "label": "Dipeptidyl aminopeptidase-like protein 6, chain I",
+       "entity": "2",
+       "across_nm": [
+        9.5,
+        6.9,
+        5.8
+       ],
+       "centre_nm": [
+        6.34,
+        4.1,
+        1.26
+       ],
+       "axes": [
+        [
+         0.4857,
+         0.872,
+         0.0605
+        ],
+        [
+         0.1113,
+         -0.1303,
+         0.9852
+        ],
+        [
+         0.867,
+         -0.4718,
+         -0.1603
+        ]
+       ]
+      },
+      {
+       "id": "chain-F",
+       "label": "Kv channel-interacting protein 1, chain F",
+       "entity": "3",
+       "across_nm": [
+        6.0,
+        4.2,
+        3.3
+       ],
+       "centre_nm": [
+        0.5,
+        -8.19,
+        -4.57
+       ],
+       "axes": [
+        [
+         -0.5109,
+         -0.2624,
+         0.8186
+        ],
+        [
+         0.4668,
+         0.715,
+         0.5206
+        ],
+        [
+         -0.7219,
+         0.648,
+         -0.2428
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Potassium voltage-gated channel subfamily D member 2, chain B",
+       "entity": "4",
+       "across_nm": [
+        14.1,
+        8.8,
+        3.8
+       ],
+       "centre_nm": [
+        -0.14,
+        -4.69,
+        -2.09
+       ],
+       "axes": [
+        [
+         0.1878,
+         0.9783,
+         -0.0879
+        ],
+        [
+         0.7788,
+         -0.2028,
+         -0.5936
+        ],
+        [
+         -0.5985,
+         0.0431,
+         -0.8
+        ]
+       ]
+      },
+      {
+       "id": "chain-E",
+       "label": "Kv channel-interacting protein 1, chain E",
+       "entity": "5",
+       "across_nm": [
+        5.9,
+        4.2,
+        3.4
+       ],
+       "centre_nm": [
+        4.58,
+        -8.17,
+        0.46
+       ],
+       "axes": [
+        [
+         0.8217,
+         0.2576,
+         0.5083
+        ],
+        [
+         -0.508,
+         0.7353,
+         0.4485
+        ],
+        [
+         -0.2582,
+         -0.6268,
+         0.7351
+        ]
+       ]
+      },
+      {
+       "id": "chain-A",
+       "label": "Potassium voltage-gated channel subfamily D member 2, chain A",
+       "entity": "4",
+       "across_nm": [
+        14.0,
+        8.8,
+        3.9
+       ],
+       "centre_nm": [
+        2.09,
+        -4.7,
+        -0.13
+       ],
+       "axes": [
+        [
+         0.082,
+         0.9789,
+         0.1869
+        ],
+        [
+         0.5911,
+         -0.1988,
+         0.7817
+        ],
+        [
+         0.8024,
+         0.0464,
+         -0.5949
+        ]
+       ]
+      },
+      {
+       "id": "chain-L",
+       "label": "Dipeptidyl aminopeptidase-like protein 6, chain L",
+       "entity": "1",
+       "across_nm": [
+        9.5,
+        7.0,
+        5.9
+       ],
+       "centre_nm": [
+        -2.7,
+        5.52,
+        2.94
+       ],
+       "axes": [
+        [
+         -0.0845,
+         0.9719,
+         0.2196
+        ],
+        [
+         -0.1322,
+         -0.2293,
+         0.9643
+        ],
+        [
+         0.9876,
+         0.0524,
+         0.1479
+        ]
+       ]
+      },
+      {
+       "id": "chain-K",
+       "label": "Dipeptidyl aminopeptidase-like protein 6, chain K",
+       "entity": "2",
+       "across_nm": [
+        9.5,
+        6.9,
+        5.8
+       ],
+       "centre_nm": [
+        -6.34,
+        4.1,
+        -1.26
+       ],
+       "axes": [
+        [
+         -0.4857,
+         0.872,
+         -0.0605
+        ],
+        [
+         0.1113,
+         0.1303,
+         0.9852
+        ],
+        [
+         0.867,
+         0.4718,
+         -0.1603
+        ]
+       ]
+      },
+      {
+       "id": "chain-H",
+       "label": "Kv channel-interacting protein 1, chain H",
+       "entity": "3",
+       "across_nm": [
+        6.0,
+        4.2,
+        3.3
+       ],
+       "centre_nm": [
+        -0.5,
+        -8.19,
+        4.57
+       ],
+       "axes": [
+        [
+         -0.5109,
+         0.2625,
+         0.8186
+        ],
+        [
+         -0.4667,
+         0.715,
+         -0.5206
+        ],
+        [
+         -0.7219,
+         -0.648,
+         -0.2428
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Potassium voltage-gated channel subfamily D member 2, chain D",
+       "entity": "4",
+       "across_nm": [
+        14.1,
+        8.8,
+        3.8
+       ],
+       "centre_nm": [
+        0.14,
+        -4.69,
+        2.09
+       ],
+       "axes": [
+        [
+         -0.1878,
+         0.9783,
+         0.0879
+        ],
+        [
+         0.7787,
+         0.2028,
+         -0.5937
+        ],
+        [
+         -0.5986,
+         -0.043,
+         -0.7999
+        ]
+       ]
+      },
+      {
+       "id": "chain-G",
+       "label": "Kv channel-interacting protein 1, chain G",
+       "entity": "5",
+       "across_nm": [
+        5.9,
+        4.2,
+        3.4
+       ],
+       "centre_nm": [
+        -4.58,
+        -8.17,
+        -0.46
+       ],
+       "axes": [
+        [
+         0.8215,
+         -0.2573,
+         0.5088
+        ],
+        [
+         0.5084,
+         0.7347,
+         -0.4492
+        ],
+        [
+         -0.2582,
+         0.6277,
+         0.7344
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Potassium voltage-gated channel subfamily D member 2, chain C",
+       "entity": "4",
+       "across_nm": [
+        14.0,
+        8.8,
+        3.9
+       ],
+       "centre_nm": [
+        -2.09,
+        -4.7,
+        0.13
+       ],
+       "axes": [
+        [
+         -0.0821,
+         0.9789,
+         -0.1869
+        ],
+        [
+         0.5911,
+         0.1988,
+         0.7817
+        ],
+        [
+         0.8024,
+         -0.0463,
+         -0.5949
+        ]
+       ]
+      }
+     ],
+     "between_nm": 9.5,
+     "kinds": 5,
+     "modelled": [
+      0.93,
+      1.0
+     ],
+     "beside": null,
+     "note": "four Kv4.2 subunits with four of KChIP1 and four of DPP6",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part channel's centre to the part dpp6's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb7e8h"
+     ],
+     "surface": {
+      "file": "shapes/animals.kv4-2.json",
+      "of": "animals",
+      "entry": "7E8H",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 9608
+     },
+     "stand_in": {
+      "for": "current",
+      "not": "the current this unit names, which is of no one protein",
+      "stands": "the human Kv4.2 channel with its partners KChIP1 and DPP6",
+      "why": "The law inventory lists Kv4.2 and Kv4.3 as possible carriers of this current, and gives such a channel's assembly as four subunits with partners of these two kinds. Which channel carries the current is not known here."
+     }
+    }
+   },
+   "unit.U26": {
+    "found": {
+     "as": "unit.U24",
+     "finding": "found",
+     "stand_in": {
+      "for": "current",
+      "not": "the current this unit names, which is of no one protein",
+      "stands": "the human CaV1.2 channel",
+      "why": "It is one of the two calcium channels the law inventory lists as possible carriers of this current, CaV1.2 and CaV1.3. The inventory's own reference structure is of skeletal muscle's CaV1.1, which is neither, so it is not drawn."
+     }
+    }
+   },
+   "unit.U27": {
+    "found": {
+     "as": "unit.U29",
+     "finding": "found",
+     "stand_in": {
+      "for": "current",
+      "not": "the current this unit names, which is of no one protein",
+      "stands": "the human CaV2.2 channel",
+      "why": "It is one of the five calcium channels the law inventory lists as possible carriers of this current, and its structure is the one the inventory refers to. Which of them carry the current is not known here."
+     }
+    }
+   },
+   "unit.U33": {
+    "found": {
+     "shape": "measured",
+     "entry": "6V38",
+     "of": "Homo sapiens",
+     "from": "data/catalogue/measures/animals.bk.json",
+     "whole": {
+      "across_nm": [
+       12.8,
+       12.7,
+       12.6
+      ],
+      "farthest_nm": [
+       11.8,
+       14.8,
+       14.8
+      ],
+      "axes": [
+       [
+        1.0,
+        0.0,
+        0.0
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        1.0
+       ]
+      ]
+     },
+     "outline": "whole",
+     "parts": [],
+     "chains": [
+      {
+       "id": "chain-A",
+       "label": "Calcium-activated potassium channel subunit alpha-1, chain A",
+       "entity": "1",
+       "across_nm": [
+        17.3,
+        6.1,
+        5.5
+       ],
+       "centre_nm": [
+        0.04,
+        -2.16,
+        1.12
+       ],
+       "axes": [
+        [
+         0.7356,
+         -0.6142,
+         -0.2858
+        ],
+        [
+         0.665,
+         0.7351,
+         0.1317
+        ],
+        [
+         0.1292,
+         -0.287,
+         0.9492
+        ]
+       ]
+      },
+      {
+       "id": "chain-B",
+       "label": "Calcium-activated potassium channel subunit alpha-1, chain B",
+       "entity": "1",
+       "across_nm": [
+        17.3,
+        6.1,
+        5.5
+       ],
+       "centre_nm": [
+        -0.14,
+        1.12,
+        2.15
+       ],
+       "axes": [
+        [
+         0.6848,
+         -0.2883,
+         0.6693
+        ],
+        [
+         0.7218,
+         0.1417,
+         -0.6774
+        ],
+        [
+         0.1005,
+         0.947,
+         0.3051
+        ]
+       ]
+      },
+      {
+       "id": "chain-C",
+       "label": "Calcium-activated potassium channel subunit alpha-1, chain C",
+       "entity": "1",
+       "across_nm": [
+        17.3,
+        6.1,
+        5.5
+       ],
+       "centre_nm": [
+        -0.04,
+        2.15,
+        -1.12
+       ],
+       "axes": [
+        [
+         0.6565,
+         0.6725,
+         0.3417
+        ],
+        [
+         0.7321,
+         -0.6772,
+         -0.0739
+        ],
+        [
+         0.1817,
+         0.2987,
+         -0.9369
+        ]
+       ]
+      },
+      {
+       "id": "chain-D",
+       "label": "Calcium-activated potassium channel subunit alpha-1, chain D",
+       "entity": "1",
+       "across_nm": [
+        17.3,
+        6.1,
+        5.5
+       ],
+       "centre_nm": [
+        0.13,
+        -1.11,
+        -2.15
+       ],
+       "axes": [
+        [
+         0.7096,
+         0.342,
+         -0.6161
+        ],
+        [
+         0.6741,
+         -0.0751,
+         0.7348
+        ],
+        [
+         0.205,
+         -0.9367,
+         -0.2839
+        ]
+       ]
+      }
+     ],
+     "between_nm": null,
+     "kinds": 1,
+     "modelled": [
+      0.821,
+      0.821
+     ],
+     "beside": null,
+     "note": "the four Slo1 subunits of a BK channel, with calcium bound",
+     "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+     "sources": [
+      "catalogue:pdb6v38"
+     ],
+     "surface": {
+      "file": "shapes/animals.bk.json",
+      "of": "animals",
+      "entry": "6V38",
+      "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+      "width_nm": 1.0,
+      "by": "chains",
+      "triangles": 5448
+     },
+     "stand_in": {
+      "for": "current",
+      "not": "the channel this unit names, which the law inventory leaves open between BK and SK",
+      "stands": "the human BK channel (Slo1)",
+      "why": "A BK channel opens with calcium and with voltage, as the unit's does, and both structures the law inventory refers to are of BK. SK channels, which open with calcium alone, are not drawn."
+     }
+    }
    }
-  },
-  "no_size": {
-   "unit.U04": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
-   "unit.U17": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
-   "unit.U26": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
-   "unit.U27": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
-   "unit.U33": "It names no single protein (a current of a cell, or two kinds of channel not told apart), and by the rule of the units' sizes no unit takes another's size: it stays a card (13 December 2026).",
-   "unit.U05": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U08": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U09": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U10": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U12": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U14": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U15": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U16": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U37": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U38": "No entry of the Protein Data Bank over 100 kDa holds the human protein it names (a search by its UniProt accession on 13 December 2026); smaller entries, such as a domain alone, and structures of the same protein in other organisms were not looked for. It stays a card.",
-   "unit.U21": "The one entry of the Protein Data Bank over 100 kDa that holds the human protein it names is a chimera of two channels (a search by its UniProt accession on 13 December 2026; smaller entries were not looked for), so no size is taken from it. It stays a card."
   }
  },
  "borrowed_sizes": {
   "decided": "Decided 13 December 2026, by the owner (\"yes sure\"): the planarian's machines may be drawn at sizes borrowed from other organisms, each panel saying plainly which organism the size comes from. A machine the planarian's proteins make a candidate for by family may take the size of the best-characterised relative's structure; its panel names that organism and entry and says that the size is an approximation for this species, of which the Protein Data Bank holds no structure (the gathering's search by its taxon, 17 November 2026: 0 entries). Its proteins stay candidates by family: no chain or part of the relative's structure is joined to one of them.",
   "before": "Until then (17 to 19 November 2026) only the ribosome, which every cell has, and the vault took a relative's size on the planarian's bench, with five units of the law inventory by the rule of the units' sizes; its other machines, candidates by family, were cards. The organelles' rule for a general figure (20 November 2026), by which a figure reaches a species only as far as its reference's own qualifier, stands as it was: this decision is of the bench's machines.",
+  "extended": "Extended 22 December 2026, by the owner: the same for the units of the law inventory (`unit_sizes`) and for the other species' benches, each species with its own sentence below. A structure of the species' own is taken first, wherever one holds the machine well enough to measure.",
   "species": {
    "planarian": {
     "says": "An approximation for this species: the Protein Data Bank holds no structure of Schmidtea mediterranea (a search by its taxon on 17 November 2026 found none), so the size is that of a relative's structure, the organism and entry named here (decided 13 December 2026)."
+   },
+   "human": {
+    "says": "An approximation for this species: the viewer has measured no whole structure of the human one, so the size is that of a relative's, the organism and entry named here (decided 22 December 2026)."
+   },
+   "mouse": {
+    "says": "An approximation for this species: the viewer has measured no whole structure of the mouse's own, so the size is that of a relative's, the organism and entry named here (decided 22 December 2026)."
+   },
+   "fruitfly": {
+    "says": "An approximation for this species: the viewer has measured no whole structure of the fruit fly's own, so the size is that of a relative's, the organism and entry named here (decided 22 December 2026)."
+   },
+   "thalecress": {
+    "says": "An approximation for this species: the viewer has measured no whole structure of the thale cress's own, so the size is that of a relative's, the organism and entry named here (decided 22 December 2026)."
    }
   }
  },
  "sources": {
+  "catalogue:grossini2025": {
+   "text": "Grossini, Venkatesan and Ola Pour (2025) Mitochondrial Dysfunction in Endothelial Cells: A Key Driver of Organ Disorders and Aging. Antioxidants 14(4):372. Section 2.2, “Structure”: a review's general statement. Read as Europe PMC full text PMC12024085.",
+   "doi": "10.3390/antiox14040372",
+   "licence": "CC BY 4.0, as the article states (“distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license”)",
+   "class": "permissive",
+   "accessed": "2026-12-22"
+  },
+  "catalogue:martinezalonso2013": {
+   "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
+   "doi": "10.3389/fendo.2013.00041",
+   "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
+   "class": "permissive",
+   "accessed": "2026-11-20"
+  },
   "catalogue:pdb1g4a": {
    "text": "Protein Data Bank entry 1G4A: Crystal structures of the HslVU peptidase-ATPase complex reveal an ATP-dependent proteolysis mechanism. X-ray diffraction, 3.0 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/1G4A",
@@ -7062,6 +8885,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-lon/6U5Z.cif.gz"
   },
+  "catalogue:pdb6v38": {
+   "text": "Protein Data Bank entry 6V38: Cryo-EM structure of Ca2+-bound hsSlo1 channel. Electron microscopy, 3.8 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6V38",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "planarian/wwpdb-units-h/6V38.cif.gz"
+  },
   "catalogue:pdb6wg3": {
    "text": "Protein Data Bank entry 6WG3: Cryo-EM structure of human Cohesin-NIPBL-DNA complex. Electron microscopy, 5.3 Å; Homo sapiens (the chains measured), by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/6WG3",
@@ -7101,6 +8932,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-sodium-pump/7E1Z.cif.gz"
+  },
+  "catalogue:pdb7e8h": {
+   "text": "Protein Data Bank entry 7E8H: CryoEM structure of human Kv4.2-DPP6S-KChIP1 complex. Electron microscopy, 4.5 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7E8H",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "planarian/wwpdb-units-h/7E8H.cif.gz"
+  },
+  "catalogue:pdb7jjp": {
+   "text": "Protein Data Bank entry 7JJP: Sheep Connexin-50 at 1.9 angstroms resolution by CryoEM. Electron microscopy, 1.94 Å; Ovis aries, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7JJP",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "planarian/wwpdb-units-h/7JJP.cif.gz"
   },
   "catalogue:pdb7kzm": {
    "text": "Protein Data Bank entry 7KZM: Outer dynein arm bound to doublet microtubules from C. reinhardtii. Electron microscopy, 7.5 Å; Chlamydomonas reinhardtii, by the entry's own source records.",
@@ -7262,6 +9109,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-complex-i-g/7Z7S.cif.gz"
   },
+  "catalogue:pdb7zdz": {
+   "text": "Protein Data Bank entry 7ZDZ: Cryo-EM structure of the human inward-rectifier potassium 2.1 channel (Kir2.1). Electron microscopy, 4.3 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7ZDZ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "planarian/wwpdb-units-h/7ZDZ.cif.gz"
+  },
   "catalogue:pdb8bkz": {
    "text": "Protein Data Bank entry 8BKZ: GroEL:GroES-ATP complex under continuous turnover conditions. Electron microscopy, 2.3 Å; Escherichia coli, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8BKZ",
@@ -7388,6 +9243,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-cytoplasmic-dynein-g/9BLY.cif.gz"
+  },
+  "catalogue:pdb9c0h": {
+   "text": "Protein Data Bank entry 9C0H: Phosphorylated human NKCC1 in complex with bumetanide. Electron microscopy, 2.5 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9C0H",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-22",
+   "saved": "planarian/wwpdb-units-h/9C0H.cif.gz"
   },
   "catalogue:pdb9dzz": {
    "text": "Protein Data Bank entry 9DZZ: Cryo-EM structure of a TatBC complex from Escherichia coli. Electron microscopy, 3.1 Å; Escherichia coli, by the entry's own source records.",
@@ -7516,6 +9379,13 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-myosin-ii-g/9Z4Q.cif.gz"
+  },
+  "catalogue:perkins2021": {
+   "text": "Perkins and Allan (2021) Intertwined and Finely Balanced: Endoplasmic Reticulum Morphology, Dynamics, Function, and Diseases. Cells 10(9):2341. Section 2, “Morphology”: a review's general statement, which names no species or cell type there. Read as Europe PMC full text PMC8472773.",
+   "doi": "10.3390/cells10092341",
+   "licence": "CC BY, as the article states (“distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license”)",
+   "class": "permissive",
+   "accessed": "2026-11-20"
   },
   "ecoli:dvoriashyna2021": {
    "text": "Dvoriashyna M, Lauga E (2021) Hydrodynamics and direction change of tumbling bacteria. PloS one 16:e0254551.",
@@ -8552,6 +10422,13 @@
    "licence": "CC BY, as the article's permissions state",
    "class": "permissive",
    "accessed": "2026-11-20"
+  },
+  "planarian:hayes2017": {
+   "text": "Hayes MJ (2017) Sulphated glycosaminoglycans support an assortment of planarian rhabdite structures. Biology Open 6(5):571. Results, \"Rhabdites unfold into topologically closed spheroids\". Read as Europe PMC full text PMC5450325.",
+   "doi": "10.1242/bio.024554",
+   "licence": "CC BY 3.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-16"
   },
   "syn3a:genbank": {
    "text": "Glass J (2017) Synthetic bacterium JCVI-Syn3A, complete genome. GenBank CP016816.2, annotation of 12 April 2018.",

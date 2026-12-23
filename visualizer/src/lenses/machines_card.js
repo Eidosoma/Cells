@@ -38,6 +38,22 @@ const uniprotLink = (id) => ({ text: `UniProt ${id}`, url: `https://www.uniprot.
 const chainItem = (chain) => ({ label: chain.label, detail: chain.organism, links: chain.protein ? [uniprotLink(chain.protein)] : [] });
 
 /**
+ * Whose structure a size is of, where it is not of the machine's own organism, or not of what a unit names: the first words of
+ * the size, before any number (decided 22 December 2026). A stand-in (a unit's `stand_in`) says that the structure is not of what
+ * the unit names, what stands there and why; a species whose machines may take a relative's size (the catalogue's
+ * `borrowed_sizes`) adds that it is an approximation for it. `entries` are the words for the entry or the models. Null for the
+ * species' own, and where the species' file says whose it is (`whose`).
+ */
+export function borrowedWords(catalogue, size, { organism = null, species = null, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
+  if (!size?.of || size.whose) return null;
+  const elsewhere = organism && !sameOrganism(organism, size.of);
+  const says = elsewhere ? catalogue?.raw?.borrowed_sizes?.species?.[species]?.says : null;
+  const stand = size.stand_in;
+  if (stand) return [`This is not a structure of ${stand.not}. What stands here is ${stand.stands} (${entries}, a structure of ${size.of}), an approximation for this unit.`, stand.why, says].filter(Boolean).join(" ");
+  return says ? `Drawn from ${entries}, ${size.models ? "each " : ""}a structure of ${elsewhereWords(organism, size.of)}. ${says}` : null;
+}
+
+/**
  * What a size says, in words, with what it rests on. `organism` is the organism of the species shown: where the
  * structure measured is of another, the words say so, and that none of the species' own is in hand.
  */
@@ -45,14 +61,14 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
   if (!size) return null;
   if (size.dimension) return size.text;
   const source = size.sources?.map((key) => citeShort(catalogue.source(key))).join(", ");
+  const borrowed = borrowedWords(catalogue, size, { organism, species, ...(size.shape === "ring" ? { entries: `${size.models?.length} models of the Protein Data Bank` } : {}) });
   if (size.shape === "measured") {
     const by = (list) => list.map((n) => Number(n).toFixed(1)).join(" by ");
     return [
+      borrowed || "",
       `${by(size.whole.across_nm)} nm, the ellipsoid of the same spread as its atoms${size.whole.farthest_nm ? ` (its farthest atoms ${by(size.whole.farthest_nm)} nm)` : ""}.`,
-      `The viewer's own measure from Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organism, size.of)}, with tools/measure_particle.py; the database states no size.`,
+      borrowed ? "The viewer's own measure of that entry, with tools/measure_particle.py; the database states no size." : `The viewer's own measure from Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organism, size.of)}, with tools/measure_particle.py; the database states no size.`,
       size.whose || "", // the species' file's own words where the structure is another organism's
-      // A species whose machines may take a relative's size (the catalogue's dated decision): that the size is an approximation for it.
-      (!size.whose && organism && !sameOrganism(organism, size.of) && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || "",
       size.beside ? `Entry ${size.beside.entry} beside it: ${by(size.beside.across_nm)} nm.` : "",
       size.note ? `Of the entry: ${size.note}.` : "",
       size.modelled ? shareWords(size) : "",
@@ -69,18 +85,17 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
   }
   if (size.shape === "repeat") {
     // A filament's stretch: its repeat at its measured size, said as a stretch of so many repeats of a filament that runs
-    // far longer; of another organism, an approximation for this species.
+    // far longer; of another organism, whose first (borrowedWords).
     const n = (value, places = 1) => Number(value).toFixed(places);
-    const elsewhere = organism && !sameOrganism(organism, size.of);
     const repeat = size.along
       ? `one ${size.unit_label} every ${n(size.along.rise_nm, 2)} nm along each of its ${size.around} protofilaments, each protofilament ${n(size.screw.rise_nm, 2)} nm up from its neighbour and turned ${n(Math.abs(size.screw.twist_deg), 2)}° round the axis`
       : `one ${size.unit_label} every ${n(size.screw.rise_nm, 2)} nm along it, each turned ${n(Math.abs(size.screw.twist_deg), 2)}° round the axis from the last`;
     const record = size.helical_record ? ` The entry's own record of its helix: ${n(size.helical_record.rise_nm, 2)} nm and ${n(Math.abs(size.helical_record.twist_deg), 2)}° from one subunit to the next${size.along ? ", along the protofilament" : ""}.` : "";
     const drawn = size.along ? `${size.count} of its repeats along each protofilament, ${size.count * size.around} ${size.unit_label}s in all` : `${size.count} of its repeats, ${size.count} ${size.unit_label}s`;
     return [
+      borrowed || "",
       `A filament ${n(size.width_nm)} nm across (its farthest atoms; ${n(size.middle_98_percent?.width_nm)} nm by the middle 98 per cent)${size.opening_nm > 5 ? `, open through its middle ${n(size.opening_nm)} nm wide` : ""}: ${repeat}.`,
-      `The viewer's own measure from Protein Data Bank entry ${size.entry}, a structure of ${elsewhereWords(organism, size.of)}, with tools/measure_particle.py, the screw that carries one unit onto the next; the database states no size.${record}`,
-      (elsewhere && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || (elsewhere ? `An approximation for this species: the size is that of a structure of ${size.of}.` : ""),
+      `The viewer's own measure ${borrowed ? "of that entry" : `from Protein Data Bank entry ${size.entry}, a structure of ${elsewhereWords(organism, size.of)}`}, with tools/measure_particle.py, the screw that carries one unit onto the next; the database states no size.${record}`,
       size.note ? `Of the entry: ${size.note}.` : "",
       `Drawn: a stretch of ${drawn}, ${n(size.length_nm)} nm long, of a filament that runs far longer; each unit the ellipsoid of the same spread as its atoms, lying along the tray. (${source})`,
     ].filter(Boolean).join(" ");
@@ -90,8 +105,8 @@ export function sizeWords(catalogue, size, { organism = null, species = null } =
     const n = (value) => Number(value).toFixed(1);
     const span = (key) => { const { nm, entries } = size.range[key]; return nm[0] === nm[1] ? `${n(nm[0])} nm` : `${n(nm[0])} to ${n(nm[1])} nm (${entries[0]} to ${entries[1]})`; };
     return [
-      `A ring with an opening through its middle: ${span("across_nm")} across and ${span("height_nm")} tall, with an opening of ${span("opening_nm")}, by the viewer's own measure of ${size.models.length} models, each a structure of ${elsewhereWords(organism, size.of)}: an indication, from models, and not one number.`,
-      (organism && !sameOrganism(organism, size.of) && catalogue.raw?.borrowed_sizes?.species?.[species]?.says) || "",
+      borrowed || "",
+      `A ring with an opening through its middle: ${span("across_nm")} across and ${span("height_nm")} tall, with an opening of ${span("opening_nm")}, by the viewer's own measure of ${borrowed ? "those models" : `${size.models.length} models, each a structure of ${elsewhereWords(organism, size.of)}`}: an indication, from models, and not one number.`,
       `The models: ${size.models.map((model) => `${model.entry}, “${model.title}”${model.resolution_A ? ` (${Number(model.resolution_A)} Å)` : ""}, ${n(model.across_nm)} across, ${n(model.opening_nm)} open, ${n(model.height_nm)} tall`).join("; ")}.`,
       size.note ? `Of the models: ${size.note}.` : "",
       `Drawn at ${size.entry}'s: ${n(size.across_nm)} nm across, ${n(size.height_nm)} tall, open ${n(size.opening_nm)} nm, its axis upright; a ring is never drawn at a size worked out from several models. (${source})`,
@@ -171,7 +186,7 @@ export function describePart(catalogue, species, owner, partId, { scene = catalo
       ["How big", `${by(part.across_nm)} nm, the ellipsoid of the same spread as its atoms${part.farthest_nm ? ` (its farthest atoms ${by(part.farthest_nm)} nm)` : ""}`],
       ["Where", `Its centre at ${part.centre_nm.map((n) => Number(n).toFixed(1)).join(", ")} nm from the machine's, in the measure's frame`],
       ...(partsByChains(size) && size.parts.includes(part) ? [["Drawn as", `Its ${size.chains.filter((chain) => partOfChainIn(size, chain) === part).length} chains' ellipsoids, in its colour; the size above is the part's own ellipsoid, of the same spread as all its atoms`]] : []),
-      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of)}, by the viewer with tools/measure_particle.py`],
+      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
     ],
     sections: deposited && part.protein ? [{ title: "Protein record", count: false, items: [chainItem(part)] }] : proteins.length ? [{ title: "Its proteins", items: proteins.map(gatheredItem) }] : [],
     doors: [
@@ -589,7 +604,8 @@ export function organelleSizeWords(catalogue, size) {
   const drawn = size.shape === "sphere" || size.shape === "lens" ? `Drawn ${um(middle(size.across_um))} across${range(size.across_um)}${what}.`
     : size.shape === "sheet" ? `Its sheets are drawn ${Number(middle(size.thick_nm).toPrecision(3))} nm thick${range(size.thick_nm)}${what}.`
     : size.shape === "stack" ? `Its widest cisterna is drawn ${um(middle(size.across_um))} across${range(size.across_um)}${what}.`
-    : size.shape === "capsule" ? `Drawn ${um(middle(size.across_um))} across${range(size.across_um)} and ${um(middle(size.long_um))} long${range(size.long_um)}${what}.`
+    : size.width_choice ? `Drawn ${um(middle(size.long_um))} long${range(size.long_um)}${what}. How wide it is drawn is ${size.width_choice}.`
+    : size.shape === "capsule" ? `Drawn ${um(middle(size.across_um))} across${range(size.across_um)}${size.across_um.length > 1 ? "," : ""} and ${um(middle(size.long_um))} long${range(size.long_um)}${what}.`
     : "";
   // A size held in the project's files (a paper under a non-commercial licence: the owner's ruling of 20 November 2026): the page says
   // the size drawn and its basis in words, never the paper's numbers or name; a permissive source's measure, where there is one, beside it.
@@ -647,8 +663,10 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
     const shown = inSpecies(item.unit, scene?.proteins, species);
     const base = { ...shown, eyebrow: `${group?.label || "Machines"} · ${item.unit.eyebrow || "unit"}`, doors: [...(shown.doors || []), ...doorsOf(item, scene, species)] };
     if (!item.size) return { ...base, swatch: SWATCH.card, note: `A unit of the law inventory, and a protein assembly. The panel says what the inventory states of its laws, as the Protein atlas does. No size of it is in hand, so it is a card, not a shape.${catalogue.unitSizes?.no_size?.[item.unit.id] ? ` ${catalogue.unitSizes.no_size[item.unit.id]}` : ""}` };
-    // Measured from a structure: of its own kind, or, where the species' atlas finds it built from another family, of that family.
+    // Measured from a structure: of its own kind, or, where the species' atlas finds it built from another family, of that family;
+    // or a relative's that stands in for it, which its words say first.
     const other = species !== catalogue.reference && item.unit.species?.[species]?.finding === "different family";
+    const stand = item.size.stand_in;
     const levels = levelsOf(item);
     return {
       ...base,
@@ -656,8 +674,8 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
       // the shape is of the family this species has, so the line says that.
       ...(other && base.finding?.more ? { finding: { ...base.finding, more: "The description above, the assembly and the reference structures belong to the family the engine's law names. The shape drawn here is of the family this species has." } } : {}),
       swatch: SWATCH.sized,
-      chips: [...(base.chips || []), { label: "Drawn to scale", title: "An ellipsoid of each body at its measured size, from a structure: an illustration, not the structure" }],
-      note: `A unit of the law inventory, and a protein assembly. The panel says what the inventory states of its laws, as the Protein atlas does. It is drawn to scale from the viewer's own measure of a structure${other ? ` of the family ${where}'s atlas finds it built from` : " of its own kind"}: an illustration, not the structure.`,
+      chips: [...(base.chips || []), { label: "Drawn to scale", title: "An ellipsoid of each body at its measured size, from a structure: an illustration, not the structure" }, ...(stand ? [{ label: "A relative's shape", title: `Not a structure of ${stand.not}: ${stand.stands} stands in for it` }] : [])],
+      note: `A unit of the law inventory, and a protein assembly. The panel says what the inventory states of its laws, as the Protein atlas does. It is drawn to scale from the viewer's own measure of a structure${stand ? `, but not of ${stand.not}: ${stand.stands} stands in for it` : other ? ` of the family ${where}'s atlas finds it built from` : " of its own kind"}: an illustration, not the structure.`,
       facts: [...(shown.facts || []), ["How big", sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species })], shapeFact(item, scene, species)].filter(Boolean),
       sections: [
         ...(shown.sections || []),
@@ -822,6 +840,7 @@ export function shelfNote(shelf) {
   const sizes = shelf.map((item) => {
     const size = item.size;
     if (!size) return `${item.label}: a card, no size in hand`;
+    if (size.width_choice) return `${item.label}: ${middle(size.long_um)} µm long, its width the picture's choice`;
     if (size.across_um && size.long_um) return `${item.label}: ${middle(size.across_um)} µm across and ${middle(size.long_um)} µm long`;
     if (size.shape === "sheet" && size.dimension) return `${size.dimension} · ${middle(size.thick_nm)} nm`;
     if (size.shape === "stack") return `${item.label}: its cisternae ${middle(size.across_um)} µm across`;

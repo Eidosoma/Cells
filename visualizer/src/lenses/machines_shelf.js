@@ -45,7 +45,7 @@ const OF_STRUCTURES = new Set(["scenery:centrosome"]);
  * measure the whole's width (`across`), or the body's where it carries tubules. Asked for on 20 November 2026: the rest of the
  * organelles as 3D models, not flat cards. Each claims no structure beyond what its plain line and its source give; `choice` is
  * what the panel says is the picture's. `make`: `shell`, a sphere of `layers` membranes cut open over a darker lumen; `coat`, a
- * sphere studded with knobs for its coat; `tubules`, a sphere with short tubules; `ball`, a plain sphere.
+ * sphere studded with knobs for its coat; `tubules`, a sphere with short tubules; `spindle`, a body pointed at both ends; `ball`, a plain sphere.
  */
 export const SIMPLE = {
   "plasmodial-nucleus": { make: "nucleus", hue: "bioNucleus", words: "a cutaway nucleus with a double envelope and nucleolus", choice: "pore placement, the opening and interior proportions are illustrative" },
@@ -58,6 +58,7 @@ export const SIMPLE = {
   autophagosome: { make: "shell", layers: 2, hue: "bioPump", words: "a sphere of two membranes, cut open over its darker lumen", choice: "its cargo is not drawn, and the membranes' thickness and the gap between them, the lumen's shade and where it is cut open are the picture's choice" },
   "copi-vesicle": { make: "coat", hue: "bioGolgi", words: "a small sphere of membrane studded with knobs that stand for its coat", choice: "the size above is the whole's, coat included, and how many knobs, how large and how thick the coat is are the picture's choice" },
   "endocytic-vesicle": { make: "tubules", hue: "bioWater", words: "a small sphere with short tubules, for the vesicles and tubules its source measured", choice: "the size above is the sphere's, and how many tubules, how long and how wide are the picture's choice" },
+  rhabdite: { make: "spindle", hue: "bioSignal", words: "a slender body pointed at both ends", choice: "its width, how its ends taper and its shade are the picture's choice" },
   "lipid-droplet": { make: "ball", hue: "bioFuel", shade: 0.35, words: "a plain sphere", choice: "its surface and shade are the picture's choice" },
 };
 
@@ -323,9 +324,13 @@ export function simpleModel(kind, { long = 1 } = {}) {
     }
   } else if (spec.make === "capsule") {
     root.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.5, long - 1, 8, 24).rotateZ(Math.PI / 2), material(0)));
+  } else if (spec.make === "spindle") {
+    // Turned round its long axis (x): half a unit in radius at its middle, down to a point at each end.
+    const profile = Array.from({ length: 25 }, (_, index) => index / 12 - 1).map((t) => new THREE.Vector2(0.5 * (1 - Math.abs(t) ** 2.6), (t * long) / 2));
+    root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 28).rotateZ(Math.PI / 2), material(0)));
   } else root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28), material(0, { roughness: 0.3 })));
   const box = boxOf(root);
-  const measure = spec.make === "envelope" ? {thick:1} : ["bridge","tubular-cristae","capsule"].includes(spec.make) ? { across: 1, long } : { across: 1 };
+  const measure = spec.make === "envelope" ? {thick:1} : ["bridge","tubular-cristae","capsule","spindle"].includes(spec.make) ? { across: 1, long } : { across: 1 };
   return { kind, root, box, measure, planes: [], materials, words: spec.words, choice: spec.choice, simple: true };
 }
 

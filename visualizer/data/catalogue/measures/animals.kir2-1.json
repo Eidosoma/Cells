@@ -1,0 +1,221 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "7ZDZ": {
+   "entry": "7ZDZ",
+   "title": "Cryo-EM structure of the human inward-rectifier potassium 2.1 channel (Kir2.1)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.3",
+   "left_out": [],
+   "whole": {
+    "atoms": 10366,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     13.3,
+     7.5,
+     7.5
+    ],
+    "farthest_nm": [
+     12.1,
+     8.2,
+     8.3
+    ],
+    "middle_98_percent_nm": [
+     11.0,
+     6.9,
+     6.8
+    ],
+    "radius_of_gyration_nm": 3.81
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Inward rectifier potassium channel 2",
+     "atoms": 2611,
+     "centre_nm": [
+      0.04,
+      1.33,
+      -0.93
+     ],
+     "axes": [
+      [
+       0.9314,
+       0.3403,
+       0.1292
+      ],
+      [
+       -0.2455,
+       0.3251,
+       0.9132
+      ],
+      [
+       0.2688,
+       -0.8823,
+       0.3864
+      ]
+     ],
+     "across_nm": [
+      14.2,
+      5.0,
+      3.1
+     ],
+     "farthest_nm": [
+      12.4,
+      7.0,
+      3.7
+     ],
+     "radius_of_gyration_nm": 3.44
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Inward rectifier potassium channel 2",
+     "atoms": 2575,
+     "centre_nm": [
+      0.0,
+      -0.94,
+      -1.32
+     ],
+     "axes": [
+      [
+       0.9309,
+       0.1251,
+       -0.3432
+      ],
+      [
+       -0.237,
+       0.9217,
+       -0.3071
+      ],
+      [
+       0.2779,
+       0.3672,
+       0.8876
+      ]
+     ],
+     "across_nm": [
+      14.3,
+      5.1,
+      3.1
+     ],
+     "farthest_nm": [
+      12.4,
+      7.2,
+      3.8
+     ],
+     "radius_of_gyration_nm": 3.46
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Inward rectifier potassium channel 2",
+     "atoms": 2572,
+     "centre_nm": [
+      -0.04,
+      -1.33,
+      0.92
+     ],
+     "axes": [
+      [
+       0.9275,
+       -0.3513,
+       -0.1277
+      ],
+      [
+       0.2471,
+       0.3198,
+       0.9147
+      ],
+      [
+       -0.2805,
+       -0.8799,
+       0.3835
+      ]
+     ],
+     "across_nm": [
+      14.3,
+      5.0,
+      3.0
+     ],
+     "farthest_nm": [
+      12.4,
+      7.0,
+      3.7
+     ],
+     "radius_of_gyration_nm": 3.45
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Inward rectifier potassium channel 2",
+     "atoms": 2608,
+     "centre_nm": [
+      0.0,
+      0.92,
+      1.34
+     ],
+     "axes": [
+      [
+       0.927,
+       -0.1343,
+       0.3501
+      ],
+      [
+       0.2487,
+       0.9189,
+       -0.3061
+      ],
+      [
+       -0.2806,
+       0.3708,
+       0.8853
+      ]
+     ],
+     "across_nm": [
+      14.2,
+      5.1,
+      3.1
+     ],
+     "farthest_nm": [
+      12.4,
+      7.2,
+      3.7
+     ],
+     "radius_of_gyration_nm": 3.44
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Inward rectifier potassium channel 2",
+     "copies": 4,
+     "sequence_length": 427,
+     "residues_modelled_per_copy": 323.0,
+     "modelled_share": 0.756,
+     "atoms_per_modelled_residue": 8.02
+    }
+   ]
+  }
+ }
+}
