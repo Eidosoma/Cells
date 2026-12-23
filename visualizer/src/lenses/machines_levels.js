@@ -23,6 +23,7 @@ import { Liquid, WATER, liquidOf } from "../core/liquid.js";
  *                  are the legend's), and how wide its edge is on each side, as a share of the picture held;
  *   reflect        how strongly an organelle's surface mirrors the studio, against the trays' and the bench's;
  *   finer          the most triangles one mesh may be drawn with when its round shapes are made smoother (core/finer.js);
+ *   fineShapes     whether a machine drawn at Shape takes its finer copy, where the page has one (machine_shape.js, fineShape);
  *   whole          whether the shelf's models keep every face their builders made (Standard thins some species' shelves);
  *   ground         the ground behind the picture where the address names none (page.css, --ground-*);
  *   liquid         the feeling of being in a liquid (core/liquid.js), off unless the address puts it on (`liquid=on`): how far
@@ -37,6 +38,7 @@ export const MACHINES_LEVELS = {
     shadow: { strength: 0.5, soft: 0.003 },
     reflect: 0.75,
     finer: 160_000,
+    fineShapes: true,
     whole: true,
     ground: "slate",
     liquid: { on: false, most: 0.2, from: 0.95, ...WATER },
@@ -50,6 +52,7 @@ export const MACHINES_LEVELS = {
     shadow: { strength: 0.5, soft: 0.003 },
     reflect: 0.75,
     finer: 600_000,
+    fineShapes: true,
     whole: true,
     ground: "slate",
     liquid: { on: false, most: 0.2, from: 0.95, ...WATER },

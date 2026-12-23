@@ -17,6 +17,7 @@
 import * as THREE from "../three.js";
 import { loadBeside } from "./protein_shelves.js";
 import { pageId } from "./machines_data.js";
+import { readFiles } from "../core/files.js";
 
 export const SHAPE_FORMAT = "cells.visualizer.machine-shape@1";
 /** A pack of shapes, as the page's shapes are published (schema/MACHINE_SHAPES.md, "Published in packs"). */
@@ -47,6 +48,22 @@ const LOOK = { roughness: 0.42, metalness: 0.05, envMapIntensity: 1 };
 export function shapePath(species, kind, size = null) {
   const named = MEASURE_FILE.exec(size?.from || "");
   return `shapes/${named ? named[1] : `${species}.${kind}`}.json`;
+}
+
+/**
+ * Where a shape's finer copy stands (schema/MACHINE_SHAPES.md, "Drawn finer": the same surfaces at the same width, on a
+ * finer grid), or null where the page has none. Only a release of the site carries them, and its files block names each
+ * (core/files.js), so that a page without them asks for nothing.
+ */
+export function fineShape(file, root = globalThis.document) {
+  const path = String(file).replace(/^shapes\//, "shapes-fine/");
+  return path !== file && readFiles(root).files?.has(path) ? path : null;
+}
+
+/** Whether `fine` is the shape `plain` drawn finer: the same entry, width and frame, and the same surfaces of the same residues, in the same order. */
+export function sameShape(fine, plain) {
+  const told = (data) => JSON.stringify([data.format, data.entry, data.assembly ?? null, data.unit_nm, data.frame, data.parameters?.width_nm, data.meshes.map((mesh) => [mesh.id, mesh.part ?? null, mesh.chain ?? null, mesh.kind, mesh.residues])]);
+  return told(fine) === told(plain);
 }
 
 /** What keeps a file from being drawn, in words: an empty list where it can be. */

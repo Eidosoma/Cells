@@ -1250,6 +1250,44 @@ test("the Shape level: offered where a shape file is published, one draw, each s
   assert.match(said, /^The viewer's own smooth surface of Protein Data Bank entry 6OQR's coordinates \(a chain at 1\.0 nm\), worked out by tools\/shape_particle\.py: .* An illustration, not the structure and not a measurement; the Protein Data Bank states no surface\.$/);
   assert.doesNotMatch(said, /It is the shape of a structure of/, "E. coli's own entry");
   assert.doesNotMatch(said, CLAIMED);
+  // Above Standard the shape's finer copy takes its place, where the page's files block names one: here a copy of the same surfaces,
+  // each triangle cut in four. The choice in it stands; at Standard the shape's own file is drawn again; a file that is not the same shape is left alone.
+  const plain = file("ecoli.atp-synthase.json"), had = { document: globalThis.document, fetch: globalThis.fetch }, asked = [];
+  const cut = (mesh) => {
+    const vertices = [...mesh.vertices], triangles = [], middle = (a, b) => (vertices.push(...[0, 1, 2].map((k) => Math.round((mesh.vertices[a * 3 + k] + mesh.vertices[b * 3 + k]) / 2))), vertices.length / 3 - 1);
+    for (let at = 0; at < mesh.triangles.length; at += 3) {
+      const [a, b, c] = mesh.triangles.slice(at, at + 3), [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
+      triangles.push(a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca);
+    }
+    return { ...mesh, vertices, triangles };
+  };
+  const block = JSON.stringify({ format: "cells.visualizer.files@1", store: "/r/store/", files: { "shapes-fine/ecoli.atp-synthase.json": "0123456789abcdef0123456789abcdef" } });
+  let served = { ...plain, meshes: plain.meshes.map(cut) };
+  globalThis.document = { getElementById: () => ({ getAttribute: () => "application/json", textContent: block }), querySelector: () => null, querySelectorAll: () => [] };
+  globalThis.fetch = async (address) => (asked.push(address), { ok: true, status: 200, json: async () => served });
+  try {
+    lens.setSelection(picked);
+    const triangles = () => built.surface.cost.triangles, own = triangles();
+    const level = async (word) => {
+      Object.assign(lens.stage, { level: word, sun: lens.stage.sun || new THREE.DirectionalLight(), sky: lens.stage.sky || new THREE.HemisphereLight() });
+      lens.restyle();
+      await settle();
+      await settle();
+    };
+    await level("high");
+    assert.deepEqual([triangles(), asked, lens.selectedPart, colourAt(built.surface.surfaces.find((value) => value.id === row.id).firstVertex)], [4 * own, ["/r/store/0123456789abcdef0123456789abcdef/ecoli.atp-synthase.json"], picked, accent]);
+    assert.equal(built.group.children.filter((child) => child.name.endsWith(":shape")).length, 1);
+    await level("standard");
+    assert.equal(triangles(), own);
+    lens.fineSurfaces.clear();
+    served = { ...served, meshes: served.meshes.slice(1) };
+    await level("high");
+    assert.deepEqual([triangles(), asked.length, lens.catalogue.shapeWords.size], [own, 2, 0], "not the same surfaces: the shape stays, and nothing is said");
+    await level("standard");
+    lens.setSelection("machine:atp-synthase");
+  } finally {
+    for (const [key, value] of Object.entries(had)) if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
+  }
   // Let go, its surfaces are freed.
   const mesh = built.surface.mesh;
   lens.setSelection(null);

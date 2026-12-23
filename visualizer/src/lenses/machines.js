@@ -23,7 +23,7 @@ import { loadBeside } from "./protein_shelves.js";
 import { IONS, PREFIX, kindOf, byFamily, organelleKind } from "./machines_data.js";
 import { catalogueOf, describe as describeItem, describePart, engineWords, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote, isWhole, sizeInBars, sizeOwner, sizeShort, smallApart } from "./machines_card.js";
 import { h } from "../ui/dom.js";
-import { loadShape, buildShape } from "./machine_shape.js";
+import { loadShape, buildShape, fineShape, sameShape } from "./machine_shape.js";
 import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
 import { MACHINES_LEVELS, Finery } from "./machines_levels.js";
 import { organelleModels, simpleModel, placeModel, scaleFor, drawnSize, paintModel, MODELS as SHELF_MODELS, SIMPLE } from "./machines_shelf.js";
@@ -858,11 +858,39 @@ export class MachinesLens {
       this.onOpen?.();
       return;
     }
+    built.surfaceOf = surface;
+    this.placeSurface(entry, built, found.data);
+    this.refineSurface(entry, built);
+  }
+
+  /**
+   * Above Standard, the shape's finer copy in its place, where the page has one: the same surfaces, drawn smoother. The one
+   * drawn stays until it has come, and stays for good where it cannot be read or is not the same surfaces: nothing is said,
+   * for nothing is missing. At Standard, the shape's own file again.
+   */
+  async refineSurface(entry, built) {
+    const { file } = built.surfaceOf, plain = this.surfaces.get(file).data;
+    const path = this.levelRow?.fineShapes ? fineShape(file) : null;
+    let data = plain;
+    if (path) {
+      this.fineSurfaces ??= new Map();
+      if (!this.fineSurfaces.has(path)) this.fineSurfaces.set(path, loadShape(path).then((found) => (found.status === "found" && sameShape(found.data, plain) ? found.data : null)));
+      data = (await this.fineSurfaces.get(path)) || plain;
+    }
+    if (this.built.get(entry.id) !== built || this.disposed || built.surfaceData === data || (data !== plain && !this.levelRow?.fineShapes)) return;
+    this.placeSurface(entry, built, data);
+  }
+
+  /** The surfaces of a shape file drawn in the place of its machine's bodies, or of the surfaces drawn before. */
+  placeSurface(entry, built, data) {
     const shape = entry.shape, chains = new Set(shape.chains.map((chain) => chain.id));
     // A machine of the catalogue by its kind; a unit of the law inventory by its own page id. A ribosome's subunits as two
     // solids; `surfaceTones` (not offered on the page) draws their RNA and protein apart, for a look.
     const kind = kindOf(entry.id);
-    const drawn = buildShape(found.data, { ...(kind ? { kind } : { id: entry.id }), perNm: 1 / UNIT_NM, colour: this.surfaceColour(entry), tones: Boolean(this.surfaceTones) });
+    if (built.surface) this.finery.strip(built.surface.mesh);
+    built.surface?.dispose();
+    built.surfaceData = data;
+    const drawn = buildShape(data, { ...(kind ? { kind } : { id: entry.id }), perNm: 1 / UNIT_NM, colour: this.surfaceColour(entry), tones: Boolean(this.surfaceTones) });
     // What a surface is chosen as: its chain, where the catalogue names the chains; else its part; else the machine.
     const idOf = (row) => (row?.chain && chains.has(row.id) ? row.chain : row?.part || null);
     drawn.mesh.userData.pick = (hit) => idOf(drawn.surfaceAt(hit.faceIndex)) || entry.id;
@@ -1457,6 +1485,7 @@ export class MachinesLens {
     if (again) this.dropShelf();
     this.finery.wear(row);
     if (again) this.ensureShelf();
+    for (const [id, built] of this.built || []) if (built.surfaceOf && this.shapeMeshes?.has(id)) this.refineSurface(this.shapeMeshes.get(id).entry, built);
     this.reachNow = null;
     if (!row) this.stage.dress?.(MACHINES_LOOK, MACHINES_LEVELS);
     this.light();

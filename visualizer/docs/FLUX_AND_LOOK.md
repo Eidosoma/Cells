@@ -515,6 +515,12 @@ what follows says what is built, not how it looks or how fast it is.
 - **Smoother round shapes**: spheres, rods, rings and turned profiles made again from the same numbers with two to four times
   the segments, as many as the level lets one mesh have (`src/core/finer.js`). A shape turned or stretched after it was
   made is left as it is.
+- **Finer machine shapes**, where the page has them: a chosen machine drawn at Shape takes a copy of the same surfaces
+  on a finer grid once it has come (`schema/MACHINE_SHAPES.md`, "Drawn finer"). Only a release of the site can carry them,
+  and none does yet.
+- **The nucleus's pores stay dots.** Benches do hold a pore's size with its source, but the dots' places are drawn by
+  chance with nothing to keep them apart: as rings of that size, 37% of them would overlap another in the human's
+  nucleus on the shelf, 68% in the mouse's and 73% in the thale cress's. Rings need places of their own first.
 - **Three grounds** to choose from, each darker than the last, in both themes.
 
 ### The feeling of being in a liquid

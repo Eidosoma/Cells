@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -380,6 +380,46 @@ test("the tool refuses, and writes nothing, where a part names no atom, a frame'
     done = run(file, "--measure", measure, "--out", out);
     assert.match(done.stderr, /measure\.json holds no measure of made; nothing is made/);
     assert.equal(existsSync(out), false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// About a second: the tool, four times, on a made-up machine of 128 residues.
+test("drawn finer: the same surfaces at the same width on a finer grid, smoother and no sharper, held to the shape they stand for by the tool, the site's staging and the view", async () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "shape-"));
+  try {
+    const file = path.join(folder, "MADE.cif"), measure = path.join(folder, "measure.json"), name = "ecoli.made.json";
+    for (const one of ["shapes", "fine"]) mkdirSync(path.join(folder, one));
+    const plainAt = path.join(folder, "shapes", name), fineAt = path.join(folder, "fine", name);
+    writeFileSync(file, madeEntry([{ chain: "A", entity: 1, at: [0, 0, 0], side: 4 }, { chain: "B", entity: 2, at: [0, 40, 0], side: 4 }], [["1", "Motor"], ["2", "Rotor"]]));
+    writeFileSync(measure, JSON.stringify({ frame: "origin at the centre of the whole's atoms; its own axes", measured: { MADE: { entry: "MADE" } } }));
+    assert.equal(run(file, "--measure", measure, "--width", "1.2", "--out", plainAt).status, 0);
+    const done = run(file, "--measure", measure, "--finer", plainAt, "--out", fineAt);
+    assert.equal(done.status, 0, done.stderr);
+    const [plain, fine] = [plainAt, fineAt].map((at) => JSON.parse(readFileSync(at, "utf8")));
+    assert.deepEqual([fine.parameters.width_nm, fine.parameters.grid_nm, fine.finer.of, fine.finer.grid_nm], [1.2, 0.5, name, 1.2]);
+    assert.match(fine.finer.note, /the same width \(1\.2 nm\).*no more of the machine told apart/);
+    assert.ok(fine.counts.triangles > 4 * plain.counts.triangles, `${fine.counts.triangles} triangles for ${plain.counts.triangles}`);
+    fine.meshes.forEach((mesh, at) => {
+      const { closed, volume, reach } = checked(mesh, fine.unit_nm), was = checked(plain.meshes[at], plain.unit_nm);
+      assert.ok(mesh.id === plain.meshes[at].id && closed && Math.abs(volume / was.volume - 1) < 0.02 && Math.abs(reach - was.reach) < 0.3, `${mesh.id}: ${volume}, ${was.volume}; ${reach}, ${was.reach}`);
+    });
+    // Not twice, not of another entry, not with a width of its own.
+    assert.match(run(file, "--measure", measure, "--finer", fineAt, "--out", plainAt).stderr, /is drawn on a grid 0\.5 nm apart already/);
+    assert.match(run(file, "--measure", measure, "--finer", plainAt, "--width", "1", "--out", fineAt).stderr, /takes the width, and chains or parts, from the shape file/);
+    // The site's staging takes only finer copies of the tree's shapes.
+    const { fineShapeFiles } = await import("../tools/lib/build_page.mjs"), given = { fineDir: path.join(folder, "fine"), shapesDir: path.join(folder, "shapes") };
+    assert.deepEqual(await fineShapeFiles(given), { files: [{ path: `shapes-fine/${name}`, source: fineAt }], problems: [] });
+    writeFileSync(path.join(folder, "fine", "ecoli.other.json"), JSON.stringify(fine));
+    writeFileSync(fineAt, JSON.stringify({ ...fine, parameters: { ...fine.parameters, width_nm: 0.8 } }));
+    assert.deepEqual((await fineShapeFiles(given)).problems, ["ecoli.made.json is not the same surfaces as the shape in the tree", "ecoli.other.json is no finer copy of a shape in the tree"]);
+    // The view asks for one only where the page's files block names it.
+    const { fineShape, sameShape } = await import("../src/lenses/machine_shape.js");
+    const page = (files) => ({ getElementById: () => ({ getAttribute: () => "application/json", textContent: JSON.stringify({ format: "cells.visualizer.files@1", store: "/r/store/", files }) }) });
+    const at = `shapes-fine/${name}`, hash = "0123456789abcdef0123456789abcdef";
+    assert.deepEqual([fineShape(`shapes/${name}`, page({ [at]: hash })), fineShape(`shapes/${name}`, page({ [`shapes/${name}`]: hash })), fineShape(`shapes/${name}`, { getElementById: () => null })], [at, null, null]);
+    assert.deepEqual([sameShape(fine, plain), sameShape({ ...fine, entry: "OTHER" }, plain), sameShape({ ...fine, meshes: fine.meshes.slice(1) }, plain)], [true, false, false]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
