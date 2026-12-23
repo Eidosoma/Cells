@@ -10497,7 +10497,8 @@ class AnalyticalFieldParams:
         if sigma_um <= 0.0 or diffusivity_um2_per_s < 0.0 or floor_uM <= 0.0 or baseline_uM <= 0.0:
             raise refusal(
                 INVALID_GRID,
-                "analytical band requires sigma_um > 0, diffusivity >= 0, floor_uM > 0, baseline > 0",
+                "analytical band requires sigma_um > 0, diffusivity >= 0, "
+                "floor_uM > 0, baseline > 0",
             )
         return cls(
             mode=ANALYTICAL_MODE_BAND,
@@ -10606,6 +10607,12 @@ def _batched_trilinear_stencil(
     low = xp.asarray(low_m, dtype=xp.float64)
     dx = xp.asarray(spacing_m, dtype=xp.float64)
     per = xp.asarray(periodic_xyz, dtype=bool)
+    pos_ok = xp.all(xp.isfinite(pos), axis=-1)
+    safe_pos = xp.where(pos_ok[..., None], pos, low)
+    if xp is not np:
+        import jax
+
+        dx = jax.lax.optimization_barrier(dx)
 
     def _axis_pair(coord, lo_d, h_d, n_d, is_per):
         u = (coord - lo_d) / h_d - 0.5
@@ -10622,9 +10629,9 @@ def _batched_trilinear_stencil(
         i1 = xp.where(is_per, i1_per, i1_cl)
         return i0, i1, 1.0 - frac, frac
 
-    ix0, ix1, wx0, wx1 = _axis_pair(pos[..., 0], low[0], dx[0], nx, per[0])
-    iy0, iy1, wy0, wy1 = _axis_pair(pos[..., 1], low[1], dx[1], ny, per[1])
-    iz0, iz1, wz0, wz1 = _axis_pair(pos[..., 2], low[2], dx[2], nz, per[2])
+    ix0, ix1, wx0, wx1 = _axis_pair(safe_pos[..., 0], low[0], dx[0], nx, per[0])
+    iy0, iy1, wy0, wy1 = _axis_pair(safe_pos[..., 1], low[1], dx[1], ny, per[1])
+    iz0, iz1, wz0, wz1 = _axis_pair(safe_pos[..., 2], low[2], dx[2], nz, per[2])
 
     iz = xp.stack([iz0, iz0, iz0, iz0, iz1, iz1, iz1, iz1], axis=-1)
     iy = xp.stack([iy0, iy0, iy1, iy1, iy0, iy0, iy1, iy1], axis=-1)
@@ -10642,7 +10649,38 @@ def _batched_trilinear_stencil(
         ],
         axis=-1,
     )
-    return iz, iy, ix, w
+    return iz, iy, ix, w, pos_ok
+
+
+def _batched_nearest_indices(
+    positions_m,
+    grid_shape_zyx: tuple[int, int, int],
+    low_m,
+    spacing_m,
+    periodic_xyz,
+    *,
+    xp,
+):
+    """Compute barrier-protected nearest-voxel indices ``(iz, iy, ix)`` and ``pos_ok`` mask."""
+    nz, ny, nx = grid_shape_zyx
+    pos = xp.asarray(positions_m, dtype=xp.float64)
+    low = xp.asarray(low_m, dtype=xp.float64)
+    dx = xp.asarray(spacing_m, dtype=xp.float64)
+    per = xp.asarray(periodic_xyz, dtype=bool)
+    pos_ok = xp.all(xp.isfinite(pos), axis=-1)
+    safe_pos = xp.where(pos_ok[..., None], pos, low)
+    if xp is not np:
+        import jax
+
+        # Prevent XLA constant-folded reciprocal multiplication (1 / dx) on face boundaries.
+        dx = jax.lax.optimization_barrier(dx)
+    raw_x = xp.floor((safe_pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
+    raw_y = xp.floor((safe_pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
+    raw_z = xp.floor((safe_pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
+    ix = xp.where(per[0], xp.mod(raw_x, nx), xp.clip(raw_x, 0, nx - 1))
+    iy = xp.where(per[1], xp.mod(raw_y, ny), xp.clip(raw_y, 0, ny - 1))
+    iz = xp.where(per[2], xp.mod(raw_z, nz), xp.clip(raw_z, 0, nz - 1))
+    return iz, iy, ix, pos_ok
 
 
 def batched_grid_sample_uM(
@@ -10655,7 +10693,7 @@ def batched_grid_sample_uM(
     footprint_kind: str = "trilinear",
     xp=None,
 ):
-    """Sample a 3D ``[Nz, Ny, Nx]`` continuum concentration grid at batched positions ``[..., 3]``."""
+    """Sample a 3D ``[Nz, Ny, Nx]`` concentration grid at batched positions ``[..., 3]``."""
     if xp is None:
         import jax.numpy as jnp
 
@@ -10667,24 +10705,19 @@ def batched_grid_sample_uM(
         )
     nz, ny, nx = grid.shape
     if footprint_kind == "nearest":
-        pos = xp.asarray(positions_m, dtype=xp.float64)
-        low = xp.asarray(low_m, dtype=xp.float64)
-        dx = xp.asarray(spacing_m, dtype=xp.float64)
-        per = xp.asarray(periodic_xyz, dtype=bool)
-        raw_x = xp.floor((pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
-        raw_y = xp.floor((pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
-        raw_z = xp.floor((pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
-        ix = xp.where(per[0], xp.mod(raw_x, nx), xp.clip(raw_x, 0, nx - 1))
-        iy = xp.where(per[1], xp.mod(raw_y, ny), xp.clip(raw_y, 0, ny - 1))
-        iz = xp.where(per[2], xp.mod(raw_z, nz), xp.clip(raw_z, 0, nz - 1))
-        return grid[iz, iy, ix]
+        iz, iy, ix, pos_ok = _batched_nearest_indices(
+            positions_m, (nz, ny, nx), low_m, spacing_m, periodic_xyz, xp=xp
+        )
+        return xp.where(pos_ok, grid[iz, iy, ix], xp.nan)
     if footprint_kind != "trilinear":
         raise refusal(INVALID_GRID, f"unsupported batched footprint_kind {footprint_kind!r}")
-    iz, iy, ix, w = _batched_trilinear_stencil(
+    iz, iy, ix, w, pos_ok = _batched_trilinear_stencil(
         positions_m, (nz, ny, nx), low_m, spacing_m, periodic_xyz, xp=xp
     )
     vals = grid[iz, iy, ix]
-    return xp.sum(w * vals, axis=-1)
+    # Explicit fixed-order 8-corner sum (deterministic on CPU/GPU and species-sum-guard clean).
+    sampled = sum(w[..., k] * vals[..., k] for k in range(8))
+    return xp.where(pos_ok, sampled, xp.nan)
 
 
 def batched_grid_exchange_debit(
@@ -10715,30 +10748,29 @@ def batched_grid_exchange_debit(
         )
     nz, ny, nx = grid.shape
     uptake = xp.asarray(uptake_fmol, dtype=xp.float64)
+    grid_in_ok = xp.all(xp.isfinite(grid) & (grid > 0.0))
+    uptake_ok = xp.all(xp.isfinite(uptake))
 
     if footprint_kind == "nearest":
-        pos = xp.asarray(positions_m, dtype=xp.float64)
-        low = xp.asarray(low_m, dtype=xp.float64)
-        dx = xp.asarray(spacing_m, dtype=xp.float64)
-        per = xp.asarray(periodic_xyz, dtype=bool)
-        raw_x = xp.floor((pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
-        raw_y = xp.floor((pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
-        raw_z = xp.floor((pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
-        ix = xp.where(per[0], xp.mod(raw_x, nx), xp.clip(raw_x, 0, nx - 1))
-        iy = xp.where(per[1], xp.mod(raw_y, ny), xp.clip(raw_y, 0, ny - 1))
-        iz = xp.where(per[2], xp.mod(raw_z, nz), xp.clip(raw_z, 0, nz - 1))
-        sampled = grid[iz, iy, ix]
-        if xp is np:
-            new_grid = np.array(grid, dtype=np.float64, copy=True)
-            np.add.at(new_grid, (iz, iy, ix), -uptake)
-        else:
-            new_grid = grid.at[iz, iy, ix].add(-uptake)
-    elif footprint_kind == "trilinear":
-        iz, iy, ix, w = _batched_trilinear_stencil(
+        iz, iy, ix, pos_ok = _batched_nearest_indices(
             positions_m, (nz, ny, nx), low_m, spacing_m, periodic_xyz, xp=xp
         )
-        sampled = xp.sum(w * grid[iz, iy, ix], axis=-1)
-        debits = uptake[..., None] * w
+        sampled = xp.where(pos_ok, grid[iz, iy, ix], xp.nan)
+        eff_uptake = xp.where(pos_ok, uptake, xp.nan)
+        if xp is np:
+            new_grid = np.array(grid, dtype=np.float64, copy=True)
+            np.add.at(new_grid, (iz, iy, ix), -eff_uptake)
+        else:
+            new_grid = grid.at[iz, iy, ix].add(-eff_uptake)
+    elif footprint_kind == "trilinear":
+        iz, iy, ix, w, pos_ok = _batched_trilinear_stencil(
+            positions_m, (nz, ny, nx), low_m, spacing_m, periodic_xyz, xp=xp
+        )
+        vals = grid[iz, iy, ix]
+        # Explicit fixed-order 8-corner sum (deterministic on CPU/GPU and species-sum-guard clean).
+        sampled = xp.where(pos_ok, sum(w[..., k] * vals[..., k] for k in range(8)), xp.nan)
+        eff_uptake = xp.where(pos_ok, uptake, xp.nan)
+        debits = eff_uptake[..., None] * w
         if xp is np:
             new_grid = np.array(grid, dtype=np.float64, copy=True)
             np.add.at(
@@ -10753,5 +10785,11 @@ def batched_grid_exchange_debit(
     else:
         raise refusal(INVALID_GRID, f"unsupported batched footprint_kind {footprint_kind!r}")
 
-    valid = xp.all(xp.isfinite(new_grid) & (new_grid > 0.0)) & xp.all(xp.isfinite(sampled))
+    valid = (
+        grid_in_ok
+        & uptake_ok
+        & xp.all(pos_ok)
+        & xp.all(xp.isfinite(new_grid) & (new_grid > 0.0))
+        & xp.all(xp.isfinite(sampled))
+    )
     return new_grid, sampled, valid

@@ -9970,7 +9970,12 @@ class PiecewiseChebyshevLookup(NamedTuple):
         table_id: Any = 0,
         xp: Any = jnp,
     ) -> Any:
-        """Evaluate the piecewise degree-5 barycentric Chebyshev interpolant on device."""
+        """Evaluate the piecewise degree-5 barycentric Chebyshev interpolant on device.
+
+        Finite out-of-range queries are clamped cleanly to endpoint knot values
+        (``grid[0]`` / ``grid[15]``) so polynomial Runge oscillation cannot occur; non-finite
+        queries propagate ``NaN``.
+        """
         c = xp.asarray(conc_uM, dtype=xp.float64)
         j = xp.asarray(issue_idx, dtype=xp.int32)
         tid = xp.asarray(table_id, dtype=xp.int32)
@@ -9983,13 +9988,18 @@ class PiecewiseChebyshevLookup(NamedTuple):
         same_t = xp.asarray(self.same, dtype=bool)[tid]  # [n_issues, n_shafts]
         upper = xp.asarray(self.upper, dtype=xp.float64)
 
-        i = xp.searchsorted(grid, c, side="left").astype(xp.int32)
+        c_finite = xp.isfinite(c)
+        below_lo = c <= grid[0]
+        above_hi = c >= grid[15]
+        c_clamped = xp.where(c_finite, xp.clip(c, grid[0], grid[15]), grid[0])
+
+        i = xp.searchsorted(grid, c_clamped, side="left").astype(xp.int32)
         i_safe = xp.clip(i, 0, 15)
-        exact_grid_hit = (i < 16) & (c == grid[i_safe])
+        exact_grid_hit = (i < 16) & (c_clamped == grid[i_safe])
 
         panel_a = xp.clip(((i - 1) // 5) * 5, 0, 10)
         idx6 = panel_a + xp.arange(6, dtype=xp.int32)
-        lg = xp.log(xp.maximum(c, 1e-300))
+        lg = xp.log(c_clamped)
         diffs = lg - nodes[idx6]  # [6]
         zero_mask = diffs == 0.0
         any_zero = xp.any(zero_mask)
@@ -10006,7 +10016,15 @@ class PiecewiseChebyshevLookup(NamedTuple):
         res_interp = xp.where(same_t[j, :], const_val, interp)
         res_node = data_t[panel_a + exact_m, j, :]
         res_grid = data_t[i_safe, j, :]
-        return xp.where(exact_grid_hit, res_grid, xp.where(any_zero, res_node, res_interp))
+        interior_res = xp.where(
+            exact_grid_hit, res_grid, xp.where(any_zero, res_node, res_interp)
+        )
+        clamped_res = xp.where(
+            below_lo,
+            data_t[0, j, :],
+            xp.where(above_hi, data_t[15, j, :], interior_res),
+        )
+        return xp.where(c_finite, clamped_res, xp.nan)
 
 
 def select_issue_command(
@@ -10608,6 +10626,8 @@ def _advance_one_swimmer_window(
     max_sub = int(config.max_substeps_per_tick)
     inf_t = jnp.float64(_INF_TIME_S)
     base_time_s = st0.time_s
+    count_valid = (mark_count >= jnp.int32(0)) & (mark_count <= jnp.int32(max_marks))
+    st0 = st0._replace(valid=st0.valid & count_valid)
 
     def _issue_body(
         carry: tuple[BatchedSwimmerState, Any],
@@ -10644,17 +10664,23 @@ def _advance_one_swimmer_window(
                 sc: tuple[BatchedSwimmerState, Any, Any, Any],
             ) -> tuple[BatchedSwimmerState, Any, Any, Any]:
                 s_cur, t_cur, it_cur, m_it = sc
-                has_mark = s_cur.mark_cursor < mark_count
-                m_idx_safe = jnp.clip(s_cur.mark_cursor, 0, max(0, max_marks - 1))
-                t_mark = jnp.where(has_mark, marks[m_idx_safe, 0], inf_t)
+                if max_marks > 0:
+                    has_mark = s_cur.mark_cursor < mark_count
+                    m_idx_safe = jnp.clip(s_cur.mark_cursor, 0, max_marks - 1)
+                    raw_t_mark = marks[m_idx_safe, 0]
+                    bad_mark = has_mark & ((~jnp.isfinite(raw_t_mark)) | (raw_t_mark < t_cur))
+                    t_mark = jnp.where(has_mark & (~bad_mark), raw_t_mark, inf_t)
+                else:
+                    bad_mark = jnp.asarray(False)
+                    t_mark = inf_t
                 t_exp = jnp.where(
                     s_cur.body.arc_remaining_s > 0.0,
                     t_cur + s_cur.body.arc_remaining_s,
                     inf_t,
                 )
-                next_t = jnp.minimum(edge, jnp.minimum(t_mark, t_exp))
+                next_t = jnp.maximum(t_cur, jnp.minimum(edge, jnp.minimum(t_mark, t_exp)))
                 dt_sub = jnp.maximum(0.0, next_t - t_cur)
-                do_step = dt_sub > 0.0
+                do_step = (dt_sub > 0.0) & (~bad_mark)
 
                 s_stepped, n_it = _batched_swimmer_substep_single(
                     config, s_cur, jnp.where(do_step, dt_sub, 1e-12), xp=jnp
@@ -10664,8 +10690,13 @@ def _advance_one_swimmer_window(
                 )
                 m_it_next = jnp.maximum(m_it, jnp.where(do_step, n_it, jnp.int32(0)))
 
-                # Exact arc-end hit
-                hit_exp = (next_t == t_exp) & (s_cur.body.arc_remaining_s > 0.0)
+                # Exact arc-end hit (aligned with start_arc's <= 1e-12 remaining tolerance so a
+                # 1-ULP rounding gap at a coincident mark never drops an arc_ends count).
+                hit_exp = (
+                    (s_cur.body.arc_remaining_s > 0.0)
+                    & (~bad_mark)
+                    & ((next_t == t_exp) | (s_after.body.arc_remaining_s <= 1e-12))
+                )
                 body_after_exp = s_after.body._replace(
                     arc_remaining_s=jnp.where(hit_exp, 0.0, s_after.body.arc_remaining_s)
                 )
@@ -10673,11 +10704,14 @@ def _advance_one_swimmer_window(
                     body=body_after_exp,
                     arc_ends=s_after.arc_ends + hit_exp.astype(jnp.int32),
                     time_s=next_t,
+                    valid=s_after.valid & (~bad_mark),
                 )
 
                 # Rotational diffusion kick on exact issue boundary
-                is_issue_edge = (next_t == edge) & (
-                    (global_tick % jnp.int32(step_ticks)) == jnp.int32(0)
+                is_issue_edge = (
+                    (next_t == edge)
+                    & (~bad_mark)
+                    & ((global_tick % jnp.int32(step_ticks)) == jnp.int32(0))
                 )
                 body_kicked = apply_rotational_diffusion_kick(
                     s_after.body, kick_az, config.rotational_diffusion_per_s, xp=jnp
@@ -10687,40 +10721,50 @@ def _advance_one_swimmer_window(
                 )
                 s_after = s_after._replace(body=body_post_kick)
 
-                # Process all discrete motor marks coincident with next_t
-                def _mark_cond(mc: tuple[BatchedSwimmerState, Any]) -> Any:
-                    sm, m_loops = mc
-                    hm = sm.mark_cursor < mark_count
-                    ms = jnp.clip(sm.mark_cursor, 0, max(0, max_marks - 1))
-                    return hm & (marks[ms, 0] == next_t) & (m_loops < jnp.int32(max_sub))
+                # Process all discrete motor marks coincident with next_t (statically skipped
+                # when max_marks == 0 so empty mark arrays (B, 0, 7) trace cleanly).
+                if max_marks > 0:
 
-                def _mark_body(
-                    mc: tuple[BatchedSwimmerState, Any],
-                ) -> tuple[BatchedSwimmerState, Any]:
-                    sm, m_loops = mc
-                    ms = jnp.clip(sm.mark_cursor, 0, max(0, max_marks - 1))
-                    b_upd = apply_motor_event_mark(
-                        sm.body,
-                        marks[ms],
-                        cmd_rates,
-                        hazard_bound=config.hazard_bound,
-                        disrupt_tau_s=config.disrupt_tau_s,
-                        recover_tau_s=config.recover_tau_s,
-                        angle_gain=config.angle_gain,
-                        xp=jnp,
-                    )
-                    return (
-                        sm._replace(body=b_upd, mark_cursor=sm.mark_cursor + jnp.int32(1)),
-                        m_loops + jnp.int32(1),
-                    )
+                    def _mark_cond(mc: tuple[BatchedSwimmerState, Any]) -> Any:
+                        sm, m_loops = mc
+                        hm = sm.mark_cursor < mark_count
+                        ms = jnp.clip(sm.mark_cursor, 0, max_marks - 1)
+                        return (
+                            sm.valid
+                            & hm
+                            & (marks[ms, 0] == next_t)
+                            & (m_loops < jnp.int32(max_sub))
+                        )
 
-                s_after, _ = jax.lax.while_loop(
-                    _mark_cond, _mark_body, (s_after, jnp.int32(0))
-                )
+                    def _mark_body(
+                        mc: tuple[BatchedSwimmerState, Any],
+                    ) -> tuple[BatchedSwimmerState, Any]:
+                        sm, m_loops = mc
+                        ms = jnp.clip(sm.mark_cursor, 0, max_marks - 1)
+                        b_upd = apply_motor_event_mark(
+                            sm.body,
+                            marks[ms],
+                            cmd_rates,
+                            hazard_bound=config.hazard_bound,
+                            disrupt_tau_s=config.disrupt_tau_s,
+                            recover_tau_s=config.recover_tau_s,
+                            angle_gain=config.angle_gain,
+                            xp=jnp,
+                        )
+                        return (
+                            sm._replace(body=b_upd, mark_cursor=sm.mark_cursor + jnp.int32(1)),
+                            m_loops + jnp.int32(1),
+                        )
+
+                    s_after, _ = jax.lax.while_loop(
+                        _mark_cond, _mark_body, (s_after, jnp.int32(0))
+                    )
 
                 # Field exchange sampling on exact exchange-tick boundary
-                is_exch_edge = (next_t == edge) & (
-                    (global_tick % jnp.int32(exch_ticks)) == jnp.int32(0)
+                is_exch_edge = (
+                    (next_t == edge)
+                    & (~bad_mark)
+                    & ((global_tick % jnp.int32(exch_ticks)) == jnp.int32(0))
                 )
                 g_next = evaluate_world_field_uM(
                     world_params,

@@ -877,6 +877,158 @@ def test_real_l4_gpu_batched_swimmer_parity_energy_closure_and_zero_recompile(mo
         assert bool(np.all(np.asarray(res_g.state.valid)))
         assert float(np.max(np.abs(np.asarray(res_g.world_energy_closure_pJ)))) < 1e-13
 
+    # Empty mark array (B, 0, 7) on real L4 GPU
+    inp_empty = inp._replace(
+        marks=np.zeros((batch_size, 0, 7), dtype=np.float64),
+        mark_counts=np.zeros(batch_size, dtype=np.int32),
+    )
+    res_empty = ls.BatchedSwimmerWindow(cfg_gpu).advance(st0_gpu, inp_empty)
+    assert bool(np.all(np.asarray(res_empty.state.valid)))
+    assert bool(np.all(np.asarray(res_empty.state.body.entries) == 0))
+    assert float(np.max(np.abs(np.asarray(res_empty.world_energy_closure_pJ)))) < 1e-13
+
+
+def test_audit_regressions_fail_closed_domain_clamping_empty_marks_and_grid_guards():
+    """Focused regression checks for audit findings #3, #4, #5, #6, #7, and #8."""
+    # #3: mean_log and _relative_ideal_gibbs_rt never mask <= 0 or NaN to finite values
+    ml_jit = jax.jit(lambda a, d: bpc.mean_log(a, d, xp=jnp))
+    for bad_a, bad_d in ((0.0, 0.5), (-2.0, 0.5), (float("nan"), 0.1), (1.0, -1.0), (1.0, -2.0)):
+        assert math.isnan(float(bpc.mean_log(bad_a, bad_d, xp=np)))
+        assert math.isnan(float(ml_jit(jnp.float64(bad_a), jnp.float64(bad_d))))
+
+    g_zero = float(bpc._relative_ideal_gibbs_rt(0.0, 2.0, 0.5, xp=np))
+    assert math.isfinite(g_zero)
+    assert math.isnan(float(bpc._relative_ideal_gibbs_rt(-0.1, 2.0, 0.5, xp=np)))
+    assert math.isnan(float(bpc._relative_ideal_gibbs_rt(1.0, 0.0, 0.5, xp=np)))
+
+    # #3: secant_channel_heat_step returns valid=False on negative/depleting pools or species
+    bad_heat = bpc.secant_channel_heat_step(
+        pool_total_start_mM=np.array([10.0, 20.0, -1.0, 1.0]),
+        pool_rate_mM_per_s=np.zeros(4),
+        pool_mu_RT=np.zeros(4),
+        pool_valence=np.array([1.0, 0.0, 0.0, 0.0]),
+        dt_s=1e-3,
+        h_index=0,
+        buffer_index=1,
+        buffer_total_mM=20.0,
+        k_d_mM=1e-4,
+        voltage_start_V=-0.12,
+        volume_pL=1e-3,
+        capacitance_F=1e-13,
+        temperature_K=310.0,
+        bath_work_pJ=0.0,
+        species_start=np.array([-1.0, 4.0]),
+        species_shift=np.zeros(2),
+        species_mu_RT=np.zeros(2),
+        species_valence=np.array([0.0, -2.0]),
+        xp=np,
+    )
+    assert not bool(bad_heat.valid)
+
+    bad_end_heat = bpc.secant_channel_heat_step(
+        pool_total_start_mM=np.array([10.0, 20.0, 0.5, 1.0]),
+        pool_rate_mM_per_s=np.array([0.0, 0.0, -1000.0, 0.0]),
+        pool_mu_RT=np.zeros(4),
+        pool_valence=np.array([1.0, 0.0, 0.0, 0.0]),
+        dt_s=1e-3,
+        h_index=0,
+        buffer_index=1,
+        buffer_total_mM=20.0,
+        k_d_mM=1e-4,
+        voltage_start_V=-0.12,
+        volume_pL=1e-3,
+        capacitance_F=1e-13,
+        temperature_K=310.0,
+        bath_work_pJ=0.0,
+        xp=np,
+    )
+    assert not bool(bad_end_heat.valid)
+
+    # #4: PiecewiseChebyshevLookup clamps finite out-of-range queries & propagates NaN
+    lookup = _make_lookup_for_window(2, 5, 4.0, n_tables=1)
+    eval_jit = jax.jit(lambda c: lookup.evaluate(jnp.int32(0), c, table_id=jnp.int32(0), xp=jnp))
+    for low_c in (-5.0, 0.0, 1e-6, 0.5, float(lookup.grid[0])):
+        np.testing.assert_allclose(np.asarray(eval_jit(jnp.float64(low_c))), lookup.data[0, 0, 0])
+    for hi_c in (float(lookup.grid[15]), 200.0, 1e4, 1e12):
+        np.testing.assert_allclose(np.asarray(eval_jit(jnp.float64(hi_c))), lookup.data[0, 15, 0])
+    for nonfin in (float("nan"), float("inf"), float("-inf")):
+        assert bool(np.all(np.isnan(np.asarray(eval_jit(jnp.float64(nonfin))))))
+
+    # #5, #6, #8a: empty marks (B, 0, 7), 1-ULP arc_ends alignment, and past marks fail-closed
+    cfg = ls.BatchedSwimmerConfig.default_buffered_swimmer(
+        backend="cpu", n_shafts=5, step_ticks=4, exchange_ticks=2, issue_dt_s=0.01
+    )
+    win = ls.BatchedSwimmerWindow(cfg)
+    headings = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64)
+    st0 = win.initial_state(headings, initial_conc_uM=18.5)
+    world = ls.WorldFieldParams.analytical_slope(offset_um=0.0, scale=1.0)
+    base_inp = _make_batched_inputs(cfg, 2, 1, world, grid_fallback_shape=(2, 2, 2))
+
+    # #5: empty mark array (2, 0, 7)
+    empty_inp = base_inp._replace(
+        marks=np.zeros((2, 0, 7), dtype=np.float64),
+        mark_counts=np.zeros(2, dtype=np.int32),
+    )
+    res_empty = win.advance(st0, empty_inp)
+    assert bool(np.all(np.asarray(res_empty.state.valid)))
+    assert bool(np.all(np.asarray(res_empty.state.body.entries) == 0))
+
+    # #6 & #8a: swimmer 0 exercises 1-ULP arc_end coincidence; swimmer 1 has a past mark (< 0)
+    h = cfg.h_phys_s
+    marks_edge = np.full((2, 4, 7), ls._INF_TIME_S, dtype=np.float64)
+    marks_edge[0, 0] = [0.2 * h, 0.0, 1.0, 0.001, 0.4 * h, 0.8, 0.5]
+    marks_edge[0, 1] = [0.5 * h, 0.0, -1.0, 0.5, 0.4 * h, 0.8, 0.5]
+    marks_edge[0, 2] = [0.6 * h, 1.0, 2.0, 0.001, 0.4 * h, 0.8, 1.2]
+    marks_edge[0, 3] = [1.2 * h, 1.0, -2.0, 0.5, 0.4 * h, 0.8, 1.2]
+    marks_edge[1, 0] = [-0.001, 0.0, 1.0, 0.001, 0.4 * h, 0.8, 0.5]
+    edge_inp = base_inp._replace(
+        marks=marks_edge,
+        mark_counts=np.array([4, 1], dtype=np.int32),
+    )
+    res_edge = win.advance(st0, edge_inp)
+    assert bool(np.asarray(res_edge.state.valid)[0])
+    assert int(np.asarray(res_edge.state.body.turns)[0]) == 2
+    assert int(np.asarray(res_edge.state.arc_ends)[0]) == 2
+    assert not bool(np.asarray(res_edge.state.valid)[1])
+    assert float(np.asarray(res_edge.state.time_s)[1]) >= 0.0
+
+    # #7 & #8b: NaN positions, negative input grid, and constant-folded nearest face boundary
+    grid_pos = np.arange(1, 28, dtype=np.float64).reshape((3, 3, 3))
+    nan_pos = np.array([[float("nan"), 1e-6, 1e-6]], dtype=np.float64)
+    for fp_kind in ("nearest", "trilinear"):
+        s_val = cfe.batched_grid_sample_uM(
+            grid_pos, nan_pos, low_m=np.zeros(3), spacing_m=np.full(3, 5e-6),
+            footprint_kind=fp_kind, xp=np,
+        )
+        assert math.isnan(float(s_val[0]))
+        _, s_deb, ok_deb = cfe.batched_grid_exchange_debit(
+            grid_pos, nan_pos, np.array([0.1]), low_m=np.zeros(3), spacing_m=np.full(3, 5e-6),
+            footprint_kind=fp_kind, xp=np,
+        )
+        assert math.isnan(float(s_deb[0])) and not bool(ok_deb)
+
+    bad_grid = grid_pos.copy()
+    bad_grid[0, 0, 0] = -1.0
+    _, _, ok_neg = cfe.batched_grid_exchange_debit(
+        bad_grid, np.array([[1e-6, 1e-6, 1e-6]]), np.array([-5.0]),
+        low_m=np.zeros(3), spacing_m=np.full(3, 5e-6), footprint_kind="nearest", xp=np,
+    )
+    assert not bool(ok_neg)
+
+    # #8b: constant-folded JIT spacing_m=5e-6 agrees bit-for-bit with NumPy on exact face x=1e-5
+    face_pos = np.array([[1.0e-5, 2.5e-6, 2.5e-6]], dtype=np.float64)
+    near_np = cfe.batched_grid_sample_uM(
+        grid_pos, face_pos, low_m=np.zeros(3), spacing_m=np.full(3, 5e-6),
+        footprint_kind="nearest", xp=np,
+    )
+    near_jit = jax.jit(
+        lambda g, p: cfe.batched_grid_sample_uM(
+            g, p, low_m=jnp.zeros(3), spacing_m=jnp.full(3, 5e-6),
+            footprint_kind="nearest", xp=jnp,
+        )
+    )(grid_pos, face_pos)
+    np.testing.assert_array_equal(np.asarray(near_jit), near_np)
+
 
 @pytest.mark.skipif(not _gpu_available(), reason="CUDA GPU not available in this environment")
 def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatch):

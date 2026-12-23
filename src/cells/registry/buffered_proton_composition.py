@@ -618,22 +618,32 @@ def _relative_ideal_gibbs_rt(n: Any, ref: Any, mu_rt: Any, *, xp: Any) -> Any:
     n64 = xp.asarray(n, dtype=xp.float64)
     ref64 = xp.asarray(ref, dtype=xp.float64)
     mu64 = xp.asarray(mu_rt, dtype=xp.float64)
-    d = gpu_eft.barrier_sub(n64, ref64, xp=xp)
-    safe_n = xp.where(n64 > 0.0, n64, 1.0)
-    safe_ref = xp.where(ref64 > 0.0, ref64, 1.0)
-    close = (n64 > 0.5 * safe_ref) & (0.5 * n64 < safe_ref)
+    valid_in = (
+        xp.isfinite(n64)
+        & xp.isfinite(ref64)
+        & xp.isfinite(mu64)
+        & (n64 >= 0.0)
+        & (ref64 > 0.0)
+    )
+    safe_n_in = xp.where(valid_in, n64, 1.0)
+    safe_ref = xp.where(valid_in, ref64, 1.0)
+    d = gpu_eft.barrier_sub(safe_n_in, safe_ref, xp=xp)
+    safe_n = xp.where(safe_n_in > 0.0, safe_n_in, 1.0)
+    close = (safe_n_in > 0.5 * safe_ref) & (0.5 * safe_n_in < safe_ref)
+    safe_ratio = xp.where(close, d / safe_ref, 0.0)
     log_ratio = xp.where(
         close,
-        xp.log1p(d / safe_ref),
+        xp.log1p(safe_ratio),
         xp.log(safe_n) - xp.log(safe_ref),
     )
     mu_eff = gpu_eft.barrier_add(mu64, xp.log(safe_ref), xp=xp)
-    xlog = xp.where(n64 > 0.0, gpu_eft.barrier_mul(n64, log_ratio, xp=xp), 0.0)
-    return gpu_eft.barrier_sub(
+    xlog = xp.where(safe_n_in > 0.0, gpu_eft.barrier_mul(safe_n_in, log_ratio, xp=xp), 0.0)
+    res = gpu_eft.barrier_sub(
         gpu_eft.barrier_add(gpu_eft.barrier_mul(d, mu_eff, xp=xp), xlog, xp=xp),
         d,
         xp=xp,
     )
+    return xp.where(valid_in, res, xp.nan)
 
 
 def buffered_cell_gibbs_pJ(
@@ -957,22 +967,44 @@ def mean_log_from_cached(
     inva = mod.asarray(inv_amount, dtype=mod.float64)
     dx = mod.asarray(delta, dtype=mod.float64)
     d = gpu_eft.barrier_mul(dx, inva, xp=mod)
-    small = mod.abs(d) < 1e-3
-    safe_d = mod.where(small, 1.0, d)
-    taylor = d * (
+    domain_ok = (
+        mod.isfinite(la)
+        & mod.isfinite(inva)
+        & (inva > 0.0)
+        & mod.isfinite(d)
+        & (1.0 + d > 0.0)
+    )
+    d_safe = mod.where(domain_ok, d, 0.0)
+    small = mod.abs(d_safe) < 1e-3
+    safe_d = mod.where(small, 1.0, d_safe)
+    taylor = d_safe * (
         0.5
-        + d * ((-1.0 / 6.0) + d * ((1.0 / 12.0) + d * (-0.05 + d * (1.0 / 30.0))))
+        + d_safe
+        * (
+            (-1.0 / 6.0)
+            + d_safe * ((1.0 / 12.0) + d_safe * (-0.05 + d_safe * (1.0 / 30.0)))
+        )
     )
     exact = ((1.0 + safe_d) * mod.log1p(safe_d) - safe_d) / safe_d
-    return gpu_eft.barrier_add(la, mod.where(small, taylor, exact), xp=mod)
+    res = gpu_eft.barrier_add(la, mod.where(small, taylor, exact), xp=mod)
+    return mod.where(domain_ok, res, mod.nan)
 
 
 def mean_log(amount: Any, delta: Any, *, xp: Any = None) -> Any:
-    """Exact logarithmic mean ``(1/delta) * integral_{amount}^{amount+delta} ln(s) ds``."""
+    """Exact logarithmic mean ``(1/delta) * integral_{amount}^{amount+delta} ln(s) ds``.
+
+    Returns ``NaN`` (never a masked finite fallback) whenever ``amount <= 0``,
+    ``amount + delta <= 0``, or either input is non-finite.
+    """
     mod = _default_xp() if xp is None else xp
     amt = mod.asarray(amount, dtype=mod.float64)
-    safe_amt = mod.where(amt > 0.0, amt, 1.0)
-    return mean_log_from_cached(mod.log(safe_amt), 1.0 / safe_amt, delta, xp=mod)
+    dx = mod.asarray(delta, dtype=mod.float64)
+    end_amt = gpu_eft.barrier_add(amt, dx, xp=mod)
+    ok = mod.isfinite(amt) & mod.isfinite(dx) & (amt > 0.0) & (end_amt > 0.0)
+    safe_amt = mod.where(ok, amt, 1.0)
+    safe_dx = mod.where(ok, dx, 0.0)
+    res = mean_log_from_cached(mod.log(safe_amt), 1.0 / safe_amt, safe_dx, xp=mod)
+    return mod.where(ok, res, mod.nan)
 
 
 def secant_buffered_proton_potential(
@@ -988,16 +1020,37 @@ def secant_buffered_proton_potential(
     mod = _default_xp() if xp is None else xp
     h0 = mod.asarray(total_h_mM, dtype=mod.float64)
     dh = mod.asarray(delta_h_mM, dtype=mod.float64)
+    buf = mod.asarray(buffer_total_mM, dtype=mod.float64)
+    kd = mod.asarray(k_d_mM, dtype=mod.float64)
     mu0 = mod.asarray(mu0_h_RT, dtype=mod.float64)
     xi1, xi2 = GAUSS_LEGENDRE_2_NODES
 
+    h_end = gpu_eft.barrier_add(h0, dh, xp=mod)
     tot1 = gpu_eft.barrier_add(h0, gpu_eft.barrier_mul(xi1, dh, xp=mod), xp=mod)
     tot2 = gpu_eft.barrier_add(h0, gpu_eft.barrier_mul(xi2, dh, xp=mod), xp=mod)
-    h1 = buffered_free_proton_single(tot1, buffer_total_mM, k_d_mM, xp=mod)
-    h2 = buffered_free_proton_single(tot2, buffer_total_mM, k_d_mM, xp=mod)
-    return gpu_eft.barrier_add(
+    ok = (
+        mod.isfinite(h0)
+        & mod.isfinite(dh)
+        & mod.isfinite(buf)
+        & mod.isfinite(kd)
+        & mod.isfinite(mu0)
+        & (h0 > 0.0)
+        & (h_end > 0.0)
+        & (tot1 > 0.0)
+        & (tot2 > 0.0)
+        & (buf >= 0.0)
+        & (kd > 0.0)
+    )
+    safe_t1 = mod.where(ok, tot1, 1.0)
+    safe_t2 = mod.where(ok, tot2, 1.0)
+    safe_buf = mod.where(ok, buf, 0.0)
+    safe_kd = mod.where(ok, kd, 1.0)
+    h1 = buffered_free_proton_single(safe_t1, safe_buf, safe_kd, xp=mod)
+    h2 = buffered_free_proton_single(safe_t2, safe_buf, safe_kd, xp=mod)
+    res = gpu_eft.barrier_add(
         mu0, 0.5 * gpu_eft.barrier_add(mod.log(h1), mod.log(h2), xp=mod), xp=mod
     )
+    return mod.where(ok & (h1 > 0.0) & (h2 > 0.0), res, mod.nan)
 
 
 def secant_channel_heat_step(
@@ -1144,7 +1197,34 @@ def secant_channel_heat_step(
     reaction_dg_pJ = gpu_eft.barrier_add(port_dg_pJ, sp_dg_pJ, xp=mod)
     reaction_heat_pJ = gpu_eft.barrier_sub(exch_w, reaction_dg_pJ, xp=mod)
     total_heat_pJ = gpu_eft.barrier_add(body_heat_pJ, reaction_heat_pJ, xp=mod)
-    valid = mod.isfinite(body_heat_pJ) & mod.isfinite(reaction_heat_pJ) & mod.isfinite(v_mid)
+
+    p_end = gpu_eft.barrier_add(p_start, total_pool_shift, xp=mod)
+    is_buf = idx == int(buffer_index)
+    pools_ok = mod.all(
+        mod.where(
+            is_buf,
+            mod.isfinite(p_start) & (p_start >= 0.0) & mod.isfinite(p_end) & (p_end >= 0.0),
+            mod.isfinite(p_start) & (p_start > 0.0) & mod.isfinite(p_end) & (p_end > 0.0),
+        ),
+        axis=-1,
+    )
+    if has_species:
+        sp_end = gpu_eft.barrier_add(sp_start, sp_shift, xp=mod)
+        species_ok = mod.all(
+            mod.isfinite(sp_start) & (sp_start > 0.0) & mod.isfinite(sp_end) & (sp_end > 0.0),
+            axis=-1,
+        )
+    else:
+        species_ok = mod.ones_like(pools_ok, dtype=bool)
+    valid = (
+        pools_ok
+        & species_ok
+        & mod.isfinite(dt)
+        & (dt >= 0.0)
+        & mod.isfinite(body_heat_pJ)
+        & mod.isfinite(reaction_heat_pJ)
+        & mod.isfinite(v_mid)
+    )
     return ChannelHeatResult(
         body_heat_pJ=body_heat_pJ,
         reaction_heat_pJ=reaction_heat_pJ,
