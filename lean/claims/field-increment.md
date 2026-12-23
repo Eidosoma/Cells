@@ -38,7 +38,7 @@ Direct proof subject `cells.operator.continuum_field_exchange@1`
 
 Proof sources [Imported Cells relative entropy expansion](https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean#L67) · [Imported Cells single-rounding bound](https://github.com/Eidosoma/Cells/blob/3e5d73939b752fededc3cee89dc75f74eef877db/lean/CellsProofs/Tissue/ChargeAnchor.lean#L11) · [Imported Mathlib Real.log_mul and Real.log_div](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125) · [Imported Mathlib klFun minimum and equality case](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145) · [Imported Mathlib round_sub_intCast and round_eq_zero_iff](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L73) · [Imported Mathlib Real.log_lt_sub_one_of_pos](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L242)
 
-Uses [Overlapping ports preserve positive stocks and share at most one voxel volume](overlapping-field-exchange.md) · [Changing active ports at division preserves total solute](moving-port-inventory.md)
+Uses [Overlapping ports preserve positive stocks and share at most one voxel volume](overlapping-field-exchange.md) · [Moving ports preserve solute through split steps and division](moving-port-inventory.md)
 
 ## Numerical comparison
 

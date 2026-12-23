@@ -1,4 +1,26 @@
 # Cells proof comparisons
+<a id="d540-field-clock"></a>
+
+## 23 December 2026 · Motor reversals and field accounting
+
+**All 60 comparisons of split and unsplit ticks agreed.** Each comparison checks one field date for the same prescribed net transfers. The [driver](https://github.com/Eidosoma/Cells/blob/87d48d232f782a40693ff8502a09806664702c1d/lean/checks/field_clock.py#L87) ran on the [D542 engine](https://github.com/Eidosoma/Cells/commit/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42) with D540’s field clock. D543 left the engine and these tests unchanged. NumPy and compiled CPU JAX each ran three cases over ten ticks. Two ports shared a voxel twice and returned to their own voxels after each contact. Each voxel started with 2 fmol. The closed grid had no diffusion.
+
+| Case | What the driver checked | Result on both backends |
+| --- | --- | --- |
+| Signed transfers, total storage | One step versus three steps of ¼, ¼ and ½ tick with signed transfers of 2, −3 and 2 times the net amount | Every port and voxel matched the exact balance |
+| Same transfers, increment storage | Same inputs with the voxel changes stored separately | Identical field dates, transfers and balances |
+| Trace transfers, increment storage | Opposite transfers of 2⁻⁵⁶ fmol before each contact | Each debit residual was zero. The largest retained correction was 2⁻⁵⁵ fmol |
+
+The [reference](https://github.com/Eidosoma/Cells/blob/87d48d232f782a40693ff8502a09806664702c1d/lean/checks/field_clock.py#L72) uses exact fractions of the stored binary64 inputs. At each of 240 clean step completions it checks the two pending transfers, cumulative debits, cell amounts, voxel changes and the two words recording each port’s change when sampled again. Each tick lasts 10 ms. Exchange occurs every second tick. Splitting a tick preserves the schedule. A different kinetic trajectory can still give a different net transfer.
+
+**Why check both ports individually?** In a separate control the driver erased the saved low words during the first contact. The two debit residuals were then +2⁻⁵⁶ and −2⁻⁵⁶ fmol through the final separation. Their sum was zero and the physical inventories were unchanged. This fault was introduced deliberately.
+
+At the first tick the [scheduler](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/src/cells/execution/grid.py#L54) snapped the preceding binary64 value to 10 ms, refused a mark about 5 ps early and accepted one 20 ns early. Both storage modes on both backends consumed the remaining 20 ns before advancing the tick. All eight zero-duration and overshoot checks refused the step and preserved state.
+
+The [ten Lean theorems](CellsProofs/Tissue/FieldClock.lean) cover accepted durations with interior sums outside the tick end tolerance, a final sum inside it and positive stride. Signed transfers telescope even when they change direction. On a common binary grid with finite, error-free TwoSum, the restaging error equals the sum of the rounding errors in the two low-word additions per update. It vanishes when those intermediate sums are representable. This is conditional arithmetic. The proofs do not guarantee that a device preserves subnormal values.
+
+The [replay](README.md#field-clock-replay) exited 0 in 22.76 s with CPU float64 and the compilation cache off. Three existing engine tests passed in 158.61 s, covering [field variants](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_species_exchange.py#L7662), [repeated contacts and checkpoint controls](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_species_exchange.py#L7079) and [a compiled live motor reversal and disk restart](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_rotary_load_restart_part6.py#L882). The two-port driver prescribes the inner transfer. Biological rates and division remain outside this comparison.
+
 <a id="d540-box-contact"></a>
 
 ## 22 December 2026 · Physical box contacts on D540
