@@ -400,10 +400,12 @@ class CellsViewer extends HTMLElement {
     if (this.stage && query.get("look")) this.stage.look.choose(query.get("look"));
     if (this.stage && query.get("fps")) this.stage.look.trial = true;
     // The quality levels (core/quality.js): "quality=" (auto, standard, high, film) wins over the choice this browser kept;
-    // "ground=" names the ground behind the views drawn above Standard.
+    // "ground=" names the ground behind the views drawn above Standard; "liquid=" (on, off) puts the liquid's look
+    // (core/liquid.js) on a view that has it, or takes it off.
     if (this.stage) {
       this.stage.onGround = (name) => (name && name !== "plain" ? (this.frame.dataset.ground = name) : delete this.frame.dataset.ground);
       this.stage.groundAsked = query.get("ground");
+      this.stage.liquidAsked = query.get("liquid");
       this.stage.quality.onChange(() => this.current && this.renderChrome()); // the switch, and what is said beside it
       this.stage.quality.open(query.get("quality"));
     }

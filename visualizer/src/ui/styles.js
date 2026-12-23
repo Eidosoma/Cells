@@ -17,6 +17,8 @@ ul { padding: 0; list-style: none; }
 .frame[data-ground="slate"] { --ground: var(--ground-slate); --ground-glow: var(--ground-slate-glow); }
 .frame[data-ground="dusk"] { --ground: var(--ground-dusk); --ground-glow: var(--ground-dusk-glow); }
 .frame[data-ground] .stage { background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--ground-glow), var(--ground) 78%); }
+.frame[data-ground="liquid"] { --ground: var(--ground-liquid); --ground-glow: var(--ground-liquid-glow); }
+.frame[data-ground="liquid"] .stage { background: linear-gradient(to bottom, var(--ground-glow), var(--ground)); }
 .frame[data-ground] :is(.labels, .hint, .caveat, .scalebar) { --muted: var(--fg); }
 canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -757,7 +759,8 @@ cells-trace { display: grid; gap: 4px; }
   .has-panel .scalebar { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--sheet, 56%) + 8px); }
   .has-panel .scalebar-line, .has-panel .scalebar-text, .has-panel .look-note { display: none; }
   .has-panel .look-box { margin-bottom: 0; }
-  .has-panel .graphics-switch, .graphics-note { display: none; }
+  /* A phone's page stays at Standard by itself, and its foot has no room for another switch: a level is asked for in the address. */
+  .graphics-switch { display: none; }
   .run-card { width: min(232px, calc(100% - 32px)); max-height: 40%; padding: 8px 10px; gap: 6px; }
   .run-card .run-plain, .run-card .run-class-note, .run-card details, .run-card .eyebrow { display: none; }
   .run-row { padding: 4px 7px; align-content: center; }

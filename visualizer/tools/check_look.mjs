@@ -183,7 +183,8 @@ const shot = async (name, clip = null) => {
 // The look as the page itself has it: written to run in the page, so that it can be read in the same breath as a change.
 const STATE = `(() => {
   const v = ${V}, s = v.stage, look = s.look, root = v.shadowRoot, finish = s.finish, lens = v.current;
-  const rows = (box) => [...(box?.querySelectorAll(".seg-row") || [])].map((row) => row.querySelector(".seg-label").textContent + ": " + [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | "));
+  // (The quality levels' switch stands in the look's box too, and is read by its own scenario.)
+  const rows = (box) => [...(box?.querySelectorAll(".seg-row") || [])].filter((row) => !row.closest(".graphics-switch")).map((row) => row.querySelector(".seg-label").textContent + ": " + [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | "));
   const box = root.querySelector(".look-box");
   return {
     lens: v.state.lens, rich: look.rich, choice: look.choice, held: look.held, step: look.step, drawn: look.drawn(), contact: look.contact,
@@ -739,6 +740,30 @@ try {
     q = await levelled();
     const again = await atRest();
     check("Standard, pressed: the picture as it was, to the last count in software", q.level === "standard" && !q.sun && q.ground === null && same(plain.light, again.light) && same(plain.cover, again.cover) && sameCount(plain.lit, again.lit), JSON.stringify([q.level, plain, again]));
+
+    // The Cell view in its liquid (src/core/liquid.js): on the cell's own colours, gone while a colour says anything else.
+    await open("lens=cell&quality=high");
+    q = await levelled();
+    const haze = () => evaluate(`(() => { const s = ${S}; s.draw(); const f = s.scene.fog; return { fog: Boolean(f), near: f?.near ?? null, far: f?.far ?? null, distance: s.rig.distance, ground: ${V}.frame.dataset.ground ?? null, notes: [...${V}.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" ") }; })()`);
+    let h = await haze();
+    check("the Cell view at High: a haze that begins behind what is looked at, the liquid's ground, and the page calls it scenery", q.level === "high" && h.fog && h.near < h.distance && h.near > 0.8 * h.distance && h.far > h.distance && h.ground === "liquid" && /the haze with distance.* scenery/.test(h.notes), JSON.stringify([q.level, h]));
+    await shot("quality-cell-high");
+    await press(button("Colour", "Status"), "Colour: Status");
+    h = await haze();
+    check("with Colour: Status there is no haze at all", h.near > 1e11, JSON.stringify(h));
+    await press(button("Colour", "Biology"), "Colour: Biology");
+    await evaluate(`${V}.current.setLayer("flux", true)`);
+    h = await haze();
+    check("nor while any flux shows", (await evaluate(`${V}.current.flux.flowing`)) && h.near > 1e11, JSON.stringify(h));
+    await evaluate(`${V}.current.setLayer("flux", false)`);
+    await open("lens=cell&quality=high&liquid=off");
+    q = await levelled();
+    h = await haze();
+    check("liquid=off leaves High without it", q.level === "high" && !h.fog && h.ground === null && !/haze/.test(h.notes), JSON.stringify([q.level, h]));
+    await open("lens=machines&quality=high&liquid=on");
+    q = await levelled();
+    await shot("quality-machines-liquid");
+    check("liquid=on puts it on the shelves, where it is off by itself", q.level === "high" && (await haze()).fog && q.ground === "liquid", JSON.stringify(q));
 
     // The address's word wins, and "auto" there looks at the machine as a visitor's page would.
     await open("lens=machines&quality=auto");

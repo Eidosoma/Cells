@@ -11,6 +11,7 @@ import * as THREE from "../three.js";
 import { GRADES } from "../core/quality.js";
 import { fitShadow, keepSun } from "../core/shadow.js";
 import { finer, finerTimes } from "../core/finer.js";
+import { Liquid, WATER, liquidOf } from "../core/liquid.js";
 
 /**
  * What the view has at each level above Standard, over its look (MACHINES_LOOK, machines.js):
@@ -24,6 +25,9 @@ import { finer, finerTimes } from "../core/finer.js";
  *   finer          the most triangles one mesh may be drawn with when its round shapes are made smoother (core/finer.js);
  *   whole          whether the shelf's models keep every face their builders made (Standard thins some species' shelves);
  *   ground         the ground behind the picture where the address names none (page.css, --ground-*);
+ *   liquid         the feeling of being in a liquid (core/liquid.js), off unless the address puts it on (`liquid=on`): how far
+ *                  toward its tint the farthest organelle goes, and where the haze begins, as a share of the way to what the
+ *                  camera looks at. The organelles alone take it: a tray's colour is the legend's, and a machine's is its parts';
  *   ceiling        the most a frame may draw, as `cost` counts it (tests/quality.test.mjs holds it to the level's budget).
  */
 export const MACHINES_LEVELS = {
@@ -35,6 +39,7 @@ export const MACHINES_LEVELS = {
     finer: 160_000,
     whole: true,
     ground: "slate",
+    liquid: { on: false, most: 0.2, from: 0.95, ...WATER },
     ceiling: { draws: 96, triangles: 500_000 },
   },
   // What today's three.js can do with a strong card and no pass of our own: more pixels, a larger shadow map and more
@@ -47,6 +52,7 @@ export const MACHINES_LEVELS = {
     finer: 600_000,
     whole: true,
     ground: "slate",
+    liquid: { on: false, most: 0.2, from: 0.95, ...WATER },
     ceiling: { draws: 200, triangles: 1_500_000 },
   },
 };
@@ -114,6 +120,7 @@ export class Finery {
     this.row = null; // the level's row of the table, or null at Standard
     this.had = new WeakMap(); // what each thing was before: whether it cast and took shadows, its own surface and its own geometry
     this.worn = new Map(); // a plain surface and the richer one over it
+    this.liquid = new Liquid(lens.stage, () => this.depths());
     this.smooth = new Map(); // a geometry and the smoother ones made of it, by how many times smoother (null where none can be)
   }
 
@@ -137,11 +144,12 @@ export class Finery {
       this.held = null;
       this.dress();
     }
-    stage.setGround?.(this.row?.ground ?? null);
+    stage.setGround?.((this.liquid.row || this.row)?.ground ?? null);
   }
 
   off() {
     const { stage, root } = this.lens;
+    this.liquid.off();
     this.undress(root);
     for (const made of [...this.worn.values(), ...[...this.smooth.values()].flatMap((list) => [...list.values()])]) made?.dispose();
     this.worn.clear();
@@ -218,8 +226,19 @@ export class Finery {
     }
     // A part chosen within a machine is lit the blue of a choice: the mesh that holds it takes no shadow either.
     if (this.lens.selectedPart) this.lens.built?.get(this.lens.selected)?.group?.traverse((object) => (object.receiveShadow = false));
+    this.liquid.wear(liquidOf(this.row, this.lens.stage.liquidAsked), root, new Set(this.worn.values()));
     this.mirror();
     this.renew();
+  }
+
+  /** Where the shelf's haze begins and is most (core/liquid.js), while the shelf is drawn: behind what is looked at, and at the farthest corner of all that stands there. */
+  depths() {
+    const { rig, camera } = this.lens.stage, scene = this.scene();
+    if (!this.lens.shelf?.root.visible || scene.isEmpty()) return { strength: 0 };
+    const forward = camera.getWorldDirection(new THREE.Vector3()), corner = new THREE.Vector3();
+    let to = 0;
+    for (const x of [scene.min.x, scene.max.x]) for (const y of [scene.min.y, scene.max.y]) for (const z of [scene.min.z, scene.max.z]) to = Math.max(to, corner.set(x, y, z).sub(camera.position).dot(forward));
+    return { from: this.liquid.row.from * rig.distance, to, strength: 1 };
   }
 
   /** A round shape drawn with more faces, as many as the level lets one mesh have. */
@@ -249,6 +268,7 @@ export class Finery {
   light({ sun, sky, dark }) {
     if (!this.row) return;
     const { stage } = this.lens;
+    this.liquid.tint();
     this.mirror();
     if (!this.from || !stage.sky) return;
     const { r, g, b } = stage.sky.groundColor, below = 0.2126 * r + 0.7152 * g + 0.0722 * b;

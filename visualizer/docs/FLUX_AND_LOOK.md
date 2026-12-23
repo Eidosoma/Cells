@@ -517,10 +517,31 @@ what follows says what is built, not how it looks or how fast it is.
   made is left as it is.
 - **Three grounds** to choose from, each darker than the last, in both themes.
 
+### The feeling of being in a liquid
+
+A look, for the eye alone: no liquid, body or current is modelled, nothing in it moves by itself, and nothing in it has a
+direction. It is one entry, `liquid`, in a view's table (`src/lenses/cell_levels.js`, `machines_levels.js`), so that it can be
+switched off alone, and is built from three.js's own parts with no shader code of ours (`src/core/liquid.js`):
+
+- **A faint haze with distance**, in the liquid's tint. It begins behind what the camera looks at, follows the camera, and on
+  the cell's far side is a fifth of the way to its tint and no more, from anywhere.
+- **Light lost on the way**: the tint is a step darker than the ground, and the light from behind is a fifth weaker.
+- **A ground that is lighter above and darker below**, at rest.
+
+In the **Cell view** it is on at High and Film. The haze lies on the cell's own parts and scenery alone. The sheet of
+cells, the outlines of organ and body, the marks in the page's ink and a machine's closer view are left out by name; of the flux layer's
+marks, the streams (`layers/marks/flow.js`) are shaders of our own and could not take it, and the rest never do: there is no haze at all while any flux
+shows, with "Colour: Status", or while a saved run plays on the strip. The page says beside the look's switch that the haze is
+scenery.
+
+On the **Machines shelves** the same entry is there and off; the address puts it on. It lies on the organelles alone: a
+tray's colour is the legend's.
+
 ### Words in the address
 
 | Word | What it does |
 | --- | --- |
 | `quality=standard`, `high` or `film` | draws the views that have the level at it, whatever this browser kept, and keeps nothing |
 | `quality=auto` | leaves it to the page, also in a browser that a program drives |
+| `liquid=on` or `off` | the liquid's look, on a view drawn above Standard that has it, whatever its table says |
 | `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; `slate` where none is named, `plain` the page's own |

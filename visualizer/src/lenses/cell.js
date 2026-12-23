@@ -19,6 +19,7 @@ import * as THREE from "../three.js";
 import { disposeTree } from "../core/stage.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
+import { CELL_LEVELS, CellLiquid } from "./cell_levels.js";
 import { R, CUT, buildCell, buildMolecules, buildTissue } from "./cell_parts.js";
 import { Part, cellContext, colourZone, makeZone, neutralOf, showZone } from "./cell_dress.js";
 import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf } from "./cell_layout.js";
@@ -164,6 +165,14 @@ export class CellLens {
     // The look may change while the lens is shown: the visitor chooses, or the device gives part of it up.
     this.stopLook = stage.look.onChange(() => {
       if (!this.active) return;
+      this.light();
+      this.onChrome?.();
+    });
+    // The quality level may change while the lens is shown (core/quality.js): what it adds to this view is the liquid's look.
+    this.liquid = new CellLiquid(this);
+    this.stopLevel = stage.onLevel?.(() => {
+      if (!this.active) return;
+      this.liquid.dress();
       this.light();
       this.onChrome?.();
     });
@@ -427,6 +436,7 @@ export class CellLens {
     this.plan();
     this.clear();
     this.build();
+    if (this.active) this.liquid.dress();
     this.applyPalette(this.stage.palette);
     // Stay at the same level where the species has it; else at its largest.
     const stops = this.currentStops;
@@ -1025,6 +1035,7 @@ export class CellLens {
     stage.sun.position.set(55, 100, 80);
     stage.sun.target.position.set(0, 0, 0);
     this.dress();
+    this.liquid.dress();
     this.light();
     this.enter();
     this.refresh();
@@ -1042,7 +1053,7 @@ export class CellLens {
    */
   dress() {
     this.reach = this.reachNow();
-    this.stage.dress({ rich: true, filmic: this.colourBy === "biology", exposure: LOOK.exposure, contact: this.near, reach: this.reach, shade: LOOK.shade });
+    this.stage.dress({ rich: true, filmic: this.colourBy === "biology", exposure: LOOK.exposure, contact: this.near, reach: this.reach, shade: LOOK.shade }, CELL_LEVELS);
   }
 
   reachNow() {
@@ -1111,7 +1122,7 @@ export class CellLens {
     const look = this.stage.look, still = this.stage.decoration.still;
     const notes = [];
     if (look.rich) {
-      const scenery = [look.on("texture") ? "surface texture" : null, look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
+      const scenery = [look.on("texture") ? "surface texture" : null, this.liquid?.worn ? "the haze with distance" : null, look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
       if (scenery.length) {
         const list = scenery.length > 1 ? `${scenery.slice(0, -1).join(", ")} and ${scenery.at(-1)}` : scenery[0];
         notes.push(`${list[0].toUpperCase()}${list.slice(1)} ${scenery.length > 1 ? "are" : "is"} scenery.`);
@@ -1138,6 +1149,7 @@ export class CellLens {
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
     this.trial?.hide();
+    this.liquid.off();
     this.stage.dress({ rich: false }); // the other views keep the look they had
     this.stage.scene.remove(this.root);
     this.stage.scene.environment = null;
@@ -1156,7 +1168,8 @@ export class CellLens {
     stage.scene.environmentIntensity = studio ? (dark ? 0.66 : 0.8) : dark ? 0.5 : 0.62;
     stage.sky.intensity = dark ? 0.95 : 1.2;
     stage.sun.intensity = dark ? 1.45 : 1.2;
-    this.fill.intensity = dark ? 0.9 : 0.6;
+    this.fill.intensity = (dark ? 0.9 : 0.6) * this.liquid.back;
+    this.liquid.tint();
   }
 
   shows(zone) {
@@ -1472,6 +1485,8 @@ export class CellLens {
     this.machine?.clear();
     this.flux.dispose();
     this.stopLook();
+    this.stopLevel?.();
+    this.liquid.off();
     this.trial?.dispose();
     disposeTree(this.root);
   }

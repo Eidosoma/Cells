@@ -631,7 +631,7 @@ function lensFor(species, { width = 1400, height = 900, raw: model = scene, load
   const labels = { add: (spec) => (shown.push(spec), spec), clear: () => shown.splice(0), remove() {} };
   const palette = { ghost: "#77889a", fg: "#12283a", plate: "#e3eaf1", edge: "#566878", plateEdge: "#bccad7", accent: "#1f6fd0", bg: "#eef2f6", bioRibosome: "#4c4aa8", bioProtein: "#3f86e0", bioMito: "#f0874a", bioIon: "#37b58c", dark: false };
   const flights = [];
-  const stage = { palette, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(34, width / height, 0.1, 5000), width, height, reducedMotion: true, invalidate() {}, rig: { setView() {}, flyTo: (view) => flights.push(view) }, dress() {} };
+  const stage = { palette, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(34, width / height, 0.1, 5000), width, height, reducedMotion: true, beforeDraw: new Set(), invalidate() {}, rig: { setView() {}, flyTo: (view) => flights.push(view) }, dress() {} };
   const lens = new MachinesLens(stage, { raw: model }, labels);
   // A bench read from beside the page by the test's own reader (the core alone in the page).
   if (load) {
@@ -2176,6 +2176,19 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
     }
     raise(lens, "standard");
     lens.ensureShelf().root.visible = true;
+    if (species === "human") {
+      // The feeling of being in a liquid is off on the shelves; asked for by the address it lies on the organelles alone.
+      const hazed = () => drawn(lens).flatMap(([, , material]) => [material].flat()).filter((material) => material?.fog === true);
+      const many = hazed().length;
+      assert.ok(!stage.scene.fog && stage.beforeDraw.size === 0 && many > 0);
+      Object.assign(stage, { liquidAsked: "on", level: "high" });
+      raise(lens, "standard");
+      raise(lens, "high");
+      assert.ok(stage.scene.fog && stage.beforeDraw.size === 1 && hazed().length > 0 && hazed().every((material) => material.isMeshPhysicalMaterial), "a tray's colour, a card and a machine take none");
+      Object.assign(stage, { liquidAsked: null });
+      raise(lens, "standard");
+      assert.ok(!stage.scene.fog && stage.beforeDraw.size === 0 && hazed().length === many);
+    }
     const back = drawn(lens);
     assert.equal(back.length, before.length);
     back.forEach((row, at) => assert.deepEqual(row.slice(thinned ? 3 : 0).map((value, index) => (!thinned && index < 3 ? value === before[at][index] : value)), before[at].slice(thinned ? 3 : 0).map((value, index) => (!thinned && index < 3 ? true : value)), `${species}: back at Standard as it was`));

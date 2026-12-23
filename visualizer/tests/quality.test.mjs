@@ -17,6 +17,9 @@ import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
+import { hazeBetween, liquidOf } from "../src/core/liquid.js";
+import { CELL_LEVELS, CellLiquid } from "../src/lenses/cell_levels.js";
+import { CellLens } from "../src/lenses/cell.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
 
 const text = (file) => readFileSync(path.join(ROOT, file), "utf8");
@@ -49,6 +52,11 @@ test("the grounds: each a little darker than the last in both themes, and the pa
       assert.match(styles, new RegExp(`data-ground="${name}"\\] \\{ --ground: var\\(--ground-${name}\\)`));
       last = now;
     }
+  }
+  // The liquid's ground (src/core/liquid.js): the page's words read on it too, and it is lighter above.
+  for (const block of blocks.slice(0, 3)) {
+    const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
+    assert.ok(high > low && Math.min(contrast(light(token(block, "fg")), low), contrast(light(token(block, "fg")), high)) >= 4.5);
   }
   assert.match(styles, /\.stage \{ position: absolute; inset: 0; background: radial-gradient\(ellipse 75% 70% at 50% 46%, var\(--bg-glow\), var\(--bg\) 78%\); \}/, "the page's own ground is as it was");
 });
@@ -239,7 +247,7 @@ test("a browser that a program drives stays at Standard unless its address says 
 });
 
 test("every view's table of levels keeps within the budget of its level, and no table offers what Standard is", () => {
-  for (const [view, table] of Object.entries({ machines: MACHINES_LEVELS })) {
+  for (const [view, table] of Object.entries({ machines: MACHINES_LEVELS, cell: CELL_LEVELS })) {
     assert.deepEqual(Object.keys(table), LEVELS.slice(1), `${view}: what the page says is drawn is what it draws`);
     for (const [level, row] of Object.entries(table)) {
       assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
@@ -251,6 +259,106 @@ test("every view's table of levels keeps within the budget of its level, and no 
   assert.equal(contactFor("standard", 1, 9999, 9999), 1);
   assert.equal(contactFor("standard", 0.5, 9999, 9999), 0.5);
   assert.equal(contactFor("film", 0, 1400, 900), 0, "off stays off");
+});
+
+// ------------------------------------------------------------ the feeling of being in a liquid
+
+test("the haze is what its table says where it says so, nothing before it begins, and nothing at all where there is none", () => {
+  const smooth = ({ near, far }, depth) => {
+    const t = Math.min(1, Math.max(0, (depth - near) / (far - near)));
+    return t * t * (3 - 2 * t); // three.js's fog (fog_fragment)
+  };
+  for (const most of [0.05, 0.2, 0.45, 0.9]) {
+    const haze = hazeBetween(40, 65, most);
+    assert.ok(Math.abs(smooth(haze, 65) - most) < 1e-9 && smooth(haze, 40) === 0 && smooth(haze, 52) < most, String(most));
+  }
+  for (const none of [hazeBetween(40, 65, 0), hazeBetween(65, 40, 0.2), hazeBetween(undefined, undefined, NaN)]) assert.equal(smooth(none, 1e9), 0);
+  assert.equal(liquidOf({ liquid: { on: true } }, "off"), null);
+  assert.equal(liquidOf({ liquid: { on: false } }), null);
+  assert.deepEqual([liquidOf({ liquid: { on: false } }, "on"), liquidOf(undefined, "on")], [{ on: false }, null]);
+  for (const row of Object.values(MACHINES_LEVELS)) assert.equal(liquidOf(row), null, "off on the shelves unless the address asks");
+});
+
+test("in the Cell view the haze lies on the cell's own colours alone, never past its table, lets go while a colour says anything else, and is taken off whole", () => {
+  const scene = JSON.parse(text("data/architecture/architecture.scene.json")), entities = new Map(scene.entities.map((entity) => [entity.id, entity]));
+  const model = { raw: scene, get: (id) => entities.get(id) || null, ofKind: (kind) => scene.entities.filter((entity) => entity.kind === kind) };
+  for (const id of ["human", "ecoli", "thalecress"]) {
+    const grounds = [];
+    const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50000), rig = { distance: 1, target: new THREE.Vector3(), limits: {} };
+    const stage = { level: "standard", numbers: lookNumbers(), palette: { dark: false }, scene: new THREE.Scene(), camera, rig, beforeDraw: new Set(), width: 1500, height: 1000, setGround: (name) => grounds.push(name) };
+    const lens = Object.assign(Object.create(CellLens.prototype), {
+      stage, model, labels: null, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1,
+      capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(), flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, clear() {} }, stagePlayer: { playing: false },
+      species: scene.species.find((species) => species.id === id),
+    });
+    lens.plan();
+    // The painted dots and signs want a canvas: one that draws nothing.
+    const pen = new Proxy({}, { get: (_, name) => (name === "getImageData" ? () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }) : () => ({ width: 1 })), set: () => true }), had = globalThis.document;
+    globalThis.document = { createElement: () => ({ getContext: () => pen }) };
+    try {
+      lens.build();
+    } finally {
+      if (had === undefined) delete globalThis.document;
+      else globalThis.document = had;
+    }
+    for (const zone of lens.zones) zone.fade = 1;
+    const beads = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial()); // a mark of the flux layer, whose colour is an amount
+    lens.root.add(beads);
+    const hazed = () => {
+      const seen = new Set();
+      lens.root.traverse((object) => [object.material].flat().forEach((material) => material?.fog === true && seen.add(material)));
+      return seen;
+    };
+    const all = hazed().size, liquid = new CellLiquid(lens);
+    liquid.dress();
+    assert.deepEqual([stage.scene.fog ?? null, stage.beforeDraw.size, hazed().size, grounds, liquid.back], [null, 0, all, [], 1], `${id}: nothing of it at Standard`);
+    for (const level of LEVELS.slice(1)) {
+      stage.level = level;
+      liquid.dress();
+      assert.equal(grounds.at(-1), "liquid");
+      const cell = new Set(lens.zones.filter((zone) => ["cell", "studs", "molecules"].includes(zone.name)).flatMap((zone) => [...zone.parts.flatMap((part) => part.materials), ...zone.neutrals]));
+      assert.ok(hazed().size > 10 && !beads.material.fog, `${id}: ${hazed().size} materials`);
+      for (const material of hazed()) {
+        assert.ok(cell.has(material) && !material.isShaderMaterial && !material.isSpriteMaterial, `${id}: ${material.type}`);
+        // What the look writes into a material's shader leaves three.js's haze in it.
+        const { vertexShader, fragmentShader } = material.isPointsMaterial ? THREE.ShaderLib.points : THREE.ShaderLib.standard, shader = { uniforms: {}, vertexShader, fragmentShader };
+        material.onBeforeCompile(shader);
+        assert.ok(shader.vertexShader.includes("#include <fog_vertex>") && shader.fragmentShader.includes("#include <fog_fragment>"), `${id}: ${material.type}`);
+      }
+      // From every stop: what is looked at is clear, and the farthest corner of what is drawn of the cell is no further gone than the table says.
+      const row = CELL_LEVELS[level].liquid;
+      for (const mode of lens.modes) {
+        lens.sizeMode = mode;
+        for (const stop of lens.currentStops.filter((item) => ["molecule", "cell"].includes(item.id))) {
+          const view = lens.stopView(stop);
+          rig.distance = view.distance;
+          camera.position.setFromSphericalCoords(view.distance, view.polar, view.azimuth).add(view.target);
+          camera.lookAt(view.target);
+          camera.updateMatrixWorld(true);
+          for (const callback of stage.beforeDraw) callback();
+          const { near, far } = stage.scene.fog, gone = (depth) => THREE.MathUtils.smoothstep(depth, near, far);
+          assert.ok(gone(0.8 * view.distance) === 0 && gone(view.distance) < 0.06, `${id}, ${mode}, ${stop.id}: ${gone(view.distance)} at what is looked at`);
+          const { frame, reach = 0 } = lens.cells[mode], middle = -camera.position.dot(camera.getWorldDirection(new THREE.Vector3()));
+          assert.ok(gone(middle + Math.hypot(frame.long / 2, frame.top) * lens.u) <= row.most + 1e-6 && gone(middle + reach * lens.u) <= row.threads + 1e-6, `${id}, ${mode}, ${stop.id}`);
+        }
+      }
+      // While any colour says an amount or a status, or a run plays, there is none: exactly none.
+      const none = () => (stage.beforeDraw.forEach((callback) => callback()), stage.scene.fog.near > 1e11);
+      assert.equal(none(), false);
+      for (const [on, off] of [[() => (lens.flux.flowing = true), () => (lens.flux.flowing = false)], [() => (lens.colourBy = "status"), () => (lens.colourBy = "biology")], [() => (lens.machine.open = true), () => (lens.machine.open = false)], [() => (lens.stagePlayer.playing = true), () => (lens.stagePlayer.playing = false)]]) {
+        on();
+        assert.equal(none(), true, String(on));
+        off();
+        assert.equal(none(), false);
+      }
+      stage.palette = { dark: !stage.palette.dark };
+      liquid.tint();
+      assert.equal(`#${stage.scene.fog.color.getHexString()}`, row.tint[stage.palette.dark ? "dark" : "light"]);
+    }
+    stage.liquidAsked = "off";
+    liquid.dress();
+    assert.deepEqual([stage.scene.fog, stage.beforeDraw.size, hazed().size, grounds.at(-1), liquid.back], [null, 0, all, null, 1], `${id}: switched off alone, all as it was`);
+  }
 });
 
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {

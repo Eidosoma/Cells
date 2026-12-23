@@ -110,7 +110,7 @@ const WHY = {
   driven: null,
   software: "Drawn at Standard: this browser draws without a graphics card.",
   lacking: "Drawn at Standard: this browser cannot draw what the higher levels need.",
-  phone: "Drawn at Standard on a small screen. A higher level can be chosen.",
+  phone: "Drawn at Standard on a small screen.",
   saving: "Drawn at Standard: this browser asks to save data. A higher level can be chosen.",
   lost: "Drawn at Standard: the graphics card was lost for a moment. A higher level can be chosen again.",
 };

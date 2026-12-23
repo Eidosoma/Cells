@@ -23,7 +23,7 @@
      to light on a dark page, so "more" always stands out. Both ends stay clear of the page. */
   --seq-0: #6da7ec; --seq-1: #3987e5; --seq-2: #256abf; --seq-3: #184f95; --seq-4: #0d366b;
   /* The grounds of the quality levels above Standard (src/core/quality.js, GROUNDS): each its edge and its middle. */
-  --ground-mist: #d3dce4; --ground-mist-glow: #eaeff4; --ground-slate: #b3c0cb; --ground-slate-glow: #d2dbe3; --ground-dusk: #8d9dab; --ground-dusk-glow: #b3c0cb;
+  --ground-mist: #d3dce4; --ground-mist-glow: #eaeff4; --ground-slate: #b3c0cb; --ground-slate-glow: #d2dbe3; --ground-dusk: #8d9dab; --ground-dusk-glow: #b3c0cb; --ground-liquid: #d3e1e6; --ground-liquid-glow: #f2f8f9;
   --is-dark: 0;
   --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -44,7 +44,7 @@
   --own-basis-1: #e5cff6; --own-basis-2: #c79ae5; --own-basis-3: #a469c5;
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
     --seq-0: #1c5cab; --seq-1: #2a78d6; --seq-2: #5598e7; --seq-3: #86b6ef; --seq-4: #b7d3f6;
-    --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a;
+    --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a; --ground-liquid: #08131a; --ground-liquid-glow: #143039;
     --is-dark: 1;
     color-scheme: dark;
   }
@@ -63,7 +63,7 @@
   --own-basis-1: #e5cff6; --own-basis-2: #c79ae5; --own-basis-3: #a469c5;
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
   --seq-0: #1c5cab; --seq-1: #2a78d6; --seq-2: #5598e7; --seq-3: #86b6ef; --seq-4: #b7d3f6;
-  --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a;
+  --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a; --ground-liquid: #08131a; --ground-liquid-glow: #143039;
   --is-dark: 1;
   color-scheme: dark;
 }
