@@ -19,6 +19,17 @@ from cells.execution import blas_threads, row_checks
 from cells.execution import energy_check as energy
 from cells.execution.devices import execution_device
 from cells.execution.grid import EventGrid, applied_definition, checked_grid, require_scalar_path
+from cells.execution.hero_replay import (
+    RecordingConfig as RecordingConfig,
+)
+from cells.execution.hero_replay import (
+    RecordingPolicy,
+    VizWindowChunk,
+    build_state_viz_extractor,
+    concat_viz_chunks,
+    initial_rotor_phase_state,
+    resolve_recording_policy,
+)
 from cells.execution.resources import fixed_bytes, row_bytes
 from cells.execution.runner import (
     CheckedRunResult,
@@ -47,6 +58,7 @@ class WindowPolicy:
     window_steps: int = 256
     recording: str = "observations"
     row_checks: str = "host"
+    recording_policy: RecordingPolicy | None = None
 
     def __post_init__(self):
         _integer(self.window_steps, "window_steps")
@@ -54,15 +66,22 @@ class WindowPolicy:
             "full",
             "observations",
             "checkpoints",
+            "off",
+            "viz",
         ):
-            raise ConfigError("recording must be full, observations or checkpoints")
+            raise ConfigError("recording must be full, observations, checkpoints, off or viz")
         if type(self.row_checks) is not str or self.row_checks not in row_checks.MODES:
             raise ConfigError("row_checks must be host or device")
+        if self.recording_policy is not None:
+            parsed = RecordingPolicy.from_dict(self.recording_policy)
+            object.__setattr__(self, "recording_policy", parsed)
 
     def to_dict(self):
         out = {"window_steps": self.window_steps, "recording": self.recording}
         if self.row_checks != "host":
             out["row_checks"] = self.row_checks
+        if self.recording_policy is not None:
+            out["recording_policy"] = self.recording_policy.to_dict()
         return out
 
 
@@ -82,6 +101,9 @@ class WindowPlan:
     # applied_definition), and the snaps; None and () otherwise.
     declared: SimulationSpec | None = None
     snapped: tuple = ()
+    recording_policy: RecordingPolicy | None = None
+    viz_stride: int = 0
+    viz_channels: tuple = ()
 
 
 def _validate_simulation_spec(spec):
@@ -159,11 +181,112 @@ def _validate_window_plan(plan, checkpoint, *, energy_check=False):
         validate_checkpoint(plan.spec, checkpoint, plan.grid, energy_check=energy_check)
 
 
-def plan_windows(spec, policy=DEFAULT_POLICY, checkpoint=None):
+def _effective_window_recording_policy(
+    policy,
+    *,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+):
+    """Resolve optional 4-tier RecordingPolicy; returns None for legacy callers (0-diff)."""
+    explicit = resolve_recording_policy(
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+    )
+    if explicit is not None:
+        if getattr(policy, "recording_policy", None) is not None:
+            raise ConfigError(
+                "Pass recording_policy either on WindowPolicy or as keyword arguments, not both"
+            )
+        return explicit
+    if getattr(policy, "recording_policy", None) is not None:
+        return policy.recording_policy
+    if getattr(policy, "recording", None) in ("off", "viz"):
+        return RecordingPolicy(recording=policy.recording)
+    return None
+
+
+def _resolve_scalar_viz_plan(spec, rec_policy, *, schema=None, viz_extractor=None):
+    if rec_policy is None:
+        return 0, ()
+    stride = rec_policy.resolve_stride(spec.execution.dt)
+    if rec_policy.tier != "viz":
+        return 0, ()
+    model = get_model(spec.model)
+    if schema is not None and schema.channel_names:
+        available = schema.channel_names
+    elif viz_extractor is not None and rec_policy.viz_channels is not None:
+        available = rec_policy.viz_channels
+    else:
+        available = tuple(getattr(getattr(model, "STATE_TYPE", None), "_fields", ()))
+    selected = rec_policy.resolve_channels(available)
+    return stride, selected
+
+
+def plan_windows(
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoint=None,
+    *,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    schema=None,
+):
+    rec_policy = _effective_window_recording_policy(
+        policy,
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+    )
     plan = _plan_windows_metadata(spec, policy, checkpoint, energy_check=True)
     if checkpoint is not None:  # A step-doubled run's first row takes its energy record here.
         checkpoint = with_energy_record(plan.spec, checkpoint)
     _validate_window_plan(plan, checkpoint, energy_check=True)
+    if rec_policy is not None:
+        stride, selected = _resolve_scalar_viz_plan(
+            plan.spec, rec_policy, schema=schema, viz_extractor=viz_extractor
+        )
+        plan = WindowPlan(
+            plan.spec,
+            plan.policy,
+            plan.grid,
+            plan.start_step,
+            plan.window_count,
+            plan.max_observations,
+            plan.estimated_working_bytes,
+            plan.declared,
+            plan.snapped,
+            rec_policy,
+            stride,
+            selected,
+        )
     return plan
 
 
@@ -305,14 +428,46 @@ def _iter_windows(plan, checkpoint, *, defer_host_history=False):
         del result
 
 
-def iter_windows(spec, policy=DEFAULT_POLICY, checkpoint=None):
+def iter_windows(
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoint=None,
+    *,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    schema=None,
+):
     """Yield fully checked windows; retaining them is the caller's memory choice.
 
     Preflight runs before returning the iterator. Recording affects the disk
     writer only; an iterator/sink always sees every checked state and observation.
     """
     blas_threads.require_pinned("iter_windows")  # D190.
-    return _iter_windows(plan_windows(spec, policy, checkpoint), checkpoint)
+    plan = plan_windows(
+        spec,
+        policy,
+        checkpoint,
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+        viz_extractor=viz_extractor,
+        schema=schema,
+    )
+    return _iter_windows(plan, checkpoint)
 
 
 def merge_diagnostics(total, current):
@@ -339,7 +494,7 @@ class WindowedResult:
     def summary(self):
         model = get_model(self.spec.model)
         endpoint = model.STATE_TYPE(*(np.asarray(v)[None] for v in self.final.state))
-        return {
+        out = {
             "status": "complete",
             "start_time": self.start_time,
             "end_time": self.final.time,
@@ -349,20 +504,57 @@ class WindowedResult:
             "capacity": self.spec.execution.capacity,
             **model.summarize(endpoint, self.diagnostics, self.spec),
         }
+        rec_meta = self.resources.get("recording")
+        if isinstance(rec_meta, dict) and rec_meta.get("ledgers_measured") is False:
+            out["ledgers_measured"] = False
+            out["unmeasured_checks"] = list(rec_meta.get("unmeasured_checks", ()))
+        return out
 
 
-def _consume_windows(plan, checkpoint, sink, *, started, preparation_seconds):
+def _consume_windows(
+    plan,
+    checkpoint,
+    sink,
+    *,
+    started,
+    preparation_seconds,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    schema=None,
+):
     diagnostics, timings = {}, {}
     peak_history = peak_observations = observation_count = window_count = 0
     sink_seconds = 0.0
     device = plan.policy.row_checks == "device"
     report = row_checks.new_report() if device else None
+    rec_policy = plan.recording_policy
+    viz_chunks = []
+    rotor_state = None
+    model = get_model(plan.spec.model)
+    active_extractor = None
+    if rec_policy is not None and rec_policy.tier == "viz":
+        active_extractor = (
+            viz_extractor
+            if viz_extractor is not None
+            else build_state_viz_extractor(model, plan.viz_channels, schema=schema)
+        )
+        if rec_policy.accumulate_rotor_phases and rotor_omega_fn is None:
+            rotor_omega_fn = getattr(model, "rotor_angular_velocities", None)
+            if rotor_omega_fn is None:
+                raise ConfigError(
+                    "accumulate_rotor_phases=True requires rotor_omega_fn or a model "
+                    "implementing rotor_angular_velocities"
+                )
+    defer_allowed = (
+        sink is None
+        and device
+        and plan.policy.recording != "full"
+        and (rec_policy is None or rec_policy.tier != "viz")
+    )
     for window in _iter_windows(
         plan,
         checkpoint,
-        defer_host_history=(
-            sink is None and device and plan.policy.recording != "full"
-        ),
+        defer_host_history=defer_allowed,
     ):
         merge_diagnostics(diagnostics, window.diagnostics)
         if device and isinstance(window, CheckedRunResult):
@@ -376,6 +568,92 @@ def _consume_windows(plan, checkpoint, sink, *, started, preparation_seconds):
             peak_observations, sum(v.nbytes for v in vars(window.observations).values())
         )
         observation_count += len(window.observations.times)
+        if rec_policy is not None and rec_policy.tier == "viz":
+            stride = plan.viz_stride
+            w_times = np.asarray(window.times, dtype=np.float64)
+            n_rows = len(w_times)
+            start_idx = window.start_step
+            row_indices = [
+                r
+                for r in range(0 if window_count == 0 else 1, n_rows)
+                if (start_idx + r) % stride == 0
+            ]
+            # Optional trapezoidal rotor phase accumulation across every step of the window
+            step_phases = None
+            step_roll = None
+            if rec_policy.accumulate_rotor_phases and rotor_omega_fn is not None:
+                from cells.execution.schedule import control_values
+
+                layout_host = type(window.final.layout)(
+                    *(np.asarray(v) for v in window.final.layout)
+                )
+                params_host = model.parameters(plan.spec, layout_host)
+                ctrls = control_values(plan.spec, w_times[:-1]) if n_rows > 1 else None
+                ctrl0 = (
+                    type(ctrls)(*(np.asarray(v[0]) for v in ctrls))
+                    if ctrls is not None
+                    else control_values(plan.spec, w_times[:1])
+                )
+                if rotor_state is None:
+                    s0 = model.STATE_TYPE(*(np.asarray(v[0]) for v in window.history))
+                    om0, rom0 = rotor_omega_fn(s0, ctrl0, params_host, layout_host.active)
+                    rotor_state = initial_rotor_phase_state(
+                        np.asarray(om0, dtype=np.float64), np.asarray(rom0, dtype=np.float64)
+                    )
+                p_list = [rotor_state.rotor_phases_rad.copy()]
+                r_list = [float(rotor_state.body_roll_rad)]
+                for r in range(1, n_rows):
+                    sr = model.STATE_TYPE(*(np.asarray(v[r]) for v in window.history))
+                    cr = type(ctrls)(*(np.asarray(v[r - 1]) for v in ctrls))
+                    om_r, rom_r = rotor_omega_fn(sr, cr, params_host, layout_host.active)
+                    om_r = np.asarray(om_r, dtype=np.float64)
+                    rom_r = float(np.asarray(rom_r, dtype=np.float64))
+                    dt_r = float(w_times[r] - w_times[r - 1])
+                    nxt_p = rotor_state.rotor_phases_rad + 0.5 * (
+                        rotor_state.prev_rotor_omega + om_r
+                    ) * dt_r
+                    nxt_r = float(rotor_state.body_roll_rad) + 0.5 * (
+                        float(rotor_state.prev_roll_omega) + rom_r
+                    ) * dt_r
+                    rotor_state = type(rotor_state)(
+                        nxt_p, np.float64(nxt_r), om_r, np.float64(rom_r)
+                    )
+                    p_list.append(nxt_p.copy())
+                    r_list.append(nxt_r)
+                if row_indices:
+                    step_phases = np.stack([p_list[r] for r in row_indices], axis=0)[:, None, :]
+                    step_roll = np.asarray(
+                        [r_list[r] for r in row_indices], dtype=np.float64
+                    )[:, None]
+            if row_indices:
+                extracted = []
+                for r in row_indices:
+                    sr = model.STATE_TYPE(*(np.asarray(v[r]) for v in window.history))
+                    extracted.append(active_extractor(sr, None, None, None))
+                chan_arrays = {
+                    k: np.stack([np.asarray(row[k]) for row in extracted], axis=0)[:, None]
+                    for k in extracted[0]
+                }
+                t_sel = w_times[row_indices]
+                s_sel = np.asarray([start_idx + r for r in row_indices], dtype=np.int64)
+                v_sel = np.ones((len(row_indices), 1), dtype=np.uint8)
+                nbytes = sum(a.nbytes for a in chan_arrays.values()) + t_sel.nbytes
+                if step_phases is not None:
+                    nbytes += step_phases.nbytes + step_roll.nbytes
+                viz_chunks.append(
+                    VizWindowChunk(
+                        window_index=window_count,
+                        world_ids=(0,),
+                        times=t_sel,
+                        step_indices=s_sel,
+                        valid=v_sel,
+                        channels=chan_arrays,
+                        rotor_phases_rad=step_phases,
+                        body_roll_rad=step_roll,
+                        rotor_phase_origin="simulated",
+                        transfer_bytes=int(nbytes),
+                    )
+                )
         window_count += 1
         if sink is not None:
             before = perf_counter()
@@ -394,6 +672,19 @@ def _consume_windows(plan, checkpoint, sink, *, started, preparation_seconds):
         checked = checked | {"fine_windows": plan.grid.fine_window_record()}
     if plan.snapped:  # D283: each snapped event, declared and applied.
         checked = checked | {"snapped_events": [list(pair) for pair in plan.snapped]}
+    if rec_policy is not None:
+        rec_meta = rec_policy.provenance_summary(
+            getattr(model, "DEVICE_CHECKS", ()),
+            dt=plan.spec.execution.dt,
+            selected_channels=plan.viz_channels if rec_policy.tier == "viz" else None,
+        )
+        viz_traj = concat_viz_chunks(viz_chunks) if rec_policy.tier == "viz" else None
+        rec_meta["viz_frames"] = 0 if viz_traj is None else viz_traj.frame_count
+        checked = checked | {"recording": rec_meta}
+        if viz_traj is not None:
+            checked = checked | {"viz_telemetry": viz_traj}
+        if not rec_policy.checks_enabled:
+            diagnostics = {}
     return WindowedResult(
         plan.declared or plan.spec,  # The record keeps the declared definition (D283).
         plan.policy,
@@ -416,13 +707,53 @@ def _consume_windows(plan, checkpoint, sink, *, started, preparation_seconds):
     )
 
 
-def run_windowed(spec, policy=DEFAULT_POLICY, checkpoint=None, *, sink=None):
+def run_windowed(
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoint=None,
+    *,
+    sink=None,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    schema=None,
+):
     """Execute without retaining a whole trace. A sink runs only after window checks."""
     if sink is not None and not callable(sink):
         raise ConfigError("Window sink must be callable")
     blas_threads.require_pinned("run_windowed")  # D190.
     started = perf_counter()
-    plan = plan_windows(spec, policy, checkpoint)
+    plan = plan_windows(
+        spec,
+        policy,
+        checkpoint,
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+        viz_extractor=viz_extractor,
+        schema=schema,
+    )
     return _consume_windows(
-        plan, checkpoint, sink, started=started, preparation_seconds=perf_counter() - started
+        plan,
+        checkpoint,
+        sink,
+        started=started,
+        preparation_seconds=perf_counter() - started,
+        viz_extractor=viz_extractor,
+        rotor_omega_fn=rotor_omega_fn,
+        schema=schema,
     )

@@ -65,6 +65,21 @@ from cells.execution.batch import (
 from cells.execution.batch_windows import WindowedBatchResult
 from cells.execution.devices import execution_device
 from cells.execution.errors import NumericalError
+from cells.execution.hero_replay import (
+    DEFAULT_SWEEP_POLICY,
+    DiscreteSwitchEvent,
+    RecordingPolicy,
+    RefusalSnapshot,
+    VizWindowChunk,
+    build_state_viz_extractor,
+    concat_viz_chunks,
+    initial_rotor_phase_state,
+    resolve_recording_policy,
+    trapezoidal_rotor_step,
+)
+from cells.execution.hero_replay import (
+    RecordingConfig as RecordingConfig,
+)
 from cells.execution.resources import fixed_bytes, row_bytes
 from cells.execution.runner import integration_steps, validate_checkpoint
 from cells.execution.schedule import control_values, event_index
@@ -73,6 +88,7 @@ from cells.execution.windows import (
     DEFAULT_POLICY,
     WindowedResult,
     WindowPolicy,
+    _effective_window_recording_policy,
     _observation_tail,
     _plan_windows_metadata,
     _validate_window_plan,
@@ -234,6 +250,11 @@ class VectorWindowPlan:
     groups: tuple  # Worlds with identical definitions and starts share a clock.
     estimated_working_bytes: int
     padded_step_bound: int
+    recording_policy: RecordingPolicy | None = None
+    viz_stride: int = 0
+    viz_rows: int = 0
+    viz_channels: tuple = ()
+    viz_uniform: bool = True
 
 
 def _control_rows(local, width):
@@ -347,18 +368,63 @@ def refuse_unqualified_gpu(simulation):
         )
 
 
-def plan_vector_windows(spec, policy=DEFAULT_POLICY, checkpoints=None):
+def plan_vector_windows(
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoints=None,
+    *,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    schema=None,
+):
     """Admission before any device allocation; one executable shape per run.
 
     Window plans and grid validation run once per distinct definition and start
     time; every supplied checkpoint is validated against its own definition. Its
     phases write start, completion and failure records (core.phases.Recorder).
     """
+    rec_policy = _effective_window_recording_policy(
+        policy,
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+    )
     with phases.Recorder() as record:
-        return _plan_vector_windows(spec, policy, checkpoints, record)
+        return _plan_vector_windows(
+            spec,
+            policy,
+            checkpoints,
+            record,
+            rec_policy=rec_policy,
+            viz_extractor=viz_extractor,
+            schema=schema,
+        )
 
 
-def _plan_vector_windows(spec, policy, checkpoints, record):
+def _plan_vector_windows(
+    spec,
+    policy,
+    checkpoints,
+    record,
+    *,
+    rec_policy=None,
+    viz_extractor=None,
+    schema=None,
+):
     if getattr(policy, "row_checks", "host") != "host":
         raise ConfigError(
             "row_checks device runs on the scalar windowed path only; vector windows always "
@@ -417,12 +483,48 @@ def _plan_vector_windows(spec, policy, checkpoints, record):
             position[id(local)] = len(groups)
             groups.append([])
         groups[position[id(local)]].append(i)
+
+    viz_stride_resolved = 0
+    viz_rows_resolved = 0
+    viz_channels_resolved = ()
+    viz_uniform = True
+    if rec_policy is not None:
+        if rec_policy.tier == "viz":
+            strides = {rec_policy.resolve_stride(p.spec.execution.dt) for p in distinct}
+            if len(strides) != 1:
+                raise ConfigError(
+                    "Heterogeneous world step sizes produce differing viz_stride values "
+                    f"{sorted(strides)}; pass an explicit integer viz_stride for mixed-dt cohorts"
+                )
+            viz_stride_resolved = strides.pop()
+            viz_rows_resolved = (width + viz_stride_resolved - 1) // viz_stride_resolved
+            offsets = {p.start_step % viz_stride_resolved for p in plans}
+            viz_uniform = len(offsets) == 1
+            if schema is not None and schema.channel_names:
+                available = schema.channel_names
+            elif viz_extractor is not None and rec_policy.viz_channels is not None:
+                available = rec_policy.viz_channels
+            else:
+                available = tuple(getattr(getattr(model, "STATE_TYPE", None), "_fields", ()))
+            viz_channels_resolved = rec_policy.resolve_channels(available)
+        elif rec_policy.is_zero_frame:
+            observation_rows = 0
+
     # Resident rows per world: start, carry, candidate and endpoint states, the
-    # stored observation rows and held controls (row_bytes rows include the
+    # stored observation/viz rows and held controls (row_bytes rows include the
     # model's margin), and the world's one parameter copy (fixed_bytes: its bound
     # layout, counted once, FR-43). Model temporaries such as dense field matrices
     # are measured from the compiled executable and admitted before it runs.
-    rows = 4 + observation_rows + control_rows
+    stored_rows_for_estimate = (
+        0
+        if (rec_policy is not None and rec_policy.is_zero_frame)
+        else (
+            viz_rows_resolved
+            if (rec_policy is not None and rec_policy.tier == "viz")
+            else observation_rows
+        )
+    )
+    rows = 4 + stored_rows_for_estimate + control_rows
     estimate = sum(
         (rows * row_bytes(p.spec, 0, 0) + fixed_bytes(p.spec)) * len(g)
         for p, g in zip((plans[g[0]] for g in groups), groups, strict=True)
@@ -444,6 +546,11 @@ def _plan_vector_windows(spec, policy, checkpoints, record):
         tuple(tuple(g) for g in groups),
         estimate,
         max(bound, padded),
+        rec_policy,
+        viz_stride_resolved,
+        viz_rows_resolved,
+        viz_channels_resolved,
+        viz_uniform,
     )
 
 
@@ -538,10 +645,276 @@ def _vector_window(
 
 
 _compiled_vector_window = jax.jit(_vector_window, static_argnames=("step", "checks", "rows"))
+
+
+def _vector_window_recorded(
+    state,
+    steps,
+    counts,
+    table,
+    index,
+    slots,
+    first_step,
+    params,
+    active,
+    constants,
+    viz_offset,
+    rotor_state,
+    prev_discrete,
+    *,
+    step,
+    checks,
+    rows,
+    record_tier,
+    run_checks,
+    viz_stride,
+    viz_rows,
+    viz_uniform,
+    viz_extractor,
+    accumulate_rotor_phases,
+    rotor_omega_fn,
+    discrete_extractor,
+    max_discrete_events,
+):
+    """Static-branched 4-tier vectorized window kernel (endpoint / study / viz / forensic).
+
+    Static Python branching guarantees:
+    - ``record_tier in ("endpoint", "study")`` (``recording="off"``): zero trajectory buffer
+      allocation and zero store/scatter instructions inside ``lax.scan``.
+    - ``run_checks=False`` (``tier="endpoint"`` or ``viz`` with ``base_tier="endpoint"``):
+      omits per-step ledger checks while executing the exact same ``checked_step`` physics.
+    - ``record_tier == "viz"``: extracts ONLY compact ``viz_channels`` on ``1/viz_stride`` steps
+      via scalar ``lax.cond`` + contiguous slice updates (when ``viz_uniform=True``).
+    - ``accumulate_rotor_phases=False``: statically omits rotor phase state and quadrature FLOPs.
+    """
+    p_axes, a_axes, c_axes = _vmap_axes(params), _vmap_axes(active), _vmap_axes(constants)
+    params, active, constants = (
+        _unwrap_shared(params),
+        _unwrap_shared(active),
+        _unwrap_shared(constants),
+    )
+    stepped = jax.vmap(step, in_axes=(0, 0, 0, p_axes, a_axes))
+    checked = jax.vmap(checks, in_axes=(0, 0, p_axes, c_axes, 0)) if run_checks else None
+    vmapped_viz = (
+        jax.vmap(viz_extractor, in_axes=(0, 0, p_axes, a_axes))
+        if (record_tier == "viz" and viz_extractor is not None)
+        else None
+    )
+    vmapped_rotor = (
+        jax.vmap(rotor_omega_fn, in_axes=(0, 0, p_axes, a_axes))
+        if (accumulate_rotor_phases and rotor_omega_fn is not None)
+        else None
+    )
+    vmapped_disc = (
+        jax.vmap(discrete_extractor, in_axes=(0, 0, p_axes, a_axes))
+        if discrete_extractor is not None
+        else None
+    )
+
+    worlds = counts.shape[0]
+    if run_checks:
+        failed, values = checked(state, state, params, constants, first_step)
+        bits = _pack(failed, FAILURE_SHIFT)
+        ok = bits == 0
+        first = jnp.where(ok, -1, 0).astype(jnp.int32)
+        maxima = jnp.where(ok[:, None], values, 0.0)
+    else:
+        ok = jnp.ones((worlds,), dtype=jnp.bool_)
+        first = jnp.full((worlds,), -1, dtype=jnp.int32)
+        bits = jnp.zeros((worlds,), dtype=FAILURE_MASK_DTYPE)
+        maxima = jnp.zeros((worlds, 0), dtype=jnp.float64)
+
+    def store(buffer, slot, value):
+        return buffer.at[slot].set(value, mode="drop")
+
+    if record_tier == "forensic":
+        stored = jax.tree.map(lambda v: jnp.zeros((worlds, rows, *v.shape[1:]), v.dtype), state)
+    else:
+        stored = ()
+
+    if record_tier == "viz":
+        ctrl0 = jax.tree.map(lambda t: t[:, 0], table)
+        sample_shapes = jax.eval_shape(vmapped_viz, state, ctrl0, params, active)
+        if viz_uniform:
+            viz_bufs = jax.tree.map(
+                lambda s: jnp.zeros((viz_rows, worlds, *s.shape[1:]), s.dtype), sample_shapes
+            )
+            viz_valid = jnp.zeros((viz_rows, worlds), dtype=jnp.uint8)
+            if accumulate_rotor_phases:
+                phase_buf = jnp.zeros(
+                    (viz_rows, worlds, *rotor_state.rotor_phases_rad.shape[1:]),
+                    rotor_state.rotor_phases_rad.dtype,
+                )
+                roll_buf = jnp.zeros((viz_rows, worlds), rotor_state.body_roll_rad.dtype)
+            else:
+                phase_buf, roll_buf = (), ()
+        else:
+            viz_bufs = jax.tree.map(
+                lambda s: jnp.zeros((worlds, viz_rows, *s.shape[1:]), s.dtype), sample_shapes
+            )
+            viz_valid = jnp.zeros((worlds, viz_rows), dtype=jnp.uint8)
+            if accumulate_rotor_phases:
+                phase_buf = jnp.zeros(
+                    (worlds, viz_rows, *rotor_state.rotor_phases_rad.shape[1:]),
+                    rotor_state.rotor_phases_rad.dtype,
+                )
+                roll_buf = jnp.zeros((worlds, viz_rows), rotor_state.body_roll_rad.dtype)
+            else:
+                phase_buf, roll_buf = (), ()
+        viz_state = (viz_bufs, viz_valid, phase_buf, roll_buf)
+    else:
+        viz_state = ()
+
+    if discrete_extractor is not None:
+        ev_state = (
+            jnp.zeros((worlds, max_discrete_events), dtype=jnp.int64),
+            jnp.zeros((worlds, max_discrete_events), dtype=jnp.int32),
+            jnp.zeros((worlds, max_discrete_events), dtype=jnp.int32),
+            jnp.zeros((worlds, max_discrete_events), dtype=jnp.int32),
+            jnp.zeros((worlds,), dtype=jnp.int32),
+            prev_discrete,
+        )
+    else:
+        ev_state = ()
+
+    def advance(carry, inputs):
+        current, ok_c, first_c, bits_c, maxima_c, stored_c, viz_c, rotor_c, ev_c = carry
+        row, dt, held, slot, viz_slot_in = inputs
+        control = jax.tree.map(lambda t: jax.vmap(lambda u, i: u[i])(t, held), table)
+        updated, accepted = stepped(current, dt, control, params, active)
+        if run_checks:
+            failed_r, values_r = checked(current, updated, params, constants, first_step + row)
+            flags = jnp.where(accepted, _pack(failed_r, FAILURE_SHIFT), 1)
+        else:
+            flags = jnp.where(accepted, jnp.int32(0), jnp.int32(1))
+        live = (row <= counts) & ok_c
+        failing = live & (flags != 0)
+        accept = live & (flags == 0)
+        first_c = jnp.where(failing, row, first_c)
+        bits_c = jnp.where(failing, flags, bits_c)
+        current = jax.tree.map(
+            lambda new, old: jnp.where(_expand(accept, new), new, old), updated, current
+        )
+        if run_checks:
+            maxima_c = jnp.where(accept[:, None], jnp.maximum(maxima_c, values_r), maxima_c)
+
+        if accumulate_rotor_phases:
+            omega_new, roll_omega_new = vmapped_rotor(updated, control, params, active)
+            rotor_c = trapezoidal_rotor_step(rotor_c, omega_new, roll_omega_new, dt, accept)
+
+        if discrete_extractor is not None:
+            ev_step, ev_chan, ev_prev, ev_next, ev_count, prev_d = ev_c
+            cur_d = jnp.asarray(vmapped_disc(current, control, params, active), dtype=jnp.int32)
+            if cur_d.ndim == 1:
+                cur_d = cur_d[:, None]
+            changed = (cur_d != prev_d) & accept[:, None]
+            any_changed = jnp.any(changed)
+            n_disc = cur_d.shape[1]
+
+            def _record_disc(bufs):
+                es, ec, ep, en, cnt = bufs
+                gstep = first_step + row
+                for c_idx in range(n_disc):
+                    chg = changed[:, c_idx]
+                    pos = jnp.where(chg, cnt, max_discrete_events)
+                    es = jax.vmap(store)(es, pos, gstep)
+                    ec = jax.vmap(store)(ec, pos, jnp.full((worlds,), c_idx, dtype=jnp.int32))
+                    ep = jax.vmap(store)(ep, pos, prev_d[:, c_idx])
+                    en = jax.vmap(store)(en, pos, cur_d[:, c_idx])
+                    cnt = cnt + chg.astype(jnp.int32)
+                return (es, ec, ep, en, cnt)
+
+            ev_step, ev_chan, ev_prev, ev_next, ev_count = jax.lax.cond(
+                any_changed,
+                _record_disc,
+                lambda b: b,
+                (ev_step, ev_chan, ev_prev, ev_next, ev_count),
+            )
+            prev_d = jnp.where(accept[:, None], cur_d, prev_d)
+            ev_c = (ev_step, ev_chan, ev_prev, ev_next, ev_count, prev_d)
+
+        if record_tier == "forensic":
+            target = jnp.where(accept, slot, rows)
+            stored_c = jax.tree.map(lambda b, v: jax.vmap(store)(b, target, v), stored_c, current)
+        elif record_tier == "viz":
+            v_bufs, v_valid, p_buf, r_buf = viz_c
+            if viz_uniform:
+                g_off = viz_offset + row
+                take_viz = (g_off % viz_stride) == 0
+                v_slot = (g_off // viz_stride) - 1
+
+                def _write_viz(payload):
+                    vb, vv, pb, rb = payload
+                    vals = vmapped_viz(current, control, params, active)
+                    vb = jax.tree.map(lambda b, v: b.at[v_slot].set(v), vb, vals)
+                    vv = vv.at[v_slot].set(accept.astype(jnp.uint8))
+                    if accumulate_rotor_phases:
+                        pb = pb.at[v_slot].set(rotor_c.rotor_phases_rad)
+                        rb = rb.at[v_slot].set(rotor_c.body_roll_rad)
+                    return (vb, vv, pb, rb)
+
+                viz_c = jax.lax.cond(
+                    take_viz, _write_viz, lambda p: p, (v_bufs, v_valid, p_buf, r_buf)
+                )
+            else:
+                v_target = jnp.where(accept, viz_slot_in, viz_rows)
+                vals = vmapped_viz(current, control, params, active)
+                v_bufs = jax.tree.map(lambda b, v: jax.vmap(store)(b, v_target, v), v_bufs, vals)
+                v_valid = jax.vmap(store)(v_valid, v_target, accept.astype(jnp.uint8))
+                if accumulate_rotor_phases:
+                    p_buf = jax.vmap(store)(p_buf, v_target, rotor_c.rotor_phases_rad)
+                    r_buf = jax.vmap(store)(r_buf, v_target, rotor_c.body_roll_rad)
+                viz_c = (v_bufs, v_valid, p_buf, r_buf)
+
+        return (
+            current,
+            ok_c & ~failing,
+            first_c,
+            bits_c,
+            maxima_c,
+            stored_c,
+            viz_c,
+            rotor_c,
+            ev_c,
+        ), None
+
+    width = steps.shape[1]
+    if record_tier == "viz" and not viz_uniform:
+        viz_slot_seq = viz_offset.T
+    else:
+        viz_slot_seq = jnp.zeros((width,), dtype=jnp.int32)
+    carry = (state, ok, first, bits, maxima, stored, viz_state, rotor_state, ev_state)
+    inputs = (jnp.arange(1, width + 1, dtype=jnp.int32), steps.T, index.T, slots.T, viz_slot_seq)
+    (final, _, first, bits, maxima, stored, viz_state, rotor_state, ev_state), _ = jax.lax.scan(
+        advance, carry, inputs
+    )
+    return final, first, bits, maxima, stored, viz_state, rotor_state, ev_state
+
+
+_compiled_vector_window_recorded = jax.jit(
+    _vector_window_recorded,
+    static_argnames=(
+        "step",
+        "checks",
+        "rows",
+        "record_tier",
+        "run_checks",
+        "viz_stride",
+        "viz_rows",
+        "viz_uniform",
+        "viz_extractor",
+        "accumulate_rotor_phases",
+        "rotor_omega_fn",
+        "discrete_extractor",
+        "max_discrete_events",
+    ),
+)
 # In-process executables by model functions, window shape and placement: the
 # tasks of one arm share shapes, so a worker compiles each shape once.
 _EXECUTABLES = {}
+_RECORDED_EXECUTABLES = {}
 _EXECUTABLE_LIMIT = 4
+_RECORDED_EXECUTABLE_LIMIT = 8
 
 
 def _shape_dtype(value):
@@ -676,6 +1049,56 @@ def compile_window(model, args, rows):
     while len(_EXECUTABLES) >= _EXECUTABLE_LIMIT:
         del _EXECUTABLES[next(iter(_EXECUTABLES))]
     _EXECUTABLES[key] = compiled, memory
+    return compiled, seconds, memory
+
+
+def _compile_recorded_window(model, args, static_kw):
+    """Compile and cache a 4-tier recorded vector window executable."""
+    base_args = args[:10]
+    extra_args = args[10:]
+    extra_leaves, extra_tree = jax.tree.flatten(extra_args)
+    extra_sig = (
+        extra_tree,
+        tuple(_shape_dtype(v) for v in extra_leaves),
+        tuple(getattr(v, "sharding", None) for v in extra_leaves),
+    )
+    static_sig = (
+        static_kw["record_tier"],
+        static_kw["run_checks"],
+        static_kw["viz_stride"],
+        static_kw["viz_rows"],
+        static_kw["viz_uniform"],
+        static_kw["viz_extractor"],
+        static_kw["accumulate_rotor_phases"],
+        static_kw["rotor_omega_fn"],
+        static_kw["discrete_extractor"],
+        static_kw["max_discrete_events"],
+    )
+    key = (window_key(model, base_args, static_kw["rows"]), extra_sig, static_sig)
+    if key in _RECORDED_EXECUTABLES:
+        compiled, memory = _RECORDED_EXECUTABLES[key]
+        return compiled, 0.0, memory
+    started = perf_counter()
+    compiled = _compiled_vector_window_recorded.lower(
+        *args, step=model.checked_step, checks=model.device_checks, **static_kw
+    ).compile()
+    seconds = perf_counter() - started
+    stats = compiled.memory_analysis()
+    memory = None
+    if stats is not None:
+        memory = {
+            name: int(getattr(stats, name))
+            for name in (
+                "argument_size_in_bytes",
+                "output_size_in_bytes",
+                "temp_size_in_bytes",
+                "alias_size_in_bytes",
+                "generated_code_size_in_bytes",
+            )
+        }
+    while len(_RECORDED_EXECUTABLES) >= _RECORDED_EXECUTABLE_LIMIT:
+        del _RECORDED_EXECUTABLES[next(iter(_RECORDED_EXECUTABLES))]
+    _RECORDED_EXECUTABLES[key] = compiled, memory
     return compiled, seconds, memory
 
 
@@ -865,12 +1288,13 @@ class _Round:
                 table, _ = held_controls(local.spec, np.r_[times, times], plan.control_rows)
                 held, step = np.zeros(0, dtype=np.int32), np.zeros(0)
             chosen, rows, stop = ((), [], observation_index[lead])
-            if live:
+            collect_obs = plan.recording_policy is None or plan.recording_policy.tier == "forensic"
+            if live and collect_obs:
                 chosen, rows, stop = _observation_rows(
                     local, times, observation_index[lead], first_round
                 )
             stored = [r for r in rows if r > 0]
-            if len(stored) > plan.observation_rows:
+            if collect_obs and len(stored) > plan.observation_rows:
                 raise ConfigError("Window stores more observation rows than planned")
             for i in group:
                 self.times[i], self.chosen[i], self.rows[i] = times, chosen, rows
@@ -1073,11 +1497,630 @@ def window_arguments(plan, checkpoints=None, *, abstract=False):
     )
 
 
-def _iter_vector_windows(plan, checkpoints, refusals="batch", refused=None):
+def _iter_vector_windows(
+    plan,
+    checkpoints,
+    refusals="batch",
+    refused=None,
+    *,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    discrete_extractor=None,
+    schema=None,
+    defer_intermediate_endpoints=False,
+):
     """The rounds of a planned vectorized run; their phases write start, completion and
     failure records (core.phases.Recorder)."""
-    with phases.Recorder() as record:
-        yield from _vector_window_rounds(plan, checkpoints, record, refusals, refused)
+    if plan.recording_policy is None:
+        with phases.Recorder() as record:
+            yield from _vector_window_rounds(plan, checkpoints, record, refusals, refused)
+    else:
+        with phases.Recorder() as record:
+            yield from _recorded_vector_window_rounds(
+                plan,
+                checkpoints,
+                record,
+                refusals,
+                refused,
+                viz_extractor=viz_extractor,
+                rotor_omega_fn=rotor_omega_fn,
+                discrete_extractor=discrete_extractor,
+                schema=schema,
+                defer_intermediate_endpoints=defer_intermediate_endpoints,
+            )
+
+
+def _unpack_discrete_events(ev_host, ids, plan, channel_names):
+    """Unpack compact device-captured discrete switch arrays into DiscreteSwitchEvent tuples."""
+    ev_step, ev_chan, ev_prev, ev_next, ev_count = ev_host
+    cap = ev_step.shape[1]
+    events = []
+    overflow = 0
+    for i, wid in enumerate(ids):
+        cnt = int(ev_count[i])
+        if cnt == 0:
+            continue
+        if cnt > cap:
+            overflow += cnt - cap
+        grid = plan.worlds[i].grid
+        for k in range(min(cnt, cap)):
+            sidx = int(ev_step[i, k])
+            cidx = int(ev_chan[i, k])
+            cname = channel_names[cidx] if cidx < len(channel_names) else f"channel_{cidx}"
+            t_val = float(grid[sidx]) if 0 <= sidx < len(grid) else float(grid[-1])
+            events.append(
+                DiscreteSwitchEvent(
+                    time_s=t_val,
+                    channel=cname,
+                    prev_code=int(ev_prev[i, k]),
+                    next_code=int(ev_next[i, k]),
+                    world_id=wid,
+                    step_index=sidx,
+                )
+            )
+    return tuple(events), overflow
+
+
+def _make_refusal_snapshot(refusal, endpoint_state, diagnostics, *, tier, ledgers_measured):
+    return RefusalSnapshot(
+        world_id=refusal.world_id,
+        tier=tier,
+        refusal=refusal,
+        last_accepted_step_index=max(0, int(refusal.step_index) - 1),
+        last_accepted_time_s=float(refusal.time_interval[0]),
+        last_accepted_state=endpoint_state,
+        diagnostics=MappingProxyType(dict(diagnostics)),
+        ledgers_measured=ledgers_measured,
+    )
+
+
+def _recorded_vector_window_rounds(
+    plan,
+    checkpoints,
+    record,
+    refusals="batch",
+    refused=None,
+    *,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    discrete_extractor=None,
+    schema=None,
+    defer_intermediate_endpoints=False,
+):
+    """4-tier recorded vectorized window loop with static device gating and async D2H overlap."""
+    rec_policy = plan.recording_policy
+    assert rec_policy is not None
+    alone = refusals == "world"
+    refused = dict(refused or {})
+    started = perf_counter()
+    record.start("binding", worlds=len(plan.spec.worlds))
+    spec = plan.spec
+    starts = _initial_checkpoints(plan, checkpoints)
+    model = get_model(spec.worlds[0].simulation.model)
+    ids = [w.world_id for w in spec.worlds]
+    device = execution_device(spec.worlds[0].simulation.execution.backend)
+    state, params, active, constants, host_layouts = resident_inputs(plan, starts, model, device)
+    static_seconds = perf_counter() - started
+    record.end("binding", worlds=len(ids), seconds=static_seconds)
+
+    tier = rec_policy.tier
+    run_checks = rec_policy.checks_enabled
+    stride = plan.viz_stride
+    viz_rows = plan.viz_rows
+    viz_uniform = plan.viz_uniform
+    acc_rotors = rec_policy.accumulate_rotor_phases
+
+    active_viz_extractor = None
+    if tier == "viz":
+        active_viz_extractor = (
+            viz_extractor
+            if viz_extractor is not None
+            else build_state_viz_extractor(model, plan.viz_channels, schema=schema)
+        )
+
+    active_rotor_fn = None
+    if acc_rotors:
+        active_rotor_fn = (
+            rotor_omega_fn
+            if rotor_omega_fn is not None
+            else getattr(model, "rotor_angular_velocities", None)
+        )
+        if active_rotor_fn is None:
+            raise ConfigError(
+                "accumulate_rotor_phases=True requires rotor_omega_fn or a model "
+                "implementing rotor_angular_velocities"
+            )
+
+    active_disc_fn = (
+        discrete_extractor
+        if (rec_policy.capture_discrete_events and not rec_policy.is_zero_frame)
+        else None
+    )
+    disc_names = schema.discrete_channel_names if schema is not None else ()
+    max_disc_events = rec_policy.max_discrete_events_per_window if active_disc_fn is not None else 0
+
+    grids = _grids(plan)
+    observation_index = _observation_index(plan, starts, ids)
+    tails = [None] * len(ids)
+    executable = None
+
+    current = _first_round(plan, grids, starts, ids, observation_index)
+    if refused:
+        current.mask(plan, [i for i, wid in enumerate(ids) if wid in refused], starts, ids)
+    if not any(current.live):
+        return
+
+    # Initialise optional device rotor accumulator & discrete channel baseline on device
+    p_axes, a_axes = _vmap_axes(params), _vmap_axes(active)
+    params_u, active_u = _unwrap_shared(params), _unwrap_shared(active)
+    if acc_rotors:
+        ctrl0_dev = jax.device_put(jax.tree.map(lambda t: t[:, 0], current.arrays[2]), device)
+        om0, rom0 = jax.vmap(active_rotor_fn, in_axes=(0, 0, p_axes, a_axes))(
+            state, ctrl0_dev, params_u, active_u
+        )
+        rotor_state = initial_rotor_phase_state(om0, rom0)
+    else:
+        rotor_state = ()
+
+    if active_disc_fn is not None:
+        ctrl0_dev = jax.device_put(jax.tree.map(lambda t: t[:, 0], current.arrays[2]), device)
+        d0 = jnp.asarray(
+            jax.vmap(active_disc_fn, in_axes=(0, 0, p_axes, a_axes))(
+                state, ctrl0_dev, params_u, active_u
+            ),
+            dtype=jnp.int32,
+        )
+        prev_discrete = d0[:, None] if d0.ndim == 1 else d0
+    else:
+        prev_discrete = ()
+
+    # Optional initial t=0 viz sample (already on host/device at start of round 0, zero scan cost)
+    initial_viz_frame = None
+    if tier == "viz" and viz_uniform and (plan.worlds[0].start_step % stride == 0):
+        if hasattr(active_viz_extractor, "extract_host_batch"):
+            v0_host = active_viz_extractor.extract_host_batch([starts[wid].state for wid in ids])
+        else:
+            ctrl0_dev = jax.device_put(jax.tree.map(lambda t: t[:, 0], current.arrays[2]), device)
+            v0_dev = jax.vmap(active_viz_extractor, in_axes=(0, 0, p_axes, a_axes))(
+                state, ctrl0_dev, params_u, active_u
+            )
+            v0_host = jax.device_get(v0_dev)
+        p0_host = jax.device_get(rotor_state.rotor_phases_rad) if acc_rotors else None
+        r0_host = jax.device_get(rotor_state.body_roll_rad) if acc_rotors else None
+        v0_valid = np.asarray(
+            [0 if wid in refused else 1 for wid in ids], dtype=np.uint8
+        )[None, :]
+        initial_viz_frame = (v0_host, p0_host, r0_host, v0_valid)
+
+    static_kw = {
+        "rows": plan.observation_rows if tier == "forensic" else 0,
+        "record_tier": tier,
+        "run_checks": run_checks,
+        "viz_stride": stride,
+        "viz_rows": viz_rows,
+        "viz_uniform": viz_uniform,
+        "viz_extractor": active_viz_extractor,
+        "accumulate_rotor_phases": acc_rotors,
+        "rotor_omega_fn": active_rotor_fn,
+        "discrete_extractor": active_disc_fn,
+        "max_discrete_events": max_disc_events,
+    }
+
+    def _viz_arg_for_round(rnd):
+        if tier != "viz":
+            return jnp.int32(0)
+        origin = rnd.arrays[5]
+        if viz_uniform:
+            return np.int32(int(origin[0]) % stride)
+        worlds_n = len(ids)
+        vslots = np.full((worlds_n, plan.width), viz_rows, dtype=np.int32)
+        for wi in range(worlds_n):
+            if not rnd.live[wi]:
+                continue
+            off = int(origin[wi]) % stride
+            cnt = int(rnd.arrays[1][wi])
+            slot_k = 0
+            for r in range(1, cnt + 1):
+                if (off + r) % stride == 0:
+                    vslots[wi, r - 1] = slot_k
+                    slot_k += 1
+        return vslots
+
+    def launch(rnd, cur_state, cur_rotor, cur_disc):
+        nonlocal executable
+        viz_arg = jax.device_put(_viz_arg_for_round(rnd), device)
+        args = (
+            cur_state,
+            *jax.device_put(rnd.arrays, device),
+            params,
+            active,
+            constants,
+            viz_arg,
+            cur_rotor,
+            cur_disc,
+        )
+        compile_seconds, memory = 0.0, None
+        if executable is None:
+            record.start("compile")
+            executable, compile_seconds, memory = _compile_recorded_window(model, args, static_kw)
+            record.end("compile", seconds=compile_seconds)
+            needed = memory and sum(
+                memory[k]
+                for k in ("argument_size_in_bytes", "output_size_in_bytes", "temp_size_in_bytes")
+            )
+            if needed and needed > spec.max_working_bytes:
+                raise MemoryRefusal(
+                    f"Compiled vectorized window needs {needed} bytes, above batch "
+                    f"max_working_bytes ({spec.max_working_bytes})",
+                    required_bytes=needed,
+                    limit_bytes=spec.max_working_bytes,
+                    stage="compiled",
+                )
+        return executable(*args), perf_counter(), compile_seconds, memory
+
+    def masked():
+        return [i for i, identity in enumerate(ids) if identity in refused]
+
+    outputs, launched, compile_seconds, memory = launch(current, state, rotor_state, prev_discrete)
+    round_index, dropped = 0, set()
+    refusal_snapshots = {}
+    while current is not None:
+        name = "first_window" if round_index == 0 else "window"
+        record.start(name, debug=round_index > 0, index=round_index)
+        final, first, bits, maxima, stored, viz_out, next_rotor, next_ev = outputs
+        waiting = perf_counter()
+        if run_checks:
+            first_h, bits_h, maxima_h = jax.device_get((first, bits, maxima))
+        else:
+            first_h, bits_h = jax.device_get((first, bits))
+            maxima_h = np.zeros((len(ids), 0), dtype=np.float64)
+        execute_seconds = perf_counter() - launched
+        device_wait_seconds = perf_counter() - waiting
+        record.end(
+            name,
+            debug=round_index > 0,
+            index=round_index,
+            execute_seconds=execute_seconds,
+            steps=int(current.arrays[1].sum()),
+        )
+
+        # Handle refusals & capture failure-instant snapshots regardless of tier
+        failed_indices = list(map(int, np.flatnonzero(first_h >= 0)))
+        if failed_indices and not alone:
+            fail_endpoint = jax.device_get(final) if rec_policy.capture_refusal_snapshot else None
+            i0 = failed_indices[0]
+            refusal = _check_refusal(
+                plan, model, ids, current.times, first_h, bits_h, i0, starts[ids[i0]]
+            )
+            others = (
+                f" ({len(failed_indices) - 1} more failing worlds)"
+                if len(failed_indices) > 1
+                else ""
+            )
+            error = WorldCheckError(
+                f"{refusal.message}; vectorized batch refused{others}",
+                world_id=refusal.world_id,
+                step_index=refusal.step_index,
+                time_interval=refusal.time_interval,
+                checks=refusal.checks,
+            )
+            if fail_endpoint is not None:
+                diag_i0 = (
+                    dict(zip(model.DEVICE_DIAGNOSTICS, map(float, maxima_h[i0]), strict=True))
+                    if run_checks
+                    else {}
+                )
+                error.refusal_snapshot = _make_refusal_snapshot(
+                    refusal,
+                    model.STATE_TYPE(*(v[i0] for v in fail_endpoint)),
+                    diag_i0,
+                    tier=tier,
+                    ledgers_measured=run_checks,
+                )
+            raise _refusing(error, refusal)
+
+        new_world_refusals = []
+        if alone and failed_indices:
+            for i in failed_indices:
+                if current.live[i] and i not in dropped and ids[i] not in refused:
+                    ref_rec = _check_refusal(
+                        plan, model, ids, current.times, first_h, bits_h, i, starts[ids[i]]
+                    )
+                    refused[ids[i]] = ref_rec
+                    dropped.add(i)
+                    new_world_refusals.append((i, ref_rec))
+
+        state = final
+        rotor_state = next_rotor
+        prev_discrete = next_ev[5] if active_disc_fn is not None else ()
+
+        following = _Round(plan, grids, starts, ids, current.stops, False)
+        if refused:
+            following.mask(plan, masked(), starts, ids)
+        if not any(following.live):
+            following = None
+        elif rec_policy.async_d2h:
+            # Overlap next window GPU compute with host extraction of compact viz/endpoint rows
+            next_outputs, next_launched, _, _ = launch(
+                following, state, rotor_state, prev_discrete
+            )
+
+        transfer_started = perf_counter()
+        skip_endpoint_transfer = (
+            defer_intermediate_endpoints
+            and following is not None
+            and rec_policy.tier != "forensic"
+            and not alone
+        )
+        endpoint = None if skip_endpoint_transfer else jax.device_get(final)
+        observed = (
+            jax.device_get(stored)
+            if (tier == "forensic" and current.observing)
+            else None
+        )
+
+        # Compact decimated viz transfer (ONLY populated rows!)
+        viz_chunk = None
+        viz_transfer_bytes = 0
+        disc_events = ()
+        disc_overflow = 0
+        if active_disc_fn is not None:
+            ev_host = jax.device_get(next_ev[:5])
+            viz_transfer_bytes += sum(int(np.asarray(a).nbytes) for a in ev_host)
+            disc_events, disc_overflow = _unpack_discrete_events(ev_host, ids, plan, disc_names)
+
+        if tier == "viz":
+            v_bufs, v_valid, p_buf, r_buf = viz_out
+            origin = current.arrays[5]
+            if viz_uniform:
+                off0 = int(origin[0]) % stride
+                max_cnt = int(np.max(current.arrays[1]))
+                n_pop = (off0 + max_cnt) // stride
+                if n_pop > 0:
+                    v_slice = (
+                        v_bufs
+                        if n_pop == viz_rows
+                        else jax.tree.map(lambda b, n=n_pop: b[:n], v_bufs)
+                    )
+                    vv_slice = v_valid if n_pop == viz_rows else v_valid[:n_pop]
+                    if acc_rotors:
+                        p_slice = p_buf if n_pop == viz_rows else p_buf[:n_pop]
+                        r_slice = r_buf if n_pop == viz_rows else r_buf[:n_pop]
+                        vb_h, vv_h, pb_h, rb_h = jax.device_get(
+                            (v_slice, vv_slice, p_slice, r_slice)
+                        )
+                    else:
+                        vb_h, vv_h = jax.device_get((v_slice, vv_slice))
+                        pb_h, rb_h = None, None
+                else:
+                    vb_h = None
+                    vv_h = np.zeros((0, len(ids)), dtype=np.uint8)
+                    pb_h = None
+                    rb_h = None
+                local_rows = [k * stride - off0 for k in range(1, n_pop + 1)]
+                ref_times = current.times[0]
+                t_list = [float(ref_times[min(r, len(ref_times) - 1)]) for r in local_rows]
+                s_list = [int(origin[0]) + r for r in local_rows]
+                if round_index == 0 and initial_viz_frame is not None:
+                    v0_h, p0_h, r0_h, v0_valid = initial_viz_frame
+                    t_arr = np.asarray([float(ref_times[0]), *t_list], dtype=np.float64)
+                    s_arr = np.asarray([int(origin[0]), *s_list], dtype=np.int64)
+                    vv_arr = np.concatenate([v0_valid, vv_h], axis=0)
+                    if vb_h is None:
+                        ch_h = {k: np.asarray(v0_h[k])[None] for k in v0_h}
+                    else:
+                        ch_h = {
+                            k: np.concatenate(
+                                [np.asarray(v0_h[k])[None], np.asarray(vb_h[k])], axis=0
+                            )
+                            for k in v0_h
+                        }
+                    if acc_rotors:
+                        p_arr = (
+                            np.asarray(p0_h)[None]
+                            if pb_h is None
+                            else np.concatenate([np.asarray(p0_h)[None], np.asarray(pb_h)], axis=0)
+                        )
+                        r_arr = (
+                            np.asarray(r0_h)[None]
+                            if rb_h is None
+                            else np.concatenate([np.asarray(r0_h)[None], np.asarray(rb_h)], axis=0)
+                        )
+                    else:
+                        p_arr, r_arr = None, None
+                else:
+                    t_arr = np.asarray(t_list, dtype=np.float64)
+                    s_arr = np.asarray(s_list, dtype=np.int64)
+                    vv_arr = np.asarray(vv_h, dtype=np.uint8)
+                    ch_h = {} if vb_h is None else {k: np.asarray(v) for k, v in vb_h.items()}
+                    p_arr = None if pb_h is None else np.asarray(pb_h)
+                    r_arr = None if rb_h is None else np.asarray(rb_h)
+            else:
+                # Heterogeneous layout [worlds, viz_rows, ...] -> [viz_rows, worlds, ...]
+                vb_h, vv_h = jax.device_get((v_bufs, v_valid))
+                pb_h = jax.device_get(p_buf) if acc_rotors else None
+                rb_h = jax.device_get(r_buf) if acc_rotors else None
+                vv_arr = np.swapaxes(np.asarray(vv_h, dtype=np.uint8), 0, 1)
+                n_used = int(np.max(np.sum(vv_arr, axis=0), initial=0))
+                vv_arr = vv_arr[:n_used]
+                ch_h = {
+                    k: np.swapaxes(np.asarray(v), 0, 1)[:n_used] for k, v in vb_h.items()
+                }
+                p_arr = None if pb_h is None else np.swapaxes(np.asarray(pb_h), 0, 1)[:n_used]
+                r_arr = None if rb_h is None else np.swapaxes(np.asarray(rb_h), 0, 1)[:n_used]
+                t_mat = np.zeros((n_used, len(ids)), dtype=np.float64)
+                s_mat = np.zeros((n_used, len(ids)), dtype=np.int64)
+                for wi in range(len(ids)):
+                    if not current.live[wi]:
+                        continue
+                    off = int(origin[wi]) % stride
+                    cnt = int(current.arrays[1][wi])
+                    rows_w = [r for r in range(1, cnt + 1) if (off + r) % stride == 0]
+                    for k_idx, r in enumerate(rows_w[:n_used]):
+                        t_mat[k_idx, wi] = float(current.times[wi][r])
+                        s_mat[k_idx, wi] = int(origin[wi]) + r
+                t_arr, s_arr = t_mat, s_mat
+
+            if vb_h is not None:
+                viz_transfer_bytes += sum(int(np.asarray(v).nbytes) for v in vb_h.values())
+            viz_transfer_bytes += int(vv_h.nbytes)
+            if acc_rotors and pb_h is not None:
+                viz_transfer_bytes += int(np.asarray(pb_h).nbytes) + int(np.asarray(rb_h).nbytes)
+
+            for arr in (t_arr, s_arr, vv_arr, *ch_h.values()):
+                arr.setflags(write=False)
+            if p_arr is not None:
+                p_arr.setflags(write=False)
+            if r_arr is not None:
+                r_arr.setflags(write=False)
+            viz_chunk = VizWindowChunk(
+                window_index=round_index,
+                world_ids=tuple(ids),
+                times=t_arr,
+                step_indices=s_arr,
+                valid=vv_arr,
+                channels=MappingProxyType(ch_h),
+                rotor_phases_rad=p_arr,
+                body_roll_rad=r_arr,
+                rotor_phase_origin="simulated",
+                discrete_events=disc_events,
+                transfer_bytes=viz_transfer_bytes,
+            )
+
+        if following is not None and not rec_policy.async_d2h:
+            next_outputs, next_launched, _, _ = launch(
+                following, state, rotor_state, prev_discrete
+            )
+
+        transfer_seconds = perf_counter() - transfer_started
+        analysis_started = perf_counter()
+
+        if new_world_refusals and rec_policy.capture_refusal_snapshot and endpoint is not None:
+            for i, ref_rec in new_world_refusals:
+                diag_i = (
+                    dict(zip(model.DEVICE_DIAGNOSTICS, map(float, maxima_h[i]), strict=True))
+                    if run_checks
+                    else {}
+                )
+                refusal_snapshots[ids[i]] = _make_refusal_snapshot(
+                    ref_rec,
+                    model.STATE_TYPE(*(v[i] for v in endpoint)),
+                    diag_i,
+                    tier=tier,
+                    ledgers_measured=run_checks,
+                )
+
+        endings, observations, diagnostics = dict(starts), {}, {}
+        lagged = set()
+        for i, identity in enumerate(ids):
+            if not current.live[i] or i in dropped:
+                continue
+            local, times, start = plan.worlds[i], current.times[i], starts[identity]
+            if endpoint is not None:
+                end_time = float(times[-1])
+                endings[identity] = Checkpoint(
+                    model.STATE_TYPE(*(v[i] for v in endpoint)),
+                    start.layout,
+                    end_time,
+                    local.grid.exact_index(end_time),
+                    event_index(local.spec, end_time),
+                )
+            else:
+                endings[identity] = start
+            diagnostics[identity] = (
+                dict(zip(model.DEVICE_DIAGNOSTICS, map(float, maxima_h[i]), strict=True))
+                if run_checks
+                else {}
+            )
+            if tier == "forensic" and current.chosen[i]:
+                slot_map = {row: k for k, row in enumerate(r for r in current.rows[i] if r > 0)}
+                samples = [
+                    [np.asarray(v) for v in start.state]
+                    if row == 0
+                    else [v[i, slot_map[row]] for v in observed]
+                    for row in current.rows[i]
+                ]
+                history = model.STATE_TYPE(*(np.stack(v) for v in zip(*samples, strict=True)))
+                try:
+                    found = model.observe_history(
+                        np.asarray(current.chosen[i], dtype=np.float64),
+                        history,
+                        host_layouts[id(start.layout)],
+                        list(current.chosen[i]),
+                        local.spec,
+                    )
+                    tails[i] = _observation_tail(model, local.spec, found, tails[i], local.grid)
+                except (ConfigError, NumericalError) as exc:
+                    message = f"World {identity}: {exc}"
+                    refusal = WorldRefusal(
+                        identity, "observation", type(exc).__name__, message, checkpoint=start
+                    )
+                    if not alone:
+                        error = type(exc)(f"{message}; vectorized batch refused")
+                        raise _refusing(error, refusal) from exc
+                    refused[identity] = refusal
+                    endings[identity] = start
+                    del diagnostics[identity]
+                    lagged.add(i)
+                    continue
+                observations[identity] = found
+
+        if endpoint is not None:
+            for value in endpoint:
+                value.setflags(write=False)
+
+        rec_res = rec_policy.provenance_summary(
+            model.DEVICE_CHECKS,
+            dt=plan.worlds[0].spec.execution.dt,
+            selected_channels=plan.viz_channels if tier == "viz" else None,
+        )
+        rec_res["viz_frames"] = 0 if viz_chunk is None else int(viz_chunk.times.shape[0])
+        rec_res["viz_transfer_bytes"] = viz_transfer_bytes
+        rec_res["discrete_event_count"] = len(disc_events)
+        rec_res["discrete_event_overflow"] = disc_overflow
+
+        timings = {
+            "static_preparation_seconds": static_seconds if round_index == 0 else 0.0,
+            "window_preparation_seconds": current.seconds,
+            "compile_seconds": compile_seconds,
+            "execute_seconds": execute_seconds,
+            "device_wait_seconds": device_wait_seconds,
+            "host_transfer_seconds": transfer_seconds,
+            "analysis_seconds": perf_counter() - analysis_started,
+        }
+        resources = {
+            "padded_step_slots": len(ids) * plan.width,
+            "executed_world_steps": int(current.arrays[1].sum()),
+            "summary_transfer_bytes": int(
+                first_h.nbytes + bits_h.nbytes + (maxima_h.nbytes if run_checks else 0)
+            ),
+            "endpoint_transfer_bytes": 0 if endpoint is None else _array_bytes(endpoint),
+            "observation_transfer_bytes": 0 if observed is None else _array_bytes(observed),
+            "viz_transfer_bytes": viz_transfer_bytes,
+            "compiled_memory_analysis": memory,
+            "recording": rec_res,
+        }
+        if viz_chunk is not None:
+            resources["viz_telemetry"] = viz_chunk
+        if refusal_snapshots:
+            resources["refusal_snapshots"] = MappingProxyType(dict(refusal_snapshots))
+
+        starts = endings
+        yield VectorWindow(
+            round_index,
+            spec,
+            MappingProxyType(observations),
+            MappingProxyType(diagnostics),
+            MappingProxyType(endings),
+            timings,
+            resources,
+            MappingProxyType(dict(refused)),
+        )
+        round_index += 1
+        current, compile_seconds, memory = following, 0.0, None
+        dropped = lagged
+        if following is not None:
+            outputs, launched = next_outputs, next_launched
 
 
 def _vector_window_rounds(plan, checkpoints, record, refusals="batch", refused=None):
@@ -1274,7 +2317,25 @@ def _refusal_mode(spec, refusals, refused):
 
 
 def iter_vector_windows(
-    spec, policy=DEFAULT_POLICY, checkpoints=None, *, refusals="batch", refused=None
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoints=None,
+    *,
+    refusals="batch",
+    refused=None,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    discrete_extractor=None,
+    schema=None,
 ):
     """Yield only wholly checked rounds; preflight runs before the iterator returns.
 
@@ -1293,25 +2354,88 @@ def iter_vector_windows(
     """
     _refusal_mode(spec, refusals, refused)
     blas_threads.require_pinned("iter_vector_windows")  # D190.
-    plan = plan_vector_windows(spec, policy, checkpoints)
-    return _iter_vector_windows(plan, checkpoints, refusals, refused)
+    plan = plan_vector_windows(
+        spec,
+        policy,
+        checkpoints,
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+        viz_extractor=viz_extractor,
+        schema=schema,
+    )
+    return _iter_vector_windows(
+        plan,
+        checkpoints,
+        refusals,
+        refused,
+        viz_extractor=viz_extractor,
+        rotor_omega_fn=rotor_omega_fn,
+        discrete_extractor=discrete_extractor,
+        schema=schema,
+    )
 
 
 def run_vector_windowed(
-    spec, policy=DEFAULT_POLICY, checkpoints=None, *, sink=None, refusals="batch", refused=None
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoints=None,
+    *,
+    sink=None,
+    refusals="batch",
+    refused=None,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    discrete_extractor=None,
+    schema=None,
+    collect_viz=True,
 ):
     """Vectorized counterpart of batch_windows.run_batch_windowed (same result type).
 
     refusals and refused as for iter_vector_windows. With refusals="world" the result's worlds
     hold the completed worlds and its refusals every refused world (WorldRefusal, with its last
     accepted checkpoint at the start of its refusing window).
+
+    Legacy callers omitting recording/tier/recording_policy execute the exact 0-diff legacy path.
+    Explicit recording="off"|"viz"|"full" or tier="endpoint"|"study"|"viz"|"forensic" activates
+    the statically-gated 4-tier GPU recording engine.
     """
     if sink is not None and not callable(sink):
         raise ConfigError("Vector window sink must be callable")
     _refusal_mode(spec, refusals, refused)
     blas_threads.require_pinned("run_vector_windowed")  # D190.
     started = perf_counter()
-    plan = plan_vector_windows(spec, policy, checkpoints)
+    plan = plan_vector_windows(
+        spec,
+        policy,
+        checkpoints,
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+        viz_extractor=viz_extractor,
+        schema=schema,
+    )
     preflight = perf_counter() - started
     diagnostics = {w.world_id: {} for w in plan.spec.worlds}
     observations = {i: 0 for i in diagnostics}
@@ -1320,9 +2444,33 @@ def run_vector_windowed(
     executed = padded = rounds = 0
     sink_seconds, memory, endings = 0.0, None, None
     gone = MappingProxyType(dict(refused or {}))
-    for window in _iter_vector_windows(plan, checkpoints, refusals, refused):
+    viz_chunks = []
+    total_viz_bytes = 0
+    total_disc_events = 0
+    total_disc_overflow = 0
+    last_recording_meta = None
+    refusal_snapshots = {}
+    defer_ep = (
+        sink is None
+        and plan.recording_policy is not None
+        and plan.recording_policy.tier != "forensic"
+        and refusals == "batch"
+        and len({p.window_count for p in plan.worlds}) == 1
+    )
+    for window in _iter_vector_windows(
+        plan,
+        checkpoints,
+        refusals,
+        refused,
+        viz_extractor=viz_extractor,
+        rotor_omega_fn=rotor_omega_fn,
+        discrete_extractor=discrete_extractor,
+        schema=schema,
+        defer_intermediate_endpoints=defer_ep,
+    ):
         for identity, values in window.diagnostics.items():
-            merge_diagnostics(diagnostics[identity], values)
+            if values:
+                merge_diagnostics(diagnostics[identity], values)
             windows[identity] += 1
         for identity, found in window.observations.items():
             observations[identity] += len(found.times)
@@ -1337,6 +2485,18 @@ def run_vector_windowed(
             peaks.get("observation_transfer_bytes", 0),
             window.resources["observation_transfer_bytes"],
         )
+        if "viz_transfer_bytes" in window.resources:
+            vbytes = window.resources["viz_transfer_bytes"]
+            total_viz_bytes += vbytes
+            peaks["viz_transfer_bytes"] = max(peaks.get("viz_transfer_bytes", 0), vbytes)
+        if "recording" in window.resources:
+            last_recording_meta = dict(window.resources["recording"])
+            total_disc_events += int(last_recording_meta.get("discrete_event_count", 0))
+            total_disc_overflow += int(last_recording_meta.get("discrete_event_overflow", 0))
+        if collect_viz and "viz_telemetry" in window.resources:
+            viz_chunks.append(window.resources["viz_telemetry"])
+        if "refusal_snapshots" in window.resources:
+            refusal_snapshots.update(window.resources["refusal_snapshots"])
         if sink is not None:
             before = perf_counter()
             sink(window)
@@ -1344,6 +2504,11 @@ def run_vector_windowed(
         endings, gone = window.checkpoints, window.refusals
         rounds += 1
     worlds = {}
+    rec_world_meta = (
+        {"recording": last_recording_meta}
+        if last_recording_meta is not None
+        else {}
+    )
     for world, local in zip(plan.spec.worlds, plan.worlds, strict=True):
         identity = world.world_id
         if identity in gone:
@@ -1360,10 +2525,25 @@ def run_vector_windowed(
                 "windows": windows[identity],
                 "validated_observations": observations[identity],
                 "executed_steps": endings[identity].step_index - local.start_step,
-            },
+            }
+            | rec_world_meta,
         )
     device = execution_device(plan.spec.worlds[0].simulation.execution.backend)
     stats = device.memory_stats() if device.platform == "gpu" else None
+    extra_resources = {}
+    if plan.recording_policy is not None:
+        viz_traj = concat_viz_chunks(viz_chunks) if (collect_viz and viz_chunks) else None
+        if last_recording_meta is not None:
+            last_recording_meta["viz_frames"] = 0 if viz_traj is None else viz_traj.frame_count
+            last_recording_meta["total_viz_transfer_bytes"] = total_viz_bytes
+            last_recording_meta["discrete_event_count"] = total_disc_events
+            last_recording_meta["discrete_event_overflow"] = total_disc_overflow
+            extra_resources["recording"] = last_recording_meta
+        extra_resources["total_viz_transfer_bytes"] = total_viz_bytes
+        if viz_traj is not None:
+            extra_resources["viz_telemetry"] = viz_traj
+        if refusal_snapshots:
+            extra_resources["refusal_snapshots"] = MappingProxyType(refusal_snapshots)
     return WindowedBatchResult(
         plan.spec,
         plan.policy,
@@ -1387,6 +2567,59 @@ def run_vector_windowed(
             "rounds": rounds,
             "compiled_memory_analysis": memory,
             "device_peak_bytes_in_use": None if stats is None else stats.get("peak_bytes_in_use"),
-        },
+        }
+        | extra_resources,
         gone,
+    )
+
+
+def run_vector_sweep(
+    spec,
+    policy=DEFAULT_POLICY,
+    checkpoints=None,
+    *,
+    sink=None,
+    refusals="batch",
+    refused=None,
+    recording_policy=None,
+    recording=None,
+    tier=None,
+    base_tier=None,
+    viz_stride=None,
+    viz_hz=None,
+    viz_channels=None,
+    channel_mask=None,
+    accumulate_rotor_phases=False,
+    viz_extractor=None,
+    rotor_omega_fn=None,
+    discrete_extractor=None,
+    schema=None,
+    collect_viz=True,
+):
+    """Production GPU sweep entry point defaulting to ``tier='study'`` (``recording='off'``)."""
+    effective = resolve_recording_policy(
+        recording_policy=recording_policy,
+        recording=recording,
+        tier=tier,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+        default_if_none=DEFAULT_SWEEP_POLICY,
+    )
+    return run_vector_windowed(
+        spec,
+        policy,
+        checkpoints=checkpoints,
+        sink=sink,
+        refusals=refusals,
+        refused=refused,
+        recording_policy=effective,
+        viz_extractor=viz_extractor,
+        rotor_omega_fn=rotor_omega_fn,
+        discrete_extractor=discrete_extractor,
+        schema=schema,
+        collect_viz=collect_viz,
     )
