@@ -1,0 +1,3534 @@
+"""Generic heterogeneous CPU+GPU execution and cross-project runtime contracts.
+
+Project-agnostic execution infrastructure shared across Cells workloads (whole-cell models,
+tissues, continuum grids, ``vector_windows``, ``LiveMotorSession``, fused device backends, and
+passive ``cells.records.spatial_replay`` packaging):
+
+1. ``CpuPoolBackend``: CUDA/JAX-safe ``spawn`` CPU worker pool with explicit core reservation
+   (host submission cores per GPU plus optional async-overlap cores), 1-to-1 ``sched_setaffinity``
+   pinning, single-threaded BLAS/OpenMP, normal scheduling priority (``nice == 0``), and structured
+   worker health probes.
+2. ``HybridExecutor``: dynamic deque work-stealing across complete logical work units (keys,
+   replicates, or worlds) with saturated left-end GPU chunks, right-end CPU stealing, a
+   ``cpu_tail_guard`` straggler guard, ``cpu_only_below`` small-batch routing, automatic local
+   table remapping, exact ``0..N-1`` order reassembly, rich provenance, and fail-closed error
+   propagation.
+3. ``remap_local_tables`` / ``slice_batch_inputs``: deterministic per-chunk table extraction and
+   local ``0..K_sub-1`` index remapping with pre-dispatch bounds and shape validation.
+4. ``AsyncPipelineOverlap``: bounded asynchronous overlap of independent CPU audits, input
+   preparation, and passive ``cells.records.spatial_replay.write`` (``@3``) packaging with
+   backpressure and fail-closed draining.
+5. Standardized cross-project GPU/hybrid engineering contracts:
+   - ``validate_clock_and_batch_inputs``: strict pre-launch clock commensurability, shape, policy,
+     finiteness, and table-bounds validation.
+   - ``compute_compiler_fingerprint`` & ``SeedProvenance`` / ``verify_seed_provenance``: complete
+     IEEE-754-exact SHA-256 compiler input fingerprinting (with runtime-key exclusion) and
+     cross-spec seed reuse guards.
+   - ``evaluate_trajectory_audit`` & ``run_cancelling_fault_self_check``: ``study`` vs ``quick``
+     audit separation (explicit ``None``/``unmeasured``, never silent ``0.0``), full-class
+     coverage, independent boundary-work reconstruction, and cancelling-fault self-checks.
+   - ``BenchmarkBreakdown`` & ``probe_gpu_exclusivity``: matched full-horizon benchmark records
+     that reject extrapolated or inconsistent timings, plus ``nvidia-smi`` contention probing.
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import dataclasses
+import hashlib
+import inspect
+import math
+import multiprocessing as mp
+import os
+import resource
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Collection, Mapping, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any, Literal, Protocol, runtime_checkable
+
+import numpy as np
+
+from cells.definitions.specs import ConfigError
+
+__all__ = [
+    "AsyncPipelineMetrics",
+    "AsyncPipelineOverlap",
+    "AsyncTaskHandle",
+    "AuditCallableProtocol",
+    "AuditCheckResult",
+    "AuditReport",
+    "BatchRunnerProtocol",
+    "BenchmarkBreakdown",
+    "CancellingFaultSelfCheckReport",
+    "ClassAuditReport",
+    "ClockValidationResult",
+    "CoreAllocation",
+    "CpuPoolBackend",
+    "DeviceBatchRunnerProtocol",
+    "GpuDeviceProbe",
+    "GpuExclusivityReport",
+    "GpuProcessInfo",
+    "HybridBatchResult",
+    "HybridExecutor",
+    "LocalTableSlice",
+    "LogicalUnit",
+    "ReplayPackCallableProtocol",
+    "SeedProvenance",
+    "SeedVerificationResult",
+    "TrajectoryAuditInput",
+    "WorkerInfo",
+    "WorkerProbeReport",
+    "allocate_cpu_cores",
+    "compute_compiler_fingerprint",
+    "current_peak_rss_mib",
+    "evaluate_trajectory_audit",
+    "get_worker_core",
+    "get_worker_state",
+    "hash_seed_state",
+    "partition_logical_units",
+    "probe_gpu_exclusivity",
+    "reassemble_batch_outputs",
+    "remap_local_tables",
+    "run_cancelling_fault_self_check",
+    "select_cpu_ids",
+    "slice_batch_inputs",
+    "validate_clock_and_batch_inputs",
+    "verify_seed_provenance",
+]
+
+_SINGLE_THREAD_ENV_VARS: tuple[str, ...] = (
+    "OPENBLAS_NUM_THREADS",
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+)
+
+# Process-local worker state initialized once per spawned CPU worker process.
+_WORKER_CORE: int | None = None
+_WORKER_STATE: Any = None
+_WORKER_PROBE_BARRIER: Any = None
+
+
+# ---------------------------------------------------------------------------
+# Duck-typed integration protocols (compose cleanly without eager imports)
+# ---------------------------------------------------------------------------
+
+
+@runtime_checkable
+class BatchRunnerProtocol(Protocol):
+    """Single-device or CPU batch runner callable."""
+
+    def __call__(self, batch_inputs: Mapping[str, Any]) -> Any: ...
+
+
+@runtime_checkable
+class DeviceBatchRunnerProtocol(Protocol):
+    """Multi-device batch runner callable accepting an explicit device index."""
+
+    def __call__(self, batch_inputs: Mapping[str, Any], device_id: int) -> Any: ...
+
+
+@runtime_checkable
+class AuditCallableProtocol(Protocol):
+    """Independent per-chunk audit callable."""
+
+    def __call__(self, chunk_inputs: Mapping[str, Any], chunk_output: Any) -> Any: ...
+
+
+@runtime_checkable
+class ReplayPackCallableProtocol(Protocol):
+    """Passive per-chunk replay packaging callable (e.g. spatial_replay.write)."""
+
+    def __call__(self, chunk_inputs: Mapping[str, Any], chunk_output: Any) -> Any: ...
+
+
+# ---------------------------------------------------------------------------
+# Validation primitives
+# ---------------------------------------------------------------------------
+
+
+def _require_strict_int(value: Any, name: str, *, minimum: int = 0) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise ConfigError(f"{name} must be an integer >= {minimum}, got {value!r}")
+    out = int(value)
+    if out < minimum:
+        raise ConfigError(f"{name} must be >= {minimum}, got {out}")
+    return out
+
+
+def _require_finite_float(
+    value: Any,
+    name: str,
+    *,
+    minimum: float | None = None,
+    strictly_positive: bool = False,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ConfigError(f"{name} must be a finite real number, got {value!r}")
+    out = float(value)
+    if not math.isfinite(out):
+        raise ConfigError(f"{name} must be finite, got {value!r}")
+    if strictly_positive and out <= 0.0:
+        raise ConfigError(f"{name} must be strictly positive, got {out!r}")
+    if minimum is not None and out < minimum:
+        raise ConfigError(f"{name} must be >= {minimum}, got {out!r}")
+    return out
+
+
+def _as_int_array_1d(values: Any, name: str) -> np.ndarray:
+    if isinstance(values, (str, bytes)):
+        raise ConfigError(f"{name} must be a 1D integer sequence, got {type(values).__name__}")
+    arr = np.asarray(values)
+    if arr.ndim != 1:
+        raise ConfigError(f"{name} must be 1D, got shape {arr.shape}")
+    if arr.size == 0:
+        return np.empty(0, dtype=np.int64)
+    if arr.dtype == np.bool_ or not np.issubdtype(arr.dtype, np.integer):
+        raise ConfigError(f"{name} must have an integer dtype (not bool/float), got {arr.dtype}")
+    return np.ascontiguousarray(arr, dtype=np.int64)
+
+
+# ---------------------------------------------------------------------------
+# Part 1.1: Core Reservation & CUDA/JAX-Safe Pinned CPU Worker Pool
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CoreAllocation:
+    """Deterministic CPU core partition respecting process affinity."""
+
+    available_cores: tuple[int, ...]
+    reserved_gpu_cores: tuple[int, ...]
+    reserved_async_cores: tuple[int, ...]
+    worker_cores: tuple[int, ...]
+
+    @property
+    def reserved_cores(self) -> tuple[int, ...]:
+        return self.reserved_gpu_cores + self.reserved_async_cores
+
+
+def _process_available_cores(available_cores: Sequence[int] | None = None) -> tuple[int, ...]:
+    if available_cores is not None:
+        raw = [
+            _require_strict_int(c, "available_cores element", minimum=0) for c in available_cores
+        ]
+        if not raw:
+            raise ConfigError("available_cores must be non-empty")
+        if len(set(raw)) != len(raw):
+            raise ConfigError(f"available_cores contains duplicates: {raw}")
+        return tuple(sorted(raw))
+    if hasattr(os, "sched_getaffinity"):
+        return tuple(sorted(int(c) for c in os.sched_getaffinity(0)))
+    return tuple(range(os.cpu_count() or 1))
+
+
+def allocate_cpu_cores(
+    n_workers: int | None = None,
+    *,
+    reserved_per_gpu: int = 2,
+    n_gpus: int = 1,
+    reserved_for_async: int = 0,
+    cpu_ids: Sequence[int] | None = None,
+    async_cpu_ids: Sequence[int] | None = None,
+    available_cores: Sequence[int] | None = None,
+    strict_affinity: bool = False,
+) -> CoreAllocation:
+    """Partition current process affinity cores into GPU-host, async-overlap, and CPU-worker sets.
+
+    Reserves ``reserved_per_gpu * n_gpus`` cores for CUDA/JAX host submission, async D2H, and
+    accounting, plus ``reserved_for_async`` cores for pipelined host audits/prep/packaging, and
+    assigns the remaining cores 1-to-1 to spawned CPU workers. Never modifies ``nice``.
+    """
+    avail = _process_available_cores(available_cores)
+    avail_set = set(avail)
+    res_per_gpu = _require_strict_int(reserved_per_gpu, "reserved_per_gpu", minimum=0)
+    gpu_count = _require_strict_int(n_gpus, "n_gpus", minimum=0)
+    res_async = _require_strict_int(reserved_for_async, "reserved_for_async", minimum=0)
+    if n_workers is not None:
+        n_workers = _require_strict_int(n_workers, "n_workers", minimum=0)
+
+    n_gpu_reserve = res_per_gpu * gpu_count
+
+    explicit_workers: tuple[int, ...] | None = None
+    if cpu_ids is not None:
+        explicit_workers = tuple(
+            _require_strict_int(c, "cpu_ids element", minimum=0) for c in cpu_ids
+        )
+        if not explicit_workers:
+            raise ConfigError("cpu_ids must be non-empty when explicitly specified")
+        if len(set(explicit_workers)) != len(explicit_workers):
+            raise ConfigError(f"cpu_ids must contain distinct core IDs, got {explicit_workers}")
+        invalid = [c for c in explicit_workers if c not in avail_set]
+        if invalid:
+            raise ConfigError(f"cpu_ids {invalid} lie outside process affinity {list(avail)}")
+        if n_workers is not None and len(explicit_workers) != n_workers:
+            raise ConfigError(
+                f"n_workers={n_workers} does not match len(cpu_ids)={len(explicit_workers)}"
+            )
+
+    explicit_async: tuple[int, ...] | None = None
+    if async_cpu_ids is not None:
+        explicit_async = tuple(
+            _require_strict_int(c, "async_cpu_ids element", minimum=0) for c in async_cpu_ids
+        )
+        if len(set(explicit_async)) != len(explicit_async):
+            raise ConfigError(f"async_cpu_ids must contain distinct core IDs, got {explicit_async}")
+        invalid = [c for c in explicit_async if c not in avail_set]
+        if invalid:
+            raise ConfigError(f"async_cpu_ids {invalid} lie outside process affinity {list(avail)}")
+        if explicit_workers is not None:
+            overlap = sorted(set(explicit_workers) & set(explicit_async))
+            if overlap:
+                raise ConfigError(f"cpu_ids and async_cpu_ids overlap on cores {overlap}")
+
+    if explicit_workers is not None:
+        async_set = set(explicit_async) if explicit_async is not None else set()
+        taken = set(explicit_workers) | async_set
+        remaining = [c for c in avail if c not in taken]
+        gpu_reserved = tuple(remaining[: min(n_gpu_reserve, len(remaining))])
+        after_gpu = remaining[len(gpu_reserved) :]
+        if explicit_async is not None:
+            async_reserved = explicit_async
+        else:
+            async_reserved = tuple(after_gpu[: min(res_async, len(after_gpu))])
+        if strict_affinity:
+            if len(gpu_reserved) < n_gpu_reserve:
+                raise ConfigError(
+                    f"Insufficient cores to reserve {n_gpu_reserve} GPU host cores alongside "
+                    f"cpu_ids={list(explicit_workers)} within affinity {list(avail)}"
+                )
+            if explicit_async is None and len(async_reserved) < res_async:
+                raise ConfigError(
+                    f"Insufficient cores to reserve {res_async} async cores alongside "
+                    f"cpu_ids={list(explicit_workers)} within affinity {list(avail)}"
+                )
+        return CoreAllocation(
+            available_cores=avail,
+            reserved_gpu_cores=gpu_reserved,
+            reserved_async_cores=async_reserved,
+            worker_cores=explicit_workers,
+        )
+
+    # Automatic partitioning from available affinity cores.
+    if explicit_async is not None:
+        async_reserved = explicit_async
+        remaining = [c for c in avail if c not in set(async_reserved)]
+        gpu_reserved = tuple(remaining[: min(n_gpu_reserve, len(remaining))])
+        pool_avail = remaining[len(gpu_reserved) :]
+    else:
+        gpu_reserved = tuple(avail[: min(n_gpu_reserve, len(avail))])
+        after_gpu = avail[len(gpu_reserved) :]
+        async_reserved = tuple(after_gpu[: min(res_async, len(after_gpu))])
+        pool_avail = after_gpu[len(async_reserved) :]
+
+    if strict_affinity:
+        needed_workers = n_workers if n_workers is not None else 0
+        if len(gpu_reserved) < n_gpu_reserve or (
+            explicit_async is None and len(async_reserved) < res_async
+        ) or len(pool_avail) < needed_workers:
+            raise ConfigError(
+                f"Insufficient affinity cores ({len(avail)}) for n_gpu_reserve={n_gpu_reserve}, "
+                f"reserved_for_async={res_async}, n_workers={needed_workers}"
+            )
+
+    if n_workers == 0:
+        worker_cores: tuple[int, ...] = ()
+    else:
+        if not pool_avail:
+            # Small constrained container fallback (non-strict mode): keep at least 1 core.
+            pool_avail = (avail[-1],)
+        if n_workers is None:
+            worker_cores = tuple(pool_avail)
+        else:
+            worker_cores = tuple(pool_avail[: min(n_workers, len(pool_avail))])
+
+    return CoreAllocation(
+        available_cores=avail,
+        reserved_gpu_cores=gpu_reserved,
+        reserved_async_cores=async_reserved,
+        worker_cores=worker_cores,
+    )
+
+
+def select_cpu_ids(
+    n_workers: int | None = None,
+    *,
+    reserved_per_gpu: int = 2,
+    n_gpus: int = 1,
+    reserved_for_async: int = 0,
+    cpu_ids: Sequence[int] | None = None,
+    async_cpu_ids: Sequence[int] | None = None,
+    available_cores: Sequence[int] | None = None,
+    strict_affinity: bool = False,
+) -> tuple[int, ...]:
+    """Return the selected CPU worker core IDs from :func:`allocate_cpu_cores`."""
+    return allocate_cpu_cores(
+        n_workers,
+        reserved_per_gpu=reserved_per_gpu,
+        n_gpus=n_gpus,
+        reserved_for_async=reserved_for_async,
+        cpu_ids=cpu_ids,
+        async_cpu_ids=async_cpu_ids,
+        available_cores=available_cores,
+        strict_affinity=strict_affinity,
+    ).worker_cores
+
+
+def get_worker_core() -> int | None:
+    """Return the pinned core ID inside a spawned :class:`CpuPoolBackend` worker, else ``None``."""
+    return _WORKER_CORE
+
+
+def get_worker_state() -> Any:
+    """Return the per-worker state created by ``worker_init`` inside a spawned worker."""
+    return _WORKER_STATE
+
+
+def _enforce_single_thread_runtime() -> None:
+    for var in _SINGLE_THREAD_ENV_VARS:
+        os.environ[var] = "1"
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    sys.dont_write_bytecode = True
+    try:
+        import threadpoolctl
+
+        threadpoolctl.threadpool_limits(limits=1)
+    except Exception:
+        pass
+
+
+def _pinned_worker_init(
+    core_queue: Any,
+    probe_barrier: Any,
+    worker_init: Callable[..., Any] | None,
+    worker_initargs: tuple[Any, ...],
+) -> None:
+    """Initialize a spawned CPU worker: 1-thread BLAS/OpenMP, 1-to-1 core affinity, nice 0."""
+    global _WORKER_CORE, _WORKER_STATE, _WORKER_PROBE_BARRIER
+    _enforce_single_thread_runtime()
+    core_id = int(core_queue.get())
+    _WORKER_CORE = core_id
+    _WORKER_PROBE_BARRIER = probe_barrier
+    if hasattr(os, "sched_setaffinity"):
+        os.sched_setaffinity(0, {core_id})
+    if worker_init is not None:
+        _WORKER_STATE = worker_init(*worker_initargs)
+    else:
+        _WORKER_STATE = None
+
+
+def _probe_worker_task(timeout_s: float) -> WorkerInfo:
+    if _WORKER_PROBE_BARRIER is not None:
+        _WORKER_PROBE_BARRIER.wait(timeout=timeout_s)
+    affinity = (
+        tuple(sorted(int(c) for c in os.sched_getaffinity(0)))
+        if hasattr(os, "sched_getaffinity")
+        else ()
+    )
+    nice_val = int(os.nice(0)) if hasattr(os, "nice") else 0
+    return WorkerInfo(
+        pid=os.getpid(),
+        core=_WORKER_CORE,
+        affinity=affinity,
+        nice=nice_val,
+        openblas_threads=os.environ.get("OPENBLAS_NUM_THREADS"),
+        omp_threads=os.environ.get("OMP_NUM_THREADS"),
+        mkl_threads=os.environ.get("MKL_NUM_THREADS"),
+        numexpr_threads=os.environ.get("NUMEXPR_NUM_THREADS"),
+        dont_write_bytecode=bool(
+            sys.dont_write_bytecode and os.environ.get("PYTHONDONTWRITEBYTECODE") == "1"
+        ),
+    )
+
+
+def _execute_cpu_chunk(
+    cpu_fn: Callable[[Any], Any],
+    chunk_inputs: Any,
+) -> tuple[Any, int, float]:
+    """Top-level picklable wrapper returning ``(output, pinned_core_id, elapsed_ms)``."""
+    t0 = time.perf_counter()
+    output = cpu_fn(chunk_inputs)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    core_id = _WORKER_CORE if _WORKER_CORE is not None else -1
+    return output, int(core_id), elapsed_ms
+
+
+@dataclass(frozen=True)
+class WorkerInfo:
+    """Live runtime inspection record for one spawned CPU worker process."""
+
+    pid: int
+    core: int | None
+    affinity: tuple[int, ...]
+    nice: int
+    openblas_threads: str | None
+    omp_threads: str | None
+    mkl_threads: str | None
+    numexpr_threads: str | None
+    dont_write_bytecode: bool
+
+
+@dataclass(frozen=True)
+class WorkerProbeReport:
+    """Structured health report returned by :meth:`CpuPoolBackend.probe_workers`."""
+
+    workers: tuple[WorkerInfo, ...]
+    worker_cores: tuple[int, ...]
+    reserved_gpu_cores: tuple[int, ...]
+    reserved_async_cores: tuple[int, ...]
+    all_distinct_pids: bool
+    all_pinned_one_to_one: bool
+    all_nice_zero: bool
+    all_single_thread_blas: bool
+
+    @property
+    def reserved_cores(self) -> tuple[int, ...]:
+        return self.reserved_gpu_cores + self.reserved_async_cores
+
+    @property
+    def healthy(self) -> bool:
+        return (
+            len(self.workers) == len(self.worker_cores)
+            and self.all_distinct_pids
+            and self.all_pinned_one_to_one
+            and self.all_nice_zero
+            and self.all_single_thread_blas
+        )
+
+
+class CpuPoolBackend:
+    """CUDA/JAX-safe ``spawn`` CPU worker pool pinned 1-to-1 at normal priority (``nice == 0``).
+
+    Reserves host cores for GPU submission and optional async overlap, isolates each worker to a
+    dedicated core with single-threaded BLAS/OpenMP, supports one-time ``worker_init`` setup, and
+    tears down cleanly with zero zombie processes on normal exit or worker exceptions.
+    """
+
+    def __init__(
+        self,
+        *,
+        n_workers: int | None = None,
+        reserved_per_gpu: int = 2,
+        n_gpus: int = 1,
+        reserved_for_async: int = 0,
+        cpu_ids: Sequence[int] | None = None,
+        async_cpu_ids: Sequence[int] | None = None,
+        worker_init: Callable[..., Any] | None = None,
+        worker_initargs: tuple[Any, ...] = (),
+        strict_affinity: bool = False,
+    ) -> None:
+        if worker_init is not None and not callable(worker_init):
+            raise ConfigError("worker_init must be callable when provided")
+        self.allocation = allocate_cpu_cores(
+            n_workers,
+            reserved_per_gpu=reserved_per_gpu,
+            n_gpus=n_gpus,
+            reserved_for_async=reserved_for_async,
+            cpu_ids=cpu_ids,
+            async_cpu_ids=async_cpu_ids,
+            strict_affinity=strict_affinity,
+        )
+        self.worker_cores: tuple[int, ...] = self.allocation.worker_cores
+        self.n_workers: int = len(self.worker_cores)
+        self._worker_init = worker_init
+        self._worker_initargs = tuple(worker_initargs)
+        self._ctx = mp.get_context("spawn")
+        self._pool: ProcessPoolExecutor | None = None
+        self._core_queue: Any = None
+        self._probe_barrier: Any = None
+        self._lock = threading.Lock()
+
+    @property
+    def cpu_ids(self) -> tuple[int, ...]:
+        return self.worker_cores
+
+    @property
+    def reserved_gpu_cores(self) -> tuple[int, ...]:
+        return self.allocation.reserved_gpu_cores
+
+    @property
+    def reserved_async_cores(self) -> tuple[int, ...]:
+        return self.allocation.reserved_async_cores
+
+    @property
+    def reserved_cores(self) -> tuple[int, ...]:
+        return self.allocation.reserved_cores
+
+    def _ensure_pool(self) -> ProcessPoolExecutor:
+        with self._lock:
+            if self._pool is None:
+                if self.n_workers == 0:
+                    raise ConfigError("CpuPoolBackend has 0 CPU workers configured")
+                core_queue = self._ctx.Queue()
+                for cid in self.worker_cores:
+                    core_queue.put(int(cid))
+                probe_barrier = self._ctx.Barrier(self.n_workers)
+                self._core_queue = core_queue
+                self._probe_barrier = probe_barrier
+                self._pool = ProcessPoolExecutor(
+                    max_workers=self.n_workers,
+                    mp_context=self._ctx,
+                    initializer=_pinned_worker_init,
+                    initargs=(
+                        core_queue,
+                        probe_barrier,
+                        self._worker_init,
+                        self._worker_initargs,
+                    ),
+                )
+            return self._pool
+
+    def start(self) -> CpuPoolBackend:
+        """Eagerly spawn the worker pool."""
+        if self.n_workers > 0:
+            self._ensure_pool()
+        return self
+
+    def submit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Future[Any]:
+        """Submit a top-level/picklable callable to the spawned CPU pool."""
+        pool = self._ensure_pool()
+        return pool.submit(fn, *args, **kwargs)
+
+    def map_tasks(self, fn: Callable[[Any], Any], items: Sequence[Any]) -> list[Any]:
+        """Execute ``fn(item)`` across the pool in exact input order, failing closed on error."""
+        if not items:
+            return []
+        pool = self._ensure_pool()
+        futures = [pool.submit(fn, item) for item in items]
+        results: list[Any] = [None] * len(futures)
+        try:
+            for idx, fut in enumerate(futures):
+                results[idx] = fut.result()
+        except BaseException:
+            for pending in futures:
+                pending.cancel()
+            concurrent.futures.wait(futures)
+            raise
+        return results
+
+    def probe_workers(self, *, timeout_s: float = 15.0) -> WorkerProbeReport:
+        """Probe every live worker concurrently and verify PIDs, core pinning, nice 0, and BLAS."""
+        _require_finite_float(timeout_s, "timeout_s", strictly_positive=True)
+        pool = self._ensure_pool()
+        futures = [pool.submit(_probe_worker_task, float(timeout_s)) for _ in range(self.n_workers)]
+        try:
+            infos = tuple(f.result(timeout=float(timeout_s) + 5.0) for f in futures)
+        except BaseException:
+            if self._probe_barrier is not None:
+                try:
+                    self._probe_barrier.abort()
+                except Exception:
+                    pass
+            for f in futures:
+                f.cancel()
+            raise
+
+        parent_pid = os.getpid()
+        pids = {w.pid for w in infos}
+        all_distinct_pids = len(pids) == self.n_workers and parent_pid not in pids
+        has_affinity = hasattr(os, "sched_getaffinity")
+        if has_affinity:
+            all_pinned = (
+                sorted(w.core for w in infos if w.core is not None) == sorted(self.worker_cores)
+                and all(w.core is not None and w.affinity == (w.core,) for w in infos)
+            )
+        else:
+            all_pinned = sorted(w.core for w in infos if w.core is not None) == sorted(
+                self.worker_cores
+            )
+        all_nice_zero = all(w.nice == 0 for w in infos)
+        all_single_thread = all(
+            w.openblas_threads == "1"
+            and w.omp_threads == "1"
+            and w.mkl_threads == "1"
+            and w.numexpr_threads == "1"
+            and w.dont_write_bytecode
+            for w in infos
+        )
+        return WorkerProbeReport(
+            workers=infos,
+            worker_cores=self.worker_cores,
+            reserved_gpu_cores=self.reserved_gpu_cores,
+            reserved_async_cores=self.reserved_async_cores,
+            all_distinct_pids=all_distinct_pids,
+            all_pinned_one_to_one=all_pinned,
+            all_nice_zero=all_nice_zero,
+            all_single_thread_blas=all_single_thread,
+        )
+
+    def close(self, *, cancel_futures: bool = False) -> None:
+        """Idempotently shut down the worker pool and release spawn synchronization queues."""
+        with self._lock:
+            pool = self._pool
+            core_queue = self._core_queue
+            self._pool = None
+            self._core_queue = None
+            self._probe_barrier = None
+        if pool is not None:
+            pool.shutdown(wait=True, cancel_futures=cancel_futures)
+        if core_queue is not None:
+            try:
+                core_queue.close()
+                core_queue.join_thread()
+            except Exception:
+                pass
+
+    def __enter__(self) -> CpuPoolBackend:
+        self.start()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close(cancel_futures=exc_type is not None)
+
+
+# ---------------------------------------------------------------------------
+# Part 1.3: Local Table & Batch Input Sharding + Exact Reassembly
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LocalTableSlice:
+    """Compact per-chunk slice of only referenced global tables with local ``0..K_sub-1`` IDs."""
+
+    tables: Any
+    local_table_ids: np.ndarray
+    global_table_indices: np.ndarray
+
+
+def remap_local_tables(
+    tables: Any,
+    table_ids: Sequence[int] | np.ndarray,
+    row_indices: Sequence[int] | np.ndarray,
+    *,
+    active_mask: Sequence[bool] | np.ndarray | None = None,
+    inactive_fill: int = 0,
+) -> LocalTableSlice:
+    """Extract only tables referenced by ``row_indices`` and remap IDs to ``0..K_sub-1``.
+
+    Fails closed with :class:`ConfigError` on out-of-bounds ``table_ids`` (``< 0`` or ``>= K``),
+    invalid ``row_indices``, or shape mismatches before any dispatch.
+    """
+    tids_all = _as_int_array_1d(table_ids, "table_ids")
+    n_total = len(tids_all)
+    row_idx = _as_int_array_1d(row_indices, "row_indices")
+    if row_idx.size > 0 and (int(row_idx.min()) < 0 or int(row_idx.max()) >= n_total):
+        raise ConfigError(
+            f"row_indices out of bounds for table_ids length {n_total}: "
+            f"min={int(row_idx.min())}, max={int(row_idx.max())}"
+        )
+
+    is_ndarray = isinstance(tables, np.ndarray)
+    if is_ndarray:
+        if tables.ndim < 1:
+            raise ConfigError("tables ndarray must have at least 1 dimension (n_tables, ...)")
+        n_tables = int(tables.shape[0])
+    elif isinstance(tables, Sequence) and not isinstance(tables, (str, bytes)):
+        n_tables = len(tables)
+    else:
+        raise ConfigError(f"tables must be an ndarray or sequence, got {type(tables).__name__}")
+
+    if active_mask is not None:
+        mask_arr = np.asarray(active_mask)
+        if mask_arr.ndim != 1 or mask_arr.shape[0] != n_total:
+            raise ConfigError(
+                f"active_mask must have shape ({n_total},), got {mask_arr.shape}"
+            )
+        if mask_arr.dtype != np.bool_:
+            raise ConfigError(f"active_mask must have bool dtype, got {mask_arr.dtype}")
+        global_active_tids = tids_all[mask_arr]
+        slice_mask = mask_arr[row_idx]
+    else:
+        global_active_tids = tids_all
+        slice_mask = np.ones(len(row_idx), dtype=np.bool_)
+
+    if global_active_tids.size > 0:
+        min_tid = int(global_active_tids.min())
+        max_tid = int(global_active_tids.max())
+        if n_tables == 0 or min_tid < 0 or max_tid >= n_tables:
+            raise ConfigError(
+                f"table_ids out of bounds for n_tables={n_tables}: min={min_tid}, max={max_tid}"
+            )
+
+    slice_tids = tids_all[row_idx]
+    active_slice_tids = slice_tids[slice_mask]
+    if active_slice_tids.size == 0:
+        global_unique = np.empty(0, dtype=np.int64)
+        local_tids = np.full(len(row_idx), int(inactive_fill), dtype=np.int64)
+        sub_tables = tables[:0].copy() if is_ndarray else ()
+        return LocalTableSlice(
+            tables=sub_tables,
+            local_table_ids=local_tids,
+            global_table_indices=global_unique,
+        )
+
+    global_unique = np.unique(active_slice_tids).astype(np.int64, copy=False)
+    local_tids = np.full(len(row_idx), int(inactive_fill), dtype=np.int64)
+    local_tids[slice_mask] = np.searchsorted(global_unique, active_slice_tids).astype(np.int64)
+
+    if is_ndarray:
+        sub_tables = np.ascontiguousarray(tables[global_unique])
+    else:
+        sub_tables = tuple(tables[int(g)] for g in global_unique.tolist())
+
+    return LocalTableSlice(
+        tables=sub_tables,
+        local_table_ids=local_tids,
+        global_table_indices=global_unique,
+    )
+
+
+def _infer_batch_size(
+    inputs: Mapping[str, Any],
+    *,
+    batch_size: int | None,
+    table_id_key: str | None,
+    table_key: str | None,
+    shared_keys: set[str],
+    per_item_keys: set[str] | None,
+) -> int:
+    if batch_size is not None:
+        return _require_strict_int(batch_size, "batch_size", minimum=0)
+    if table_id_key is not None and table_id_key in inputs and inputs[table_id_key] is not None:
+        return len(_as_int_array_1d(inputs[table_id_key], table_id_key))
+    candidates = per_item_keys if per_item_keys is not None else set(inputs.keys())
+    for k in sorted(candidates):
+        if k in shared_keys or k == table_key or k not in inputs:
+            continue
+        v = inputs[k]
+        if isinstance(v, np.ndarray) and v.ndim >= 1:
+            return int(v.shape[0])
+        if isinstance(v, (list, tuple)):
+            return len(v)
+    raise ConfigError(
+        "Unable to infer batch_size from inputs; pass batch_size explicitly or include a "
+        "per-item array/sequence"
+    )
+
+
+def _validate_batch_inputs_layout(
+    inputs: Mapping[str, Any],
+    *,
+    batch_size: int,
+    table_id_key: str | None,
+    table_key: str | None,
+    table_active_mask_key: str | None,
+    shared_keys: set[str],
+    per_item_keys: set[str] | None,
+) -> None:
+    if (table_id_key is None) != (table_key is None):
+        raise ConfigError("table_id_key and table_key must either both be provided or both be None")
+    if table_active_mask_key is not None and table_active_mask_key not in inputs:
+        raise ConfigError(f"table_active_mask_key {table_active_mask_key!r} not found in inputs")
+
+    if per_item_keys is not None:
+        missing = sorted(k for k in per_item_keys if k not in inputs)
+        if missing:
+            raise ConfigError(f"per_item_keys missing from inputs: {missing}")
+
+    for k, v in inputs.items():
+        if k in shared_keys or k == table_key:
+            continue
+        if k == table_id_key:
+            if v is not None:
+                arr = _as_int_array_1d(v, k)
+                if len(arr) != batch_size:
+                    raise ConfigError(
+                        f"Input {k!r} has length {len(arr)} != batch_size {batch_size}"
+                    )
+            continue
+        if per_item_keys is not None:
+            if k not in per_item_keys:
+                continue
+            if isinstance(v, np.ndarray):
+                if v.ndim < 1 or v.shape[0] != batch_size:
+                    raise ConfigError(
+                        f"Per-item array {k!r} has shape {v.shape}, expected leading axis "
+                        f"{batch_size}"
+                    )
+            elif isinstance(v, (list, tuple)):
+                if len(v) != batch_size:
+                    raise ConfigError(
+                        f"Per-item sequence {k!r} has length {len(v)}, expected {batch_size}"
+                    )
+            else:
+                raise ConfigError(
+                    f"Per-item key {k!r} must be an ndarray, list, or tuple, got {type(v).__name__}"
+                )
+        else:
+            if isinstance(v, np.ndarray) and v.ndim >= 1:
+                if v.shape[0] != batch_size:
+                    raise ConfigError(
+                        f"Array input {k!r} has leading dimension {v.shape[0]} != batch_size "
+                        f"{batch_size}; include it in shared_keys if it is batch-invariant"
+                    )
+            elif isinstance(v, (list, tuple)):
+                if len(v) != batch_size:
+                    raise ConfigError(
+                        f"Sequence input {k!r} has length {len(v)} != batch_size {batch_size}; "
+                        "include it in shared_keys if it is batch-invariant"
+                    )
+
+    if table_key is not None and table_id_key is not None:
+        tables_val = inputs.get(table_key)
+        tids_val = inputs.get(table_id_key)
+        if tables_val is not None:
+            if tids_val is None:
+                raise ConfigError(
+                    f"Input {table_key!r} was provided without corresponding {table_id_key!r}"
+                )
+            active_mask = (
+                inputs[table_active_mask_key] if table_active_mask_key is not None else None
+            )
+            # Validate full global table bounds up front with empty slice check + full active scan.
+            remap_local_tables(
+                tables_val,
+                tids_val,
+                np.arange(batch_size, dtype=np.int64),
+                active_mask=active_mask,
+            )
+
+
+def slice_batch_inputs(
+    inputs: Mapping[str, Any],
+    row_indices: Sequence[int] | np.ndarray,
+    *,
+    batch_size: int | None = None,
+    table_id_key: str | None = None,
+    table_key: str | None = None,
+    table_active_mask_key: str | None = None,
+    shared_keys: Collection[str] = (),
+    per_item_keys: Collection[str] | None = None,
+) -> dict[str, Any]:
+    """Slice per-item arrays/sequences to ``row_indices`` and remap referenced tables locally."""
+    if not isinstance(inputs, Mapping):
+        raise ConfigError(f"inputs must be a Mapping, got {type(inputs).__name__}")
+    shared_set = set(shared_keys)
+    per_item_set = set(per_item_keys) if per_item_keys is not None else None
+    n_total = _infer_batch_size(
+        inputs,
+        batch_size=batch_size,
+        table_id_key=table_id_key,
+        table_key=table_key,
+        shared_keys=shared_set,
+        per_item_keys=per_item_set,
+    )
+    _validate_batch_inputs_layout(
+        inputs,
+        batch_size=n_total,
+        table_id_key=table_id_key,
+        table_key=table_key,
+        table_active_mask_key=table_active_mask_key,
+        shared_keys=shared_set,
+        per_item_keys=per_item_set,
+    )
+
+    row_idx = _as_int_array_1d(row_indices, "row_indices")
+    if row_idx.size > 0 and (int(row_idx.min()) < 0 or int(row_idx.max()) >= n_total):
+        raise ConfigError(
+            f"row_indices out of bounds for batch_size={n_total}: "
+            f"min={int(row_idx.min())}, max={int(row_idx.max())}"
+        )
+
+    out: dict[str, Any] = {}
+    remapped_tables: LocalTableSlice | None = None
+    if table_key is not None and table_id_key is not None:
+        tables_val = inputs.get(table_key)
+        tids_val = inputs.get(table_id_key)
+        if tables_val is not None and tids_val is not None:
+            active_mask = (
+                inputs[table_active_mask_key] if table_active_mask_key is not None else None
+            )
+            remapped_tables = remap_local_tables(
+                tables_val, tids_val, row_idx, active_mask=active_mask
+            )
+
+    row_idx_list = row_idx.tolist()
+    for k, v in inputs.items():
+        if k == table_key and remapped_tables is not None:
+            out[k] = remapped_tables.tables
+            continue
+        if k == table_id_key:
+            if remapped_tables is not None:
+                out[k] = remapped_tables.local_table_ids
+            elif v is None:
+                out[k] = None
+            else:
+                out[k] = _as_int_array_1d(v, k)[row_idx]
+            continue
+        if k in shared_set or k == table_key:
+            out[k] = v
+            continue
+        if per_item_set is not None and k not in per_item_set:
+            out[k] = v
+            continue
+        if isinstance(v, np.ndarray) and v.ndim >= 1:
+            out[k] = np.ascontiguousarray(v[row_idx])
+        elif isinstance(v, list):
+            out[k] = [v[i] for i in row_idx_list]
+        elif isinstance(v, tuple):
+            out[k] = tuple(v[i] for i in row_idx_list)
+        else:
+            out[k] = v
+    return out
+
+
+def reassemble_batch_outputs(
+    chunks: Sequence[tuple[np.ndarray | Sequence[int], Any]],
+    total_items: int,
+) -> Any:
+    """Reassemble chunk outputs into exact original input order ``0..total_items-1``.
+
+    Supports ``np.ndarray``, nested ``dict``/``Mapping`` of arrays/sequences/``None``, ``list``,
+    ``tuple``, and all-``None`` outputs. Fails closed if row coverage is incomplete, duplicated,
+    or if chunks return incompatible structures, shapes, or dtypes.
+    """
+    n_total = _require_strict_int(total_items, "total_items", minimum=1)
+    if not chunks:
+        raise ConfigError("chunks must be non-empty for reassembly")
+
+    norm_chunks: list[tuple[np.ndarray, Any]] = []
+    seen = np.zeros(n_total, dtype=np.bool_)
+    for raw_idx, payload in chunks:
+        idx = _as_int_array_1d(raw_idx, "chunk row_indices")
+        if idx.size == 0:
+            continue
+        if int(idx.min()) < 0 or int(idx.max()) >= n_total:
+            raise ConfigError(
+                f"Chunk row_indices out of range [0, {n_total - 1}]: "
+                f"min={int(idx.min())}, max={int(idx.max())}"
+            )
+        if np.any(seen[idx]):
+            raise ConfigError("Duplicate row index encountered during output reassembly")
+        seen[idx] = True
+        norm_chunks.append((idx, payload))
+
+    if not np.all(seen):
+        missing = np.flatnonzero(~seen).tolist()
+        raise ConfigError(f"Incomplete row coverage during output reassembly; missing {missing}")
+
+    return _reassemble_payload(norm_chunks, n_total)
+
+
+def _reassemble_payload(chunks: list[tuple[np.ndarray, Any]], n_total: int) -> Any:
+    first = chunks[0][1]
+    if first is None:
+        if any(payload is not None for _, payload in chunks):
+            raise ConfigError("Inconsistent None vs non-None chunk outputs during reassembly")
+        return None
+
+    if isinstance(first, np.ndarray):
+        if first.ndim < 1:
+            raise ConfigError("Per-chunk ndarray output must have ndim >= 1")
+        tail_shape = first.shape[1:]
+        dtype = first.dtype
+        out = np.empty((n_total, *tail_shape), dtype=dtype)
+        for idx, arr in chunks:
+            if not isinstance(arr, np.ndarray):
+                raise ConfigError(
+                    f"Inconsistent chunk output type: expected ndarray, got {type(arr).__name__}"
+                )
+            if arr.shape != (len(idx), *tail_shape):
+                raise ConfigError(
+                    f"Inconsistent chunk array shape: expected {(len(idx), *tail_shape)}, "
+                    f"got {arr.shape}"
+                )
+            if arr.dtype != dtype:
+                raise ConfigError(
+                    f"Inconsistent chunk array dtype: expected {dtype}, got {arr.dtype}"
+                )
+            out[idx] = arr
+        return out
+
+    if isinstance(first, Mapping):
+        keys = tuple(first.keys())
+        key_set = set(keys)
+        for _, payload in chunks[1:]:
+            if not isinstance(payload, Mapping) or set(payload.keys()) != key_set:
+                raise ConfigError(
+                    "Inconsistent mapping keys across chunk outputs during reassembly"
+                )
+        return {
+            k: _reassemble_payload([(idx, payload[k]) for idx, payload in chunks], n_total)
+            for k in keys
+        }
+
+    if isinstance(first, (list, tuple)):
+        is_tuple = isinstance(first, tuple)
+        out_list: list[Any] = [None] * n_total
+        for idx, seq in chunks:
+            if not isinstance(seq, (list, tuple)):
+                raise ConfigError(
+                    f"Inconsistent chunk output type: expected sequence, got {type(seq).__name__}"
+                )
+            if len(seq) != len(idx):
+                raise ConfigError(
+                    f"Chunk sequence length {len(seq)} != chunk row count {len(idx)}"
+                )
+            for local_i, orig_i in enumerate(idx.tolist()):
+                out_list[orig_i] = seq[local_i]
+        return tuple(out_list) if is_tuple else out_list
+
+    raise ConfigError(
+        f"Unsupported output type {type(first).__name__} for automatic reassembly; "
+        "provide a custom reassemble_fn"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Part 1.4: Pipelined Async Overlap (Audits, Input Prep, Spatial Replay @3)
+# ---------------------------------------------------------------------------
+
+
+def _run_timed_task(
+    fn: Callable[..., Any],
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> tuple[Any, float]:
+    t0 = time.perf_counter()
+    res = fn(*args, **kwargs)
+    return res, (time.perf_counter() - t0) * 1000.0
+
+
+def _spatial_replay_write_task(directory: Any, kwargs: dict[str, Any]) -> Any:
+    """Lazy passive wrapper around ``cells.records.spatial_replay.write`` (``@3``)."""
+    from cells.records import spatial_replay
+
+    return spatial_replay.write(directory, **kwargs)
+
+
+@dataclass(frozen=True)
+class AsyncTaskHandle:
+    """Handle to a background task scheduled on :class:`AsyncPipelineOverlap`."""
+
+    category: Literal["audit", "prep", "pack"]
+    sequence_id: int
+    future: Future[tuple[Any, float]]
+
+
+@dataclass(frozen=True)
+class AsyncPipelineMetrics:
+    """Timing summary for :class:`AsyncPipelineOverlap`."""
+
+    audit_ms: float
+    prep_ms: float
+    pack_ms: float
+    tasks_completed: int
+    drain_wait_ms: float
+    submit_wait_ms: float
+    overlap_saved_ms: float
+
+
+def _pin_async_thread(core_queue: Any) -> None:
+    if core_queue is None or not hasattr(os, "sched_setaffinity"):
+        return
+    try:
+        core_id = int(core_queue.get_nowait())
+        os.sched_setaffinity(0, {core_id})
+    except Exception:
+        pass
+
+
+class AsyncPipelineOverlap:
+    """Bounded async pipeline overlapping audits, input prep, and passive replay packaging.
+
+    Supports either lightweight bounded host threads (``backend="thread"``, optionally pinned
+    per thread to reserved async cores on Linux) or a dedicated spawned :class:`CpuPoolBackend`
+    (``backend="process"``) pinned 1-to-1 on reserved async cores. Enforces bounded backpressure
+    (``max_in_flight``) and fails closed on :meth:`wait` or :meth:`drain` if any background task
+    raises.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_workers: int = 1,
+        max_in_flight: int = 4,
+        backend: Literal["thread", "process"] = "thread",
+        cpu_ids: Sequence[int] | None = None,
+        worker_init: Callable[..., Any] | None = None,
+        worker_initargs: tuple[Any, ...] = (),
+    ) -> None:
+        if backend not in ("thread", "process"):
+            raise ConfigError(f"backend must be 'thread' or 'process', got {backend!r}")
+        self.backend: Literal["thread", "process"] = backend
+        self.max_workers = _require_strict_int(max_workers, "max_workers", minimum=1)
+        self.max_in_flight = _require_strict_int(max_in_flight, "max_in_flight", minimum=1)
+        self.cpu_ids: tuple[int, ...] = (
+            tuple(_require_strict_int(c, "cpu_ids element", minimum=0) for c in cpu_ids)
+            if cpu_ids is not None
+            else ()
+        )
+        if self.cpu_ids:
+            self.max_workers = len(self.cpu_ids)
+        self._worker_init = worker_init
+        self._worker_initargs = tuple(worker_initargs)
+        self._thread_pool: ThreadPoolExecutor | None = None
+        self._process_pool: CpuPoolBackend | None = None
+        self._lock = threading.Lock()
+        self._handles: dict[int, AsyncTaskHandle] = {}
+        self._in_flight: dict[Future[tuple[Any, float]], AsyncTaskHandle] = {}
+        self._harvested: set[int] = set()
+        self._next_seq = 0
+        self._audit_ms = 0.0
+        self._prep_ms = 0.0
+        self._pack_ms = 0.0
+        self._tasks_completed = 0
+        self._drain_wait_ms = 0.0
+        self._submit_wait_ms = 0.0
+        self._first_error: BaseException | None = None
+
+    def _ensure_executor(self) -> None:
+        with self._lock:
+            if self.backend == "thread":
+                if self._thread_pool is None:
+                    if self.cpu_ids:
+                        import queue as std_queue
+
+                        q: std_queue.Queue[int] = std_queue.Queue()
+                        for cid in self.cpu_ids:
+                            q.put(cid)
+                        self._thread_pool = ThreadPoolExecutor(
+                            max_workers=self.max_workers,
+                            thread_name_prefix="cells-async-overlap",
+                            initializer=_pin_async_thread,
+                            initargs=(q,),
+                        )
+                    else:
+                        self._thread_pool = ThreadPoolExecutor(
+                            max_workers=self.max_workers,
+                            thread_name_prefix="cells-async-overlap",
+                        )
+            else:
+                if self._process_pool is None:
+                    self._process_pool = CpuPoolBackend(
+                        n_workers=self.max_workers,
+                        reserved_per_gpu=0,
+                        n_gpus=0,
+                        cpu_ids=self.cpu_ids if self.cpu_ids else None,
+                        worker_init=self._worker_init,
+                        worker_initargs=self._worker_initargs,
+                    )
+                    self._process_pool.start()
+
+    def _record_done_handle(self, handle: AsyncTaskHandle) -> tuple[Any, float] | None:
+        with self._lock:
+            self._in_flight.pop(handle.future, None)
+            already = handle.sequence_id in self._harvested
+            if not already:
+                self._harvested.add(handle.sequence_id)
+        try:
+            res, elapsed_ms = handle.future.result()
+        except BaseException as exc:
+            with self._lock:
+                if self._first_error is None:
+                    self._first_error = exc
+            return None
+        if not already:
+            with self._lock:
+                if handle.category == "audit":
+                    self._audit_ms += elapsed_ms
+                elif handle.category == "prep":
+                    self._prep_ms += elapsed_ms
+                else:
+                    self._pack_ms += elapsed_ms
+                self._tasks_completed += 1
+        return res, elapsed_ms
+
+    def _apply_backpressure(self) -> None:
+        while True:
+            with self._lock:
+                if len(self._in_flight) < self.max_in_flight:
+                    return
+                active_futs = list(self._in_flight.keys())
+            t0 = time.perf_counter()
+            done, _ = concurrent.futures.wait(active_futs, return_when=FIRST_COMPLETED)
+            wait_ms = (time.perf_counter() - t0) * 1000.0
+            with self._lock:
+                self._submit_wait_ms += wait_ms
+            for fut in done:
+                with self._lock:
+                    handle = self._in_flight.get(fut)
+                if handle is not None:
+                    self._record_done_handle(handle)
+
+    def submit(
+        self,
+        category: Literal["audit", "prep", "pack"],
+        fn: Callable[..., Any],
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> AsyncTaskHandle:
+        """Schedule a categorized background task with bounded ``max_in_flight`` backpressure."""
+        if category not in ("audit", "prep", "pack"):
+            raise ConfigError(f"category must be 'audit', 'prep', or 'pack', got {category!r}")
+        if not callable(fn):
+            raise ConfigError("Task fn must be callable")
+        self._ensure_executor()
+        self._apply_backpressure()
+
+        if self.backend == "thread":
+            assert self._thread_pool is not None
+            fut = self._thread_pool.submit(_run_timed_task, fn, args, kwargs)
+        else:
+            assert self._process_pool is not None
+            fut = self._process_pool.submit(_run_timed_task, fn, args, kwargs)
+
+        with self._lock:
+            seq = self._next_seq
+            self._next_seq += 1
+            handle = AsyncTaskHandle(category=category, sequence_id=seq, future=fut)
+            self._handles[seq] = handle
+            self._in_flight[fut] = handle
+        return handle
+
+    def submit_audit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> AsyncTaskHandle:
+        return self.submit("audit", fn, *args, **kwargs)
+
+    def submit_prep(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> AsyncTaskHandle:
+        return self.submit("prep", fn, *args, **kwargs)
+
+    def submit_pack(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> AsyncTaskHandle:
+        return self.submit("pack", fn, *args, **kwargs)
+
+    def submit_spatial_replay_write(self, directory: Any, **write_kwargs: Any) -> AsyncTaskHandle:
+        """Schedule passive ``cells.records.spatial_replay.write`` (``@3``) packaging."""
+        return self.submit("pack", _spatial_replay_write_task, directory, dict(write_kwargs))
+
+    def wait(self, handle: AsyncTaskHandle) -> Any:
+        """Wait for one handle, accounting wait time and re-raising any task exception."""
+        t0 = time.perf_counter()
+        try:
+            res, elapsed_ms = handle.future.result()
+        except BaseException as exc:
+            wait_ms = (time.perf_counter() - t0) * 1000.0
+            with self._lock:
+                self._drain_wait_ms += wait_ms
+                self._in_flight.pop(handle.future, None)
+                self._handles.pop(handle.sequence_id, None)
+                self._harvested.discard(handle.sequence_id)
+                if self._first_error is exc:
+                    self._first_error = None
+            raise
+        wait_ms = (time.perf_counter() - t0) * 1000.0
+        with self._lock:
+            self._drain_wait_ms += wait_ms
+            self._in_flight.pop(handle.future, None)
+            self._handles.pop(handle.sequence_id, None)
+            if handle.sequence_id not in self._harvested:
+                if handle.category == "audit":
+                    self._audit_ms += elapsed_ms
+                elif handle.category == "prep":
+                    self._prep_ms += elapsed_ms
+                else:
+                    self._pack_ms += elapsed_ms
+                self._tasks_completed += 1
+            else:
+                self._harvested.discard(handle.sequence_id)
+        return res
+
+    def drain(self) -> AsyncPipelineMetrics:
+        """Wait for every pending task to finish and fail closed if any task raised."""
+        t0 = time.perf_counter()
+        with self._lock:
+            handles = list(self._handles.values())
+            self._handles.clear()
+        for handle in handles:
+            self._record_done_handle(handle)
+        wait_ms = (time.perf_counter() - t0) * 1000.0
+        with self._lock:
+            self._drain_wait_ms += wait_ms
+            first_err = self._first_error
+            self._first_error = None
+            self._harvested.clear()
+            metrics = self._snapshot_metrics_locked()
+        if first_err is not None:
+            raise first_err
+        return metrics
+
+    def _snapshot_metrics_locked(self) -> AsyncPipelineMetrics:
+        total_work = self._audit_ms + self._prep_ms + self._pack_ms
+        blocked = self._drain_wait_ms + self._submit_wait_ms
+        return AsyncPipelineMetrics(
+            audit_ms=self._audit_ms,
+            prep_ms=self._prep_ms,
+            pack_ms=self._pack_ms,
+            tasks_completed=self._tasks_completed,
+            drain_wait_ms=self._drain_wait_ms,
+            submit_wait_ms=self._submit_wait_ms,
+            overlap_saved_ms=max(0.0, total_work - blocked),
+        )
+
+    def metrics(self) -> AsyncPipelineMetrics:
+        """Return cumulative metrics recorded so far."""
+        with self._lock:
+            return self._snapshot_metrics_locked()
+
+    def reset_metrics(self) -> None:
+        """Reset cumulative timing counters (when idle)."""
+        with self._lock:
+            self._audit_ms = 0.0
+            self._prep_ms = 0.0
+            self._pack_ms = 0.0
+            self._tasks_completed = 0
+            self._drain_wait_ms = 0.0
+            self._submit_wait_ms = 0.0
+
+    def close(self, *, cancel_futures: bool = False) -> None:
+        """Shut down the underlying thread or spawned process pool cleanly."""
+        with self._lock:
+            tpool = self._thread_pool
+            ppool = self._process_pool
+            self._thread_pool = None
+            self._process_pool = None
+            self._in_flight.clear()
+            self._handles.clear()
+        if tpool is not None:
+            tpool.shutdown(wait=True, cancel_futures=cancel_futures)
+        if ppool is not None:
+            ppool.close(cancel_futures=cancel_futures)
+
+    def __enter__(self) -> AsyncPipelineOverlap:
+        self._ensure_executor()
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close(cancel_futures=exc_type is not None)
+
+
+# ---------------------------------------------------------------------------
+# Part 1.2: Dynamic Heterogeneous Work-Stealing HybridExecutor
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LogicalUnit:
+    """One atomic work unit (e.g. all interleaved rows belonging to one key or world)."""
+
+    unit_index: int
+    group_id: Any
+    row_indices: tuple[int, ...]
+
+
+def partition_logical_units(
+    batch_size: int,
+    group_ids: Sequence[Any] | np.ndarray | None = None,
+) -> tuple[LogicalUnit, ...]:
+    """Partition ``0..batch_size-1`` into atomic logical units preserving group appearance order."""
+    n_total = _require_strict_int(batch_size, "batch_size", minimum=1)
+    if group_ids is None:
+        return tuple(LogicalUnit(i, i, (i,)) for i in range(n_total))
+
+    if isinstance(group_ids, np.ndarray):
+        if group_ids.ndim != 1 or group_ids.shape[0] != n_total:
+            raise ConfigError(
+                f"group_ids must have shape ({n_total},), got {group_ids.shape}"
+            )
+        gid_list = group_ids.tolist()
+    elif isinstance(group_ids, Sequence) and not isinstance(group_ids, (str, bytes)):
+        if len(group_ids) != n_total:
+            raise ConfigError(f"group_ids length {len(group_ids)} != batch_size {n_total}")
+        gid_list = list(group_ids)
+    else:
+        raise ConfigError(
+            f"group_ids must be a 1D sequence/ndarray, got {type(group_ids).__name__}"
+        )
+
+    grouped: dict[Any, list[int]] = {}
+    for row_i, gid in enumerate(gid_list):
+        grouped.setdefault(gid, []).append(row_i)
+    return tuple(
+        LogicalUnit(unit_idx, gid, tuple(rows))
+        for unit_idx, (gid, rows) in enumerate(grouped.items())
+    )
+
+
+@dataclass(frozen=True)
+class HybridBatchResult:
+    """Reassembled batch output plus exact per-item provenance and outer wall-clock timings."""
+
+    output: Any
+    n_items: int
+    n_units: int
+    executed_by: tuple[Literal["gpu", "cpu"], ...]
+    device_or_core: tuple[int, ...]
+    gpu_items: int
+    cpu_items: int
+    gpu_wall_ms: float
+    cpu_wall_ms: float
+    total_wall_ms: float
+    audit_ms: float
+    prep_ms: float
+    pack_ms: float
+    overlap_saved_ms: float
+    worker_cores: tuple[int, ...]
+    reserved_cores: tuple[int, ...]
+    route_reason: str
+    audit_results: tuple[Any, ...] = ()
+    pack_results: tuple[Any, ...] = ()
+
+
+def _accepts_device_id(fn: Callable[..., Any]) -> bool:
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    params = list(sig.parameters.values())
+    if "device_id" in sig.parameters:
+        return True
+    positional = [
+        p
+        for p in params
+        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    if len(positional) >= 2:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in params)
+
+
+def _invoke_gpu_runner(fn: Callable[..., Any], chunk_inputs: Any, device_id: int) -> Any:
+    if _accepts_device_id(fn):
+        return fn(chunk_inputs, device_id)
+    return fn(chunk_inputs)
+
+
+def _pop_left_units(
+    work_deque: deque[int],
+    units: tuple[LogicalUnit, ...],
+    *,
+    chunk_size: int,
+    chunk_unit: Literal["units", "rows"],
+) -> list[int]:
+    taken: list[int] = []
+    rows_taken = 0
+    while work_deque:
+        if taken:
+            if chunk_unit == "units" and len(taken) >= chunk_size:
+                break
+            if chunk_unit == "rows" and rows_taken >= chunk_size:
+                break
+        u = work_deque.popleft()
+        taken.append(u)
+        rows_taken += len(units[u].row_indices)
+    return taken
+
+
+def _pop_right_units_guarded(
+    work_deque: deque[int],
+    units: tuple[LogicalUnit, ...],
+    remaining_rows: int,
+    *,
+    chunk_size: int,
+    chunk_unit: Literal["units", "rows"],
+    tail_guard: int,
+    tail_guard_unit: Literal["units", "rows"],
+    apply_tail_guard: bool,
+) -> tuple[list[int], int]:
+    taken: list[int] = []
+    rows_taken = 0
+    rem_rows = remaining_rows
+    while work_deque:
+        if apply_tail_guard:
+            rem_measure = len(work_deque) if tail_guard_unit == "units" else rem_rows
+            if rem_measure <= tail_guard:
+                break
+        if taken:
+            if chunk_unit == "units" and len(taken) >= chunk_size:
+                break
+            if chunk_unit == "rows" and rows_taken >= chunk_size:
+                break
+        candidate = work_deque[-1]
+        cand_rows = len(units[candidate].row_indices)
+        if apply_tail_guard and tail_guard_unit == "rows" and (rem_rows - cand_rows) < tail_guard:
+            break
+        u = work_deque.pop()
+        taken.append(u)
+        rows_taken += cand_rows
+        rem_rows -= cand_rows
+    return taken, rem_rows
+
+
+class HybridExecutor:
+    """Heterogeneous GPU + pinned multi-CPU executor with dynamic deque work-stealing.
+
+    Supports single-GPU (e.g. 1x L4), multi-GPU (e.g. 4x GH200), CPU-only small-batch routing
+    (``cpu_only_below``), complete logical work-unit partitioning across interleaved rows,
+    per-chunk local table remapping, ``cpu_tail_guard`` straggler prevention, optional async
+    audit/packaging overlap, exact ``0..N-1`` reassembly, and fail-closed error handling.
+    """
+
+    def __init__(
+        self,
+        *,
+        gpu_fn: Callable[..., Any] | None = None,
+        gpu_devices: Sequence[int] | None = None,
+        gpu_runners: Sequence[tuple[int, Callable[..., Any]]] | None = None,
+        cpu_fn: Callable[..., Any] | None = None,
+        cpu_pool: CpuPoolBackend | None = None,
+        n_cpu_workers: int = 0,
+        reserved_per_gpu: int = 2,
+        reserved_for_async: int = 0,
+        cpu_ids: Sequence[int] | None = None,
+        async_cpu_ids: Sequence[int] | None = None,
+        worker_init: Callable[..., Any] | None = None,
+        worker_initargs: tuple[Any, ...] = (),
+        async_pipeline: AsyncPipelineOverlap | None = None,
+        async_backend: Literal["thread", "process"] = "thread",
+        async_max_in_flight: int = 4,
+        gpu_chunk_size: int = 64,
+        cpu_chunk_size: int = 1,
+        chunk_unit: Literal["units", "rows"] = "units",
+        cpu_tail_guard: int = 0,
+        cpu_tail_guard_unit: Literal["units", "rows"] = "units",
+        cpu_only_below: int = 0,
+    ) -> None:
+        if gpu_fn is not None and gpu_runners is not None:
+            raise ConfigError("Pass either gpu_fn or gpu_runners, not both")
+        if chunk_unit not in ("units", "rows"):
+            raise ConfigError(f"chunk_unit must be 'units' or 'rows', got {chunk_unit!r}")
+        if cpu_tail_guard_unit not in ("units", "rows"):
+            raise ConfigError(
+                f"cpu_tail_guard_unit must be 'units' or 'rows', got {cpu_tail_guard_unit!r}"
+            )
+
+        self.gpu_chunk_size = _require_strict_int(gpu_chunk_size, "gpu_chunk_size", minimum=1)
+        self.cpu_chunk_size = _require_strict_int(cpu_chunk_size, "cpu_chunk_size", minimum=1)
+        self.chunk_unit: Literal["units", "rows"] = chunk_unit
+        self.cpu_tail_guard = _require_strict_int(cpu_tail_guard, "cpu_tail_guard", minimum=0)
+        self.cpu_tail_guard_unit: Literal["units", "rows"] = cpu_tail_guard_unit
+        self.cpu_only_below = _require_strict_int(cpu_only_below, "cpu_only_below", minimum=0)
+
+        runners: list[tuple[int, Callable[..., Any]]] = []
+        if gpu_runners is not None:
+            seen_devs: set[int] = set()
+            for dev_id, fn in gpu_runners:
+                dev_int = _require_strict_int(dev_id, "gpu_runners device_id", minimum=0)
+                if not callable(fn):
+                    raise ConfigError(f"GPU runner for device {dev_int} is not callable")
+                if dev_int in seen_devs:
+                    raise ConfigError(f"Duplicate GPU device_id {dev_int} in gpu_runners")
+                seen_devs.add(dev_int)
+                runners.append((dev_int, fn))
+        elif gpu_fn is not None:
+            if not callable(gpu_fn):
+                raise ConfigError("gpu_fn must be callable")
+            devs = (0,) if gpu_devices is None else tuple(gpu_devices)
+            if not devs:
+                raise ConfigError("gpu_devices must be non-empty when gpu_fn is provided")
+            seen_devs = set()
+            for dev_id in devs:
+                dev_int = _require_strict_int(dev_id, "gpu_devices element", minimum=0)
+                if dev_int in seen_devs:
+                    raise ConfigError(f"Duplicate GPU device_id {dev_int} in gpu_devices")
+                seen_devs.add(dev_int)
+                runners.append((dev_int, gpu_fn))
+
+        self.gpu_runners: tuple[tuple[int, Callable[..., Any]], ...] = tuple(runners)
+        self.n_gpus = len(self.gpu_runners)
+        if cpu_fn is not None and not callable(cpu_fn):
+            raise ConfigError("cpu_fn must be callable")
+        self.cpu_fn = cpu_fn
+
+        self._owns_cpu_pool = False
+        if cpu_pool is not None:
+            self.cpu_pool: CpuPoolBackend | None = cpu_pool
+            self.allocation = cpu_pool.allocation
+        elif n_cpu_workers > 0 or cpu_ids is not None:
+            self.cpu_pool = CpuPoolBackend(
+                n_workers=n_cpu_workers if n_cpu_workers > 0 else None,
+                reserved_per_gpu=reserved_per_gpu,
+                n_gpus=self.n_gpus,
+                reserved_for_async=reserved_for_async,
+                cpu_ids=cpu_ids,
+                async_cpu_ids=async_cpu_ids,
+                worker_init=worker_init,
+                worker_initargs=worker_initargs,
+            )
+            self.allocation = self.cpu_pool.allocation
+            self._owns_cpu_pool = True
+        else:
+            self.cpu_pool = None
+            self.allocation = allocate_cpu_cores(
+                0,
+                reserved_per_gpu=reserved_per_gpu,
+                n_gpus=self.n_gpus,
+                reserved_for_async=reserved_for_async,
+                async_cpu_ids=async_cpu_ids,
+            )
+
+        self._owns_async_pipeline = False
+        if async_pipeline is not None:
+            self.async_pipeline: AsyncPipelineOverlap | None = async_pipeline
+        elif reserved_for_async > 0 or async_cpu_ids is not None:
+            async_cores = self.allocation.reserved_async_cores
+            self.async_pipeline = AsyncPipelineOverlap(
+                max_workers=max(1, len(async_cores)),
+                max_in_flight=async_max_in_flight,
+                backend=async_backend,
+                cpu_ids=async_cores if async_cores else None,
+            )
+            self._owns_async_pipeline = True
+        else:
+            self.async_pipeline = None
+
+        has_gpu = self.n_gpus > 0
+        has_cpu = (
+            self.cpu_fn is not None and self.cpu_pool is not None and self.cpu_pool.n_workers > 0
+        )
+        if not has_gpu and not has_cpu:
+            raise ConfigError(
+                "HybridExecutor requires at least one GPU runner or a configured CPU pool + cpu_fn"
+            )
+
+    @property
+    def worker_cores(self) -> tuple[int, ...]:
+        return self.cpu_pool.worker_cores if self.cpu_pool is not None else ()
+
+    @property
+    def reserved_cores(self) -> tuple[int, ...]:
+        return self.allocation.reserved_cores
+
+    def start(self) -> HybridExecutor:
+        if self.cpu_pool is not None and self.cpu_pool.n_workers > 0:
+            self.cpu_pool.start()
+        return self
+
+    def close(self, *, cancel_futures: bool = False) -> None:
+        if self._owns_async_pipeline and self.async_pipeline is not None:
+            self.async_pipeline.close(cancel_futures=cancel_futures)
+        if self._owns_cpu_pool and self.cpu_pool is not None:
+            self.cpu_pool.close(cancel_futures=cancel_futures)
+
+    def __enter__(self) -> HybridExecutor:
+        return self.start()
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close(cancel_futures=exc_type is not None)
+
+    def execute(
+        self,
+        inputs: Mapping[str, Any],
+        *,
+        batch_size: int | None = None,
+        group_ids: Sequence[Any] | np.ndarray | None = None,
+        key_ids: Sequence[Any] | np.ndarray | None = None,
+        table_id_key: str | None = None,
+        table_key: str | None = None,
+        table_active_mask_key: str | None = None,
+        shared_keys: Collection[str] = (),
+        per_item_keys: Collection[str] | None = None,
+        slice_fn: Callable[[Mapping[str, Any], np.ndarray], Any] | None = None,
+        reassemble_fn: Callable[[Sequence[tuple[np.ndarray, Any]], int], Any] | None = None,
+        audit_fn: Callable[[Any, Any], Any] | None = None,
+        pack_fn: Callable[[Any, Any], Any] | None = None,
+        gpu_chunk_size: int | None = None,
+        cpu_chunk_size: int | None = None,
+        cpu_tail_guard: int | None = None,
+        cpu_only_below: int | None = None,
+    ) -> HybridBatchResult:
+        """Execute a batch across active GPU(s) and pinned CPU workers in parallel."""
+        t_outer0 = time.perf_counter()
+        if not isinstance(inputs, Mapping):
+            raise ConfigError(f"inputs must be a Mapping, got {type(inputs).__name__}")
+
+        eff_gpu_chunk = (
+            self.gpu_chunk_size
+            if gpu_chunk_size is None
+            else _require_strict_int(gpu_chunk_size, "gpu_chunk_size", minimum=1)
+        )
+        eff_cpu_chunk = (
+            self.cpu_chunk_size
+            if cpu_chunk_size is None
+            else _require_strict_int(cpu_chunk_size, "cpu_chunk_size", minimum=1)
+        )
+        eff_tail_guard = (
+            self.cpu_tail_guard
+            if cpu_tail_guard is None
+            else _require_strict_int(cpu_tail_guard, "cpu_tail_guard", minimum=0)
+        )
+        eff_cpu_only_below = (
+            self.cpu_only_below
+            if cpu_only_below is None
+            else _require_strict_int(cpu_only_below, "cpu_only_below", minimum=0)
+        )
+
+        shared_set = set(shared_keys)
+        per_item_set = set(per_item_keys) if per_item_keys is not None else None
+        n_total = _infer_batch_size(
+            inputs,
+            batch_size=batch_size,
+            table_id_key=table_id_key,
+            table_key=table_key,
+            shared_keys=shared_set,
+            per_item_keys=per_item_set,
+        )
+        if n_total <= 0:
+            raise ConfigError(f"batch_size must be >= 1, got {n_total}")
+
+        if group_ids is not None and key_ids is not None:
+            raise ConfigError("Pass either group_ids or key_ids, not both")
+        effective_groups = group_ids if group_ids is not None else key_ids
+
+        _validate_batch_inputs_layout(
+            inputs,
+            batch_size=n_total,
+            table_id_key=table_id_key,
+            table_key=table_key,
+            table_active_mask_key=table_active_mask_key,
+            shared_keys=shared_set,
+            per_item_keys=per_item_set,
+        )
+        units = partition_logical_units(n_total, group_ids=effective_groups)
+        n_units = len(units)
+
+        has_gpu = self.n_gpus > 0
+        has_cpu = (
+            self.cpu_fn is not None
+            and self.cpu_pool is not None
+            and self.cpu_pool.n_workers > 0
+        )
+
+        def _make_chunk(row_idx: np.ndarray) -> tuple[Any, float]:
+            tp0 = time.perf_counter()
+            if slice_fn is not None:
+                sliced = slice_fn(inputs, row_idx)
+            else:
+                sliced = slice_batch_inputs(
+                    inputs,
+                    row_idx,
+                    batch_size=n_total,
+                    table_id_key=table_id_key,
+                    table_key=table_key,
+                    table_active_mask_key=table_active_mask_key,
+                    shared_keys=shared_set,
+                    per_item_keys=per_item_set,
+                )
+            return sliced, (time.perf_counter() - tp0) * 1000.0
+
+        # Snapshot baseline metrics if an AsyncPipelineOverlap is active.
+        pipe = self.async_pipeline
+        pipe_before = pipe.metrics() if pipe is not None else None
+        audit_handles: list[tuple[int, AsyncTaskHandle]] = []
+        pack_handles: list[tuple[int, AsyncTaskHandle]] = []
+        inline_audit_results: list[tuple[int, Any]] = []
+        inline_pack_results: list[tuple[int, Any]] = []
+        inline_audit_ms = 0.0
+        inline_pack_ms = 0.0
+        prep_ms = 0.0
+
+        state_lock = threading.Lock()
+        cancel_event = threading.Event()
+        first_error: BaseException | None = None
+        chunk_outputs: list[tuple[np.ndarray, Any]] = []
+        executed_by: list[Literal["gpu", "cpu"] | None] = [None] * n_total
+        device_or_core: list[int] = [-1] * n_total
+        gpu_items = 0
+        cpu_items = 0
+
+        def _record_error(exc: BaseException, work_deque: deque[int]) -> None:
+            nonlocal first_error
+            with state_lock:
+                if first_error is None:
+                    first_error = exc
+                work_deque.clear()
+            cancel_event.set()
+
+        def _schedule_post(order_key: int, chunk_in: Any, chunk_out: Any) -> None:
+            nonlocal inline_audit_ms, inline_pack_ms
+            if audit_fn is not None:
+                if pipe is not None:
+                    h = pipe.submit_audit(audit_fn, chunk_in, chunk_out)
+                    with state_lock:
+                        audit_handles.append((order_key, h))
+                else:
+                    ta0 = time.perf_counter()
+                    a_res = audit_fn(chunk_in, chunk_out)
+                    dt_a = (time.perf_counter() - ta0) * 1000.0
+                    with state_lock:
+                        inline_audit_ms += dt_a
+                        inline_audit_results.append((order_key, a_res))
+            if pack_fn is not None:
+                if pipe is not None:
+                    h = pipe.submit_pack(pack_fn, chunk_in, chunk_out)
+                    with state_lock:
+                        pack_handles.append((order_key, h))
+                else:
+                    tk0 = time.perf_counter()
+                    p_res = pack_fn(chunk_in, chunk_out)
+                    dt_k = (time.perf_counter() - tk0) * 1000.0
+                    with state_lock:
+                        inline_pack_ms += dt_k
+                        inline_pack_results.append((order_key, p_res))
+
+        def _rows_for_units(unit_ids: Sequence[int]) -> np.ndarray:
+            rows: list[int] = []
+            for uid in unit_ids:
+                rows.extend(units[uid].row_indices)
+            return np.asarray(rows, dtype=np.int64)
+
+        # Determine routing mode.
+        use_cpu_only = has_cpu and (not has_gpu or n_total <= eff_cpu_only_below)
+        use_gpu = has_gpu and not use_cpu_only
+        use_cpu = has_cpu and (use_cpu_only or True)
+
+        work_deque: deque[int] = deque(range(n_units))
+        remaining_rows = n_total
+
+        # Pre-claim each active GPU coordinator's opening saturated chunk deterministically so
+        # fast CPU threads never starve the GPU's first wave or breach cpu_tail_guard on startup.
+        initial_gpu_chunks: dict[int, list[int]] = {}
+        if use_gpu:
+            for dev_id, _ in self.gpu_runners:
+                taken = _pop_left_units(
+                    work_deque,
+                    units,
+                    chunk_size=eff_gpu_chunk,
+                    chunk_unit=self.chunk_unit,
+                )
+                remaining_rows -= sum(len(units[u].row_indices) for u in taken)
+                initial_gpu_chunks[dev_id] = taken
+
+        gpu_start_ts: float | None = None
+        gpu_end_ts: float | None = None
+        cpu_wall_ms = 0.0
+
+        def _gpu_worker(dev_id: int, runner_fn: Callable[..., Any]) -> None:
+            nonlocal remaining_rows, prep_ms, gpu_items, gpu_start_ts, gpu_end_ts
+            pending_units = initial_gpu_chunks.get(dev_id, [])
+            if not pending_units:
+                return
+            t_g0 = time.perf_counter()
+            with state_lock:
+                if gpu_start_ts is None or t_g0 < gpu_start_ts:
+                    gpu_start_ts = t_g0
+            try:
+                while pending_units and not cancel_event.is_set():
+                    row_idx = _rows_for_units(pending_units)
+                    chunk_in, dt_prep = _make_chunk(row_idx)
+                    with state_lock:
+                        prep_ms += dt_prep
+                    chunk_out = _invoke_gpu_runner(runner_fn, chunk_in, dev_id)
+                    with state_lock:
+                        chunk_outputs.append((row_idx, chunk_out))
+                        for r in row_idx.tolist():
+                            executed_by[r] = "gpu"
+                            device_or_core[r] = dev_id
+                        gpu_items += len(row_idx)
+                    _schedule_post(pending_units[0], chunk_in, chunk_out)
+
+                    if cancel_event.is_set():
+                        break
+                    with state_lock:
+                        pending_units = _pop_left_units(
+                            work_deque,
+                            units,
+                            chunk_size=eff_gpu_chunk,
+                            chunk_unit=self.chunk_unit,
+                        )
+                        remaining_rows -= sum(len(units[u].row_indices) for u in pending_units)
+            except BaseException as exc:
+                _record_error(exc, work_deque)
+            finally:
+                t_g1 = time.perf_counter()
+                with state_lock:
+                    if gpu_end_ts is None or t_g1 > gpu_end_ts:
+                        gpu_end_ts = t_g1
+
+        def _cpu_coordinator() -> None:
+            nonlocal remaining_rows, prep_ms, cpu_items, cpu_wall_ms
+            assert self.cpu_pool is not None and self.cpu_fn is not None
+            t_c0 = time.perf_counter()
+            did_work = False
+            in_flight: dict[Future[Any], tuple[np.ndarray, int, Any]] = {}
+
+            def _steal_more() -> None:
+                nonlocal remaining_rows, prep_ms, did_work
+                assert self.cpu_pool is not None and self.cpu_fn is not None
+                while len(in_flight) < self.cpu_pool.n_workers and not cancel_event.is_set():
+                    with state_lock:
+                        taken, remaining_rows = _pop_right_units_guarded(
+                            work_deque,
+                            units,
+                            remaining_rows,
+                            chunk_size=eff_cpu_chunk,
+                            chunk_unit=self.chunk_unit,
+                            tail_guard=eff_tail_guard,
+                            tail_guard_unit=self.cpu_tail_guard_unit,
+                            apply_tail_guard=use_gpu,
+                        )
+                    if not taken:
+                        break
+                    row_idx = _rows_for_units(taken)
+                    chunk_in, dt_prep = _make_chunk(row_idx)
+                    with state_lock:
+                        prep_ms += dt_prep
+                    did_work = True
+                    fut = self.cpu_pool.submit(_execute_cpu_chunk, self.cpu_fn, chunk_in)
+                    in_flight[fut] = (row_idx, taken[0], chunk_in)
+
+            try:
+                _steal_more()
+                while in_flight:
+                    if cancel_event.is_set():
+                        for f in list(in_flight.keys()):
+                            f.cancel()
+                        concurrent.futures.wait(list(in_flight.keys()))
+                        in_flight.clear()
+                        break
+                    done, _ = concurrent.futures.wait(
+                        list(in_flight.keys()),
+                        timeout=0.02,
+                        return_when=FIRST_COMPLETED,
+                    )
+                    for fut in done:
+                        row_idx, order_key, chunk_in = in_flight.pop(fut)
+                        chunk_out, core_id, _ = fut.result()
+                        with state_lock:
+                            chunk_outputs.append((row_idx, chunk_out))
+                            for r in row_idx.tolist():
+                                executed_by[r] = "cpu"
+                                device_or_core[r] = core_id
+                            cpu_items += len(row_idx)
+                        _schedule_post(order_key, chunk_in, chunk_out)
+                    _steal_more()
+            except BaseException as exc:
+                _record_error(exc, work_deque)
+                for f in list(in_flight.keys()):
+                    f.cancel()
+                if in_flight:
+                    concurrent.futures.wait(list(in_flight.keys()))
+                    in_flight.clear()
+            finally:
+                cpu_wall_ms = (time.perf_counter() - t_c0) * 1000.0 if did_work else 0.0
+
+        threads: list[threading.Thread] = []
+        if use_gpu:
+            for dev_id, runner_fn in self.gpu_runners:
+                if initial_gpu_chunks.get(dev_id):
+                    t = threading.Thread(
+                        target=_gpu_worker,
+                        args=(dev_id, runner_fn),
+                        name=f"cells-hybrid-gpu-{dev_id}",
+                    )
+                    threads.append(t)
+        if use_cpu:
+            t_cpu = threading.Thread(target=_cpu_coordinator, name="cells-hybrid-cpu")
+            threads.append(t_cpu)
+
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        # Always wait for every audit/pack task submitted by this execute() call so none outlive it.
+        pipe_error: BaseException | None = None
+        collected_audit: list[tuple[int, Any]] = []
+        collected_pack: list[tuple[int, Any]] = []
+        if pipe is not None:
+            for order_key, handle in sorted(audit_handles, key=lambda pair: pair[0]):
+                try:
+                    collected_audit.append((order_key, pipe.wait(handle)))
+                except BaseException as exc:
+                    if pipe_error is None:
+                        pipe_error = exc
+            for order_key, handle in sorted(pack_handles, key=lambda pair: pair[0]):
+                try:
+                    collected_pack.append((order_key, pipe.wait(handle)))
+                except BaseException as exc:
+                    if pipe_error is None:
+                        pipe_error = exc
+            pipe_after = pipe.metrics()
+        else:
+            pipe_after = None
+
+        if first_error is not None:
+            raise first_error
+        if pipe_error is not None:
+            raise pipe_error
+
+        if reassemble_fn is not None:
+            output = reassemble_fn(chunk_outputs, n_total)
+        else:
+            output = reassemble_batch_outputs(chunk_outputs, n_total)
+
+        if pipe is not None and pipe_before is not None and pipe_after is not None:
+            delta_audit = max(0.0, pipe_after.audit_ms - pipe_before.audit_ms)
+            delta_prep = max(0.0, pipe_after.prep_ms - pipe_before.prep_ms)
+            delta_pack = max(0.0, pipe_after.pack_ms - pipe_before.pack_ms)
+            delta_wait = max(0.0, pipe_after.drain_wait_ms - pipe_before.drain_wait_ms) + max(
+                0.0, pipe_after.submit_wait_ms - pipe_before.submit_wait_ms
+            )
+            audit_ms = inline_audit_ms + delta_audit
+            pack_ms = inline_pack_ms + delta_pack
+            prep_ms += delta_prep
+            overlap_saved_ms = max(0.0, (delta_audit + delta_prep + delta_pack) - delta_wait)
+            audit_results = tuple(val for _, val in collected_audit)
+            pack_results = tuple(val for _, val in collected_pack)
+        else:
+            audit_ms = inline_audit_ms
+            pack_ms = inline_pack_ms
+            overlap_saved_ms = 0.0
+            audit_results = tuple(
+                val for _, val in sorted(inline_audit_results, key=lambda pair: pair[0])
+            )
+            pack_results = tuple(
+                val for _, val in sorted(inline_pack_results, key=lambda pair: pair[0])
+            )
+
+        gpu_wall_ms = (
+            max(0.0, (gpu_end_ts - gpu_start_ts) * 1000.0)
+            if (gpu_start_ts is not None and gpu_end_ts is not None)
+            else 0.0
+        )
+
+        if use_cpu_only:
+            route_reason = "cpu_only_below" if has_gpu else "cpu_only_no_gpu"
+        elif not has_cpu:
+            route_reason = "gpu_only_no_cpu_pool"
+        elif gpu_items > 0 and cpu_items > 0:
+            route_reason = "hybrid_work_stealing"
+        elif cpu_items == 0 and eff_tail_guard > 0:
+            route_reason = "gpu_only_tail_guarded"
+        elif cpu_items == 0:
+            route_reason = "gpu_only_saturated_first_wave"
+        else:
+            route_reason = "cpu_only_work_stealing"
+
+        exec_by_final: tuple[Literal["gpu", "cpu"], ...] = tuple(
+            e for e in executed_by if e is not None
+        )
+        if len(exec_by_final) != n_total:
+            raise ConfigError("Internal provenance mismatch: missing executed_by entries")
+
+        total_wall_ms = (time.perf_counter() - t_outer0) * 1000.0
+        return HybridBatchResult(
+            output=output,
+            n_items=n_total,
+            n_units=n_units,
+            executed_by=exec_by_final,
+            device_or_core=tuple(device_or_core),
+            gpu_items=gpu_items,
+            cpu_items=cpu_items,
+            gpu_wall_ms=gpu_wall_ms,
+            cpu_wall_ms=cpu_wall_ms,
+            total_wall_ms=total_wall_ms,
+            audit_ms=audit_ms,
+            prep_ms=prep_ms,
+            pack_ms=pack_ms,
+            overlap_saved_ms=overlap_saved_ms,
+            worker_cores=self.worker_cores,
+            reserved_cores=self.reserved_cores,
+            route_reason=route_reason,
+            audit_results=audit_results,
+            pack_results=pack_results,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Part 2.1: Strict Pre-Launch Validation
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ClockValidationResult:
+    """Validated clock ratios and batch dimensions ready for device/worker launch."""
+
+    horizon_s: float | None
+    n_steps: int | None
+    base_substeps: int
+    physics_refine: int
+    bath_refine: int
+    chemistry_refine: int
+    exchange_ticks: int
+    total_substeps: int
+    batch_size: int
+
+
+def _check_finite_array(arr: np.ndarray, name: str) -> None:
+    if np.issubdtype(arr.dtype, np.floating) or np.issubdtype(arr.dtype, np.complexfloating):
+        if not np.all(np.isfinite(arr)):
+            raise ConfigError(f"Array {name!r} contains non-finite values (NaN or Inf)")
+
+
+def validate_clock_and_batch_inputs(
+    *,
+    batch_size: int,
+    horizon_s: float | None = None,
+    n_steps: int | None = None,
+    base_substeps: int = 1,
+    physics_refine: int = 1,
+    bath_refine: int = 1,
+    chemistry_refine: int = 1,
+    arrays: Mapping[str, tuple[Any, tuple[int | None, ...]]] | None = None,
+    policies: Sequence[str] | np.ndarray | None = None,
+    allowed_policies: Collection[str] | None = None,
+    policy_requirements: Mapping[str, Collection[str]] | None = None,
+    provided_inputs: Mapping[str, Any] | None = None,
+    table_ids: Sequence[int] | np.ndarray | None = None,
+    n_tables: int | None = None,
+    table_policy_values: Collection[str] | None = None,
+    require_finite: bool = True,
+) -> ClockValidationResult:
+    """Validate clock commensurability, shapes, policies, finiteness, and table bounds pre-launch.
+
+    Fails closed with :class:`ConfigError` (a ``ValueError`` subclass) before any device call:
+    - Clock commensurability: ``(base_substeps * physics_refine) % bath_refine == 0`` with positive
+      integer ``exchange_ticks >= 1`` (rejecting e.g. ``base_substeps=4, physics_refine=1,
+      bath_refine=8`` where integer division would yield ``0``).
+    - Positive finite ``horizon_s`` and/or positive integer ``n_steps``.
+    - Exact shapes and finiteness for all declared ``arrays``.
+    - Required inputs per active policy mode and ``0 <= table_ids < n_tables``.
+    """
+    n_batch = _require_strict_int(batch_size, "batch_size", minimum=1)
+    if horizon_s is None and n_steps is None:
+        raise ConfigError("At least one of horizon_s or n_steps must be specified")
+    valid_horizon = (
+        _require_finite_float(horizon_s, "horizon_s", strictly_positive=True)
+        if horizon_s is not None
+        else None
+    )
+    valid_steps = (
+        _require_strict_int(n_steps, "n_steps", minimum=1) if n_steps is not None else None
+    )
+
+    b_sub = _require_strict_int(base_substeps, "base_substeps", minimum=1)
+    p_ref = _require_strict_int(physics_refine, "physics_refine", minimum=1)
+    bath_ref = _require_strict_int(bath_refine, "bath_refine", minimum=1)
+    chem_ref = _require_strict_int(chemistry_refine, "chemistry_refine", minimum=1)
+
+    numerator = b_sub * p_ref
+    if numerator % bath_ref != 0:
+        raise ConfigError(
+            f"Incommensurable clocks: (base_substeps={b_sub} * physics_refine={p_ref})="
+            f"{numerator} is not divisible by bath_refine={bath_ref}"
+        )
+    exchange_ticks = numerator // bath_ref
+    if exchange_ticks < 1:
+        raise ConfigError(
+            f"Incommensurable clocks yield non-positive exchange_ticks={exchange_ticks}"
+        )
+
+    if arrays is not None:
+        for name, (raw_val, expected_shape) in arrays.items():
+            if raw_val is None:
+                raise ConfigError(f"Required array {name!r} is None")
+            arr = np.asarray(raw_val)
+            if arr.ndim != len(expected_shape):
+                raise ConfigError(
+                    f"Array {name!r} has ndim={arr.ndim} (shape {arr.shape}), expected shape "
+                    f"{expected_shape}"
+                )
+            for axis, (actual_dim, exp_dim) in enumerate(
+                zip(arr.shape, expected_shape, strict=True)
+            ):
+                if exp_dim is not None and actual_dim != exp_dim:
+                    raise ConfigError(
+                        f"Array {name!r} axis {axis} has length {actual_dim}, expected {exp_dim} "
+                        f"(full shape {arr.shape} vs {expected_shape})"
+                    )
+            if require_finite:
+                _check_finite_array(arr, name)
+
+    pol_list: list[str] | None = None
+    if policies is not None:
+        if isinstance(policies, (str, bytes)):
+            raise ConfigError("policies must be a sequence of per-item mode strings")
+        pol_arr = np.asarray(policies)
+        if pol_arr.ndim != 1 or pol_arr.shape[0] != n_batch:
+            raise ConfigError(
+                f"policies must have shape ({n_batch},), got {pol_arr.shape}"
+            )
+        pol_list = [str(p) for p in pol_arr.tolist()]
+        if allowed_policies is not None:
+            allowed_set = set(allowed_policies)
+            bad = sorted({p for p in pol_list if p not in allowed_set})
+            if bad:
+                raise ConfigError(
+                    f"Unknown policy modes {bad}; allowed={sorted(allowed_set)}"
+                )
+        if policy_requirements is not None:
+            provided = provided_inputs or {}
+            present_policies = sorted(set(pol_list))
+            for pol in present_policies:
+                for req_key in policy_requirements.get(pol, ()):
+                    if req_key not in provided or provided[req_key] is None:
+                        raise ConfigError(
+                            f"Policy mode {pol!r} requires input {req_key!r}, which is missing"
+                        )
+                    if require_finite and isinstance(provided[req_key], np.ndarray):
+                        _check_finite_array(provided[req_key], req_key)
+
+    if provided_inputs is not None and require_finite:
+        for k, v in provided_inputs.items():
+            if isinstance(v, np.ndarray):
+                _check_finite_array(v, k)
+
+    table_policy_set = set(table_policy_values) if table_policy_values is not None else None
+    if table_policy_set is not None and pol_list is not None:
+        active_table_mask = np.asarray([p in table_policy_set for p in pol_list], dtype=np.bool_)
+    else:
+        active_table_mask = np.ones(n_batch, dtype=np.bool_)
+
+    needs_tables = bool(np.any(active_table_mask)) if table_policy_set is not None else (
+        table_ids is not None
+    )
+    if needs_tables:
+        if table_ids is None:
+            raise ConfigError("Active table-driven policy rows require table_ids")
+        tids = _as_int_array_1d(table_ids, "table_ids")
+        if len(tids) != n_batch:
+            raise ConfigError(f"table_ids length {len(tids)} != batch_size {n_batch}")
+        active_tids = tids[active_table_mask]
+        if active_tids.size > 0:
+            if n_tables is None:
+                raise ConfigError("n_tables must be provided when table_ids are active")
+            valid_n_tables = _require_strict_int(n_tables, "n_tables", minimum=1)
+            min_t = int(active_tids.min())
+            max_t = int(active_tids.max())
+            if min_t < 0 or max_t >= valid_n_tables:
+                raise ConfigError(
+                    f"table_ids out of bounds for n_tables={valid_n_tables}: "
+                    f"min={min_t}, max={max_t}"
+                )
+    elif table_ids is not None:
+        tids = _as_int_array_1d(table_ids, "table_ids")
+        if len(tids) != n_batch:
+            raise ConfigError(f"table_ids length {len(tids)} != batch_size {n_batch}")
+
+    step_factor = valid_steps if valid_steps is not None else 1
+    total_substeps = step_factor * b_sub * p_ref * chem_ref
+    return ClockValidationResult(
+        horizon_s=valid_horizon,
+        n_steps=valid_steps,
+        base_substeps=b_sub,
+        physics_refine=p_ref,
+        bath_refine=bath_ref,
+        chemistry_refine=chem_ref,
+        exchange_ticks=exchange_ticks,
+        total_substeps=total_substeps,
+        batch_size=n_batch,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Part 2.2: Complete Compiler-Input Fingerprinting & Seed Provenance Guard
+# ---------------------------------------------------------------------------
+
+
+def _write_len_bytes(hasher: Any, tag: bytes, data: bytes) -> None:
+    hasher.update(tag)
+    hasher.update(struct.pack("<Q", len(data)))
+    hasher.update(data)
+
+
+def _canonical_ndarray_bytes(arr: np.ndarray) -> tuple[bytes, bytes]:
+    """Return canonical little-endian dtype tag and exact raw IEEE-754/integer bytes."""
+    dt = arr.dtype
+    if dt.byteorder == ">":
+        canonical_dt = dt.newbyteorder("<")
+        arr_c = np.ascontiguousarray(arr.astype(canonical_dt, copy=False))
+    else:
+        canonical_dt = dt
+        arr_c = np.ascontiguousarray(arr)
+    # Normalize native '=' to '<' in dtype label so fingerprints stay portable across hosts.
+    dt_label = canonical_dt.str.replace("=", "<").encode("utf-8")
+    return dt_label, arr_c.tobytes()
+
+
+def _hash_canonical(
+    hasher: Any,
+    value: Any,
+    *,
+    exclude_paths: frozenset[str],
+    exclude_top_keys: frozenset[str],
+    path: str = "",
+) -> None:
+    if value is None:
+        hasher.update(b"N;")
+        return
+    if isinstance(value, bool):
+        hasher.update(b"B1;" if value else b"B0;")
+        return
+    if isinstance(value, np.bool_):
+        hasher.update(b"NB1;" if bool(value) else b"NB0;")
+        return
+    if isinstance(value, int):
+        raw = str(value).encode("ascii")
+        _write_len_bytes(hasher, b"I", raw)
+        return
+    if isinstance(value, np.integer):
+        arr = np.asarray(value)
+        dt_label, raw = _canonical_ndarray_bytes(arr)
+        _write_len_bytes(hasher, b"NI", dt_label + b":" + raw)
+        return
+    if isinstance(value, float):
+        # Exact IEEE-754 float64 bit pattern: distinguishes +0.0 vs -0.0 and distinct NaNs.
+        hasher.update(b"F")
+        hasher.update(struct.pack("<d", value))
+        return
+    if isinstance(value, np.floating):
+        arr = np.asarray(value)
+        dt_label, raw = _canonical_ndarray_bytes(arr)
+        _write_len_bytes(hasher, b"NF", dt_label + b":" + raw)
+        return
+    if isinstance(value, complex):
+        hasher.update(b"C")
+        hasher.update(struct.pack("<dd", value.real, value.imag))
+        return
+    if isinstance(value, np.complexfloating):
+        arr = np.asarray(value)
+        dt_label, raw = _canonical_ndarray_bytes(arr)
+        _write_len_bytes(hasher, b"NC", dt_label + b":" + raw)
+        return
+    if isinstance(value, str):
+        _write_len_bytes(hasher, b"S", value.encode("utf-8"))
+        return
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        _write_len_bytes(hasher, b"Y", bytes(value))
+        return
+    if isinstance(value, np.ndarray):
+        hasher.update(b"A")
+        hasher.update(struct.pack("<Q", value.ndim))
+        for dim in value.shape:
+            hasher.update(struct.pack("<Q", int(dim)))
+        if value.dtype.hasobject:
+            hasher.update(b"OBJ")
+            for elem in value.flat:
+                _hash_canonical(
+                    hasher,
+                    elem,
+                    exclude_paths=exclude_paths,
+                    exclude_top_keys=exclude_top_keys,
+                    path=path,
+                )
+        else:
+            dt_label, raw = _canonical_ndarray_bytes(value)
+            _write_len_bytes(hasher, b"DT", dt_label)
+            _write_len_bytes(hasher, b"RAW", raw)
+        return
+    if isinstance(value, Mapping):
+        items: list[tuple[str, Any, Any]] = []
+        for k, v in value.items():
+            if not isinstance(k, (str, int, float, bool, tuple)):
+                raise ConfigError(
+                    f"Unsupported mapping key type in compiler inputs: {type(k).__name__}"
+                )
+            k_str = str(k)
+            child_path = f"{path}.{k_str}" if path else k_str
+            if (not path and k_str in exclude_top_keys) or child_path in exclude_paths:
+                continue
+            items.append((f"{type(k).__qualname__}:{k_str}", k, v))
+        items.sort(key=lambda triple: triple[0])
+        hasher.update(b"M")
+        hasher.update(struct.pack("<Q", len(items)))
+        for _, k, v in items:
+            k_str = str(k)
+            child_path = f"{path}.{k_str}" if path else k_str
+            _hash_canonical(
+                hasher,
+                k,
+                exclude_paths=exclude_paths,
+                exclude_top_keys=exclude_top_keys,
+                path=child_path,
+            )
+            _hash_canonical(
+                hasher,
+                v,
+                exclude_paths=exclude_paths,
+                exclude_top_keys=exclude_top_keys,
+                path=child_path,
+            )
+        return
+    if isinstance(value, (list, tuple)):
+        tag = b"L" if isinstance(value, list) else b"T"
+        hasher.update(tag)
+        hasher.update(struct.pack("<Q", len(value)))
+        for elem in value:
+            _hash_canonical(
+                hasher,
+                elem,
+                exclude_paths=exclude_paths,
+                exclude_top_keys=exclude_top_keys,
+                path=path,
+            )
+        return
+    if isinstance(value, (set, frozenset)):
+        digests = []
+        for elem in value:
+            sub = hashlib.sha256()
+            _hash_canonical(
+                sub,
+                elem,
+                exclude_paths=exclude_paths,
+                exclude_top_keys=exclude_top_keys,
+                path=path,
+            )
+            digests.append(sub.digest())
+        digests.sort()
+        hasher.update(b"E")
+        hasher.update(struct.pack("<Q", len(digests)))
+        for d in digests:
+            hasher.update(d)
+        return
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        type_name = f"{type(value).__module__}.{type(value).__qualname__}".encode("utf-8")
+        _write_len_bytes(hasher, b"D", type_name)
+        field_map = {f.name: getattr(value, f.name) for f in dataclasses.fields(value)}
+        _hash_canonical(
+            hasher,
+            field_map,
+            exclude_paths=exclude_paths,
+            exclude_top_keys=exclude_top_keys,
+            path=path,
+        )
+        return
+    if hasattr(value, "to_dict") and callable(value.to_dict):
+        type_name = f"{type(value).__module__}.{type(value).__qualname__}".encode("utf-8")
+        _write_len_bytes(hasher, b"O", type_name)
+        _hash_canonical(
+            hasher,
+            value.to_dict(),
+            exclude_paths=exclude_paths,
+            exclude_top_keys=exclude_top_keys,
+            path=path,
+        )
+        return
+
+    raise ConfigError(
+        f"Unsupported value type {type(value).__name__!r} in compiler inputs at path {path!r}"
+    )
+
+
+def compute_compiler_fingerprint(
+    compiler_inputs: Any,
+    *,
+    exclude_runtime_keys: Collection[str] = (),
+) -> str:
+    """Compute a deterministic SHA-256 fingerprint over all compiler-entering inputs.
+
+    Hashes scalars, booleans, flags, strings, tables, reactions, and arrays using exact dtype,
+    shape, and raw IEEE-754 bytes (distinguishing ``+0.0`` vs ``-0.0`` and distinct NaN bit
+    patterns). Top-level keys or dotted paths declared in ``exclude_runtime_keys`` are stripped
+    so one compiled executable serves all runtime environment/world configurations.
+    """
+    exclude_paths = frozenset(str(k) for k in exclude_runtime_keys if "." in str(k))
+    exclude_top_keys = frozenset(str(k) for k in exclude_runtime_keys if "." not in str(k))
+    hasher = hashlib.sha256()
+    hasher.update(b"cells.compiler_fingerprint@1\n")
+    _hash_canonical(
+        hasher,
+        compiler_inputs,
+        exclude_paths=exclude_paths,
+        exclude_top_keys=exclude_top_keys,
+        path="",
+    )
+    return hasher.hexdigest()
+
+
+def hash_seed_state(seed_state: Any) -> str:
+    """Compute a deterministic IEEE-754-exact SHA-256 hash of a seed state payload."""
+    hasher = hashlib.sha256()
+    hasher.update(b"cells.seed_state@1\n")
+    _hash_canonical(
+        hasher,
+        seed_state,
+        exclude_paths=frozenset(),
+        exclude_top_keys=frozenset(),
+        path="",
+    )
+    return hasher.hexdigest()
+
+
+@dataclass(frozen=True)
+class SeedProvenance:
+    """Provenance binding an initial-state seed to the model specification that produced it."""
+
+    seed_kind: Literal["stationary_rest", "shared_start"]
+    spec_fingerprint: str
+    seed_hash: str
+    label: str = ""
+
+    def __post_init__(self) -> None:
+        if self.seed_kind not in ("stationary_rest", "shared_start"):
+            raise ConfigError(
+                f"seed_kind must be 'stationary_rest' or 'shared_start', got {self.seed_kind!r}"
+            )
+        if not isinstance(self.spec_fingerprint, str) or not self.spec_fingerprint.strip():
+            raise ConfigError("spec_fingerprint must be a non-empty string")
+        if not isinstance(self.seed_hash, str) or not self.seed_hash.strip():
+            raise ConfigError("seed_hash must be a non-empty string")
+        if not isinstance(self.label, str):
+            raise ConfigError("label must be a string")
+
+
+@dataclass(frozen=True)
+class SeedVerificationResult:
+    """Explicit audit record returned by :func:`verify_seed_provenance`."""
+
+    accepted: bool
+    seed_kind: Literal["stationary_rest", "shared_start"]
+    spec_matched: bool
+    cross_spec_shared_start: bool
+    seed_spec_fingerprint: str
+    current_spec_fingerprint: str
+    seed_hash: str
+    label: str
+    reason: str
+
+
+def verify_seed_provenance(
+    seed_provenance: SeedProvenance,
+    current_spec_fingerprint: str,
+    *,
+    allow_shared_start: bool = False,
+) -> SeedVerificationResult:
+    """Guard against silent reuse of a seed state across mutated model specifications.
+
+    - Refuses a ``stationary_rest`` seed whenever ``spec_fingerprint != current_spec_fingerprint``
+      (even when ``allow_shared_start=True``).
+    - Allows cross-spec reuse ONLY when ``seed_kind == "shared_start"`` AND
+      ``allow_shared_start=True``, recording the intentional cross-spec start explicitly.
+    """
+    if not isinstance(seed_provenance, SeedProvenance):
+        raise ConfigError(
+            f"seed_provenance must be a SeedProvenance, got {type(seed_provenance).__name__}"
+        )
+    if not isinstance(current_spec_fingerprint, str) or not current_spec_fingerprint.strip():
+        raise ConfigError("current_spec_fingerprint must be a non-empty string")
+    if not isinstance(allow_shared_start, bool):
+        raise ConfigError("allow_shared_start must be a boolean")
+
+    matched = seed_provenance.spec_fingerprint == current_spec_fingerprint
+    if matched:
+        return SeedVerificationResult(
+            accepted=True,
+            seed_kind=seed_provenance.seed_kind,
+            spec_matched=True,
+            cross_spec_shared_start=False,
+            seed_spec_fingerprint=seed_provenance.spec_fingerprint,
+            current_spec_fingerprint=current_spec_fingerprint,
+            seed_hash=seed_provenance.seed_hash,
+            label=seed_provenance.label,
+            reason="spec_fingerprint_matched",
+        )
+
+    if seed_provenance.seed_kind == "stationary_rest":
+        raise ConfigError(
+            f"Refusing stationary_rest seed {seed_provenance.label!r} on mutated model spec: "
+            f"seed spec_fingerprint={seed_provenance.spec_fingerprint!r} != "
+            f"current_spec_fingerprint={current_spec_fingerprint!r}"
+        )
+
+    if not allow_shared_start:
+        raise ConfigError(
+            f"Refusing cross-spec shared_start seed {seed_provenance.label!r} without explicit "
+            f"allow_shared_start=True: seed spec_fingerprint={seed_provenance.spec_fingerprint!r} "
+            f"!= current_spec_fingerprint={current_spec_fingerprint!r}"
+        )
+
+    return SeedVerificationResult(
+        accepted=True,
+        seed_kind=seed_provenance.seed_kind,
+        spec_matched=False,
+        cross_spec_shared_start=True,
+        seed_spec_fingerprint=seed_provenance.spec_fingerprint,
+        current_spec_fingerprint=current_spec_fingerprint,
+        seed_hash=seed_provenance.seed_hash,
+        label=seed_provenance.label,
+        reason="intentional_cross_spec_shared_start",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Part 2.3: study vs quick Audit Separation & Cancelling-Fault Self-Checks
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TrajectoryAuditInput:
+    """Host-side trajectory observables for one trajectory class (e.g. donors/calibration/scored).
+
+    First-law sign convention: ``bath_work = delta_internal_energy + heat``.
+    """
+
+    reported_heat: np.ndarray
+    reported_bath_work: np.ndarray
+    delta_internal_energy: np.ndarray
+    reaction_extents: np.ndarray | None = None
+    cycle_work_weights: np.ndarray | None = None
+    conservation_matrix: np.ndarray | None = None
+    delta_species_amounts: np.ndarray | None = None
+    external_exchange_amounts: np.ndarray | None = None
+    min_reserve_ratio: np.ndarray | None = None
+
+
+@dataclass(frozen=True)
+class AuditCheckResult:
+    """Outcome of one individual audit check (``value=None`` when ``status='unmeasured'``)."""
+
+    name: str
+    status: Literal["passed", "failed", "unmeasured"]
+    value: float | None
+    threshold: float | None
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class ClassAuditReport:
+    """Audit report for one trajectory class."""
+
+    class_name: str
+    mode: Literal["study", "quick"]
+    n_trajectories: int
+    passed: bool
+    checks: Mapping[str, AuditCheckResult]
+    max_reported_energy_residual: float | None
+    max_bath_work_mismatch: float | None
+    max_reconstructed_energy_residual: float | None
+    max_conservation_residual: float | None
+    min_reserve_ratio: float | None
+
+
+@dataclass(frozen=True)
+class AuditReport:
+    """Cross-class trajectory audit report separating ``study`` and ``quick`` rigor."""
+
+    mode: Literal["study", "quick"]
+    passed: bool
+    expected_classes: tuple[str, ...]
+    audited_classes: tuple[str, ...]
+    missing_classes: tuple[str, ...]
+    class_reports: Mapping[str, ClassAuditReport]
+    failed_checks: tuple[str, ...]
+    unmeasured_checks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CancellingFaultSelfCheckReport:
+    """Verification that independent reconstruction and reserve checks catch planted faults."""
+
+    passed: bool
+    baseline_passed: bool
+    cancelling_heat_bath_caught: bool
+    reserve_violation_caught: bool
+    injected_eps: float
+    injected_reserve_ratio: float
+    cancelling_reported_energy_residual: float | None
+    cancelling_bath_mismatch: float | None
+    cancelling_reconstructed_energy_residual: float | None
+    cancelling_failed_checks: tuple[str, ...]
+    reserve_failed_checks: tuple[str, ...]
+
+
+def _as_float_1d(arr: Any, name: str, expected_len: int | None = None) -> np.ndarray:
+    out = np.asarray(arr, dtype=np.float64)
+    if out.ndim != 1:
+        raise ConfigError(f"{name} must be 1D, got shape {out.shape}")
+    if expected_len is not None and out.shape[0] != expected_len:
+        raise ConfigError(f"{name} length {out.shape[0]} != expected {expected_len}")
+    return out
+
+
+def _as_float_2d(arr: Any, name: str, expected_rows: int) -> np.ndarray:
+    out = np.asarray(arr, dtype=np.float64)
+    if out.ndim != 2 or out.shape[0] != expected_rows:
+        raise ConfigError(f"{name} must have shape ({expected_rows}, *), got {out.shape}")
+    return out
+
+
+def _audit_one_class(
+    class_name: str,
+    data: TrajectoryAuditInput,
+    *,
+    mode: Literal["study", "quick"],
+    energy_tol: float,
+    bath_work_tol: float,
+    conservation_tol: float,
+    min_reserve_threshold: float,
+    reconstruct_bath_work_fn: Callable[[np.ndarray], np.ndarray] | None,
+    require_conservation: bool,
+) -> ClassAuditReport:
+    heat = _as_float_1d(data.reported_heat, f"{class_name}.reported_heat")
+    n_traj = int(heat.shape[0])
+    if n_traj == 0:
+        raise ConfigError(f"Trajectory class {class_name!r} must contain at least 1 trajectory")
+    bath_work = _as_float_1d(
+        data.reported_bath_work, f"{class_name}.reported_bath_work", expected_len=n_traj
+    )
+    delta_u = _as_float_1d(
+        data.delta_internal_energy, f"{class_name}.delta_internal_energy", expected_len=n_traj
+    )
+
+    checks: dict[str, AuditCheckResult] = {}
+
+    # 1. Reported energy balance: bath_work - (delta_u + heat).
+    rep_residual_vec = bath_work - (delta_u + heat)
+    if not np.all(np.isfinite(rep_residual_vec)):
+        max_rep_energy = float("nan")
+        checks["reported_energy_balance"] = AuditCheckResult(
+            name="reported_energy_balance",
+            status="failed",
+            value=max_rep_energy,
+            threshold=energy_tol,
+            detail="Non-finite heat, bath work, or internal energy delta",
+        )
+    else:
+        max_rep_energy = float(np.max(np.abs(rep_residual_vec)))
+        checks["reported_energy_balance"] = AuditCheckResult(
+            name="reported_energy_balance",
+            status="passed" if max_rep_energy <= energy_tol else "failed",
+            value=max_rep_energy,
+            threshold=energy_tol,
+        )
+
+    # 2. Independent boundary-work reconstruction from integrated reaction/cycle extents.
+    max_bath_mismatch: float | None = None
+    max_recon_energy: float | None = None
+    has_extents = data.reaction_extents is not None
+    has_recon = reconstruct_bath_work_fn is not None or data.cycle_work_weights is not None
+    if has_extents and has_recon:
+        extents = _as_float_2d(
+            data.reaction_extents, f"{class_name}.reaction_extents", expected_rows=n_traj
+        )
+        if reconstruct_bath_work_fn is not None:
+            recon_bath = _as_float_1d(
+                reconstruct_bath_work_fn(extents),
+                f"{class_name}.reconstructed_bath_work",
+                expected_len=n_traj,
+            )
+        else:
+            assert data.cycle_work_weights is not None
+            weights = _as_float_1d(
+                data.cycle_work_weights,
+                f"{class_name}.cycle_work_weights",
+                expected_len=extents.shape[1],
+            )
+            recon_bath = extents @ weights
+
+        mismatch_vec = bath_work - recon_bath
+        if not np.all(np.isfinite(mismatch_vec)):
+            max_bath_mismatch = float("nan")
+            checks["independent_bath_work"] = AuditCheckResult(
+                name="independent_bath_work",
+                status="failed",
+                value=max_bath_mismatch,
+                threshold=bath_work_tol,
+                detail="Non-finite independent bath work reconstruction",
+            )
+        else:
+            max_bath_mismatch = float(np.max(np.abs(mismatch_vec)))
+            checks["independent_bath_work"] = AuditCheckResult(
+                name="independent_bath_work",
+                status="passed" if max_bath_mismatch <= bath_work_tol else "failed",
+                value=max_bath_mismatch,
+                threshold=bath_work_tol,
+            )
+
+        recon_energy_vec = recon_bath - (delta_u + heat)
+        if not np.all(np.isfinite(recon_energy_vec)):
+            max_recon_energy = float("nan")
+            checks["reconstructed_energy_balance"] = AuditCheckResult(
+                name="reconstructed_energy_balance",
+                status="failed",
+                value=max_recon_energy,
+                threshold=energy_tol,
+                detail="Non-finite reconstructed energy balance",
+            )
+        else:
+            max_recon_energy = float(np.max(np.abs(recon_energy_vec)))
+            checks["reconstructed_energy_balance"] = AuditCheckResult(
+                name="reconstructed_energy_balance",
+                status="passed" if max_recon_energy <= energy_tol else "failed",
+                value=max_recon_energy,
+                threshold=energy_tol,
+            )
+    else:
+        if mode == "study":
+            raise ConfigError(
+                f"Study audit for class {class_name!r} requires reaction_extents and either "
+                "cycle_work_weights or reconstruct_bath_work_fn"
+            )
+        checks["independent_bath_work"] = AuditCheckResult(
+            name="independent_bath_work",
+            status="unmeasured",
+            value=None,
+            threshold=bath_work_tol,
+            detail="Omitted in quick mode",
+        )
+        checks["reconstructed_energy_balance"] = AuditCheckResult(
+            name="reconstructed_energy_balance",
+            status="unmeasured",
+            value=None,
+            threshold=energy_tol,
+            detail="Omitted in quick mode",
+        )
+
+    # 3. Conservation checks (mass / moieties / charge via projection matrix).
+    max_conservation: float | None = None
+    has_cons = (
+        data.conservation_matrix is not None and data.delta_species_amounts is not None
+    )
+    if has_cons:
+        assert data.conservation_matrix is not None and data.delta_species_amounts is not None
+        c_mat = np.asarray(data.conservation_matrix, dtype=np.float64)
+        if c_mat.ndim != 2:
+            raise ConfigError(
+                f"{class_name}.conservation_matrix must be 2D, got shape {c_mat.shape}"
+            )
+        d_species = _as_float_2d(
+            data.delta_species_amounts, f"{class_name}.delta_species_amounts", expected_rows=n_traj
+        )
+        if d_species.shape[1] != c_mat.shape[1]:
+            raise ConfigError(
+                f"{class_name}.delta_species_amounts width {d_species.shape[1]} != "
+                f"conservation_matrix width {c_mat.shape[1]}"
+            )
+        if data.external_exchange_amounts is not None:
+            ext_exch = _as_float_2d(
+                data.external_exchange_amounts,
+                f"{class_name}.external_exchange_amounts",
+                expected_rows=n_traj,
+            )
+            if ext_exch.shape != d_species.shape:
+                raise ConfigError(
+                    f"{class_name}.external_exchange_amounts shape {ext_exch.shape} != "
+                    f"delta_species_amounts shape {d_species.shape}"
+                )
+            net_change = d_species - ext_exch
+        else:
+            net_change = d_species
+
+        cons_res = net_change @ c_mat.T
+        if not np.all(np.isfinite(cons_res)):
+            max_conservation = float("nan")
+            checks["conservation"] = AuditCheckResult(
+                name="conservation",
+                status="failed",
+                value=max_conservation,
+                threshold=conservation_tol,
+                detail="Non-finite conservation residual",
+            )
+        else:
+            max_conservation = float(np.max(np.abs(cons_res))) if cons_res.size else 0.0
+            checks["conservation"] = AuditCheckResult(
+                name="conservation",
+                status="passed" if max_conservation <= conservation_tol else "failed",
+                value=max_conservation,
+                threshold=conservation_tol,
+            )
+    else:
+        if mode == "study" and require_conservation:
+            raise ConfigError(
+                f"Study audit for class {class_name!r} requires conservation_matrix and "
+                "delta_species_amounts"
+            )
+        checks["conservation"] = AuditCheckResult(
+            name="conservation",
+            status="unmeasured",
+            value=None,
+            threshold=conservation_tol,
+            detail="Omitted in quick mode" if mode == "quick" else "Not configured",
+        )
+
+    # 4. Physiological reserve threshold check.
+    min_reserve_val: float | None = None
+    if data.min_reserve_ratio is not None:
+        reserves = _as_float_1d(
+            data.min_reserve_ratio, f"{class_name}.min_reserve_ratio", expected_len=n_traj
+        )
+        if not np.all(np.isfinite(reserves)):
+            min_reserve_val = float("nan")
+            checks["reserve_threshold"] = AuditCheckResult(
+                name="reserve_threshold",
+                status="failed",
+                value=min_reserve_val,
+                threshold=min_reserve_threshold,
+                detail="Non-finite reserve ratio",
+            )
+        else:
+            min_reserve_val = float(np.min(reserves))
+            checks["reserve_threshold"] = AuditCheckResult(
+                name="reserve_threshold",
+                status="passed" if min_reserve_val >= min_reserve_threshold else "failed",
+                value=min_reserve_val,
+                threshold=min_reserve_threshold,
+            )
+    else:
+        if mode == "study":
+            raise ConfigError(
+                f"Study audit for class {class_name!r} requires min_reserve_ratio"
+            )
+        checks["reserve_threshold"] = AuditCheckResult(
+            name="reserve_threshold",
+            status="unmeasured",
+            value=None,
+            threshold=min_reserve_threshold,
+            detail="Omitted in quick mode",
+        )
+
+    class_passed = all(c.status != "failed" for c in checks.values())
+    return ClassAuditReport(
+        class_name=class_name,
+        mode=mode,
+        n_trajectories=n_traj,
+        passed=class_passed,
+        checks=MappingProxyType(checks),
+        max_reported_energy_residual=max_rep_energy,
+        max_bath_work_mismatch=max_bath_mismatch,
+        max_reconstructed_energy_residual=max_recon_energy,
+        max_conservation_residual=max_conservation,
+        min_reserve_ratio=min_reserve_val,
+    )
+
+
+def evaluate_trajectory_audit(
+    trajectories_by_class: Mapping[str, TrajectoryAuditInput],
+    *,
+    mode: Literal["study", "quick"] = "study",
+    expected_classes: Sequence[str] | None = None,
+    energy_tol: float = 1e-9,
+    bath_work_tol: float = 1e-9,
+    conservation_tol: float = 1e-11,
+    min_reserve_threshold: float = 0.8,
+    reconstruct_bath_work_fn: Callable[[np.ndarray], np.ndarray] | None = None,
+    require_conservation: bool = True,
+) -> AuditReport:
+    """Evaluate conservation, independent boundary work, and reserve thresholds across classes.
+
+    - ``mode="study"`` refuses missing expected trajectory classes and requires full extents,
+      conservation, and reserve checks on every class (including calibration and withheld paths).
+    - ``mode="quick"`` marks omitted checks with ``status="unmeasured"`` and ``value=None``
+      (never silently ``0.0``).
+    """
+    if mode not in ("study", "quick"):
+        raise ConfigError(f"Audit mode must be 'study' or 'quick', got {mode!r}")
+    if not isinstance(trajectories_by_class, Mapping) or not trajectories_by_class:
+        raise ConfigError("trajectories_by_class must be a non-empty mapping")
+
+    e_tol = _require_finite_float(energy_tol, "energy_tol", minimum=0.0)
+    b_tol = _require_finite_float(bath_work_tol, "bath_work_tol", minimum=0.0)
+    c_tol = _require_finite_float(conservation_tol, "conservation_tol", minimum=0.0)
+    r_thr = _require_finite_float(min_reserve_threshold, "min_reserve_threshold", minimum=0.0)
+
+    exp_tuple = tuple(str(c) for c in expected_classes) if expected_classes is not None else ()
+    missing = tuple(c for c in exp_tuple if c not in trajectories_by_class)
+    if mode == "study" and missing:
+        raise ConfigError(
+            f"Study audit refused: missing expected trajectory classes {list(missing)}"
+        )
+
+    reports: dict[str, ClassAuditReport] = {}
+    failed_checks: list[str] = []
+    unmeasured_checks: list[str] = []
+    for cname, payload in trajectories_by_class.items():
+        if not isinstance(payload, TrajectoryAuditInput):
+            raise ConfigError(
+                f"Class {cname!r} payload must be a TrajectoryAuditInput, "
+                f"got {type(payload).__name__}"
+            )
+        rep = _audit_one_class(
+            str(cname),
+            payload,
+            mode=mode,
+            energy_tol=e_tol,
+            bath_work_tol=b_tol,
+            conservation_tol=c_tol,
+            min_reserve_threshold=r_thr,
+            reconstruct_bath_work_fn=reconstruct_bath_work_fn,
+            require_conservation=require_conservation,
+        )
+        reports[str(cname)] = rep
+        for chk_name, chk in rep.checks.items():
+            if chk.status == "failed":
+                failed_checks.append(f"{cname}:{chk_name}")
+            elif chk.status == "unmeasured":
+                unmeasured_checks.append(f"{cname}:{chk_name}")
+
+    overall_passed = (len(failed_checks) == 0) and (len(missing) == 0)
+    return AuditReport(
+        mode=mode,
+        passed=overall_passed,
+        expected_classes=exp_tuple,
+        audited_classes=tuple(reports.keys()),
+        missing_classes=missing,
+        class_reports=MappingProxyType(reports),
+        failed_checks=tuple(failed_checks),
+        unmeasured_checks=tuple(unmeasured_checks),
+    )
+
+
+def run_cancelling_fault_self_check(
+    baseline_trajectories: Mapping[str, TrajectoryAuditInput],
+    *,
+    eps: float = 1e-4,
+    synthetic_reserve_ratio: float = 0.5,
+    energy_tol: float = 1e-9,
+    bath_work_tol: float = 1e-9,
+    conservation_tol: float = 1e-11,
+    min_reserve_threshold: float = 0.8,
+    expected_classes: Sequence[str] | None = None,
+    reconstruct_bath_work_fn: Callable[[np.ndarray], np.ndarray] | None = None,
+    require_conservation: bool = True,
+) -> CancellingFaultSelfCheckReport:
+    """Verify non-vacuous detection of cancelling ``+eps`` heat/bath faults and reserve dips.
+
+    1. Injects equal ``+eps`` errors into ``reported_heat`` and ``reported_bath_work`` (so naive
+       reported energy balance cancels out) and confirms independent reconstruction catches it.
+    2. Injects ``synthetic_reserve_ratio < min_reserve_threshold`` (targeting ``calibration`` when
+       present) and confirms the reserve check catches it.
+    """
+    eps_val = _require_finite_float(eps, "eps", strictly_positive=True)
+    e_tol = _require_finite_float(energy_tol, "energy_tol", minimum=0.0)
+    b_tol = _require_finite_float(bath_work_tol, "bath_work_tol", minimum=0.0)
+    r_thr = _require_finite_float(min_reserve_threshold, "min_reserve_threshold", minimum=0.0)
+    syn_res = _require_finite_float(
+        synthetic_reserve_ratio, "synthetic_reserve_ratio", minimum=0.0
+    )
+    if eps_val <= max(e_tol, b_tol):
+        raise ConfigError(
+            f"eps={eps_val} must exceed max(energy_tol={e_tol}, bath_work_tol={b_tol}) "
+            "for a non-vacuous cancelling-fault self-check"
+        )
+    if syn_res >= r_thr:
+        raise ConfigError(
+            f"synthetic_reserve_ratio={syn_res} must be < min_reserve_threshold={r_thr} "
+            "for a non-vacuous reserve violation self-check"
+        )
+
+    baseline = evaluate_trajectory_audit(
+        baseline_trajectories,
+        mode="study",
+        expected_classes=expected_classes,
+        energy_tol=e_tol,
+        bath_work_tol=b_tol,
+        conservation_tol=conservation_tol,
+        min_reserve_threshold=r_thr,
+        reconstruct_bath_work_fn=reconstruct_bath_work_fn,
+        require_conservation=require_conservation,
+    )
+
+    class_names = list(baseline_trajectories.keys())
+    target_a = class_names[0]
+    orig_a = baseline_trajectories[target_a]
+    planted_a = dict(baseline_trajectories)
+    planted_a[target_a] = dataclasses.replace(
+        orig_a,
+        reported_heat=np.asarray(orig_a.reported_heat, dtype=np.float64) + eps_val,
+        reported_bath_work=np.asarray(orig_a.reported_bath_work, dtype=np.float64) + eps_val,
+    )
+    report_a = evaluate_trajectory_audit(
+        planted_a,
+        mode="study",
+        expected_classes=expected_classes,
+        energy_tol=e_tol,
+        bath_work_tol=b_tol,
+        conservation_tol=conservation_tol,
+        min_reserve_threshold=r_thr,
+        reconstruct_bath_work_fn=reconstruct_bath_work_fn,
+        require_conservation=require_conservation,
+    )
+    rep_a_cls = report_a.class_reports[target_a]
+    cancelling_caught = (
+        not report_a.passed
+        and rep_a_cls.checks["reported_energy_balance"].status == "passed"
+        and rep_a_cls.checks["independent_bath_work"].status == "failed"
+        and rep_a_cls.checks["reconstructed_energy_balance"].status == "failed"
+    )
+
+    target_b = "calibration" if "calibration" in baseline_trajectories else class_names[0]
+    orig_b = baseline_trajectories[target_b]
+    assert orig_b.min_reserve_ratio is not None
+    mutated_reserves = np.asarray(orig_b.min_reserve_ratio, dtype=np.float64).copy()
+    mutated_reserves[0] = syn_res
+    planted_b = dict(baseline_trajectories)
+    planted_b[target_b] = dataclasses.replace(orig_b, min_reserve_ratio=mutated_reserves)
+    report_b = evaluate_trajectory_audit(
+        planted_b,
+        mode="study",
+        expected_classes=expected_classes,
+        energy_tol=e_tol,
+        bath_work_tol=b_tol,
+        conservation_tol=conservation_tol,
+        min_reserve_threshold=r_thr,
+        reconstruct_bath_work_fn=reconstruct_bath_work_fn,
+        require_conservation=require_conservation,
+    )
+    reserve_caught = (
+        not report_b.passed
+        and f"{target_b}:reserve_threshold" in report_b.failed_checks
+    )
+
+    return CancellingFaultSelfCheckReport(
+        passed=bool(baseline.passed and cancelling_caught and reserve_caught),
+        baseline_passed=baseline.passed,
+        cancelling_heat_bath_caught=cancelling_caught,
+        reserve_violation_caught=reserve_caught,
+        injected_eps=eps_val,
+        injected_reserve_ratio=syn_res,
+        cancelling_reported_energy_residual=rep_a_cls.max_reported_energy_residual,
+        cancelling_bath_mismatch=rep_a_cls.max_bath_work_mismatch,
+        cancelling_reconstructed_energy_residual=rep_a_cls.max_reconstructed_energy_residual,
+        cancelling_failed_checks=report_a.failed_checks,
+        reserve_failed_checks=report_b.failed_checks,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Part 2.4: Honest Matched Full-Horizon Benchmarking & GPU Exclusivity Probe
+# ---------------------------------------------------------------------------
+
+
+def current_peak_rss_mib() -> float:
+    """Return the current process peak resident set size in MiB."""
+    ru_maxrss = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    if sys.platform == "darwin":
+        return ru_maxrss / (1024.0 * 1024.0)
+    return ru_maxrss / 1024.0
+
+
+@dataclass(frozen=True)
+class GpuProcessInfo:
+    """One active GPU compute process reported by ``nvidia-smi``."""
+
+    gpu_index: int
+    gpu_uuid: str
+    pid: int
+    process_name: str
+    used_memory_mib: float | None
+
+
+@dataclass(frozen=True)
+class GpuDeviceProbe:
+    """Instantaneous telemetry for one GPU device from ``nvidia-smi``."""
+
+    index: int
+    uuid: str
+    name: str
+    utilization_gpu_pct: float | None
+    memory_used_mib: float | None
+    memory_total_mib: float | None
+
+
+@dataclass(frozen=True)
+class GpuExclusivityReport:
+    """Structured GPU exclusivity and contention report."""
+
+    nvidia_smi_available: bool
+    devices: tuple[GpuDeviceProbe, ...]
+    compute_processes: tuple[GpuProcessInfo, ...]
+    other_processes: tuple[GpuProcessInfo, ...]
+    current_pid: int
+    exclusive: bool
+    reason: str
+
+
+def _parse_optional_float(token: str) -> float | None:
+    cleaned = token.strip()
+    if not cleaned or cleaned.upper() in ("N/A", "[N/A]", "[NOT SUPPORTED]", "UNKNOWN"):
+        return None
+    try:
+        val = float(cleaned)
+    except ValueError:
+        return None
+    return val if math.isfinite(val) else None
+
+
+def probe_gpu_exclusivity(
+    device_indices: Sequence[int] | None = None,
+    *,
+    max_unattributed_util_pct: float = 5.0,
+    timeout_s: float = 5.0,
+    _run_cmd: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+) -> GpuExclusivityReport:
+    """Query ``nvidia-smi`` cleanly to report GPU compute processes, utilization, and exclusivity.
+
+    Handles CPU-only hosts (missing ``nvidia-smi``) without raising.
+    """
+    _require_finite_float(max_unattributed_util_pct, "max_unattributed_util_pct", minimum=0.0)
+    _require_finite_float(timeout_s, "timeout_s", strictly_positive=True)
+    selected_indices: set[int] | None = None
+    if device_indices is not None:
+        selected_indices = {
+            _require_strict_int(i, "device_indices element", minimum=0) for i in device_indices
+        }
+
+    current_pid = os.getpid()
+    runner = _run_cmd if _run_cmd is not None else subprocess.run
+
+    if _run_cmd is None and shutil.which("nvidia-smi") is None:
+        return GpuExclusivityReport(
+            nvidia_smi_available=False,
+            devices=(),
+            compute_processes=(),
+            other_processes=(),
+            current_pid=current_pid,
+            exclusive=False,
+            reason="nvidia_smi_not_found",
+        )
+
+    gpu_cmd = [
+        "nvidia-smi",
+        "--query-gpu=index,uuid,name,utilization.gpu,memory.used,memory.total",
+        "--format=csv,noheader,nounits",
+    ]
+    apps_cmd = [
+        "nvidia-smi",
+        "--query-compute-apps=gpu_uuid,pid,process_name,used_gpu_memory",
+        "--format=csv,noheader,nounits",
+    ]
+
+    try:
+        res_gpu = runner(gpu_cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
+        res_apps = runner(apps_cmd, capture_output=True, text=True, timeout=timeout_s, check=False)
+    except (FileNotFoundError, OSError, subprocess.TimeoutExpired) as exc:
+        return GpuExclusivityReport(
+            nvidia_smi_available=False,
+            devices=(),
+            compute_processes=(),
+            other_processes=(),
+            current_pid=current_pid,
+            exclusive=False,
+            reason=f"nvidia_smi_error:{type(exc).__name__}",
+        )
+
+    if res_gpu.returncode != 0 or res_apps.returncode != 0:
+        return GpuExclusivityReport(
+            nvidia_smi_available=False,
+            devices=(),
+            compute_processes=(),
+            other_processes=(),
+            current_pid=current_pid,
+            exclusive=False,
+            reason=f"nvidia_smi_exit:{res_gpu.returncode}/{res_apps.returncode}",
+        )
+
+    devices: list[GpuDeviceProbe] = []
+    uuid_to_idx: dict[str, int] = {}
+    for line in res_gpu.stdout.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        parts = [p.strip() for p in stripped.split(",")]
+        if len(parts) < 6:
+            continue
+        try:
+            idx = int(parts[0])
+        except ValueError:
+            continue
+        uuid = parts[1]
+        uuid_to_idx[uuid] = idx
+        if selected_indices is not None and idx not in selected_indices:
+            continue
+        devices.append(
+            GpuDeviceProbe(
+                index=idx,
+                uuid=uuid,
+                name=parts[2],
+                utilization_gpu_pct=_parse_optional_float(parts[3]),
+                memory_used_mib=_parse_optional_float(parts[4]),
+                memory_total_mib=_parse_optional_float(parts[5]),
+            )
+        )
+
+    selected_uuids = {d.uuid for d in devices}
+    processes: list[GpuProcessInfo] = []
+    for line in res_apps.stdout.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        parts = [p.strip() for p in stripped.split(",")]
+        if len(parts) < 4:
+            continue
+        uuid = parts[0]
+        if uuid not in selected_uuids:
+            continue
+        try:
+            pid = int(parts[1])
+        except ValueError:
+            continue
+        processes.append(
+            GpuProcessInfo(
+                gpu_index=uuid_to_idx.get(uuid, -1),
+                gpu_uuid=uuid,
+                pid=pid,
+                process_name=parts[2],
+                used_memory_mib=_parse_optional_float(parts[3]),
+            )
+        )
+
+    other_procs = tuple(p for p in processes if p.pid != current_pid)
+    if not devices:
+        return GpuExclusivityReport(
+            nvidia_smi_available=True,
+            devices=(),
+            compute_processes=tuple(processes),
+            other_processes=other_procs,
+            current_pid=current_pid,
+            exclusive=False,
+            reason="no_matching_gpu_devices",
+        )
+    if selected_indices is not None and {d.index for d in devices} != selected_indices:
+        return GpuExclusivityReport(
+            nvidia_smi_available=True,
+            devices=tuple(devices),
+            compute_processes=tuple(processes),
+            other_processes=other_procs,
+            current_pid=current_pid,
+            exclusive=False,
+            reason="missing_selected_gpu_device",
+        )
+    if other_procs:
+        return GpuExclusivityReport(
+            nvidia_smi_available=True,
+            devices=tuple(devices),
+            compute_processes=tuple(processes),
+            other_processes=other_procs,
+            current_pid=current_pid,
+            exclusive=False,
+            reason=f"contended_by_{len(other_procs)}_other_processes",
+        )
+
+    own_uuids = {p.gpu_uuid for p in processes if p.pid == current_pid}
+    for dev in devices:
+        if (
+            dev.uuid not in own_uuids
+            and dev.utilization_gpu_pct is not None
+            and dev.utilization_gpu_pct > max_unattributed_util_pct
+        ):
+            return GpuExclusivityReport(
+                nvidia_smi_available=True,
+                devices=tuple(devices),
+                compute_processes=tuple(processes),
+                other_processes=other_procs,
+                current_pid=current_pid,
+                exclusive=False,
+                reason=f"unattributed_gpu_utilization_{dev.utilization_gpu_pct:.1f}pct",
+            )
+
+    return GpuExclusivityReport(
+        nvidia_smi_available=True,
+        devices=tuple(devices),
+        compute_processes=tuple(processes),
+        other_processes=(),
+        current_pid=current_pid,
+        exclusive=True,
+        reason="exclusive",
+    )
+
+
+@dataclass(frozen=True)
+class BenchmarkBreakdown:
+    """Validated immutable full-horizon benchmark breakdown (refuses extrapolated timings)."""
+
+    horizon_s: float
+    batch_size: int
+    cold_compile_ms: float
+    warm_compile_ms: float
+    prep_ms: float
+    h2d_ms: float
+    kernel_ms: float
+    d2h_ms: float
+    audit_ms: float
+    total_wall_ms: float
+    peak_rss_mib: float
+    exclusivity_verified: bool
+    active_gpu_processes: int
+    is_extrapolated: bool = False
+    label: str = ""
+
+    def validate_for_report(
+        self,
+        *,
+        require_exclusivity: bool = True,
+        allow_overlapped_stages: bool = True,
+        timing_slack_ms: float = 0.05,
+    ) -> BenchmarkBreakdown:
+        """Fail closed with :class:`ConfigError` on extrapolated, non-finite, or bad timings."""
+        if not isinstance(self.is_extrapolated, bool):
+            raise ConfigError("is_extrapolated must be a boolean")
+        if self.is_extrapolated:
+            raise ConfigError(
+                "Extrapolated benchmark timings (is_extrapolated=True) are refused for reports; "
+                "measure the matched full horizon directly"
+            )
+        if not isinstance(self.exclusivity_verified, bool):
+            raise ConfigError("exclusivity_verified must be a boolean")
+
+        _require_finite_float(self.horizon_s, "horizon_s", strictly_positive=True)
+        _require_strict_int(self.batch_size, "batch_size", minimum=1)
+        n_procs = _require_strict_int(
+            self.active_gpu_processes, "active_gpu_processes", minimum=0
+        )
+        slack = _require_finite_float(timing_slack_ms, "timing_slack_ms", minimum=0.0)
+
+        for field_name in (
+            "cold_compile_ms",
+            "warm_compile_ms",
+            "prep_ms",
+            "h2d_ms",
+            "kernel_ms",
+            "d2h_ms",
+            "audit_ms",
+            "total_wall_ms",
+            "peak_rss_mib",
+        ):
+            _require_finite_float(getattr(self, field_name), field_name, minimum=0.0)
+
+        if self.total_wall_ms <= 0.0:
+            raise ConfigError(
+                f"total_wall_ms must be strictly positive for a measured run, "
+                f"got {self.total_wall_ms}"
+            )
+
+        for stage_name in ("prep_ms", "h2d_ms", "kernel_ms", "d2h_ms", "audit_ms"):
+            stage_val = float(getattr(self, stage_name))
+            if self.total_wall_ms + slack < stage_val:
+                raise ConfigError(
+                    f"Inconsistent benchmark breakdown: total_wall_ms={self.total_wall_ms:.3f} < "
+                    f"{stage_name}={stage_val:.3f} (slack={slack:.3f} ms)"
+                )
+
+        if not allow_overlapped_stages:
+            serial_sum = (
+                self.prep_ms + self.h2d_ms + self.kernel_ms + self.d2h_ms + self.audit_ms
+            )
+            if self.total_wall_ms + slack < serial_sum:
+                raise ConfigError(
+                    f"Inconsistent non-overlapped benchmark breakdown: "
+                    f"total_wall_ms={self.total_wall_ms:.3f} < stage_sum={serial_sum:.3f}"
+                )
+
+        if require_exclusivity and not self.exclusivity_verified:
+            raise ConfigError(
+                "Publication benchmark requires verified GPU exclusivity "
+                "(exclusivity_verified=True)"
+            )
+        if self.exclusivity_verified and n_procs > 1:
+            raise ConfigError(
+                f"Contradictory benchmark record: exclusivity_verified=True with "
+                f"active_gpu_processes={n_procs}"
+            )
+        return self
+
+    @property
+    def throughput_items_per_s(self) -> float:
+        return (self.batch_size * 1000.0 / self.total_wall_ms) if self.total_wall_ms > 0.0 else 0.0
+
+    @property
+    def sim_seconds_per_wall_second(self) -> float:
+        return (
+            (self.batch_size * self.horizon_s * 1000.0 / self.total_wall_ms)
+            if self.total_wall_ms > 0.0
+            else 0.0
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return dataclasses.asdict(self)
