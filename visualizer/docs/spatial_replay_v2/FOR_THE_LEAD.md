@@ -3438,3 +3438,55 @@ drawn: 6,112 objects, each with the same numbers. Every frame until the last for
 - **The table still takes about 23 ms at a seek**, for some 1,280 values written at once. Leaving rows off the screen out of
   the layout would shorten it, but the browser would guess their heights and the scroll place could move.
 - **The times are of a shared machine**, each taken in turn with the old way.
+
+### The twenty-third head: the engine and laws refresh at `d2118347b`, for the gate, 23 December 2026
+
+One push on main at `d2118347b` (D541), the lead's one target commit. The lead is asked for a gate and a merge, and for no
+decision. Thirty-five files change beyond main and this note, all under `visualizer/`, and no file the gate watches. The
+stack's top before the note is `b942ac6be`; the commit over it adds this note and nothing else.
+
+**What it holds.**
+
+- **The made files, at that commit** (`data/engine/`, `data/laws/`, the map, the bench, the cards): 75 laws, six kinds, 40
+  operators and 15 models as before; 23 pieces and 3 models stated; 189 claims of the Lean project, all proved, 184 checked and 5
+  failed, from `lean/` at `15710639b`. The machines manifest is a third file beside the two, byte for byte the engine's. No page
+  fetches it: one tool reads it.
+- **The engine's declared machine is said, and what it is not** (D538, D539). `cells.machine.atp_synthase@1` has a part of its own
+  on the map, "Declared machines", and a line on the bench's ATP synthase with its standing in the engine's words. Both say that
+  it is landed and not qualified, that five of its six pieces run and its builders refuse the sixth, that its four preparations
+  give only how many protons go with each ATP, and that FR-13's own machine, in three layers, is not built. The bench says that
+  its drawing is not the engine's machine. A row holds these words to the manifest, with fifteen planted faults.
+- **D540's three changes** are said at live motor control, the continuum grid, the exchange with the field, the sums of species, the
+  replay recorder and the division into slots, with the limits the record keeps.
+- **D541's standing.** The triangulated membrane model and the volume–surface exchange read landed, each with its older development
+  record beside the landed one.
+- **Older gaps.** Two operators had one bare sentence and now say what their decisions record, with no level where the standing record
+  states none. Nine model cards had no link to the map; every model is now reached both ways. The test tiers' old counts are dated.
+  Four links name the file that holds their decision.
+
+**How it was checked.**
+
+- **The whole release check at `2f01c5821`.** The Node release set: 1,237 rows, 1,236 passed, none failed, 1 not run (it needs a
+  folder of a real run's output). The browser's release set: 128 of 129 scenarios, 3,682 of 3,683 checks, on a machine at a load
+  of 30 to 45 from other work.
+- **The one row that missed**, in `spatial-shapes`, read a chart before its lines were drawn. The scenario passed whole three times
+  of three alone at the same commit, and nothing in this head touches what it reads. The check now waits for the lines, up to 20 s
+  (`b942ac6be`, a check's tool only); a chart that never draws still fails it. It passed whole at that commit too, 74 of 74.
+- **The engine's three files** are byte for byte the command's output at `d2118347b`, clean; every Lean result is held to the index
+  character for character; the strict map build places all 365 engine files.
+
+**What is not level, said plainly.**
+
+- **No card for the machine in the Laws library yet.** The map and the bench tell of it.
+- **On a phone, a chosen part's own name can lie under the top bar**: 22 of 135 parts, where it was 21 of 134. Not mended here.
+- **One size bound was raised**: a card's detail measured 383,578 bytes against 383,000, since three links now give whole headings.
+  The bound is 422,000, with the measure beside it.
+
+**In the engine's own documents, for the lead** (read at `d2118347b`; nothing of it is mended in our words):
+
+- FR-13's section still says that there is no model of an ATP synthase, and its row does not name D538.
+- `LIVE_MOTOR_CONTROL_DESIGN.md` (lines 50 and 164) still says that the exchange stops on the step lattice only.
+- FR-69's row in the feature table still reads "Logged".
+- `moving_slot_division@1` gives D534 as its source, though its newest record is D540's.
+- The machines manifest tells which piece the builders refuse only by the name of its role. A key for it would let a reader say it
+  without knowing the machine.
