@@ -36949,7 +36949,8 @@
     ],
     "held": true,
     "words": "near the size of a peroxisome in the seed leaves of a young seedling",
-    "file": "data/catalogue/held_sizes.json"
+    "file": "data/catalogue/held_sizes.json",
+    "what": "midway between the smallest and the largest mean its paper gives over a seedling's first days"
    }
   }
  ]

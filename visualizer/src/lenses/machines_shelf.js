@@ -599,8 +599,8 @@ function plainerTubes(geometry) {
 /**
  * A model made ready to stand on a shelf beside a dozen others and the whole bench (`shelfCeiling`, machines_layout.js): its solid
  * parts that differ only in shade joined into one mesh, each part's faces wearing its own shade (`fused`, coloured in `paintModel`),
- * which changes nothing that is seen; and, on a shelf whose models do not stand whole, its small instanced shapes and its strands
- * with fewer faces. Nothing is moved, and no size changes. What is see-through, cut by a plane, made of lines or dots, or there only
+ * which changes nothing that is seen; and, of the Cell view's models on a shelf that does not keep them whole, the small instanced
+ * shapes and the strands with fewer faces (a simple model of the shelf's own keeps all of its faces everywhere). Nothing is moved, and no size changes. What is see-through, cut by a plane, made of lines or dots, or there only
  * to be pressed stays as it was built.
  */
 function lighten(root, whole = true) {

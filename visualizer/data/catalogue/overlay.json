@@ -470,7 +470,7 @@
       { "kind": "cytochrome-b6f", "size": { "measure": "plants-spinach-cytochrome-b6f" } },
       { "kind": "rubisco", "size": { "measure": "plants-thalecress-rubisco" } },
       { "kind": "lipid-droplet", "named": {"part": "lipid-droplet", "words": "lipid droplets, which in its seeds are called oil bodies"}, "size": {"fact": "Seed's oil body", "shape": "sphere", "across_um": [1.4, 1.6], "what": "the first paper's; the second's reaches to smaller ones"} },
-      { "kind": "peroxisome", "named": {"part": "peroxisome", "words": "peroxisomes"}, "size": {"held": "peroxisome", "shape": "sphere", "across_um": [4]} }]
+      { "kind": "peroxisome", "named": {"part": "peroxisome", "words": "peroxisomes"}, "size": {"held": "peroxisome", "shape": "sphere", "across_um": [4], "what": "midway between the smallest and the largest mean its paper gives over a seedling's first days"} }]
   },
   "measures": {
     "note": "Sizes measured by the viewer from a Protein Data Bank entry's coordinates with tools/measure_particle.py: the tool's own output, kept here as written. A species' file that states a part's size of its own (cell.parts.ribosome) is read first, and the measure here is then not used. The Protein Data Bank states no size: each number is the viewer's own.",

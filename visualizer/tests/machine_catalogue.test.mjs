@@ -2049,6 +2049,15 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
   assert.ok(raw.organelles.filter(({ size }) => kindOf.test(size?.text || "")).length >= 9);
   assert.deepEqual(bare(raw), []);
   assert.deepEqual(bare(sized("fruitfly", "mitochondrion", () => ({ what: undefined }))), ["fruitfly mitochondrion"]);
+  // A held size has no words of its paper's on the page: that it is a middle of several is read from the held file's working.
+  const heldOnes = Object.entries(read("data/catalogue/held_sizes.json").species).flatMap(([species, kinds]) => Object.entries(kinds).map(([kind, { working }]) => ({ species, kind, working }))).filter(({ working }) => /averages run from|with a membrane/.test(working));
+  const heldBare = (from) => heldOnes.filter(({ species, kind }) => {
+    const { size } = from.organelles.find((entry) => entry.species === species && entry.id === kind);
+    return !size.what || !organelleSizeWords(catalogue, size).includes(size.what.slice(1));
+  }).map(({ species, kind }) => `${species} ${kind}`);
+  assert.equal(heldOnes.length, 2);
+  assert.deepEqual(heldBare(raw), []);
+  assert.deepEqual(heldBare(sized("thalecress", "peroxisome", () => ({ what: undefined }))), ["thalecress peroxisome"], "planted");
   // E. coli's flagellum: two papers' widths that disagree are no range, and its line does not call them one.
   const drawnThread = organelleSizeWords(catalogue, raw.organelles.find((entry) => entry.species === "ecoli" && entry.id === "flagellum").size);
   assert.match(drawnThread, /Drawn 30 nm thick, half-way between two papers' widths, which disagree, and 7\.5 µm long, the middle of the range/);
