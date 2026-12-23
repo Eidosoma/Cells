@@ -1,4 +1,26 @@
 # Cells proof comparisons
+<a id="d540-box-contact"></a>
+
+## 22 December 2026 · Physical box contacts on D540
+
+**Six of 16 field events accepted an incorrect sample.** On [D540](https://github.com/Eidosoma/Cells/commit/2f2c701acdf99239e70880a91f75c8ef619127bb), the [CPU driver](https://github.com/Eidosoma/Cells/blob/3da357690d672e4ad599ff17ef21bcea5adf5366/lean/checks/box_contact.py#L221) calls the field operator at time zero, with the state, controls and layout supplied at run time. Every NumPy case passed. Compiled CPU JAX passed two of eight. Total and increment storage gave the same verdicts. The three existing physical-contact tests in [the engine suite](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/tests/unit/test_species_exchange.py#L5961) passed in 29.18 s.
+
+Two adjacent cubes of side 2 µm have centres at (1, 1, 1) and (3, 1, 1) µm in a 4 µm cube with zero origin. The cell-centred concentration in mM is 0.5 + 0.5 x with x in µm. The boxes touch without sharing volume. The expected samples are **1 and 2 mM**, both volume factors are one and the amounts are 0.008 and 0.016 fmol. The y and z walls reflect.
+
+| Voxel side | x boundary | Compiled samples (mM) | Compiled volume factors | Voxels with positive weight per box |
+| --- | --- | --- | --- | --- |
+| 2 µm | Periodic | 2, 2 | 0.5, 0.5 | Both select voxel 1 |
+| 2 µm | Reflecting | 1, 2 | 1, 1 | One each, correct |
+| 1 µm | Periodic | 1.5, 2 | 0.125, 0.125 | 2 and 2 of 8 each |
+| 1 µm | Reflecting | 0.75, 2 | 0.125, 0.25 | 1 and 2 of 8 each |
+
+The [lower edge](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a91f75c8ef619127bb/src/cells/numerics/continuum_grid.py#L1983) enters both the starting index and the overlap calculation. The [floor example](CellsProofs/Tissue/BoxContact.lean) illustrates a possible rounding mechanism. Multiplying the stored binary64 value of 10⁻⁶ by 500,000 rounds to 0.5. Subtracting 0.5 in a fused multiply-add instead leaves −3339/2⁶⁷. The floors are 0 and −1. This calculation alone cannot identify which operations a compiler fuses. The observed errors concern CPU field events. Effects on trajectories and other devices remain unmeasured.
+
+**All 80 allocation and return cases passed with the NumPy geometry.** The [independent calculation](https://github.com/Eidosoma/Cells/blob/3da357690d672e4ad599ff17ef21bcea5adf5366/lean/checks/box_contact.py#L32) integrates exact rational intersections, including periodic images. It checks NumPy's geometric weights and supplies those slots to both NumPy and compiled CPU JAX. Five layouts × two grids × two backends × two declaration orders × two storage modes include a uniform field and a spatial gradient, with simultaneous uptake and secretion. Reversing the two ports preserved all scored values by port. The largest absolute material residual was 6.08 × 10⁻¹⁸ fmol or less. Component checks use 64 binary64 epsilons of relative tolerance and zero absolute tolerance. The balance allowance scales with gross transfer. Omitting the contact-to-voxel volume ratio in the coincident fine-grid control requests twice the available volume.
+
+In the uniform 2 mM field, each adjacent 2 µm cube stages 0.016 fmol on either grid. The [proof](claims/overlapping-field-exchange.md#lean-proof) gives this result when the total demand fits in every voxel the box touches. In the unequal overlapping pair, the larger box instead gets 0.008 pL on the coarse mesh and about 0.00533 pL on the fine mesh. Resolving a more crowded voxel can change the allocation even with exact arithmetic.
+
+[Replay commands](README.md#box-contact-replay) use CPU float64 with the compilation cache disabled. The allocation command exited 0 in 31.67 s. The event command exited 1 in 39.23 s. These are synthetic comparisons. The [paired donor measurement](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget) remains open.
 
 <a id="d539-atp-synthase"></a>
 
