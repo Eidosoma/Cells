@@ -22,6 +22,12 @@ def get_model(spec):
         from cells.models import triangulated_membrane
 
         return triangulated_membrane
+    from cells.definitions.coupled_membrane_spec import CoupledMembraneModel
+
+    if isinstance(spec, CoupledMembraneModel):
+        from cells.models import coupled_membrane_transport
+
+        return coupled_membrane_transport
     from cells.definitions.cell_replacement_spec import CellReplacementModel
     from cells.definitions.surface_pump_spec import SurfacePumpModel
     from cells.definitions.surface_pump_v2_spec import SurfacePumpModel as SurfacePumpModelV2

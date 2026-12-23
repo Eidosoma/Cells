@@ -1,0 +1,889 @@
+"""Single fused CUDA C++17 graph emitter from a declarative ``FusedGraphIR``.
+
+Lowers an arbitrary verified chemical-mechanical-motor-field graph into one
+self-contained CUDA header (``fused_graph.cuh``) with:
+
+1. Exact IEEE-754 hex float64 constants in ``__constant__`` / ``constexpr`` memory,
+2. FMA-immune two-word Kahan primitives using ``__dadd_rn`` / ``__dsub_rn``,
+3. Straight-line unrolled sparse evaluators for:
+   - ``compiled_chemical_charge`` (only nonzero-valence internal species),
+   - ``compiled_eval_cycles`` & ``compiled_eval_cycle_one`` (only active cycles,
+     single ``sat_num / sat_den`` division, plus CSR gather tables for 32-lane warp mode),
+   - ``compiled_eval_rxns_pre`` / ``compiled_eval_rxns_post`` & ``compiled_eval_nonsite_one``
+     (binary-squaring power expressions for high-molecularity reactions, compile-time
+     neutral modifier bindings, and zero-atomic CSR gather tables for warp mode),
+4. Contiguous per-class covalent site write/erase hypercube tables with:
+   - Pre-folded ``site_access * k_rate`` constants,
+   - Pre-aggregated per-site cofactor rate sums (for the 8-op fused ``NET_MODE == 0``
+     thread-per-cell hypercube kernel),
+   - Ascending-order per-pattern incident-pair tables for deterministic zero-atomic
+     32-lane warp-per-cell accumulation.
+
+Zero large per-thread local stack arrays are emitted, avoiding CUDA 13.x ``cicc``
+compile stalls and preserving L1/L2 cache residency.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import threading
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+from .graph_ir import FusedGraphIR
+
+
+def _hex(v: float) -> str:
+    return float(v).hex()
+
+
+def _c_array(
+    name: str,
+    arr: np.ndarray,
+    ctype: str = "double",
+    prefix: str = "__device__ __constant__",
+) -> str:
+    a = np.asarray(arr)
+    if a.size == 0:
+        # C++ forbids zero-sized arrays; emit a single-element sentinel.
+        sentinel = "0" if ctype in ("int", "int32_t", "uint8_t", "int8_t") else "0.0"
+        return f"{prefix} {ctype} {name}[1] = {{{sentinel}}};"
+    dims = "".join(f"[{d}]" for d in a.shape)
+
+    def fmt(obj: object) -> str:
+        if isinstance(obj, list):
+            return "{" + ",".join(fmt(x) for x in obj) + "}"
+        if ctype in ("int", "int32_t", "uint8_t", "int8_t"):
+            return str(int(obj))  # type: ignore[arg-type]
+        return _hex(float(obj))  # type: ignore[arg-type]
+
+    return f"{prefix} {ctype} {name}{dims} = {fmt(a.tolist())};"
+
+
+def _species_expr(idx: int, n_internal: int) -> str:
+    return f"x[{idx}]" if idx < n_internal else f"p[{idx - n_internal}]"
+
+
+def _power_expr(species_counts: list[tuple[int, int]], n_internal: int) -> str:
+    """Emit minimal-multiplication binary-squaring product for a reaction side."""
+    terms: list[str] = []
+    for idx, cnt in species_counts:
+        s = _species_expr(idx, n_internal)
+        if cnt == 1:
+            terms.append(s)
+        elif cnt == 2:
+            terms.append(f"({s}*{s})")
+        elif cnt == 3:
+            terms.append(f"({s}*{s}*{s})")
+        elif cnt == 4:
+            terms.append(f"sq(sq({s}))")
+        elif cnt == 5:
+            terms.append(f"(sq(sq({s}))*{s})")
+        else:
+            # Binary exponentiation chain for arbitrary high molecularity
+            rem = cnt
+            base = s
+            parts: list[str] = []
+            while rem > 0:
+                if rem & 1:
+                    parts.append(base)
+                rem >>= 1
+                if rem > 0:
+                    base = f"sq({base})"
+            terms.append("(" + "*".join(parts) + ")")
+    return "*".join(terms) if terms else "1.0"
+
+
+def _safe_inv(v: float) -> float:
+    return (1.0 / float(v)) if v != 0.0 else 0.0
+
+
+def _sanitize_comment_token(value: str, fallback: str = "unnamed") -> str:
+    """Strip newlines, control chars, and comment-breaking characters for C++ comments."""
+    cleaned = re.sub(r"[^A-Za-z0-9_.\- ]+", "_", value.replace("\r", " ").replace("\n", " "))
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or fallback
+
+
+def render_graph_header(ir: FusedGraphIR) -> str:
+    """Render the self-contained CUDA C++17 graph header string for a verified ``ir``."""
+    report = ir.verify()
+    if not report.ok:
+        raise ValueError(f"Refusing to emit CUDA code for invalid FusedGraphIR: {report.errors}")
+
+    lines: list[str] = []
+    w = lines.append
+
+    pr = ir.pool_roles
+    sr = ir.signal_roles
+    cap = ir.capacitor
+    mot = ir.motor
+    sig = ir.signaling
+
+    n_pairs = ir.n_pairs
+    n_classes = ir.n_classes
+    total_sites = ir.total_sites
+    max_class_sites = max(sig.class_site_counts) if sig.class_site_counts else 0
+    n_gates = 4 + 2 * ir.n_shafts
+    safe_name = _sanitize_comment_token(ir.name)
+    safe_sha = re.sub(r"[^0-9a-fA-F]+", "", ir.sha256)
+
+    w("// AUTO-GENERATED from declarative FusedGraphIR. Do not edit by hand.")
+    w(f"// graph={safe_name} sha256={safe_sha}")
+    w("#pragma once")
+    w("#include <cstdint>")
+    w("#include <cmath>")
+    w("")
+    w("namespace cells_cuda_fused {")
+    w("")
+
+    # Core compile-time dimensions
+    for cname, val in (
+        ("NS", ir.n_pools),
+        ("NR", ir.n_cycles),
+        ("NK", ir.nk),
+        ("MOL", ir.n_internal),
+        ("BND", ir.n_ports),
+        ("NV", ir.n_species_total),
+        ("CHANNELS", ir.n_reactions),
+        ("N_SHAFTS", ir.n_shafts),
+        ("N_GATES", n_gates),
+        ("N_CLASSES", max(n_classes, 1)),
+        ("N_CLASSES_RAW", n_classes),
+        ("TOTAL_SITES", total_sites),
+        ("MAX_CLASS_SITES", max(max_class_sites, 1)),
+        ("RING_FIRST", sr.ring_first),
+        ("SITE_FIRST", sr.site_first),
+        ("WRITE_FIRST", sr.write_first),
+        ("WRITE_END", sr.write_end),
+        ("N_PAIRS", n_pairs),
+        ("EXCHANGE_FIRST", sr.exchange_first),
+        ("EXCHANGE_STRIDE", sr.exchange_stride),
+        ("RENEWAL_ID", sr.renewal_rxn_id),
+        ("BINDING_ID", sr.binding_rxn_id),
+        ("BINDING_EXPONENT", sig.binding_exponent),
+    ):
+        w(f"constexpr int {cname} = {val};")
+
+    # Neutral role index bindings
+    for cname, val in (
+        ("POOL_H", pr.proton_pool),
+        ("POOL_B", pr.buffer_pool),
+        ("POOL_FIELD", pr.field_pool),
+        ("POOL_QOX", pr.redox_ox_pool),
+        ("POOL_QRED", pr.redox_red_pool),
+        ("POOL_EHI", pr.energy_high_pool),
+        ("POOL_ELO", pr.energy_low_pool),
+        ("POOL_O2", pr.oxygen_pool),
+        ("REG_SUBSTRATE_POOL", pr.reg_substrate_pool),
+        ("REG_C0", pr.reg_cycle_ids[0]),
+        ("REG_C1", pr.reg_cycle_ids[1]),
+        ("REG_C2", pr.reg_cycle_ids[2]),
+        ("VALVE_LOW_CYCLE", pr.valve_low_cycle),
+        ("VALVE_HIGH_CYCLE", pr.valve_high_cycle),
+        ("HAS_REGULATION", 1 if (pr.reg_substrate_pool >= 0 and pr.reg_weight != 0.0) else 0),
+        ("IDX_REDOX_OX", sr.redox_ox_idx),
+        ("IDX_REDOX_RED", sr.redox_red_idx),
+        ("IDX_PROTON_BOUND", sr.proton_bound_idx),
+        ("IDX_PROTON_FREE", sr.proton_free_idx),
+        ("IDX_PROTON_PORT", sr.proton_port_idx),
+        ("IDX_CARRIER_PRIMARY", sr.carrier_primary_idx),
+        ("IDX_CARRIER_FALLBACK", sr.carrier_fallback_idx),
+        ("IDX_LIGAND_BOUND", sr.ligand_bound_idx),
+        ("LIGAND_TEAM_CLASS", sr.ligand_team_class),
+        ("PMF_TEAM_CLASS", sr.pmf_team_class),
+        ("IDX_DONOR", sr.donor_idx),
+        ("IDX_BYPRODUCT", sr.byproduct_idx),
+        ("IDX_ERASE_COSUB", sr.erase_cosubstrate_idx),
+        ("IDX_ERASE_PROD", sr.erase_product_idx),
+        ("IDX_ERASE_ENZYME", sr.erase_enzyme_idx),
+        ("IDX_BINDING_REG", sr.binding_regulator_idx),
+        ("IDX_ENERGY_PORT", sr.energy_port_idx),
+        ("IDX_REDUCTANT_PORT", sr.reductant_port_idx),
+        ("IDX_CARBON_PORT", sr.carbon_port_idx),
+        ("IDX_FIELD_PORT", sr.field_port_idx),
+    ):
+        w(f"constexpr int {cname} = {val};")
+
+    # Feature switches
+    for cname, flag in (
+        ("USE_SENSOR_FEEDBACK", int(sig.use_sensor_feedback)),
+        ("USE_PRIMARY_CARRIER", int(sig.use_primary_carrier)),
+        ("FINITE_ENERGY_MODE", int(sig.finite_energy)),
+        ("WORKLOAD_COMPETITION", int(sig.workload_competition)),
+        ("RENEWAL_ENABLED", int(sig.renewal_enabled)),
+        ("ACTIVITY_FACTOR_ENABLED", int(sig.activity_factor_enabled)),
+        ("POWER_BINDING_ENABLED", int(sig.power_binding_enabled)),
+        ("BUNDLE_ENABLED", int(mot.bundle_enabled)),
+        ("CW_EXCHANGE_GATE_ENABLED", int(mot.cw_exchange_gate_enabled)),
+    ):
+        w(f"constexpr int {cname} = {flag};")
+
+    # Physical & signaling scalars
+    scalar_items = (
+        ("v0", cap.v0),
+        ("voltage_scale", cap.voltage_scale),
+        ("thermal", cap.thermal),
+        ("volume", cap.volume),
+        ("gibbs_scale", cap.gibbs_scale),
+        ("kb_pJ", cap.kb_pJ),
+        ("capacitance", cap.capacitance),
+        ("ions", cap.ions),
+        ("kd", cap.kd),
+        ("buffer_total", cap.buffer_total),
+        ("bath_pH", cap.bath_pH),
+        ("leak_scale", cap.leak_scale),
+        ("angle", mot.angle),
+        ("attempt_s", mot.attempt_s),
+        ("intermediate", mot.intermediate),
+        ("pause_factor", mot.pause_factor),
+        ("base_entry", mot.base_entry),
+        ("bias", mot.bias),
+        ("diffusion", mot.diffusion),
+        ("release_fraction", mot.release_fraction),
+        ("cw_access", mot.cw_access),
+        ("disrupt_tau", mot.disrupt_tau),
+        ("recover_tau", mot.recover_tau),
+        ("angle_gain", mot.angle_gain),
+        ("prop_n0", mot.prop_n0),
+        ("prop_fraction0", mot.prop_fraction0),
+        ("prop_gain", mot.prop_gain),
+        ("prop_limit", mot.prop_limit),
+        ("prop_hill", mot.prop_hill),
+        ("prop_rest_logit", mot.prop_rest_logit),
+        ("unit_to_uM", mot.unit_to_uM),
+        ("REG_U0", pr.reg_u0),
+        ("REG_V0", pr.reg_v0),
+        ("REG_WEIGHT", pr.reg_weight),
+        ("energy_half", sig.energy_half),
+        ("basal_act", sig.basal_act),
+        ("rest_logit", sig.rest_logit),
+        ("rest_carrier_fallback", sig.rest_carrier_fallback),
+        ("total_carrier_fallback", sig.total_carrier_fallback),
+        ("rest_bound", sig.rest_bound),
+        ("total_ligand_class", sig.total_ligand_class),
+        ("rest_q", sig.rest_q),
+        ("rest_pmf", sig.rest_pmf),
+        ("team_gain", sig.team_gain),
+        ("site_logit", sig.site_logit),
+        ("engagement_logit", sig.engagement_logit),
+        ("carrier_report_logit", sig.carrier_report_logit),
+        ("redox_logit", sig.redox_logit),
+        ("pmf_logit", sig.pmf_logit),
+        ("pmf_scale_mV", sig.pmf_scale_mV),
+        ("rest_h", sig.rest_h),
+        ("rest_carrier_primary", sig.rest_carrier_primary),
+        ("total_carrier_primary", sig.total_carrier_primary),
+        ("energy_redox_gain", sig.energy_redox_gain),
+        ("energy_proton_gain", sig.energy_proton_gain),
+        ("binding_ref", sig.binding_ref),
+        ("write_k_act", sig.write_k_act),
+        ("erase_k_act", sig.erase_k_act),
+    )
+    for cname, val in scalar_items:
+        w(f"constexpr double {cname} = {_hex(val)};")
+
+    # Precomputed reciprocals to eliminate expensive FP64 divisions on GPU
+    for cname, val in (
+        ("INV_THERMAL", _safe_inv(cap.thermal)),
+        ("INV_OUTSIDE_FIELD", _safe_inv(float(ir.outside[pr.field_pool]))),
+        ("INV_TOTAL_LIGAND_CLASS", _safe_inv(sig.total_ligand_class)),
+        ("INV_TOTAL_CARRIER_PRIMARY", _safe_inv(sig.total_carrier_primary)),
+        ("INV_TOTAL_CARRIER_FALLBACK", _safe_inv(sig.total_carrier_fallback)),
+        ("INV_BINDING_REF", _safe_inv(sig.binding_ref)),
+        ("INV_UNIT_TO_UM", _safe_inv(mot.unit_to_uM)),
+        ("INV_PROP_FRACTION0", _safe_inv(mot.prop_fraction0)),
+        ("INV_PROP_LIMIT", _safe_inv(mot.prop_limit)),
+        ("INV_REG_U0", _safe_inv(pr.reg_u0)),
+        ("INV_REG_V0", _safe_inv(pr.reg_v0)),
+        ("INV_IONS", _safe_inv(cap.ions)),
+        ("INV_BOUND", mot.bias / mot.base_entry if mot.base_entry != 0.0 else 0.0),
+    ):
+        w(f"constexpr double {cname} = {_hex(val)};")
+    w("")
+
+    # Physical & signaling constant tables
+    for name, arr, ct in (
+        ("c_model_initial", ir.model_initial, "double"),
+        ("c_outside", ir.outside, "double"),
+        ("c_free_kinetic0", ir.free_kinetic0, "double"),
+        ("c_mu_out", ir.mu_out, "double"),
+        ("c_gibbs_ref", ir.gibbs_ref, "double"),
+        ("c_gibbs_mu", ir.gibbs_mu, "double"),
+        ("c_valence", ir.pool_valence, "double"),
+        ("c_drive0", ir.drive0, "double"),
+        ("c_charge_nu", ir.charge_nu, "double"),
+        ("c_capacity", ir.capacity, "double"),
+        ("c_share", ir.share, "double"),
+        ("c_outside_activity", ir.outside_activity, "double"),
+        ("c_motor_body", mot.motor_body, "double"),
+        ("c_motor_gears", mot.motor_gears, "double"),
+        ("c_grouped", mot.grouped_resistance, "double"),
+        ("c_hydro_coupling", mot.hydro_coupling, "double"),
+        ("c_fluid", mot.fluid_coeffs, "double"),
+        ("c_body_mu", ir.body_mu, "double"),
+        ("c_signal0", ir.signal0, "double"),
+        ("c_start_delta", ir.start_delta, "double"),
+        ("c_signal_mu", ir.signal_mu, "double"),
+        ("c_signal_z", ir.signal_z, "double"),
+        ("c_port_map", ir.port_map, "int"),
+        ("c_port_external", ir.port_external, "int"),
+        ("c_setpoint", sig.setpoint, "double"),
+        ("c_abundance", sig.abundance, "double"),
+        ("c_mixture", sig.mixture, "double"),
+        ("c_mark_weight", sig.mark_weight, "double"),
+        ("c_mark_class", sig.mark_class, "int"),
+        ("c_chain_totals", sig.chain_totals, "double"),
+        (
+            "c_inv_chain_totals",
+            np.where(sig.chain_totals != 0.0, 1.0 / sig.chain_totals, 0.0),
+            "double",
+        ),
+        (
+            "c_demand",
+            sig.demand if total_sites > 0 else np.zeros((4, 1), dtype=np.float64),
+            "double",
+        ),
+        ("c_budget", sig.budget, "double"),
+        ("c_half_sat", sig.half_sat, "double"),
+        ("c_renewal_K", sig.renewal_k, "double"),
+        ("c_renewal_ref", sig.renewal_ref, "double"),
+        ("c_inv_free_kinetic0", 1.0 / ir.free_kinetic0, "double"),
+        ("c_log_free_kinetic0", np.log(ir.free_kinetic0), "double"),
+    ):
+        w(_c_array(name, arr, ct))
+    w("")
+
+    # Class offsets/counts as compile-time constexpr arrays for full loop unrolling
+    cls_site_off: list[int] = []
+    cls_site_cnt: list[int] = []
+    acc_off = 0
+    for cnt in sig.class_site_counts:
+        cls_site_off.append(acc_off)
+        cls_site_cnt.append(int(cnt))
+        acc_off += int(cnt)
+    if not cls_site_off:
+        cls_site_off = [0]
+        cls_site_cnt = [0]
+    w(
+        f"__device__ __constant__ int CLS_SITE_OFF[N_CLASSES] = "
+        f"{{{', '.join(map(str, cls_site_off))}}};"
+    )
+    w(
+        f"__device__ __constant__ int CLS_SITE_CNT[N_CLASSES] = "
+        f"{{{', '.join(map(str, cls_site_cnt))}}};"
+    )
+
+    # Write/erase pair tables + per-site cofactor rate sums + warp pattern gather tables
+    if n_pairs > 0:
+        pair_lo = np.empty(n_pairs, dtype=np.int32)
+        pair_hi = np.empty(n_pairs, dtype=np.int32)
+        pair_cls = np.empty(n_pairs, dtype=np.int32)
+        pair_acc_w = np.empty(n_pairs, dtype=np.float64)
+        pair_acc_e = np.empty(n_pairs, dtype=np.float64)
+        pair_wf = np.empty(n_pairs, dtype=np.float64)
+        pair_wr = np.empty(n_pairs, dtype=np.float64)
+        pair_ef = np.empty(n_pairs, dtype=np.float64)
+        pair_er = np.empty(n_pairs, dtype=np.float64)
+
+        for p in range(n_pairs):
+            j = 2 * p
+            rx_write = ir.reactions[sr.write_first + j]
+            rx_erase = ir.reactions[sr.write_first + j + 1]
+            pair_lo[p] = rx_write.reactants[0]
+            pair_hi[p] = rx_write.products[0]
+            pair_cls[p] = int(sig.writing_class[j])
+            pair_acc_w[p] = float(sig.site_access[j])
+            pair_acc_e[p] = float(sig.site_access[j + 1])
+            pair_wf[p] = float(rx_write.k_fwd)
+            pair_wr[p] = float(rx_write.k_rev)
+            pair_ef[p] = float(rx_erase.k_fwd)
+            pair_er[p] = float(rx_erase.k_rev)
+
+        pair_cls_off = [0]
+        for c_id in range(n_classes):
+            pair_cls_off.append(pair_cls_off[-1] + int(np.sum(pair_cls == c_id)))
+
+        pair_lo_rel = np.array(
+            [
+                int(pair_lo[p]) - (sr.site_first + cls_site_off[int(pair_cls[p])])
+                for p in range(n_pairs)
+            ],
+            dtype=np.int32,
+        )
+        pair_hi_rel = np.array(
+            [
+                int(pair_hi[p]) - (sr.site_first + cls_site_off[int(pair_cls[p])])
+                for p in range(n_pairs)
+            ],
+            dtype=np.int32,
+        )
+        pair_aw_wf = pair_acc_w * pair_wf
+        pair_aw_wr = pair_acc_w * pair_wr
+        pair_ae_ef = pair_acc_e * pair_ef
+        pair_ae_er = pair_acc_e * pair_er
+
+        # Pre-aggregated per-site cofactor rate sums for fused NET_MODE==0 thread path
+        site_wf_sum = np.zeros(total_sites, dtype=np.float64)
+        site_wr_sum = np.zeros(total_sites, dtype=np.float64)
+        site_ef_sum = np.zeros(total_sites, dtype=np.float64)
+        site_er_sum = np.zeros(total_sites, dtype=np.float64)
+        for p in range(n_pairs):
+            lo_s = int(pair_lo[p]) - sr.site_first
+            hi_s = int(pair_hi[p]) - sr.site_first
+            site_wf_sum[lo_s] += pair_aw_wf[p]
+            site_wr_sum[hi_s] += pair_aw_wr[p]
+            site_ef_sum[hi_s] += pair_ae_ef[p]
+            site_er_sum[lo_s] += pair_ae_er[p]
+
+        # Deterministic ascending-order pattern gather adjacency table for warp mode
+        pat_deg_list: list[list[tuple[int, int]]] = [[] for _ in range(total_sites)]
+        for p in range(n_pairs):
+            lo_s = int(pair_lo[p]) - sr.site_first
+            hi_s = int(pair_hi[p]) - sr.site_first
+            pat_deg_list[lo_s].append((p, -1))
+            pat_deg_list[hi_s].append((p, 1))
+        max_pat_deg = max(len(adj) for adj in pat_deg_list)
+        pat_deg = np.array([len(adj) for adj in pat_deg_list], dtype=np.int32)
+        pat_pair = np.full((total_sites, max(max_pat_deg, 1)), -1, dtype=np.int32)
+        pat_sign = np.zeros((total_sites, max(max_pat_deg, 1)), dtype=np.int32)
+        for s_idx, adj in enumerate(pat_deg_list):
+            for m, (p_id, sgn) in enumerate(adj):
+                pat_pair[s_idx, m] = p_id
+                pat_sign[s_idx, m] = sgn
+    else:
+        pair_cls_off = [0] * (max(n_classes, 1) + 1)
+        max_pat_deg = 1
+        pair_lo = np.zeros(1, dtype=np.int32)
+        pair_hi = np.zeros(1, dtype=np.int32)
+        pair_lo_rel = np.zeros(1, dtype=np.int32)
+        pair_hi_rel = np.zeros(1, dtype=np.int32)
+        pair_cls = np.zeros(1, dtype=np.int32)
+        pair_aw_wf = np.zeros(1, dtype=np.float64)
+        pair_aw_wr = np.zeros(1, dtype=np.float64)
+        pair_ae_ef = np.zeros(1, dtype=np.float64)
+        pair_ae_er = np.zeros(1, dtype=np.float64)
+        site_wf_sum = np.zeros(max(total_sites, 1), dtype=np.float64)
+        site_wr_sum = np.zeros(max(total_sites, 1), dtype=np.float64)
+        site_ef_sum = np.zeros(max(total_sites, 1), dtype=np.float64)
+        site_er_sum = np.zeros(max(total_sites, 1), dtype=np.float64)
+        pat_deg = np.zeros(max(total_sites, 1), dtype=np.int32)
+        pat_pair = np.full((max(total_sites, 1), 1), -1, dtype=np.int32)
+        pat_sign = np.zeros((max(total_sites, 1), 1), dtype=np.int32)
+
+    w(
+        f"__device__ __constant__ int PAIR_CLS_OFF[N_CLASSES + 1] = "
+        f"{{{', '.join(map(str, pair_cls_off))}}};"
+    )
+    w(f"constexpr int MAX_PAT_DEG = {max(max_pat_deg, 1)};")
+    w(_c_array("c_pair_lo", pair_lo, "int"))
+    w(_c_array("c_pair_hi", pair_hi, "int"))
+    w(_c_array("c_pair_lo_rel", pair_lo_rel, "int"))
+    w(_c_array("c_pair_hi_rel", pair_hi_rel, "int"))
+    w(_c_array("c_pair_cls", pair_cls, "int"))
+    w(_c_array("c_pair_aw_wf", pair_aw_wf, "double"))
+    w(_c_array("c_pair_aw_wr", pair_aw_wr, "double"))
+    w(_c_array("c_pair_ae_ef", pair_ae_ef, "double"))
+    w(_c_array("c_pair_ae_er", pair_ae_er, "double"))
+    w(_c_array("c_site_wf_sum", site_wf_sum, "double"))
+    w(_c_array("c_site_wr_sum", site_wr_sum, "double"))
+    w(_c_array("c_site_ef_sum", site_ef_sum, "double"))
+    w(_c_array("c_site_er_sum", site_er_sum, "double"))
+    w(_c_array("c_pat_deg", pat_deg, "int"))
+    w(_c_array("c_pat_pair", pat_pair, "int"))
+    w(_c_array("c_pat_sign", pat_sign, "int"))
+    w("")
+
+    # Charged species table for warp-parallel chemical_charge
+    charged_ids = [i for i in range(ir.n_internal) if float(ir.signal_z[i]) != 0.0]
+    w(f"constexpr int N_CHARGED = {len(charged_ids)};")
+    w(_c_array("c_charge_idx", np.array(charged_ids, dtype=np.int32), "int"))
+    w(
+        _c_array(
+            "c_charge_z",
+            np.array([float(ir.signal_z[i]) for i in charged_ids], dtype=np.float64),
+            "double",
+        )
+    )
+    w("")
+
+    # Coalesced SoA views, squaring, and FMA-immune two-word Kahan EFT (__dadd_rn / __dsub_rn)
+    w("struct ConstSoA {")
+    w("    const double* __restrict__ ptr;")
+    w("    int stride;")
+    w("    __device__ __forceinline__ const double& operator[](int i) const {")
+    w("        return ptr[static_cast<ptrdiff_t>(i) * stride];")
+    w("    }")
+    w("};")
+    w("struct SoA {")
+    w("    double* __restrict__ ptr;")
+    w("    int stride;")
+    w("    __device__ __forceinline__ double& operator[](int i) const {")
+    w("        return ptr[static_cast<ptrdiff_t>(i) * stride];")
+    w("    }")
+    w("    __device__ __forceinline__ operator ConstSoA() const { return ConstSoA{ptr, stride}; }")
+    w("};")
+    w("__device__ __forceinline__ double sq(double x) { return x * x; }")
+    w("// FMA-immune two-word Kahan error-free transformation (safe under --fmad=true).")
+    w("__device__ __forceinline__ void kahan_plus(double &total, double &err, double value) {")
+    w("    const double y = __dsub_rn(value, err);")
+    w("    const double t = __dadd_rn(total, y);")
+    w("    err = __dsub_rn(__dsub_rn(t, total), y);")
+    w("    total = t;")
+    w("}")
+    w("__device__ __forceinline__ void acc_extent_soa(")
+    w("    double* __restrict__ rxn, double* __restrict__ rc, int stride, int b, int k, double dv")
+    w(") {")
+    w("    const size_t idx = static_cast<size_t>(k) * stride + b;")
+    w("    double t = rxn[idx], e = rc[idx];")
+    w("    kahan_plus(t, e, dv);")
+    w("    rxn[idx] = t; rc[idx] = e;")
+    w("}")
+    w("")
+
+    # 1. Compiled sparse chemical_charge(x)
+    w("// Compiled sparse chemical_charge: sums only nonzero-valence internal species.")
+    w("template <typename XArr>")
+    w("__device__ __noinline__ double compiled_chemical_charge(XArr x) {")
+    if charged_ids:
+        w("    double q = 0.0;")
+        for i in charged_ids:
+            z = float(ir.signal_z[i])
+            w(f"    q += ({_hex(z)}) * (x[{i}] - c_signal0[{i}]);")
+        w("    return q * 0.001;")
+    else:
+        w("    (void)x;")
+        w("    return 0.0;")
+    w("}")
+    w("")
+
+    # 2. Compiled sparse active bioenergetic cycles
+    def emit_cycle_body(
+        k: int, indent: str, rate_var: str = "r", emit_scatter: bool = True
+    ) -> None:
+        w(f"{indent}double rel = 0.0;")
+        for i in range(ir.n_pools):
+            nu = float(ir.inside_nu[k, i])
+            if nu != 0.0:
+                w(f"{indent}rel += ({_hex(nu)}) * logs[{i}];")
+        w(f"{indent}double aff = c_drive0[{k}] + rel;")
+        field_nu = float(ir.outside_nu[k, pr.field_pool])
+        if field_nu != 0.0:
+            w(f"{indent}aff += ({_hex(field_nu)}) * lg;")
+        cz = float(ir.charge_nu[k])
+        if cz != 0.0:
+            w(f"{indent}aff += ({_hex(cz)}) * v_rel;")
+        sat_terms: list[tuple[str, float]] = []
+        for m in range(ir.nk):
+            km_v = float(ir.km[k, m])
+            if km_v == 0.0:
+                continue
+            sid = int(ir.sat_index[k, m])
+            if sid < ir.n_pools:
+                c_expr = f"free_c[{sid}]"
+            elif sid == pr.field_pool + ir.n_pools:
+                c_expr = "g_mM"
+            else:
+                c_expr = f"c_outside[{sid - ir.n_pools}]"
+            sat_terms.append((c_expr, km_v))
+        if sat_terms:
+            num_expr = " * ".join(f"({c})" for c, _ in sat_terms)
+            den_expr = " * ".join(f"(({c}) + ({_hex(km_v)}))" for c, km_v in sat_terms)
+            w(f"{indent}const double sat = ({num_expr}) / ({den_expr});")
+        else:
+            w(f"{indent}const double sat = 1.0;")
+        pref = f"({_hex(-float(ir.capacity[k]) * float(ir.outside_activity[k]))})"
+        if k == pr.valve_low_cycle:
+            pref += " * low_valve"
+        elif k == pr.valve_high_cycle:
+            pref += " * (1.0 - low_valve)"
+        inv_sh = _hex(1.0 / float(ir.share[k]))
+        w(f"{indent}double {rate_var} = {pref} * sat * expm1(aff * ({inv_sh}));")
+        if pr.reg_substrate_pool >= 0 and pr.reg_weight != 0.0:
+            if k == pr.reg_cycle_ids[0]:
+                w(f"{indent}{rate_var} *= reg0;")
+            elif k == pr.reg_cycle_ids[1]:
+                w(f"{indent}{rate_var} *= reg1;")
+            elif k == pr.reg_cycle_ids[2]:
+                w(f"{indent}{rate_var} *= reg2;")
+        if emit_scatter:
+            w(f"{indent}cycle_out[{k}] = {rate_var};")
+            for i in range(ir.n_pools):
+                nu = float(ir.inside_nu[k, i])
+                if nu != 0.0:
+                    w(f"{indent}cell_out[{i}] += {rate_var} * ({_hex(nu)});")
+            for i in range(ir.n_pools):
+                nu = float(ir.outside_nu[k, i])
+                if nu != 0.0:
+                    w(f"{indent}boundary_out[{i}] -= {rate_var} * ({_hex(nu)});")
+            w(f"{indent}const double q = -{rate_var} * aff * gibbs_scale;")
+            w(f"{indent}heat_out += q;")
+            w(f"{indent}min_heat_out = fmin(min_heat_out, q);")
+        else:
+            w(f"{indent}rate_out = {rate_var};")
+            w(f"{indent}heat_out = -{rate_var} * aff * gibbs_scale;")
+
+    w("// Compiled straight-line active bioenergetic cycles.")
+    w("__device__ __noinline__ void compiled_eval_cycles(")
+    w("    const double* __restrict__ free_c,")
+    w("    const double* __restrict__ logs,")
+    w("    double g_mM, double lg, double v_rel, double low_valve,")
+    w("    double* __restrict__ cycle_out,")
+    w("    double* __restrict__ cell_out,")
+    w("    double* __restrict__ boundary_out,")
+    w("    double& heat_out, double& min_heat_out")
+    w(") {")
+    w("    (void)free_c; (void)logs; (void)g_mM; (void)lg; (void)v_rel; (void)low_valve;")
+    w("    (void)cell_out; (void)boundary_out; (void)heat_out; (void)min_heat_out;")
+    if pr.reg_substrate_pool >= 0 and pr.reg_weight != 0.0:
+        w("    const double u_reg = (free_c[POOL_EHI] / free_c[POOL_ELO]) * INV_REG_U0;")
+        w("    const double v_reg = free_c[REG_SUBSTRATE_POOL] * INV_REG_V0;")
+        w("    const double reg0 = 1.0 + REG_WEIGHT * (2.0 * v_reg / (1.0 + v_reg) - 1.0);")
+        w("    const double reg1 = 1.0 + REG_WEIGHT * (2.0 / (1.0 + u_reg) - 1.0);")
+        w("    const double reg2 = 1.0 + REG_WEIGHT * (2.0 * u_reg / (1.0 + u_reg) - 1.0);")
+    for k in range(ir.n_cycles):
+        if float(ir.capacity[k]) == 0.0:
+            w(f"    cycle_out[{k}] = 0.0; // inactive cycle {k}")
+            continue
+        w(f"    {{ // active cycle {k}")
+        emit_cycle_body(k, "        ", "r", emit_scatter=True)
+        w("    }")
+    w("}")
+    w("")
+
+    # Warp-parallel single-cycle evaluator + CSR gather tables for pools
+    active_cycs = [k for k in range(ir.n_cycles) if float(ir.capacity[k]) != 0.0]
+    w(f"constexpr int N_ACTIVE_CYCLES = {len(active_cycs)};")
+    w(_c_array("c_active_cyc_id", np.array(active_cycs, dtype=np.int32), "int"))
+    pool_cyc_off = [0]
+    pool_cyc_slot: list[int] = []
+    pool_cyc_nu: list[float] = []
+    bnd_cyc_off = [0]
+    bnd_cyc_slot: list[int] = []
+    bnd_cyc_nu: list[float] = []
+    for i in range(ir.n_pools):
+        for slot, k in enumerate(active_cycs):
+            nu = float(ir.inside_nu[k, i])
+            if nu != 0.0:
+                pool_cyc_slot.append(slot)
+                pool_cyc_nu.append(nu)
+            bnu = float(ir.outside_nu[k, i])
+            if bnu != 0.0:
+                bnd_cyc_slot.append(slot)
+                bnd_cyc_nu.append(-bnu)
+        pool_cyc_off.append(len(pool_cyc_slot))
+        bnd_cyc_off.append(len(bnd_cyc_slot))
+    w(_c_array("c_pool_cyc_off", np.array(pool_cyc_off, dtype=np.int32), "int"))
+    w(_c_array("c_pool_cyc_slot", np.array(pool_cyc_slot, dtype=np.int32), "int"))
+    w(_c_array("c_pool_cyc_nu", np.array(pool_cyc_nu, dtype=np.float64), "double"))
+    w(_c_array("c_bnd_cyc_off", np.array(bnd_cyc_off, dtype=np.int32), "int"))
+    w(_c_array("c_bnd_cyc_slot", np.array(bnd_cyc_slot, dtype=np.int32), "int"))
+    w(_c_array("c_bnd_cyc_nu", np.array(bnd_cyc_nu, dtype=np.float64), "double"))
+    w("")
+    w("__device__ __noinline__ void compiled_eval_cycle_one(")
+    w("    int slot, const double* __restrict__ free_c, const double* __restrict__ logs,")
+    w("    double g_mM, double lg, double v_rel, double low_valve,")
+    w("    double reg0, double reg1, double reg2, double &rate_out, double &heat_out")
+    w(") {")
+    w("    (void)free_c; (void)logs; (void)g_mM; (void)lg; (void)v_rel; (void)low_valve;")
+    w("    (void)reg0; (void)reg1; (void)reg2;")
+    w("    switch (slot) {")
+    for slot, k in enumerate(active_cycs):
+        w(f"    case {slot}: {{ // active cycle {k}")
+        emit_cycle_body(k, "        ", "r", emit_scatter=False)
+        w("        break;")
+        w("    }")
+    w("    default: rate_out = 0.0; heat_out = 0.0; break;")
+    w("    }")
+    w("}")
+    w("")
+
+    # 3. Compiled straight-line non-site reactions
+    def rxn_rate_expr(k: int) -> str:
+        r = ir.reactions[k]
+        lhs_counts = sorted(Counter(r.reactants).items())
+        rhs_counts = sorted(Counter(r.products).items())
+        if len(r.reactants) <= 5 and len(r.products) <= 5:
+            f_terms = "".join(f" * {_species_expr(idx, ir.n_internal)}" for idx in r.reactants)
+            r_terms = "".join(f" * {_species_expr(idx, ir.n_internal)}" for idx in r.products)
+            f_expr = f"({_hex(r.k_fwd)}){f_terms}"
+            r_expr = f"({_hex(r.k_rev)}){r_terms}"
+        else:
+            f_expr = f"({_hex(r.k_fwd)}) * " + _power_expr(lhs_counts, ir.n_internal)
+            r_expr = f"({_hex(r.k_rev)}) * " + _power_expr(rhs_counts, ir.n_internal)
+
+        mod = r.modifier
+        cat_expr: str | None = None
+        if mod.kind == "rotor_direction_gate" and mot.cw_exchange_gate_enabled:
+            cat_expr = f"(cw[{mod.shaft}] != 0.0 ? cw_access : 1.0)"
+        elif mod.gate_id != 0:
+            cat_expr = f"gate[{mod.gate_id}]"
+
+        scale_expr: str | None = None
+        if mod.kind == "power_binding" and sig.power_binding_enabled:
+            scale_expr = "bind_scale"
+        elif mod.kind == "precursor_renewal":
+            scale_expr = "renew_scale"
+        elif sr.renewal_rxn_id >= 0 and k > sr.renewal_rxn_id and not sig.renewal_enabled:
+            scale_expr = "0.0"
+
+        diff_expr = f"({f_expr} - {r_expr})"
+        if cat_expr and scale_expr:
+            return f"({cat_expr}) * ({scale_expr}) * {diff_expr}"
+        if cat_expr:
+            return f"({cat_expr}) * {diff_expr}"
+        if scale_expr:
+            return f"({scale_expr}) * {diff_expr}"
+        return diff_expr
+
+    def emit_rxn_block(fn_name: str, rxn_indices: range) -> None:
+        w("template <int NET_MODE, typename XArr, typename DArr>")
+        w(f"__device__ __noinline__ void {fn_name}(")
+        w("    XArr x,")
+        w("    const double* __restrict__ p,")
+        w("    const double* __restrict__ gate,")
+        w("    const double* __restrict__ cw,")
+        w("    double bind_scale,")
+        w("    double renew_scale,")
+        w("    DArr d,")
+        w("    double* __restrict__ net,")
+        w("    double* __restrict__ rc_soa,")
+        w("    int stride,")
+        w("    int b,")
+        w("    double h_scale")
+        w(") {")
+        w("    (void)x; (void)p; (void)gate; (void)cw; (void)bind_scale; (void)renew_scale;")
+        w("    (void)d; (void)net; (void)rc_soa; (void)stride; (void)b; (void)h_scale;")
+        for k in rxn_indices:
+            r = ir.reactions[k]
+            w(f"    {{ // rxn {k}")
+            w(f"        const double v = {rxn_rate_expr(k)};")
+            w(f"        if constexpr (NET_MODE == 1) net[{k}] = v;")
+            w(
+                f"        else if constexpr (NET_MODE == 2) "
+                f"acc_extent_soa(net, rc_soa, stride, b, {k}, h_scale * v);"
+            )
+            net_stoich: Counter[int] = Counter()
+            for idx in r.reactants:
+                net_stoich[idx] -= 1
+            for idx in r.products:
+                net_stoich[idx] += 1
+            for idx, coeff in sorted(net_stoich.items()):
+                if coeff == 1:
+                    w(f"        d[{idx}] = __dadd_rn(d[{idx}], v);")
+                elif coeff == -1:
+                    w(f"        d[{idx}] = __dsub_rn(d[{idx}], v);")
+                elif coeff != 0:
+                    hc = _hex(float(coeff))
+                    w(f"        d[{idx}] = __dadd_rn(d[{idx}], __dmul_rn({hc}, v));")
+            w("    }")
+        w("}")
+        w("")
+
+    pre_range = range(0, sr.write_first) if n_pairs > 0 else range(0, ir.n_reactions)
+    post_range = range(sr.write_end, ir.n_reactions) if n_pairs > 0 else range(0, 0)
+    emit_rxn_block("compiled_eval_rxns_pre", pre_range)
+    emit_rxn_block("compiled_eval_rxns_post", post_range)
+
+    # Warp-parallel non-site reaction evaluator + zero-atomic CSR gather
+    ns_rxns = list(pre_range) + list(post_range)
+    sp_to_entries: dict[int, list[tuple[int, float]]] = {}
+    for slot, k in enumerate(ns_rxns):
+        r = ir.reactions[k]
+        net_stoich = Counter()
+        for idx in r.reactants:
+            net_stoich[idx] -= 1
+        for idx in r.products:
+            net_stoich[idx] += 1
+        for idx, coeff in net_stoich.items():
+            if coeff != 0:
+                sp_to_entries.setdefault(idx, []).append((slot, float(coeff)))
+    ns_sp_ids = sorted(sp_to_entries.keys())
+    ns_sp_off = [0]
+    ns_sp_slot: list[int] = []
+    ns_sp_stoich: list[float] = []
+    for sp in ns_sp_ids:
+        for slot, coeff in sp_to_entries[sp]:
+            ns_sp_slot.append(slot)
+            ns_sp_stoich.append(coeff)
+        ns_sp_off.append(len(ns_sp_slot))
+
+    w(f"constexpr int N_NONSITE_RXNS = {len(ns_rxns)};")
+    w(f"constexpr int N_NONSITE_SP = {len(ns_sp_ids)};")
+    w(_c_array("c_ns_sp_id", np.array(ns_sp_ids, dtype=np.int32), "int"))
+    w(_c_array("c_ns_sp_off", np.array(ns_sp_off, dtype=np.int32), "int"))
+    w(_c_array("c_ns_sp_slot", np.array(ns_sp_slot, dtype=np.int32), "int"))
+    w(_c_array("c_ns_sp_stoich", np.array(ns_sp_stoich, dtype=np.float64), "double"))
+    w("")
+    w("template <int NET_MODE>")
+    w("__device__ __noinline__ double compiled_eval_nonsite_one(")
+    w("    int slot, const double* __restrict__ x, const double* __restrict__ p,")
+    w("    const double* __restrict__ gate, const double* __restrict__ cw,")
+    w("    double bind_scale, double renew_scale,")
+    w(
+        "    double* __restrict__ net, double* __restrict__ rc_soa, "
+        "int stride, int b, double h_scale"
+    )
+    w(") {")
+    w("    (void)x; (void)p; (void)gate; (void)cw; (void)bind_scale; (void)renew_scale;")
+    w("    (void)net; (void)rc_soa; (void)stride; (void)b; (void)h_scale;")
+    w("    double v = 0.0;")
+    w("    switch (slot) {")
+    for slot, k in enumerate(ns_rxns):
+        w(f"    case {slot}: {{ // rxn {k}")
+        w(f"        v = {rxn_rate_expr(k)};")
+        w(f"        if constexpr (NET_MODE == 1) net[{k}] = v;")
+        w(
+            f"        else if constexpr (NET_MODE == 2) "
+            f"acc_extent_soa(net, rc_soa, stride, b, {k}, h_scale * v);"
+        )
+        w("        break;")
+        w("    }")
+    w("    default: break;")
+    w("    }")
+    w("    return v;")
+    w("}")
+    w("")
+
+    # Physical pools that participate in active-cycle flux logs
+    used_log_pools = sorted(
+        {
+            i
+            for k in range(ir.n_cycles)
+            if float(ir.capacity[k]) != 0.0
+            for i in range(ir.n_pools)
+            if float(ir.inside_nu[k, i]) != 0.0
+        }
+    )
+    is_log_pool = np.array(
+        [1 if i in used_log_pools else 0 for i in range(ir.n_pools)], dtype=np.int32
+    )
+    w(f"constexpr int N_LOG_POOLS = {len(used_log_pools)};")
+    w(_c_array("c_log_pools", np.array(used_log_pools, dtype=np.int32), "int"))
+    w(_c_array("c_is_log_pool", is_log_pool, "int"))
+    w("")
+
+    port_rxn_ids = ir.port_rxn_ids
+    w(f"constexpr int N_PORT_RXNS = {len(port_rxn_ids)};")
+    w(_c_array("c_port_rxn_ids", port_rxn_ids, "int"))
+    w("")
+    w("} // namespace cells_cuda_fused")
+    return "\n".join(lines) + "\n"
+
+
+def emit_graph_header(ir: FusedGraphIR, out_path: Path) -> Path:
+    """Atomically emit a self-contained CUDA C++17 graph header for ``ir`` at ``out_path``."""
+    src = render_graph_header(ir)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.parent / f".{out_path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        tmp_path.write_text(src, encoding="utf-8")
+        os.replace(tmp_path, out_path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+    return out_path

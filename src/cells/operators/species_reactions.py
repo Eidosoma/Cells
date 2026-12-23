@@ -153,6 +153,7 @@ moves are the call without stages, bit for bit. label_conversions lists the rout
 """
 
 import math
+from collections import Counter
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
@@ -216,11 +217,50 @@ LAW_WORDS = {
 CATALYTIC_RATE, MAX_RATE = "catalytic_rate_per_s", "max_rate_mM_per_s"
 REACTION_KEYS = {"id", "sites", "reactants", "products", "law", "factors"}
 MAX_MOLECULARITY = 3
-EXTENDED_MAX_MOLECULARITY = 12
+EXTENDED_MAX_MOLECULARITY = 16
+DEFAULT_ELEMENTARY_MAX_MOLECULARITY = 4
+MAX_ELEMENTARY_MAX_MOLECULARITY = 6
+WITNESS_THERMO_RT_TOL = 1e-9
 MAX_AFFINITY_SHARE = 8
 DENOMINATOR_COMMON_MODULAR = "common_modular"
 DENOMINATOR_INDEPENDENT = "independent"
 DENOMINATORS = (DENOMINATOR_COMMON_MODULAR, DENOMINATOR_INDEPENDENT)
+# Thermodynamically neutral constitutive kinetic modifiers on PASSIVE_SATURABLE_LAW (scale forward
+# and reverse fluxes identically: v = m(x, u) * (v_+ - v_-) with finite m(x, u) >= 0).
+MOD_COLLECTIVE_TEAM = "collective_team_activity"
+MOD_WORKLOAD_COMPETITION = "workload_competition"
+MOD_RATIONAL_ACTIVITY = "rational_activity_factor"
+MOD_POWER_BINDING = "power_binding"
+MOD_DISCRETE_MOTOR_GATE = "discrete_motor_gate"
+MOD_PRECURSOR_RENEWAL = "precursor_renewal"
+MODIFIER_KINDS = (
+    MOD_COLLECTIVE_TEAM,
+    MOD_WORKLOAD_COMPETITION,
+    MOD_RATIONAL_ACTIVITY,
+    MOD_POWER_BINDING,
+    MOD_DISCRETE_MOTOR_GATE,
+    MOD_PRECURSOR_RENEWAL,
+)
+MODIFIER_CODES = {k: i + 1 for i, k in enumerate(MODIFIER_KINDS)}
+TEAM_SHIFT_LINEAR_FRACTION = "linear_fraction"
+TEAM_SHIFT_RATIO = "ratio"
+TEAM_SHIFT_PMF_LOGISTIC = "pmf_logistic"
+TEAM_SHIFT_PMF_TANH = "pmf_tanh"
+TEAM_SHIFT_EXTERNAL_SIGNAL = "external_signal"
+TEAM_SHIFT_KINDS = (
+    TEAM_SHIFT_LINEAR_FRACTION,
+    TEAM_SHIFT_RATIO,
+    TEAM_SHIFT_PMF_LOGISTIC,
+    TEAM_SHIFT_PMF_TANH,
+    TEAM_SHIFT_EXTERNAL_SIGNAL,
+)
+TEAM_SHIFT_CODES = {k: i + 1 for i, k in enumerate(TEAM_SHIFT_KINDS)}
+TEAM_ACTIVITY_MODES = ("active", "inactive", "weighted")
+TEAM_ACTIVITY_MODE_CODES = {k: i for i, k in enumerate(TEAM_ACTIVITY_MODES)}
+RATIONAL_ACTIVITY_MODES = ("active", "inactive")
+RATIONAL_ACTIVITY_MODE_CODES = {k: i for i, k in enumerate(RATIONAL_ACTIVITY_MODES)}
+MOTOR_GATE_MODES = ("cw_access", "release", "retain")
+MOTOR_GATE_MODE_CODES = {k: i for i, k in enumerate(MOTOR_GATE_MODES)}
 # D150's statement (secreted-species design §7, the lead's ruling 4), adapted to these bookings
 # with C2's measured ratios (this note §3.4, §10.4; tests/unit/test_species_reactions_guards.py).
 ENERGY_GUARD_STATEMENT = (
@@ -325,6 +365,41 @@ EXTENDED_LAYOUT_FIELDS = (
     "reaction_route_gamma0",  # [route]: precomputed static Haldane log-ratio gamma_0.
     "reaction_factor_basal",  # [route, factor]: basal_fraction in [0, 1) (0 where none).
     "reaction_routed_node_mask",  # [node] bool: True iff at least one route acts on that node.
+    # Constitutive thermodynamically neutral kinetic modifier tables (all 0-length / 0 bytes when
+    # no constitutive modifiers are declared, preserving 0-diff D148 invariance on non-modifier
+    # ExtendedLocalSpeciesReactions worlds).
+    "reaction_mod_route_slot",  # [route, W_mod] int64: modifier index (N_mod sentinel if empty).
+    "reaction_mod_route",  # [N_mod] int64: owning route index per modifier instance.
+    "reaction_mod_kind",  # [N_mod] int64: MODIFIER_CODES (1..6).
+    "reaction_mod_int0",  # [N_mod] int64: channel / wc / species / shaft / precursor group index.
+    "reaction_mod_int1",  # [N_mod] int64: mode code or integer binding exponent m >= 1.
+    "reaction_mod_float0",  # [N_mod]: K / x_ref / cw_access (benign 1.0 otherwise).
+    "reaction_mod_float1",  # [N_mod]: a_ref / release_fraction (benign 0.0 otherwise).
+    "reaction_mod_team_weight_species",  # [N_team, W_tw] int64: species row per group weight.
+    "reaction_mod_team_weight_val",  # [N_team, W_tw]: linear weight per group member.
+    "reaction_mod_team_weight_valid",  # [N_team, W_tw] bool: True for declared group weights.
+    "reaction_mod_team_params",  # [N_team, 5]: (rest_logit, site_logit, setpoint, scale, gain).
+    "reaction_mod_team_mixture",  # [N_team, N_team]: block-diagonal coupling matrix M.
+    "reaction_mod_team_ens_abund",  # [N_ens, N_team]: ensemble team abundances (row sum == 1).
+    "reaction_mod_team_shift_kind",  # [N_shift] int64: TEAM_SHIFT_CODES (1..5).
+    "reaction_mod_team_shift_stage",  # [N_shift] int64: 0=local, 1=shared, 2=logit.
+    "reaction_mod_team_shift_target",  # [N_team, N_shift] bool: teams receiving each shift.
+    "reaction_mod_team_shift_sp",  # [N_shift, 3] int64: species rows (sp0, sp1, sp2).
+    "reaction_mod_team_shift_ext",  # [N_shift] int64: external signal index (-1 if none).
+    "reaction_mod_team_shift_params",  # [N_shift, 6]: (gain, ref, scale, sensor, thermal, ref_h).
+    "reaction_mod_team_custom_weights",  # [N_wt, N_team]: non-negative custom team weights.
+    "reaction_mod_wc_params",  # [N_wc, 2]: (budget, half) per workload class.
+    "reaction_mod_wc_species",  # [N_wc, T_wc] int64: species row per demand term.
+    "reaction_mod_wc_cofactor",  # [N_wc, T_wc] int64: cofactor row per demand term.
+    "reaction_mod_wc_has_cofactor",  # [N_wc, T_wc] bool: True when cofactor multiplies term.
+    "reaction_mod_wc_demand",  # [N_wc, T_wc]: non-negative demand weight (0 pad).
+    "reaction_mod_pr_species",  # [N_pr, T_pr] int64: precursor species row.
+    "reaction_mod_pr_scale_mM",  # [N_pr, T_pr]: positive scale P_i (1.0 pad).
+    "reaction_mod_pr_half_mM",  # [N_pr, T_pr]: positive half-saturation K_i (1.0 pad).
+    "reaction_mod_pr_exponent",  # [N_pr, T_pr]: positive exponent n_i (0.0 pad).
+    "reaction_mod_pr_valid",  # [N_pr, T_pr] bool: True for declared precursors.
+    "reaction_mod_motor_cw",  # [N_shafts]: default binary CW/CCW state (0.0 or 1.0).
+    "reaction_mod_ext_signals",  # [N_ext]: default external stimulus signal values.
 )
 
 
@@ -348,6 +423,109 @@ class Factor:
 
 
 @dataclass(frozen=True)
+class ElementaryStepWitness:
+    id: str
+    reactants: tuple  # ((species, count), ...) as declared.
+    products: tuple  # ((species, count), ...) as declared.
+    standard_delta_g_RT: float | None = None
+    equilibrium_constant: float | None = None
+
+
+@dataclass(frozen=True)
+class LumpedElementaryWitness:
+    steps: tuple  # (ElementaryStepWitness, ...)
+    max_elementary_molecularity: int = DEFAULT_ELEMENTARY_MAX_MOLECULARITY
+    intermediates: tuple = ()  # (species_id, ...) transient intermediates cancelling to net 0.
+
+
+@dataclass(frozen=True)
+class TeamShift:
+    kind: str  # One of TEAM_SHIFT_KINDS.
+    gain: float
+    reference: float = 0.0
+    scale: float = 1.0
+    species: str | None = None
+    species_den: str | None = None
+    signal_id: str | None = None
+    default_value: float = 0.0
+    sensor_bound_species: str | None = None
+    sensor_free_species: str | None = None
+    proton_species: str | None = None
+    thermal_mV: float = 0.0
+    reference_proton_mM: float = 1.0
+
+
+@dataclass(frozen=True)
+class TeamChannel:
+    id: str
+    abundance: float
+    rest_logit: float
+    site_logit: float
+    setpoint: float
+    total_scale_mM: float
+    species_weights: tuple  # ((species, weight), ...)
+    shifts: tuple = ()  # (TeamShift, ...) local shifts added before mixture coupling.
+
+
+@dataclass(frozen=True)
+class CollectiveTeamEnsemble:
+    id: str
+    teams: tuple  # (TeamChannel, ...)
+    mixture: tuple  # ((float, ...), ...) C x C coupling matrix.
+    team_gain: float = 1.0
+    shared_shifts: tuple = ()  # (TeamShift, ...) added after mixture, before team_gain.
+    logit_shifts: tuple = ()  # (TeamShift, ...) added directly to logit (e.g. external bias).
+    mean_channel: str | None = None  # Published mean channel ID (defaults to f"{id}_mean").
+
+
+@dataclass(frozen=True)
+class WorkloadTerm:
+    species: str
+    demand: float
+    cofactor: str | None = None
+
+
+@dataclass(frozen=True)
+class WorkloadClass:
+    id: str
+    budget: float
+    half: float
+    terms: tuple  # (WorkloadTerm, ...)
+
+
+@dataclass(frozen=True)
+class PrecursorTerm:
+    species: str
+    scale_mM: float
+    half_saturation_mM: float
+    exponent: float
+
+
+@dataclass(frozen=True)
+class ConstitutiveModifier:
+    kind: str  # One of MODIFIER_KINDS.
+    channel: str | None = None
+    mode: str | None = None
+    weights: tuple = ()  # ((channel_id, weight), ...) for collective_team_activity weighted mode.
+    inline_ensemble: CollectiveTeamEnsemble | None = None
+    class_id: str | None = None
+    budget: float | None = None
+    half: float | None = None
+    terms: tuple = ()  # (WorkloadTerm, ...)
+    reaction_class: str | None = None
+    half_saturation: float | None = None
+    reference_activity: float | None = None
+    species: str | None = None
+    reference_mM: float | None = None
+    exponent: int | None = None
+    shaft: int | None = None
+    cw_access: float | None = None
+    release_fraction: float | None = None
+    default_cw: int = 0
+    precursors: tuple = ()  # (PrecursorTerm, ...)
+
+
+@dataclass(frozen=True)
 class Reaction:
     id: str
     sites: tuple  # (("cells" | "outside", "all" or (node id, ...)), ...) as declared.
@@ -362,6 +540,8 @@ class Reaction:
     saturation_map: tuple = ()  # ((species, K_M), ...) for PASSIVE_SATURABLE_LAW.
     denominator: str | None = None  # "common_modular" or "independent" for PASSIVE_SATURABLE_LAW.
     affinity_share: int = 1  # Integer m in [1, 8] for PASSIVE_SATURABLE_LAW (1 on others).
+    modifiers: tuple = ()  # (ConstitutiveModifier, ...) for PASSIVE_SATURABLE_LAW.
+    lumped_elementary_witness: LumpedElementaryWitness | None = None
 
 
 @dataclass(frozen=True)
@@ -381,6 +561,9 @@ class Reactions:
     # FR-26's occupant rule (D244): ((replacement template ID, ((reaction ID, multiplier), ...)),
     # ...), a newcomer's multiplier for each reaction's route in its cell; () when not declared.
     templates: tuple = ()
+    collective_teams: tuple = ()  # (CollectiveTeamEnsemble, ...)
+    workload_classes: tuple = ()  # (WorkloadClass, ...)
+    motor_shaft_count: int | None = None
 
 
 @dataclass(frozen=True)
@@ -595,6 +778,981 @@ def _kind(reactants, products, species, name, valence):
     )
 
 
+def _fraction_closed(value, what):
+    val = _number(value, what, low=0)
+    if val > 1.0:
+        raise ConfigError(f"{LAW_ID}: {what} must lie in [0, 1] (got {val!r})")
+    return val
+
+
+def _witness_side(raw, allowed, name, step_id, which):
+    if not isinstance(raw, dict) or not raw:
+        raise ConfigError(
+            f"{LAW_ID}: reaction {name}'s elementary witness step {step_id!r} requires a non-empty "
+            f"mapping for {which}"
+        )
+    out = []
+    for sp, count in raw.items():
+        if sp not in allowed:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s elementary witness step {step_id!r} names unknown "
+                f"species {sp!r} in {which}"
+            )
+        if type(count) is not int or count < 1:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s elementary witness step {step_id!r} requires "
+                f"positive integer counts ({which} {sp!r}: {count!r})"
+            )
+        out.append((sp, count))
+    return tuple(out)
+
+
+def _parse_lumped_witness(raw, listed, mu_by_name, reactants, products, name):
+    if type(raw) is list:
+        steps_raw = raw
+        max_mol = DEFAULT_ELEMENTARY_MAX_MOLECULARITY
+        intermediates = ()
+    elif isinstance(raw, dict):
+        keys = {"steps"}
+        for opt in ("max_elementary_molecularity", "intermediates"):
+            if opt in raw:
+                keys.add(opt)
+        _fields(raw, keys, f"reaction {name} lumped_elementary_witness")
+        steps_raw = raw["steps"]
+        max_mol = raw.get("max_elementary_molecularity", DEFAULT_ELEMENTARY_MAX_MOLECULARITY)
+        if type(max_mol) is not int or not (1 <= max_mol <= MAX_ELEMENTARY_MAX_MOLECULARITY):
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s lumped_elementary_witness "
+                f"max_elementary_molecularity must be an integer in "
+                f"[1, {MAX_ELEMENTARY_MAX_MOLECULARITY}] (got {max_mol!r})"
+            )
+        raw_inter = raw.get("intermediates", [])
+        if type(raw_inter) is not list:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s lumped_elementary_witness intermediates "
+                "must be a list"
+            )
+        inter_ids = [identifier(x) for x in raw_inter]
+        if len(set(inter_ids)) != len(inter_ids):
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s lumped_elementary_witness lists an intermediate twice"
+            )
+        overlap = [x for x in inter_ids if x in listed]
+        if overlap:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s lumped_elementary_witness intermediate "
+                f"{overlap[0]!r} is already a listed network species"
+            )
+        intermediates = tuple(inter_ids)
+    else:
+        raise ConfigError(
+            f"{LAW_ID}: reaction {name}'s lumped_elementary_witness must be a list of elementary "
+            "steps or a mapping with 'steps'"
+        )
+    if type(steps_raw) is not list or not steps_raw:
+        raise ConfigError(
+            f"{LAW_ID}: reaction {name}'s lumped_elementary_witness must declare at least one "
+            "elementary step (empty witness refused)"
+        )
+    allowed = listed | set(intermediates)
+    steps = []
+    seen_ids = set()
+    witness_nu = Counter()
+    step_dgs = []
+    for entry in steps_raw:
+        if not isinstance(entry, dict):
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s lumped_elementary_witness steps must be mappings"
+            )
+        has_dg = "standard_delta_g_RT" in entry
+        has_keq = "equilibrium_constant" in entry
+        if has_dg == has_keq:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s elementary witness step {entry.get('id')!r} must "
+                "declare exactly one of standard_delta_g_RT or equilibrium_constant"
+            )
+        thermo_key = "standard_delta_g_RT" if has_dg else "equilibrium_constant"
+        _fields(entry, {"id", "reactants", "products", thermo_key}, "elementary witness step")
+        sid = identifier(entry["id"])
+        if sid in seen_ids:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s lumped_elementary_witness declares duplicate step "
+                f"id {sid!r}"
+            )
+        seen_ids.add(sid)
+        s_react = _witness_side(entry["reactants"], allowed, name, sid, "reactants")
+        s_prod = _witness_side(entry["products"], allowed, name, sid, "products")
+        alpha_s = sum(c for _, c in s_react)
+        beta_s = sum(c for _, c in s_prod)
+        if alpha_s > max_mol or beta_s > max_mol:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s elementary witness step {sid!r} exceeds elementary "
+                f"molecularity bound {max_mol} (reactants={alpha_s}, products={beta_s})"
+            )
+        step_nu = Counter()
+        for sp, c in s_react:
+            step_nu[sp] -= c
+        for sp, c in s_prod:
+            step_nu[sp] += c
+        if not any(step_nu.values()):
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s elementary witness step {sid!r} changes no species"
+            )
+        for sp, v in step_nu.items():
+            witness_nu[sp] += v
+        if has_dg:
+            dg_val = _number(
+                entry["standard_delta_g_RT"],
+                f"elementary witness step {sid!r}'s standard_delta_g_RT",
+            )
+            keq_val = None
+            step_dgs.append(dg_val)
+        else:
+            keq_val = _number(
+                entry["equilibrium_constant"],
+                f"elementary witness step {sid!r}'s equilibrium_constant",
+                low=0,
+                strict=True,
+            )
+            dg_val = None
+            step_dgs.append(-math.log(keq_val))
+        steps.append(ElementaryStepWitness(sid, s_react, s_prod, dg_val, keq_val))
+    witness_net = {sp: v for sp, v in witness_nu.items() if v != 0}
+    lumped_nu = Counter()
+    for sp, c in reactants:
+        lumped_nu[sp] -= c
+    for sp, c in products:
+        lumped_nu[sp] += c
+    lumped_net = {sp: v for sp, v in lumped_nu.items() if v != 0}
+    if witness_net != lumped_net:
+        raise ConfigError(
+            f"{LAW_ID}: reaction {name}'s lumped_elementary_witness net stoichiometry "
+            f"{dict(sorted(witness_net.items()))} does not match the lumped reaction's net "
+            f"stoichiometry {dict(sorted(lumped_net.items()))}"
+        )
+    lumped_dg = math.fsum(float(v) * mu_by_name[sp] for sp, v in lumped_net.items())
+    witness_dg = math.fsum(step_dgs)
+    tol = WITNESS_THERMO_RT_TOL * max(1.0, abs(lumped_dg))
+    if abs(witness_dg - lumped_dg) > tol:
+        diff_dg = abs(witness_dg - lumped_dg)
+        raise ConfigError(
+            f"{LAW_ID}: reaction {name}'s lumped_elementary_witness thermodynamic sum "
+            f"delta_g_RT={witness_dg:.12g} does not match the lumped reaction's "
+            f"delta_g_RT={lumped_dg:.12g} (|diff|={diff_dg:.3e} > tol={tol:.3e})"
+        )
+    return LumpedElementaryWitness(tuple(steps), max_mol, intermediates)
+
+
+def _witness_to_dict(witness):
+    steps = []
+    for st in witness.steps:
+        entry = {
+            "id": st.id,
+            "reactants": dict(st.reactants),
+            "products": dict(st.products),
+        }
+        if st.standard_delta_g_RT is not None:
+            entry["standard_delta_g_RT"] = st.standard_delta_g_RT
+        else:
+            entry["equilibrium_constant"] = st.equilibrium_constant
+        steps.append(entry)
+    out = {"steps": steps, "max_elementary_molecularity": witness.max_elementary_molecularity}
+    if witness.intermediates:
+        out["intermediates"] = list(witness.intermediates)
+    return out
+
+
+def _parse_team_shift(raw, listed, what, signal_defaults=None):
+    if not isinstance(raw, dict) or raw.get("kind") not in TEAM_SHIFT_KINDS:
+        raise ConfigError(
+            f"{LAW_ID}: {what}'s shift kind must be one of " + ", ".join(TEAM_SHIFT_KINDS)
+        )
+    kind = raw["kind"]
+    if kind == TEAM_SHIFT_LINEAR_FRACTION:
+        _fields(raw, {"kind", "species", "gain", "scale_mM", "reference"}, f"{what} shift")
+        sp = raw["species"]
+        if type(sp) is not str or sp not in listed:
+            raise ConfigError(f"{LAW_ID}: {what}'s shift names unknown species {sp!r}")
+        return TeamShift(
+            kind=kind,
+            gain=_number(raw["gain"], f"{what}'s shift gain"),
+            reference=_number(raw["reference"], f"{what}'s shift reference"),
+            scale=_number(raw["scale_mM"], f"{what}'s shift scale_mM", low=0, strict=True),
+            species=sp,
+        )
+    if kind == TEAM_SHIFT_RATIO:
+        _fields(raw, {"kind", "species", "species_den", "gain", "reference"}, f"{what} shift")
+        sp0, sp1 = raw["species"], raw["species_den"]
+        for sp in (sp0, sp1):
+            if type(sp) is not str or sp not in listed:
+                raise ConfigError(f"{LAW_ID}: {what}'s shift names unknown species {sp!r}")
+        return TeamShift(
+            kind=kind,
+            gain=_number(raw["gain"], f"{what}'s shift gain"),
+            reference=_number(raw["reference"], f"{what}'s shift reference"),
+            species=sp0,
+            species_den=sp1,
+        )
+    if kind in (TEAM_SHIFT_PMF_LOGISTIC, TEAM_SHIFT_PMF_TANH):
+        keys = {"kind", "gain", "reference_mV", "scale_mV"}
+        for opt in ("signal_id", "default_pmf_mV", "proton_sensor"):
+            if opt in raw:
+                keys.add(opt)
+        _fields(raw, keys, f"{what} shift")
+        ref_mV = _number(raw["reference_mV"], f"{what}'s shift reference_mV")
+        scale_mV = _number(raw["scale_mV"], f"{what}'s shift scale_mV", low=0, strict=True)
+        gain = _number(raw["gain"], f"{what}'s shift gain")
+        sig_id = identifier(raw.get("signal_id", "pmf_mV"))
+        default_pmf = (
+            _number(raw["default_pmf_mV"], f"{what}'s shift default_pmf_mV")
+            if "default_pmf_mV" in raw
+            else ref_mV
+        )
+        if signal_defaults is not None:
+            if sig_id in signal_defaults and signal_defaults[sig_id] != default_pmf:
+                raise ConfigError(
+                    f"{LAW_ID}: conflicting default values for signal_id {sig_id!r} "
+                    f"({signal_defaults[sig_id]} vs {default_pmf})"
+                )
+            signal_defaults[sig_id] = default_pmf
+        sb = sf = ph = None
+        thermal_mV = 0.0
+        ref_h = 1.0
+        if "proton_sensor" in raw and raw["proton_sensor"] is not None:
+            ps = raw["proton_sensor"]
+            _fields(
+                ps,
+                {
+                    "sensor_bound_species",
+                    "sensor_free_species",
+                    "proton_species",
+                    "thermal_mV",
+                    "reference_proton_mM",
+                },
+                f"{what} proton_sensor",
+            )
+            sb = ps["sensor_bound_species"]
+            sf = ps["sensor_free_species"]
+            ph = ps["proton_species"]
+            for sp in (sb, sf, ph):
+                if type(sp) is not str or sp not in listed:
+                    raise ConfigError(
+                        f"{LAW_ID}: {what}'s proton_sensor names unknown species {sp!r}"
+                    )
+            thermal_mV = _number(
+                ps["thermal_mV"], f"{what}'s proton_sensor thermal_mV", low=0, strict=True
+            )
+            ref_h = _number(
+                ps["reference_proton_mM"],
+                f"{what}'s proton_sensor reference_proton_mM",
+                low=0,
+                strict=True,
+            )
+        return TeamShift(
+            kind=kind,
+            gain=gain,
+            reference=ref_mV,
+            scale=scale_mV,
+            signal_id=sig_id,
+            default_value=default_pmf,
+            sensor_bound_species=sb,
+            sensor_free_species=sf,
+            proton_species=ph,
+            thermal_mV=thermal_mV,
+            reference_proton_mM=ref_h,
+        )
+    # TEAM_SHIFT_EXTERNAL_SIGNAL
+    keys = {"kind", "signal_id", "gain"}
+    for opt in ("reference", "default_value"):
+        if opt in raw:
+            keys.add(opt)
+    _fields(raw, keys, f"{what} shift")
+    sig_id = identifier(raw["signal_id"])
+    default_val = _number(raw.get("default_value", 0.0), f"{what}'s shift default_value")
+    if signal_defaults is not None:
+        if sig_id in signal_defaults and signal_defaults[sig_id] != default_val:
+            raise ConfigError(
+                f"{LAW_ID}: conflicting default values for signal_id {sig_id!r} "
+                f"({signal_defaults[sig_id]} vs {default_val})"
+            )
+        signal_defaults[sig_id] = default_val
+    return TeamShift(
+        kind=kind,
+        gain=_number(raw["gain"], f"{what}'s shift gain"),
+        reference=_number(raw.get("reference", 0.0), f"{what}'s shift reference"),
+        signal_id=sig_id,
+        default_value=default_val,
+    )
+
+
+def _team_shift_to_dict(shift):
+    if shift.kind == TEAM_SHIFT_LINEAR_FRACTION:
+        return {
+            "kind": shift.kind,
+            "species": shift.species,
+            "gain": shift.gain,
+            "scale_mM": shift.scale,
+            "reference": shift.reference,
+        }
+    if shift.kind == TEAM_SHIFT_RATIO:
+        return {
+            "kind": shift.kind,
+            "species": shift.species,
+            "species_den": shift.species_den,
+            "gain": shift.gain,
+            "reference": shift.reference,
+        }
+    if shift.kind in (TEAM_SHIFT_PMF_LOGISTIC, TEAM_SHIFT_PMF_TANH):
+        out = {
+            "kind": shift.kind,
+            "gain": shift.gain,
+            "reference_mV": shift.reference,
+            "scale_mV": shift.scale,
+            "signal_id": shift.signal_id,
+            "default_pmf_mV": shift.default_value,
+        }
+        if shift.sensor_bound_species is not None:
+            out["proton_sensor"] = {
+                "sensor_bound_species": shift.sensor_bound_species,
+                "sensor_free_species": shift.sensor_free_species,
+                "proton_species": shift.proton_species,
+                "thermal_mV": shift.thermal_mV,
+                "reference_proton_mM": shift.reference_proton_mM,
+            }
+        return out
+    return {
+        "kind": shift.kind,
+        "signal_id": shift.signal_id,
+        "gain": shift.gain,
+        "reference": shift.reference,
+        "default_value": shift.default_value,
+    }
+
+
+def _ensemble_mean_channel(ensemble):
+    return ensemble.mean_channel if ensemble.mean_channel is not None else f"{ensemble.id}_mean"
+
+
+def _parse_team_ensemble(
+    raw, listed, seen_channels, seen_ensemble_ids, what, signal_defaults=None
+):
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{LAW_ID}: {what} must be a mapping")
+    keys = {"id", "teams", "mixture"}
+    for opt in ("team_gain", "shared_shifts", "logit_shifts", "mean_channel"):
+        if opt in raw:
+            keys.add(opt)
+    _fields(raw, keys, what)
+    eid = identifier(raw["id"])
+    if eid in seen_ensemble_ids:
+        raise ConfigError(f"{LAW_ID}: duplicate collective team ensemble id {eid!r}")
+    seen_ensemble_ids.add(eid)
+    teams_raw = raw["teams"]
+    if type(teams_raw) is not list or not teams_raw:
+        raise ConfigError(
+            f"{LAW_ID}: collective team ensemble {eid!r} requires a non-empty teams list"
+        )
+    teams = []
+    team_ids = []
+    abundances = []
+    for t_raw in teams_raw:
+        if not isinstance(t_raw, dict):
+            raise ConfigError(f"{LAW_ID}: team entries in {eid!r} must be mappings")
+        t_keys = {
+            "id",
+            "abundance",
+            "rest_logit",
+            "site_logit",
+            "setpoint",
+            "total_scale_mM",
+            "species_weights",
+        }
+        if "shifts" in t_raw:
+            t_keys.add("shifts")
+        _fields(t_raw, t_keys, f"team channel in {eid}")
+        tid = identifier(t_raw["id"])
+        if tid in seen_channels or tid in team_ids:
+            raise ConfigError(f"{LAW_ID}: duplicate team activity channel id {tid!r}")
+        team_ids.append(tid)
+        abund = _number(t_raw["abundance"], f"team {tid!r}'s abundance", low=0)
+        abundances.append(abund)
+        rest_logit = _number(t_raw["rest_logit"], f"team {tid!r}'s rest_logit")
+        site_logit = _number(t_raw["site_logit"], f"team {tid!r}'s site_logit")
+        setpoint = _number(t_raw["setpoint"], f"team {tid!r}'s setpoint")
+        total_scale = _number(
+            t_raw["total_scale_mM"], f"team {tid!r}'s total_scale_mM", low=0, strict=True
+        )
+        sw_raw = t_raw["species_weights"]
+        if not isinstance(sw_raw, dict):
+            raise ConfigError(
+                f"{LAW_ID}: team {tid!r}'s species_weights must be a mapping {{species: weight}}"
+            )
+        sw_pairs = []
+        for sp, w_val in sw_raw.items():
+            if sp not in listed:
+                raise ConfigError(
+                    f"{LAW_ID}: team {tid!r}'s species_weights names unknown species {sp!r}"
+                )
+            sw_pairs.append((sp, _number(w_val, f"team {tid!r}'s weight for {sp!r}")))
+        shifts_raw = t_raw.get("shifts", [])
+        if type(shifts_raw) is not list:
+            raise ConfigError(f"{LAW_ID}: team {tid!r}'s shifts must be a list")
+        shifts = tuple(
+            _parse_team_shift(s, listed, f"team {tid}", signal_defaults=signal_defaults)
+            for s in shifts_raw
+        )
+        teams.append(
+            TeamChannel(
+                tid,
+                abund,
+                rest_logit,
+                site_logit,
+                setpoint,
+                total_scale,
+                tuple(sw_pairs),
+                shifts,
+            )
+        )
+    if abs(math.fsum(abundances) - 1.0) > 1e-9:
+        raise ConfigError(
+            f"{LAW_ID}: collective team ensemble {eid!r} team abundances must sum to 1.0 "
+            f"(got {math.fsum(abundances):.12g})"
+        )
+    n_teams = len(teams)
+    mix_raw = raw["mixture"]
+    if type(mix_raw) is not list or len(mix_raw) != n_teams:
+        raise ConfigError(
+            f"{LAW_ID}: collective team ensemble {eid!r}'s mixture must be a {n_teams}x{n_teams} "
+            "matrix"
+        )
+    mix_rows = []
+    for r_i, row_raw in enumerate(mix_raw):
+        if type(row_raw) is not list or len(row_raw) != n_teams:
+            raise ConfigError(
+                f"{LAW_ID}: collective team ensemble {eid!r}'s mixture row {r_i} must have length "
+                f"{n_teams}"
+            )
+        mix_rows.append(
+            tuple(
+                _number(v, f"ensemble {eid!r}'s mixture[{r_i},{c_i}]")
+                for c_i, v in enumerate(row_raw)
+            )
+        )
+    team_gain = _number(raw.get("team_gain", 1.0), f"ensemble {eid!r}'s team_gain")
+    shared_raw = raw.get("shared_shifts", [])
+    if type(shared_raw) is not list:
+        raise ConfigError(f"{LAW_ID}: ensemble {eid!r}'s shared_shifts must be a list")
+    shared_shifts = tuple(
+        _parse_team_shift(s, listed, f"ensemble {eid}", signal_defaults=signal_defaults)
+        for s in shared_raw
+    )
+    logit_raw = raw.get("logit_shifts", [])
+    if type(logit_raw) is not list:
+        raise ConfigError(f"{LAW_ID}: ensemble {eid!r}'s logit_shifts must be a list")
+    logit_shifts = tuple(
+        _parse_team_shift(s, listed, f"ensemble {eid}", signal_defaults=signal_defaults)
+        for s in logit_raw
+    )
+    if "mean_channel" in raw:
+        mean_ch_decl = identifier(raw["mean_channel"])
+    else:
+        mean_ch_decl = None
+    mean_ch = mean_ch_decl if mean_ch_decl is not None else f"{eid}_mean"
+    if mean_ch in seen_channels or mean_ch in team_ids:
+        raise ConfigError(f"{LAW_ID}: duplicate team activity channel id {mean_ch!r}")
+    seen_channels.update(team_ids)
+    seen_channels.add(mean_ch)
+    return CollectiveTeamEnsemble(
+        eid,
+        tuple(teams),
+        tuple(mix_rows),
+        team_gain,
+        shared_shifts,
+        logit_shifts,
+        mean_ch_decl,
+    )
+
+
+def _ensemble_to_dict(ens):
+    out = {
+        "id": ens.id,
+        "teams": [
+            {
+                "id": t.id,
+                "abundance": t.abundance,
+                "rest_logit": t.rest_logit,
+                "site_logit": t.site_logit,
+                "setpoint": t.setpoint,
+                "total_scale_mM": t.total_scale_mM,
+                "species_weights": dict(t.species_weights),
+                **({"shifts": [_team_shift_to_dict(s) for s in t.shifts]} if t.shifts else {}),
+            }
+            for t in ens.teams
+        ],
+        "mixture": [list(r) for r in ens.mixture],
+        "team_gain": ens.team_gain,
+    }
+    if ens.shared_shifts:
+        out["shared_shifts"] = [_team_shift_to_dict(s) for s in ens.shared_shifts]
+    if ens.logit_shifts:
+        out["logit_shifts"] = [_team_shift_to_dict(s) for s in ens.logit_shifts]
+    if ens.mean_channel is not None:
+        out["mean_channel"] = ens.mean_channel
+    return out
+
+
+def _parse_workload_terms(raw, listed, what):
+    if type(raw) is not list or not raw:
+        raise ConfigError(f"{LAW_ID}: {what} requires a non-empty list of demand terms")
+    out = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ConfigError(f"{LAW_ID}: {what} term must be a mapping")
+        keys = {"species", "demand"}
+        if "cofactor" in entry:
+            keys.add("cofactor")
+        _fields(entry, keys, f"{what} term")
+        sp = entry["species"]
+        if type(sp) is not str or sp not in listed:
+            raise ConfigError(f"{LAW_ID}: {what} names unknown species {sp!r}")
+        demand = _number(entry["demand"], f"{what}'s demand for {sp!r}", low=0)
+        cof = entry.get("cofactor", None)
+        if cof is not None and (type(cof) is not str or cof not in listed):
+            raise ConfigError(f"{LAW_ID}: {what} names unknown cofactor species {cof!r}")
+        out.append(WorkloadTerm(sp, demand, cof))
+    return tuple(out)
+
+
+def _parse_workload_classes(raw, listed):
+    if type(raw) is not list or not raw:
+        raise ConfigError(f"{LAW_ID}: workload_classes, where given, must be a non-empty list")
+    out = []
+    seen = set()
+    for entry in raw:
+        _fields(entry, {"id", "budget", "half", "terms"}, "workload class")
+        cid = identifier(entry["id"])
+        if cid in seen:
+            raise ConfigError(f"{LAW_ID}: duplicate workload class id {cid!r}")
+        seen.add(cid)
+        budget = _number(entry["budget"], f"workload class {cid!r}'s budget", low=0, strict=True)
+        half = _number(entry["half"], f"workload class {cid!r}'s half", low=0, strict=True)
+        terms = _parse_workload_terms(entry["terms"], listed, f"workload class {cid!r}")
+        out.append(WorkloadClass(cid, budget, half, terms))
+    return tuple(out)
+
+
+def _workload_class_to_dict(wc):
+    return {
+        "id": wc.id,
+        "budget": wc.budget,
+        "half": wc.half,
+        "terms": [
+            {
+                "species": t.species,
+                "demand": t.demand,
+                **({"cofactor": t.cofactor} if t.cofactor is not None else {}),
+            }
+            for t in wc.terms
+        ],
+    }
+
+
+def _parse_modifiers(
+    raw,
+    listed,
+    name,
+    law,
+    top_channels,
+    top_team_only,
+    seen_channels,
+    seen_ensemble_ids,
+    workload_class_ids,
+    motor_shaft_count,
+    shaft_defaults,
+    signal_defaults,
+):
+    if type(raw) is not list:
+        raise ConfigError(f"{LAW_ID}: reaction {name}'s modifiers must be an explicit list")
+    if raw and law != PASSIVE_SATURABLE_LAW:
+        raise ConfigError(
+            f"{LAW_ID}: reaction {name} uses {law}; constitutive modifiers are admitted on "
+            f"{PASSIVE_SATURABLE_LAW} only"
+        )
+    if not raw:
+        return ()
+    # Pass 1: parse any inline team ensembles on this reaction so sibling rational_activity_factor
+    # modifiers on the same reaction can reference them regardless of list order. Global uniqueness
+    # is enforced via seen_channels while reaction-local visibility stays scoped to local_channels.
+    local_channels = set(top_channels)
+    local_team_only = set(top_team_only)
+    inline_by_pos = {}
+    for idx, entry in enumerate(raw):
+        if not isinstance(entry, dict) or entry.get("kind") not in MODIFIER_KINDS:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {name}'s modifier kind must be one of "
+                + ", ".join(MODIFIER_KINDS)
+            )
+        if entry["kind"] == MOD_COLLECTIVE_TEAM and "ensemble" in entry:
+            ens = _parse_team_ensemble(
+                entry["ensemble"],
+                listed,
+                seen_channels,
+                seen_ensemble_ids,
+                f"reaction {name} inline collective_team_activity ensemble",
+                signal_defaults=signal_defaults,
+            )
+            local_channels.update(t.id for t in ens.teams)
+            local_channels.add(_ensemble_mean_channel(ens))
+            local_team_only.update(t.id for t in ens.teams)
+            inline_by_pos[idx] = ens
+
+    out = []
+    for idx, entry in enumerate(raw):
+        kind = entry["kind"]
+        if kind == MOD_COLLECTIVE_TEAM:
+            keys = {"kind"}
+            for opt in ("channel", "mode", "weights", "ensemble"):
+                if opt in entry:
+                    keys.add(opt)
+            _fields(entry, keys, f"reaction {name} {MOD_COLLECTIVE_TEAM} modifier")
+            ens = inline_by_pos.get(idx)
+            mode = entry.get("mode", "active")
+            if mode not in TEAM_ACTIVITY_MODES:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} mode must be one of "
+                    + ", ".join(TEAM_ACTIVITY_MODES)
+                    + f" (got {mode!r})"
+                )
+            if mode == "weighted":
+                if "channel" in entry:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} weighted mode takes "
+                        "'weights', not 'channel'"
+                    )
+                w_raw = entry.get("weights")
+                if not isinstance(w_raw, dict) or not w_raw:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} weighted mode "
+                        "requires a non-empty 'weights' mapping"
+                    )
+                w_pairs = []
+                for ch_id, w_val in w_raw.items():
+                    if ch_id not in local_team_only:
+                        raise ConfigError(
+                            f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} weighted mode "
+                            f"names unknown team channel {ch_id!r}"
+                        )
+                    w_pairs.append(
+                        (ch_id, _number(w_val, f"reaction {name}'s team weight {ch_id!r}", low=0))
+                    )
+                if math.fsum(w for _, w in w_pairs) <= 0.0:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} weights must sum to > 0"
+                    )
+                out.append(
+                    ConstitutiveModifier(
+                        kind=kind,
+                        mode=mode,
+                        weights=tuple(w_pairs),
+                        inline_ensemble=ens,
+                    )
+                )
+            else:
+                if "weights" in entry:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} {mode!r} mode does "
+                        "not accept 'weights'"
+                    )
+                if "channel" in entry:
+                    ch = entry["channel"]
+                else:
+                    if ens is None:
+                        raise ConfigError(
+                            f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} modifier requires "
+                            "a declared 'channel' or inline 'ensemble'"
+                        )
+                    ch = _ensemble_mean_channel(ens)
+                if type(ch) is not str or ch not in local_channels:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} references unknown "
+                        f"team channel {ch!r}"
+                    )
+                out.append(
+                    ConstitutiveModifier(
+                        kind=kind,
+                        channel=ch,
+                        mode=mode,
+                        inline_ensemble=ens,
+                    )
+                )
+        elif kind == MOD_WORKLOAD_COMPETITION:
+            if "class_id" in entry:
+                _fields(entry, {"kind", "class_id"}, f"reaction {name} {MOD_WORKLOAD_COMPETITION}")
+                cid = entry["class_id"]
+                if type(cid) is not str or cid not in workload_class_ids:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_WORKLOAD_COMPETITION} references "
+                        f"unknown workload class {cid!r}"
+                    )
+                out.append(ConstitutiveModifier(kind=kind, class_id=cid))
+            else:
+                keys = {"kind", "budget", "half", "terms"}
+                if "reaction_class" in entry:
+                    keys.add("reaction_class")
+                _fields(entry, keys, f"reaction {name} {MOD_WORKLOAD_COMPETITION}")
+                budget = _number(
+                    entry["budget"], f"reaction {name}'s workload budget", low=0, strict=True
+                )
+                half = _number(
+                    entry["half"], f"reaction {name}'s workload half", low=0, strict=True
+                )
+                terms = _parse_workload_terms(
+                    entry["terms"], listed, f"reaction {name}'s {MOD_WORKLOAD_COMPETITION}"
+                )
+                rcls = identifier(entry["reaction_class"]) if "reaction_class" in entry else None
+                out.append(
+                    ConstitutiveModifier(
+                        kind=kind,
+                        budget=budget,
+                        half=half,
+                        terms=terms,
+                        reaction_class=rcls,
+                    )
+                )
+        elif kind == MOD_RATIONAL_ACTIVITY:
+            keys = {"kind", "channel", "half_saturation", "reference_activity"}
+            if "mode" in entry:
+                keys.add("mode")
+            _fields(entry, keys, f"reaction {name} {MOD_RATIONAL_ACTIVITY}")
+            ch = entry["channel"]
+            if type(ch) is not str or ch not in local_channels:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_RATIONAL_ACTIVITY} references unknown team "
+                    f"channel {ch!r}"
+                )
+            k_val = _number(
+                entry["half_saturation"],
+                f"reaction {name}'s {MOD_RATIONAL_ACTIVITY} half_saturation",
+                low=0,
+                strict=True,
+            )
+            a_ref = _fraction_closed(
+                entry["reference_activity"],
+                f"reaction {name}'s {MOD_RATIONAL_ACTIVITY} reference_activity",
+            )
+            mode = entry.get("mode", "active")
+            if mode not in RATIONAL_ACTIVITY_MODES:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_RATIONAL_ACTIVITY} mode must be one of "
+                    + ", ".join(RATIONAL_ACTIVITY_MODES)
+                    + f" (got {mode!r})"
+                )
+            out.append(
+                ConstitutiveModifier(
+                    kind=kind,
+                    channel=ch,
+                    mode=mode,
+                    half_saturation=k_val,
+                    reference_activity=a_ref,
+                )
+            )
+        elif kind == MOD_POWER_BINDING:
+            _fields(
+                entry,
+                {"kind", "species", "reference_mM", "exponent"},
+                f"reaction {name} {MOD_POWER_BINDING}",
+            )
+            sp = entry["species"]
+            if type(sp) is not str or sp not in listed:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_POWER_BINDING} names unknown species {sp!r}"
+                )
+            x_ref = _number(
+                entry["reference_mM"],
+                f"reaction {name}'s {MOD_POWER_BINDING} reference_mM",
+                low=0,
+                strict=True,
+            )
+            exp_m = entry["exponent"]
+            if type(exp_m) is not int or exp_m < 1:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_POWER_BINDING} exponent must be a positive "
+                    f"integer >= 1 (got {exp_m!r})"
+                )
+            out.append(
+                ConstitutiveModifier(kind=kind, species=sp, reference_mM=x_ref, exponent=exp_m)
+            )
+        elif kind == MOD_DISCRETE_MOTOR_GATE:
+            keys = {"kind", "shaft"}
+            for opt in ("mode", "cw_access", "release_fraction", "default_cw"):
+                if opt in entry:
+                    keys.add(opt)
+            _fields(entry, keys, f"reaction {name} {MOD_DISCRETE_MOTOR_GATE}")
+            shaft = entry["shaft"]
+            if type(shaft) is not int or shaft < 0:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_DISCRETE_MOTOR_GATE} shaft must be a "
+                    f"non-negative integer (got {shaft!r})"
+                )
+            if motor_shaft_count is not None and shaft >= motor_shaft_count:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_DISCRETE_MOTOR_GATE} shaft {shaft} is out "
+                    f"of range for motor_shaft_count={motor_shaft_count}"
+                )
+            mode = entry.get("mode", "cw_access")
+            if mode not in MOTOR_GATE_MODES:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_DISCRETE_MOTOR_GATE} mode must be one of "
+                    + ", ".join(MOTOR_GATE_MODES)
+                    + f" (got {mode!r})"
+                )
+            cw_acc = _fraction_closed(
+                entry.get("cw_access", 1.0),
+                f"reaction {name}'s {MOD_DISCRETE_MOTOR_GATE} cw_access",
+            )
+            rel_frac = _fraction_closed(
+                entry.get("release_fraction", 0.0),
+                f"reaction {name}'s {MOD_DISCRETE_MOTOR_GATE} release_fraction",
+            )
+            raw_def = entry.get("default_cw", 0)
+            if type(raw_def) is bool:
+                def_cw = 1 if raw_def else 0
+            elif type(raw_def) is int and raw_def in (0, 1):
+                def_cw = raw_def
+            else:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_DISCRETE_MOTOR_GATE} default_cw must be "
+                    f"binary 0/1 or bool (got {raw_def!r})"
+                )
+            if shaft in shaft_defaults and shaft_defaults[shaft] != def_cw:
+                raise ConfigError(
+                    f"{LAW_ID}: conflicting default_cw values for shaft {shaft} "
+                    f"({shaft_defaults[shaft]} vs {def_cw})"
+                )
+            shaft_defaults[shaft] = def_cw
+            out.append(
+                ConstitutiveModifier(
+                    kind=kind,
+                    mode=mode,
+                    shaft=shaft,
+                    cw_access=cw_acc,
+                    release_fraction=rel_frac,
+                    default_cw=def_cw,
+                )
+            )
+        else:  # MOD_PRECURSOR_RENEWAL
+            _fields(entry, {"kind", "precursors"}, f"reaction {name} {MOD_PRECURSOR_RENEWAL}")
+            pre_raw = entry["precursors"]
+            if type(pre_raw) is not list or not pre_raw:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_PRECURSOR_RENEWAL} requires a non-empty "
+                    "precursors list"
+                )
+            pre_terms = []
+            for p_item in pre_raw:
+                _fields(
+                    p_item,
+                    {"species", "scale_mM", "half_saturation_mM", "exponent"},
+                    f"reaction {name} precursor term",
+                )
+                sp = p_item["species"]
+                if type(sp) is not str or sp not in listed:
+                    raise ConfigError(
+                        f"{LAW_ID}: reaction {name}'s {MOD_PRECURSOR_RENEWAL} names unknown "
+                        f"species {sp!r}"
+                    )
+                p_scale = _number(
+                    p_item["scale_mM"],
+                    f"reaction {name}'s precursor {sp!r} scale_mM",
+                    low=0,
+                    strict=True,
+                )
+                k_i = _number(
+                    p_item["half_saturation_mM"],
+                    f"reaction {name}'s precursor {sp!r} half_saturation_mM",
+                    low=0,
+                    strict=True,
+                )
+                n_i = _number(
+                    p_item["exponent"],
+                    f"reaction {name}'s precursor {sp!r} exponent",
+                    low=0,
+                    strict=True,
+                )
+                pre_terms.append(PrecursorTerm(sp, p_scale, k_i, n_i))
+            out.append(ConstitutiveModifier(kind=kind, precursors=tuple(pre_terms)))
+    return tuple(out)
+
+
+def _modifier_to_dict(mod):
+    if mod.kind == MOD_COLLECTIVE_TEAM:
+        out = {"kind": mod.kind, "mode": mod.mode}
+        if mod.mode == "weighted":
+            out["weights"] = dict(mod.weights)
+        else:
+            out["channel"] = mod.channel
+        if mod.inline_ensemble is not None:
+            out["ensemble"] = _ensemble_to_dict(mod.inline_ensemble)
+        return out
+    if mod.kind == MOD_WORKLOAD_COMPETITION:
+        if mod.class_id is not None:
+            return {"kind": mod.kind, "class_id": mod.class_id}
+        out = {
+            "kind": mod.kind,
+            "budget": mod.budget,
+            "half": mod.half,
+            "terms": [
+                {
+                    "species": t.species,
+                    "demand": t.demand,
+                    **({"cofactor": t.cofactor} if t.cofactor is not None else {}),
+                }
+                for t in mod.terms
+            ],
+        }
+        if mod.reaction_class is not None:
+            out["reaction_class"] = mod.reaction_class
+        return out
+    if mod.kind == MOD_RATIONAL_ACTIVITY:
+        return {
+            "kind": mod.kind,
+            "channel": mod.channel,
+            "mode": mod.mode,
+            "half_saturation": mod.half_saturation,
+            "reference_activity": mod.reference_activity,
+        }
+    if mod.kind == MOD_POWER_BINDING:
+        return {
+            "kind": mod.kind,
+            "species": mod.species,
+            "reference_mM": mod.reference_mM,
+            "exponent": mod.exponent,
+        }
+    if mod.kind == MOD_DISCRETE_MOTOR_GATE:
+        out = {
+            "kind": mod.kind,
+            "shaft": mod.shaft,
+            "mode": mod.mode,
+            "cw_access": mod.cw_access,
+            "release_fraction": mod.release_fraction,
+        }
+        if mod.default_cw:
+            out["default_cw"] = mod.default_cw
+        return out
+    return {
+        "kind": mod.kind,
+        "precursors": [
+            {
+                "species": t.species,
+                "scale_mM": t.scale_mM,
+                "half_saturation_mM": t.half_saturation_mM,
+                "exponent": t.exponent,
+            }
+            for t in mod.precursors
+        ],
+    }
+
+
 def _law_keys(raw, law):
     """The law's parameter keys; catalysed laws' rate key follows their catalyst (ruling Q8)."""
     if law not in (MICHAELIS_MENTEN, PASSIVE_SATURABLE_LAW):
@@ -628,15 +1786,45 @@ def _law_keys(raw, law):
             )
         )
     if law == PASSIVE_SATURABLE_LAW:
-        return {"catalyst", "saturation_mM", "denominator", "affinity_share", key}
+        ext = {"catalyst", "saturation_mM", "denominator", "affinity_share", key}
+        if "modifiers" in raw:
+            ext.add("modifiers")
+        if "lumped_elementary_witness" in raw:
+            ext.add("lumped_elementary_witness")
+        return ext
     return {"catalyst", "saturation_mM", key}
 
 
-def _reaction(raw, base, species):
+def _reaction(
+    raw,
+    base,
+    species,
+    *,
+    top_channels=frozenset(),
+    top_team_only=frozenset(),
+    seen_channels=None,
+    seen_ensemble_ids=None,
+    workload_class_ids=frozenset(),
+    motor_shaft_count=None,
+    shaft_defaults=None,
+    signal_defaults=None,
+):
     listed = {s.identity.id for s in species}
+    mu_by_name = {s.identity.id: float(s.standard_mu_RT) for s in species}
     if not isinstance(raw, dict) or raw.get("law") not in LAWS:
         raise ConfigError(f"{LAW_ID}: a reaction's law is one of " + ", ".join(LAWS))
     law = raw["law"]
+    if law != PASSIVE_SATURABLE_LAW:
+        if "modifiers" in raw:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {raw.get('id')!r} uses {law}; constitutive modifiers are "
+                f"admitted on {PASSIVE_SATURABLE_LAW} only"
+            )
+        if "lumped_elementary_witness" in raw:
+            raise ConfigError(
+                f"{LAW_ID}: reaction {raw.get('id')!r} uses {law}; lumped_elementary_witness is "
+                f"admitted on {PASSIVE_SATURABLE_LAW} only"
+            )
     _fields(raw, REACTION_KEYS | _law_keys(raw, law), f"{law} reaction")
     name = identifier(raw["id"])
     sites, routes = _sites(raw["sites"], base, name)
@@ -648,6 +1836,7 @@ def _reaction(raw, base, species):
     alpha, beta = sum(c for _, c in reactants), sum(c for _, c in products)
     catalyst, saturation = None, None
     saturation_map, denominator, affinity_share = (), None, 1
+    modifiers, witness = (), None
     if law == PASSIVE_LAW:
         if kind != "closed":
             raise ConfigError(
@@ -720,6 +1909,25 @@ def _reaction(raw, base, species):
                 (sp, _number(km_val, f"{name}'s saturation_mM[{sp!r}]", low=0, strict=True))
             )
         saturation_map = tuple(sat_pairs)
+        if "lumped_elementary_witness" in raw and raw["lumped_elementary_witness"] is not None:
+            witness = _parse_lumped_witness(
+                raw["lumped_elementary_witness"], listed, mu_by_name, reactants, products, name
+            )
+        if "modifiers" in raw:
+            modifiers = _parse_modifiers(
+                raw["modifiers"],
+                listed,
+                name,
+                law,
+                top_channels,
+                top_team_only,
+                set(top_channels) if seen_channels is None else seen_channels,
+                set() if seen_ensemble_ids is None else seen_ensemble_ids,
+                workload_class_ids,
+                motor_shaft_count,
+                {} if shaft_defaults is None else shaft_defaults,
+                {} if signal_defaults is None else signal_defaults,
+            )
     elif law == MASS_ACTION:
         if alpha > MAX_MOLECULARITY:
             raise ConfigError(
@@ -761,6 +1969,8 @@ def _reaction(raw, base, species):
         saturation_map,
         denominator,
         affinity_share,
+        modifiers,
+        witness,
     )
     return reaction, routes
 
@@ -789,22 +1999,91 @@ def _templates(raw, reactions):
 
 def parse_reactions(raw, base):
     keys = {"law", "standard_concentration_mM", "species", "reactions"}
-    _fields(raw, keys | ({"templates"} if "templates" in raw else set()), "species reactions")
+    for opt in ("templates", "collective_teams", "workload_classes", "motor_shaft_count"):
+        if opt in raw:
+            keys.add(opt)
+    _fields(raw, keys, "species reactions")
     if raw["law"] != LAW_ID:
         raise ConfigError("Species reactions require law " + LAW_ID)
     c0 = _number(raw["standard_concentration_mM"], "standard_concentration_mM", low=0, strict=True)
     species = _species(raw["species"], base)
+    listed = {s.identity.id for s in species}
+    collective_teams = ()
+    top_channels = set()
+    top_team_only = set()
+    seen_ensemble_ids = set()
+    signal_defaults = {}
+    if "collective_teams" in raw:
+        ct_raw = raw["collective_teams"]
+        if type(ct_raw) is not list or not ct_raw:
+            raise ConfigError(f"{LAW_ID}: collective_teams, where given, must be a non-empty list")
+        parsed_ct = []
+        for entry in ct_raw:
+            ens = _parse_team_ensemble(
+                entry,
+                listed,
+                top_channels,
+                seen_ensemble_ids,
+                "collective_teams ensemble",
+                signal_defaults=signal_defaults,
+            )
+            top_team_only.update(t.id for t in ens.teams)
+            parsed_ct.append(ens)
+        collective_teams = tuple(parsed_ct)
+    seen_channels = set(top_channels)
+    workload_classes = ()
+    if "workload_classes" in raw:
+        workload_classes = _parse_workload_classes(raw["workload_classes"], listed)
+    workload_class_ids = {wc.id for wc in workload_classes}
+    motor_shaft_count = None
+    if "motor_shaft_count" in raw:
+        msc = raw["motor_shaft_count"]
+        if type(msc) is not int or msc < 1:
+            raise ConfigError(
+                f"{LAW_ID}: motor_shaft_count must be a positive integer >= 1 (got {msc!r})"
+            )
+        motor_shaft_count = msc
     if type(raw["reactions"]) is not list:
         raise ConfigError(f"{LAW_ID} reactions require an explicit list")
     reactions, routes = [], []
+    shaft_defaults = {}
     for entry in raw["reactions"]:
-        reaction, own = _reaction(entry, base, species)
+        reaction, own = _reaction(
+            entry,
+            base,
+            species,
+            top_channels=top_channels,
+            top_team_only=top_team_only,
+            seen_channels=seen_channels,
+            seen_ensemble_ids=seen_ensemble_ids,
+            workload_class_ids=workload_class_ids,
+            motor_shaft_count=motor_shaft_count,
+            shaft_defaults=shaft_defaults,
+            signal_defaults=signal_defaults,
+        )
         reactions.append(reaction)
         routes += own
     if len({r.id for r in reactions}) != len(reactions):
         raise ConfigError(f"{LAW_ID}: reaction IDs are unique")
+    if (collective_teams or workload_classes or motor_shaft_count is not None) and not any(
+        r.law == PASSIVE_SATURABLE_LAW for r in reactions
+    ):
+        raise ConfigError(
+            f"{LAW_ID}: collective_teams, workload_classes, and motor_shaft_count require at least "
+            f"one {PASSIVE_SATURABLE_LAW} reaction"
+        )
     templates = _templates(raw["templates"], reactions) if "templates" in raw else ()
-    return Reactions(LAW_ID, c0, species, tuple(reactions), tuple(routes), templates)
+    return Reactions(
+        LAW_ID,
+        c0,
+        species,
+        tuple(reactions),
+        tuple(routes),
+        templates,
+        collective_teams,
+        workload_classes,
+        motor_shaft_count,
+    )
 
 
 def reactions_to_dict(declaration):
@@ -857,6 +2136,10 @@ def reactions_to_dict(declaration):
                     "affinity_share": r.affinity_share,
                 }
             )
+            if r.modifiers:
+                entry["modifiers"] = [_modifier_to_dict(m) for m in r.modifiers]
+            if r.lumped_elementary_witness is not None:
+                entry["lumped_elementary_witness"] = _witness_to_dict(r.lumped_elementary_witness)
         elif r.law == MASS_ACTION:
             entry["rate_constant"] = r.rate_constant
         else:
@@ -877,6 +2160,14 @@ def reactions_to_dict(declaration):
         out["templates"] = [
             dict(template_id=tid, multipliers=dict(rows)) for tid, rows in declaration.templates
         ]
+    if declaration.collective_teams:
+        out["collective_teams"] = [_ensemble_to_dict(e) for e in declaration.collective_teams]
+    if declaration.workload_classes:
+        out["workload_classes"] = [
+            _workload_class_to_dict(wc) for wc in declaration.workload_classes
+        ]
+    if declaration.motor_shaft_count is not None:
+        out["motor_shaft_count"] = declaration.motor_shaft_count
     return out
 
 
@@ -924,7 +2215,12 @@ def parameters(reaction):
         )
         for f in reaction.factors
     ]
-    return dict(law=reaction.law, parameters=values, units=units, factors=factors)
+    out = dict(law=reaction.law, parameters=values, units=units, factors=factors)
+    if reaction.modifiers:
+        out["modifiers"] = [_modifier_to_dict(m) for m in reaction.modifiers]
+    if reaction.lumped_elementary_witness is not None:
+        out["lumped_elementary_witness"] = _witness_to_dict(reaction.lumped_elementary_witness)
+    return out
 
 
 # ------------------------------------------------------------------ the schedule
@@ -2405,14 +3701,33 @@ def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp, active=None, outsi
     return out, arrival[:, :, None] * xp.where(own, made[at], 0.0)[:, None, :], ()
 
 
-def stage_report(state, control, p, dt, volumes=None, active=None):
+def stage_report(
+    state, control, p, dt, volumes=None, active=None, *, motor_cw=None, external_signals=None
+):
     """Host-side diagnosis of a refused step (§4.2): the largest h L over the three stages at this
     state and control (h = dt/2), the condition's verdict, and the largest dt that the start state's
     own rates admit (dt L <= 1 at the first stage; the later stages can bind sooner). volumes: the
     row's current volumes where they change (network()), else the declared ones. active: the row's
     current cell activity mask where a closer changes it (FR-90), else the declared mask."""
     if hasattr(p, "reaction_entry_km_mM"):
-        return _extended_stage_report(state, control, p, dt, volumes=volumes)
+        return _extended_stage_report(
+            state,
+            control,
+            p,
+            dt,
+            volumes=volumes,
+            motor_cw=motor_cw,
+            external_signals=external_signals,
+        )
+    if motor_cw is not None:
+        raise ConfigError(
+            f"{LAW_ID}: motor_cw supplied on a reaction network with no constitutive modifiers"
+        )
+    if external_signals is not None:
+        raise ConfigError(
+            f"{LAW_ID}: external_signals supplied on a reaction network with no constitutive "
+            "modifiers"
+        )
     multiplier = np.asarray(control.reaction_multiplier)
     step = half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes, active=active)
     net = network(p, multiplier, xp=np, volumes=volumes, active=active)
@@ -2964,6 +4279,389 @@ def uses_extended_passive_kinetics(model) -> bool:
     return False
 
 
+def _collect_modifier_structure(declaration):
+    """Build normalized index tables for all constitutive modifiers on a Reactions declaration.
+
+    Shared by ``bind_extended``, ``ExtendedLocalSpeciesReactions.fixed_working_size``,
+    ``pack_motor_cw``, ``pack_external_signals``, and ``export_extended_reaction_graph`` so
+    bindings, runtime overrides, memory sizing, and declarative GPU export agree identically.
+    """
+    names = [s.identity.id for s in declaration.species]
+    row = {n: i for i, n in enumerate(names)}
+    by_id = {r.id: r for r in declaration.reactions}
+    routes = declaration.routes
+    count = len(routes)
+
+    # 1. Ensembles (top-level followed by inline reaction ensembles, in declared order).
+    ensembles = list(declaration.collective_teams)
+    for r in declaration.reactions:
+        for mod in r.modifiers:
+            if mod.kind == MOD_COLLECTIVE_TEAM and mod.inline_ensemble is not None:
+                ensembles.append(mod.inline_ensemble)
+    team_index = {}
+    channel_index = {}
+    all_teams = []
+    team_ens_idx = []
+    for e_idx, ens in enumerate(ensembles):
+        for team in ens.teams:
+            t_idx = len(all_teams)
+            team_index[team.id] = t_idx
+            channel_index[team.id] = t_idx
+            all_teams.append((ens, team))
+            team_ens_idx.append(e_idx)
+    n_teams = len(all_teams)
+    mean_channels = []
+    for e_idx, ens in enumerate(ensembles):
+        mch = _ensemble_mean_channel(ens)
+        channel_index[mch] = n_teams + e_idx
+        mean_channels.append(mch)
+
+    # 2. External signal channels (ordered unique signal IDs with their declared defaults).
+    ext_index = {}
+    ext_signals = []  # [(signal_id, default_value), ...]
+
+    def _reg_ext(shift):
+        if shift.signal_id is None:
+            return -1
+        if shift.signal_id not in ext_index:
+            ext_index[shift.signal_id] = len(ext_signals)
+            ext_signals.append((shift.signal_id, float(shift.default_value)))
+        return ext_index[shift.signal_id]
+
+    shifts = []  # [(team_indices_tuple, stage, TeamShift, ext_idx), ...]
+    t_offset = 0
+    for ens in ensembles:
+        c_e = len(ens.teams)
+        ens_t_indices = tuple(range(t_offset, t_offset + c_e))
+        for local_i, team in enumerate(ens.teams):
+            for sh in team.shifts:
+                shifts.append(((t_offset + local_i,), 0, sh, _reg_ext(sh)))
+        for sh in ens.shared_shifts:
+            shifts.append((ens_t_indices, 1, sh, _reg_ext(sh)))
+        for sh in ens.logit_shifts:
+            shifts.append((ens_t_indices, 2, sh, _reg_ext(sh)))
+        t_offset += c_e
+
+    # 3. Workload competition classes (top-level named classes + inline reaction classes).
+    wc_list = []  # [(id_or_None, budget, half, terms), ...]
+    wc_by_id = {}
+    for wc in declaration.workload_classes:
+        wc_by_id[wc.id] = len(wc_list)
+        wc_list.append((wc.id, float(wc.budget), float(wc.half), wc.terms))
+    inline_wc_map = {}  # (rxn_id, mod_pos) -> wc_idx
+    for r in declaration.reactions:
+        for m_pos, mod in enumerate(r.modifiers):
+            if mod.kind == MOD_WORKLOAD_COMPETITION and mod.class_id is None:
+                inline_wc_map[(r.id, m_pos)] = len(wc_list)
+                wc_list.append((mod.reaction_class, float(mod.budget), float(mod.half), mod.terms))
+
+    # 4. Precursor renewal groups & custom weighted-team combinations (per reaction modifier).
+    pr_list = []  # [precursors_tuple, ...]
+    pr_map = {}  # (rxn_id, mod_pos) -> pr_idx
+    wt_list = []  # [((ch_id, w), ...), ...]
+    wt_map = {}  # (rxn_id, mod_pos) -> wt_idx
+    max_shaft = -1
+    shaft_defaults = {}
+    for r in declaration.reactions:
+        for m_pos, mod in enumerate(r.modifiers):
+            if mod.kind == MOD_PRECURSOR_RENEWAL:
+                pr_map[(r.id, m_pos)] = len(pr_list)
+                pr_list.append(mod.precursors)
+            elif mod.kind == MOD_COLLECTIVE_TEAM and mod.mode == "weighted":
+                wt_map[(r.id, m_pos)] = len(wt_list)
+                wt_list.append(mod.weights)
+            elif mod.kind == MOD_DISCRETE_MOTOR_GATE:
+                max_shaft = max(max_shaft, int(mod.shaft))
+                shaft_defaults[int(mod.shaft)] = int(mod.default_cw)
+
+    n_shafts = (
+        int(declaration.motor_shaft_count)
+        if declaration.motor_shaft_count is not None
+        else (max_shaft + 1 if max_shaft >= 0 else 0)
+    )
+    motor_default_cw = [float(shaft_defaults.get(s, 0)) for s in range(n_shafts)]
+
+    # 5. Per-route modifier instances.
+    route_mod_lists = []
+    mod_instances = []  # [(route_idx, rxn_id, m_pos, mod), ...]
+    for j, route in enumerate(routes):
+        r = by_id[route.reaction]
+        r_slots = []
+        for m_pos, mod in enumerate(r.modifiers):
+            r_slots.append(len(mod_instances))
+            mod_instances.append((j, r.id, m_pos, mod))
+        route_mod_lists.append(r_slots)
+
+    return dict(
+        row=row,
+        count=count,
+        ensembles=ensembles,
+        all_teams=all_teams,
+        team_ens_idx=team_ens_idx,
+        team_index=team_index,
+        channel_index=channel_index,
+        mean_channels=mean_channels,
+        ext_index=ext_index,
+        ext_signals=ext_signals,
+        shifts=shifts,
+        wc_list=wc_list,
+        wc_by_id=wc_by_id,
+        inline_wc_map=inline_wc_map,
+        pr_list=pr_list,
+        pr_map=pr_map,
+        wt_list=wt_list,
+        wt_map=wt_map,
+        n_shafts=n_shafts,
+        motor_default_cw=motor_default_cw,
+        route_mod_lists=route_mod_lists,
+        mod_instances=mod_instances,
+    )
+
+
+def _bind_constitutive_modifiers(declaration):
+    """Bind constitutive modifier layout arrays (all 0-length / 0 bytes when unused)."""
+    info = _collect_modifier_structure(declaration)
+    row = info["row"]
+    count = info["count"]
+    mod_instances = info["mod_instances"]
+    n_mod = len(mod_instances)
+
+    if n_mod == 0:
+        return dict(
+            reaction_mod_route_slot=np.zeros((0, 0), dtype=np.int64),
+            reaction_mod_route=np.zeros((0,), dtype=np.int64),
+            reaction_mod_kind=np.zeros((0,), dtype=np.int64),
+            reaction_mod_int0=np.zeros((0,), dtype=np.int64),
+            reaction_mod_int1=np.zeros((0,), dtype=np.int64),
+            reaction_mod_float0=np.zeros((0,), dtype=np.float64),
+            reaction_mod_float1=np.zeros((0,), dtype=np.float64),
+            reaction_mod_team_weight_species=np.zeros((0, 0), dtype=np.int64),
+            reaction_mod_team_weight_val=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_team_weight_valid=np.zeros((0, 0), dtype=bool),
+            reaction_mod_team_params=np.zeros((0, 5), dtype=np.float64),
+            reaction_mod_team_mixture=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_team_ens_abund=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_team_shift_kind=np.zeros((0,), dtype=np.int64),
+            reaction_mod_team_shift_stage=np.zeros((0,), dtype=np.int64),
+            reaction_mod_team_shift_target=np.zeros((0, 0), dtype=bool),
+            reaction_mod_team_shift_sp=np.zeros((0, 3), dtype=np.int64),
+            reaction_mod_team_shift_ext=np.zeros((0,), dtype=np.int64),
+            reaction_mod_team_shift_params=np.zeros((0, 6), dtype=np.float64),
+            reaction_mod_team_custom_weights=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_wc_params=np.zeros((0, 2), dtype=np.float64),
+            reaction_mod_wc_species=np.zeros((0, 0), dtype=np.int64),
+            reaction_mod_wc_cofactor=np.zeros((0, 0), dtype=np.int64),
+            reaction_mod_wc_has_cofactor=np.zeros((0, 0), dtype=bool),
+            reaction_mod_wc_demand=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_pr_species=np.zeros((0, 0), dtype=np.int64),
+            reaction_mod_pr_scale_mM=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_pr_half_mM=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_pr_exponent=np.zeros((0, 0), dtype=np.float64),
+            reaction_mod_pr_valid=np.zeros((0, 0), dtype=bool),
+            reaction_mod_motor_cw=np.zeros((0,), dtype=np.float64),
+            reaction_mod_ext_signals=np.zeros((0,), dtype=np.float64),
+        )
+
+    route_mod_lists = info["route_mod_lists"]
+    w_mod = max(len(slots) for slots in route_mod_lists)
+    route_slot = np.full((count, w_mod), n_mod, dtype=np.int64)
+    for j, slots in enumerate(route_mod_lists):
+        if slots:
+            route_slot[j, : len(slots)] = slots
+
+    mod_route = np.zeros(n_mod, dtype=np.int64)
+    mod_kind = np.zeros(n_mod, dtype=np.int64)
+    mod_int0 = np.zeros(n_mod, dtype=np.int64)
+    mod_int1 = np.zeros(n_mod, dtype=np.int64)
+    mod_float0 = np.ones(n_mod, dtype=np.float64)
+    mod_float1 = np.zeros(n_mod, dtype=np.float64)
+    for q, (j, rid, m_pos, mod) in enumerate(mod_instances):
+        mod_route[q] = j
+        mod_kind[q] = MODIFIER_CODES[mod.kind]
+        if mod.kind == MOD_COLLECTIVE_TEAM:
+            mod_int1[q] = TEAM_ACTIVITY_MODE_CODES[mod.mode]
+            mod_int0[q] = (
+                info["wt_map"][(rid, m_pos)]
+                if mod.mode == "weighted"
+                else info["channel_index"][mod.channel]
+            )
+        elif mod.kind == MOD_WORKLOAD_COMPETITION:
+            mod_int0[q] = (
+                info["wc_by_id"][mod.class_id]
+                if mod.class_id is not None
+                else info["inline_wc_map"][(rid, m_pos)]
+            )
+        elif mod.kind == MOD_RATIONAL_ACTIVITY:
+            mod_int0[q] = info["channel_index"][mod.channel]
+            mod_int1[q] = RATIONAL_ACTIVITY_MODE_CODES[mod.mode]
+            mod_float0[q] = float(mod.half_saturation)
+            mod_float1[q] = float(mod.reference_activity)
+        elif mod.kind == MOD_POWER_BINDING:
+            mod_int0[q] = row[mod.species]
+            mod_int1[q] = int(mod.exponent)
+            mod_float0[q] = float(mod.reference_mM)
+        elif mod.kind == MOD_DISCRETE_MOTOR_GATE:
+            mod_int0[q] = int(mod.shaft)
+            mod_int1[q] = MOTOR_GATE_MODE_CODES[mod.mode]
+            mod_float0[q] = float(mod.cw_access)
+            mod_float1[q] = float(mod.release_fraction)
+        else:  # MOD_PRECURSOR_RENEWAL
+            mod_int0[q] = info["pr_map"][(rid, m_pos)]
+
+    # Collective team tables.
+    all_teams = info["all_teams"]
+    ensembles = info["ensembles"]
+    n_teams = len(all_teams)
+    n_ens = len(ensembles)
+    w_tw = max((len(team.species_weights) for _, team in all_teams), default=0)
+    tw_sp = np.zeros((n_teams, w_tw), dtype=np.int64)
+    tw_val = np.zeros((n_teams, w_tw), dtype=np.float64)
+    tw_valid = np.zeros((n_teams, w_tw), dtype=bool)
+    team_params = np.zeros((n_teams, 5), dtype=np.float64)
+    team_mixture = np.zeros((n_teams, n_teams), dtype=np.float64)
+    team_ens_abund = np.zeros((n_ens, n_teams), dtype=np.float64)
+    for t_idx, (ens, team) in enumerate(all_teams):
+        team_params[t_idx] = (
+            team.rest_logit,
+            team.site_logit,
+            team.setpoint,
+            team.total_scale_mM,
+            ens.team_gain,
+        )
+        team_ens_abund[info["team_ens_idx"][t_idx], t_idx] = team.abundance
+        for k_w, (sp, w_v) in enumerate(team.species_weights):
+            tw_sp[t_idx, k_w] = row[sp]
+            tw_val[t_idx, k_w] = float(w_v)
+            tw_valid[t_idx, k_w] = True
+    t_off = 0
+    for ens in ensembles:
+        c_e = len(ens.teams)
+        team_mixture[t_off : t_off + c_e, t_off : t_off + c_e] = np.asarray(
+            ens.mixture, dtype=np.float64
+        )
+        t_off += c_e
+
+    shifts = info["shifts"]
+    n_shift = len(shifts)
+    sh_kind = np.zeros(n_shift, dtype=np.int64)
+    sh_stage = np.zeros(n_shift, dtype=np.int64)
+    sh_target = np.zeros((n_teams, n_shift), dtype=bool)
+    sh_sp = np.zeros((n_shift, 3), dtype=np.int64)
+    sh_ext = np.full(n_shift, -1, dtype=np.int64)
+    sh_params = np.zeros((n_shift, 6), dtype=np.float64)
+    sh_params[:, 2] = 1.0  # benign scale
+    sh_params[:, 5] = 1.0  # benign ref_h_mM
+    for s_idx, (targets, stage, sh, e_idx) in enumerate(shifts):
+        sh_kind[s_idx] = TEAM_SHIFT_CODES[sh.kind]
+        sh_stage[s_idx] = stage
+        for t_idx in targets:
+            sh_target[t_idx, s_idx] = True
+        sh_ext[s_idx] = e_idx
+        if sh.kind == TEAM_SHIFT_LINEAR_FRACTION:
+            sh_sp[s_idx, 0] = row[sh.species]
+            sh_params[s_idx, 0] = sh.gain
+            sh_params[s_idx, 1] = sh.reference
+            sh_params[s_idx, 2] = sh.scale
+        elif sh.kind == TEAM_SHIFT_RATIO:
+            sh_sp[s_idx, 0] = row[sh.species]
+            sh_sp[s_idx, 1] = row[sh.species_den]
+            sh_params[s_idx, 0] = sh.gain
+            sh_params[s_idx, 1] = sh.reference
+        elif sh.kind in (TEAM_SHIFT_PMF_LOGISTIC, TEAM_SHIFT_PMF_TANH):
+            sh_params[s_idx, 0] = sh.gain
+            sh_params[s_idx, 1] = sh.reference
+            sh_params[s_idx, 2] = sh.scale
+            if sh.sensor_bound_species is not None:
+                sh_sp[s_idx, 0] = row[sh.sensor_bound_species]
+                sh_sp[s_idx, 1] = row[sh.sensor_free_species]
+                sh_sp[s_idx, 2] = row[sh.proton_species]
+                sh_params[s_idx, 3] = 1.0
+                sh_params[s_idx, 4] = sh.thermal_mV
+                sh_params[s_idx, 5] = sh.reference_proton_mM
+        else:  # TEAM_SHIFT_EXTERNAL_SIGNAL
+            sh_params[s_idx, 0] = sh.gain
+            sh_params[s_idx, 1] = sh.reference
+
+    wt_list = info["wt_list"]
+    n_wt = len(wt_list)
+    wt_weights = np.zeros((n_wt, n_teams), dtype=np.float64)
+    for wi, pairs in enumerate(wt_list):
+        for ch_id, w_v in pairs:
+            wt_weights[wi, info["team_index"][ch_id]] = float(w_v)
+
+    # Workload competition tables.
+    wc_list = info["wc_list"]
+    n_wc = len(wc_list)
+    t_wc = max((len(terms) for _, _, _, terms in wc_list), default=0)
+    wc_params = np.zeros((n_wc, 2), dtype=np.float64)
+    wc_sp = np.zeros((n_wc, t_wc), dtype=np.int64)
+    wc_cof = np.zeros((n_wc, t_wc), dtype=np.int64)
+    wc_has_cof = np.zeros((n_wc, t_wc), dtype=bool)
+    wc_demand = np.zeros((n_wc, t_wc), dtype=np.float64)
+    for wi, (_, budget, half, terms) in enumerate(wc_list):
+        wc_params[wi] = (budget, half)
+        for ti, term in enumerate(terms):
+            wc_sp[wi, ti] = row[term.species]
+            wc_demand[wi, ti] = float(term.demand)
+            if term.cofactor is not None:
+                wc_cof[wi, ti] = row[term.cofactor]
+                wc_has_cof[wi, ti] = True
+
+    # Precursor renewal tables.
+    pr_list = info["pr_list"]
+    n_pr = len(pr_list)
+    t_pr = max((len(pre) for pre in pr_list), default=0)
+    pr_sp = np.zeros((n_pr, t_pr), dtype=np.int64)
+    pr_scale = np.ones((n_pr, t_pr), dtype=np.float64)
+    pr_half = np.ones((n_pr, t_pr), dtype=np.float64)
+    pr_exp = np.zeros((n_pr, t_pr), dtype=np.float64)
+    pr_valid = np.zeros((n_pr, t_pr), dtype=bool)
+    for pi, pre_terms in enumerate(pr_list):
+        for ti, term in enumerate(pre_terms):
+            pr_sp[pi, ti] = row[term.species]
+            pr_scale[pi, ti] = float(term.scale_mM)
+            pr_half[pi, ti] = float(term.half_saturation_mM)
+            pr_exp[pi, ti] = float(term.exponent)
+            pr_valid[pi, ti] = True
+
+    motor_cw = np.asarray(info["motor_default_cw"], dtype=np.float64)
+    ext_sig = np.asarray([dv for _, dv in info["ext_signals"]], dtype=np.float64)
+    return dict(
+        reaction_mod_route_slot=route_slot,
+        reaction_mod_route=mod_route,
+        reaction_mod_kind=mod_kind,
+        reaction_mod_int0=mod_int0,
+        reaction_mod_int1=mod_int1,
+        reaction_mod_float0=mod_float0,
+        reaction_mod_float1=mod_float1,
+        reaction_mod_team_weight_species=tw_sp,
+        reaction_mod_team_weight_val=tw_val,
+        reaction_mod_team_weight_valid=tw_valid,
+        reaction_mod_team_params=team_params,
+        reaction_mod_team_mixture=team_mixture,
+        reaction_mod_team_ens_abund=team_ens_abund,
+        reaction_mod_team_shift_kind=sh_kind,
+        reaction_mod_team_shift_stage=sh_stage,
+        reaction_mod_team_shift_target=sh_target,
+        reaction_mod_team_shift_sp=sh_sp,
+        reaction_mod_team_shift_ext=sh_ext,
+        reaction_mod_team_shift_params=sh_params,
+        reaction_mod_team_custom_weights=wt_weights,
+        reaction_mod_wc_params=wc_params,
+        reaction_mod_wc_species=wc_sp,
+        reaction_mod_wc_cofactor=wc_cof,
+        reaction_mod_wc_has_cofactor=wc_has_cof,
+        reaction_mod_wc_demand=wc_demand,
+        reaction_mod_pr_species=pr_sp,
+        reaction_mod_pr_scale_mM=pr_scale,
+        reaction_mod_pr_half_mM=pr_half,
+        reaction_mod_pr_exponent=pr_exp,
+        reaction_mod_pr_valid=pr_valid,
+        reaction_mod_motor_cw=motor_cw,
+        reaction_mod_ext_signals=ext_sig,
+    )
+
+
 def bind_extended(spec, declaration):
     """Bind FR-89 extended layout and state on top of legacy ``bind`` (used only by
     ``ExtendedLocalSpeciesReactions``)."""
@@ -3047,6 +4745,7 @@ def bind_extended(spec, declaration):
     layout["reaction_route_gamma0"] = route_gamma0
     layout["reaction_factor_basal"] = factor_basal
     layout["reaction_routed_node_mask"] = routed_node_mask
+    layout.update(_bind_constitutive_modifiers(declaration))
     state["reaction_route_heat_pJ"] = np.zeros(count, dtype=np.float64)
     return state, layout
 
@@ -3153,7 +4852,642 @@ def _log_sum_exp_share(y, m_share, *, xp):
     return shift + xp.log(total)
 
 
-def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
+def _has_constitutive_modifiers(p) -> bool:
+    """Static predicate: True iff layout ``p`` binds at least one FR-89 constitutive modifier.
+    False on all non-modifier ExtendedLocalSpeciesReactions worlds and synthetic layouts,
+    guaranteeing strict 0-diff jaxpr invariance when constitutive modifiers are unused."""
+    mod_kind = getattr(p, "reaction_mod_kind", None)
+    return mod_kind is not None and mod_kind.shape[0] > 0
+
+
+def _constitutive_modifier_kwargs(p, motor_cw, external_signals):
+    """Forward modifier runtime overrides iff ``p`` binds constitutive modifiers; fail closed
+    when non-None overrides are passed to a non-modifier extended world (0 JAX ops when None)."""
+    if _has_constitutive_modifiers(p):
+        return dict(motor_cw=motor_cw, external_signals=external_signals)
+    if motor_cw is not None:
+        raise ConfigError(
+            f"{LAW_ID}: motor_cw supplied on a reaction network with no constitutive modifiers"
+        )
+    if external_signals is not None:
+        raise ConfigError(
+            f"{LAW_ID}: external_signals supplied on a reaction network with no constitutive "
+            "modifiers"
+        )
+    return {}
+
+
+def _unwrap_declaration(declaration_or_spec):
+    if type(declaration_or_spec) is Reactions:
+        return declaration_or_spec
+    model = getattr(declaration_or_spec, "model", declaration_or_spec)
+    for op_decl in getattr(model, "operators", ()):
+        if getattr(op_decl, "law", None) == LAW_ID:
+            return op_decl
+    raise ConfigError(f"Expected a {LAW_ID} Reactions declaration or CompositeSpec")
+
+
+def pack_motor_cw(declaration_or_spec, cw_by_shaft=None):
+    """Pack a runtime shaft state dict ``{shaft_index: 0|1}`` or sequence into the float64
+    ``[n_shafts]`` array consumed by ``reaction_mod_motor_cw`` / ``motor_cw=``."""
+    decl = _unwrap_declaration(declaration_or_spec)
+    info = _collect_modifier_structure(decl)
+    n_shafts = info["n_shafts"]
+    out = np.asarray(info["motor_default_cw"], dtype=np.float64).copy()
+    if cw_by_shaft is None:
+        return out
+    if isinstance(cw_by_shaft, dict):
+        for k, v in cw_by_shaft.items():
+            if type(k) is not int or not (0 <= k < n_shafts):
+                raise ConfigError(
+                    f"{LAW_ID}: invalid motor shaft index {k!r} (valid range: 0..{n_shafts - 1})"
+                )
+            if type(v) is bool:
+                out[k] = 1.0 if v else 0.0
+            elif type(v) in (int, float) and v in (0, 1):
+                out[k] = float(v)
+            else:
+                raise ConfigError(
+                    f"{LAW_ID}: motor shaft {k} state must be binary 0/1 or bool (got {v!r})"
+                )
+        return out
+    arr = np.asarray(cw_by_shaft, dtype=np.float64)
+    if arr.shape != (n_shafts,):
+        raise ConfigError(
+            f"{LAW_ID}: motor_cw sequence must have shape ({n_shafts},) (got {arr.shape})"
+        )
+    if not np.all(np.isfinite(arr) & ((arr == 0.0) | (arr == 1.0))):
+        raise ConfigError(f"{LAW_ID}: motor_cw values must be binary 0 or 1")
+    return arr.copy()
+
+
+def pack_external_signals(declaration_or_spec, signals=None):
+    """Pack a runtime external signal dict ``{signal_id: value}`` into the float64 ``[n_ext]``
+    array consumed by ``reaction_mod_ext_signals`` / ``external_signals=``."""
+    decl = _unwrap_declaration(declaration_or_spec)
+    info = _collect_modifier_structure(decl)
+    ext_index = info["ext_index"]
+    out = np.asarray([dv for _, dv in info["ext_signals"]], dtype=np.float64).copy()
+    if signals is None:
+        return out
+    if not isinstance(signals, dict):
+        arr = np.asarray(signals, dtype=np.float64)
+        if arr.shape != out.shape:
+            raise ConfigError(
+                f"{LAW_ID}: external_signals array must have shape {out.shape} (got {arr.shape})"
+            )
+        if not np.all(np.isfinite(arr)):
+            raise ConfigError(f"{LAW_ID}: external_signals values must be finite")
+        return arr.copy()
+    for name, val in signals.items():
+        if name not in ext_index:
+            raise ConfigError(f"{LAW_ID}: unknown external signal channel {name!r}")
+        out[ext_index[name]] = _number(val, f"external signal {name!r}")
+    return out
+
+
+def _resolve_motor_cw(motor_cw, p, n_nodes, *, xp):
+    n_shafts = p.reaction_mod_motor_cw.shape[0]
+    if n_shafts == 0:
+        if motor_cw is not None:
+            if isinstance(motor_cw, dict) and len(motor_cw) > 0:
+                raise ConfigError(f"{LAW_ID}: motor_cw supplied but no motor shafts are declared")
+            if not isinstance(motor_cw, dict) and xp.asarray(motor_cw).size > 0:
+                raise ConfigError(f"{LAW_ID}: motor_cw supplied but no motor shafts are declared")
+        return xp.zeros((0, n_nodes), dtype=xp.float64), xp.asarray(True)
+    if motor_cw is None:
+        cw_1d = xp.asarray(p.reaction_mod_motor_cw, dtype=xp.float64)
+        cw_2d = xp.broadcast_to(cw_1d[:, None], (n_shafts, n_nodes))
+    elif isinstance(motor_cw, dict):
+        base = np.array(p.reaction_mod_motor_cw, dtype=np.float64, copy=True)
+        for k, v in motor_cw.items():
+            if type(k) is not int or not (0 <= k < n_shafts):
+                raise ConfigError(
+                    f"{LAW_ID}: invalid motor shaft index {k!r} (valid range: 0..{n_shafts - 1})"
+                )
+            if type(v) is bool:
+                base[k] = 1.0 if v else 0.0
+            elif type(v) in (int, float) and v in (0, 1):
+                base[k] = float(v)
+            else:
+                raise ConfigError(
+                    f"{LAW_ID}: motor shaft {k} state must be binary 0/1 or bool (got {v!r})"
+                )
+        cw_1d = xp.asarray(base, dtype=xp.float64)
+        cw_2d = xp.broadcast_to(cw_1d[:, None], (n_shafts, n_nodes))
+    else:
+        arr = xp.asarray(motor_cw, dtype=xp.float64)
+        if arr.ndim == 1:
+            if arr.shape[0] != n_shafts:
+                raise ConfigError(
+                    f"{LAW_ID}: motor_cw must have length {n_shafts} (got {arr.shape[0]})"
+                )
+            cw_2d = xp.broadcast_to(arr[:, None], (n_shafts, n_nodes))
+        elif arr.ndim == 2:
+            if arr.shape != (n_shafts, n_nodes):
+                raise ConfigError(
+                    f"{LAW_ID}: 2D motor_cw must have shape ({n_shafts}, {n_nodes}) "
+                    f"(got {arr.shape})"
+                )
+            cw_2d = arr
+        else:
+            raise ConfigError(f"{LAW_ID}: motor_cw must be 1D or 2D (got ndim={arr.ndim})")
+    cw_valid = xp.all(xp.isfinite(cw_2d) & ((cw_2d == 0.0) | (cw_2d == 1.0)))
+    return cw_2d, cw_valid
+
+
+def _resolve_external_signals(external_signals, p, n_nodes, *, xp):
+    n_ext = p.reaction_mod_ext_signals.shape[0]
+    if n_ext == 0:
+        if external_signals is not None:
+            if isinstance(external_signals, dict) and len(external_signals) > 0:
+                raise ConfigError(
+                    f"{LAW_ID}: external_signals supplied but no external signal channels declared"
+                )
+            if not isinstance(external_signals, dict) and xp.asarray(external_signals).size > 0:
+                raise ConfigError(
+                    f"{LAW_ID}: external_signals supplied but no external signal channels declared"
+                )
+        return xp.zeros((0, n_nodes), dtype=xp.float64), xp.asarray(True)
+    if external_signals is None:
+        ext_1d = xp.asarray(p.reaction_mod_ext_signals, dtype=xp.float64)
+        ext_2d = xp.broadcast_to(ext_1d[:, None], (n_ext, n_nodes))
+    elif isinstance(external_signals, dict):
+        base = np.array(p.reaction_mod_ext_signals, dtype=np.float64, copy=True)
+        for k, v in external_signals.items():
+            if type(k) is not int or not (0 <= k < n_ext):
+                raise ConfigError(
+                    f"{LAW_ID}: external_signals dict key {k!r} must be an int index in "
+                    f"[0, {n_ext}) (use pack_external_signals(declaration, dict) for named signals)"
+                )
+            base[k] = _number(v, f"external_signals[{k}]")
+        ext_1d = xp.asarray(base, dtype=xp.float64)
+        ext_2d = xp.broadcast_to(ext_1d[:, None], (n_ext, n_nodes))
+    else:
+        arr = xp.asarray(external_signals, dtype=xp.float64)
+        if arr.ndim == 1:
+            if arr.shape[0] != n_ext:
+                raise ConfigError(
+                    f"{LAW_ID}: external_signals must have length {n_ext} (got {arr.shape[0]})"
+                )
+            ext_2d = xp.broadcast_to(arr[:, None], (n_ext, n_nodes))
+        elif arr.ndim == 2:
+            if arr.shape != (n_ext, n_nodes):
+                raise ConfigError(
+                    f"{LAW_ID}: 2D external_signals must have shape ({n_ext}, {n_nodes}) "
+                    f"(got {arr.shape})"
+                )
+            ext_2d = arr
+        else:
+            raise ConfigError(
+                f"{LAW_ID}: external_signals must be 1D or 2D (got ndim={arr.ndim})"
+            )
+    ext_valid = xp.all(xp.isfinite(ext_2d))
+    return ext_2d, ext_valid
+
+
+def _weighted_log_activity(weights_mat, log_vals, *, xp):
+    """Overflow/underflow-safe and JAX-AD-safe ``log(sum_t w[k, t] * exp(log_vals[t, n]))``
+    where every row of ``weights_mat`` [K, N_team] is non-negative with positive row sum."""
+    k_rows = weights_mat.shape[0]
+    pos = weights_mat > 0.0
+    safe_w = xp.where(pos, weights_mat, 1.0)
+    log_terms = xp.log(safe_w)[:, :, None] + log_vals[None, :, :]
+    first_idx = xp.argmax(pos, axis=1)
+    fallback = log_terms[xp.arange(k_rows), first_idx, :]
+    masked_terms = xp.where(pos[:, :, None], log_terms, fallback[:, None, :])
+    m_max = xp.max(masked_terms, axis=1)
+    finite_m = xp.isfinite(m_max)
+    safe_m = xp.where(finite_m, m_max, 0.0)
+    active = pos[:, :, None] & finite_m[:, None, :] & xp.isfinite(log_terms)
+    scaled = xp.where(
+        active,
+        xp.exp(xp.where(active, log_terms - safe_m[:, None, :], 0.0)),
+        0.0,
+    )
+    sum_scaled = species_sum(xp.moveaxis(scaled, 1, 0), xp=xp)
+    return xp.where(finite_m, safe_m + xp.log(xp.where(finite_m, sum_scaled, 1.0)), m_max)
+
+
+def evaluate_collective_teams(
+    c,
+    log_c,
+    p,
+    *,
+    xp=jnp,
+    external_signals=None,
+    pos_a=None,
+    nonneg_a=None,
+    node_mask=None,
+):
+    """Evaluate all declared ``collective_team_activity`` ensembles on concentrations ``c`` and
+    ``log_c`` [rows, node].
+
+    Returns ``(log_ch_a, log_ch_1ma, log_wt, team_valid)`` where:
+    - ``log_ch_a`` [N_team + N_ens, node]: overflow/underflow-safe ``ln(a_c)`` per team channel
+      followed by each ensemble's abundance-weighted mean ``ln(mean_a)``;
+    - ``log_ch_1ma`` [N_team + N_ens, node]: cancellation-free ``ln(1 - a_c)`` & ``ln(1 - mean_a)``;
+    - ``log_wt`` [N_wt, node]: custom non-negative weighted team combinations ``ln(sum w_t a_t)``;
+    - ``team_valid``: scalar bool, True iff runtime external signals, referenced species inputs
+      (non-negative finite, non-0/0 ratios, strictly positive proton sensors), and team logits are
+      all valid on ``node_mask``.
+    """
+    n_teams = p.reaction_mod_team_params.shape[0]
+    n_nodes = c.shape[1]
+    if n_teams == 0:
+        empty = xp.zeros((0, n_nodes), dtype=xp.float64)
+        _, ext_valid = _resolve_external_signals(external_signals, p, n_nodes, xp=xp)
+        return empty, empty, empty, ext_valid
+
+    if pos_a is None or nonneg_a is None:
+        fin_c = xp.isfinite(c)
+        safe_fin_c = xp.where(fin_c, c, 0.0)
+        if pos_a is None:
+            pos_a = fin_c & (safe_fin_c > 0.0)
+        if nonneg_a is None:
+            nonneg_a = fin_c & (safe_fin_c >= 0.0)
+    if node_mask is None:
+        node_mask = xp.ones(n_nodes, dtype=bool)
+    c_safe = xp.where(pos_a, c, 0.0)
+    amt_ok = xp.asarray(True)
+
+    w_tw = p.reaction_mod_team_weight_species.shape[1]
+    if w_tw > 0:
+        w_sp = p.reaction_mod_team_weight_species
+        w_valid = p.reaction_mod_team_weight_valid[:, :, None]
+        w_val = p.reaction_mod_team_weight_val[:, :, None]
+        amt_ok = amt_ok & xp.all(
+            xp.where(w_valid & node_mask[None, None, :], nonneg_a[w_sp, :], True)
+        )
+        w_active = w_valid & (w_val != 0.0)
+        w_terms = xp.where(w_active, w_val * xp.where(w_active, c_safe[w_sp, :], 0.0), 0.0)
+        w_sum = species_sum(xp.moveaxis(w_terms, 1, 0), xp=xp)
+    else:
+        w_sum = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+
+    params = p.reaction_mod_team_params
+    rest_logit = params[:, 0:1]
+    site_logit = params[:, 1:2]
+    setpoint = params[:, 2:3]
+    total_scale = params[:, 3:4]
+    team_gain = params[:, 4:5]
+    sl_nz = site_logit != 0.0
+    raw_shift = xp.where(
+        sl_nz, site_logit * xp.where(sl_nz, w_sum / total_scale - setpoint, 0.0), 0.0
+    )
+
+    n_shift = p.reaction_mod_team_shift_kind.shape[0]
+    ext_vals, ext_valid = _resolve_external_signals(external_signals, p, n_nodes, xp=xp)
+    if n_shift > 0:
+        sh_kind = p.reaction_mod_team_shift_kind[:, None]
+        sh_p = p.reaction_mod_team_shift_params
+        gain = sh_p[:, 0:1]
+        ref = sh_p[:, 1:2]
+        scale = sh_p[:, 2:3]
+        has_sensor = sh_p[:, 3:4] > 0.5
+        thermal_mV = sh_p[:, 4:5]
+        ref_h_mM = sh_p[:, 5:6]
+        sp0 = p.reaction_mod_team_shift_sp[:, 0]
+        sp1 = p.reaction_mod_team_shift_sp[:, 1]
+        sp2 = p.reaction_mod_team_shift_sp[:, 2]
+        if ext_vals.shape[0] > 0:
+            safe_ext_idx = xp.maximum(p.reaction_mod_team_shift_ext, 0)
+            u_ext_raw = xp.where(
+                (p.reaction_mod_team_shift_ext >= 0)[:, None], ext_vals[safe_ext_idx, :], 0.0
+            )
+            u_ext = xp.where(xp.isfinite(u_ext_raw), u_ext_raw, 0.0)
+        else:
+            u_ext = xp.zeros((n_shift, n_nodes), dtype=xp.float64)
+        # 1: linear_fraction (exact c == 0 limit; fail closed on negative/non-finite).
+        is_sh1 = sh_kind == 1
+        sh1_ok = xp.all(xp.where(is_sh1 & node_mask[None, :], nonneg_a[sp0, :], True))
+        val1 = xp.where(is_sh1, gain * (xp.where(is_sh1, c_safe[sp0, :], 0.0) / scale - ref), 0.0)
+        # 2: ratio (exact 0/c = 0 and c/0 = 1 limits; fail closed on 0/0 or negative/non-finite).
+        is_sh2 = sh_kind == 2
+        pos_num = pos_a[sp0, :]
+        pos_den = pos_a[sp1, :]
+        nn_num = nonneg_a[sp0, :]
+        nn_den = nonneg_a[sp1, :]
+        sh2_ok = xp.all(
+            xp.where(is_sh2 & node_mask[None, :], nn_num & nn_den & (pos_num | pos_den), True)
+        )
+        both_pos = is_sh2 & pos_num & pos_den
+        dlog = xp.where(both_pos, log_c[sp0, :] - log_c[sp1, :], 0.0)
+        frac2_pos = xp.exp(-xp.logaddexp(0.0, -dlog))
+        frac2 = xp.where(both_pos, frac2_pos, xp.where(pos_num & ~pos_den, 1.0, 0.0))
+        val2 = xp.where(is_sh2, gain * (frac2 - ref), 0.0)
+        # 3 & 4: pmf_logistic & pmf_tanh (optional log-ratio proton sensor requires c > 0).
+        is_sh34 = (sh_kind == 3) | (sh_kind == 4)
+        use_sensor = is_sh34 & has_sensor
+        sensor_pos = pos_a[sp0, :] & pos_a[sp1, :] & pos_a[sp2, :]
+        sh_sensor_ok = xp.all(xp.where(use_sensor & node_mask[None, :], sensor_pos, True))
+        safe_sensor = use_sensor & sensor_pos
+        sensor_delta = xp.where(
+            safe_sensor,
+            thermal_mV
+            * (
+                xp.where(safe_sensor, log_c[sp0, :], 0.0)
+                - xp.where(safe_sensor, log_c[sp1, :], 0.0)
+                + xp.log(xp.where(use_sensor, ref_h_mM, 1.0))
+                - xp.where(safe_sensor, log_c[sp2, :], 0.0)
+            ),
+            0.0,
+        )
+        pmf_arg = xp.where(is_sh34, (u_ext + sensor_delta - ref) / scale, 0.0)
+        val3 = gain * (xp.exp(-xp.logaddexp(0.0, -pmf_arg)) - 0.5)
+        val4 = gain * xp.tanh(pmf_arg)
+        # 5: external_signal
+        val5 = gain * (u_ext - ref)
+        amt_ok = amt_ok & sh1_ok & sh2_ok & sh_sensor_ok
+        shift_val = xp.where(
+            is_sh1,
+            val1,
+            xp.where(
+                is_sh2,
+                val2,
+                xp.where(sh_kind == 3, val3, xp.where(sh_kind == 4, val4, val5)),
+            ),
+        )
+        target = p.reaction_mod_team_shift_target
+        stage = p.reaction_mod_team_shift_stage[None, :]
+        local_mask = (target & (stage == 0))[:, :, None]
+        shared_mask = (target & (stage == 1))[:, :, None]
+        logit_mask = (target & (stage == 2))[:, :, None]
+        local_add = species_sum(
+            xp.moveaxis(xp.where(local_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        )
+        shared_add = species_sum(
+            xp.moveaxis(xp.where(shared_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        )
+        logit_add = species_sum(
+            xp.moveaxis(xp.where(logit_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        )
+        raw_shift = raw_shift + local_add
+    else:
+        shared_add = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        logit_add = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+
+    mix = p.reaction_mod_team_mixture[:, :, None]
+    mix_nz = mix != 0.0
+    coupled = species_sum(
+        xp.moveaxis(
+            xp.where(mix_nz, mix * xp.where(mix_nz, raw_shift[None, :, :], 0.0), 0.0), 1, 0
+        ),
+        xp=xp,
+    )
+    tg_nz = team_gain != 0.0
+    scaled_team = xp.where(tg_nz, team_gain * xp.where(tg_nz, coupled + shared_add, 0.0), 0.0)
+    z = rest_logit + scaled_team + logit_add
+    z_finite = xp.all(xp.where(node_mask[None, :], xp.isfinite(z) & xp.isfinite(raw_shift), True))
+    log_a = -xp.logaddexp(0.0, -z)
+    log_1ma = -xp.logaddexp(0.0, z)
+    ens_abund = p.reaction_mod_team_ens_abund
+    log_mean_a = _weighted_log_activity(ens_abund, log_a, xp=xp)
+    log_mean_1ma = _weighted_log_activity(ens_abund, log_1ma, xp=xp)
+    log_ch_a = xp.concatenate((log_a, log_mean_a), axis=0)
+    log_ch_1ma = xp.concatenate((log_1ma, log_mean_1ma), axis=0)
+
+    n_wt = p.reaction_mod_team_custom_weights.shape[0]
+    if n_wt > 0:
+        log_wt = _weighted_log_activity(p.reaction_mod_team_custom_weights, log_a, xp=xp)
+    else:
+        log_wt = xp.zeros((0, n_nodes), dtype=xp.float64)
+    team_valid = ext_valid & amt_ok & z_finite
+    return log_ch_a, log_ch_1ma, log_wt, team_valid
+
+
+def evaluate_constitutive_modifiers(
+    amounts, net, p, *, xp=jnp, motor_cw=None, external_signals=None
+):
+    """Evaluate all six thermodynamically neutral constitutive kinetic modifiers on ``amounts``
+    [rows, node] for ``ExtendedLocalSpeciesReactions``.
+
+    Returns ``(route_log_mod, route_mod_active, mod_valid)``:
+    - ``route_log_mod`` [route]: composed sum of ``ln(m_k)`` across all modifiers attached to each
+      route (``0.0`` where no modifiers attach or where a discrete gate or zero binding factor is
+      zero);
+    - ``route_mod_active`` [route] bool: True iff every attached modifier is strictly positive;
+    - ``mod_valid`` scalar bool: True iff all runtime inputs (binary shaft states, finite external
+      signals, non-negative finite referenced amounts, valid ratios/sensors) and all active
+      modifier log-factors are finite.
+    """
+    n_routes = net.node.shape[0]
+    if not _has_constitutive_modifiers(p):
+        _constitutive_modifier_kwargs(p, motor_cw, external_signals)
+        return (
+            xp.zeros(n_routes, dtype=xp.float64),
+            xp.ones(n_routes, dtype=bool),
+            xp.asarray(True),
+        )
+    fin_v = xp.isfinite(net.volume)
+    vol_ok = fin_v & (xp.where(fin_v, net.volume, 0.0) > 0.0)
+    safe_vol_node = xp.where(vol_ok, net.volume, 1.0)
+    fin_a = xp.isfinite(amounts)
+    safe_fin_a = xp.where(fin_a, amounts, 0.0)
+    pos_a = fin_a & (safe_fin_a > 0.0)
+    nonneg_a = fin_a & (safe_fin_a >= 0.0)
+    safe_pos_a = xp.where(pos_a, amounts, 1.0)
+    c = xp.where(pos_a, amounts, 0.0) / safe_vol_node[None, :]
+    log_c = xp.log(safe_pos_a) - xp.log(safe_vol_node)[None, :]
+    n_nodes = c.shape[1]
+
+    kind = p.reaction_mod_kind
+    int0 = p.reaction_mod_int0
+    int1 = p.reaction_mod_int1
+    f0 = p.reaction_mod_float0
+    f1 = p.reaction_mod_float1
+    mod_node = net.node[p.reaction_mod_route]
+    active_node = net.mask
+    mod_node_active = active_node[mod_node]
+    vol_valid = xp.all(xp.where(mod_node_active, vol_ok[mod_node], True))
+    n_mod = kind.shape[0]
+
+    mod_log = xp.zeros(n_mod, dtype=xp.float64)
+    mod_zero = xp.zeros(n_mod, dtype=bool)
+
+    # 1 & 3: collective_team_activity and rational_activity_factor.
+    n_teams = p.reaction_mod_team_params.shape[0]
+    if n_teams > 0:
+        team_node_mask = (
+            _node_sum(
+                (((kind == 1) | (kind == 3)) & mod_node_active).astype(xp.float64),
+                mod_node,
+                n_nodes,
+                xp=xp,
+            )
+            > 0.0
+        )
+    else:
+        team_node_mask = active_node
+    log_ch_a, log_ch_1ma, log_wt, team_valid = evaluate_collective_teams(
+        c,
+        log_c,
+        p,
+        xp=xp,
+        external_signals=external_signals,
+        pos_a=pos_a,
+        nonneg_a=nonneg_a,
+        node_mask=team_node_mask,
+    )
+    if n_teams > 0:
+        is_ct = kind == 1
+        is_ct_ch = is_ct & (int1 != 2)
+        safe_ct_ch = xp.where(is_ct_ch, int0, 0)
+        ct_log = xp.where(
+            int1 == 0, log_ch_a[safe_ct_ch, mod_node], log_ch_1ma[safe_ct_ch, mod_node]
+        )
+        if log_wt.shape[0] > 0:
+            is_ct_wt = is_ct & (int1 == 2)
+            safe_wt = xp.where(is_ct_wt, int0, 0)
+            ct_log = xp.where(is_ct_wt, log_wt[safe_wt, mod_node], ct_log)
+        mod_log = xp.where(is_ct, ct_log, mod_log)
+
+        is_ra = kind == 3
+        safe_ra_ch = xp.where(is_ra, int0, 0)
+        ra_log_src = xp.where(
+            is_ra,
+            xp.where(
+                int1 == 0,
+                log_ch_a[safe_ra_ch, mod_node],
+                log_ch_1ma[safe_ra_ch, mod_node],
+            ),
+            0.0,
+        )
+        ra_a = xp.where(is_ra, xp.exp(ra_log_src), 0.0)
+        safe_ra_f0 = xp.where(is_ra, f0, 1.0)
+        safe_ra_f1 = xp.where(is_ra, f1, 0.0)
+        ra_log = xp.log(safe_ra_f0 + safe_ra_f1) - xp.log(safe_ra_f0 + ra_a)
+        mod_log = xp.where(is_ra, ra_log, mod_log)
+
+    # 2: workload_competition (overflow-safe shifted log-sum-exp denominator; exact c == 0 limit).
+    wc_ok = xp.asarray(True)
+    n_wc = p.reaction_mod_wc_params.shape[0]
+    if n_wc > 0:
+        budget = p.reaction_mod_wc_params[:, 0:1]
+        half = p.reaction_mod_wc_params[:, 1:2]
+        log_half = xp.log(half)
+        demand = p.reaction_mod_wc_demand
+        pos_d = demand > 0.0
+        safe_d = xp.where(pos_d, demand, 1.0)
+        wc_sp = p.reaction_mod_wc_species
+        wc_has_cof = p.reaction_mod_wc_has_cofactor[:, :, None]
+        wc_cof = p.reaction_mod_wc_cofactor
+        wc_sp_pos = pos_a[wc_sp, :]
+        wc_sp_nn = nonneg_a[wc_sp, :]
+        wc_cof_pos = (~wc_has_cof) | pos_a[wc_cof, :]
+        wc_cof_nn = (~wc_has_cof) | nonneg_a[wc_cof, :]
+        pos_t = pos_d[:, :, None] & wc_sp_pos & wc_cof_pos
+        wc_nn_2d = xp.all(xp.where(pos_d[:, :, None], wc_sp_nn & wc_cof_nn, True), axis=1)
+        log_c_sp = xp.where(pos_t, log_c[wc_sp, :], 0.0)
+        log_c_cof = xp.where(pos_t & wc_has_cof, log_c[wc_cof, :], 0.0)
+        log_t = xp.log(safe_d)[:, :, None] + log_c_sp + log_c_cof
+        m_terms = xp.where(pos_t, log_t, log_half[:, :, None])
+        m_max = xp.maximum(log_half, xp.max(m_terms, axis=1))
+        exp_half = xp.exp(log_half - m_max)
+        exp_terms = xp.where(
+            pos_t,
+            xp.exp(xp.where(pos_t, log_t - m_max[:, None, :], 0.0)),
+            0.0,
+        )
+        denom_scaled = exp_half + species_sum(xp.moveaxis(exp_terms, 1, 0), xp=xp)
+        log_wc = xp.log(budget) - (m_max + xp.log(denom_scaled))
+        is_wc = kind == 2
+        safe_wc = xp.where(is_wc, int0, 0)
+        mod_log = xp.where(is_wc, log_wc[safe_wc, mod_node], mod_log)
+        wc_ok = xp.all(xp.where(is_wc & mod_node_active, wc_nn_2d[safe_wc, mod_node], True))
+
+    # 4: power_binding (exact integer exponent m >= 1 in log space; exact c == 0 zero-gate).
+    is_pb = kind == 4
+    safe_pb_sp = xp.where(is_pb, int0, 0)
+    pb_pos = pos_a[safe_pb_sp, mod_node]
+    pb_nn = nonneg_a[safe_pb_sp, mod_node]
+    pb_zero = is_pb & pb_nn & ~pb_pos
+    pb_ok = xp.all(xp.where(is_pb & mod_node_active, pb_nn, True))
+    safe_pb_f0 = xp.where(is_pb, f0, 1.0)
+    safe_pb_log_c = xp.where(is_pb & pb_pos, log_c[safe_pb_sp, mod_node], 0.0)
+    pb_exp = xp.where(is_pb, int1.astype(xp.float64), 0.0)
+    pb_log = pb_exp * (safe_pb_log_c - xp.log(safe_pb_f0))
+    mod_log = xp.where(is_pb & pb_pos, pb_log, mod_log)
+    mod_zero = mod_zero | pb_zero
+
+    # 5: discrete_motor_gate (binary CW/CCW state; supports exact 0.0 gate without log(0)).
+    cw_2d, cw_valid = _resolve_motor_cw(motor_cw, p, n_nodes, xp=xp)
+    if cw_2d.shape[0] > 0:
+        is_mg = kind == 5
+        safe_sh = xp.where(is_mg, int0, 0)
+        is_cw = cw_2d[safe_sh, mod_node] != 0.0
+        gate_val = xp.where(
+            int1 == 0,
+            xp.where(is_cw, f0, 1.0),
+            xp.where(
+                int1 == 1,
+                xp.where(is_cw, f1, 0.0),
+                xp.where(is_cw, 1.0 - f1, 1.0),
+            ),
+        )
+        mg_zero = is_mg & (gate_val == 0.0)
+        mg_log = xp.log(xp.where(is_mg & ~mg_zero, gate_val, 1.0))
+        mod_log = xp.where(is_mg, mg_log, mod_log)
+        mod_zero = mod_zero | mg_zero
+
+    # 6: precursor_renewal (overflow/underflow-safe product of (P_i / (c_i + K_i))^n_i;
+    # exact finite limit (P_i / K_i)^n_i at c_i == 0).
+    pr_ok = xp.asarray(True)
+    n_pr = p.reaction_mod_pr_species.shape[0]
+    if n_pr > 0:
+        valid_pr = p.reaction_mod_pr_valid[:, :, None]
+        pr_sp = p.reaction_mod_pr_species
+        pr_pos = pos_a[pr_sp, :]
+        pr_nn = nonneg_a[pr_sp, :]
+        pr_nn_2d = xp.all(xp.where(valid_pr, pr_nn, True), axis=1)
+        log_p_i = xp.log(p.reaction_mod_pr_scale_mM)[:, :, None]
+        log_k_i = xp.log(p.reaction_mod_pr_half_mM)[:, :, None]
+        pr_use_pos = valid_pr & pr_pos
+        safe_log_c_i = xp.where(pr_use_pos, log_c[pr_sp, :], 0.0)
+        log_denom_i = xp.where(pr_use_pos, xp.logaddexp(safe_log_c_i, log_k_i), log_k_i)
+        n_i = p.reaction_mod_pr_exponent[:, :, None]
+        pr_terms = xp.where(valid_pr, n_i * (log_p_i - log_denom_i), 0.0)
+        log_pr = species_sum(xp.moveaxis(pr_terms, 1, 0), xp=xp)
+        is_pr = kind == 6
+        safe_pr = xp.where(is_pr, int0, 0)
+        mod_log = xp.where(is_pr, log_pr[safe_pr, mod_node], mod_log)
+        pr_ok = xp.all(xp.where(is_pr & mod_node_active, pr_nn_2d[safe_pr, mod_node], True))
+
+    # Compose multiple modifiers per route via deterministic serial left-fold (species_sum).
+    pad_log = xp.concatenate((mod_log, xp.zeros((1,), dtype=xp.float64)), axis=0)
+    pad_zero = xp.concatenate((mod_zero, xp.zeros((1,), dtype=bool)), axis=0)
+    slots = p.reaction_mod_route_slot
+    gathered_log = pad_log[slots]
+    gathered_zero = pad_zero[slots]
+    route_mod_active = ~xp.any(gathered_zero, axis=1)
+    route_log_mod = xp.where(
+        route_mod_active, species_sum(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
+    )
+    mod_valid = (
+        vol_valid
+        & team_valid
+        & wc_ok
+        & pb_ok
+        & cw_valid
+        & pr_ok
+        & xp.all(
+            xp.where(route_mod_active & active_node[net.node], xp.isfinite(route_log_mod), True)
+        )
+    )
+    return route_log_mod, route_mod_active, mod_valid
+
+
+def _extended_route_rates(
+    amounts,
+    net,
+    p,
+    *,
+    xp,
+    include_consumption=True,
+    motor_cw=None,
+    external_signals=None,
+    return_mod_valid=False,
+):
     """Evaluate FR-89 extended route rates and unidirectional (forward, reverse) fluxes in log
     space (using log(c) - log(K) and logaddexp(0, log(c) - log(K)) with zero c/K divisions)."""
     node_col = net.node[:, None]
@@ -3221,7 +5555,20 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
 
     # FR-89 passive saturable detailed-balance branch (log-space ratios, common_modular / independent).
     is_ps = net.passive_saturable
-    ps_active = is_ps & net.on & (p.reaction_rate_constant > 0.0)
+    has_mods = _has_constitutive_modifiers(p)
+    if has_mods:
+        route_log_mod, route_mod_active, mod_valid = evaluate_constitutive_modifiers(
+            amounts,
+            net,
+            p,
+            xp=xp,
+            motor_cw=motor_cw,
+            external_signals=external_signals,
+        )
+        ps_active = is_ps & net.on & (p.reaction_rate_constant > 0.0) & route_mod_active
+    else:
+        ps_active = is_ps & net.on & (p.reaction_rate_constant > 0.0)
+        mod_valid = True
     entry_sat = p.reaction_entry_saturated
     entry_log_k_eff = xp.where(entry_sat, xp.log(p.reaction_entry_km_mM), log_c0)
     entry_log_ratio = entry_log_c - entry_log_k_eff
@@ -3263,6 +5610,8 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         + xp.where(net.has_catalyst & is_ps, log_c_cat, 0.0)
         + log_phi_all
     )
+    if has_mods:
+        log_pref = log_pref + xp.where(ps_active, route_log_mod, 0.0)
     lse_pos = _log_sum_exp_share(xp.where(ps_active, ps_y, 0.0), m_share, xp=xp)
     lse_neg = _log_sum_exp_share(xp.where(ps_active, -ps_y, 0.0), m_share, xp=xp)
     log_ps_fwd = xp.where(ps_active, log_pref + log_n_plus - log_d - lse_pos, 0.0)
@@ -3346,7 +5695,8 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
     forward = xp.where(is_ps, ps_forward, xp.where(net.passive_ideal, ideal_forward, driven))
     reverse = xp.where(is_ps, ps_reverse, xp.where(net.passive_ideal, ideal_reverse, 0.0))
     if not include_consumption:
-        return Rates(rate, affinity, None), (forward, reverse)
+        out_pair = (Rates(rate, affinity, None), (forward, reverse))
+        return (*out_pair, mod_valid) if return_mod_valid else out_pair
     consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
     consumption = xp.where(
         net.passive[:, None],
@@ -3354,7 +5704,8 @@ def _extended_route_rates(amounts, net, p, *, xp, include_consumption=True):
         + produced * xp.where(produced > 0.0, reverse[:, None], 0.0),
         consumed * xp.where(consumed > 0.0, driven[:, None], 0.0),
     )
-    return Rates(rate, affinity, consumption), (forward, reverse)
+    out_pair = (Rates(rate, affinity, consumption), (forward, reverse))
+    return (*out_pair, mod_valid) if return_mod_valid else out_pair
 
 
 def _extended_buffer_context(state, net, p, *, xp):
@@ -3474,9 +5825,22 @@ def _spectral_bound(net, forward, reverse, safe_denom, *, xp):
     return _h_spectral_bound(net, forward, reverse, safe_denom, 1.0, xp=xp)
 
 
-def _extended_stage_rates(amounts, net, p, h, *, xp):
+def _extended_stage_rates(amounts, net, p, h, *, xp, motor_cw=None, external_signals=None):
     pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
-    rates, gross = _extended_route_rates(amounts, net, p, xp=xp, include_consumption=False)
+    if _has_constitutive_modifiers(p):
+        rates, gross, mod_valid = _extended_route_rates(
+            amounts,
+            net,
+            p,
+            xp=xp,
+            include_consumption=False,
+            motor_cw=motor_cw,
+            external_signals=external_signals,
+            return_mod_valid=True,
+        )
+    else:
+        rates, gross = _extended_route_rates(amounts, net, p, xp=xp, include_consumption=False)
+        mod_valid = True
     safe_denom = xp.where((amounts > 0.0) & xp.isfinite(amounts), amounts, 1.0)
     hl = _h_consumption_load(net, gross[0], gross[1], safe_denom, h, xp=xp)
     h_rho = _h_spectral_bound(net, gross[0], gross[1], safe_denom, h, xp=xp)
@@ -3488,14 +5852,31 @@ def _extended_stage_rates(amounts, net, p, h, *, xp):
         & xp.all(xp.isfinite(h_rho))
     )
     ok = pos_ok & finite_ok & xp.all(hl <= THETA) & xp.all(h_rho <= THETA_STAB)
+    if _has_constitutive_modifiers(p):
+        ok = ok & mod_valid
     return rates, ok, xp.max(hl, initial=0.0), xp.max(h_rho, initial=0.0), gross
 
 
-def _extended_stage_rates_buffered(amounts, net, p, h, buf, *, xp):
+def _extended_stage_rates_buffered(
+    amounts, net, p, h, buf, *, xp, motor_cw=None, external_signals=None
+):
     pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
     safe_amounts = xp.where((amounts > 0.0) & xp.isfinite(amounts), amounts, 1.0)
     effective, h_mM, free_ok = _free_proton_amounts(safe_amounts, buf, net, xp=xp)
-    rates, gross = _extended_route_rates(effective, net, p, xp=xp, include_consumption=False)
+    if _has_constitutive_modifiers(p):
+        rates, gross, mod_valid = _extended_route_rates(
+            effective,
+            net,
+            p,
+            xp=xp,
+            include_consumption=False,
+            motor_cw=motor_cw,
+            external_signals=external_signals,
+            return_mod_valid=True,
+        )
+    else:
+        rates, gross = _extended_route_rates(effective, net, p, xp=xp, include_consumption=False)
+        mod_valid = True
     safe_vol = xp.where(net.mask, net.volume, 1.0)
     positive_h = buf.buffered & (h_mM > 0.0)
     safe_h = xp.where(positive_h, h_mM, 1.0)
@@ -3528,6 +5909,8 @@ def _extended_stage_rates_buffered(amounts, net, p, h, buf, *, xp):
         & xp.all(xp.isfinite(h_rho))
     )
     ok = pos_ok & finite_ok & free_ok & lag_ok & xp.all(hl <= THETA) & xp.all(h_rho <= THETA_STAB)
+    if _has_constitutive_modifiers(p):
+        ok = ok & mod_valid
     return rates, ok, xp.max(hl, initial=0.0), xp.max(h_rho, initial=0.0), h_mM, gross
 
 
@@ -3570,6 +5953,8 @@ def _extended_half_step_terms(
     active=None,
     outside_active=None,
     stages=False,
+    motor_cw=None,
+    external_signals=None,
 ):
     net = _extended_network(
         p, multiplier, xp=xp, volumes=volumes, active=active, outside_active=outside_active
@@ -3594,18 +5979,29 @@ def _extended_half_step_terms(
         )
         return h_stage * _change(norm, net, xp=xp) + _change(scaled, net, xp=xp)
 
+    mod_kw = (
+        dict(motor_cw=motor_cw, external_signals=external_signals)
+        if _has_constitutive_modifiers(p)
+        else {}
+    )
     if buf is None:
-        s1, ok1, l1, rho1, g1 = _extended_stage_rates(n, net, p, h, xp=xp)
+        s1, ok1, l1, rho1, g1 = _extended_stage_rates(n, net, p, h, xp=xp, **mod_kw)
         y2 = n + stage_dn_single(s1.rate)
-        s2, ok2, l2, rho2, g2 = _extended_stage_rates(y2, net, p, h, xp=xp)
+        s2, ok2, l2, rho2, g2 = _extended_stage_rates(y2, net, p, h, xp=xp, **mod_kw)
         y3 = n + stage_dn_pair(s1.rate, s2.rate)
-        s3, ok3, l3, rho3, g3 = _extended_stage_rates(y3, net, p, h, xp=xp)
+        s3, ok3, l3, rho3, g3 = _extended_stage_rates(y3, net, p, h, xp=xp, **mod_kw)
     else:
-        s1, ok1, l1, rho1, h_start, g1 = _extended_stage_rates_buffered(n, net, p, h, buf, xp=xp)
+        s1, ok1, l1, rho1, h_start, g1 = _extended_stage_rates_buffered(
+            n, net, p, h, buf, xp=xp, **mod_kw
+        )
         y2 = n + stage_dn_single(s1.rate)
-        s2, ok2, l2, rho2, _, g2 = _extended_stage_rates_buffered(y2, net, p, h, buf, xp=xp)
+        s2, ok2, l2, rho2, _, g2 = _extended_stage_rates_buffered(
+            y2, net, p, h, buf, xp=xp, **mod_kw
+        )
         y3 = n + stage_dn_pair(s1.rate, s2.rate)
-        s3, ok3, l3, rho3, _, g3 = _extended_stage_rates_buffered(y3, net, p, h, buf, xp=xp)
+        s3, ok3, l3, rho3, _, g3 = _extended_stage_rates_buffered(
+            y3, net, p, h, buf, xp=xp, **mod_kw
+        )
     big123 = (
         (xp.abs(s1.rate) > 1e300)
         | (xp.abs(s2.rate) > 1e300)
@@ -3878,7 +6274,14 @@ def _extended_reactions_half_step(
     active=None,
     outside_active=None,
     stages=False,
+    motor_cw=None,
+    external_signals=None,
 ):
+    mod_kw = (
+        dict(motor_cw=motor_cw, external_signals=external_signals)
+        if _has_constitutive_modifiers(p)
+        else {}
+    )
     if labels is None:
         step = _extended_half_step_terms(
             state,
@@ -3889,6 +6292,7 @@ def _extended_reactions_half_step(
             volumes=volumes,
             active=active,
             outside_active=outside_active,
+            **mod_kw,
         )
     elif stages:
         step, gross, amounts = _extended_half_step_terms(
@@ -3902,6 +6306,7 @@ def _extended_reactions_half_step(
             active=active,
             outside_active=outside_active,
             stages=True,
+            **mod_kw,
         )
     else:
         step, gross = _extended_half_step_terms(
@@ -3914,6 +6319,7 @@ def _extended_reactions_half_step(
             volumes=volumes,
             active=active,
             outside_active=outside_active,
+            **mod_kw,
         )
     rows = p.reaction_rows
     n = p.active.shape[0]
@@ -4056,18 +6462,25 @@ def _extended_one_way_moves(
     return out, arrival[:, :, None] * xp.where(own, made[at], 0.0)[:, None, :], ()
 
 
-def _extended_stage_report(state, control, p, dt, volumes=None):
+def _extended_stage_report(
+    state, control, p, dt, volumes=None, *, motor_cw=None, external_signals=None
+):
     multiplier = np.asarray(control.reaction_multiplier)
-    step = _extended_half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes)
+    mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
+    step = _extended_half_step_terms(
+        state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes, **mod_kw
+    )
     net = _extended_network(p, multiplier, xp=np, volumes=volumes)
     n = node_amounts(state, p, xp=np)
     buf = _extended_buffer_context(state, net, p, xp=np)
     if buf is None:
-        _, gross = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
+        _, gross = _extended_route_rates(n, net, p, xp=np, include_consumption=False, **mod_kw)
         denom = np.where((n > 0.0) & np.isfinite(n), n, 1.0)
     else:
         effective, h_mM, _ = _free_proton_amounts(n, buf, net, xp=np)
-        _, gross = _extended_route_rates(effective, net, p, xp=np, include_consumption=False)
+        _, gross = _extended_route_rates(
+            effective, net, p, xp=np, include_consumption=False, **mod_kw
+        )
         safe_vol = np.where(net.mask, net.volume, 1.0)
         positive_h = buf.buffered & (h_mM > 0.0)
         safe_h = np.where(positive_h, h_mM, 1.0)
@@ -4094,6 +6507,407 @@ def _extended_stage_report(state, control, p, dt, volumes=None):
     )
 
 
+def _modifier_signature_part(declaration):
+    """Static structural batch-signature contribution of constitutive modifiers (empty tuple when
+    no constitutive modifiers or team ensembles are declared, preserving exact FR-89 signatures)."""
+    if not (
+        declaration.collective_teams
+        or declaration.workload_classes
+        or declaration.motor_shaft_count is not None
+        or any(r.modifiers for r in declaration.reactions)
+    ):
+        return ()
+
+    def shift_sig(sh):
+        return (
+            sh.kind,
+            sh.species,
+            sh.species_den,
+            sh.signal_id,
+            sh.sensor_bound_species,
+            sh.sensor_free_species,
+            sh.proton_species,
+        )
+
+    def ens_sig(ens):
+        return (
+            ens.id,
+            _ensemble_mean_channel(ens),
+            tuple(
+                (
+                    t.id,
+                    tuple(sp for sp, _ in t.species_weights),
+                    tuple(shift_sig(s) for s in t.shifts),
+                )
+                for t in ens.teams
+            ),
+            tuple(shift_sig(s) for s in ens.shared_shifts),
+            tuple(shift_sig(s) for s in ens.logit_shifts),
+        )
+
+    def mod_sig(m):
+        if m.kind == MOD_COLLECTIVE_TEAM:
+            return (
+                m.kind,
+                m.mode,
+                m.channel,
+                tuple(ch for ch, _ in m.weights),
+                None if m.inline_ensemble is None else ens_sig(m.inline_ensemble),
+            )
+        if m.kind == MOD_WORKLOAD_COMPETITION:
+            if m.class_id is not None:
+                return (m.kind, "class", m.class_id)
+            return (m.kind, "inline", tuple((t.species, t.cofactor) for t in m.terms))
+        if m.kind == MOD_RATIONAL_ACTIVITY:
+            return (m.kind, m.channel, m.mode)
+        if m.kind == MOD_POWER_BINDING:
+            return (m.kind, m.species)
+        if m.kind == MOD_DISCRETE_MOTOR_GATE:
+            return (m.kind, m.shaft, m.mode)
+        return (m.kind, tuple(t.species for t in m.precursors))
+
+    return (
+        (
+            "constitutive_modifiers",
+            tuple(ens_sig(e) for e in declaration.collective_teams),
+            tuple(
+                (wc.id, tuple((t.species, t.cofactor) for t in wc.terms))
+                for wc in declaration.workload_classes
+            ),
+            declaration.motor_shaft_count,
+            tuple(tuple(mod_sig(m) for m in r.modifiers) for r in declaration.reactions),
+        ),
+    )
+
+
+def export_extended_reaction_graph(declaration_or_spec, spec=None):
+    """Read-only declarative export of an extended ``cells.operator.local_species_reactions@1``
+    reaction graph for downstream fused GPU/CPU graph compilers.
+
+    Returns a fresh, JSON-serializable dictionary containing normalized species indexing,
+    stoichiometry, standard thermodynamics (``delta_g_standard_RT``, ``log_k_eq``, Haldane
+    ``gamma0``, ``affinity_share``), molecularity and validated ``lumped_elementary_witness``
+    metadata, all constitutive modifier declarations with resolved integer indices, and route
+    mappings—without exposing private internal layout arrays or mutating ``declaration``.
+    """
+    if spec is None and type(declaration_or_spec) is not Reactions:
+        spec = declaration_or_spec
+    declaration = _unwrap_declaration(declaration_or_spec)
+    info = _collect_modifier_structure(declaration)
+    row = info["row"]
+    mu_by_name = {s.identity.id: float(s.standard_mu_RT) for s in declaration.species}
+    log_c0 = math.log(declaration.standard_concentration_mM)
+    valence = None
+    cell_index = None
+    outside_index = None
+    if spec is not None and hasattr(spec, "model"):
+        m = spec.model
+        valence = dict(zip(m.species_ids, m.valence, strict=True))
+        cell_index = {c.id: i for i, c in enumerate(m.cells)}
+        outside_index = {c.id: i for i, c in enumerate(m.extracellular)}
+
+    species_out = [
+        {
+            "index": i,
+            "id": s.identity.id,
+            "standard_mu_RT": float(s.standard_mu_RT),
+            "moieties": dict(moiety_counts(s)),
+            "counter_ion": bool(s.counter_ion),
+            "valence": int(valence[s.identity.id]) if valence is not None else None,
+        }
+        for i, s in enumerate(declaration.species)
+    ]
+
+    def _export_shift(sh, stage):
+        d = _team_shift_to_dict(sh)
+        d["stage"] = stage
+        if sh.species is not None:
+            d["species_index"] = row[sh.species]
+        if sh.species_den is not None:
+            d["species_den_index"] = row[sh.species_den]
+        if sh.signal_id is not None:
+            d["signal_index"] = info["ext_index"][sh.signal_id]
+        if sh.sensor_bound_species is not None:
+            d["proton_sensor"]["sensor_bound_index"] = row[sh.sensor_bound_species]
+            d["proton_sensor"]["sensor_free_index"] = row[sh.sensor_free_species]
+            d["proton_sensor"]["proton_index"] = row[sh.proton_species]
+        return d
+
+    teams_out = []
+    for e_idx, ens in enumerate(info["ensembles"]):
+        mch = info["mean_channels"][e_idx]
+        teams_out.append(
+            {
+                "index": e_idx,
+                "id": ens.id,
+                "team_gain": float(ens.team_gain),
+                "mixture": [[float(v) for v in r_mix] for r_mix in ens.mixture],
+                "mean_channel": mch,
+                "mean_channel_index": info["channel_index"][mch],
+                "teams": [
+                    {
+                        "id": t.id,
+                        "team_index": info["team_index"][t.id],
+                        "channel_index": info["channel_index"][t.id],
+                        "abundance": float(t.abundance),
+                        "rest_logit": float(t.rest_logit),
+                        "site_logit": float(t.site_logit),
+                        "setpoint": float(t.setpoint),
+                        "total_scale_mM": float(t.total_scale_mM),
+                        "species_weights": [
+                            {"species": sp, "species_index": row[sp], "weight": float(w)}
+                            for sp, w in t.species_weights
+                        ],
+                        "shifts": [_export_shift(sh, "local") for sh in t.shifts],
+                    }
+                    for t in ens.teams
+                ],
+                "shared_shifts": [_export_shift(sh, "shared") for sh in ens.shared_shifts],
+                "logit_shifts": [_export_shift(sh, "logit") for sh in ens.logit_shifts],
+            }
+        )
+
+    wc_out = [
+        {
+            "index": wi,
+            "id": wid,
+            "budget": float(budget),
+            "half": float(half),
+            "terms": [
+                {
+                    "species": t.species,
+                    "species_index": row[t.species],
+                    "demand": float(t.demand),
+                    "cofactor": t.cofactor,
+                    "cofactor_index": row[t.cofactor] if t.cofactor is not None else None,
+                }
+                for t in terms
+            ],
+        }
+        for wi, (wid, budget, half, terms) in enumerate(info["wc_list"])
+    ]
+
+    ext_out = [
+        {"index": i, "id": sig_id, "default_value": float(dv)}
+        for i, (sig_id, dv) in enumerate(info["ext_signals"])
+    ]
+
+    rxn_index = {r.id: i for i, r in enumerate(declaration.reactions)}
+    reactions_out = []
+    max_lhs = 0
+    max_rhs = 0
+    all_mod_kinds = set()
+    n_witnessed = 0
+    for r_idx, r in enumerate(declaration.reactions):
+        reactants_dict = dict(r.reactants)
+        products_dict = dict(r.products)
+        alpha = sum(int(c) for _, c in r.reactants)
+        beta = sum(int(c) for _, c in r.products)
+        max_lhs = max(max_lhs, alpha)
+        max_rhs = max(max_rhs, beta)
+        touched = sorted({row[s] for s in (*reactants_dict, *products_dict)})
+        names = [s.identity.id for s in declaration.species]
+        net_stoich = []
+        dg0_terms = []
+        for s_i in touched:
+            sp = names[s_i]
+            nu = int(products_dict.get(sp, 0)) - int(reactants_dict.get(sp, 0))
+            if nu != 0:
+                net_stoich.append({"species": sp, "species_index": s_i, "nu": nu})
+                dg0_terms.append(float(nu) * mu_by_name[sp])
+        dg0 = math.fsum(dg0_terms)
+        sat_dict = dict(r.saturation_map)
+        gamma0 = 0.0
+        if r.law == PASSIVE_SATURABLE_LAW:
+            log_k_shift = math.fsum(
+                (float(products_dict.get(names[s_i], 0)) - float(reactants_dict.get(names[s_i], 0)))
+                * (math.log(sat_dict[names[s_i]]) - log_c0)
+                for s_i in touched
+                if names[s_i] in sat_dict
+            )
+            gamma0 = (dg0 + log_k_shift) / float(r.affinity_share)
+        if r.law == PASSIVE_LAW:
+            rate_key = "forward_rate_per_s"
+        elif r.law == MASS_ACTION:
+            rate_key = "rate_constant"
+        else:
+            rate_key = CATALYTIC_RATE if r.catalyst is not None else MAX_RATE
+
+        mods_out = []
+        for m_pos, m in enumerate(r.modifiers):
+            all_mod_kinds.add(m.kind)
+            md = _modifier_to_dict(m)
+            if m.kind == MOD_COLLECTIVE_TEAM:
+                if m.mode == "weighted":
+                    md["weighted_index"] = info["wt_map"][(r.id, m_pos)]
+                    md["team_indices"] = {ch: info["team_index"][ch] for ch, _ in m.weights}
+                else:
+                    md["channel_index"] = info["channel_index"][m.channel]
+            elif m.kind == MOD_WORKLOAD_COMPETITION:
+                md["workload_class_index"] = (
+                    info["wc_by_id"][m.class_id]
+                    if m.class_id is not None
+                    else info["inline_wc_map"][(r.id, m_pos)]
+                )
+            elif m.kind == MOD_RATIONAL_ACTIVITY:
+                md["channel_index"] = info["channel_index"][m.channel]
+            elif m.kind == MOD_POWER_BINDING:
+                md["species_index"] = row[m.species]
+            elif m.kind == MOD_PRECURSOR_RENEWAL:
+                md["precursor_group_index"] = info["pr_map"][(r.id, m_pos)]
+                for p_d, p_t in zip(md["precursors"], m.precursors, strict=True):
+                    p_d["species_index"] = row[p_t.species]
+            mods_out.append(md)
+
+        witness_out = None
+        if r.lumped_elementary_witness is not None:
+            n_witnessed += 1
+            w = r.lumped_elementary_witness
+            obs_max = max(
+                max(sum(c for _, c in st.reactants), sum(c for _, c in st.products))
+                for st in w.steps
+            )
+            w_steps = []
+            w_dgs = []
+            for st in w.steps:
+                st_dg = (
+                    float(st.standard_delta_g_RT)
+                    if st.standard_delta_g_RT is not None
+                    else -math.log(float(st.equilibrium_constant))
+                )
+                w_dgs.append(st_dg)
+                w_steps.append(
+                    {
+                        "id": st.id,
+                        "reactants": [
+                            {
+                                "species": sp,
+                                "species_index": row.get(sp),
+                                "count": int(c),
+                            }
+                            for sp, c in st.reactants
+                        ],
+                        "products": [
+                            {
+                                "species": sp,
+                                "species_index": row.get(sp),
+                                "count": int(c),
+                            }
+                            for sp, c in st.products
+                        ],
+                        "standard_delta_g_RT": st_dg,
+                        "equilibrium_constant": (
+                            float(st.equilibrium_constant)
+                            if st.equilibrium_constant is not None
+                            else None
+                        ),
+                    }
+                )
+            witness_out = {
+                "max_elementary_molecularity": int(w.max_elementary_molecularity),
+                "observed_max_elementary_molecularity": int(obs_max),
+                "intermediates": list(w.intermediates),
+                "total_delta_g_standard_RT": float(math.fsum(w_dgs)),
+                "steps": w_steps,
+            }
+
+        reactions_out.append(
+            {
+                "index": r_idx,
+                "id": r.id,
+                "law": r.law,
+                "kind": r.kind,
+                "sites": {k: v if v == "all" else list(v) for k, v in r.sites},
+                "reactants": [
+                    {"species": sp, "species_index": row[sp], "count": int(c)}
+                    for sp, c in r.reactants
+                ],
+                "products": [
+                    {"species": sp, "species_index": row[sp], "count": int(c)}
+                    for sp, c in r.products
+                ],
+                "net_stoichiometry": net_stoich,
+                "reactant_molecularity": int(alpha),
+                "product_molecularity": int(beta),
+                "max_side_molecularity": int(max(alpha, beta)),
+                "thermodynamics": {
+                    "delta_g_standard_RT": float(dg0),
+                    "log_k_eq": float(-dg0),
+                    "gamma0": float(gamma0),
+                    "affinity_share": int(r.affinity_share),
+                    "thermodynamically_neutral_modifiers": r.law in PASSIVE_LAWS,
+                },
+                "kinetics": {
+                    "rate_constant": float(r.rate_constant),
+                    "rate_key": rate_key,
+                    "catalyst": r.catalyst,
+                    "catalyst_index": row[r.catalyst] if r.catalyst is not None else None,
+                    "saturation_mM": (
+                        {sp: float(v) for sp, v in r.saturation_map}
+                        if r.law == PASSIVE_SATURABLE_LAW
+                        else r.saturation_mM
+                    ),
+                    "denominator": r.denominator,
+                },
+                "factors": [
+                    {
+                        "law": f.law,
+                        "species": f.species,
+                        "species_index": row[f.species],
+                        "half_saturation_mM": float(f.half_saturation_mM),
+                        "hill_coefficient": float(f.hill_coefficient),
+                        "basal_fraction": float(f.basal_fraction),
+                    }
+                    for f in r.factors
+                ],
+                "modifiers": mods_out,
+                "lumped_elementary_witness": witness_out,
+            }
+        )
+
+    routes_out = [
+        {
+            "index": j,
+            "reaction_id": rt.reaction,
+            "reaction_index": rxn_index[rt.reaction],
+            "kind": rt.kind,
+            "node": rt.node,
+            "node_index": (
+                cell_index[rt.node]
+                if (rt.kind == "cell" and cell_index is not None)
+                else outside_index[rt.node]
+                if (rt.kind == "outside" and outside_index is not None)
+                else None
+            ),
+        }
+        for j, rt in enumerate(declaration.routes)
+    ]
+
+    return {
+        "schema_version": 1,
+        "law": declaration.law,
+        "standard_concentration_mM": float(declaration.standard_concentration_mM),
+        "max_molecularity_cap": int(EXTENDED_MAX_MOLECULARITY),
+        "species": species_out,
+        "collective_teams": teams_out,
+        "workload_classes": wc_out,
+        "external_signals": ext_out,
+        "motor_shaft_count": int(info["n_shafts"]),
+        "motor_default_cw": [int(v) for v in info["motor_default_cw"]],
+        "reactions": reactions_out,
+        "routes": routes_out,
+        "summary": {
+            "n_species": len(species_out),
+            "n_reactions": len(reactions_out),
+            "n_routes": len(routes_out),
+            "max_reactant_molecularity": int(max_lhs),
+            "max_product_molecularity": int(max_rhs),
+            "modifier_kinds": sorted(all_mod_kinds),
+            "n_witnessed_reactions": int(n_witnessed),
+        },
+    }
+
+
 class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
     """FR-89 static subclass of ``LocalSpeciesReactions`` dispatched ONLY when a model declares
     ``cells.species_reaction.reversible_saturable_detailed_balance@1``. Keeps legacy
@@ -4118,6 +6932,10 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
         "reaction_dissipation_rate_pJ_per_s": "rate",
     }
 
+    def export_extended_reaction_graph(self, declaration_or_spec, spec=None):
+        """Return a read-only JSON-serializable descriptor of the extended reaction graph."""
+        return export_extended_reaction_graph(declaration_or_spec, spec=spec)
+
     def batch_signature(self, declaration):
         return (
             *super().batch_signature(declaration),
@@ -4130,6 +6948,7 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
                 )
                 for r in declaration.reactions
             ),
+            *_modifier_signature_part(declaration),
         )
 
     def working_size(self, spec):
@@ -4149,7 +6968,32 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
         width = max((len(r.factors) for r in declaration.reactions), default=0)
         by_id = {r.id: r for r in declaration.reactions}
         factors = sum(len(by_id[route.reaction].factors) for route in declaration.routes)
-        return 8 * (2 * k + 1 + nodes + count * (5 * entry_width + 5 * width + 19) + factors)
+        base = 2 * k + 1 + nodes + count * (5 * entry_width + 5 * width + 19) + factors
+        info = _collect_modifier_structure(declaration)
+        n_mod = len(info["mod_instances"])
+        if n_mod == 0:
+            return 8 * base
+        w_mod = max((len(slots) for slots in info["route_mod_lists"]), default=0)
+        n_teams = len(info["all_teams"])
+        n_ens = len(info["ensembles"])
+        w_tw = max((len(t.species_weights) for _, t in info["all_teams"]), default=0)
+        n_shift = len(info["shifts"])
+        n_wt = len(info["wt_list"])
+        n_wc = len(info["wc_list"])
+        t_wc = max((len(terms) for _, _, _, terms in info["wc_list"]), default=0)
+        n_pr = len(info["pr_list"])
+        t_pr = max((len(pre) for pre in info["pr_list"]), default=0)
+        mod_entries = (
+            count * w_mod
+            + 6 * n_mod
+            + n_teams * (3 * w_tw + 5 + n_teams + n_ens + n_shift + n_wt)
+            + 12 * n_shift
+            + n_wc * (2 + 4 * t_wc)
+            + n_pr * (5 * t_pr)
+            + info["n_shafts"]
+            + len(info["ext_signals"])
+        )
+        return 8 * (base + mod_entries)
 
     def summary(self, spec, declaration, schedule, history):
         out = super().summary(spec, declaration, schedule, history)
@@ -4163,7 +7007,20 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
     def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
         return bind_extended(spec, declaration)
 
-    def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
+    def half_step(
+        self,
+        state,
+        h,
+        control,
+        p,
+        *,
+        xp,
+        labels=None,
+        view=None,
+        stages=False,
+        motor_cw=None,
+        external_signals=None,
+    ):
         m = control.reaction_multiplier
         if view is None:
             volumes, active = None, None
@@ -4174,16 +7031,26 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
                 else (view.volume, view.extracellular_volume)
             )
             active = None if view.active is p.active else view.active
+        mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
         if labels is None:
             return _extended_reactions_half_step(
-                state, m, h, p, xp=xp, volumes=volumes, active=active
+                state, m, h, p, xp=xp, volumes=volumes, active=active, **mod_kw
             )
         if stages:
             return _extended_reactions_half_step(
-                state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active, stages=True
+                state,
+                m,
+                h,
+                p,
+                xp=xp,
+                labels=labels,
+                volumes=volumes,
+                active=active,
+                stages=True,
+                **mod_kw,
             )
         return _extended_reactions_half_step(
-            state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active
+            state, m, h, p, xp=xp, labels=labels, volumes=volumes, active=active, **mod_kw
         )
 
     def rate_checks(self, state, control, p, valid, *, xp):
@@ -4193,7 +7060,19 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
         own = _extended_reactions_domain_valid(state, p, xp=xp)
         return own if valid is None else valid & own
 
-    def observe(self, row, state, control, p, view, model, spec):
+    def observe(
+        self,
+        row,
+        state,
+        control,
+        p,
+        view,
+        model,
+        spec,
+        *,
+        motor_cw=None,
+        external_signals=None,
+    ):
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         multiplier = np.asarray(control.reaction_multiplier)
         active = row_active(self, view, model)
@@ -4210,7 +7089,19 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
         buf = _extended_buffer_context(state, net, p, xp=np)
         if buf is not None:
             n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
-        rates, _ = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
+        has_mods = _has_constitutive_modifiers(p)
+        mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
+        if has_mods:
+            rates, _, mod_valid = _extended_route_rates(
+                n, net, p, xp=np, include_consumption=False, return_mod_valid=True, **mod_kw
+            )
+            if not bool(mod_valid):
+                raise ConfigError(
+                    f"{LAW_ID}: invalid constitutive modifier runtime inputs or non-finite "
+                    "modifier evaluation in observe"
+                )
+        else:
+            rates, _ = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
         rate = np.asarray(rates.rate)
         passive_mask = (
             net.passive
@@ -4337,7 +7228,20 @@ class DormantExtendedLocalSpeciesReactions(ExtendedLocalSpeciesReactions):
     VIEW_READS = ("volume", "extracellular_volume", "active", "outside_active")
     SCOPED_READS = _DORMANT_SCOPED_READS
 
-    def half_step(self, state, h, control, p, *, xp, labels=None, view=None, stages=False):
+    def half_step(
+        self,
+        state,
+        h,
+        control,
+        p,
+        *,
+        xp,
+        labels=None,
+        view=None,
+        stages=False,
+        motor_cw=None,
+        external_signals=None,
+    ):
         m = control.reaction_multiplier
         if view is None:
             volumes, active, outside_active = None, None, None
@@ -4351,9 +7255,18 @@ class DormantExtendedLocalSpeciesReactions(ExtendedLocalSpeciesReactions):
             outside_active = (
                 None if view.outside_active is p.outside_active else view.outside_active
             )
+        mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
         if labels is None:
             return _extended_reactions_half_step(
-                state, m, h, p, xp=xp, volumes=volumes, active=active, outside_active=outside_active
+                state,
+                m,
+                h,
+                p,
+                xp=xp,
+                volumes=volumes,
+                active=active,
+                outside_active=outside_active,
+                **mod_kw,
             )
         if stages:
             return _extended_reactions_half_step(
@@ -4367,6 +7280,7 @@ class DormantExtendedLocalSpeciesReactions(ExtendedLocalSpeciesReactions):
                 active=active,
                 outside_active=outside_active,
                 stages=True,
+                **mod_kw,
             )
         return _extended_reactions_half_step(
             state,
@@ -4378,6 +7292,7 @@ class DormantExtendedLocalSpeciesReactions(ExtendedLocalSpeciesReactions):
             volumes=volumes,
             active=active,
             outside_active=outside_active,
+            **mod_kw,
         )
 
 
