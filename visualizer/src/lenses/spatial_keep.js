@@ -26,8 +26,8 @@
 // open at once kept more than the bound, and the last to write a record wrote over the other's). The records in Cache
 // Storage are the count, and what a page remembers of them is only what it read last. Every change of them (the first use,
 // a file kept or let go, a package let go, a stamp, a forgetting) is made alone, under one Web Lock that every page of the
-// site takes (LOCK), and begins by reading the records again. A file is counted in its record before it is put, and taken
-// off after it is gone, so that a page closed half way leaves a record that says too much, never too little. A package is
+// site takes (LOCK), and begins by reading the records again. The files a page asks to keep while it waits for its turn are
+// kept in that turn together. A file is counted in its record before it is put, and taken off after it is gone, so that a page closed half way leaves a record that says too much, never too little. A package is
 // taken off the count only once its cache is gone: a cache the browser will not let go stays counted, and the next is
 // tried. A page waits for another's lock at most LOCK_WAIT, once in its life, for the reader waits for each file it hands
 // on: past it the page asks for the lock no more, keeps nothing more, and plays, reading what it kept before. A browser with no Web Locks has no keep, for its bound could not be held.
@@ -388,6 +388,7 @@ export class Kept {
     this.cache = null;
     this.full = false; // no more of this package is kept in this page's life
     this.putting = new Set(); // the digests put in this page's life
+    this.batch = null; // the files that wait for the next turn, together
   }
 
   /** Whether the keep can be used, stamped as used where another package was the one in use; never once it is forgotten. */
@@ -453,32 +454,47 @@ export class Kept {
     }
   }
 
+  /** A file kept, if it may be. The files asked for while a turn is waited for go in it together: one reading of the records for all. */
   async put(digest, buffer) {
     const bytes = buffer?.byteLength, ledger = this.ledger;
     if (!Number.isFinite(bytes) || ledger.late || !(await this.ready()) || this.full || this.putting.has(digest)) return;
     this.putting.add(digest);
-    const opening = this.opening;
-    // Whether it may go on keeping: false where the file does not fit, the browser refused, or its cache is no more its own.
-    const keep = async () => {
-      if (ledger.forgotten || this.full || this.opening !== opening) return true;
-      await ledger.read();
-      if (!ledger.entries.has(this.name)) return false; // another page let it go
-      const cache = await ledger.caches.open(this.name);
-      this.cache = cache;
-      if (await cache.match(FILE(digest))) return true; // another page kept it, and counted it
-      if (!(await ledger.room(this.name, bytes))) return false;
-      const before = ledger.entries.get(this.name);
-      await ledger.write(this.name, cache, { ...before, bytes: before.bytes + bytes }); // counted, then put
-      try {
-        await cache.put(FILE(digest), new Response(buffer.slice(0), { headers: { "content-type": "application/octet-stream", [BYTES]: String(bytes) } }));
-      } catch {
-        await ledger.write(this.name, cache, before);
-        return false;
-      }
-      this.stored += 1;
-      return true;
-    };
-    if (!(await ledger.alone(keep).catch(() => false)) && this.opening === opening) this.full = true;
+    const batch = (this.batch ??= { files: [], opening: this.opening, done: null });
+    batch.files.push({ digest, buffer, bytes });
+    const closed = () => this.batch === batch && (this.batch = null);
+    batch.done ??= ledger
+      .alone(() => (closed(), this.keep(batch)))
+      .catch(() => false)
+      .then((on) => {
+        closed();
+        if (!on && this.opening === batch.opening) this.full = true;
+      });
+    await batch.done;
+  }
+
+  /** A batch's files kept, alone, as far as they fit. Whether the package may go on keeping: false where one does not fit, the browser refused one, or its cache is no more its own. */
+  async keep({ files, opening }) {
+    const ledger = this.ledger;
+    if (ledger.forgotten || this.full || this.opening !== opening) return true;
+    await ledger.read();
+    if (!ledger.entries.has(this.name)) return false; // another page let it go
+    const cache = (this.cache = await ledger.caches.open(this.name));
+    const there = await Promise.all(files.map(({ digest }) => cache.match(FILE(digest)))); // another page kept it, and counted it
+    const taken = [];
+    let sum = 0, fits = true;
+    for (const file of files.filter((_, k) => !there[k])) {
+      if (!(fits = await ledger.room(this.name, sum + file.bytes))) break;
+      taken.push(file);
+      sum += file.bytes;
+    }
+    if (!taken.length) return fits;
+    const before = ledger.entries.get(this.name);
+    await ledger.write(this.name, cache, { ...before, bytes: before.bytes + sum }); // counted, then put
+    const put = await Promise.allSettled(taken.map(({ digest, buffer, bytes }) => cache.put(FILE(digest), new Response(buffer.slice(0), { headers: { "content-type": "application/octet-stream", [BYTES]: String(bytes) } }))));
+    const refused = taken.filter((_, k) => put[k].status === "rejected");
+    this.stored += taken.length - refused.length;
+    if (refused.length) await ledger.write(this.name, cache, { ...before, bytes: before.bytes + sum - refused.reduce((all, { bytes }) => all + bytes, 0) });
+    return fits && !refused.length;
   }
 
   async delete(digest) {
