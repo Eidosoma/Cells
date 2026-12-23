@@ -55,8 +55,10 @@ from cells.execution.schedule import control_values
 from cells.execution.state import Checkpoint, initialise
 from cells.registry.models import get_model
 
+_ROW_CHECK_MODES = row_checks.MODES
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, eq=False, repr=False, init=False)
 class WindowPolicy:
     """How a windowed run is cut, recorded and checked.
 
@@ -65,14 +67,27 @@ class WindowPolicy:
     model's compiled device checks, with windows near a bound decided by the host). It is an
     execution choice, so a restart may change it. Only "device" is written by to_dict(), so
     every earlier policy record keeps its bytes. The batch and vector paths refuse "device".
+
+    recording_policy is accepted by ``__init__`` and exposed via the read-only
+    ``recording_policy`` property (kept outside ``dataclasses.fields`` / ``dataclasses.asdict``
+    so legacy three-field dataclass inspection remains byte-for-byte identical) and included in
+    ``__eq__``, ``__hash__``, ``__repr__``, ``__replace__``, and ``to_dict()``.
     """
 
     window_steps: int = 256
     recording: str = "observations"
     row_checks: str = "host"
-    recording_policy: RecordingPolicy | None = None
 
-    def __post_init__(self):
+    def __init__(
+        self,
+        window_steps: int = 256,
+        recording: str = "observations",
+        row_checks: str = "host",
+        recording_policy: RecordingPolicy | None = None,
+    ):
+        object.__setattr__(self, "window_steps", window_steps)
+        object.__setattr__(self, "recording", recording)
+        object.__setattr__(self, "row_checks", row_checks)
         _integer(self.window_steps, "window_steps")
         if type(self.recording) is not str or self.recording not in (
             "full",
@@ -82,18 +97,60 @@ class WindowPolicy:
             "viz",
         ):
             raise ConfigError("recording must be full, observations, checkpoints, off or viz")
-        if type(self.row_checks) is not str or self.row_checks not in row_checks.MODES:
+        if type(self.row_checks) is not str or self.row_checks not in _ROW_CHECK_MODES:
             raise ConfigError("row_checks must be host or device")
-        if self.recording_policy is not None:
-            parsed = RecordingPolicy.from_dict(self.recording_policy)
-            object.__setattr__(self, "recording_policy", parsed)
+        parsed = None if recording_policy is None else RecordingPolicy.from_dict(recording_policy)
+        object.__setattr__(self, "_recording_policy", parsed)
+
+    @property
+    def recording_policy(self) -> RecordingPolicy | None:
+        return self._recording_policy
+
+    def __eq__(self, other):
+        if type(other) is not type(self):
+            return NotImplemented
+        return (
+            self.window_steps == other.window_steps
+            and self.recording == other.recording
+            and self.row_checks == other.row_checks
+            and self._recording_policy == other._recording_policy
+        )
+
+    def __hash__(self):
+        return hash(
+            (self.window_steps, self.recording, self.row_checks, self._recording_policy)
+        )
+
+    def __repr__(self):
+        base = (
+            f"WindowPolicy(window_steps={self.window_steps!r}, "
+            f"recording={self.recording!r}, row_checks={self.row_checks!r}"
+        )
+        if self._recording_policy is None:
+            return f"{base})"
+        return f"{base}, recording_policy={self._recording_policy!r})"
+
+    def __replace__(self, /, **changes):
+        fields_kw = {
+            "window_steps": self.window_steps,
+            "recording": self.recording,
+            "row_checks": self.row_checks,
+            "recording_policy": self._recording_policy,
+        }
+        unknown = set(changes) - fields_kw.keys()
+        if unknown:
+            raise TypeError(
+                f"WindowPolicy.__replace__() got unexpected keyword arguments {sorted(unknown)!r}"
+            )
+        fields_kw.update(changes)
+        return type(self)(**fields_kw)
 
     def to_dict(self):
         out = {"window_steps": self.window_steps, "recording": self.recording}
         if self.row_checks != "host":
             out["row_checks"] = self.row_checks
-        if self.recording_policy is not None:
-            out["recording_policy"] = self.recording_policy.to_dict()
+        if self._recording_policy is not None:
+            out["recording_policy"] = self._recording_policy.to_dict()
         return out
 
 

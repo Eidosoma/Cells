@@ -21,6 +21,8 @@ Covers:
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import json
 import os
 import subprocess
@@ -222,6 +224,27 @@ def test_recording_policy_validation_and_refusals():
     rebuilt = RecordingPolicy.from_dict(p_viz.to_dict())
     assert rebuilt == p_viz
     assert hash(rebuilt) == hash(p_viz)
+
+    # WindowPolicy D148 dataclass-field invariance & recording_policy equality/hash separation
+    wp_legacy = WindowPolicy(1, "full")
+    assert [f.name for f in dataclasses.fields(WindowPolicy)] == [
+        "window_steps",
+        "recording",
+        "row_checks",
+    ]
+    assert dataclasses.asdict(wp_legacy) == {
+        "window_steps": 1,
+        "recording": "full",
+        "row_checks": "host",
+    }
+    wp_study = WindowPolicy(10, "checkpoints", recording_policy=RecordingPolicy(tier="study"))
+    wp_ep = WindowPolicy(10, "checkpoints", recording_policy=RecordingPolicy(tier="endpoint"))
+    wp_none = WindowPolicy(10, "checkpoints")
+    assert wp_study != wp_ep and wp_study != wp_none and wp_ep != wp_none
+    assert len({hash(wp_study), hash(wp_ep), hash(wp_none)}) == 3
+    assert WindowPolicy(**wp_study.to_dict()) == wp_study
+    wp_replaced = copy.replace(wp_study, window_steps=20)
+    assert wp_replaced.recording_policy == wp_study.recording_policy
 
     # Provenance explicitly flags omitted ledger checks on endpoint tier
     checks = ("domain", "charge", "dissipation")
