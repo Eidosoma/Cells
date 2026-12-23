@@ -1259,11 +1259,13 @@ def _fr89_buffered_rotor_world(
             "changes the net charge",
         ),
         (
-            "R4_mol13_refused",
+            "R4_mol17_refused",
             lambda: _fr89_base_world(
-                reactions=[_fr89_reaction(reactants={"S": 13}, products={"P": 13}, saturation_mM={})]
+                reactions=[
+                    _fr89_reaction(reactants={"S": 17}, products={"P": 17}, saturation_mM={})
+                ]
             ),
-            "side molecularity above 12",
+            "side molecularity above 16",
         ),
         (
             "R4_legacy_mol4_refused",
@@ -1762,3 +1764,1031 @@ def test_partition_composition_refusals():
     cleft_rxn = pfx.with_reactions(pfx.cleft_divided())
     with pytest.raises(ConfigError, match="reads outside_active as declared"):
         parse_spec(cleft_rxn)
+
+
+# ------------------------------------------------------------------ FR-89 witnesses & modifiers
+
+
+def _fr89_mod_world(
+    *,
+    reactions=None,
+    collective_teams=None,
+    workload_classes=None,
+    motor_shaft_count=None,
+    extra_species=("P", "E", "R", "A0", "A1", "C0", "P0", "P1"),
+    mu_map=None,
+):
+    mu = dict(S=1.0, P=-0.5, E=0.0, R=0.0, A0=0.0, A1=0.0, C0=0.0, P0=0.0, P1=0.0)
+    if mu_map:
+        mu.update(mu_map)
+    listed = [rfx.species("S", moieties={"m": 1}, mu=mu["S"])] + [
+        rfx.species(s, moieties={"m": 1} if s == "P" else {f"k_{s}": 1}, mu=mu.get(s, 0.0))
+        for s in extra_species
+    ]
+    rxns = (
+        [
+            _fr89_reaction(
+                rid="rev_mod",
+                reactants={"S": 1},
+                products={"P": 1},
+                saturation_mM={"S": 0.5, "P": 0.5},
+            )
+        ]
+        if reactions is None
+        else reactions
+    )
+    raw = _fr89_base_world(extra_species=extra_species, species=listed, reactions=rxns)
+    op_block = block(raw)
+    if collective_teams is not None:
+        op_block["collective_teams"] = collective_teams
+    if workload_classes is not None:
+        op_block["workload_classes"] = workload_classes
+    if motor_shaft_count is not None:
+        op_block["motor_shaft_count"] = motor_shaft_count
+    return raw
+
+
+def _sample_team_ensemble(eid="ens_0"):
+    return {
+        "id": eid,
+        "team_gain": 2.0,
+        "mixture": [[0.8, 0.2], [0.2, 0.8]],
+        "teams": [
+            {
+                "id": "team_0",
+                "abundance": 0.6,
+                "rest_logit": -0.5,
+                "site_logit": 1.5,
+                "setpoint": 0.5,
+                "total_scale_mM": 1.0,
+                "species_weights": {"A0": 1.0},
+            },
+            {
+                "id": "team_1",
+                "abundance": 0.4,
+                "rest_logit": -0.5,
+                "site_logit": 1.5,
+                "setpoint": 0.5,
+                "total_scale_mM": 1.0,
+                "species_weights": {"A1": 1.0},
+            },
+        ],
+    }
+
+
+def _valid_2step_witness():
+    # Lumped S -> P has dG_RT = mu_P - mu_S = -0.5 - 1.0 = -1.5.
+    return {
+        "max_elementary_molecularity": 4,
+        "intermediates": ["I0"],
+        "steps": [
+            {
+                "id": "s1",
+                "reactants": {"S": 1},
+                "products": {"I0": 1},
+                "standard_delta_g_RT": -0.6,
+            },
+            {
+                "id": "s2",
+                "reactants": {"I0": 1},
+                "products": {"P": 1},
+                "standard_delta_g_RT": -0.9,
+            },
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("label", "builder", "pattern"),
+    [
+        # Lumped elementary witness refusals.
+        (
+            "witness_empty_list",
+            lambda: _fr89_mod_world(
+                reactions=[{**_fr89_reaction(), "lumped_elementary_witness": []}]
+            ),
+            "empty witness refused",
+        ),
+        (
+            "witness_empty_dict_steps",
+            lambda: _fr89_mod_world(
+                reactions=[{**_fr89_reaction(), "lumped_elementary_witness": {"steps": []}}]
+            ),
+            "empty witness refused",
+        ),
+        (
+            "witness_stoich_mismatch",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 2},
+                                    "products": {"P": 2},
+                                    "standard_delta_g_RT": -1.5,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "net stoichiometry",
+        ),
+        (
+            "witness_uncancelled_intermediate",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "intermediates": ["I0"],
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 1},
+                                    "products": {"I0": 2},
+                                    "standard_delta_g_RT": -0.6,
+                                },
+                                {
+                                    "id": "s2",
+                                    "reactants": {"I0": 1},
+                                    "products": {"P": 1},
+                                    "standard_delta_g_RT": -0.9,
+                                },
+                            ],
+                        },
+                    }
+                ]
+            ),
+            "net stoichiometry",
+        ),
+        (
+            "witness_dg_mismatch",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 1},
+                                    "products": {"P": 1},
+                                    "standard_delta_g_RT": -1.49,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "thermodynamic sum",
+        ),
+        (
+            "witness_keq_mismatch",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 1},
+                                    "products": {"P": 1},
+                                    "equilibrium_constant": 1.0,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "thermodynamic sum",
+        ),
+        (
+            "witness_keq_non_positive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 1},
+                                    "products": {"P": 1},
+                                    "equilibrium_constant": 0.0,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "must be > 0",
+        ),
+        (
+            "witness_both_thermo_keys",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 1},
+                                    "products": {"P": 1},
+                                    "standard_delta_g_RT": -1.5,
+                                    "equilibrium_constant": 4.48,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "exactly one of standard_delta_g_RT or equilibrium_constant",
+        ),
+        (
+            "witness_non_positive_count",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 0},
+                                    "products": {"P": 1},
+                                    "standard_delta_g_RT": -1.5,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "positive integer counts",
+        ),
+        (
+            "witness_bool_count",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": True},
+                                    "products": {"P": 1},
+                                    "standard_delta_g_RT": -1.5,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "positive integer counts",
+        ),
+        (
+            "witness_exceeds_elem_mol_bound",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(reactants={"S": 5}, products={"P": 5}, saturation_mM={}),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 5},
+                                    "products": {"P": 5},
+                                    "standard_delta_g_RT": -7.5,
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "exceeds elementary molecularity bound 4",
+        ),
+        (
+            "witness_bound_above_6",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "max_elementary_molecularity": 7,
+                            "steps": _valid_2step_witness()["steps"],
+                            "intermediates": ["I0"],
+                        },
+                    }
+                ]
+            ),
+            r"must be an integer in \[1, 6\]",
+        ),
+        (
+            "witness_unknown_species",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "lumped_elementary_witness": {
+                            "steps": [
+                                {
+                                    "id": "s1",
+                                    "reactants": {"S": 1},
+                                    "products": {"GHOST": 1},
+                                    "standard_delta_g_RT": -0.6,
+                                },
+                                {
+                                    "id": "s2",
+                                    "reactants": {"GHOST": 1},
+                                    "products": {"P": 1},
+                                    "standard_delta_g_RT": -0.9,
+                                },
+                            ]
+                        },
+                    }
+                ]
+            ),
+            "unknown species 'GHOST'",
+        ),
+        (
+            "witness_on_legacy_passive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **rfx.passive("p1", {"cells": ["cell_0"]}, {"S": 1}, {"P": 1}, 1.0),
+                        "lumped_elementary_witness": _valid_2step_witness(),
+                    }
+                ]
+            ),
+            "lumped_elementary_witness is admitted on",
+        ),
+        # Constitutive modifier refusals.
+        (
+            "modifiers_on_legacy_passive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **rfx.passive("p1", {"cells": ["cell_0"]}, {"S": 1}, {"P": 1}, 1.0),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "R",
+                                "reference_mM": 1.0,
+                                "exponent": 1,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "constitutive modifiers are admitted on",
+        ),
+        (
+            "modifier_unknown_kind",
+            lambda: _fr89_mod_world(
+                reactions=[{**_fr89_reaction(), "modifiers": [{"kind": "mystery"}]}]
+            ),
+            "modifier kind must be one of",
+        ),
+        (
+            "top_level_teams_without_extended_rxn",
+            lambda: _fr89_mod_world(
+                reactions=[rfx.passive("p1", {"cells": ["cell_0"]}, {"S": 1}, {"P": 1}, 1.0)],
+                collective_teams=[_sample_team_ensemble()],
+            ),
+            "require at least one",
+        ),
+        # collective_team_activity refusals.
+        (
+            "ct_abundances_not_one",
+            lambda: _fr89_mod_world(
+                collective_teams=[
+                    {
+                        **_sample_team_ensemble(),
+                        "teams": [
+                            {**_sample_team_ensemble()["teams"][0], "abundance": 0.5},
+                            {**_sample_team_ensemble()["teams"][1], "abundance": 0.3},
+                        ],
+                    }
+                ]
+            ),
+            "abundances must sum to 1.0",
+        ),
+        (
+            "ct_bad_mixture_shape",
+            lambda: _fr89_mod_world(
+                collective_teams=[{**_sample_team_ensemble(), "mixture": [[1.0]]}]
+            ),
+            "2x2 matrix",
+        ),
+        (
+            "ct_unknown_weight_species",
+            lambda: _fr89_mod_world(
+                collective_teams=[
+                    {
+                        **_sample_team_ensemble(),
+                        "teams": [
+                            {
+                                **_sample_team_ensemble()["teams"][0],
+                                "species_weights": {"NO_SP": 1.0},
+                            },
+                            _sample_team_ensemble()["teams"][1],
+                        ],
+                    }
+                ]
+            ),
+            "unknown species 'NO_SP'",
+        ),
+        (
+            "ct_unknown_channel",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "channel": "team_missing",
+                                "mode": "active",
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "unknown team channel 'team_missing'",
+        ),
+        (
+            "ct_weighted_zero_sum",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "collective_team_activity",
+                                "mode": "weighted",
+                                "weights": {"team_0": 0.0, "team_1": 0.0},
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "weights must sum to > 0",
+        ),
+        # workload_competition refusals.
+        (
+            "wc_budget_non_positive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "workload_competition",
+                                "budget": 0.0,
+                                "half": 1.0,
+                                "terms": [{"species": "A0", "demand": 1.0}],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "budget must be > 0",
+        ),
+        (
+            "wc_half_non_positive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "workload_competition",
+                                "budget": 1.0,
+                                "half": -0.5,
+                                "terms": [{"species": "A0", "demand": 1.0}],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "half must be > 0",
+        ),
+        (
+            "wc_negative_demand",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "workload_competition",
+                                "budget": 1.0,
+                                "half": 1.0,
+                                "terms": [{"species": "A0", "demand": -0.1}],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "demand for 'A0' must be >= 0",
+        ),
+        (
+            "wc_unknown_species",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "workload_competition",
+                                "budget": 1.0,
+                                "half": 1.0,
+                                "terms": [{"species": "MISSING", "demand": 1.0}],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown species 'MISSING'",
+        ),
+        (
+            "wc_unknown_cofactor",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "workload_competition",
+                                "budget": 1.0,
+                                "half": 1.0,
+                                "terms": [
+                                    {"species": "A0", "demand": 1.0, "cofactor": "NO_COF"}
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown cofactor species 'NO_COF'",
+        ),
+        (
+            "wc_unknown_class_id",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {"kind": "workload_competition", "class_id": "missing_cls"}
+                        ],
+                    }
+                ]
+            ),
+            "unknown workload class 'missing_cls'",
+        ),
+        # rational_activity_factor refusals.
+        (
+            "ra_k_non_positive",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "rational_activity_factor",
+                                "channel": "team_0",
+                                "half_saturation": 0.0,
+                                "reference_activity": 0.5,
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "half_saturation must be > 0",
+        ),
+        (
+            "ra_aref_above_1",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "rational_activity_factor",
+                                "channel": "team_0",
+                                "half_saturation": 0.2,
+                                "reference_activity": 1.1,
+                            }
+                        ],
+                    }
+                ],
+            ),
+            r"reference_activity must lie in \[0, 1\]",
+        ),
+        (
+            "ra_aref_negative",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "rational_activity_factor",
+                                "channel": "team_0",
+                                "half_saturation": 0.2,
+                                "reference_activity": -0.05,
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "must be >= 0",
+        ),
+        (
+            "ra_unknown_channel",
+            lambda: _fr89_mod_world(
+                collective_teams=[_sample_team_ensemble()],
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "rational_activity_factor",
+                                "channel": "ghost_team",
+                                "half_saturation": 0.2,
+                                "reference_activity": 0.5,
+                            }
+                        ],
+                    }
+                ],
+            ),
+            "unknown team channel 'ghost_team'",
+        ),
+        # power_binding refusals.
+        (
+            "pb_xref_non_positive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "R",
+                                "reference_mM": 0.0,
+                                "exponent": 2,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "reference_mM must be > 0",
+        ),
+        (
+            "pb_exponent_zero",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "R",
+                                "reference_mM": 1.0,
+                                "exponent": 0,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "positive integer >= 1",
+        ),
+        (
+            "pb_exponent_float",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "R",
+                                "reference_mM": 1.0,
+                                "exponent": 1.5,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "positive integer >= 1",
+        ),
+        (
+            "pb_exponent_bool",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "R",
+                                "reference_mM": 1.0,
+                                "exponent": True,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "positive integer >= 1",
+        ),
+        (
+            "pb_unknown_species",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "power_binding",
+                                "species": "GHOST",
+                                "reference_mM": 1.0,
+                                "exponent": 2,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown species 'GHOST'",
+        ),
+        # discrete_motor_gate refusals.
+        (
+            "mg_negative_shaft",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {"kind": "discrete_motor_gate", "shaft": -1, "cw_access": 0.5}
+                        ],
+                    }
+                ]
+            ),
+            "non-negative integer",
+        ),
+        (
+            "mg_shaft_out_of_range",
+            lambda: _fr89_mod_world(
+                motor_shaft_count=3,
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {"kind": "discrete_motor_gate", "shaft": 3, "cw_access": 0.5}
+                        ],
+                    }
+                ],
+            ),
+            "out of range for motor_shaft_count=3",
+        ),
+        (
+            "mg_cw_access_above_1",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {"kind": "discrete_motor_gate", "shaft": 0, "cw_access": 1.2}
+                        ],
+                    }
+                ]
+            ),
+            r"cw_access must lie in \[0, 1\]",
+        ),
+        (
+            "mg_release_fraction_negative",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "discrete_motor_gate",
+                                "shaft": 0,
+                                "mode": "release",
+                                "release_fraction": -0.1,
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "must be >= 0",
+        ),
+        (
+            "mg_conflicting_default_cw",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "discrete_motor_gate",
+                                "shaft": 0,
+                                "cw_access": 0.5,
+                                "default_cw": 1,
+                            },
+                            {
+                                "kind": "discrete_motor_gate",
+                                "shaft": 0,
+                                "mode": "retain",
+                                "release_fraction": 0.2,
+                                "default_cw": 0,
+                            },
+                        ],
+                    }
+                ]
+            ),
+            "conflicting default_cw",
+        ),
+        # precursor_renewal refusals.
+        (
+            "pr_empty_precursors",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [{"kind": "precursor_renewal", "precursors": []}],
+                    }
+                ]
+            ),
+            "non-empty precursors list",
+        ),
+        (
+            "pr_k_non_positive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "precursor_renewal",
+                                "precursors": [
+                                    {
+                                        "species": "P0",
+                                        "scale_mM": 2.0,
+                                        "half_saturation_mM": 0.0,
+                                        "exponent": 4,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "half_saturation_mM must be > 0",
+        ),
+        (
+            "pr_exponent_non_positive",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "precursor_renewal",
+                                "precursors": [
+                                    {
+                                        "species": "P0",
+                                        "scale_mM": 2.0,
+                                        "half_saturation_mM": 1.0,
+                                        "exponent": 0.0,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "exponent must be > 0",
+        ),
+        (
+            "pr_unknown_species",
+            lambda: _fr89_mod_world(
+                reactions=[
+                    {
+                        **_fr89_reaction(),
+                        "modifiers": [
+                            {
+                                "kind": "precursor_renewal",
+                                "precursors": [
+                                    {
+                                        "species": "GHOST_P",
+                                        "scale_mM": 2.0,
+                                        "half_saturation_mM": 1.0,
+                                        "exponent": 1,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            ),
+            "unknown species 'GHOST_P'",
+        ),
+    ],
+)
+def test_fr89_witness_and_modifier_refusals_fail_closed(label, builder, pattern):
+    with pytest.raises(ConfigError, match=pattern):
+        parse_spec(builder())
+
+
+def test_fr89_mol16_witness_all_modifiers_round_trip_and_wegscheider():
+    """Molecularity 16, valid lumped_elementary_witness, and all 6 constitutive modifiers
+    round-trip cleanly via to_dict and preserve FR-68 exact Wegscheider cycle closure."""
+    from cells.registry import thermodynamic_consistency as tc
+
+    raw = _fr89_mod_world(
+        collective_teams=[_sample_team_ensemble()],
+        workload_classes=[
+            {
+                "id": "wc_shared",
+                "budget": 2.0,
+                "half": 0.5,
+                "terms": [{"species": "A0", "demand": 1.2, "cofactor": "C0"}],
+            }
+        ],
+        motor_shaft_count=2,
+        reactions=[
+            {
+                **_fr89_reaction(
+                    rid="r_all6",
+                    reactants={"S": 1},
+                    products={"P": 1},
+                    saturation_mM={"S": 0.5, "P": 0.5},
+                ),
+                "lumped_elementary_witness": _valid_2step_witness(),
+                "modifiers": [
+                    {"kind": "collective_team_activity", "channel": "team_0", "mode": "inactive"},
+                    {"kind": "workload_competition", "class_id": "wc_shared"},
+                    {
+                        "kind": "rational_activity_factor",
+                        "channel": "team_0",
+                        "mode": "inactive",
+                        "half_saturation": 0.3,
+                        "reference_activity": 0.6,
+                    },
+                    {"kind": "power_binding", "species": "R", "reference_mM": 0.5, "exponent": 3},
+                    {
+                        "kind": "discrete_motor_gate",
+                        "shaft": 1,
+                        "mode": "cw_access",
+                        "cw_access": 0.25,
+                        "release_fraction": 0.1,
+                        "default_cw": 1,
+                    },
+                    {
+                        "kind": "precursor_renewal",
+                        "precursors": [
+                            {
+                                "species": "P0",
+                                "scale_mM": 1.5,
+                                "half_saturation_mM": 0.5,
+                                "exponent": 4,
+                            },
+                            {
+                                "species": "P1",
+                                "scale_mM": 1.2,
+                                "half_saturation_mM": 0.4,
+                                "exponent": 1,
+                            },
+                        ],
+                    },
+                ],
+            },
+            _fr89_reaction(
+                rid="r_mol16",
+                reactants={"S": 16},
+                products={"P": 16},
+                saturation_mM={},
+            ),
+        ],
+    )
+    spec = parse_spec(raw)
+    assert parse_spec(cs.to_dict(spec)) == spec
+    decl = spec.model.operators[0]
+    p_info = sr.parameters(decl.reactions[0])
+    assert len(p_info["modifiers"]) == 6
+    assert p_info["lumped_elementary_witness"]["max_elementary_molecularity"] == 4
+    # FR-68 exact rational Wegscheider cycle audit passes cleanly with neutral modifiers.
+    report = tc.audit_spec(spec)
+    assert report["ok"] and report["joint_feasible"]

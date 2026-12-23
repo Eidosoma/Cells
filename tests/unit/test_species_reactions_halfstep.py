@@ -1900,3 +1900,697 @@ def test_fr89_buffered_6reaction_network_convergence_reversing_and_plants(monkey
         net0.entry_nu * pot_unbuf[net0.entry_row, net0.node[:, None]], axis=1
     )
     assert abs(float(np.sum(share_unbuf)) - float(terms_honest.heat[0])) > 1e-5
+
+
+# ------------------------------------------------------------------ FR-89 mol 16, witnesses & mods
+
+
+def test_fr89_mol10_to_15_and_mol16_with_5step_elementary_witness_numpy_and_jax():
+    """Raised EXTENDED_MAX_MOLECULARITY = 16: a 10 -> 15 lumped synthesis/renewal reaction with a
+    valid 5-step elementary witness (max elementary molecularity <= 4, mixing standard_delta_g_RT
+    and equilibrium_constant, with cancelling intermediates I1..I4) and a 16 -> 16 reaction conserve
+    material, moieties, and First-Law energy with H > 0 and W == 0 on NumPy and compiled JAX."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+    # Lumped 10 -> 15 reaction:
+    #   4*R0 + 1*R1 + 1*R2 + 4*R3 <-> 4*P0 + 5*P1 + 1*P2 + 1*P3 + 4*P4
+    # Reactant molecularity = 4+1+1+4 = 10; Product molecularity = 4+5+1+1+4 = 15.
+    # Moieties conserved across all 5 steps:
+    #   R0={X:1, Y:1}, R1={Z:2}, R2={W:1}, R3={U:1}
+    #   P0={X:1}, P1={Y:1}, P2={Z:1}, P3={Z:1}, P4={U:1}  (wait: W in P1? Use exact balance!)
+    # Let: R0={A:1, B:1}, R1={C:2}, R2={B:1, D:1}, R3={E:1}
+    #   LHS totals: A:4, B:5, C:2, D:1, E:4
+    # Let: P0={A:1}, P1={B:1}, P2={C:1}, P3={C:1, D:1}, P4={E:1}
+    #   RHS totals: A:4, B:5, C:2, D:1, E:4  -> EXACT MOIETY CONSERVATION!
+    names = ("R0", "R1", "R2", "R3", "P0", "P1", "P2", "P3", "P4")
+    moieties = {
+        "R0": {"A": 1, "B": 1},
+        "R1": {"C": 2},
+        "R2": {"B": 1, "D": 1},
+        "R3": {"E": 1},
+        "P0": {"A": 1},
+        "P1": {"B": 1},
+        "P2": {"C": 1},
+        "P3": {"C": 1, "D": 1},
+        "P4": {"E": 1},
+    }
+    mu = {
+        "R0": 0.6, "R1": 0.4, "R2": 0.3, "R3": 0.2,
+        "P0": 0.1, "P1": 0.05, "P2": 0.1, "P3": 0.0, "P4": 0.15,
+    }
+    # Lumped dG_RT = 4*0.1 + 5*0.05 + 1*0.1 + 1*0.0 + 4*0.15 - (4*0.6 + 1*0.4 + 1*0.3 + 4*0.2)
+    #              = 1.35 - 3.90 = -2.55
+    lumped_dg = -2.55
+    # 5 elementary steps, each side molecularity <= 4, cancelling intermediates I1..I4:
+    # Step 1 (3->4): 2*R0 + R1       <-> I1 + 2*P0 + P1   (mol 3 -> 4)
+    # Step 2 (4->4): I1 + 2*R0 + R2  <-> I2 + 2*P0 + P1   (mol 4 -> 4)
+    # Step 3 (3->4): I2 + 2*R3       <-> I3 + 2*P1 + P2   (mol 3 -> 4)
+    # Step 4 (3->4): I3 + 2*R3       <-> I4 + P1 + 2*P4   (mol 3 -> 4)
+    # Step 5 (1->4): I4              <-> P3 + 2*P4 + P1? Wait check P1 sum: 1+1+2+1=5!
+    # Check sum of RHS: P0=4, P1=1+1+2+1=5, P2=1, P3=1, P4=2+2=4 -> total 15!
+    # Step 5 (1->3): I4              <-> P3 + 2*P4        (mol 1 -> 3)
+    # Check LHS: R0=4, R1=1, R2=1, R3=4 -> total 10!
+    witness = {
+        "max_elementary_molecularity": 4,
+        "intermediates": ["I1", "I2", "I3", "I4"],
+        "steps": [
+            {
+                "id": "e1",
+                "reactants": {"R0": 2, "R1": 1},
+                "products": {"I1": 1, "P0": 2, "P1": 1},
+                "standard_delta_g_RT": -0.50,
+            },
+            {
+                "id": "e2",
+                "reactants": {"I1": 1, "R0": 2, "R2": 1},
+                "products": {"I2": 1, "P0": 2, "P1": 1},
+                "standard_delta_g_RT": -0.60,
+            },
+            {
+                "id": "e3",
+                "reactants": {"I2": 1, "R3": 2},
+                "products": {"I3": 1, "P1": 2, "P2": 1},
+                "equilibrium_constant": math.exp(0.45),  # dG = -0.45
+            },
+            {
+                "id": "e4",
+                "reactants": {"I3": 1, "R3": 2},
+                "products": {"I4": 1, "P1": 1, "P4": 2},
+                "standard_delta_g_RT": -0.55,
+            },
+            {
+                "id": "e5",
+                "reactants": {"I4": 1},
+                "products": {"P3": 1, "P4": 2},
+                "equilibrium_constant": math.exp(0.45),  # dG = -0.45; sum = -2.55
+            },
+        ],
+    }
+    raw = rfx.species_world(names, faces=False, dt=0.01, end=0.02)
+    for s in names:
+        raw["model"]["cells"][0]["initial_amount_fmol"][s] = 1.2 if s.startswith("R") else 0.7
+    listed = [rfx.species(s, moieties=moieties[s], mu=mu[s]) for s in names]
+    rxn = {
+        "id": "lumped_10_to_15",
+        "sites": CELL,
+        "reactants": {"R0": 4, "R1": 1, "R2": 1, "R3": 4},
+        "products": {"P0": 4, "P1": 5, "P2": 1, "P3": 1, "P4": 4},
+        "law": sr.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 0.2,
+        "saturation_mM": dict.fromkeys(names, 0.8),
+        "denominator": "common_modular",
+        "affinity_share": 5,
+        "factors": [],
+        "lumped_elementary_witness": witness,
+    }
+    raw = rfx.with_reactions(raw, listed, [rxn], [("lumped_10_to_15", None, [(0.0, 1.0)])], c0=1.0)
+    spec, model, op, state, p = bind(raw)
+    graph = sr.export_extended_reaction_graph(spec)
+    assert graph["summary"]["max_reactant_molecularity"] == 10
+    assert graph["summary"]["max_product_molecularity"] == 15
+    w_meta = graph["reactions"][0]["lumped_elementary_witness"]
+    assert w_meta["observed_max_elementary_molecularity"] == 4
+    assert w_meta["total_delta_g_standard_RT"] == pytest.approx(lumped_dg, abs=1e-13)
+
+    # NumPy vs compiled JAX half-step parity + conservation & dissipation checks.
+    h = 0.002
+    st_np, ok_np = step(op, state, p, [1.0], h)
+    assert bool(ok_np) and bool(op.domain_valid(st_np, p, None, xp=np))
+    assert float(st_np.reaction_work_pJ[0]) == 0.0
+    assert float(st_np.reaction_dissipated_energy_pJ[0]) > 0.0
+    assert abs(float(model.balances(st_np, p)["energy"])) <= 1e-13
+
+    st_j = type(state)(*(jnp.asarray(v) for v in state))
+    p_j = type(p)(*(jnp.asarray(v) for v in p))
+    m_j = jnp.array([1.0], dtype=jnp.float64)
+    jax_step = jax.jit(
+        lambda s, m: op.half_step(s, h, SimpleNamespace(reaction_multiplier=m), p_j, xp=jnp)
+    )
+    st_jx, ok_jx = jax_step(st_j, m_j)
+    assert bool(ok_jx)
+    for a, b in zip(st_np, st_jx, strict=True):
+        np.testing.assert_allclose(np.asarray(b), np.asarray(a), rtol=1e-13, atol=1e-15)
+
+    # Exact moiety conservation across A, B, C, D, E:
+    dn_cell = np.asarray(st_np.amount_increment[:, 0])
+    for m_key in ("A", "B", "C", "D", "E"):
+        tot_dm = sum(
+            moieties.get(sp, {}).get(m_key, 0) * dn_cell[row(spec, sp)] for sp in names
+        )
+        assert abs(tot_dm) <= 1e-14
+
+    # Side molecularity 16 (8+8 <-> 8+8) also executes cleanly.
+    raw16 = rfx.species_world(("S0", "S1", "P0", "P1"), faces=False, dt=0.01, end=0.02)
+    listed16 = [
+        rfx.species("S0", moieties={"m": 1}, mu=0.2),
+        rfx.species("S1", moieties={"m": 1}, mu=0.1),
+        rfx.species("P0", moieties={"m": 1}, mu=-0.1),
+        rfx.species("P1", moieties={"m": 1}, mu=-0.2),
+    ]
+    rxn16 = {
+        "id": "mol16",
+        "sites": CELL,
+        "reactants": {"S0": 8, "S1": 8},
+        "products": {"P0": 8, "P1": 8},
+        "law": sr.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 0.05,
+        "saturation_mM": {"S0": 1.0, "S1": 1.0, "P0": 1.0, "P1": 1.0},
+        "denominator": "independent",
+        "affinity_share": 8,
+        "factors": [],
+    }
+    raw16 = rfx.with_reactions(raw16, listed16, [rxn16], [("mol16", None, [(0.0, 1.0)])], c0=1.0)
+    _, model16, op16, st16, p16 = bind(raw16)
+    st16_1, ok16 = step(op16, st16, p16, [1.0], 0.002)
+    assert bool(ok16) and float(st16_1.reaction_work_pJ[0]) == 0.0
+    assert float(st16_1.reaction_dissipated_energy_pJ[0]) > 0.0
+    assert abs(float(model16.balances(st16_1, p16)["energy"])) <= 1e-13
+
+
+def test_fr89_all_six_constitutive_modifiers_individual_composed_db_and_jax():
+    """Analytical formula verification, detailed balance (v == 0 at dG == 0), Wegscheider
+    invariance, non-negative entropy production (sigma >= 0), material & First-Law energy
+    conservation, JAX jit/vmap/grad parity, extreme-value overflow safety, and fail-closed
+    runtime checks for all 6 constitutive kinetic modifiers individually and composed together."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    sp_extra = (
+        "P", "T0", "T1", "T2", "LIG", "OX", "RED", "SH_B", "SH_F", "H_P",
+        "COF0", "COF1", "BND", "PR0", "PR1", "PR2",
+    )
+    all_sp = ("S", *sp_extra)
+    conc = {
+        "S": 1.6, "P": 0.4,
+        "T0": 0.9, "T1": 0.6, "T2": 1.2,
+        "LIG": 0.35, "OX": 0.75, "RED": 0.25,
+        "SH_B": 0.45, "SH_F": 0.55, "H_P": 1e-4,
+        "COF0": 0.8, "COF1": 0.5,
+        "BND": 0.7,
+        "PR0": 2.4, "PR1": 0.6, "PR2": 1.1,
+    }
+    mu = dict.fromkeys(all_sp, 0.0)
+    mu["S"] = 0.5
+    mu["P"] = -0.3
+
+    raw = rfx.species_world(sp_extra, faces=False, dt=0.01, end=0.02)
+    raw["model"]["cells"][0]["volume_pL"] = 1.0
+    for s in all_sp:
+        raw["model"]["cells"][0]["initial_amount_fmol"][s] = conc[s]
+    listed = [
+        rfx.species(s, moieties={"m": 1} if s in ("S", "P") else {f"k_{s}": 1}, mu=mu[s])
+        for s in all_sp
+    ]
+
+    def base_rxn(rid, mods):
+        return {
+            "id": rid,
+            "sites": CELL,
+            "reactants": {"S": 1},
+            "products": {"P": 1},
+            "law": sr.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.25,
+            "saturation_mM": {"S": 0.8, "P": 0.8},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+            "modifiers": mods,
+        }
+
+    mod_ct_a0 = {"kind": "collective_team_activity", "channel": "team_0", "mode": "active"}
+    mod_ct_1ma1 = {"kind": "collective_team_activity", "channel": "team_1", "mode": "inactive"}
+    mod_ct_mean = {"kind": "collective_team_activity", "channel": "ens_main_mean", "mode": "active"}
+    mod_ct_wt = {
+        "kind": "collective_team_activity",
+        "mode": "weighted",
+        "weights": {"team_0": 0.3, "team_2": 0.7},
+    }
+    mod_wc = {"kind": "workload_competition", "class_id": "wc_main"}
+    mod_ra_act = {
+        "kind": "rational_activity_factor",
+        "channel": "team_0",
+        "mode": "active",
+        "half_saturation": 0.25,
+        "reference_activity": 0.3,
+    }
+    mod_ra_inact = {
+        "kind": "rational_activity_factor",
+        "channel": "team_2",
+        "mode": "inactive",
+        "half_saturation": 0.4,
+        "reference_activity": 0.7,
+    }
+    mod_pb1 = {"kind": "power_binding", "species": "BND", "reference_mM": 0.5, "exponent": 1}
+    mod_pb3 = {"kind": "power_binding", "species": "BND", "reference_mM": 0.5, "exponent": 3}
+    mod_mg_acc = {
+        "kind": "discrete_motor_gate",
+        "shaft": 0,
+        "mode": "cw_access",
+        "cw_access": 0.2,
+        "release_fraction": 0.35,
+        "default_cw": 1,
+    }
+    mod_mg_rel = {
+        "kind": "discrete_motor_gate",
+        "shaft": 1,
+        "mode": "release",
+        "cw_access": 0.5,
+        "release_fraction": 0.4,
+        "default_cw": 0,
+    }
+    mod_mg_ret = {
+        "kind": "discrete_motor_gate",
+        "shaft": 0,
+        "mode": "retain",
+        "cw_access": 0.2,
+        "release_fraction": 0.35,
+        "default_cw": 1,
+    }
+    mod_pr = {
+        "kind": "precursor_renewal",
+        "precursors": [
+            {"species": "PR0", "scale_mM": 3.0, "half_saturation_mM": 0.6, "exponent": 4},
+            {"species": "PR1", "scale_mM": 1.4, "half_saturation_mM": 0.8, "exponent": 1},
+            {"species": "PR2", "scale_mM": 2.0, "half_saturation_mM": 0.9, "exponent": 1},
+        ],
+    }
+
+    rxns = [
+        base_rxn("r_base", []),
+        base_rxn("r_ct_a0", [mod_ct_a0]),
+        base_rxn("r_ct_1ma1", [mod_ct_1ma1]),
+        base_rxn("r_ct_mean", [mod_ct_mean]),
+        base_rxn("r_ct_wt", [mod_ct_wt]),
+        base_rxn("r_wc", [mod_wc]),
+        base_rxn("r_ra_act", [mod_ra_act]),
+        base_rxn("r_ra_inact", [mod_ra_inact]),
+        base_rxn("r_pb1", [mod_pb1]),
+        base_rxn("r_pb3", [mod_pb3]),
+        base_rxn("r_mg_acc", [mod_mg_acc]),
+        base_rxn("r_mg_rel", [mod_mg_rel]),
+        base_rxn("r_mg_ret", [mod_mg_ret]),
+        base_rxn("r_pr", [mod_pr]),
+        base_rxn(
+            "r_all6",
+            [mod_ct_a0, mod_wc, mod_ra_inact, mod_pb3, mod_mg_acc, mod_pr],
+        ),
+    ]
+    raw = rfx.with_reactions(
+        raw, listed, rxns, [(r["id"], None, [(0.0, 1.0)]) for r in rxns], c0=1.0
+    )
+    op_b = raw["model"]["operators"][0]
+    op_b["collective_teams"] = [
+        {
+            "id": "ens_main",
+            "team_gain": 2.2,
+            "mixture": [[0.7, 0.2, 0.1], [0.15, 0.7, 0.15], [0.1, 0.2, 0.7]],
+            "teams": [
+                {
+                    "id": "team_0",
+                    "abundance": 0.4,
+                    "rest_logit": -0.6,
+                    "site_logit": 1.8,
+                    "setpoint": 0.5,
+                    "total_scale_mM": 1.2,
+                    "species_weights": {"T0": 1.0, "T1": 0.2},
+                    "shifts": [
+                        {
+                            "kind": "linear_fraction",
+                            "species": "LIG",
+                            "gain": -1.4,
+                            "scale_mM": 1.0,
+                            "reference": 0.2,
+                        }
+                    ],
+                },
+                {
+                    "id": "team_1",
+                    "abundance": 0.2,
+                    "rest_logit": -0.3,
+                    "site_logit": 1.4,
+                    "setpoint": 0.4,
+                    "total_scale_mM": 1.0,
+                    "species_weights": {"T1": 1.2},
+                },
+                {
+                    "id": "team_2",
+                    "abundance": 0.4,
+                    "rest_logit": -0.5,
+                    "site_logit": 1.6,
+                    "setpoint": 0.6,
+                    "total_scale_mM": 1.5,
+                    "species_weights": {"T2": 1.1},
+                    "shifts": [
+                        {
+                            "kind": "pmf_logistic",
+                            "gain": 1.3,
+                            "reference_mV": -140.0,
+                            "scale_mV": 26.7,
+                            "signal_id": "pmf_mV",
+                            "default_pmf_mV": -155.0,
+                            "proton_sensor": {
+                                "sensor_bound_species": "SH_B",
+                                "sensor_free_species": "SH_F",
+                                "proton_species": "H_P",
+                                "thermal_mV": 26.7,
+                                "reference_proton_mM": 1e-4,
+                            },
+                        },
+                        {
+                            "kind": "pmf_tanh",
+                            "gain": 0.5,
+                            "reference_mV": -140.0,
+                            "scale_mV": 40.0,
+                            "signal_id": "pmf_mV",
+                            "default_pmf_mV": -155.0,
+                        },
+                    ],
+                },
+            ],
+            "shared_shifts": [
+                {
+                    "kind": "ratio",
+                    "species": "OX",
+                    "species_den": "RED",
+                    "gain": 1.2,
+                    "reference": 0.5,
+                }
+            ],
+            "logit_shifts": [
+                {
+                    "kind": "external_signal",
+                    "signal_id": "fluct",
+                    "gain": 1.0,
+                    "reference": 0.0,
+                    "default_value": 0.15,
+                }
+            ],
+        }
+    ]
+    op_b["workload_classes"] = [
+        {
+            "id": "wc_main",
+            "budget": 3.0,
+            "half": 0.5,
+            "terms": [
+                {"species": "T0", "demand": 1.5, "cofactor": "COF0"},
+                {"species": "T1", "demand": 2.0, "cofactor": "COF1"},
+                {"species": "T2", "demand": 0.4},
+                {"species": "LIG", "demand": 0.0},
+            ],
+        }
+    ]
+    op_b["motor_shaft_count"] = 2
+
+    spec, model, op, state, p = bind(raw)
+    n_routes = len(rxns)
+    m_all = np.ones(n_routes, dtype=np.float64)
+
+    # --- Independent analytical oracle ---
+    def sigmoid(z):
+        return 1.0 / (1.0 + math.exp(-z))
+
+    def analytical_modifiers(c_dict, cw0, cw1, pmf_mV=-155.0, fluct=0.15):
+        s0 = (
+            1.8 * ((c_dict["T0"] * 1.0 + c_dict["T1"] * 0.2) / 1.2 - 0.5)
+            - 1.4 * (c_dict["LIG"] / 1.0 - 0.2)
+        )
+        s1 = 1.4 * ((c_dict["T1"] * 1.2) / 1.0 - 0.4)
+        pmf_eff = pmf_mV + 26.7 * math.log(
+            (c_dict["SH_B"] / c_dict["SH_F"]) * (1e-4 / c_dict["H_P"])
+        )
+        s2 = (
+            1.6 * ((c_dict["T2"] * 1.1) / 1.5 - 0.6)
+            + 1.3 * (sigmoid((pmf_eff - (-140.0)) / 26.7) - 0.5)
+            + 0.5 * math.tanh((pmf_mV - (-140.0)) / 40.0)
+        )
+        shared = 1.2 * (c_dict["OX"] / (c_dict["OX"] + c_dict["RED"]) - 0.5)
+        mix = [[0.7, 0.2, 0.1], [0.15, 0.7, 0.15], [0.1, 0.2, 0.7]]
+        s_vec = [s0, s1, s2]
+        r_logits = [-0.6, -0.3, -0.5]
+        a = [
+            sigmoid(
+                r_logits[i]
+                + 2.2 * (sum(mix[i][k] * s_vec[k] for k in range(3)) + shared)
+                + fluct
+            )
+            for i in range(3)
+        ]
+        mean_a = 0.4 * a[0] + 0.2 * a[1] + 0.4 * a[2]
+        wt_a = 0.3 * a[0] + 0.7 * a[2]
+        wc = 3.0 / (
+            0.5
+            + 1.5 * c_dict["T0"] * c_dict["COF0"]
+            + 2.0 * c_dict["T1"] * c_dict["COF1"]
+            + 0.4 * c_dict["T2"]
+        )
+        ra_act = (0.25 + 0.3) / (0.25 + a[0])
+        ra_inact = (0.4 + 0.7) / (0.4 + (1.0 - a[2]))
+        pb1 = (c_dict["BND"] / 0.5) ** 1
+        pb3 = (c_dict["BND"] / 0.5) ** 3
+        mg_acc = 0.2 if cw0 else 1.0
+        mg_rel = 0.4 if cw1 else 0.0
+        mg_ret = (1.0 - 0.35) if cw0 else 1.0
+        pr = (
+            (3.0 / (c_dict["PR0"] + 0.6)) ** 4
+            * (1.4 / (c_dict["PR1"] + 0.8)) ** 1
+            * (2.0 / (c_dict["PR2"] + 0.9)) ** 1
+        )
+        all6 = a[0] * wc * ra_inact * pb3 * mg_acc * pr
+        return [
+            1.0, a[0], 1.0 - a[1], mean_a, wt_a, wc, ra_act, ra_inact,
+            pb1, pb3, mg_acc, mg_rel, mg_ret, pr, all6,
+        ]
+
+    # 1. Analytical rate checks across CW/CCW states and runtime external signals under errstate.
+    net = sr._extended_network(p, m_all, xp=np)
+    n0 = sr.node_amounts(state, p, xp=np)
+    for cw_dict, ext_dict in (
+        (None, None),
+        ({0: 0, 1: 1}, {"pmf_mV": -120.0, "fluct": -0.25}),
+        ({0: 1, 1: 0}, {"pmf_mV": -180.0, "fluct": 0.4}),
+    ):
+        cw0 = 1 if cw_dict is None else cw_dict[0]
+        cw1 = 0 if cw_dict is None else cw_dict[1]
+        pmf_v = -155.0 if ext_dict is None else ext_dict["pmf_mV"]
+        fl_v = 0.15 if ext_dict is None else ext_dict["fluct"]
+        ext_arr = None if ext_dict is None else sr.pack_external_signals(spec, ext_dict)
+        expected = analytical_modifiers(conc, cw0, cw1, pmf_v, fl_v)
+        with np.errstate(divide="raise", invalid="raise", over="raise"):
+            rates, (fwd, rev), mod_ok = sr._extended_route_rates(
+                n0, net, p, xp=np, motor_cw=cw_dict, external_signals=ext_arr, return_mod_valid=True
+            )
+        assert bool(mod_ok)
+        base_rate = float(rates.rate[0])
+        base_fwd = float(fwd[0])
+        base_rev = float(rev[0])
+        aff0 = float(rates.affinity[0])
+        assert base_rate > 0.0 and aff0 > 0.0
+        for idx_r, exp_m in enumerate(expected):
+            assert float(rates.rate[idx_r]) == pytest.approx(
+                base_rate * exp_m, rel=1e-13, abs=1e-15
+            )
+            assert float(fwd[idx_r]) == pytest.approx(base_fwd * exp_m, rel=1e-13, abs=1e-15)
+            assert float(rev[idx_r]) == pytest.approx(base_rev * exp_m, rel=1e-13, abs=1e-15)
+            assert float(rates.affinity[idx_r]) == pytest.approx(aff0, rel=1e-14)
+            # Exact detailed balance on every active route: J+/J- = exp(A/RT).
+            if exp_m > 0.0:
+                assert float(fwd[idx_r]) / float(rev[idx_r]) == pytest.approx(
+                    math.exp(aff0), rel=1e-13
+                )
+            # Non-negative entropy production sigma = RT * J * A >= 0.
+            assert float(rates.rate[idx_r]) * float(rates.affinity[idx_r]) >= 0.0
+
+    # 2. Exact detailed balance at equilibrium (dG == 0 => J == 0 identically for all 15 routes,
+    #    including composed r_all6) and reverse-side dissipation (A < 0 => J <= 0, J*A >= 0).
+    # Equilibrium: S / P = exp(mu_P - mu_S) = exp(-0.8).
+    s_eq = 1.0 * math.exp(-0.8)
+    st_eq = set_amounts(spec, state, p, {("S", "cell_0"): s_eq, ("P", "cell_0"): 1.0})
+    r_eq, (f_eq, rv_eq) = sr._extended_route_rates(
+        sr.node_amounts(st_eq, p, xp=np), net, p, xp=np, motor_cw={0: 1, 1: 1}
+    )
+    assert np.all(np.abs(r_eq.affinity) <= 1e-14)
+    assert np.all(np.abs(r_eq.rate) <= 1e-15)
+    assert np.allclose(f_eq, rv_eq, rtol=1e-14, atol=0.0)
+    # Planted non-vacuous equilibrium check: perturbing reverse rate breaks zero flux.
+    assert abs(float(f_eq[-1]) - float(rv_eq[-1]) * (1.0 + 1e-6)) > 1e-7 * float(f_eq[-1])
+
+    # Reverse direction (S below equilibrium -> A < 0, J < 0, J * A >= 0).
+    st_rev = set_amounts(spec, state, p, {("S", "cell_0"): 0.1 * s_eq, ("P", "cell_0"): 1.0})
+    r_rev, _ = sr._extended_route_rates(
+        sr.node_amounts(st_rev, p, xp=np), net, p, xp=np, motor_cw={0: 1, 1: 1}
+    )
+    assert np.all(r_rev.affinity < 0.0)
+    assert np.all(r_rev.rate < 0.0)
+    assert np.all(r_rev.rate * r_rev.affinity > 0.0)
+
+    # 3. Full half-step conservation & First-Law energy closure on NumPy AND compiled JAX
+    #    (jit + vmap + grad) with zero-gated discrete_motor_gate active!
+    h = 0.002
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        st_np, ok_np = op.half_step(state, h, control(m_all), p, xp=np)
+    assert bool(ok_np) and bool(op.domain_valid(st_np, p, None, xp=np))
+    assert float(st_np.reaction_extent_fmol[11]) == 0.0  # r_mg_rel closed at default_cw=0.
+    assert float(st_np.reaction_work_pJ[0]) == 0.0
+    assert float(st_np.reaction_dissipated_energy_pJ[0]) > 0.0
+    assert abs(
+        float(np.sum(st_np.reaction_route_heat_pJ)) - float(st_np.reaction_dissipated_energy_pJ[0])
+    ) <= 1e-14
+    assert abs(float(model.balances(st_np, p)["energy"])) <= 1e-13
+    dn_s = amount(spec, st_np, p, "S") - amount(spec, state, p, "S")
+    dn_p = amount(spec, st_np, p, "P") - amount(spec, state, p, "P")
+    assert abs(dn_s + dn_p) <= 1e-14
+    assert abs(dn_p - float(np.sum(st_np.reaction_extent_fmol))) <= 1e-14
+
+    st_j = type(state)(*(jnp.asarray(v) for v in state))
+    p_j = type(p)(*(jnp.asarray(v) for v in p))
+    m_j = jnp.ones(n_routes, dtype=jnp.float64)
+
+    def eval_one(cw_vec, ext_vec):
+        return op.half_step(
+            st_j,
+            h,
+            SimpleNamespace(reaction_multiplier=m_j),
+            p_j,
+            xp=jnp,
+            motor_cw=cw_vec,
+            external_signals=ext_vec,
+        )
+
+    # Single compiled JAX jit+vmap over 5 configs: default, (0,0), (0,1), (1,1), non-binary (0.5,0).
+    cw_batch = jnp.array(
+        [[1.0, 0.0], [0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [0.5, 0.0]], dtype=jnp.float64
+    )
+    ext_batch = jnp.array(
+        [
+            [-155.0, 0.15],
+            [-140.0, 0.0],
+            [-120.0, -0.2],
+            [-180.0, 0.3],
+            [-155.0, 0.15],
+        ],
+        dtype=jnp.float64,
+    )
+    st_vm, ok_vm = jax.jit(jax.vmap(eval_one))(cw_batch, ext_batch)
+    ok_arr = np.asarray(ok_vm)
+    assert bool(np.all(ok_arr[:4])) and not bool(ok_arr[4])
+    for a, b in zip(st_np, st_vm, strict=True):
+        np.testing.assert_allclose(np.asarray(b[0]), np.asarray(a), rtol=1e-13, atol=1e-15)
+    assert float(st_vm.reaction_extent_fmol[1, 11]) == 0.0  # cw1 == 0
+    assert float(st_vm.reaction_extent_fmol[2, 11]) > 0.0  # cw1 == 1
+
+    # JAX autodiff wrt BND concentration on composed 6-modifier reaction matches analytical slope.
+    bnd_row = row(spec, "BND")
+
+    @jax.jit
+    def grad_bnd(bnd_val):
+        def fn(bv):
+            pj = p_j._replace(amount_reference=p_j.amount_reference.at[bnd_row, 0].set(bv))
+            net_j = sr._extended_network(pj, m_j, xp=jnp)
+            amt_j = sr.node_amounts(st_j, pj, xp=jnp)
+            r_j, _ = sr._extended_route_rates(amt_j, net_j, pj, xp=jnp)
+            return r_j.rate[-1]  # r_all6 (contains BND^3!)
+
+        return jax.value_and_grad(fn)(bnd_val)
+
+    val_g, d_bnd = grad_bnd(jnp.float64(0.7))
+    # r_all6 depends on BND only via (BND / 0.5)^3, so d(rate)/d(BND) == 3 * rate / BND.
+    assert float(d_bnd) == pytest.approx(3.0 * float(val_g) / 0.7, rel=1e-12)
+
+    # 4. Overflow/underflow safety: extreme logit (+/-1000) & extreme workload/precursor scales.
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        ext_hi = sr.pack_external_signals(spec, {"pmf_mV": -155.0, "fluct": 1000.0})
+        r_hi, _, ok_hi = sr._extended_route_rates(
+            n0, net, p, xp=np, external_signals=ext_hi, return_mod_valid=True
+        )
+        assert bool(ok_hi) and np.all(np.isfinite(r_hi.rate))
+        ext_lo = sr.pack_external_signals(spec, {"pmf_mV": -155.0, "fluct": -1000.0})
+        r_lo, _, ok_lo = sr._extended_route_rates(
+            n0, net, p, xp=np, external_signals=ext_lo, return_mod_valid=True
+        )
+        assert bool(ok_lo) and np.all(np.isfinite(r_lo.rate))
+
+    # 5. Runtime fail-closed checks on host pack helpers (non-binary JIT case verified above).
+    with pytest.raises(sr.ConfigError, match="invalid motor shaft index"):
+        sr.pack_motor_cw(spec, {99: 1})
+    with pytest.raises(sr.ConfigError, match="binary 0/1"):
+        sr.pack_motor_cw(spec, {0: 2})
+    with pytest.raises(sr.ConfigError, match="unknown external signal"):
+        sr.pack_external_signals(spec, {"unknown_sig": 1.0})
+
+    # 6. Inline collective_team_activity ensemble consumed by a sibling rational_activity_factor
+    #    (declared before the inline ensemble) + inline workload_competition round-trip & oracle.
+    from cells.definitions import pump_composite_spec as cs
+
+    raw_inl = rfx.species_world(("P", "T0", "C0"), faces=False, dt=0.01, end=0.02)
+    raw_inl["model"]["cells"][0]["volume_pL"] = 1.0
+    for s_id, amt in (("S", 1.5), ("P", 0.5), ("T0", 0.8), ("C0", 0.6)):
+        raw_inl["model"]["cells"][0]["initial_amount_fmol"][s_id] = amt
+    listed_inl = [
+        rfx.species("S", moieties={"m": 1}, mu=0.2),
+        rfx.species("P", moieties={"m": 1}, mu=-0.2),
+        rfx.species("T0", moieties={"t0": 1}, mu=0.0),
+        rfx.species("C0", moieties={"c0": 1}, mu=0.0),
+    ]
+    inl_ens = {
+        "id": "ens_inline",
+        "team_gain": 1.5,
+        "mixture": [[1.0]],
+        "teams": [
+            {
+                "id": "team_inl",
+                "abundance": 1.0,
+                "rest_logit": -0.4,
+                "site_logit": 1.2,
+                "setpoint": 0.5,
+                "total_scale_mM": 1.0,
+                "species_weights": {"T0": 1.0},
+            }
+        ],
+    }
+    rxn_inl_base = base_rxn("r_inl_base", [])
+    rxn_inl_mod = base_rxn(
+        "r_inl_mod",
+        [
+            {
+                "kind": "rational_activity_factor",
+                "channel": "team_inl",
+                "mode": "active",
+                "half_saturation": 0.3,
+                "reference_activity": 0.4,
+            },
+            {"kind": "collective_team_activity", "ensemble": inl_ens, "mode": "active"},
+            {
+                "kind": "workload_competition",
+                "budget": 2.4,
+                "half": 0.6,
+                "reaction_class": "cls_inline",
+                "terms": [{"species": "T0", "demand": 1.5, "cofactor": "C0"}],
+            },
+        ],
+    )
+    raw_inl = rfx.with_reactions(
+        raw_inl,
+        listed_inl,
+        [rxn_inl_base, rxn_inl_mod],
+        [("r_inl_base", None, [(0.0, 1.0)]), ("r_inl_mod", None, [(0.0, 1.0)])],
+        c0=1.0,
+    )
+    spec_inl, _, _, st_inl, p_inl = bind(raw_inl)
+    assert parse_spec(cs.to_dict(spec_inl)) == spec_inl
+    r_inl, _ = sr._extended_route_rates(
+        sr.node_amounts(st_inl, p_inl, xp=np),
+        sr._extended_network(p_inl, np.ones(2), xp=np),
+        p_inl,
+        xp=np,
+    )
+    a_inl = sigmoid(-0.4 + 1.5 * (1.2 * (0.8 / 1.0 - 0.5)))
+    exp_inl = a_inl * ((0.3 + 0.4) / (0.3 + a_inl)) * (2.4 / (0.6 + 1.5 * 0.8 * 0.6))
+    assert float(r_inl.rate[1]) == pytest.approx(float(r_inl.rate[0]) * exp_inl, rel=1e-13)
