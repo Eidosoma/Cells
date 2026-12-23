@@ -3686,6 +3686,21 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Independent numerical verification: **`60/60`** split-versus-unsplit field comparisons pass across NumPy and compiled CPU JAX; exact per-port accounting confirmed across repeated contact/separation (deliberately removing compensation produces opposite $\pm 2^{-56}\text{ fmol}$ errors invisible to global conservation); 3 existing engine regression tests pass (including compiled motor reversal and checkpoint restart).
   - Exact-tip `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 8a2277c1533e2d836930bcb715d44b0b846ab527 /mnt/workspaces/Cells/lean-field-clock-20261223/qualification origin/main` returned **`GO`** against `5b8692dfa`: gate `done = 0`, gated head exact tip, empty patch, clean trial merge (`9` strictly `lean/`-only files), all cited commits valid, privacy scan `0/0/0/0`.
 
+## D546: Compiled CPU JAX physical box-contact sampling fix (`fix-box-contact-fma-20261223` `0cbab0281` → `ce0b5624a`) landed
+
+2026-12-23.
+
+- **Compiled CPU JAX box-contact sampling fix (`fix-box-contact-fma-20261223` `0cbab0281506` → `ce0b5624a87d`, `2` files, `+0` pytest IDs):**
+  - Resolves the D543 Lean finding (`lean/checks/box_contact.py --events` `6/16` compiled CPU JAX failures) and 23 December external review Finding 1 (compiled periodic passive chemical transfer reversal on aligned `2 µm` box contact) in `src/cells/numerics/continuum_grid.py:_box_overlap_stencils` (`+25/-2`) with aligned-face and partial `jax.vmap` regressions in `tests/unit/test_species_exchange.py` (`+106`).
+  - Root cause: XLA `AlgebraicSimplifier` replaced `/ dx` with `* (1 / dx)` and XLA loop fusion duplicated `i0 = floor(u_c - h_d)` into two separate fused kernels (one with LLVM FMA yielding `i0 = -1` for `idx_d` and one without FMA yielding `i0 = 0` for `ov`), zipping mismatched voxel indices and overlap weights.
+  - Fix: optimization-barrier-protected true IEEE-754 `divide`, `(u_c, h_d)`, `(u_a, u_b, i0)`, partial-`vmap`-safe `dx_m[d]` shape preservation (`xp.where(pos_ok & size_ok, dx_m[d], dx_m[d])`), and a `w_3d` barrier immediately prior to `compensated_axis_sum`, preserving strict `0-diff` D148 jaxprs across all non-box footprints.
+  - Independent read-only audit (`/mnt/workspaces/Cells/fix-box-contact-fma-audit-20261223/REVIEW.md`, Round 1 + Delta Check): **`APPROVE`** (`0` blockers, `0` nits; `lean/checks/box_contact.py` `80/80` + `--events` **`16/16`** exit `0`, `10/10` true IEEE-754 divides in HLO, bitwise `0.0` NumPy-vs-JAX parity including partial `vmap` & `rho=216`, `9/9` `0-diff` non-box jaxprs).
+- **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-boxfix-o2m2-20261223/out/restack/{stack.json,stack.log,gate/gate.log}`):**
+  - Initial 2-head stack run (`/mnt/workspaces/Cells/stack-boxfix-o2m2-20261223/out/gate/tiers-1+2/summary.json`) passed `crossrev 11/11` and `529/530` Tiers 1+2 before hitting a transient `300 s` wall-clock timeout on unrelated `tests/unit/test_cycle_kind.py` (`now: [null, {}]`, `0` assertion failures) under heavy concurrent host load, triggering `stack.sh`'s automatic solo restack of Head 1 (`fix-box-contact-fma-20261223`).
+  - **Restack PASS (`done = 0`, `25.0 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `ce0b5624a87d` [tree `ebccdf530ce5`] landed bit-for-bit on `main` `383117c83`):** `preflight` 0, `ruff` 0 (`2` `.py`), IDs `12,358 → 12,358` (`+0`, `0` missing), pre-lock `8/8` (`116 s`, `cold 0`), `crossrev` **`11/11` identical** (`114 s`, `cold 0`), full Tiers 1+2 **`529/529` `0 changed`** (`521` ran + `8` reused, `1,103 s`, `cold 0`), warm G1 **`113/113` equal** (`166 s`, `cold 0`), privacy scan `0/0/0/0`.
+  - Remaining 23 Dec external review items (Finding 1 full 20 ms regression, Findings 2–3 double-double face-touch & translation geometry, Finding 5 linear-memory overlap check, Finding 4 manual-division replay history, and Findings 6–8 O2 defaults/validation/atomic publication stacked on `o2-second-machine-20261223`) follow in Wave A on top of D546.
+
+
 
 
 
