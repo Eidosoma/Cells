@@ -15,7 +15,7 @@ import { Catalogue, CATALOGUE_FORMAT, pageId, kindOf, byFamily } from "../src/le
 import { describe, describePart, sections, doorsFor, doorWords, textSections, textDescribe, present, recordLines, levelsOf, lookedFor, sizeWords } from "../src/lenses/machines_card.js";
 import { Library } from "../src/lenses/laws_data.js";
 import { NOT_STATED, signWords, standingOf } from "../src/lenses/laws_standing.js";
-import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING } from "../src/lenses/machines_layout.js";
+import { layoutOf, shapeOf, UNIT_NM, CARD, CEILING, TRAY } from "../src/lenses/machines_layout.js";
 import { SIMPLE } from "../src/lenses/machines_shelf.js";
 import { MachinesLens, MARKS, GROUP_HUE } from "../src/lenses/machines.js";
 import { ringGeometry } from "../src/lenses/machine_parts.js";
@@ -602,6 +602,24 @@ test("the layout: one scale for every shape, a card's size the same for all, not
     assert.ok(bench.trays.every((tray) => tray === unknown || tray.z - tray.d / 2 > unknown.z + unknown.d / 2), `${columns} across: no tray stands behind the vault's`);
     assert.ok(bench.bounds.minZ < unknown.z - unknown.d / 2, `${columns} across: the bench reaches past it`);
   }
+  // A tray made as wide as its shapes in one row holds them in one row, on every bench (23 December 2026: on the mouse's and the fruit
+  // fly's, myosin II stood alone before the axonemal dynein, its name over it, since the same widths added in another order differ in the
+  // last place). Planted: the same widths asked without a tolerance send a shape to a row of its own.
+  let astray = 0;
+  for (const species of Object.keys(raw.benches)) for (const columns of [1, 3]) {
+    const bench = layoutOf(catalogue.of(species), raw.groups, { columns });
+    for (const tray of bench.trays) {
+      const shapes = bench.items.filter((item) => item.group === tray.group && item.type === "shape"), inside = tray.w - 2 * TRAY.pad, between = 3;
+      if (shapes.length < 2 || shapes.reduce((sum, item) => sum + item.w, (shapes.length - 1) * between) > inside + 1e-6) continue;
+      assert.equal(new Set(shapes.map((item) => Math.round((item.z - item.d / 2) * 1e6))).size, 1, `${species}, ${columns} across, ${tray.group}: one row`);
+      let x = 0;
+      for (const item of shapes) {
+        if (x > 0 && x + item.w > inside) astray += 1;
+        x += item.w + between;
+      }
+    }
+  }
+  assert.ok(astray > 0, "planted: asked without a tolerance");
   assert.equal(layoutOf(new Catalogue(bare, bareScene).of("thalecress"), raw.groups, { columns: 1 }).scale, null, "no scale bar where nothing is drawn to scale");
 });
 
@@ -1767,6 +1785,24 @@ test("the organelles on the shelf: no machines, sized by their species' file's f
     assert.deepEqual([...named(stop)].sort(), shelf.map((item) => item.id).sort(), `at the ${stop}'s stop every organelle is named`);
     assert.equal(lens.band, stop);
   }
+  // On a phone, the one name for the small organelles at the shelf's stop lies over no organelle's body, so that a press reaches each
+  // (23 December 2026: at 390 px it lay over the Golgi). Planted: the row told of no body lies over one again.
+  const covered = (species, width, height, told = true) => {
+    const { lens: phone, shown: names } = lensFor(species, { width, height });
+    if (!told) phone.bodyBoxes = () => [];
+    phone.ensureShelf();
+    phone.goToScale("shelf", true);
+    Object.assign(phone.stage.rig, { distance: phone.homeView().distance, target: phone.homeView().target });
+    phone.band = null;
+    phone.afterMove();
+    const name = names.find((spec) => /^↓ Small organelles: /.test(spec.text)), view = phone.viewFor(phone.shelfView());
+    assert.ok(name, `${species}, ${width} px: the small organelles' name`);
+    const at = phone.screenAt(view, name.anchor), w = name.text.length * 7 + 14, box = { left: at.x - w / 2, right: at.x + w / 2, top: at.y - name.lift - 18, bottom: at.y - name.lift };
+    return MachinesLens.prototype.bodyBoxes.call(phone, "shelf", view).filter((body) => MachinesLens.meets(box, body)).length;
+  };
+  const PHONES = [[360, 780], [375, 812], [390, 844], [412, 915], [430, 932]];
+  for (const species of ["human", "mouse"]) for (const [width, height] of PHONES) assert.equal(covered(species, width, height), 0, `${species} at ${width} by ${height}: bodies under the small organelles' name`);
+  assert.ok(PHONES.some(([width, height]) => covered("human", width, height, false) > 0), "planted: the row told of no body");
   const heavy = lens.cost();
   console.log(`# the human's shelf's stop: ${JSON.stringify(heavy)}`);
   assert.ok(heavy.draws <= 64 && heavy.triangles <= 240000, `at the shelf's stop: ${JSON.stringify(heavy)}`);

@@ -1587,6 +1587,18 @@ export class MachinesLens {
     return { left: start - 6 - shift, right: start + real + 6 - shift, top: at.y - lift - h, bottom: at.y - lift };
   }
 
+  /** The boxes a plank's organelles take on the screen at a stop's view, in pixels from the picture's middle. */
+  bodyBoxes(plank, view) {
+    return this.shelf.layout.items.filter((entry) => entry.plank === plank).map((entry) => {
+      const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+      for (const x of [entry.x - entry.w / 2, entry.x + entry.w / 2]) for (const y of [0, entry.h]) for (const z of [entry.z - entry.d / 2, entry.z + entry.d / 2]) {
+        const at = this.screenAt(view, new THREE.Vector3(x, y, z));
+        box.left = Math.min(box.left, at.x), box.right = Math.max(box.right, at.x), box.top = Math.min(box.top, at.y), box.bottom = Math.max(box.bottom, at.y);
+      }
+      return box;
+    });
+  }
+
   /** Whether two boxes on the screen meet. */
   static meets(one, other) {
     return one.left < other.right && one.right > other.left && one.top < other.bottom && one.bottom > other.top;
@@ -1596,9 +1608,10 @@ export class MachinesLens {
    * Names in rows across the picture, about a point of the scene (`centre`, as the stop's `view` shows it), `fill` pixels wide: each
    * row holds as many as fit across it, each anchored where its words have room, each row at the lift nearest its own where none of
    * its names meets another name of the stop, so that no name gives way to a neighbour. The rows run along the camera's own right,
-   * so that at the stop they stand level. Each name is measured as the page draws it.
+   * so that at the stop they stand level. Each name is measured as the page draws it. `clear` holds boxes of what is drawn: a row
+   * keeps off them too, where some lift lets it.
    */
-  nameRows(labels, entries, centre, view, { lift = 6, priority = 720, fill = 600 } = {}) {
+  nameRows(labels, entries, centre, view, { lift = 6, priority = 720, fill = 600, clear = [] } = {}) {
     const span = Math.max(60, fill);
     const made = entries.map((entry) => ({ entry, ...this.addName(labels, { id: entry.id, text: entry.text, title: entry.title, anchor: centre.clone(), priority, kind: "part", lift }) }));
     const step = Math.max(26, ...made.map((value) => value.h + 2));
@@ -1642,7 +1655,8 @@ export class MachinesLens {
       });
       const boxesAt = (rowLift) => placed.map(({ w, h, screen }) => this.nameBox(screen, w, h, rowLift));
       const tries = [0, 1, 2, 3, 4, 5, 6, 7, 8, -1, -2, -3, -4, -5, -6].map((k) => lift + (index + k) * step);
-      const rowLift = tries.find((value) => boxesAt(value).every((box) => inside(box) && !reserved.some((other) => MachinesLens.meets(box, other)))) ?? lift + index * step;
+      const free = (others) => tries.find((value) => boxesAt(value).every((box) => inside(box) && !others.some((other) => MachinesLens.meets(box, other))));
+      const rowLift = (clear.length ? free([...reserved, ...clear]) : undefined) ?? free(reserved) ?? lift + index * step;
       reserved.push(...boxesAt(rowLift));
       for (const { label, anchor } of placed) {
         if (!label) continue;
@@ -1731,9 +1745,10 @@ export class MachinesLens {
     this.benchMark(labels, phone ? 6 : 44, this.viewFor(this.shelfView())); // on a wide window lifted clear of the hint line at the picture's foot; on a phone low, where it would cover the small organelles above the bench
     const small = this.shelfOrder().filter((item) => this.plankOf(item.id) === "small");
     if (small.length) {
-      // In the free strip before the shelf's organelles, across the shelf's width: on a phone one name, with how many more.
+      // In the free strip before the shelf's organelles, across the shelf's width: on a phone one name, with how many more, clear of
+      // the organelles' bodies too (on a 390 px phone it lay over the Golgi, and no press reached it: 23 December 2026).
       const z = layout.front + SHELF.front * 0.35, b = layout.bounds;
-      if (phone) this.nameRows(labels, [{ id: small[0].id, text: `↓ Small ${this.shelfLabel.toLowerCase()}: ${small[0].label}${small.length > 1 ? `, and ${small.length - 1} more` : ""}` }], new THREE.Vector3((b.minX + b.maxX) / 2, 0, z), this.viewFor(this.shelfView()), { priority: 760, fill: 0.92 * this.freeWidth() });
+      if (phone) this.nameRows(labels, [{ id: small[0].id, text: `↓ Small ${this.shelfLabel.toLowerCase()}: ${small[0].label}${small.length > 1 ? `, and ${small.length - 1} more` : ""}` }], new THREE.Vector3((b.minX + b.maxX) / 2, 0, z), this.viewFor(this.shelfView()), { priority: 760, fill: 0.92 * this.freeWidth(), clear: this.bodyBoxes("shelf", this.viewFor(this.shelfView())) });
       else this.nameRows(labels, small.map((item) => ({ id: item.id, text: `↓ ${item.label}`, title: `${item.label}, ${this.sizeShort(item)}: travel to it on the small organelles' plank` })), new THREE.Vector3((b.minX + b.maxX) / 2, 0, z), this.viewFor(this.shelfView()), { priority: 760, fill: 0.86 * this.freeWidth() });
     }
     const info = this.loupeInfo;
