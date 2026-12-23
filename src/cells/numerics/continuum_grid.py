@@ -1987,10 +1987,10 @@ def _box_overlap_stencils(
     axis_ok = pos_ok & size_ok
     for d, (n_dim, m_d) in enumerate(zip(shape_xyz, box_span_xyz, strict=True)):
         if xp is not np:
-            # Broadcast + barrier dx_m[d] so XLA preserves IEEE 754 division instead of
-            # strength-reducing `/ dx` to `* (1.0 / dx)`, and barrier `(u_c, h_d)` so
-            # LLVM cannot FMA-contract `u_c - h_d`.
-            dx_d = jax.lax.optimization_barrier(xp.broadcast_to(dx_m[d], (p_cnt,)))
+            # Carry pos/size shape (including vmap batch dims) into the barrier on dx_m[d]
+            # so XLA preserves IEEE 754 division instead of rewriting `/ dx` to `* (1.0 / dx)`,
+            # and barrier `(u_c, h_d)` so LLVM cannot FMA-contract `u_c - h_d`.
+            dx_d = jax.lax.optimization_barrier(xp.where(pos_ok & size_ok, dx_m[d], dx_m[d]))
             u_c = (safe_pos[:, d] - low_m[d]) / dx_d
             h_d = (0.5 * safe_size[:, d]) / dx_d
             u_c, h_d = jax.lax.optimization_barrier((u_c, h_d))
@@ -2031,6 +2031,8 @@ def _box_overlap_stencils(
     if k_box == 1:
         w_norm = xp.where(axis_ok[:, None], xp.ones((p_cnt, 1), dtype=xp.float64), xp.nan)
     else:
+        if xp is not np:
+            w_3d = jax.lax.optimization_barrier(w_3d)
         s_3d = compensated_axis_sum(w_3d, axis=1, xp=xp)[:, None]
         s3_ok = xp.isfinite(s_3d) & (s_3d > 0.0)
         safe_s3 = xp.where(s3_ok, s_3d, 1.0)

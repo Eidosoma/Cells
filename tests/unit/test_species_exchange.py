@@ -6293,6 +6293,23 @@ def test_physical_contact_box_stencils_and_refusals():
     assert np.array_equal(idx_nd_np, np.asarray(idx_nd_jx))
     assert np.allclose(w_nd_np, np.asarray(w_nd_jx), rtol=0.0, atol=1e-15)
 
+    # Partial jax.vmap over pos_m with unbatched dx_m preserves IEEE 754 division.
+    v_nd = jax.jit(
+        jax.vmap(
+            lambda p, d, pr, s: cg.compute_stencils(
+                p, jnp.asarray(low), d, (16, 16, 4), pr, jnp.asarray(nd_kinds),
+                jnp.asarray(nd_sig), 27, box_sizes_m=s, box_span_xyz=(3, 3, 3), xp=jnp,
+            ),
+            in_axes=(0, None, None, None),
+        )
+    )
+    idx_nd_v, w_nd_v = v_nd(
+        jnp.stack([jnp.asarray(nd_pos), jnp.asarray(nd_pos)]),
+        jnp.asarray(nd_dx), jnp.asarray(nd_per), jnp.asarray(nd_sz),
+    )
+    assert np.array_equal(np.asarray(idx_nd_v)[0], idx_nd_np)
+    assert np.array_equal(np.asarray(w_nd_v)[0], w_nd_np)
+
 
 def test_physical_contact_box_competition_and_unstaging_closure():
     """Change 3 Group 3: Law A* generalized competition & unstaging closure across neutral and
