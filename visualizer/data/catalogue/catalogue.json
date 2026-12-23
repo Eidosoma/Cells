@@ -1123,6 +1123,7 @@
    "records": [],
    "species": [
     "human",
+    "mouse",
     "physarum"
    ]
   },
@@ -1145,7 +1146,8 @@
    "plain": "A small organelle of one membrane where fatty acids are broken down and hydrogen peroxide is made and destroyed.",
    "records": [],
    "species": [
-    "human"
+    "human",
+    "thalecress"
    ]
   },
   {
@@ -1156,7 +1158,8 @@
    "plain": "A store of fat in the cytoplasm: neutral lipids wrapped in a single layer of phospholipids, from which the cell draws fatty acids and sterols.",
    "records": [],
    "species": [
-    "human"
+    "human",
+    "thalecress"
    ]
   },
   {
@@ -1179,7 +1182,20 @@
    "plain": "A short barrel of nine triplets of microtubules. Two of them at right angles, in a cloud of protein, make the centrosome, which organises the cell's microtubules.",
    "records": [],
    "species": [
-    "human"
+    "human",
+    "mouse",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "clathrin-coated-vesicle",
+   "label": "Clathrin-coated vesicle",
+   "group": "organelles",
+   "drawn_at": "clathrin-coated vesicle",
+   "plain": "A small vesicle wrapped in a cage of the protein clathrin, which helps to pinch it off the cell's surface or the Golgi with its cargo. The cage comes off before the vesicle joins the membrane it is bound for.",
+   "records": [],
+   "species": [
+    "mouse"
    ]
   },
   {
@@ -9839,6 +9855,13 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
+  "fruitfly:burns2026": {
+   "text": "Burns and others (2026) Visualizing Drosophila centrioles by expansion microscopy. Journal of Cell Science 139(1):jcs264338. Its Results, on Fig. 2A. Read as Europe PMC full text PMC12863302.",
+   "doi": "10.1242/jcs.264338",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "fruitfly:he2013": {
    "text": "He and Ma (2013) A spatial point pattern analysis in Drosophila blastoderm embryos evaluating the potential inheritance of transcriptional states. PLoS ONE 8(4):e60876. Its Results, on Figure 3. Read as Europe PMC full text PMC3621909.",
    "doi": "10.1371/journal.pone.0060876",
@@ -10413,6 +10436,13 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
+  "mouse:farsi2018": {
+   "text": "Farsi and others (2018) Clathrin coat controls synaptic vesicle acidification by blocking vacuolar ATPase activity. eLife 7:e32569. Its Results, on Figure 1D. Read as Europe PMC full text PMC5935483.",
+   "doi": "10.7554/eLife.32569",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "mouse:muller2020": {
    "text": "Müller and others (2020) 3D FIB-SEM reconstruction of microtubule–organelle interaction in whole primary mouse β cells. Journal of Cell Biology 220(2):e202010039. Section “Organelle fractions are heterogeneous across cells” and its Table 1. Read as Europe PMC full text PMC7748794.",
    "doi": "10.1083/jcb.202010039",
@@ -10423,6 +10453,13 @@
   "mouse:takahashi2022": {
    "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
    "doi": "10.1247/csf.22071",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "mouse:takeda2025": {
+   "text": "Takeda and others (2025) Centrin-POC5 inner scaffold provides distal centriole integrity for sperm flagellar assembly. Science Advances 11(49):eaea4045. Its Results, on Fig. 2B and C. Read as Europe PMC full text PMC12674131.",
+   "doi": "10.1126/sciadv.aea4045",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"
@@ -10820,9 +10857,23 @@
    "class": "permissive",
    "accessed": "2026-12-23"
   },
+  "thalecress:ozeri2026": {
+   "text": "Ozeri and others (2026) Subcellular localization of C-term-oleosin fused to β-casein reveals unexpected cytoplasmic accumulation in vacuole-targeted arabidopsis seeds. Frontiers in Plant Science 17:1872014. Its text on the wild type's oil bodies. Read as Europe PMC full text PMC13364845.",
+   "doi": "10.3389/fpls.2026.1872014",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
   "thalecress:pavlova2022": {
    "text": "Pavlova and others (2022) 2D morphometric analysis of Arabidopsis thaliana nuclei reveals characteristic profiles of different cell types and accessions. Chromosome Research 30(1):5–24. Its Results, on Table 1 and Fig. 3A. Read as Europe PMC full text PMC8942920.",
    "doi": "10.1007/s10577-021-09673-2",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "thalecress:qiang2020": {
+   "text": "Qiang and others (2020) Molecular Pharming of the Recombinant Protein hEGF-hEGF Concatenated with Oleosin Using Transgenic Arabidopsis. Genes 11(9):959. Its section 3.3, on Figure 3. Read as Europe PMC full text PMC7564230.",
+   "doi": "10.3390/genes11090959",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"
@@ -10880,7 +10931,7 @@
   "mouse": {
    "file": "catalogue/mouse.json",
    "machines": 35,
-   "organelles": 5,
+   "organelles": 8,
    "shelf_whole": true
   },
   "planarian": {
@@ -10892,12 +10943,12 @@
   "fruitfly": {
    "file": "catalogue/fruitfly.json",
    "machines": 34,
-   "organelles": 4
+   "organelles": 5
   },
   "thalecress": {
    "file": "catalogue/thalecress.json",
    "machines": 40,
-   "organelles": 6
+   "organelles": 8
   },
   "physarum": {
    "file": "catalogue/physarum.json",

@@ -76,6 +76,7 @@ SHELF_FACTS = [
     {"label": "Endoplasmic reticulum", "value": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see", "sources": ["yalcin2017"]},
     {"label": "Golgi apparatus", "value": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell", "sources": ["tago2024"]},
     {"label": "Mitochondrion", "value": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each", "sources": ["li2023", "matsuo2025"]},
+    {"label": "Centriole", "value": "in S2 cells, a line of the fly's cells grown in a dish, by light microscopy of cells swollen to four times their size (expansion microscopy): the older centriole of a pair “averaged 249 nm in length” (0.249 µm). The paper gives a fly's centrioles as about 200 nm (0.2 µm) long and wide, and no width of its own for the older one", "sources": ["burns2026"]},
 ]
 SHELF_SOURCES = {
     "he2013": {"text": "He and Ma (2013) A spatial point pattern analysis in Drosophila blastoderm embryos evaluating the potential inheritance of transcriptional states. PLoS ONE 8(4):e60876. Its Results, on Figure 3. Read as Europe PMC full text PMC3621909.", "doi": "10.1371/journal.pone.0060876", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
@@ -84,6 +85,7 @@ SHELF_SOURCES = {
     "li2023": {"text": "Li and others (2023) Milton assembles large mitochondrial clusters, mitoballs, to sustain spermatogenesis. Proceedings of the National Academy of Sciences 120(34):e2306073120. Its Results, on Fig. 4K and Fig. S4K. Read as Europe PMC full text PMC10450580.", "doi": "10.1073/pnas.2306073120", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "tago2024": {"text": "Tago and others (2024) Golgi clustering by the deficiency of COPI-SNARE in Drosophila photoreceptors. Frontiers in Cell and Developmental Biology 12:1442198. Its Introduction, and its Results, on Figure 4. Read as Europe PMC full text PMC11408282.", "doi": "10.3389/fcell.2024.1442198", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "matsuo2025": {"text": "Matsuo, Yamanaka and Inoue (2025) Marf- and Opa1-Dependent Formation of Mitochondrial Network Structure Is Required for Cell Growth and Subsequent Meiosis in Drosophila Males. International Journal of Molecular Sciences 26(20):9991. Its Results, on Figure 4. Read as Europe PMC full text PMC12562674.", "doi": "10.3390/ijms26209991", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "burns2026": {"text": "Burns and others (2026) Visualizing Drosophila centrioles by expansion microscopy. Journal of Cell Science 139(1):jcs264338. Its Results, on Fig. 2A. Read as Europe PMC full text PMC12863302.", "doi": "10.1242/jcs.264338", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
 }
 
 SOURCES = {
@@ -337,7 +339,7 @@ def build(datasets_folder, snapshot):
                 {"label": "Cells' units", "value": f"of the 49 units of the law inventory, {findings['found']} have proteins of the same family in the fly and {findings['different family']} are built from another family; {findings['none found']} were not found", "sources": ["uniprot"]},
                 *SHELF_FACTS,
             ],
-            "parts": {"membranes": 1, "wall": False, "nucleus": True, "organelles": ["er", "golgi", "mitochondria"]},
+            "parts": {"membranes": 1, "wall": False, "nucleus": True, "organelles": ["er", "golgi", "mitochondria"], "shelf": ["centriole"]},
         },
         "sources": {"uniprot": {"text": f"UniProt Consortium, UniProt release {release}: the reference proteome {PROTEOME} (Drosophila melanogaster), its entries and its gene-by-gene set.", "url": f"https://www.uniprot.org/proteomes/{PROTEOME}", "licence": "CC BY 4.0", "class": "permissive", "accessed": d.day(KB, PLACES_FILE)}, **SHELF_SOURCES},
     }

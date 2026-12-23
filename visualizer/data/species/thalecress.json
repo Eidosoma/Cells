@@ -216,6 +216,14 @@
     "sources": [
      "mirasole2023"
     ]
+   },
+   {
+    "label": "Seed's oil body",
+    "value": "in the seeds of wild-type plants, where a lipid droplet is called an oil body: taken out of the seeds and seen by fluorescence microscopy they were 1400 to 1600 nm (1.4 to 1.6 µm) across, in one paper. A second paper gives 500 to 1500 nm (0.5 to 1.5 µm) as typical of such seeds",
+    "sources": [
+     "qiang2020",
+     "ozeri2026"
+    ]
    }
   ],
   "parts": {
@@ -229,6 +237,10 @@
     "mitochondria",
     "chloroplasts",
     "vacuole"
+   ],
+   "shelf": [
+    "lipid-droplet",
+    "peroxisome"
    ],
    "organelle_sizes": {
     "chloroplasts": {
@@ -305,6 +317,20 @@
   "mirasole2023": {
    "text": "Mirasole and others (2023) Vacuolar control of stomatal opening revealed by 3D imaging of the guard cells. Scientific Reports 13:7647. Its Results, on Fig. 2 and Table S1. Read as Europe PMC full text PMC10175559.",
    "doi": "10.1038/s41598-023-34273-x",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "qiang2020": {
+   "text": "Qiang and others (2020) Molecular Pharming of the Recombinant Protein hEGF-hEGF Concatenated with Oleosin Using Transgenic Arabidopsis. Genes 11(9):959. Its section 3.3, on Figure 3. Read as Europe PMC full text PMC7564230.",
+   "doi": "10.3390/genes11090959",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "ozeri2026": {
+   "text": "Ozeri and others (2026) Subcellular localization of C-term-oleosin fused to β-casein reveals unexpected cytoplasmic accumulation in vacuole-targeted arabidopsis seeds. Frontiers in Plant Science 17:1872014. Its text on the wild type's oil bodies. Read as Europe PMC full text PMC13364845.",
+   "doi": "10.3389/fpls.2026.1872014",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"

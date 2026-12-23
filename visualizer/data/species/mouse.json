@@ -201,6 +201,20 @@
     "sources": [
      "wang2025"
     ]
+   },
+   {
+    "label": "Centriole",
+    "value": "in the spermatocytes of C57BL/6J mice, the cells that become sperm, by light microscopy of cells swollen to several times their size (expansion microscopy): the older centriole of a pair is on average 444 nm (0.444 µm) long and 194 nm (0.194 µm) wide",
+    "sources": [
+     "takeda2025"
+    ]
+   },
+   {
+    "label": "Clathrin-coated vesicle",
+    "value": "vesicles taken out of a mouse's brain in their clathrin coats, by electron cryomicroscopy of 6114 of them no wider than 80 nm: at the median 75 nm (0.075 µm) by 73.5 nm across, the coat 15 nm thick and the vesicle inside it 40 by 35 nm",
+    "sources": [
+     "farsi2018"
+    ]
    }
   ],
   "parts": {
@@ -213,7 +227,10 @@
     "mitochondria"
    ],
    "shelf": [
-    "autophagosome"
+    "autophagosome",
+    "lysosome",
+    "centriole",
+    "clathrin-coated-vesicle"
    ]
   }
  },
@@ -256,6 +273,20 @@
   "boyer2023": {
    "text": "Boyer and others (2023) Synchronized proinsulin trafficking reveals delayed Golgi export accompanies β-cell secretory dysfunction in rodent models of hyperglycemia. Scientific Reports 13:5218. Its Results, on Fig. 7A to C. Read as Europe PMC full text PMC10063606.",
    "doi": "10.1038/s41598-023-32322-z",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "takeda2025": {
+   "text": "Takeda and others (2025) Centrin-POC5 inner scaffold provides distal centriole integrity for sperm flagellar assembly. Science Advances 11(49):eaea4045. Its Results, on Fig. 2B and C. Read as Europe PMC full text PMC12674131.",
+   "doi": "10.1126/sciadv.aea4045",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "farsi2018": {
+   "text": "Farsi and others (2018) Clathrin coat controls synaptic vesicle acidification by blocking vacuolar ATPase activity. eLife 7:e32569. Its Results, on Figure 1D. Read as Europe PMC full text PMC5935483.",
+   "doi": "10.7554/eLife.32569",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"

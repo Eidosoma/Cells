@@ -168,6 +168,13 @@
      "li2023",
      "matsuo2025"
     ]
+   },
+   {
+    "label": "Centriole",
+    "value": "in S2 cells, a line of the fly's cells grown in a dish, by light microscopy of cells swollen to four times their size (expansion microscopy): the older centriole of a pair “averaged 249 nm in length” (0.249 µm). The paper gives a fly's centrioles as about 200 nm (0.2 µm) long and wide, and no width of its own for the older one",
+    "sources": [
+     "burns2026"
+    ]
    }
   ],
   "parts": {
@@ -178,6 +185,9 @@
     "er",
     "golgi",
     "mitochondria"
+   ],
+   "shelf": [
+    "centriole"
    ]
   }
  },
@@ -227,6 +237,13 @@
   "matsuo2025": {
    "text": "Matsuo, Yamanaka and Inoue (2025) Marf- and Opa1-Dependent Formation of Mitochondrial Network Structure Is Required for Cell Growth and Subsequent Meiosis in Drosophila Males. International Journal of Molecular Sciences 26(20):9991. Its Results, on Figure 4. Read as Europe PMC full text PMC12562674.",
    "doi": "10.3390/ijms26209991",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
+  },
+  "burns2026": {
+   "text": "Burns and others (2026) Visualizing Drosophila centrioles by expansion microscopy. Journal of Cell Science 139(1):jcs264338. Its Results, on Fig. 2A. Read as Europe PMC full text PMC12863302.",
+   "doi": "10.1242/jcs.264338",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"

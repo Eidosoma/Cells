@@ -1867,10 +1867,10 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
   // else a card that says what was looked for; a species whose cell holds none has no shelf, no rail and no page scale bar.
   const ROWS = {
     human: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "lipid-droplet", "mitochondrion", "autophagosome", "lysosome", "peroxisome", "centriole", "endocytic-vesicle", "copi-vesicle"],
-    mouse: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "autophagosome"],
-    fruitfly: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion"],
+    mouse: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "autophagosome", "lysosome", "centriole", "clathrin-coated-vesicle"],
+    fruitfly: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "centriole"],
     planarian: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "rhabdite"],
-    thalecress: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "chloroplast", "vacuole"],
+    thalecress: ["nucleus", "endoplasmic-reticulum", "golgi-apparatus", "mitochondrion", "chloroplast", "vacuole", "lipid-droplet", "peroxisome"],
     ecoli: ["nucleoid", "flagellum", "cell-envelope"], syn3a: ["cell-membrane"], mpneumoniae: ["cell-membrane"], xenopus: [],
     physarum: ["nucleus","mitochondrion","slime-vesicle","endoplasmic-reticulum","golgi-apparatus","plasmodial-vacuole","lysosome"],
     haloferax: ["cell-bridge","envelope-section","extracellular-vesicle","archaellum","putative-storage-granule"],
@@ -1950,8 +1950,14 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
         model.root.traverse((mesh) => { const at = mesh.isMesh && mesh.geometry.getAttribute("position"); for (let index = 0; at && index < at.count; index++) if (Math.abs(at.getX(index)) < 1e-6) ys.push(at.getY(index)); });
         return Math.max(...ys) - Math.min(...ys);
       };
+      // A coated vesicle's coat: how deep its cage's ribs are, outward from the vesicle.
+      const ribs = () => {
+        const cage = model.root.children.find((mesh) => mesh.isInstancedMesh), one = new THREE.Matrix4();
+        cage.getMatrixAt(0, one);
+        return new THREE.Vector3().setFromMatrixColumn(one, 1).length();
+      };
       const wide = body.getSize(new THREE.Vector3()), pairs = {
-        sphere: () => [[entry.h, um(size.across_um)]],
+        sphere: () => [[entry.h, um(size.across_um)], ...(size.coat_nm ? [[wide.y, nm(size.inside_nm)], [ribs(), nm(size.coat_nm)]] : [])],
         lens: () => [[entry.w, um(size.across_um)]],
         capsule: () => [[entry.w, um(size.long_um)], [entry.h, um(size.across_um)]],
         stack: () => (model.atSize ? [[wide.z, um(size.across_um)], ...(size.tall_um ? [[wide.y, um(size.tall_um)]] : [])] : [[at("cisterna"), um(size.across_um)]]),
@@ -1968,6 +1974,7 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
   assert.deepEqual(drawnFaults("fruitfly", changed("fruitfly", "endoplasmic-reticulum", () => ({ illustration: "lysosome" }))), ["organelle:endoplasmic-reticulum: a card, with a size in hand"], "planted: a tubule's width given to a sphere's model");
   assert.equal(drawnFaults("thalecress", scene, (size) => (size.tall_um ? { ...size, tall_um: [0.5] } : size)).length, 1, "planted: a stack told at another height");
   assert.equal(drawnFaults("ecoli", scene, (size) => (size.layers ? { ...size, layers: size.layers.filter((layer) => layer.kind !== "wall") } : size)).length, 1, "planted: an envelope told without its wall");
+  assert.equal(drawnFaults("mouse", scene, (size) => (size.coat_nm ? { ...size, coat_nm: [5] } : size)).length, 1, "planted: a vesicle told with a thinner coat");
   // A size that is not of the species' own cells says so before anything else, in the panel's words and beside its title, and names whose
   // it is before the first number, in the panel and in the text page's line (23 December 2026). Every sized organelle of every shelf is
   // read, and one whose words are another's must be marked as another's. The same day, from a review: so too in the few words beside its

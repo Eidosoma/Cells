@@ -64,7 +64,7 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   // Every size of the outlines is said to be the picture's choice: none was read from a source.
   for (const level of [organ, organism]) assert.match(level.note, /the picture's choice/);
   assert.match(organ.note, /No wing and no wing disc is modelled/);
-  assert.deepEqual(species.cell.parts, { membranes: 1, wall: false, nucleus: true, organelles: ["er", "golgi", "mitochondria"] });
+  assert.deepEqual(species.cell.parts, { membranes: 1, wall: false, nucleus: true, organelles: ["er", "golgi", "mitochondria"], shelf: ["centriole"] });
   for (const fact of species.cell.facts) assert.ok(fact.sources.every((key) => species.sources[key]?.class === "permissive"), fact.label);
   assert.deepEqual([shapes.format, shapes.parts.map((part) => [part.name, part.group ?? null, part.kind])], ["cells.visualizer.outline@1", [["body", null, "loft"], ["left wing", "wings", "loft"], ["right wing", "wings", "loft"]]]);
   assert.match(shapes.note, /the picture's choice, and no measurement was read/);

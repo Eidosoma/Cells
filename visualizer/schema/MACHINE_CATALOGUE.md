@@ -443,7 +443,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   - *What names it*: `named: { part, words }`, a part its species' file's `cell.parts` holds (`nucleus`, or one of `organelles`);
     the tool stops otherwise.
   - *Its size*: a fact of the species' file, whole (`size: { fact, shape, ... }`), or the size the file states for that part of its
-    cell (`size: { part, shape }`, `cell.parts.organelle_sizes`); the shape one of `sphere` and `lens` (`across_um`), `stack`
+    cell (`size: { part, shape }`, `cell.parts.organelle_sizes`); the shape one of `sphere` (`across_um`; for a coated
+    vesicle `coat_nm` with `inside_nm`, the coat's thickness and the width of the vesicle inside it) and `lens` (`across_um`), `stack`
     (`across_um`, a cisterna; `tall_um` and `cisternae` where the source gives them), `capsule` (`across_um`, `long_um`), `sheet`
     (`thick_nm`), `tubule` (`thick_nm`, a tubule's own width in a network of them), `helix` (`thick_nm`, `long_um`, a filament;
     `radius_um` with `pitch_um` where the source gives its turn) and `layers` (`layers`, from the inside out, each a `membrane`, a
@@ -504,7 +505,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   - *A simple model*: an organelle the Cell view has no model of is named by the species' file's `cell.parts.shelf`, a list the Cell
     view does not read, and stands as a simple model of its own (`SIMPLE`, asked for on 20 November 2026: no flat cards), at its
     size: a sphere of one or two membranes cut open over a darker lumen (a lysosome, a peroxisome, an autophagosome; an egg shape where the source gives a length and a width), a sphere with
-    knobs for its coat (a COPI vesicle), a sphere with short tubules (an endocytic vesicle), a body pointed at both ends (a
+    knobs for its coat (a COPI vesicle), a sphere in an open cage of ribs as deep as its coat is thick (a clathrin-coated vesicle), a sphere with short tubules (an endocytic vesicle), a body pointed at both ends (a
     rhabdite), a plain sphere (a lipid droplet). It claims no structure beyond its plain line and its source; the panel says which
     part is the source's size and which the picture's choice. Where one number does not set the whole, the model is made at the size
     itself (`AT_SIZE`, 23 December 2026): a separate Golgi stack at its width, its height and its cisternae; a patch of the network of

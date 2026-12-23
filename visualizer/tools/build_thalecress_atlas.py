@@ -90,12 +90,15 @@ SHELF_FACTS = [
     {"label": "Golgi apparatus", "value": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”", "sources": ["tan2016"]},
     {"label": "Mitochondrion", "value": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across", "sources": ["hou2026"]},
     {"label": "Guard cell's vacuole", "value": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it", "sources": ["mirasole2023"]},
+    {"label": "Seed's oil body", "value": "in the seeds of wild-type plants, where a lipid droplet is called an oil body: taken out of the seeds and seen by fluorescence microscopy they were 1400 to 1600 nm (1.4 to 1.6 µm) across, in one paper. A second paper gives 500 to 1500 nm (0.5 to 1.5 µm) as typical of such seeds", "sources": ["qiang2020", "ozeri2026"]},
 ]
 SHELF_SOURCES = {
     "pavlova2022": {"text": "Pavlova and others (2022) 2D morphometric analysis of Arabidopsis thaliana nuclei reveals characteristic profiles of different cell types and accessions. Chromosome Research 30(1):5–24. Its Results, on Table 1 and Fig. 3A. Read as Europe PMC full text PMC8942920.", "doi": "10.1007/s10577-021-09673-2", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "tan2016": {"text": "Tan and others (2016) Arabidopsis COG Complex Subunits COG3 and COG8 Modulate Golgi Morphology, Vesicle Trafficking Homeostasis and Are Essential for Pollen Tube Growth. PLoS Genetics 12(7):e1006140. Its Results, on Fig. 6. Read as Europe PMC full text PMC4957783.", "doi": "10.1371/journal.pgen.1006140", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "hou2026": {"text": "Hou and others (2026) MDP25-VDAC3 Complex Orchestrates Actin Remodeling and Mitochondrial Dynamics to Modulate Innate Immunity in Arabidopsis. Advanced Science 13(14):e13442. Its Results, on Figure 2C and Figure S4D, and its section 4.11. Read as Europe PMC full text PMC12970276.", "doi": "10.1002/advs.202513442", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
     "mirasole2023": {"text": "Mirasole and others (2023) Vacuolar control of stomatal opening revealed by 3D imaging of the guard cells. Scientific Reports 13:7647. Its Results, on Fig. 2 and Table S1. Read as Europe PMC full text PMC10175559.", "doi": "10.1038/s41598-023-34273-x", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "qiang2020": {"text": "Qiang and others (2020) Molecular Pharming of the Recombinant Protein hEGF-hEGF Concatenated with Oleosin Using Transgenic Arabidopsis. Genes 11(9):959. Its section 3.3, on Figure 3. Read as Europe PMC full text PMC7564230.", "doi": "10.3390/genes11090959", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "ozeri2026": {"text": "Ozeri and others (2026) Subcellular localization of C-term-oleosin fused to β-casein reveals unexpected cytoplasmic accumulation in vacuole-targeted arabidopsis seeds. Frontiers in Plant Science 17:1872014. Its text on the wild type's oil bodies. Read as Europe PMC full text PMC13364845.", "doi": "10.3389/fpls.2026.1872014", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
 }
 
 SOURCES = {
@@ -439,7 +442,7 @@ def build(datasets_folder, snapshot):
                 *SHELF_FACTS,
             ],
             "parts": {
-                "membranes": 1, "wall": True, "wall_nm": 150, "nucleus": True, "organelles": ["er", "golgi", "mitochondria", "chloroplasts", "vacuole"],
+                "membranes": 1, "wall": True, "wall_nm": 150, "nucleus": True, "organelles": ["er", "golgi", "mitochondria", "chloroplasts", "vacuole"], "shelf": ["lipid-droplet", "peroxisome"],
                 "organelle_sizes": {
                     "chloroplasts": {"count": 100, "volume_fl": 93, "across_um": plastid_um, "sources": ["tolleter2024"]},
                     "vacuole": {"share": 0.84, "sources": ["tolleter2024"]},

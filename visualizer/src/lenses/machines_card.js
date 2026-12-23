@@ -653,7 +653,8 @@ const across = {
 /** The middle of a range as the List says it: no more digits than its source could mean. */
 const rounded = (values) => Number(middleOf(values).toPrecision(4));
 const SIZE_WORDS = {
-  sphere: across,
+  // A coated vesicle's source gives its coat and the vesicle inside too, each drawn at it.
+  sphere: { ...across, drawn: (size, what) => (size.coat_nm ? `${across.drawn(size, what).slice(0, -1)}, its coat ${shortNumber(middleOf(size.coat_nm))} nm thick${ofRange(size.coat_nm)} and the vesicle inside it ${shortNumber(middleOf(size.inside_nm))} nm across${ofRange(size.inside_nm)}.` : across.drawn(size, what)) },
   lens: across,
   stack: {
     drawn: (size, what) => `Its widest cisterna is drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${what}${size.tall_um ? `; the stack ${inUm(middleOf(size.tall_um))} tall${ofRange(size.tall_um)}` : ""}${size.cisternae ? `; with ${Math.round(middleOf(size.cisternae))} cisternae${ofRange(size.cisternae, size.between?.cisternae)}` : ""}.`,

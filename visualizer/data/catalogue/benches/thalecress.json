@@ -36908,6 +36908,49 @@
     ],
     "what": "a sphere of the paper's mean volume when light has opened the pores, by this viewer's own sum"
    }
+  },
+  {
+   "id": "lipid-droplet",
+   "species": "thalecress",
+   "label": "Lipid droplet",
+   "named": {
+    "text": "Thale cress's species file: its cell holds lipid droplets, which in its seeds are called oil bodies.",
+    "part": "lipid-droplet",
+    "file": "data/species/thalecress.json"
+   },
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     1.4,
+     1.6
+    ],
+    "label": "Seed's oil body",
+    "text": "in the seeds of wild-type plants, where a lipid droplet is called an oil body: taken out of the seeds and seen by fluorescence microscopy they were 1400 to 1600 nm (1.4 to 1.6 µm) across, in one paper. A second paper gives 500 to 1500 nm (0.5 to 1.5 µm) as typical of such seeds",
+    "sources": [
+     "thalecress:qiang2020",
+     "thalecress:ozeri2026"
+    ],
+    "what": "the first paper's; the second's reaches to smaller ones"
+   }
+  },
+  {
+   "id": "peroxisome",
+   "species": "thalecress",
+   "label": "Peroxisome",
+   "named": {
+    "text": "Thale cress's species file: its cell holds peroxisomes.",
+    "part": "peroxisome",
+    "file": "data/species/thalecress.json"
+   },
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     4
+    ],
+    "held": true,
+    "words": "near the size of a peroxisome in the seed leaves of a young seedling",
+    "file": "data/catalogue/held_sizes.json"
+   }
   }
  ]
 }

@@ -58,6 +58,7 @@ export const SIMPLE = {
   peroxisome: { make: "shell", layers: 1, hue: "bioFuel", words: "a sphere of one membrane, cut open over its darker lumen", choice: "the membrane's thickness, the lumen's shade and where it is cut open are the picture's choice" },
   autophagosome: { make: "shell", layers: 2, hue: "bioPump", words: (size) => `${size?.long_um ? "a body a little longer than it is wide" : "a sphere"}, of two membranes, cut open over its darker lumen`, choice: "its cargo is not drawn, and the membranes' thickness and the gap between them, the lumen's shade and where it is cut open are the picture's choice" },
   "copi-vesicle": { make: "coat", hue: "bioGolgi", words: "a small sphere of membrane studded with knobs that stand for its coat", choice: "the size above is the whole's, coat included, and how many knobs, how large and how thick the coat is are the picture's choice" },
+  "clathrin-coated-vesicle": { make: "cage", hue: "bioGolgi", words: "a small sphere of membrane inside an open cage that stands for its clathrin coat", choice: () => "the cage's pattern and how wide its ribs are the picture's choice" },
   "endocytic-vesicle": { make: "tubules", hue: "bioWater", words: "a small sphere with short tubules, for the vesicles and tubules its source measured", choice: "the size above is the sphere's, and how many tubules, how long and how wide are the picture's choice" },
   rhabdite: { make: "spindle", hue: "bioSignal", words: "a slender body pointed at both ends", choice: "its width, how its ends taper and its shade are the picture's choice" },
   // Shapes made at the size itself (`atSize`: `drawn`, in the view's units), where one number does not set the whole: what a source
@@ -78,7 +79,7 @@ export function drawnSize(size) {
   if (!size) return null;
   const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
   const um = (values) => (middle(values) * 1000) / UNIT_NM;
-  if (size.shape === "sphere" || size.shape === "lens") return { across: um(size.across_um) };
+  if (size.shape === "sphere" || size.shape === "lens") return { across: um(size.across_um), ...(size.coat_nm ? { coat: middle(size.coat_nm) / UNIT_NM, inside: middle(size.inside_nm) / UNIT_NM } : {}) };
   if (size.shape === "stack") return { cisterna: um(size.across_um), ...(size.tall_um ? { tall: um(size.tall_um) } : {}), ...(size.cisternae ? { cisternae: Math.round(middle(size.cisternae)) } : {}) };
   if (size.shape === "tubule") return { tube: middle(size.thick_nm) / UNIT_NM };
   if (size.shape === "helix") return { tube: middle(size.thick_nm) / UNIT_NM, long: um(size.long_um), ...(size.pitch_um ? { radius: um(size.radius_um), pitch: um(size.pitch_um) } : {}), ...(size.hand ? { hand: size.hand } : {}) };
@@ -397,6 +398,29 @@ const AT_SIZE = {
       const wall = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 30, start, turn).scale(1, tall / across, 1), material(shade, { side: THREE.DoubleSide }));
       wall.position.y = tall / 2;
       root.add(wall);
+    }
+  },
+  // A coated vesicle: the vesicle at its own width, and round it a cage of ribs as deep as the coat is thick, along the edges of a
+  // football's twelve five-sided and twenty six-sided faces.
+  cage({ root, material, drawn }) {
+    const { across, coat = 0.2 * across, inside = 0.5 * across } = drawn, g = (1 + Math.sqrt(5)) / 2, middle = (across - coat) / 2;
+    const vesicle = new THREE.Mesh(new THREE.SphereGeometry(inside / 2, 28, 20), material(0.25));
+    const corners = [];
+    for (const [a, b, c] of [[0, 1, 3 * g], [1, 2 + g, 2 * g], [g, 2, 2 * g + 1]]) for (const s of a ? [1, -1] : [1]) for (const t of [1, -1]) for (const u of [1, -1]) {
+      const at = [a * s, b * t, c * u];
+      for (let turn = 0; turn < 3; turn++) corners.push(new THREE.Vector3(at[turn], at[(turn + 1) % 3], at[(turn + 2) % 3]));
+    }
+    const edges = corners.flatMap((one, index) => corners.slice(index + 1).filter((other) => one.distanceTo(other) < 2.01).map((other) => [one.clone().setLength(middle), other.clone().setLength(middle)]));
+    const ribs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material(-0.1), edges.length), turn = new THREE.Matrix4();
+    edges.forEach(([from, to], index) => {
+      const along = to.clone().sub(from), long = along.length(), out = from.clone().add(to).normalize(), side = new THREE.Vector3().crossVectors(along.normalize(), out);
+      turn.makeBasis(along.multiplyScalar(long * 1.12), out.clone().multiplyScalar(coat), side.multiplyScalar(0.055 * across)).setPosition(out.multiplyScalar(middle));
+      ribs.setMatrixAt(index, turn);
+    });
+    ribs.computeBoundingSphere();
+    for (const mesh of [vesicle, ribs]) {
+      mesh.position.y = across / 2;
+      root.add(mesh);
     }
   },
 };

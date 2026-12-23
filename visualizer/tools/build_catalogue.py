@@ -323,8 +323,9 @@ TOOL_WORDS = re.compile(r"gather\.json|\.py\b|\((?:data|tools|schema|src)/|liste
 # The organelles' sizes (schema/MACHINE_CATALOGUE.md, "Organelles"): each shape and the numbers its fact must give.
 ORGANELLE_SIZES = {"sphere": ("across_um",), "lens": ("across_um",), "stack": ("across_um",), "capsule": ("across_um", "long_um"), "sheet": ("thick_nm",),
                    "tubule": ("thick_nm",), "helix": ("thick_nm", "long_um"), "layers": ("layers",)}
-# What a source may give beside them, each drawn at it where it does (a stack's height and its cisternae; a helix's radius with its pitch).
-ORGANELLE_MORE = {"stack": ("tall_um", "cisternae"), "helix": ("radius_um", "pitch_um")}
+# What a source may give beside them, each drawn at it where it does (a stack's height and its cisternae; a helix's radius
+# with its pitch; a coated vesicle's coat with the width of the vesicle inside it).
+ORGANELLE_MORE = {"stack": ("tall_um", "cisternae"), "helix": ("radius_um", "pitch_um"), "sphere": ("coat_nm", "inside_nm")}
 LAYER_KINDS = {"membrane", "wall", "gap"}
 
 
@@ -334,7 +335,7 @@ def organelle_numbers(size, where):
     if not keys:
         raise Breach(f"{where}: an organelle's size is one of {sorted(ORGANELLE_SIZES)}, with its numbers")
     given = {key for key in size if key.endswith(("_um", "_nm")) or key in ("layers", "cisternae")}
-    if not set(keys) <= given <= {*keys, *more} or ("radius_um" in size) != ("pitch_um" in size):
+    if not set(keys) <= given <= {*keys, *more} or any((one in size) != (other in size) for one, other in (("radius_um", "pitch_um"), ("coat_nm", "inside_nm"))):
         raise Breach(f"{where}: a size of the shape {size['shape']} is given by {', '.join(keys)}{f' (and {chr(44).join(more)})' if more else ''}, not by {sorted(given)}")
     out = {key: size[key] for key in (*keys, *more) if key in size}
     if size.get("hand") not in (None, "left", "right") or ("hand" in size and "pitch_um" not in size):
