@@ -2,20 +2,20 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 2409504c",
+  "read": "Read from the engine's declarations at main d2118347",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
-   "short": "2409504c",
+   "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
+   "short": "d2118347",
    "dirty": false,
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
   "pages": {
-   "read": "The engine's pages, read by git at the manifest's revision, main 2409504c",
-   "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
+   "read": "The engine's pages, read by git at the manifest's revision, main d2118347",
+   "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
    "pieces": 25,
    "models": 0
   }
@@ -12864,7 +12864,7 @@
     "ledgers": [
      "growth_volume"
     ],
-    "line": 1682,
+    "line": 1686,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13170,6 +13170,7 @@
       "field_bc_sink_fmol": "cumulative",
       "field_bc_source_fmol": "cumulative",
       "field_bc_work_pJ": "cumulative",
+      "field_counter_ion_restage_delta_comp_fmol": "cumulative",
       "field_counter_ion_restage_delta_fmol": "cumulative",
       "field_debited_fmol": "cumulative",
       "field_diff_dissipated_energy_pJ": "cumulative",
@@ -13189,6 +13190,7 @@
       "field_post_exchange_concentration_mM": "level",
       "field_reservoir_amount_fmol": "amount",
       "field_reservoir_amount_increment_fmol": "amount",
+      "field_restage_delta_comp_fmol": "cumulative",
       "field_restage_delta_fmol": "cumulative",
       "field_restage_free_energy_pJ": "cumulative",
       "field_sampled_concentration_mM": "level",
@@ -13198,6 +13200,7 @@
       "field_stage_volume_scale": "level",
       "field_stencil_dissipated_energy_pJ": "cumulative",
       "field_step_count": "cumulative",
+      "field_substep_elapsed_s": "level",
       "field_volume_gauge_energy_pJ": "cumulative"
      },
      "record_layers": {},
@@ -13214,7 +13217,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 3175,
+    "line": 3505,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -13251,6 +13254,9 @@
      ],
      "field_bc_work_pJ": [
       "field_species"
+     ],
+     "field_counter_ion_restage_delta_comp_fmol": [
+      "field_port"
      ],
      "field_counter_ion_restage_delta_fmol": [
       "field_port"
@@ -13329,6 +13335,10 @@
       "field_species",
       "field_reservoir"
      ],
+     "field_restage_delta_comp_fmol": [
+      "field_species",
+      "field_port"
+     ],
      "field_restage_delta_fmol": [
       "field_species",
       "field_port"
@@ -13358,6 +13368,9 @@
       "field_port"
      ],
      "field_step_count": [
+      "field_clock"
+     ],
+     "field_substep_elapsed_s": [
       "field_clock"
      ],
      "field_volume_gauge_energy_pJ": [
@@ -13455,7 +13468,7 @@
      }
     },
     "status": "landed",
-    "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8",
+    "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed",
     "test": null,
     "units": {
      "extracellular_amount_increment": null,
@@ -13468,6 +13481,7 @@
      "field_bc_sink_fmol": "fmol",
      "field_bc_source_fmol": "fmol",
      "field_bc_work_pJ": "pJ",
+     "field_counter_ion_restage_delta_comp_fmol": "fmol",
      "field_counter_ion_restage_delta_fmol": "fmol",
      "field_debited_fmol": "fmol",
      "field_diff_dissipated_energy_pJ": "pJ",
@@ -13490,6 +13504,7 @@
      "field_post_exchange_concentration_mM": "mM",
      "field_reservoir_amount_fmol": "fmol",
      "field_reservoir_amount_increment_fmol": "fmol",
+     "field_restage_delta_comp_fmol": "fmol",
      "field_restage_delta_fmol": "fmol",
      "field_restage_free_energy_pJ": "pJ",
      "field_sampled_concentration_mM": "mM",
@@ -13499,6 +13514,7 @@
      "field_stage_volume_scale": "1",
      "field_stencil_dissipated_energy_pJ": "pJ",
      "field_step_count": "1",
+     "field_substep_elapsed_s": "s",
      "field_volume_gauge_energy_pJ": "pJ",
      "outside_active": "1"
     },
@@ -13506,7 +13522,9 @@
     "writes": {
      "extracellular_amount_increment": [
       "field_restage_delta_fmol",
-      "field_counter_ion_restage_delta_fmol"
+      "field_restage_delta_comp_fmol",
+      "field_counter_ion_restage_delta_fmol",
+      "field_counter_ion_restage_delta_comp_fmol"
      ]
     }
    },
@@ -13998,7 +14016,7 @@
     "ledgers": [
      "integer_subunits"
     ],
-    "line": 1697,
+    "line": 1698,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -15139,7 +15157,7 @@
      "division_material_split",
      "division_geometry_split"
     ],
-    "line": 2687,
+    "line": 2688,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -15217,7 +15235,7 @@
     },
     "signs": {},
     "status": "landed",
-    "status_source": "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed",
+    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe",
     "test": null,
     "units": {
      "amount_increment": null,
@@ -15834,7 +15852,7 @@
     "ledgers": [
      "lumen_fill"
     ],
-    "line": 420,
+    "line": 421,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -16899,7 +16917,7 @@
      "trafficking_area",
      "trafficking_capacitance"
     ],
-    "line": 827,
+    "line": 828,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -17126,7 +17144,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 559,
+    "line": 560,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -17776,7 +17794,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 2798,
+    "line": 2801,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -18826,7 +18844,7 @@
      "volume_surface_material",
      "volume_surface_moiety"
     ],
-    "line": 1896,
+    "line": 1898,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -18927,8 +18945,8 @@
       "to": "patch_b"
      }
     },
-    "status": "development",
-    "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed",
+    "status": "landed",
+    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe",
     "test": null,
     "units": {
      "active": "1",
@@ -19802,7 +19820,12 @@
   {
    "id": "cells.model.assembly_lineages@1",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.assembly_lineages",
+     "label": "Assembly lineages"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.assembly_lineages@1",
     "doc": null,
@@ -20049,7 +20072,12 @@
   {
    "id": "cells.model.apical_vertex_mechanics@1",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.vertex",
+     "label": "Apical vertex model"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.apical_vertex_mechanics@1",
     "doc": null,
@@ -20064,7 +20092,12 @@
   {
    "id": "cells.model.triangulated_membrane_mechanics@1",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.membrane",
+     "label": "Triangulated membrane model"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.triangulated_membrane_mechanics@1",
     "doc": null,
@@ -20079,7 +20112,12 @@
   {
    "id": "cells.model.reaction_transport@1",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.early",
+     "label": "First bounded models"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.reaction_transport@1",
     "doc": null,
@@ -20094,7 +20132,12 @@
   {
    "id": "cells.model.resolved_pump_tissue@1",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.pump_tissue",
+     "label": "Pump tissue @1–@3"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.resolved_pump_tissue@1",
     "doc": null,
@@ -20109,7 +20152,12 @@
   {
    "id": "cells.model.resolved_pump_tissue@2",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.pump_tissue",
+     "label": "Pump tissue @1–@3"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.resolved_pump_tissue@2",
     "doc": null,
@@ -20124,7 +20172,12 @@
   {
    "id": "cells.model.resolved_tissue@1",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.resolved",
+     "label": "Resolved tissue families"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.resolved_tissue@1",
     "doc": null,
@@ -20139,7 +20192,12 @@
   {
    "id": "cells.model.resolved_tissue@2",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.resolved",
+     "label": "Resolved tissue families"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.resolved_tissue@2",
     "doc": null,
@@ -20154,7 +20212,12 @@
   {
    "id": "cells.model.resolved_tissue@8",
    "short": null,
-   "boxes": [],
+   "boxes": [
+    {
+     "id": "models.resolved",
+     "label": "Resolved tissue families"
+    }
+   ],
    "declared": {
     "declared_id": "cells.model.resolved_tissue@8",
     "doc": null,
@@ -20279,7 +20342,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
+  "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -20999,9 +21062,21 @@
     "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
    },
    "cells.model.triangulated_membrane_mechanics@1": {
-    "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers); completed 3-round independent non-builder review, analytical and SciPy axisymmetric continuum benchmarks, and full engine gate on main (D526), held at development status pending folded-shape conditioning/stability hardening and external biological/registered benchmarks; leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, and transport/bioelectric coupling.",
-    "status": "development",
-    "status_source": "docs/DECISIONS.md#d526-overdamped-3-d-helfrich-triangulated-membrane-mechanics-m1-cellsmodeltriangulated_membrane_mechanics1-a52ad96ab--2f11675cc-landed"
+    "records": [
+     {
+      "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics M1 landed on CPU after 3-round independent non-builder review, analytical and SciPy axisymmetric continuum benchmarks, and full engine gate (held at development status pending folded-shape conditioning/stability hardening).",
+      "status": "development",
+      "status_source": "docs/DECISIONS.md#d526-overdamped-3-d-helfrich-triangulated-membrane-mechanics-m1-cellsmodeltriangulated_membrane_mechanics1-a52ad96ab--2f11675cc-landed"
+     },
+     {
+      "scope": "Folded-normal and Meyer-Voronoi exact Loewner stiffness bounds, NORMAL_CONDITION_FLOOR = 1e-8 conditioning guard, authentic replay provenance/UTC timestamps, fail-closed unit calibration, and integer categorical tracks completed 2-round independent non-builder review (2,400+ exact-Hessian evaluations, Lean geometry 24/24) and full engine gate on CPU.",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
+     }
+    ],
+    "scope": "Overdamped 3-D Helfrich triangulated membrane mechanics on a fixed closed orientable manifold or periodic rectangular planar sheet in reduced units (CPU float64 only, RK4/Euler, conserved energy/dissipation/work/momentum/Gauss-Bonnet ledgers, folded-normal and Meyer-Voronoi exact Loewner stiffness bounds with NORMAL_CONDITION_FLOOR = 1e-8); landed on main with independent non-builder reviews, analytical and SciPy axisymmetric continuum benchmarks, and full engine gates (D526, D534); leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), stochastic undulations, transport/bioelectric coupling, and pre-registered biological comparisons.",
+    "status": "landed",
+    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
    }
   },
   "origin": "git checkout",
@@ -21196,11 +21271,16 @@
       "scope": "FR-84 Phase 2d increment-form 3D continuum grid storage landed with 2-round independent review.",
       "status": "landed",
       "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8"
+     },
+     {
+      "scope": "Exact motor-event sub-stepping on a fixed continuum field clock (field_substep_elapsed_s), Knuth (hi, lo) compensated restaging totals and static opt-in compensated outside balance (< 4.75e-20 fmol Water across repeated moving/stationary port contact), and physical 'box' contact footprint (FOOTPRINT_BOX = 3; 2 um cube across 2 um and 1 um meshes with 1D pre-merged unique overlaps and generalized Law A* competition) landed on CPU with independent non-builder reviews and full stack gate.",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
      }
     ],
-    "scope": "Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, and increment storage; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.",
+    "scope": "Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502) and moving-swimmer upgrades (D540): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, increment storage, exact motor-event sub-stepping on a fixed field clock, Knuth (hi, lo) compensated restaging and outside balance across repeated contact, and physical 'box' contact across mesh sizes; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.",
     "status": "landed",
-    "status_source": "docs/DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8"
+    "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
    },
    "cells.operator.liquid_routing@1": {
     "records": [
@@ -21235,11 +21315,21 @@
       "scope": "FR-65/FR-73 Phase B2 LiveMotorSession online division and empty-population hygiene fixes landed on CPU with 2-round independent review.",
       "status": "landed",
       "status_source": "docs/DECISIONS.md#d513-fr-65fr-73-phase-b2-b95005ded-and-moving_slot_division--spatial_replay-hygiene-fixes-46ea58787-landed"
+     },
+     {
+      "scope": "Exact Dekker/Veltkamp _two_prod motor-allocation floor (Lean moving-slot-rotors 48/48 cleared), chronological daughter placement, and observation-invariant propulsion in LiveMotorSession landed on CPU with independent non-builder review and full stack gate.",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
+     },
+     {
+      "scope": "Mid-step field sub-tick division guard (field_substep_elapsed_s == 0.0) landed alongside exact motor-event sub-stepping on CPU with independent non-builder review and full stack gate.",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
      }
     ],
-    "scope": "Landed on CPU with independent non-builder review for fixed preallocated slot capacity (monotonic dormant-slot awakening) and LiveMotorSession online division (D513); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.",
+    "scope": "Landed on CPU with independent non-builder reviews for fixed preallocated slot capacity (monotonic dormant-slot awakening), LiveMotorSession online division with chronological daughter placement and observation-invariant propulsion (D513, D534), exact Dekker/Veltkamp motor-allocation floor (D534), and mid-step field sub-tick division guard (D540); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.",
     "status": "landed",
-    "status_source": "docs/DECISIONS.md#d509-fr-65fr-73-phase-b1-cellsoperatormoving_slot_division1-91414880c-and-continuumreplaylean-order-review-fixes-434ed804d-landed"
+    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
    },
    "cells.operator.shear_fission@1": {
     "records": [
@@ -21291,14 +21381,19 @@
       "scope": "Float64 limits hardening for extreme positive gains, log-difference dissipation, empty-receiver +inf limit, and intermediate underflow/overflow recovery completed 2-round independent non-builder review and full engine gate on CPU (Lean checks/membrane_surface.py 76/76).",
       "status": "development",
       "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed"
+     },
+     {
+      "scope": "Non-manifold single-cycle/single-chain pinched-vertex refusal in both mesh import paths, strict species-key validation, authentic replay provenance/categorical tracks, and IEEE-754 frexp/ldexp + FTZ-safe 0-ULP SSPRK(3,3) extreme-scale hardening completed 2-round independent non-builder review (25/25 non-manifold refusals, 1,000-case extreme sweep, Lean membrane_surface.py 76/76) and full engine gate on CPU.",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
      }
     ],
-    "scope": "Conservative neutral bulk-volume to connected-surface binding/unbinding and area-weighted lateral surface diffusion on fixed patch graphs and Delaunay 3-D triangulated cell meshes (CPU float64 only, SSPRK(3,3) Strang half-steps, TwoSum material/moiety and ideal Henry-surface free-energy/dissipation closure); completed 2-round independent non-builder reviews and full engine gates on main (D529, D532), held at development status pending mesh-pinch/input/extreme-scale hardening and registered comparison; leaves out GPU execution, charged species electrostatics, dynamic volume/area coupling, and non-Delaunay negative-conductance meshes.",
-    "status": "development",
-    "status_source": "docs/DECISIONS.md#d532-fr-69-float64-limits-fixes-in-volume_surface_exchange1-fd039f7b5--f96678d8d-resolving-lean-d530-findings-landed"
+    "scope": "Conservative neutral bulk-volume to connected-surface binding/unbinding and area-weighted lateral surface diffusion on fixed patch graphs and Delaunay 3-D triangulated cell meshes (CPU float64 only, SSPRK(3,3) Strang half-steps, TwoSum material/moiety and ideal Henry-surface free-energy/dissipation closure, pinched-vertex/unknown-species refusal, and frexp/ldexp FTZ-safe extreme-scale hardening); landed on main with independent non-builder reviews, SciPy benchmarks, and full engine gates (D529, D532, D534); leaves out GPU execution, charged species electrostatics, dynamic volume/area coupling, non-Delaunay negative-conductance meshes, and pre-registered biological comparisons.",
+    "status": "landed",
+    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
    }
   },
-  "revision": "2409504c238c0dcc6e6c4cfdd5f1b155da246f1b",
+  "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
   "status_vocabulary": {
    "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
    "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

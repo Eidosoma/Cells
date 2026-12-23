@@ -111,7 +111,7 @@ test("every engine file and module the wall's own files name is one the manifest
   for (const [file, name, known] of named) assert.ok(known, `${file} names ${name}, which the manifest at ${manifest.revision.slice(0, 8)} does not name`);
 });
 
-test("the overlay's words are keyed by names the manifest and the map hold: each model it names, and each Engine view box", () => {
+test("the overlay's words are keyed by names the manifest and the map hold: each model it names, and each Engine view box; and every model is reached from a part of the map, and it from the model", async () => {
   const models = new Set(manifest.models.map((model) => model.declared_id));
   const map = JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "overlay.json"), "utf8"));
   const boxes = new Set((map.components || []).map((component) => component.id));
@@ -120,6 +120,19 @@ test("the overlay's words are keyed by names the manifest and the map hold: each
     for (const box of words.boxes || []) assert.ok(boxes.has(box), `${id}: the map has no box ${box} (the list would drop it without a word)`);
     assert.deepEqual(raw.models.find((model) => model.id === id).boxes.map((box) => box.id), words.boxes || [], `${id}: every box it names reaches the list`);
   }
+  // Both ways, for every active model (22 December 2026): its card names a part of the map, and that part has a door to the card,
+  // beside the model's own standing where the part is exactly that model (`engine_id`). Planted: a model with no part, and a
+  // part said to be the model with nothing beside it, are each found.
+  const { doorsFor } = await import("../src/lenses/laws_card.js");
+  const { standingBeside } = await import("../src/lenses/map_standing.js");
+  const parts = JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8")).entities;
+  const unreached = (laws, beside = standingBeside) => laws.models.filter((model) => !model.boxes.length || !model.boxes.every((box) => {
+    const part = parts.find((item) => item.id === box.id);
+    return part && [...doorsFor(part, { laws }), ...(beside(part, { laws })?.doors || [])].filter((door) => door.value === `laws:${model.id}`).length === 1;
+  })).map((model) => model.id);
+  assert.deepEqual(unreached(raw), []);
+  assert.deepEqual(unreached({ ...raw, models: raw.models.map((model) => (model.id === "cells.model.reaction_transport@1" ? { ...model, boxes: [] } : model)) }), ["cells.model.reaction_transport@1"]);
+  assert.deepEqual(unreached(raw, () => null), ["cells.model.triangulated_membrane_mechanics@1"]);
   // Every family the overlay shelves stands on a shelf it lists, and every shelf it lists holds one at least.
   const shelves = new Set(overlay.shelves.map((shelf) => shelf.id));
   for (const family of overlay.families) assert.ok(shelves.has(family.shelf), `${family.id} stands on ${family.shelf}, which the overlay does not list`);

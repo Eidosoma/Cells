@@ -39,7 +39,7 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_LAWS, DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { Library } from "../src/lenses/laws_data.js";
-import { signWords, standingOf } from "../src/lenses/laws_standing.js";
+import { machineStanding, signWords, standingOf } from "../src/lenses/laws_standing.js";
 import { within } from "./lib/measures.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
@@ -216,18 +216,21 @@ try {
     if (card) await click(card.x, card.y, 1500);
     s = await state();
     // The record's words are read from the catalogue the page carries, not written here.
-    const records = await evaluate(`(() => { const c = ${L}.catalogue, own = c.kinds.get("atp-synthase").records.find((line) => typeof line === "object"); return { fr13: c.record("fr13").status, own: own ? { status: own.status, label: c.record(own.ref).label.split(",")[0] } : null, laws: (c.kinds.get("atp-synthase").records.find((line) => Array.isArray(line.laws))?.laws || []).map((key) => c.record(key)?.law) }; })()`);
+    const records = await evaluate(`(() => { const c = ${L}.catalogue, lines = c.kinds.get("atp-synthase").records, own = lines.find((line) => typeof line.ref === "string"), machine = c.record(lines.find((line) => typeof line.machine === "string")?.machine); return { machine: machine ? { id: machine.machine, declared: machine.declared } : null, fr13: c.record("fr13").status, own: own ? { status: own.status, label: c.record(own.ref).label.split(",")[0] } : null, laws: (c.kinds.get("atp-synthase").records.find((line) => Array.isArray(line.laws))?.laws || []).map((key) => c.record(key)?.law) }; })()`);
     const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     check("a real press on the RNA polymerase chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
     check("its panel's door opens the Protein atlas on its 7 proteins", s.doors.some((door) => /Show its 7 proteins in the Protein atlas/.test(door)), JSON.stringify(s.doors));
-    // The ATP synthase: "planned, first", on D209's line alone.
+    // The ATP synthase: FR-13's own, planned first and not built, on D209's line alone.
     await evaluate(`${V}.select("machine:atp-synthase", { fly: true })`);
     await sleep(1200);
     s = await state();
     check("the ATP synthase's panel gives its own record line, with its status and its decision", Boolean(records.own) && s.panel.includes(records.own.status) && s.panel.includes(records.own.label), JSON.stringify([records.own, s.panel.slice(0, 220)]));
-    // Since 16 December 2026: the engine's laws of its cycle, by their IDs as the catalogue the page carries gives them, and FR-13's
-    // line that no model of the machine itself is built; nothing says the machine is modelled.
-    check("its panel names the engine's three laws of its cycle in aggregate and says that no model of the machine itself is built", records.laws.length === 3 && records.laws.every((law) => law && s.panel.includes(law)) && /no model of the machine itself is built yet/.test(s.panel) && !/(?<!not )\bmodell?ed\b/i.test(s.panel), JSON.stringify([records.laws, s.panel.slice(0, 400)]));
+    // Since 22 December 2026: the machine the engine declares, by its ID, with its standing as the one resolver words the machines
+    // manifest's, and FR-13's line that its own machine, in three layers, is not built; a line to the map's part.
+    check("its panel names the machine the engine declares, with its standing as the engine's machines manifest gives it, and says that FR-13's own machine is not built", Boolean(records.machine) && s.panel.includes(`${records.machine.id} · ${signWords(machineStanding(records.machine.declared))}`) && s.panel.includes(`none is built yet. The machine the engine declares, ${records.machine.id} `) && s.panel.includes("On the Engine view"), JSON.stringify([records.machine, s.panel.slice(0, 400)]));
+    // Since 16 December 2026: the engine's laws of its cycle, by their IDs as the catalogue the page carries gives them; nothing
+    // says the machine is modelled.
+    check("its panel names the engine's three laws of its cycle in aggregate, and nothing says that the machine is modelled", records.laws.length === 3 && records.laws.every((law) => law && s.panel.includes(law)) && !/(?<!not )\bmodell?ed\b/i.test(s.panel), JSON.stringify([records.laws, s.panel.slice(0, 400)]));
     // How each law stands: the one resolver's words (src/lenses/laws_standing.js) from the standing file the page carries, read
     // here from the same list, never written here; and a door to each law's card.
     const laws = new Library(JSON.parse(await readFile(DEFAULT_LAWS, "utf8")));

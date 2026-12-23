@@ -132,7 +132,7 @@ test("the extractor placed every engine file and raised no warning", async () =>
   // The ties are written by hand on the parts that are exactly one piece or model the engine's record states, and on no
   // other: four operators, and since the refresh at 7914b6608 (D526) one model, the triangulated membrane model, the first
   // part tied to a model (the standing file holds models apart, under `models`); since the refresh at 98439e4b9 (D529) a
-  // fifth operator, the volume-surface exchange, which the record states as development.
+  // fifth operator, the volume-surface exchange, which the record states as landed since D541 (development before).
   const tied = [...overlay.components, ...Object.entries(items).map(([id, item]) => ({ id: `op.${id}`, ...item })), ...overlay.capabilities].filter((item) => item.engine_id).map((item) => [item.id, item.engine_id]);
   assert.deepEqual(tied, [
     ["models.membrane", "cells.model.triangulated_membrane_mechanics@1"],
@@ -151,9 +151,10 @@ test("the extractor placed every engine file and raised no warning", async () =>
   const shown = beside(laws);
   assert.equal(shown.section.items[0].label, "The model this part is");
   assert.match(shown.section.note, /^The engine's own standing record for the one model this part is/);
-  // Since the refresh at 0abc6e761 (D533) the model's record is D526's heading, where it was the design note's section 6.
-  assert.equal(shown.section.items[0].lines[0], `${model} · development · Scope, in the engine's words: ${laws.standing.models[model].scope} · Its record: DECISIONS.md, D526`);
-  assert.deepEqual(shown.section.items[0].links.map((link) => link.text), ["DECISIONS.md, D526"]);
+  // Since the refresh at d2118347b (D541) the model is landed and its record is D534's heading, with D526's, development, kept as
+  // the second; at 0abc6e761 (D533) it was development, its record D526's heading.
+  assert.equal(shown.section.items[0].lines[0], `${model} · landed · Scope, in the engine's words: ${laws.standing.models[model].scope} · Its record: DECISIONS.md, D534 · The engine's standing file gives two records for it, each apart on its card in the Laws library`);
+  assert.deepEqual(shown.section.items[0].links.map((link) => link.text), ["DECISIONS.md, D534"]);
   assert.deepEqual(shown.doors, [{ label: `Explore ${model} in the Laws atlas`, lens: "laws", value: `laws:${model}` }]);
   const operator = standingBeside(scene.entities.find((entity) => entity.id === "op.cells.operator.cell_growth@1"), { ...scene, laws });
   assert.equal(operator.section.items[0].label, "The piece this part is", "an operator stays a piece");
@@ -245,10 +246,12 @@ function saysOfItself(entity) {
     if (entity.status !== "registered" || entity.representation !== "modelled" || entity.as_of !== "2026-12-02") problems.push(`status ${entity.status}, ${entity.representation}, ${entity.as_of}`);
     if (!/^one registered protocol, for the step law: a generic rotor, on CPU$/.test(entity.status_scope || "")) problems.push(`its status's scope is ${JSON.stringify(entity.status_scope)}`);
     cites(DECIDED("D463"), "D463");
-    for (const id of ["D481", "D495"]) cites(DECIDED(id), id);
+    for (const id of ["D481", "D495", "D538"]) cites(DECIDED(id), id);
     cites((source) => source.path === "docs/library/cells/laws/cycle.ion_rotary_step@1.md", "page of the step law");
     // The first sentence says what it is and what it is not; the qualified part is said with its scope, the rest as landed.
-    if (!/^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's flagellar motor, nor of the ATP synthase as a machine$/.test(first)) problems.push(`its first sentence: ${first}`);
+    if (!/^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's flagellar motor, and the ATP synthase that the engine declares is another piece, an aggregate cycle with no torque or angle of its own$/.test(first)) problems.push(`its first sentence: ${first}`);
+    // Since 22 December 2026 (D538) the engine declares an ATP synthase: both halves are said, and FR-13's own machines stay not built.
+    if (!/one declared, runnable machine since 22 December 2026, that ATP synthase, landed and not qualified \(D538\); the machines FR-13 plans, [^.]*, are not built\./.test(plain)) problems.push("it does not say both halves on the ATP synthase");
     if (!/Qualified within one registered protocol only: rotary-load-v3 passed on 2 December 2026 for the step law, for a generic rotor on CPU \(D463\), the third registration of its comparison, after two that failed/.test(plain)) problems.push("its pass is not said with its scope");
     if (!/Landed and guarded, not qualified: a second law, cells\.cycle\.ion_rotary_serial@1/.test(plain)) problems.push("the serial law is not said to be landed only");
     if (/models? (the|E\. coli's|its) flagellar motor|simulates|the engine's motor/i.test(plain)) problems.push("it reads as a model of a machine");
@@ -265,13 +268,15 @@ test("cell growth and the ion-driven rotors state their status with its scope an
   }
   // The scene carries what the overlay says: since 16 December 2026 every feature that says "registered" has its scope
   // line, and nothing else is given one (growth, implemented and guarded, has none) but liquid routing, an operator whose
-  // level the record gives within one comparison (17 December 2026, the engine's standing shown beside it).
-  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id).sort(), [...scene.entities.filter((entity) => entity.kind === "capability" && entity.status === "registered").map((entity) => entity.id), "op.cells.operator.liquid_routing@1"].sort());
+  // level the record gives within one comparison (17 December 2026, the engine's standing shown beside it), and the whole-number
+  // populations, whose two registered comparisons the decisions give (22 December 2026; the standing record states no level for it).
+  assert.deepEqual(scene.entities.filter((entity) => entity.status_scope).map((entity) => entity.id).sort(), [...scene.entities.filter((entity) => entity.kind === "capability" && entity.status === "registered").map((entity) => entity.id), "op.cells.operator.liquid_routing@1", "op.cells.operator.integer_unit_population@1"].sort());
   assert.ok(scene.entities.some((entity) => entity.id === "cap.sheet" && /negative/.test(entity.status_scope)), "the sheets' line carries E07-v1's negative result");
   // Planted: each fault is caught.
   const planted = (id, change) => saysOfItself(change(structuredClone(byId(id))));
   assert.ok(planted("cap.rotors", (entity) => (delete entity.status_scope, entity)).length, "a rotor of a registered pass with no scope beside its status");
-  assert.ok(planted("cap.rotors", (entity) => ((entity.plain = entity.plain.replace(", nor of the ATP synthase as a machine", "")), entity)).length, "a first sentence that leaves the synthase out");
+  assert.ok(planted("cap.rotors", (entity) => ((entity.plain = entity.plain.replace(", and the ATP synthase that the engine declares is another piece, an aggregate cycle with no torque or angle of its own", "")), entity)).length, "a first sentence that leaves the synthase out");
+  assert.ok(planted("cap.rotors", (entity) => ((entity.plain = entity.plain.replace("are not built. It is drawn", "are built. It is drawn")), entity)).length, "FR-13's machines said to be built");
   assert.ok(planted("cap.rotors", (entity) => ((entity.plain = `${entity.plain} Cells models E. coli's flagellar motor.`), entity)).length, "a sentence that reads as a machine");
   assert.ok(planted("cap.rotors", (entity) => ((entity.sources = entity.sources.filter((source) => !DECIDED("D463")(source))), entity)).length, "a pass with no decision behind it");
   assert.ok(planted("cap.growth", (entity) => ((entity.status = "registered"), entity)).length, "growth raised above its record");

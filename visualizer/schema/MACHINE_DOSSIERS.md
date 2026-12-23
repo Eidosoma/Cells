@@ -4,8 +4,8 @@ Status: **written for the viewer, 17 November 2026**, beside the Machines catalo
 (`schema/MACHINE_CATALOGUE.md`). The gathering was asked for on 17 November 2026: which molecular
 machines each species of the page has, their parts as the species' own proteins in the Protein
 atlas, how many a cell holds where an open paper gives a number, and which Protein Data Bank entries
-a size can be measured from. Nothing here says that Cells models a machine: no machine is in the
-engine (D209).
+a size can be measured from. Nothing here says that Cells models a machine: what the engine
+has of one is said in the catalogue alone, as a record says it.
 
 ## Files
 

@@ -1,0 +1,293 @@
+{
+ "dirty": false,
+ "format": "cells.machines_manifest@1",
+ "machines": [
+  {
+   "bound_pieces": [
+    {
+     "id": "cells.cycle.proton_coupled_multi_atp_synthase@1",
+     "piece": "law",
+     "required": true,
+     "role": "primary_catalytic_cycle",
+     "summary": "Reversible Frame-B multi-ATP proton-coupled rotary synthesis/hydrolysis cycle law with explicit stoichiometric water and parameterized affinity share."
+    },
+    {
+     "id": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+     "piece": "law",
+     "required": false,
+     "role": "single_atp_catalytic_cycle",
+     "summary": "Configurable single-ATP integer n_H:1 proton-coupled ATP synthase cycle law with implicit unit-activity water."
+    },
+    {
+     "id": "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+     "piece": "law",
+     "required": false,
+     "role": "paused_mito_aggregate_cycle",
+     "summary": "Fixed n_A=3 mitochondrial Frame-B ATP synthesis cycle law (Beard 2005/2006; mitochondria validation lane paused under D268)."
+    },
+    {
+     "id": "cells.binding.rapid_binding@1",
+     "piece": "law",
+     "required": false,
+     "role": "proton_and_ligand_speciation_read",
+     "summary": "General multi-ligand rapid binding stage read resolving free base-form concentrations for proton and divalent-cation speciation."
+    },
+    {
+     "id": "cells.kind.transporter@1",
+     "piece": "kind",
+     "required": true,
+     "role": "membrane_cycle_host",
+     "summary": "Membrane cycle kind hosting transporter populations, thermodynamic affinities, one-way records, and conserved material, charge, and energy ledgers."
+    },
+    {
+     "id": "cells.kind.rapid_proton_buffer@1",
+     "piece": "kind",
+     "required": false,
+     "role": "proton_buffer_composition",
+     "summary": "Rapid monoprotic proton buffer stage read maintaining equilibrium free H+ and speciation free energy on buffered compartments."
+    }
+   ],
+   "declared_id": "cells.machine.atp_synthase@1",
+   "doc": null,
+   "host": {
+    "ends": {
+     "N": "catalytic_matrix_or_cytoplasm",
+     "P": "proton_reservoir_or_ims_or_periplasm"
+    },
+    "kind": "cells.kind.transporter@1",
+    "location": "membrane_patch"
+   },
+   "id": "cells.machine.atp_synthase@1",
+   "identity": {
+    "canonical_name": "F-type H+-transporting ATP synthase (F0F1)",
+    "complex_class": "f_type_atp_synthase",
+    "ec_number": "7.1.2.2",
+    "go_complex_id": "GO:0045259",
+    "preparations": [
+     {
+      "c_ring_subunits": 10,
+      "citation": "Petersen J, Forster K, Turina P, Graber P (2012) PNAS 109(28):11150-11155; structure PDB:2XOK Dautant A, Velours J, Giraud MF (2010) JBC 285(38):29502-29510",
+      "compartment": "mitochondrial_inner_membrane",
+      "doi": "10.1073/pnas.1202799109",
+      "notes": "Ideal tight-coupling c/3 = 10/3 gear ratio (10 H+ per 3 ATP) from the yeast mitochondrial F1-c10 crystal structure (PDB:2XOK, doi:10.1074/jbc.M110.124529; mitochondrial single-b peripheral stalk + gamma-delta-epsilon central shaft). Kinetic prefactors are user/model parameters. Petersen et al. (2012) fitted thermodynamic H+/ATP = 2.9 +/- 0.2 from ATP turnover zeros in reconstituted yeast mitochondrial proteoliposomes; fitted ATP turnover zeros do not directly count transported protons.",
+      "organism": "Saccharomyces cerevisiae",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "yeast_mito_c10",
+      "stoichiometry": {
+       "n_ATP": 3,
+       "n_H": 10
+      },
+      "taxon_id": 4932
+     },
+     {
+      "c_ring_subunits": 10,
+      "citation": "Soga N, Kimura K, Kinosita K Jr, Yoshida M, Suzuki T (2017) PNAS 114(19):4960-4965; structure PDB:6N2Y Guo H, Suzuki T, Rubinstein JL (2019) eLife 8:e43128",
+      "compartment": "plasma_membrane",
+      "doi": "10.1073/pnas.1700801114",
+      "notes": "Ideal tight-coupling c/3 = 10/3 gear ratio (10 H+ per 3 ATP) from the Bacillus PS3 TF0F1 cryo-EM structure (PDB:6N2Y, doi:10.7554/eLife.43128; bacterial b_2-delta peripheral stalk + gamma-epsilon central shaft). Kinetic prefactors are user/model parameters. Soga et al. (2017) fitted thermodynamic H+/ATP = 3.3 +/- 0.1 from ATP turnover zeros across membrane potential and pH; fitted ATP turnover zeros do not directly count transported protons.",
+      "organism": "Bacillus sp. PS3",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "bacillus_ps3_c10",
+      "stoichiometry": {
+       "n_ATP": 3,
+       "n_H": 10
+      },
+      "taxon_id": 2334
+     },
+     {
+      "c_ring_subunits": 8,
+      "citation": "Watt IN, Montgomery MG, Runswick MJ, Leslie AGW, Walker JE (2010) PNAS 107(39):16823-16827 (structure PDB:2XND)",
+      "compartment": "mitochondrial_inner_membrane",
+      "doi": "10.1073/pnas.1011099107",
+      "notes": "Ideal tight-coupling c/3 = 8/3 gear ratio (8 H+ per 3 ATP) from the bovine mitochondrial F1-c8 crystal structure (PDB:2XND, doi:10.1073/pnas.1011099107; mitochondrial single-b peripheral stalk + gamma-delta-epsilon central shaft). Ideal c/3 assumes tight coupling without proton slip; structural ring counts alone do not measure paired proton flux under load, and kinetic prefactors are user/model parameters.",
+      "organism": "Bos taurus",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "bovine_mito_c8",
+      "stoichiometry": {
+       "n_ATP": 3,
+       "n_H": 8
+      },
+      "taxon_id": 9913
+     },
+     {
+      "c_ring_subunits": 14,
+      "citation": "Steigmiller S, Turina P, Graber P (2008) PNAS 105(10):3745-3750; structure PDB:2W5J Vollmar M, Schlieper D, Winn M, Buchner C, Groth G (2009) JBC 284(27):18228-18235",
+      "compartment": "chloroplast_thylakoid_membrane",
+      "doi": "10.1073/pnas.0708356105",
+      "notes": "Ideal tight-coupling c/3 = 14/3 gear ratio (14 H+ per 3 ATP) from the spinach chloroplast c14-ring crystal structure (PDB:2W5J, doi:10.1074/jbc.M109.006916; chloroplast bb'-delta peripheral stalk + gamma-epsilon central shaft). Kinetic prefactors are user/model parameters. Steigmiller et al. (2008) fitted thermodynamic H+/ATP = 4.0 +/- 0.2 from ATP turnover zeros in reconstituted chloroplast F0F1 proteoliposomes; fitted ATP turnover zeros do not directly count transported protons.",
+      "organism": "Spinacia oleracea",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "spinach_chloroplast_c14",
+      "stoichiometry": {
+       "n_ATP": 3,
+       "n_H": 14
+      },
+      "taxon_id": 3562
+     }
+    ],
+    "subunit_architecture": {
+     "f0_membrane_sector": "c_n proton-translocating rotor ring + a proton-channel stator + peripheral stator stalk (bacterial b_2 delta; chloroplast bb' delta; mitochondrial single b with accessory stalk subunits)",
+     "f1_catalytic_sector": "alpha_3 beta_3 catalytic crown + central rotor shaft (bacterial/chloroplast gamma epsilon; mitochondrial gamma delta epsilon)"
+    }
+   },
+   "kernels": {
+    "build_transporter": {
+     "function": "cells.machines.atp_synthase.build_atp_synthase_transporter",
+     "line": 490,
+     "module_path": "src/cells/machines/atp_synthase.py"
+    },
+    "build_world_definition": {
+     "function": "cells.machines.atp_synthase.build_atp_synthase_vesicle_definition",
+     "line": 673,
+     "module_path": "src/cells/machines/atp_synthase.py"
+    }
+   },
+   "line": 997,
+   "models": [
+    "cells.model.resolved_pump_composite@1",
+    "cells.model.resolved_pump_tissue@3"
+   ],
+   "models_explicitly": [
+    "integer_proton_atp_stoichiometry",
+    "electrogenic_membrane_potential_coupling",
+    "reversible_synthesis_and_hydrolysis",
+    "exact_local_detailed_balance",
+    "explicit_stoichiometric_water_accounting",
+    "substrate_michaelis_saturation",
+    "thermodynamic_stall_equilibrium",
+    "conserved_material_charge_energy_ledgers"
+   ],
+   "module": "cells.machines.atp_synthase",
+   "module_path": "src/cells/machines/atp_synthase.py",
+   "name": "atp_synthase",
+   "namespace": "cells",
+   "omits": [
+    "rotor_shaft_inertia",
+    "uncoupled_proton_slip",
+    "explicit_mechanical_torque_angle_state",
+    "subunit_assembly_from_polypeptides",
+    "enzyme_specific_elementary_kinetics",
+    "3d_spatial_placement_within_membrane"
+   ],
+   "provenance": {
+    "citation": {
+     "departures": [
+      "aggregate reversible cycle flux without explicit mechanical rotor angle or shaft inertia",
+      "ideal c/3 tight integer coupling with no uncoupled proton slip mode; fitted ATP turnover zeros do not directly count transported protons",
+      "kinetic prefactors are general detailed-balance forms, not calibrated enzyme elementary rate constants"
+     ],
+     "licence": "stoichiometry_only: only integer c-ring and catalytic stoichiometries are taken from cited structural/experimental papers; kinetic prefactors are declared user/model parameters and standard potentials come from species_registry",
+     "place": "docs/O2_DECLARED_MACHINES_DESIGN.md; docs/MOLECULAR_MACHINES_DESIGN.md §4-5; docs/MULTI_ATP_SYNTHASE_DESIGN.md §3",
+     "source": "aggregate Frame-B proton-coupled F0F1 ATP synthase declaration binding structural c-ring integer stoichiometries to reversible detailed-balance cycle laws",
+     "works": [
+      {
+       "authors": [
+        "Petersen J",
+        "Forster K",
+        "Turina P",
+        "Graber P"
+       ],
+       "doi": "10.1073/pnas.1202799109",
+       "title": "Comparison of the H+/ATP ratios of the H+-ATP synthases from yeast and from chloroplast",
+       "url": null,
+       "year": 2012
+      },
+      {
+       "authors": [
+        "Dautant A",
+        "Velours J",
+        "Giraud MF"
+       ],
+       "doi": "10.1074/jbc.M110.124529",
+       "title": "Crystal structure of the Mg.ADP-inhibited state of the yeast F1c10-ATP synthase (PDB:2XOK)",
+       "url": null,
+       "year": 2010
+      },
+      {
+       "authors": [
+        "Soga N",
+        "Kimura K",
+        "Kinosita K Jr",
+        "Yoshida M",
+        "Suzuki T"
+       ],
+       "doi": "10.1073/pnas.1700801114",
+       "title": "Perfect chemomechanical coupling of FoF1-ATP synthase",
+       "url": null,
+       "year": 2017
+      },
+      {
+       "authors": [
+        "Guo H",
+        "Suzuki T",
+        "Rubinstein JL"
+       ],
+       "doi": "10.7554/eLife.43128",
+       "title": "Structure of a bacterial ATP synthase (PDB:6N2Y)",
+       "url": null,
+       "year": 2019
+      },
+      {
+       "authors": [
+        "Watt IN",
+        "Montgomery MG",
+        "Runswick MJ",
+        "Leslie AGW",
+        "Walker JE"
+       ],
+       "doi": "10.1073/pnas.1011099107",
+       "title": "Bioenergetic cost of making an adenosine triphosphate molecule in animal mitochondria (PDB:2XND)",
+       "url": null,
+       "year": 2010
+      },
+      {
+       "authors": [
+        "Steigmiller S",
+        "Turina P",
+        "Graber P"
+       ],
+       "doi": "10.1073/pnas.0708356105",
+       "title": "The thermodynamic H+/ATP ratios of the H+-ATPsynthases from chloroplasts and Escherichia coli",
+       "url": null,
+       "year": 2008
+      },
+      {
+       "authors": [
+        "Vollmar M",
+        "Schlieper D",
+        "Winn M",
+        "Buchner C",
+        "Groth G"
+       ],
+       "doi": "10.1074/jbc.M109.006916",
+       "title": "Structure of the c14 rotor ring of the proton translocating chloroplast ATP synthase (PDB:2W5J)",
+       "url": null,
+       "year": 2009
+      }
+     ]
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "representation": "aggregate_cycle",
+   "runnable": true,
+   "standing": {
+    "scope": "Aggregate Frame-B proton-coupled F0F1 ATP synthase machine declaration binding cells.cycle.proton_coupled_multi_atp_synthase@1 and cells.cycle.proton_coupled_atp_synthase_stoichiometric@1 on cells.model.resolved_pump_tissue@3 and cells.model.resolved_pump_composite@1 via cells.kind.transporter@1 with 4 stoichiometry_only biological reference preparations (yeast c10, Bacillus PS3 c10, bovine c8, spinach chloroplast c14), conserved material/charge/energy ledgers, and exact thermodynamic stall and reversal checks on CPU; leaves out rotor shaft inertia, uncoupled proton slip, explicit mechanical torque/angle state, subunit assembly from polypeptides, enzyme-specific elementary kinetics, and 3D membrane placement; no pre-registered biological comparison yet.",
+    "status": "landed",
+    "status_source": "docs/O2_DECLARED_MACHINES_DESIGN.md#standing-record"
+   },
+   "test": "tests/unit/test_atp_synthase_machine.py",
+   "version": 1
+  }
+ ],
+ "origin": "git checkout",
+ "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
+ "status_vocabulary": {
+  "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
+  "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",
+  "judged_negative": "Failed a registered comparison or benchmark; kept permanently on record beside any later pass.",
+  "landed": "Landed on main with independent non-builder review, conservation/ledger checks, and full engine gate coverage within its stated scope; no pre-registered comparison yet.",
+  "paused": "Work or capability explicitly paused or parked by user decision within its stated scope.",
+  "qualified": "Passed a pre-registered, independently checked comparison protocol within its stated scope."
+ }
+}
