@@ -1255,6 +1255,31 @@ def _exact_positive_int(value):
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
+def _valid_work_json(work):
+    return (
+        _keys(work, WORK_KEYS)
+        and isinstance(work["authors"], list)
+        and bool(work["authors"])
+        and all(_nonempty_str(a) for a in work["authors"])
+        and isinstance(work["year"], int)
+        and not isinstance(work["year"], bool)
+        and _nonempty_str(work["title"])
+        and (_nonempty_str(work["doi"]) or _nonempty_str(work["url"]))
+        and all(v is None or _nonempty_str(v) for v in (work["doi"], work["url"]))
+    )
+
+
+def _valid_citation_json(cit):
+    return (
+        _keys(cit, CITATION_KEYS)
+        and all(_nonempty_str(cit[k]) for k in ("source", "place", "licence"))
+        and isinstance(cit["departures"], list)
+        and all(_nonempty_str(d) for d in cit["departures"])
+        and isinstance(cit["works"], list)
+        and all(_valid_work_json(w) for w in cit["works"])
+    )
+
+
 def _validate_machine_standing(label, obj, allowed_statuses, out, *, allow_records):
     required = set(STANDING_ENTRY_KEYS)
     allowed_keys = required | (set(STANDING_ENTRY_OPTIONAL_KEYS) if allow_records else set())
@@ -1339,9 +1364,10 @@ def machines_format_errors(mdoc):
             continue
         mid = entry["id"]
         valid_mid = isinstance(mid, str) and ids.piece(mid, family="machine")
-        if not valid_mid or mid in seen:
+        if not valid_mid or (isinstance(mid, str) and mid in seen):
             out.append(f"{mid}: a machine ID (namespace.machine.name@major), listed once")
-        seen.add(mid)
+        if isinstance(mid, str):
+            seen.add(mid)
         ordered_ids.append(mid)
         declared_id = entry["declared_id"]
         if (
@@ -1575,10 +1601,15 @@ def machines_format_errors(mdoc):
         prov = entry["provenance"]
         if (
             not _keys(prov, PROVENANCE_KEYS)
+            or not isinstance(prov["tag"], str)
             or prov["tag"] not in machine_registry.PROVENANCES
-            or (prov["citation"] is not None and not _keys(prov["citation"], CITATION_KEYS))
+            or (prov["citation"] is not None and not _valid_citation_json(prov["citation"]))
         ):
             out.append(f"{mid}: provenance has exactly the keys {', '.join(PROVENANCE_KEYS)}")
+        elif prov["tag"] == "cited" and prov["citation"] is None:
+            out.append(f"{mid}: cited provenance requires a non-null citation object")
+        elif prov["tag"] == "calibrated" and prov["source"] is None:
+            out.append(f"{mid}: calibrated provenance requires a non-null source")
         if entry["test"] is not None and not _nonempty_str(entry["test"]):
             out.append(f"{mid}: test must be null or a non-empty string")
         st = entry["standing"]
@@ -1632,7 +1663,9 @@ def machines_coverage_errors(mdoc, doc=None, *, registry=None):
         entry_models = entry.get("models")
         if isinstance(entry_models, list):
             for model_id in entry_models:
-                if model_id not in known_models:
+                if not isinstance(model_id, str):
+                    out.append(f"{mid}: model {model_id!r} must be a string model ID")
+                elif model_id not in known_models:
                     out.append(f"{mid}: model {model_id} is not in declarations models")
         host = entry.get("host")
         host_kind = host.get("kind") if isinstance(host, dict) else None
@@ -1659,37 +1692,52 @@ def machines_coverage_errors(mdoc, doc=None, *, registry=None):
                     f"{mid}: host kind {host_kind!r} disagrees with registered host_kind "
                     f"{expected_host!r}"
                 )
-            listed_models = set(entry_models) if isinstance(entry_models, list) else set()
-            for expected_model in sorted(qualified(m) for m in reg_machine.models):
-                if expected_model not in listed_models:
-                    out.append(
-                        f"{mid}: missing declared model {expected_model} from registered machine"
-                    )
+            expected_models = {qualified(m) for m in reg_machine.models}
+            listed_models = (
+                {m for m in entry_models if isinstance(m, str)}
+                if isinstance(entry_models, list)
+                else set()
+            )
+            for expected_model in sorted(expected_models - listed_models):
+                out.append(
+                    f"{mid}: missing declared model {expected_model} from registered machine"
+                )
+            for extra_model in sorted(listed_models - expected_models):
+                out.append(
+                    f"{mid}: model {extra_model} is not declared on registered machine"
+                )
+            expected_bps = {qualified(bp.id): bp for bp in reg_machine.bound_pieces}
             for reg_bp in reg_machine.bound_pieces:
-                if not reg_bp.required:
-                    continue
                 reg_bp_id = qualified(reg_bp.id)
+                kind_label = "required" if reg_bp.required else "optional"
                 found_bp = listed_bp.get(reg_bp_id)
                 if found_bp is None:
                     out.append(
-                        f"{mid}: missing required bound piece {reg_bp_id} (role {reg_bp.role!r})"
+                        f"{mid}: missing {kind_label} bound piece {reg_bp_id} "
+                        f"(role {reg_bp.role!r})"
                     )
                     continue
-                if found_bp.get("required") is not True:
+                if found_bp.get("required") is not reg_bp.required:
+                    expected_req = "true" if reg_bp.required else "false"
                     out.append(
-                        f"{mid}: required bound piece {reg_bp_id} must have required=true"
+                        f"{mid}: {kind_label} bound piece {reg_bp_id} must have "
+                        f"required={expected_req}"
                     )
                 if found_bp.get("role") != reg_bp.role:
                     out.append(
-                        f"{mid}: required bound piece {reg_bp_id} has role "
+                        f"{mid}: {kind_label} bound piece {reg_bp_id} has role "
                         f"{found_bp.get('role')!r}, expected {reg_bp.role!r}"
                     )
                 expected_piece = piece_kind_by_id.get(reg_bp_id)
                 if expected_piece is not None and found_bp.get("piece") != expected_piece:
                     out.append(
-                        f"{mid}: required bound piece {reg_bp_id} has piece "
+                        f"{mid}: {kind_label} bound piece {reg_bp_id} has piece "
                         f"{found_bp.get('piece')!r}, expected {expected_piece!r}"
                     )
+            for extra_bp_id in sorted(set(listed_bp) - set(expected_bps)):
+                out.append(
+                    f"{mid}: bound piece {extra_bp_id} is not declared on registered machine"
+                )
     return out
 
 
@@ -1860,12 +1908,26 @@ def read(path):
     return doc
 
 
+def _default_file_mode():
+    """Default regular-file mode (`0o666 & ~umask`), read thread-safely from `/proc/self/status`
+    on Linux with a fallback to `0o644`."""
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
+            if line.startswith("Umask:"):
+                umask = int(line.split(":", 1)[1].strip(), 8)
+                return 0o666 & ~umask
+    except (OSError, ValueError):
+        pass
+    return 0o644
+
+
 def _write_files_atomically(payloads):
-    """Stage every `(target_path, text)` into a sibling temp file, then publish all via
+    """Stage every `(flag, target_path, text)` into a sibling temp file, then publish all via
     `os.replace`, cleaning up every temporary file (and any newly published files on a late
     failure) so a failed multi-file publication never leaves partial output on disk."""
     staged = []
     published = []
+    file_mode = _default_file_mode()
     try:
         for flag, target, _ in payloads:
             if target.exists() or target.is_symlink():
@@ -1889,6 +1951,7 @@ def _write_files_atomically(payloads):
                 staged.append((tmp_path, target))
                 handle.write(text)
                 handle.flush()
+                os.fchmod(handle.fileno(), file_mode)
 
         for tmp_path, target in staged:
             os.replace(tmp_path, target)
@@ -2008,3 +2071,7 @@ def main(argv=None):
         summary["machines"] = len(machine_registry.active().machines())
     print(json.dumps(summary))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

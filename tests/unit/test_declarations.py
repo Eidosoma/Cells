@@ -951,6 +951,12 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
         "cells.machine.atp_synthase@1",
         "cells.machine.bacterial_flagellar_motor@1",
     ]
+    # Published manifest permissions match normal umask-derived file mode (not 0o600).
+    ref_perm_file = atomic_dir / "ref_mode.txt"
+    ref_perm_file.write_text("x", encoding="utf-8")
+    expected_mode = ref_perm_file.stat().st_mode & 0o777
+    for published_path in (atomic_out, atomic_stand, atomic_mach):
+        assert (published_path.stat().st_mode & 0o777) == expected_mode
 
     # 3. Read-only visualizer compatibility check (guarded when visualizer/ is absent).
     repo_root = Path(__file__).resolve().parents[2]
@@ -1226,7 +1232,7 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
     with pytest.raises(ValueError, match="must appear in bound_pieces"):
         declarations.validate_machines_manifest(dropped_host_mdoc, declarations=doc)
 
-    # Additional bound_pieces & standing sub-record hardening checks.
+    # Additional bound_pieces, registry drift, provenance, and unhashable-JSON hardening checks.
     dup_bp_mdoc = copy.deepcopy(mdoc)
     dup_bp_mdoc["machines"][0]["bound_pieces"].append(
         copy.deepcopy(dup_bp_mdoc["machines"][0]["bound_pieces"][0])
@@ -1235,6 +1241,87 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
         "duplicate bound piece id" in e
         for e in declarations.machines_format_errors(dup_bp_mdoc)
     )
+
+    # B1: unhashable JSON values (lists/dicts) return clean errors rather than crashing TypeError.
+    unhashable_id_mdoc = copy.deepcopy(mdoc)
+    unhashable_id_mdoc["machines"][0]["id"] = ["unhashable_list"]
+    assert declarations.machines_format_errors(unhashable_id_mdoc)
+    with pytest.raises(ValueError):
+        declarations.validate_machines_manifest(unhashable_id_mdoc, declarations=doc)
+
+    unhashable_models_mdoc = copy.deepcopy(mdoc)
+    unhashable_models_mdoc["machines"][0]["models"] = [["unhashable_model"]]
+    assert declarations.machines_format_errors(unhashable_models_mdoc)
+    assert any(
+        "must be a string model ID" in e
+        for e in declarations.machines_coverage_errors(unhashable_models_mdoc, doc)
+    )
+    with pytest.raises(ValueError):
+        declarations.validate_machines_manifest(unhashable_models_mdoc, declarations=doc)
+
+    # B2: bidirectional registry drift checks on optional bound pieces, extra pieces, extra models.
+    tampered_opt_role = copy.deepcopy(mdoc)
+    for bp in tampered_opt_role["machines"][1]["bound_pieces"]:
+        if bp["id"] == "cells.cycle.ion_rotary_serial@1":
+            bp["role"] = "tampered_optional_role"
+    with pytest.raises(ValueError, match="optional bound piece .* has role"):
+        declarations.validate_machines_manifest(tampered_opt_role, declarations=doc)
+
+    tampered_opt_req = copy.deepcopy(mdoc)
+    for bp in tampered_opt_req["machines"][1]["bound_pieces"]:
+        if bp["id"] == "cells.cycle.ion_rotary_serial@1":
+            bp["required"] = True
+    with pytest.raises(ValueError, match="optional bound piece .* must have required=false"):
+        declarations.validate_machines_manifest(tampered_opt_req, declarations=doc)
+
+    dropped_opt_bp = copy.deepcopy(mdoc)
+    dropped_opt_bp["machines"][1]["bound_pieces"] = [
+        bp
+        for bp in dropped_opt_bp["machines"][1]["bound_pieces"]
+        if bp["id"] != "cells.cycle.ion_rotary_serial@1"
+    ]
+    with pytest.raises(
+        ValueError, match="missing optional bound piece cells.cycle.ion_rotary_serial@1"
+    ):
+        declarations.validate_machines_manifest(dropped_opt_bp, declarations=doc)
+
+    extra_bp_mdoc = copy.deepcopy(mdoc)
+    extra_bp_mdoc["machines"][0]["bound_pieces"].append(
+        {
+            "id": "cells.cycle.ion_rotary_step@1",
+            "piece": "law",
+            "role": "sneaky_extra",
+            "required": False,
+            "summary": "Registered elsewhere, not bound by ATP synthase.",
+        }
+    )
+    with pytest.raises(
+        ValueError,
+        match="bound piece cells.cycle.ion_rotary_step@1 is not declared on registered machine",
+    ):
+        declarations.validate_machines_manifest(extra_bp_mdoc, declarations=doc)
+
+    extra_model_mdoc = copy.deepcopy(mdoc)
+    extra_model_mdoc["machines"][0]["models"].append("cells.model.resolved_pump_tissue@1")
+    with pytest.raises(
+        ValueError,
+        match="model cells.model.resolved_pump_tissue@1 is not declared on registered machine",
+    ):
+        declarations.validate_machines_manifest(extra_model_mdoc, declarations=doc)
+
+    # N1: cited provenance without a citation object is refused.
+    null_cited_mdoc = copy.deepcopy(mdoc)
+    null_cited_mdoc["machines"][0]["provenance"] = {
+        "tag": "cited",
+        "source": None,
+        "citation": None,
+    }
+    assert any(
+        "cited provenance requires a non-null citation object" in e
+        for e in declarations.machines_format_errors(null_cited_mdoc)
+    )
+    with pytest.raises(ValueError, match="cited provenance requires a non-null citation object"):
+        declarations.validate_machines_manifest(null_cited_mdoc, declarations=doc)
 
     for bad_recs in (
         [],
