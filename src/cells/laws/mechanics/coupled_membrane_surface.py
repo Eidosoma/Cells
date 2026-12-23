@@ -86,8 +86,8 @@ class TransportHalfStepResult(NamedTuple):
 # ------------------------------------------------------------------ IEEE-754 safe arithmetic
 
 
-def has_subnormal(x, *, xp=jnp):
-    """Bit-exact IEEE-754 subnormal detector (0 < |x| < 2^-1022), immune to XLA:CPU DAZ/FTZ."""
+def _subnormal_mask(x, *, xp=jnp):
+    """Elementwise bit-exact IEEE-754 subnormal mask (0 < |x| < 2^-1022), DAZ/FTZ-immune."""
     arr = xp.asarray(x, dtype=xp.float64)
     if xp is jnp:
         bits = jax.lax.bitcast_convert_type(arr, jnp.uint64)
@@ -100,7 +100,12 @@ def has_subnormal(x, *, xp=jnp):
         normal_min_bits = np.uint64(0x0010000000000000)
         zero_bits = np.uint64(0)
     mag = bits & mask
-    return xp.any((mag > zero_bits) & (mag < normal_min_bits))
+    return (mag > zero_bits) & (mag < normal_min_bits)
+
+
+def has_subnormal(x, *, xp=jnp):
+    """Bit-exact IEEE-754 subnormal detector (0 < |x| < 2^-1022), immune to XLA:CPU DAZ/FTZ."""
+    return xp.any(_subnormal_mask(x, xp=xp))
 
 
 def _scatter_axis1(values, index, size: int, *, xp=jnp):
@@ -122,10 +127,11 @@ def _scatter_max_axis1(abs_values, index, size: int, *, xp=jnp):
 
 
 def scaled_add(a, b, *, xp=jnp):
-    """Power-of-2 prescaled ``a + b`` returning ``(sum_val, ok_mask)`` (FTZ & overflow safe)."""
+    """Power-of-2 prescaled ``a + b`` returning ``(sum_val, ok_mask)`` (DAZ/FTZ & overflow safe)."""
     fin = xp.isfinite(a) & xp.isfinite(b)
-    af = xp.where(fin, a, 0.0)
-    bf = xp.where(fin, b, 0.0)
+    in_sub = _subnormal_mask(a, xp=xp) | _subnormal_mask(b, xp=xp)
+    af = xp.where(fin & (~in_sub), a, 0.0)
+    bf = xp.where(fin & (~in_sub), b, 0.0)
     mag = xp.maximum(xp.abs(af), xp.abs(bf))
     up = (mag > 0.0) & (mag < _SCALE_LO)
     down = mag > _SCALE_HI
@@ -137,7 +143,7 @@ def scaled_add(a, b, *, xp=jnp):
     abs_s = xp.abs(s_sc)
     sub = ((abs_s > 0.0) & (abs_s < min_s)) | ((s_sc == 0.0) & (af != -bf))
     ovf = (~xp.isfinite(s_sc)) | (abs_s > max_s)
-    ok_mask = fin & (~sub) & (~ovf)
+    ok_mask = fin & (~in_sub) & (~sub) & (~ovf)
     return xp.where(ok_mask, s_sc, 0.0) * inv, ok_mask
 
 
@@ -1066,6 +1072,22 @@ def transport_half_step(
     valid = valid & (~has_subnormal(sp.kon, xp=xp)) & (~has_subnormal(sp.koff, xp=xp))
     valid = valid & (~has_subnormal(sp.dlat, xp=xp)) & (~has_subnormal(sp.binding_scale, xp=xp))
     valid = valid & (~has_subnormal(xp.where(ea, edge_weights, 0.0), xp=xp))
+    valid = valid & xp.all(xp.where(ea, xp.isfinite(edge_weights) & (edge_weights >= 0.0), True))
+    valid = valid & xp.all(xp.isfinite(sp.kon) & (sp.kon >= 0.0))
+    valid = valid & xp.all(xp.isfinite(sp.koff) & (sp.koff >= 0.0))
+    valid = valid & xp.all((sp.kon == 0.0) == (sp.koff == 0.0))
+    valid = valid & xp.where(ctopo.has_bulk, True, xp.all((sp.kon == 0.0) & (sp.koff == 0.0)))
+    valid = valid & xp.all(xp.isfinite(sp.dlat) & (sp.dlat >= 0.0))
+    valid = valid & xp.all(
+        xp.where(va, xp.isfinite(sp.binding_scale) & (sp.binding_scale >= 0.0), True)
+    )
+    valid = (
+        valid
+        & xp.isfinite(sp.temperature_K)
+        & (sp.temperature_K > 0.0)
+        & (~has_subnormal(sp.temperature_K, xp=xp))
+        & xp.all(xp.isfinite(sp.mu0_rt))
+    )
     valid = valid & xp.where(
         ctopo.has_bulk,
         xp.isfinite(v_bulk)
@@ -1090,9 +1112,31 @@ def transport_half_step(
     safe_ns = xp.where(
         va[None, :] & ns_sum_mask & xp.isfinite(n_surf) & (n_surf >= 0.0), n_surf, 0.0
     )
+    pair_ok = (
+        ctopo.has_bulk
+        & xp.isfinite(sp.kon)
+        & (sp.kon > 0.0)
+        & xp.isfinite(sp.koff)
+        & (sp.koff > 0.0)
+    )
+    safe_sp = SpeciesParameters(
+        kon=xp.where(pair_ok, sp.kon, 0.0),
+        koff=xp.where(pair_ok, sp.koff, 0.0),
+        dlat=xp.where(xp.isfinite(sp.dlat) & (sp.dlat >= 0.0), sp.dlat, 0.0),
+        mu0_rt=xp.where(xp.isfinite(sp.mu0_rt), sp.mu0_rt, 0.0),
+        binding_scale=xp.where(
+            va & xp.isfinite(sp.binding_scale) & (sp.binding_scale >= 0.0),
+            sp.binding_scale,
+            0.0,
+        ),
+        moiety_matrix=sp.moiety_matrix,
+        temperature_K=xp.where(
+            xp.isfinite(sp.temperature_K) & (sp.temperature_K > 0.0), sp.temperature_K, 300.0
+        ),
+    )
 
     factors, step_rate_ok = _prepare_transport_factors(
-        safe_h, safe_v, safe_a, safe_w, ctopo, sp, xp=xp
+        safe_h, safe_v, safe_a, safe_w, ctopo, safe_sp, xp=xp
     )
     valid = valid & step_rate_ok
 
@@ -1209,7 +1253,12 @@ def transport_half_step(
         va[None, :] & es_mask & xp.isfinite(dn_surf) & (end_surf >= 0.0), dn_surf, 0.0
     )
     dg_surf_sv, mag_surf_sv = free_energy_change_pJ(
-        safe_ns, safe_dn_surf, safe_a[None, :], sp.mu0_rt[:, None], sp.temperature_K, xp=xp
+        safe_ns,
+        safe_dn_surf,
+        safe_a[None, :],
+        safe_sp.mu0_rt[:, None],
+        safe_sp.temperature_K,
+        xp=xp,
     )
     dg_surf_sv = xp.where(va[None, :], dg_surf_sv, 0.0)
     mag_surf_sv = xp.where(va[None, :], mag_surf_sv, 0.0)
@@ -1220,7 +1269,7 @@ def transport_half_step(
         ctopo.has_bulk & eb_mask & xp.isfinite(dn_bulk) & (end_bulk >= 0.0), dn_bulk, 0.0
     )
     dg_bulk_s, mag_bulk_s = free_energy_change_pJ(
-        safe_nb, safe_dn_bulk, safe_v, 0.0, sp.temperature_K, xp=xp
+        safe_nb, safe_dn_bulk, safe_v, 0.0, safe_sp.temperature_K, xp=xp
     )
     dg_bulk = xp.where(ctopo.has_bulk, dg_bulk_s, 0.0)
     mag_bulk = xp.where(ctopo.has_bulk, mag_bulk_s, 0.0)

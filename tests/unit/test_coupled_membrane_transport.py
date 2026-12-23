@@ -38,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import jax
@@ -62,6 +63,7 @@ jax.config.update("jax_enable_x64", True)
 
 PAD_V, PAD_F, PAD_E = 48, 96, 144
 N_WIN = 16
+_TR_JIT = jax.jit(cms.transport_half_step)
 
 
 def _run_windows(
@@ -335,7 +337,7 @@ def test_variational_forces_transport_parity_and_exact_hessian_bound():
         g0, st.position, ctopo, lay.length_floor[0], lay.angle_floor[0], xp=np
     )
     sp_p = cmt.species_parameters(lay)
-    tr_jit = jax.jit(cms.transport_half_step)
+    tr_jit = _TR_JIT
     sp_j = jax.tree.map(jnp.asarray, sp_p)
     for init_b_case, init_s_case in (
         (np.array([1.5, 0.0]), np.zeros((2, PAD_V))),
@@ -1070,6 +1072,147 @@ def test_fail_closed_refusals_and_planted_faults():
     bad_mat = st0._replace(bulk_increment=np.array([1e-3, 0.0]))
     with pytest.raises(NumericalError, match="material conservation"):
         cmt.check_values(bad_mat, spec)
+
+    # 12. Audit B1: extreme 1e306 planar bulk free-energy overflow refused upfront at parse_spec.
+    ovf_sp = [
+        {
+            "id": "A",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.0,
+            "initial_bulk_amount_fmol": 1e306,
+            "moieties": {"M": 1},
+        },
+        {
+            "id": "B",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.0,
+            "initial_bulk_amount_fmol": 0.0,
+            "moieties": {"M": 2},
+        },
+    ]
+    with pytest.raises(ConfigError, match="overflows float64"):
+        parse_spec(
+            _padded_def(
+                vp,
+                fp,
+                species=ovf_sp,
+                initial_surface_amounts={"A": 0.0, "B": 0.0},
+                boundary_mode="periodic_planar",
+                periods=periods,
+                face_image=fimg,
+                bulk_volume_um3=10.0,
+            )
+        )
+
+    # 13. Audit B1 & B2: check_values catches 1e308+1e308 overflow, 1e304+1e308 +inf/NaN energy
+    #     bypass, and 3e-308-2e-308 XLA:CPU FTZ subnormal cancellation on BOTH <=256 & >256 rows.
+    def _repeat_rows(row_state, n_rows: int):
+        return cmt.CoupledMembraneState(
+            *(np.repeat(np.asarray(a)[None], n_rows, axis=0) for a in row_state)
+        )
+
+    spec_hi = replace(
+        spec,
+        model=replace(
+            spec.model,
+            species=(
+                replace(spec.model.species[0], initial_bulk_amount_fmol=1e308),
+                spec.model.species[1],
+            ),
+        ),
+    )
+    st_hi, _ = cmt.initial_values(spec_hi)
+    st_hi_ovf = st_hi._replace(bulk_increment=np.array([1e308, 0.0]))
+    for n_rows in (1, 257):
+        with pytest.raises(NumericalError, match="Negative, non-finite, or subnormal"):
+            cmt.check_values(_repeat_rows(st_hi_ovf, n_rows), spec_hi)
+
+    spec_inf_e = replace(
+        spec,
+        model=replace(
+            spec.model,
+            species=(
+                replace(spec.model.species[0], initial_bulk_amount_fmol=1e306),
+                spec.model.species[1],
+            ),
+        ),
+    )
+    st_inf_e, _ = cmt.initial_values(spec_inf_e)
+    for n_rows in (1, 257):
+        with pytest.raises(NumericalError, match="Coupled energy balance"):
+            cmt.check_values(_repeat_rows(st_inf_e, n_rows), spec_inf_e)
+
+    spec_tiny_def = copy.deepcopy(base)
+    spec_tiny_def["model"]["species"][0]["initial_bulk_amount_fmol"] = 3e-308
+    spec_tiny = parse_spec(spec_tiny_def)
+    st_tiny, _ = cmt.initial_values(spec_tiny)
+    for bad_inc in (-2e-308, -2.5e-308):  # subnormal DAZ input AND normal-normal FTZ cancel
+        st_tiny_bad = st_tiny._replace(bulk_increment=np.array([bad_inc, 0.0]))
+        for n_rows in (1, 257):
+            with pytest.raises(NumericalError, match="subnormal"):
+                cmt.check_values(_repeat_rows(st_tiny_bad, n_rows), spec_tiny)
+
+    # 14. Audit M1: direct cms.transport_half_step refuses all unphysical inputs on NumPy & JAX.
+    ctopo0 = cmt.coupled_topology(lay0)
+    g0 = ms.geometry(st0.position, ctopo0.base, xp=np)
+    _, w0 = cms.coupled_domain_valid_from_geometry(
+        g0, st0.position, ctopo0, lay0.length_floor[0], lay0.angle_floor[0], xp=np
+    )
+    sp0 = cmt.species_parameters(lay0)
+    ctopo0_j = jax.tree.map(jnp.asarray, ctopo0)
+    z_b, z_s = np.zeros(2), np.zeros((2, PAD_V))
+    w_neg = w0.copy()
+    w_neg[0] = -0.1
+    w_nan = w0.copy()
+    w_nan[0] = np.nan
+    bs_neg = sp0.binding_scale.copy()
+    bs_neg[0] = -1.0
+    bad_tr_cases = [
+        (w_neg, sp0),
+        (w_nan, sp0),
+        (w0, sp0._replace(kon=np.array([-0.1, 0.0]))),
+        (w0, sp0._replace(koff=np.array([-0.1, 0.0]))),
+        (w0, sp0._replace(dlat=np.array([-0.1, 0.0]))),
+        (w0, sp0._replace(binding_scale=bs_neg)),
+        (w0, sp0._replace(temperature_K=np.float64(0.0))),
+        (w0, sp0._replace(kon=np.array([0.4, 0.0]), koff=np.array([0.0, 0.0]))),
+        (w0, sp0._replace(kon=np.array([0.0, 0.0]), koff=np.array([0.2, 0.0]))),
+        (w0, sp0._replace(mu0_rt=np.array([np.nan, 0.0]))),
+    ]
+    for w_bad, sp_bad in bad_tr_cases:
+        tr_np_b = cms.transport_half_step(
+            z_b,
+            z_s,
+            lay0.initial_bulk_amount,
+            lay0.initial_surface_amount,
+            g0.volume,
+            g0.vertex_area,
+            w_bad,
+            1e-3,
+            ctopo0,
+            sp_bad,
+            xp=np,
+        )
+        tr_jx_b = _TR_JIT(
+            jnp.asarray(z_b),
+            jnp.asarray(z_s),
+            jnp.asarray(lay0.initial_bulk_amount),
+            jnp.asarray(lay0.initial_surface_amount),
+            jnp.asarray(g0.volume),
+            jnp.asarray(g0.vertex_area),
+            jnp.asarray(w_bad),
+            jnp.float64(1e-3),
+            ctopo0_j,
+            jax.tree.map(jnp.asarray, sp_bad),
+        )
+        assert not bool(tr_np_b.valid)
+        assert not bool(tr_jx_b.valid)
+
+    # 15. Audit N1: mixed [3e-308, 1e-3] step array refused upfront in check_steps.
+    with pytest.raises(ConfigError, match="Half-step range"):
+        cmt.check_steps(spec, np.array([3e-308, 1e-3]), None)
 
 
 def test_pure_host_spatial_replay_v2_export_and_node_check(tmp_path, _sphere_run):

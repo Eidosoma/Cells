@@ -622,6 +622,18 @@ def check_definition(spec):
             "(edge length floor, angle floor/obtuseness, normal conditioning, volume, "
             "Delaunay cotangent positivity, or Gauss-Bonnet)"
         )
+    f0, _, _, f0_mag, _, _, _, _, _ = _total_free_energy_host(
+        state.position,
+        mechanics(state),
+        state.bulk_increment,
+        state.surface_increment,
+        layout,
+        ctopo,
+    )
+    if not (math.isfinite(f0) and math.isfinite(f0_mag)):
+        raise ConfigError(
+            "Initial coupled membrane free energy or rounding magnitude overflows float64"
+        )
 
 
 def check_steps(spec, steps, controls):
@@ -653,10 +665,17 @@ def check_steps(spec, steps, controls):
     n_bulk_tot = float(np.sum(layout.initial_bulk_amount)) if bool(layout.has_bulk[0]) else 0.0
     n_surf_tot = np.where(layout.vertex_active, np.sum(layout.initial_surface_amount, axis=0), 0.0)
 
-    largest = float(np.max(steps))
+    steps_arr = np.asarray(steps, dtype=np.float64)
+    if not np.all(np.isfinite(steps_arr)) or np.any(steps_arr <= 0.0):
+        raise ConfigError("Coupled membrane step sizes must be finite and strictly positive")
+    smallest = float(np.min(steps_arr))
+    largest = float(np.max(steps_arr))
+    h_min = 0.5 * smallest
     h_max = 0.5 * largest
-    if not math.isfinite(h_max) or h_max < cms._NORMAL_MIN:
-        raise ConfigError(f"Half-step h={h_max:.6g} s is outside float64 normal range")
+    if not (math.isfinite(h_min) and math.isfinite(h_max)) or h_min < cms._NORMAL_MIN:
+        raise ConfigError(
+            f"Half-step range [{h_min:.6g}, {h_max:.6g}] s is outside float64 normal range"
+        )
 
     # 1. Explicit transport SSP stability check at initial geometry.
     l_max = float(
@@ -704,8 +723,10 @@ def _total_free_energy_host(pos, mech, bulk_inc, surf_inc, layout, ctopo):
     e_mech = float(np.sum(b) + np.sum(gs) + a + v)
     e_mech_mag = float(ms.energy_magnitude_from_geometry(g, topo, mech, xp=np))
 
-    n_bulk = np.where(bool(layout.has_bulk[0]), layout.initial_bulk_amount + bulk_inc, 0.0)
-    n_surf = np.where(layout.vertex_active[None, :], layout.initial_surface_amount + surf_inc, 0.0)
+    n_bulk_raw, _ = cms.scaled_add(layout.initial_bulk_amount, bulk_inc, xp=np)
+    n_surf_raw, _ = cms.scaled_add(layout.initial_surface_amount, surf_inc, xp=np)
+    n_bulk = np.where(bool(layout.has_bulk[0]), n_bulk_raw, 0.0)
+    n_surf = np.where(layout.vertex_active[None, :], n_surf_raw, 0.0)
     v_bulk = cms.effective_bulk_volume(g, ctopo, xp=np)
     g_chem, _, _, g_chem_mag = cms.chemical_free_energy_pJ(
         n_bulk,
@@ -759,11 +780,15 @@ def _row_check_values(
     e_mech = jnp.sum(b) + jnp.sum(gs) + a + v
     e_mech_mag = ms.energy_magnitude_from_geometry(g, topo, mech)
 
-    n_bulk = jnp.where(ctopo.has_bulk, init_bulk + bulk_inc, 0.0)
-    n_surf = jnp.where(va[None, :], init_surf + surf_inc, 0.0)
+    n_bulk_raw, nb_ok = cms.scaled_add(init_bulk, bulk_inc, xp=jnp)
+    n_surf_raw, ns_ok = cms.scaled_add(init_surf, surf_inc, xp=jnp)
+    n_bulk = jnp.where(ctopo.has_bulk, n_bulk_raw, 0.0)
+    n_surf = jnp.where(va[None, :], n_surf_raw, 0.0)
     inv_ok = (
-        jnp.all(n_bulk >= 0.0)
-        & jnp.all(n_surf >= 0.0)
+        jnp.where(ctopo.has_bulk, jnp.all(nb_ok), jnp.all(bulk_inc == 0.0))
+        & jnp.all(jnp.where(va[None, :], ns_ok, True))
+        & jnp.all(jnp.isfinite(n_bulk) & (n_bulk >= 0.0))
+        & jnp.all(jnp.isfinite(n_surf) & (n_surf >= 0.0))
         & (~cms.has_subnormal(n_bulk, xp=jnp))
         & (~cms.has_subnormal(n_surf, xp=jnp))
     )
@@ -835,7 +860,7 @@ def check_values(state, spec, steps=None):
         raise NumericalError("Bulk increment changed on bulkless periodic_planar sheet")
 
     ctopo = coupled_topology(layout)
-    f0, _, _, _, _, _, _, _, _ = _total_free_energy_host(
+    f0, _, _, f0_mag, _, _, _, _, _ = _total_free_energy_host(
         initial.position,
         mechanics(initial),
         initial.bulk_increment,
@@ -868,10 +893,15 @@ def check_values(state, spec, steps=None):
             b_inc_i = state.bulk_increment[i]
             s_inc_i = state.surface_increment[i]
 
-            n_bulk_i = np.where(has_bulk, layout.initial_bulk_amount + b_inc_i, 0.0)
-            n_surf_i = np.where(va[None, :], layout.initial_surface_amount + s_inc_i, 0.0)
+            n_bulk_raw, nb_ok = cms.scaled_add(layout.initial_bulk_amount, b_inc_i, xp=np)
+            n_surf_raw, ns_ok = cms.scaled_add(layout.initial_surface_amount, s_inc_i, xp=np)
+            n_bulk_i = np.where(has_bulk, n_bulk_raw, 0.0)
+            n_surf_i = np.where(va[None, :], n_surf_raw, 0.0)
             inv_ok[i] = (
-                bool(np.all(n_bulk_i >= 0.0) and np.all(n_surf_i >= 0.0))
+                (bool(np.all(nb_ok)) if has_bulk else bool(np.all(b_inc_i == 0.0)))
+                and bool(np.all(np.where(va[None, :], ns_ok, True)))
+                and bool(np.all(np.isfinite(n_bulk_i) & (n_bulk_i >= 0.0)))
+                and bool(np.all(np.isfinite(n_surf_i) & (n_surf_i >= 0.0)))
                 and (not bool(cms.has_subnormal(n_bulk_i, xp=np)))
                 and (not bool(cms.has_subnormal(n_surf_i, xp=np)))
             )
@@ -937,10 +967,22 @@ def check_values(state, spec, steps=None):
         ) = (np.asarray(a) for a in out)
 
     if not np.all(inv_ok):
-        raise NumericalError("Negative or subnormal bulk or surface species inventory")
-    if np.any(np.abs(mat_res_all) > cms.MATERIAL_FLOOR_FMOL + tol_factor[:, None] * mat_mag_all):
+        raise NumericalError("Negative, non-finite, or subnormal bulk or surface species inventory")
+    mat_bound = cms.MATERIAL_FLOOR_FMOL + tol_factor[:, None] * mat_mag_all
+    if not np.all(
+        np.isfinite(mat_res_all)
+        & np.isfinite(mat_mag_all)
+        & np.isfinite(mat_bound)
+        & (np.abs(mat_res_all) <= mat_bound)
+    ):
         raise NumericalError("Coupled bulk+surface species material conservation failed")
-    if np.any(np.abs(moi_res_all) > cms.MATERIAL_FLOOR_FMOL + tol_factor[:, None] * moi_mag_all):
+    moi_bound = cms.MATERIAL_FLOOR_FMOL + tol_factor[:, None] * moi_mag_all
+    if not np.all(
+        np.isfinite(moi_res_all)
+        & np.isfinite(moi_mag_all)
+        & np.isfinite(moi_bound)
+        & (np.abs(moi_res_all) <= moi_bound)
+    ):
         raise NumericalError("Coupled bulk+surface moiety conservation failed")
     max_mat_res = float(np.max(np.abs(mat_res_all)))
     max_moi_res = float(np.max(np.abs(moi_res_all)))
@@ -976,7 +1018,17 @@ def check_values(state, spec, steps=None):
         + np.abs(work)
     )
     rounding = (512.0 + STEP_ROUNDING * count) * EPS * scale
-    if np.any(np.abs(residual) > state.energy_allowance[:, 0] + rounding):
+    energy_bound = state.energy_allowance[:, 0] + rounding
+    if not (
+        math.isfinite(f0)
+        and math.isfinite(f0_mag)
+        and np.all(np.isfinite(total_f))
+        and np.all(np.isfinite(magnitude))
+        and np.all(np.isfinite(residual))
+        and np.all(np.isfinite(scale))
+        and np.all(np.isfinite(energy_bound))
+        and np.all(np.abs(residual) <= energy_bound)
+    ):
         raise NumericalError(
             "Coupled energy balance F + D_mech + H_chem - W = F0 failed beyond its allowance"
         )
@@ -984,8 +1036,12 @@ def check_values(state, spec, steps=None):
     eta = layout.friction[:, None] * va[:, None]
     momentum = np.sum(eta * state.position, axis=1) - np.sum(eta * initial.position, axis=0)
     momentum_scale = np.maximum(np.sum(eta * np.abs(state.position), axis=1), 1.0)
-    if np.any(
-        np.abs(momentum) > (512.0 + STEP_ROUNDING * count[:, None]) * EPS * momentum_scale
+    mom_bound = (512.0 + STEP_ROUNDING * count[:, None]) * EPS * momentum_scale
+    if not np.all(
+        np.isfinite(momentum)
+        & np.isfinite(momentum_scale)
+        & np.isfinite(mom_bound)
+        & (np.abs(momentum) <= mom_bound)
     ):
         raise NumericalError("Friction-weighted vertex sum changed: net coupled force not zero")
 
