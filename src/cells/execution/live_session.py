@@ -37,9 +37,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from time import perf_counter
 from types import MappingProxyType
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import jax
+import jax.numpy as jnp
 import numpy as np
 
 from cells.definitions import pump_composite_spec as composite_spec
@@ -54,10 +55,11 @@ from cells.execution.resources import fixed_bytes, row_bytes
 from cells.execution.state import Checkpoint, initialise
 from cells.execution.windows import DEFAULT_POLICY, WindowPolicy
 from cells.kinds import proton_buffer, transporter
+from cells.laws.electrochemistry import F, R
 from cells.laws.mechanics import overdamped_rotor as rotor_law
 from cells.laws.reactions import rapid_proton_buffer as proton_closure
 from cells.models import surface_pump_v3
-from cells.numerics import clock_instants, surface_imex
+from cells.numerics import clock_instants, gpu_eft, surface_imex
 from cells.numerics import continuum_grid as cg
 from cells.operators import cell_growth as growth_op_mod
 from cells.operators import continuum_field_exchange as cfe
@@ -65,6 +67,7 @@ from cells.operators import moving_slot_division as msd_op
 from cells.operators import species_reactions as rxn_op_mod
 from cells.records import io as records_io
 from cells.records import relations as rel
+from cells.registry import buffered_proton_composition as bpc
 from cells.registry.models import get_model
 
 SUPPORTED_MODELS = frozenset((pump_v3_spec.MODEL_ID, composite_spec.MODEL_ID))
@@ -1615,10 +1618,15 @@ class LiveMotorSession:
 
         # Execution preflight checks (fail-closed, §5.2) before touching EventGrid.
         if validated.execution.backend != "cpu":
-            raise ConfigError(
-                "live_session_cpu_only: LiveMotorSession supports CPU FP64 execution only in v1 "
-                f"(got backend={validated.execution.backend!r})"
-            )
+            if (
+                validated.execution.backend != "gpu"
+                or not row_checks.has_gpu_deterministic_ops_flag()
+            ):
+                raise ConfigError(
+                    "live_session_cpu_only: LiveMotorSession on GPU requires XLA_FLAGS to "
+                    f"unambiguously set {row_checks.GPU_DETERMINISTIC_FLAG} "
+                    f"(got backend={validated.execution.backend!r})"
+                )
         if getattr(validated, "projective", None) is not None:
             raise ConfigError(
                 "live_session_projective_refused: LiveMotorSession does not run execution.projective"
@@ -1663,8 +1671,13 @@ class LiveMotorSession:
         )
         has_live_drag = bool(live_drag_ids)
 
+        is_gpu_backend = validated.execution.backend == "gpu"
         if req_dir == "auto":
-            enable_dir = has_turned
+            enable_dir = (
+                has_turned and bool(declaration.scheduled_direction)
+                if is_gpu_backend
+                else has_turned
+            )
         elif req_dir:
             if not has_turned:
                 raise ConfigError(
@@ -1676,7 +1689,11 @@ class LiveMotorSession:
             enable_dir = False
 
         if req_res == "auto":
-            enable_res = has_couplings
+            enable_res = (
+                has_couplings and bool(declaration.scheduled_resistance)
+                if is_gpu_backend
+                else has_couplings
+            )
         elif req_res:
             if not has_couplings:
                 raise ConfigError(
@@ -1688,7 +1705,11 @@ class LiveMotorSession:
             enable_res = False
 
         if req_drag == "auto":
-            enable_drag = has_live_drag
+            enable_drag = (
+                has_live_drag and bool(declaration.scheduled_drag)
+                if is_gpu_backend
+                else has_live_drag
+            )
         elif req_drag:
             if not has_live_drag:
                 raise ConfigError(
@@ -9443,12 +9464,1530 @@ class LiveMotorSession:
             session._division_events = updated_evs
         return session
 
+    @classmethod
+    def advance_batched_gpu(
+        cls,
+        config: BatchedSwimmerConfig,
+        state: BatchedSwimmerState,
+        inputs: BatchedSwimmerInputs,
+        *,
+        window: BatchedSwimmerWindow | None = None,
+    ) -> BatchedSwimmerResult:
+        """Advance B swimmers over a multi-step device window without per-tick host dispatch.
+
+        Enforces deterministic GPU admission (``--xla_gpu_deterministic_ops=true``) when
+        ``config.backend == "gpu"`` and reuses ``window`` when provided so changing runtime
+        ``WorldFieldParams`` triggers zero recompilations.
+        """
+        runner_win = BatchedSwimmerWindow(config) if window is None else window
+        return runner_win.advance(state, inputs)
+
+
+# ------------------------------------------------------------------ Batched GPU swimmer window API
+
+
+ISSUE_POLICY_LINEAR = 0
+ISSUE_POLICY_DIRECT = 1
+ISSUE_POLICY_FILTERED = 2
+ISSUE_POLICY_LOOKUP = 3
+ISSUE_POLICY_MAP: Mapping[str, int] = MappingProxyType(
+    {
+        "linear": ISSUE_POLICY_LINEAR,
+        "direct": ISSUE_POLICY_DIRECT,
+        "filtered": ISSUE_POLICY_FILTERED,
+        "lookup": ISSUE_POLICY_LOOKUP,
+    }
+)
+CHEBYSHEV_DEGREE5_WEIGHTS = (0.5, -1.0, 1.0, -1.0, 1.0, -0.5)
+_INF_TIME_S = 1e308
+
+
+@dataclass(frozen=True)
+class WorldFieldParams:
+    """Dynamic runtime environmental field specification passed as JAX arrays (0-recompile).
+
+    Supports analytical sigmoidal slopes (``mode=0``), diffusing/drifting Gaussian bands
+    (``mode=1``), and 3D continuum concentration grids (``mode=2``). Switching geometries or
+    field parameters updates only dynamic array arguments and never retriggers XLA compilation.
+    """
+
+    mode: int
+    analytical: cfe.AnalyticalFieldParams
+    grid_conc_uM: np.ndarray | None = None
+    grid_low_m: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    grid_spacing_m: tuple[float, float, float] = (1e-5, 1e-5, 1e-5)
+    grid_periodic_xyz: tuple[bool, bool, bool] = (False, False, False)
+
+    @classmethod
+    def analytical_slope(
+        cls,
+        *,
+        offset_um: float = 0.0,
+        scale: float = 1.0,
+        floor_uM: float = 5.0,
+        span_uM: float = 27.0,
+        length_scale_um: float = 64.0,
+        baseline_uM: float = 18.5,
+    ) -> WorldFieldParams:
+        return cls(
+            mode=cfe.ANALYTICAL_MODE_SLOPE,
+            analytical=cfe.AnalyticalFieldParams.slope(
+                offset_um=offset_um,
+                scale=scale,
+                floor_uM=floor_uM,
+                span_uM=span_uM,
+                length_scale_um=length_scale_um,
+                baseline_uM=baseline_uM,
+            ),
+        )
+
+    @classmethod
+    def analytical_band(
+        cls,
+        *,
+        offset_um: float = 0.0,
+        velocity_um_per_s: float = 0.0,
+        diffusivity_um2_per_s: float = 0.0,
+        sigma_um: float = 100.0,
+        center0_um: float = 0.0,
+        floor_uM: float = 5.0,
+        amplitude_uM: float = 27.0,
+        baseline_uM: float = 18.5,
+    ) -> WorldFieldParams:
+        return cls(
+            mode=cfe.ANALYTICAL_MODE_BAND,
+            analytical=cfe.AnalyticalFieldParams.band(
+                offset_um=offset_um,
+                velocity_um_per_s=velocity_um_per_s,
+                diffusivity_um2_per_s=diffusivity_um2_per_s,
+                sigma_um=sigma_um,
+                center0_um=center0_um,
+                floor_uM=floor_uM,
+                amplitude_uM=amplitude_uM,
+                baseline_uM=baseline_uM,
+            ),
+        )
+
+    @classmethod
+    def from_grid(
+        cls,
+        grid_conc_uM: np.ndarray,
+        *,
+        low_m: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        spacing_m: tuple[float, float, float] = (1e-5, 1e-5, 1e-5),
+        periodic_xyz: tuple[bool, bool, bool] = (False, False, False),
+        baseline_uM: float = 18.5,
+    ) -> WorldFieldParams:
+        arr = np.asarray(grid_conc_uM, dtype=np.float64)
+        if arr.ndim != 3 or not bool(np.all(np.isfinite(arr) & (arr > 0.0))):
+            raise ConfigError(
+                "live_session_invalid_world_field: grid_conc_uM must be a strictly positive "
+                "finite 3D array [Nz, Ny, Nx]"
+            )
+        return cls(
+            mode=cfe.FIELD_MODE_GRID,
+            analytical=cfe.AnalyticalFieldParams.slope(baseline_uM=baseline_uM),
+            grid_conc_uM=arr.copy(),
+            grid_low_m=(float(low_m[0]), float(low_m[1]), float(low_m[2])),
+            grid_spacing_m=(float(spacing_m[0]), float(spacing_m[1]), float(spacing_m[2])),
+            grid_periodic_xyz=(bool(periodic_xyz[0]), bool(periodic_xyz[1]), bool(periodic_xyz[2])),
+        )
+
+    def to_array(self) -> np.ndarray:
+        """Pack into a dynamic length-12 float64 array (slot 0 encodes analytical/grid mode)."""
+        arr = self.analytical.to_array()
+        arr[0] = float(self.mode)
+        return arr
+
+    def grid_arrays(
+        self, fallback_shape_zyx: tuple[int, int, int] = (1, 1, 1)
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Return ``(grid_conc_uM, low_m, spacing_m, periodic_xyz)`` with uniform shapes for JIT."""
+        if self.grid_conc_uM is not None:
+            grid = np.asarray(self.grid_conc_uM, dtype=np.float64)
+        else:
+            grid = np.full(
+                fallback_shape_zyx, float(self.analytical.baseline_uM), dtype=np.float64
+            )
+        return (
+            grid,
+            np.asarray(self.grid_low_m, dtype=np.float64),
+            np.asarray(self.grid_spacing_m, dtype=np.float64),
+            np.asarray(self.grid_periodic_xyz, dtype=bool),
+        )
+
+
+def evaluate_world_field_uM(
+    world_params: Any,
+    grid_conc_uM: Any,
+    grid_low_m: Any,
+    grid_spacing_m: Any,
+    grid_periodic_xyz: Any,
+    position_um: Any,
+    heading: Any,
+    speed_um_per_s: Any,
+    exchange_dt_s: Any,
+    edge_time_s: Any,
+    direction_sign: Any,
+    *,
+    xp: Any = jnp,
+) -> Any:
+    """Evaluate dynamic ``WorldFieldParams`` (slope, diffusing band, or 3D grid) in FP64."""
+    p = xp.asarray(world_params, dtype=xp.float64)
+    pos = xp.asarray(position_um, dtype=xp.float64)
+    hdg = xp.asarray(heading, dtype=xp.float64)
+    ana_val = cfe.evaluate_analytical_field_uM(
+        p,
+        pos[0],
+        hdg[0],
+        speed_um_per_s,
+        exchange_dt_s,
+        edge_time_s,
+        direction_sign,
+        xp=xp,
+    )
+    mid_pos_m = (pos + 0.5 * exchange_dt_s * speed_um_per_s * hdg) * 1e-6
+    grid_val = cfe.batched_grid_sample_uM(
+        grid_conc_uM,
+        mid_pos_m,
+        low_m=grid_low_m,
+        spacing_m=grid_spacing_m,
+        periodic_xyz=grid_periodic_xyz,
+        footprint_kind="trilinear",
+        xp=xp,
+    )
+    is_grid = p[0] > 1.5
+    sgn = xp.asarray(direction_sign, dtype=xp.float64)
+    return xp.where(is_grid, xp.where(sgn == 0.0, p[9], grid_val), ana_val)
+
+
+class DiscreteMotorBundleState(NamedTuple):
+    """3D swimmer kinematics, discrete multi-shaft CW/CCW tokens, and bundle disruption state."""
+
+    position_um: Any  # [3] float64
+    heading: Any  # [3] float64 unit vector
+    tangent: Any  # [3] float64 orthogonal reorientation tangent
+    shaft_tokens: Any  # [N_shafts] int32 (0 = CCW, >0 = active CW token)
+    cw_count: Any  # scalar int32
+    entries: Any  # scalar int32
+    returns: Any  # scalar int32
+    turns: Any  # scalar int32
+    arc_remaining_s: Any  # scalar float64
+    arc_angular_rate: Any  # scalar float64
+    free_run_time_s: Any  # scalar float64
+    disruption: Any  # [N_shafts] float64 in [0, 1]
+    bundle_time_s: Any  # scalar float64
+
+    @classmethod
+    def initialize(
+        cls,
+        heading: Sequence[float] | np.ndarray,
+        *,
+        n_shafts: int = 5,
+        position_um: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+    ) -> DiscreteMotorBundleState:
+        h_arr = np.asarray(heading, dtype=np.float64)
+        h_norm = float(np.linalg.norm(h_arr))
+        if h_arr.shape != (3,) or not math.isfinite(h_norm) or h_norm <= 0.0:
+            raise ConfigError("live_session_invalid_heading: heading must be a non-zero 3-vector")
+        h_unit = h_arr / h_norm
+        pos = np.asarray(position_um, dtype=np.float64)
+        if pos.shape != (3,) or not bool(np.all(np.isfinite(pos))):
+            raise ConfigError(
+                "live_session_invalid_position: position_um must be a finite 3-vector"
+            )
+        return cls(
+            position_um=pos,
+            heading=h_unit,
+            tangent=np.zeros(3, dtype=np.float64),
+            shaft_tokens=np.zeros(n_shafts, dtype=np.int32),
+            cw_count=np.int32(0),
+            entries=np.int32(0),
+            returns=np.int32(0),
+            turns=np.int32(0),
+            arc_remaining_s=np.float64(0.0),
+            arc_angular_rate=np.float64(0.0),
+            free_run_time_s=np.float64(0.0),
+            disruption=np.zeros(n_shafts, dtype=np.float64),
+            bundle_time_s=np.float64(0.0),
+        )
+
+
+def _cross3(a: Any, b: Any, *, xp: Any = jnp) -> Any:
+    return xp.stack(
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ],
+        axis=0,
+    )
+
+
+def perpendicular_unit(heading: Any, azimuth_rad: Any, *, xp: Any = jnp) -> Any:
+    """Deterministic unit vector orthogonal to ``heading`` rotated by ``azimuth_rad``."""
+    h = xp.asarray(heading, dtype=xp.float64)
+    az = xp.asarray(azimuth_rad, dtype=xp.float64)
+    axis_z = xp.asarray([0.0, 0.0, 1.0], dtype=xp.float64)
+    axis_y = xp.asarray([0.0, 1.0, 0.0], dtype=xp.float64)
+    axis = xp.where(xp.abs(h[2]) < 0.8, axis_z, axis_y)
+    t_raw = _cross3(h, axis, xp=xp)
+    t = t_raw / xp.sqrt(xp.sum(t_raw * t_raw))
+    b = _cross3(h, t, xp=xp)
+    return xp.cos(az) * t + xp.sin(az) * b
+
+
+def apply_rotational_diffusion_kick(
+    body: DiscreteMotorBundleState,
+    azimuth_rad: Any,
+    rotational_diffusion_per_s: float,
+    *,
+    xp: Any = jnp,
+) -> DiscreteMotorBundleState:
+    """Apply exact rotational-diffusion kick and parallel-transport the arc tangent."""
+    h = body.heading
+    t_vec = body.tangent
+    cosine = xp.exp(-2.0 * float(rotational_diffusion_per_s) * body.free_run_time_s)
+    perp = perpendicular_unit(h, azimuth_rad, xp=xp)
+    sine = xp.sqrt(xp.maximum(0.0, 1.0 - cosine * cosine))
+    h_next = h * cosine + perp * sine
+    k = _cross3(h, h_next, xp=xp)
+    kt = _cross3(k, t_vec, xp=xp)
+    kkt = _cross3(k, kt, xp=xp)
+    t_next = t_vec + kt + kkt / (1.0 + cosine)
+    return body._replace(
+        heading=h_next,
+        tangent=t_next,
+        free_run_time_s=xp.asarray(0.0, dtype=xp.float64),
+    )
+
+
+def advance_swimmer_motion(
+    body: DiscreteMotorBundleState,
+    dt_s: Any,
+    speed_um_per_s: Any,
+    *,
+    xp: Any = jnp,
+) -> DiscreteMotorBundleState:
+    """Analytically integrate 3D swimmer position and heading over ``dt_s`` (arc + straight run)."""
+    dt = xp.asarray(dt_s, dtype=xp.float64)
+    spd = xp.asarray(speed_um_per_s, dtype=xp.float64)
+    arc = xp.minimum(dt, body.arc_remaining_s)
+    ang = body.arc_angular_rate
+    theta = ang * arc
+    sn = xp.sin(theta)
+    cs = xp.cos(theta)
+
+    straight = (arc == 0.0) | (ang == 0.0)
+    half = 0.5 * theta
+    safe_half = xp.where(straight, 1.0, half)
+    sinc_h = xp.where(straight, 1.0, xp.sin(safe_half) / safe_half)
+    ch = xp.cos(half)
+    sh = xp.sin(half)
+    c2 = xp.cos(theta)
+    s2 = xp.sin(theta)
+
+    mean_dir = (body.heading * ch + body.tangent * sh) * sinc_h
+    end_dir = body.heading * c2 + body.tangent * s2
+    arc_disp = spd * (arc * mean_dir + (dt - arc) * end_dir)
+    straight_disp = spd * dt * body.heading
+    disp = xp.where(straight, straight_disp, arc_disp)
+
+    new_pos = body.position_um + disp
+    new_h = body.heading * cs + body.tangent * sn
+    new_t = body.tangent * cs - body.heading * sn
+    new_rem = xp.maximum(0.0, body.arc_remaining_s - dt)
+    new_free = body.free_run_time_s + (dt - arc)
+    return body._replace(
+        position_um=new_pos,
+        heading=new_h,
+        tangent=new_t,
+        arc_remaining_s=new_rem,
+        free_run_time_s=new_free,
+    )
+
+
+def apply_motor_event_mark(
+    body: DiscreteMotorBundleState,
+    mark_row: Any,
+    command_rates: Any,
+    *,
+    hazard_bound: float,
+    disrupt_tau_s: float,
+    recover_tau_s: float,
+    angle_gain: float,
+    xp: Any = jnp,
+) -> DiscreteMotorBundleState:
+    """Apply one scheduled discrete motor mark ``[t, shaft, token, draw, duration, angle, az]``.
+
+    Updates per-shaft bundle disruption relaxation, tests discrete shaft CW/CCW transitions,
+    applies disruption-modulated reorientation angle gain, and starts a new reorientation arc
+    whenever the first shaft enters CW while no previous arc is active.
+    """
+    m = xp.asarray(mark_row, dtype=xp.float64)
+    cmd = xp.asarray(command_rates, dtype=xp.float64)
+    n_shafts = int(body.shaft_tokens.shape[0])
+
+    t_mark = m[0]
+    shaft = xp.clip(m[1].astype(xp.int32), 0, n_shafts - 1)
+    token = m[2].astype(xp.int32)
+    draw = m[3]
+    duration = m[4]
+    angle_raw = m[5]
+    azimuth = m[6]
+
+    # Relax per-shaft bundle disruption state exponentially from bundle_time_s to t_mark
+    dt_b = xp.maximum(0.0, t_mark - body.bundle_time_s)
+    is_cw = body.shaft_tokens != 0
+    tau = xp.where(is_cw, float(disrupt_tau_s), float(recover_tau_s))
+    target = is_cw.astype(xp.float64)
+    new_disrupt = body.disruption + (target - body.disruption) * (-xp.expm1(-dt_b / tau))
+    mean_disrupt = xp.mean(new_disrupt)
+
+    shaft_mask = xp.arange(n_shafts, dtype=xp.int32) == shaft
+    active_j = body.shaft_tokens[shaft]
+    cmd_j = cmd[shaft]
+
+    enter = (token > 0) & (active_j == 0) & (draw < (cmd_j / float(hazard_bound)))
+    ret = (token < 0) & (active_j == -token)
+
+    new_tok_j = xp.where(enter, token, xp.where(ret, xp.int32(0), active_j))
+    new_tokens = xp.where(shaft_mask, new_tok_j, body.shaft_tokens)
+    cw_before = body.cw_count
+    cw_after = cw_before + enter.astype(xp.int32) - ret.astype(xp.int32)
+    new_entries = body.entries + enter.astype(xp.int32)
+    new_returns = body.returns + ret.astype(xp.int32)
+
+    start_arc = (cw_before == 0) & (cw_after > 0) & (body.arc_remaining_s <= 1e-12)
+    d_eff = 0.5 * (mean_disrupt + new_disrupt[shaft])
+    angle_eff = angle_raw + float(angle_gain) * d_eff * xp.sin(angle_raw)
+    safe_dur = xp.where(duration > 0.0, duration, 1.0)
+    cand_tangent = perpendicular_unit(body.heading, azimuth, xp=xp)
+
+    new_turns = body.turns + start_arc.astype(xp.int32)
+    new_tangent = xp.where(start_arc, cand_tangent, body.tangent)
+    new_rem = xp.where(start_arc, duration, body.arc_remaining_s)
+    new_ang = xp.where(start_arc, angle_eff / safe_dur, body.arc_angular_rate)
+
+    return body._replace(
+        tangent=new_tangent,
+        shaft_tokens=new_tokens,
+        cw_count=cw_after,
+        entries=new_entries,
+        returns=new_returns,
+        turns=new_turns,
+        arc_remaining_s=new_rem,
+        arc_angular_rate=new_ang,
+        disruption=new_disrupt,
+        bundle_time_s=t_mark,
+    )
+
+
+class PiecewiseChebyshevLookup(NamedTuple):
+    """On-device 16-knot piecewise degree-5 barycentric Chebyshev lookup table (3 panels).
+
+    Interpolates bounded switching rates in log-odds space over 3 panels of 6 Chebyshev-Lobatto
+    knots in ``log(concentration)`` (knots ``0..5``, ``5..10``, ``10..15``) using exact
+    barycentric weights ``[0.5, -1, 1, -1, 1, -0.5]``. Supports batched multi-table indexing
+    ``[n_tables, ...]`` on GPU and CPU under ``jax.jit`` / ``jax.vmap``.
+    """
+
+    grid: Any  # [16] strictly increasing positive concentration knots
+    nodes: Any  # [16] log(grid)
+    weights: Any  # [6] = [0.5, -1, 1, -1, 1, -0.5]
+    data: Any  # [n_tables, 16, n_issues, n_shafts]
+    values: Any  # [n_tables, 16, n_issues, n_shafts] log-odds
+    same: Any  # [n_tables, n_issues, n_shafts] bool
+    upper: Any  # scalar float64 upper bound
+
+    @classmethod
+    def default_16_knot_grid(
+        cls, lo_uM: float = 1.0, hi_uM: float = 100.0
+    ) -> np.ndarray:
+        """Build 16 sorted log-Chebyshev-Lobatto knots across 3 panels in ``[lo_uM, hi_uM]``."""
+        if lo_uM <= 0.0 or hi_uM <= lo_uM:
+            raise ConfigError("live_session_invalid_lookup: requires 0 < lo_uM < hi_uM")
+        log_edges = np.linspace(math.log(lo_uM), math.log(hi_uM), 4, dtype=np.float64)
+        lobatto = 0.5 * (1.0 - np.cos(np.pi * np.arange(6, dtype=np.float64) / 5.0))
+        knots = [float(log_edges[0])]
+        for p in range(3):
+            a, b = float(log_edges[p]), float(log_edges[p + 1])
+            for m in range(1, 6):
+                knots.append(a + (b - a) * float(lobatto[m]))
+        return np.exp(np.asarray(knots, dtype=np.float64))
+
+    @classmethod
+    def from_knot_samples(
+        cls,
+        grid: Sequence[float] | np.ndarray,
+        knot_samples: np.ndarray,
+        upper: float,
+    ) -> PiecewiseChebyshevLookup:
+        """Build a lookup PyTree from knot samples of shape ``[n_tables, 16, n_issues, n_shafts]``
+        (or single-table ``[16, n_issues, n_shafts]``)."""
+        g = np.asarray(grid, dtype=np.float64)
+        if g.ndim != 1 or g.shape[0] != 16 or not bool(np.all(np.isfinite(g) & (g > 0.0))):
+            raise ConfigError(
+                "live_session_invalid_lookup: grid must have 16 positive finite knots"
+            )
+        if not bool(np.all(np.diff(g) > 0.0)):
+            raise ConfigError("live_session_invalid_lookup: grid knots must be strictly increasing")
+        u = float(upper)
+        if not math.isfinite(u) or u <= 0.0:
+            raise ConfigError(
+                "live_session_invalid_lookup: upper bound must be finite and positive"
+            )
+
+        arr = np.asarray(knot_samples, dtype=np.float64)
+        if arr.ndim == 3:
+            arr = arr[None, ...]
+        if arr.ndim != 4 or arr.shape[1] != 16:
+            raise ConfigError(
+                "live_session_invalid_lookup: knot_samples must have shape "
+                f"[n_tables, 16, n_issues, n_shafts], got {arr.shape}"
+            )
+        if not bool(np.all(np.isfinite(arr) & (arr > 0.0) & (arr < u))):
+            raise ConfigError(
+                "live_session_invalid_lookup: knot_samples must lie strictly in (0, upper)"
+            )
+        same = np.all(arr == arr[:, :1, :, :], axis=1)
+        vals = np.log(arr / (u - arr))
+        return cls(
+            grid=g,
+            nodes=np.log(g),
+            weights=np.asarray(CHEBYSHEV_DEGREE5_WEIGHTS, dtype=np.float64),
+            data=arr,
+            values=vals,
+            same=same,
+            upper=np.float64(u),
+        )
+
+    def evaluate(
+        self,
+        issue_idx: Any,
+        conc_uM: Any,
+        *,
+        table_id: Any = 0,
+        xp: Any = jnp,
+    ) -> Any:
+        """Evaluate the piecewise degree-5 barycentric Chebyshev interpolant on device."""
+        c = xp.asarray(conc_uM, dtype=xp.float64)
+        j = xp.asarray(issue_idx, dtype=xp.int32)
+        tid = xp.asarray(table_id, dtype=xp.int32)
+
+        grid = xp.asarray(self.grid, dtype=xp.float64)
+        nodes = xp.asarray(self.nodes, dtype=xp.float64)
+        weights = xp.asarray(self.weights, dtype=xp.float64)
+        data_t = xp.asarray(self.data, dtype=xp.float64)[tid]  # [16, n_issues, n_shafts]
+        vals_t = xp.asarray(self.values, dtype=xp.float64)[tid]  # [16, n_issues, n_shafts]
+        same_t = xp.asarray(self.same, dtype=bool)[tid]  # [n_issues, n_shafts]
+        upper = xp.asarray(self.upper, dtype=xp.float64)
+
+        i = xp.searchsorted(grid, c, side="left").astype(xp.int32)
+        i_safe = xp.clip(i, 0, 15)
+        exact_grid_hit = (i < 16) & (c == grid[i_safe])
+
+        panel_a = xp.clip(((i - 1) // 5) * 5, 0, 10)
+        idx6 = panel_a + xp.arange(6, dtype=xp.int32)
+        lg = xp.log(xp.maximum(c, 1e-300))
+        diffs = lg - nodes[idx6]  # [6]
+        zero_mask = diffs == 0.0
+        any_zero = xp.any(zero_mask)
+        exact_m = xp.argmax(zero_mask).astype(xp.int32)
+        safe_diffs = xp.where(zero_mask, 1.0, diffs)
+
+        wloc = weights / safe_diffs
+        w_norm = wloc / xp.sum(wloc)
+        panel_vals = vals_t[idx6, j, :]  # [6, n_shafts]
+        y = xp.sum(w_norm[:, None] * panel_vals, axis=0)
+        interp = upper / (1.0 + xp.exp(-y))
+
+        const_val = data_t[0, j, :]
+        res_interp = xp.where(same_t[j, :], const_val, interp)
+        res_node = data_t[panel_a + exact_m, j, :]
+        res_grid = data_t[i_safe, j, :]
+        return xp.where(exact_grid_hit, res_grid, xp.where(any_zero, res_node, res_interp))
+
+
+def select_issue_command(
+    policy_code: Any,
+    proposed_rates: Any,
+    baseline_rates: Any,
+    imposed_row: Any,
+    lookup: PiecewiseChebyshevLookup,
+    issue_idx: Any,
+    conc_uM: Any,
+    table_id: Any,
+    *,
+    xp: Any = jnp,
+) -> Any:
+    """Branchless selector across all 4 neutral policies (linear, direct, filtered, lookup)."""
+    pol = xp.asarray(policy_code, dtype=xp.int32)
+    lookup_val = lookup.evaluate(issue_idx, conc_uM, table_id=table_id, xp=xp)
+    return xp.where(
+        pol == ISSUE_POLICY_LINEAR,
+        proposed_rates,
+        xp.where(
+            pol == ISSUE_POLICY_DIRECT,
+            baseline_rates,
+            xp.where(pol == ISSUE_POLICY_FILTERED, imposed_row, lookup_val),
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class BatchedSwimmerConfig:
+    """Configuration for a compiled multi-swimmer ``BatchedSwimmerWindow`` rollout."""
+
+    backend: Literal["cpu", "gpu"]
+    n_shafts: int
+    step_ticks: int
+    exchange_ticks: int
+    h_phys_s: float
+    motor_spec: bpc.MotorGroupSpec
+    temperature_K: float
+    volume_pL: float
+    capacitance_F: float
+    v0_V: float
+    buffer_total_mM: float
+    k_d_mM: float
+    outside_h_mM: float
+    h_leak_per_s: float
+    pool_ref_mM: tuple[float, ...]
+    pool_mu_RT: tuple[float, ...]
+    pool_valence: tuple[float, ...]
+    pool_outside_mu_RT: tuple[float, ...]
+    h_index: int
+    buffer_index: int
+    fuel_index: int
+    waste_index: int
+    fuel_uptake_rate: float
+    metabolic_pump_rate: float
+    metabolic_pump_h_stoich: float
+    waste_export_rate: float
+    reference_conc_uM: float
+    species_ref_uM: tuple[float, ...]
+    species_mu_RT: tuple[float, ...]
+    species_valence: tuple[float, ...]
+    kinase_rate: float
+    phosphatase_rate: float
+    sensor_k_half_uM: float
+    rotational_diffusion_per_s: float
+    hazard_bound: float
+    disrupt_tau_s: float
+    recover_tau_s: float
+    angle_gain: float
+    proposal_rest_logit: float = -1.2
+    proposal_hill: float = 3.5
+    proposal_ref_fraction: float = 0.5
+    max_substeps_per_tick: int = 16
+
+    @classmethod
+    def default_buffered_swimmer(
+        cls,
+        *,
+        backend: Literal["cpu", "gpu"] = "cpu",
+        n_shafts: int = 5,
+        step_ticks: int = 16,
+        exchange_ticks: int = 4,
+        issue_dt_s: float = 0.0125,
+    ) -> BatchedSwimmerConfig:
+        """Construct a thermodynamically closed buffered capacitive multi-shaft swimmer config."""
+        if step_ticks <= 0 or exchange_ticks <= 0 or step_ticks % exchange_ticks != 0:
+            raise ConfigError(
+                "live_session_invalid_batched_config: exchange_ticks must divide step_ticks"
+            )
+        temperature_K = 310.0
+        volume_pL = 1.0e-3  # 1 fL cell volume
+        # 1 mM in volume_pL holds (N_A * 1e-15 * volume_pL) molecules for exact energy closure
+        molecules_per_mM = 6.02214076e8 * volume_pL
+        # Calibrated neutral biophysical pools: [H_tot, B_tot, fuel, waste] (mM)
+        k_d_mM = 1.0e-4  # pKa = 7.0 (1e-4 mM = 1e-7 M)
+        buffer_total_mM = 20.0
+        h_tot_ref_mM = 10.0  # free h = K_d = 1e-4 mM -> pH 7.0
+        outside_h_mM = 3.1622776601683795e-4  # pH 6.5 outside
+        mu_out_h = math.log(outside_h_mM)
+        return cls(
+            backend=backend,
+            n_shafts=int(n_shafts),
+            step_ticks=int(step_ticks),
+            exchange_ticks=int(exchange_ticks),
+            h_phys_s=float(issue_dt_s) / float(step_ticks),
+            motor_spec=bpc.MotorGroupSpec.make_symmetric(
+                n_shafts=n_shafts,
+                temperature_K=temperature_K,
+                ions_per_cycle=molecules_per_mM,
+            ),
+            temperature_K=temperature_K,
+            volume_pL=volume_pL,
+            capacitance_F=1.0e-13,  # 0.1 pF membrane capacitance
+            v0_V=-0.12,  # -120 mV resting membrane potential
+            buffer_total_mM=buffer_total_mM,
+            k_d_mM=k_d_mM,
+            outside_h_mM=outside_h_mM,
+            h_leak_per_s=2.0e-2,
+            pool_ref_mM=(h_tot_ref_mM, buffer_total_mM, 5.0, 1.0),
+            pool_mu_RT=(0.0, 0.0, 10.0, 0.0),
+            pool_valence=(1.0, 0.0, 0.0, 0.0),
+            pool_outside_mu_RT=(mu_out_h, 0.0, 12.0, -1.0),
+            h_index=0,
+            buffer_index=1,
+            fuel_index=2,
+            waste_index=3,
+            fuel_uptake_rate=0.05,
+            metabolic_pump_rate=0.08,
+            metabolic_pump_h_stoich=2.0,
+            waste_export_rate=0.05,
+            reference_conc_uM=18.5,
+            species_ref_uM=(4.0, 4.0),
+            species_mu_RT=(0.0, 4.0),
+            species_valence=(0.0, -2.0),
+            kinase_rate=0.5,
+            phosphatase_rate=0.5,
+            sensor_k_half_uM=18.5,
+            rotational_diffusion_per_s=0.062,
+            hazard_bound=4.0,
+            disrupt_tau_s=0.18,
+            recover_tau_s=0.35,
+            angle_gain=0.25,
+        )
+
+
+class BatchedSwimmerState(NamedTuple):
+    """Batched state PyTree for ``B`` swimmers with FMA-immune two-word EFT accumulators."""
+
+    body: DiscreteMotorBundleState  # batched [B, ...]
+    pool_delta_hi: Any  # [B, NS]
+    pool_delta_lo: Any  # [B, NS]
+    species_hi: Any  # [B, NM]
+    species_lo: Any  # [B, NM]
+    local_conc_uM: Any  # [B]
+    speed_um_per_s: Any  # [B]
+    exposure_hi: Any  # [B]
+    exposure_lo: Any  # [B]
+    distance_hi: Any  # [B]
+    distance_lo: Any  # [B]
+    body_heat_hi: Any  # [B]
+    body_heat_lo: Any  # [B]
+    reaction_heat_hi: Any  # [B]
+    reaction_heat_lo: Any  # [B]
+    bath_work_hi: Any  # [B]
+    bath_work_lo: Any  # [B]
+    shaft_work_hi: Any  # [B]
+    shaft_work_lo: Any  # [B]
+    viscous_heat_hi: Any  # [B]
+    viscous_heat_lo: Any  # [B]
+    warm_start: bpc.MotorGroupWarmStart  # batched [B]
+    mark_cursor: Any  # [B] int32
+    substeps: Any  # [B] int32
+    arc_ends: Any  # [B] int32
+    time_s: Any  # [B] float64
+    valid: Any  # [B] bool
+    initial_gibbs_pJ: Any  # [B] float64
+
+
+class BatchedSwimmerInputs(NamedTuple):
+    """Dynamic per-window input PyTree (passed as dynamic JAX arguments -> 0 recompiles)."""
+
+    world_params: Any  # [12] float64 from WorldFieldParams.to_array()
+    grid_conc_uM: Any  # [Nz, Ny, Nx] float64
+    grid_low_m: Any  # [3] float64
+    grid_spacing_m: Any  # [3] float64
+    grid_periodic_xyz: Any  # [3] bool
+    policies: Any  # [B] int32
+    direction_signs: Any  # [B] int32
+    table_ids: Any  # [B] int32
+    baseline_rates: Any  # [B, N_shafts] float64
+    imposed_rates: Any  # [B, n_issues, N_shafts] float64
+    kicks_rad: Any  # [B, n_issues] float64
+    marks: Any  # [B, max_marks, 7] float64
+    mark_counts: Any  # [B] int32
+    lookup: PiecewiseChebyshevLookup
+
+
+class BatchedSwimmerResult(NamedTuple):
+    """Output of a batched multi-issue swimmer window execution."""
+
+    state: BatchedSwimmerState
+    proposed_rates: Any  # [B, n_issues, N_shafts]
+    applied_rates: Any  # [B, n_issues, N_shafts]
+    world_energy_closure_pJ: Any  # [B]
+    max_motor_newton_iters: Any  # [B] int32
+    compile_count: int
+    backend: str
+
+
+def _compute_swimmer_gibbs_single(
+    config: BatchedSwimmerConfig,
+    pool_delta_mM: Any,
+    species_uM: Any,
+    *,
+    xp: Any = jnp,
+) -> Any:
+    pool_ref = xp.asarray(config.pool_ref_mM, dtype=xp.float64)
+    pool_mu = xp.asarray(config.pool_mu_RT, dtype=xp.float64)
+    pool_z = xp.asarray(config.pool_valence, dtype=xp.float64)
+    sp_ref = xp.asarray(config.species_ref_uM, dtype=xp.float64)
+    sp_mu = xp.asarray(config.species_mu_RT, dtype=xp.float64)
+    sp_z = xp.asarray(config.species_valence, dtype=xp.float64)
+
+    pool_tot = gpu_eft.barrier_add(pool_ref, pool_delta_mM, xp=xp)
+    free_h = bpc.buffered_free_proton_single(
+        pool_tot[config.h_index], config.buffer_total_mM, config.k_d_mM, xp=xp
+    )
+    free_h_ref = bpc.buffered_free_proton_single(
+        pool_ref[config.h_index], config.buffer_total_mM, config.k_d_mM, xp=xp
+    )
+    cap = bpc.membrane_capacitor_voltage(
+        pool_delta_mM,
+        pool_z,
+        v0_V=config.v0_V,
+        volume_pL=config.volume_pL,
+        capacitance_F=config.capacitance_F,
+        signal_conc=species_uM,
+        signal_ref=sp_ref,
+        signal_valence=sp_z,
+        signal_unit_to_mM=1e-3,
+        xp=xp,
+    )
+    return bpc.buffered_cell_gibbs_pJ(
+        pool_tot,
+        pool_ref,
+        pool_mu,
+        free_h_mM=free_h,
+        free_h_ref_mM=free_h_ref,
+        h_index=config.h_index,
+        buffer_index=config.buffer_index,
+        k_d_mM=config.k_d_mM,
+        voltage_V=cap.voltage_V,
+        v0_V=config.v0_V,
+        volume_pL=config.volume_pL,
+        capacitance_F=config.capacitance_F,
+        temperature_K=config.temperature_K,
+        species_conc=species_uM,
+        species_ref=sp_ref,
+        species_mu_RT=sp_mu,
+        species_unit_to_mM=1e-3,
+        xp=xp,
+    )
+
+
+def _propose_shaft_rates(
+    config: BatchedSwimmerConfig, species_uM: Any, *, xp: Any = jnp
+) -> Any:
+    """Propose per-shaft CW switching rates from intracellular active signaling fraction."""
+    total_sig = xp.maximum(species_uM[0] + species_uM[1], 1e-30)
+    frac = xp.clip(species_uM[1] / total_sig, 1e-12, 1.0 - 1e-12)
+    logit = config.proposal_rest_logit + config.proposal_hill * xp.log(
+        frac / config.proposal_ref_fraction
+    )
+    rate_scalar = config.hazard_bound / (1.0 + xp.exp(-logit))
+    return xp.full((config.n_shafts,), rate_scalar, dtype=xp.float64)
+
+
+def _eval_swimmer_rates_single(
+    config: BatchedSwimmerConfig,
+    pool_delta_mM: Any,
+    species_uM: Any,
+    local_conc_uM: Any,
+    cw_count: Any,
+    warm_start: bpc.MotorGroupWarmStart,
+    *,
+    xp: Any = jnp,
+) -> tuple[Any, Any, Any, Any, Any, Any, bpc.MotorGroupSolution, Any]:
+    """Evaluate thermodynamically closed body, signaling, and warm-started multi-shaft rates."""
+    pool_ref = xp.asarray(config.pool_ref_mM, dtype=xp.float64)
+    pool_mu = xp.asarray(config.pool_mu_RT, dtype=xp.float64)
+    pool_z = xp.asarray(config.pool_valence, dtype=xp.float64)
+    pool_mu_out = xp.asarray(config.pool_outside_mu_RT, dtype=xp.float64)
+    sp_ref = xp.asarray(config.species_ref_uM, dtype=xp.float64)
+    sp_mu = xp.asarray(config.species_mu_RT, dtype=xp.float64)
+    sp_z = xp.asarray(config.species_valence, dtype=xp.float64)
+
+    pool_tot = gpu_eft.barrier_add(pool_ref, pool_delta_mM, xp=xp)
+    cap = bpc.membrane_capacitor_voltage(
+        pool_delta_mM,
+        pool_z,
+        v0_V=config.v0_V,
+        volume_pL=config.volume_pL,
+        capacitance_F=config.capacitance_F,
+        signal_conc=species_uM,
+        signal_ref=sp_ref,
+        signal_valence=sp_z,
+        signal_unit_to_mM=1e-3,
+        xp=xp,
+    )
+    prot = bpc.buffered_proton_state(
+        pool_tot[config.h_index],
+        config.buffer_total_mM,
+        config.k_d_mM,
+        outside_h_mM=config.outside_h_mM,
+        voltage_V=cap.voltage_V,
+        temperature_K=config.temperature_K,
+        xp=xp,
+    )
+    inv_thermal = F / (R * config.temperature_K)
+    v_rt = cap.voltage_V * inv_thermal
+    gibbs_scale = 1e-3 * R * config.temperature_K * config.volume_pL
+
+    # 1. Warm-started Newton multi-shaft motor-group solve
+    motor = bpc.solve_motor_group_newton(
+        config.motor_spec,
+        cw_count,
+        prot.pmf_kbt,
+        prot.free_h_mM,
+        warm_start=warm_start,
+        xp=xp,
+    )
+
+    # 2. Passive GHK membrane proton leak
+    small_v = xp.abs(v_rt) < 1e-8
+    safe_v = xp.where(small_v, 1.0, v_rt)
+    ghk = xp.where(
+        small_v,
+        1.0 - 0.5 * v_rt + (v_rt * v_rt) / 12.0,
+        safe_v / xp.expm1(safe_v),
+    )
+    r_leak = config.h_leak_per_s * ghk * (config.outside_h_mM - prot.free_h_mM * xp.exp(v_rt))
+
+    # 3. Reversible fuel uptake, metabolic H+ pump, and waste export (all detailed-balanced)
+    c_fuel = xp.maximum(pool_tot[config.fuel_index], 1e-30)
+    c_waste = xp.maximum(pool_tot[config.waste_index], 1e-30)
+    g_uM = xp.maximum(local_conc_uM, 1e-30)
+    lg_ratio = xp.log(g_uM / config.reference_conc_uM)
+
+    mu_in_fuel = pool_mu[config.fuel_index] + xp.log(c_fuel)
+    mu_in_waste = pool_mu[config.waste_index] + xp.log(c_waste)
+    mu_out_fuel_eff = pool_mu_out[config.fuel_index] + lg_ratio
+    mu_out_waste = pool_mu_out[config.waste_index]
+    mu_out_h = pool_mu_out[config.h_index]
+
+    a_up = mu_out_fuel_eff - mu_in_fuel
+    r_up = config.fuel_uptake_rate * xp.tanh(0.5 * a_up)
+
+    n_pump = config.metabolic_pump_h_stoich
+    a_pump = (mu_in_fuel - mu_in_waste) - n_pump * prot.pmf_kbt
+    r_pump = config.metabolic_pump_rate * xp.tanh(0.5 * a_pump)
+
+    a_exp = mu_in_waste - mu_out_waste
+    r_exp = config.waste_export_rate * xp.tanh(0.5 * a_exp)
+
+    # Assemble body pool rates and boundary bath fluxes
+    rate_h = motor.shaft_flux_mM_per_s + r_leak - n_pump * r_pump
+    rate_b = xp.asarray(0.0, dtype=xp.float64)
+    rate_fuel = r_up - r_pump
+    rate_waste = r_pump - r_exp
+    body_rate = xp.stack([rate_h, rate_b, rate_fuel, rate_waste], axis=0)
+
+    bnd_h = motor.shaft_flux_mM_per_s + r_leak - n_pump * r_pump
+    bnd_fuel = r_up
+    bnd_waste = -r_exp
+    bath_work_rate_pJ_s = (
+        bnd_h * mu_out_h + bnd_fuel * mu_out_fuel_eff + bnd_waste * mu_out_waste
+    ) * gibbs_scale
+
+    # 4. Closed charge-balanced intracellular signaling push-pull cycle:
+    #    Kinase (modulated neutrally by g_uM): S0 + fuel <=> S1 + waste + 2 H+
+    #    Phosphatase:                          S1 + 2 H+ <=> S0
+    s0 = xp.maximum(species_uM[0], 1e-30)
+    s1 = xp.maximum(species_uM[1], 1e-30)
+    mu_s0 = sp_mu[0] + xp.log(s0)
+    mu_s1 = sp_mu[1] + xp.log(s1)
+    mu_h = pool_mu[config.h_index] + xp.log(xp.maximum(prot.free_h_mM, 1e-300))
+
+    a_kin = (mu_s0 + mu_in_fuel) - (mu_s1 + mu_in_waste + 2.0 * mu_h)
+    k_kin_eff = config.kinase_rate / (1.0 + g_uM / config.sensor_k_half_uM)
+    r_kin = k_kin_eff * xp.tanh(0.5 * a_kin)
+
+    a_phos = (mu_s1 + 2.0 * mu_h) - mu_s0
+    r_phos = config.phosphatase_rate * xp.tanh(0.5 * a_phos)
+
+    species_rate = xp.stack([r_phos - r_kin, r_kin - r_phos], axis=0)  # uM/s
+    port_rate = xp.stack(
+        [
+            2e-3 * (r_kin - r_phos),
+            xp.asarray(0.0, dtype=xp.float64),
+            -1e-3 * r_kin,
+            1e-3 * r_kin,
+        ],
+        axis=0,
+    )  # mM/s
+
+    ok = (
+        motor.valid
+        & xp.all(pool_tot > 0.0)
+        & xp.all(species_uM > 0.0)
+        & xp.isfinite(cap.voltage_V)
+        & xp.isfinite(bath_work_rate_pJ_s)
+    )
+    return (
+        body_rate,
+        port_rate,
+        species_rate,
+        bath_work_rate_pJ_s,
+        cap.voltage_V,
+        prot.free_h_mM,
+        motor,
+        ok,
+    )
+
+
+def _batched_swimmer_substep_single(
+    config: BatchedSwimmerConfig,
+    st: BatchedSwimmerState,
+    dt_s: Any,
+    *,
+    xp: Any = jnp,
+) -> tuple[BatchedSwimmerState, Any]:
+    """Execute one midpoint substep of length ``dt_s`` with EFT accumulators and secant heat."""
+    dt = xp.asarray(dt_s, dtype=xp.float64)
+    pool_delta0 = gpu_eft.two_word_collapse(st.pool_delta_hi, st.pool_delta_lo, xp=xp)
+    species0 = gpu_eft.two_word_collapse(st.species_hi, st.species_lo, xp=xp)
+    pool_ref = xp.asarray(config.pool_ref_mM, dtype=xp.float64)
+    pool_mu = xp.asarray(config.pool_mu_RT, dtype=xp.float64)
+    pool_z = xp.asarray(config.pool_valence, dtype=xp.float64)
+    sp_mu = xp.asarray(config.species_mu_RT, dtype=xp.float64)
+    sp_z = xp.asarray(config.species_valence, dtype=xp.float64)
+
+    (
+        body_r0,
+        port_r0,
+        sp_r0,
+        _bw0,
+        v_start,
+        _h0,
+        motor0,
+        ok0,
+    ) = _eval_swimmer_rates_single(
+        config,
+        pool_delta0,
+        species0,
+        st.local_conc_uM,
+        st.body.cw_count,
+        st.warm_start,
+        xp=xp,
+    )
+
+    # Midpoint predictor
+    half_pool = pool_delta0 + 0.5 * dt * (body_r0 + port_r0)
+    half_species = species0 + 0.5 * dt * sp_r0
+
+    (
+        body_mid,
+        port_mid,
+        sp_mid,
+        bw_rate_mid,
+        _v_mid_pred,
+        _h_mid,
+        motor_mid,
+        ok_mid,
+    ) = _eval_swimmer_rates_single(
+        config,
+        half_pool,
+        half_species,
+        st.local_conc_uM,
+        st.body.cw_count,
+        motor0.warm_start,
+        xp=xp,
+    )
+
+    pool_shift = dt * (body_mid + port_mid)
+    port_shift = dt * port_mid
+    sp_shift = dt * sp_mid
+    bath_work_step = dt * bw_rate_mid
+    shaft_work_step = dt * motor_mid.work_pJ_per_s
+    viscous_step = dt * motor_mid.viscous_pJ_per_s
+
+    pool_start_tot = gpu_eft.barrier_add(pool_ref, pool_delta0, xp=xp)
+    heat_res = bpc.secant_channel_heat_step(
+        pool_total_start_mM=pool_start_tot,
+        pool_rate_mM_per_s=body_mid,
+        pool_mu_RT=pool_mu,
+        pool_valence=pool_z,
+        dt_s=dt,
+        h_index=config.h_index,
+        buffer_index=config.buffer_index,
+        buffer_total_mM=config.buffer_total_mM,
+        k_d_mM=config.k_d_mM,
+        voltage_start_V=v_start,
+        volume_pL=config.volume_pL,
+        capacitance_F=config.capacitance_F,
+        temperature_K=config.temperature_K,
+        bath_work_pJ=bath_work_step,
+        shaft_work_pJ=shaft_work_step,
+        port_pool_shift_mM=port_shift,
+        species_start=species0,
+        species_shift=sp_shift,
+        species_mu_RT=sp_mu,
+        species_valence=sp_z,
+        species_unit_to_mM=1e-3,
+        exchange_work_pJ=0.0,
+        xp=xp,
+    )
+
+    # FMA-immune two-word EFT updates
+    pd_hi, pd_lo = gpu_eft.two_word_add(st.pool_delta_hi, st.pool_delta_lo, pool_shift, xp=xp)
+    sp_hi, sp_lo = gpu_eft.two_word_add(st.species_hi, st.species_lo, sp_shift, xp=xp)
+    ex_hi, ex_lo = gpu_eft.two_word_add(
+        st.exposure_hi, st.exposure_lo, dt * st.local_conc_uM, xp=xp
+    )
+    ds_hi, ds_lo = gpu_eft.two_word_add(
+        st.distance_hi, st.distance_lo, dt * motor_mid.speed, xp=xp
+    )
+    bh_hi, bh_lo = gpu_eft.two_word_add(
+        st.body_heat_hi, st.body_heat_lo, heat_res.body_heat_pJ, xp=xp
+    )
+    rh_hi, rh_lo = gpu_eft.two_word_add(
+        st.reaction_heat_hi, st.reaction_heat_lo, heat_res.reaction_heat_pJ, xp=xp
+    )
+    bw_hi, bw_lo = gpu_eft.two_word_add(
+        st.bath_work_hi, st.bath_work_lo, bath_work_step, xp=xp
+    )
+    sw_hi, sw_lo = gpu_eft.two_word_add(
+        st.shaft_work_hi, st.shaft_work_lo, shaft_work_step, xp=xp
+    )
+    vh_hi, vh_lo = gpu_eft.two_word_add(
+        st.viscous_heat_hi, st.viscous_heat_lo, viscous_step, xp=xp
+    )
+
+    new_body = advance_swimmer_motion(st.body, dt, motor_mid.speed, xp=xp)
+    step_valid = st.valid & ok0 & ok_mid & heat_res.valid
+    new_st = st._replace(
+        body=new_body,
+        pool_delta_hi=pd_hi,
+        pool_delta_lo=pd_lo,
+        species_hi=sp_hi,
+        species_lo=sp_lo,
+        speed_um_per_s=motor_mid.speed,
+        exposure_hi=ex_hi,
+        exposure_lo=ex_lo,
+        distance_hi=ds_hi,
+        distance_lo=ds_lo,
+        body_heat_hi=bh_hi,
+        body_heat_lo=bh_lo,
+        reaction_heat_hi=rh_hi,
+        reaction_heat_lo=rh_lo,
+        bath_work_hi=bw_hi,
+        bath_work_lo=bw_lo,
+        shaft_work_hi=sw_hi,
+        shaft_work_lo=sw_lo,
+        viscous_heat_hi=vh_hi,
+        viscous_heat_lo=vh_lo,
+        warm_start=motor_mid.warm_start,
+        substeps=st.substeps + xp.int32(1),
+        valid=step_valid,
+    )
+    return new_st, motor_mid.iterations
+
+
+def _advance_one_swimmer_window(
+    config: BatchedSwimmerConfig,
+    st0: BatchedSwimmerState,
+    world_params: Any,
+    grid_conc_uM: Any,
+    grid_low_m: Any,
+    grid_spacing_m: Any,
+    grid_periodic_xyz: Any,
+    policy_code: Any,
+    direction_sign: Any,
+    table_id: Any,
+    baseline_rates: Any,
+    imposed_rates: Any,
+    kicks_rad: Any,
+    marks: Any,
+    mark_count: Any,
+    lookup: PiecewiseChebyshevLookup,
+) -> tuple[BatchedSwimmerState, Any, Any, Any, Any]:
+    """Single-swimmer multi-issue window rollout (vmapped over batch axis B inside one JIT)."""
+    step_ticks = config.step_ticks
+    exch_ticks = config.exchange_ticks
+    h_phys = config.h_phys_s
+    exch_dt = float(exch_ticks) * h_phys
+    n_issues = int(kicks_rad.shape[0])
+    max_marks = int(marks.shape[0])
+    max_sub = int(config.max_substeps_per_tick)
+    inf_t = jnp.float64(_INF_TIME_S)
+    base_time_s = st0.time_s
+
+    def _issue_body(
+        carry: tuple[BatchedSwimmerState, Any],
+        issue_inputs: tuple[Any, Any, Any],
+    ) -> tuple[tuple[BatchedSwimmerState, Any], tuple[Any, Any]]:
+        st_in, max_it_in = carry
+        issue_idx, imposed_row, kick_az = issue_inputs
+        species_cur = gpu_eft.two_word_collapse(st_in.species_hi, st_in.species_lo, xp=jnp)
+        prop_rates = _propose_shaft_rates(config, species_cur, xp=jnp)
+        cmd_rates = select_issue_command(
+            policy_code,
+            prop_rates,
+            baseline_rates,
+            imposed_row,
+            lookup,
+            issue_idx,
+            st_in.local_conc_uM,
+            table_id,
+            xp=jnp,
+        )
+
+        def _tick_body(
+            t_carry: tuple[BatchedSwimmerState, Any], local_tick: Any
+        ) -> tuple[tuple[BatchedSwimmerState, Any], None]:
+            st_t, max_it_t = t_carry
+            global_tick = issue_idx * jnp.int32(step_ticks) + local_tick + jnp.int32(1)
+            edge = base_time_s + global_tick.astype(jnp.float64) * h_phys
+
+            def _sub_cond(sc: tuple[BatchedSwimmerState, Any, Any, Any]) -> Any:
+                s_cur, t_cur, it_cur, _ = sc
+                return (t_cur < edge) & (it_cur < jnp.int32(max_sub)) & s_cur.valid
+
+            def _sub_body(
+                sc: tuple[BatchedSwimmerState, Any, Any, Any],
+            ) -> tuple[BatchedSwimmerState, Any, Any, Any]:
+                s_cur, t_cur, it_cur, m_it = sc
+                has_mark = s_cur.mark_cursor < mark_count
+                m_idx_safe = jnp.clip(s_cur.mark_cursor, 0, max(0, max_marks - 1))
+                t_mark = jnp.where(has_mark, marks[m_idx_safe, 0], inf_t)
+                t_exp = jnp.where(
+                    s_cur.body.arc_remaining_s > 0.0,
+                    t_cur + s_cur.body.arc_remaining_s,
+                    inf_t,
+                )
+                next_t = jnp.minimum(edge, jnp.minimum(t_mark, t_exp))
+                dt_sub = jnp.maximum(0.0, next_t - t_cur)
+                do_step = dt_sub > 0.0
+
+                s_stepped, n_it = _batched_swimmer_substep_single(
+                    config, s_cur, jnp.where(do_step, dt_sub, 1e-12), xp=jnp
+                )
+                s_after = jax.tree.map(
+                    lambda a, b: jnp.where(do_step, a, b), s_stepped, s_cur
+                )
+                m_it_next = jnp.maximum(m_it, jnp.where(do_step, n_it, jnp.int32(0)))
+
+                # Exact arc-end hit
+                hit_exp = (next_t == t_exp) & (s_cur.body.arc_remaining_s > 0.0)
+                body_after_exp = s_after.body._replace(
+                    arc_remaining_s=jnp.where(hit_exp, 0.0, s_after.body.arc_remaining_s)
+                )
+                s_after = s_after._replace(
+                    body=body_after_exp,
+                    arc_ends=s_after.arc_ends + hit_exp.astype(jnp.int32),
+                    time_s=next_t,
+                )
+
+                # Rotational diffusion kick on exact issue boundary
+                is_issue_edge = (next_t == edge) & (
+                    (global_tick % jnp.int32(step_ticks)) == jnp.int32(0)
+                )
+                body_kicked = apply_rotational_diffusion_kick(
+                    s_after.body, kick_az, config.rotational_diffusion_per_s, xp=jnp
+                )
+                body_post_kick = jax.tree.map(
+                    lambda a, b: jnp.where(is_issue_edge, a, b), body_kicked, s_after.body
+                )
+                s_after = s_after._replace(body=body_post_kick)
+
+                # Process all discrete motor marks coincident with next_t
+                def _mark_cond(mc: tuple[BatchedSwimmerState, Any]) -> Any:
+                    sm, m_loops = mc
+                    hm = sm.mark_cursor < mark_count
+                    ms = jnp.clip(sm.mark_cursor, 0, max(0, max_marks - 1))
+                    return hm & (marks[ms, 0] == next_t) & (m_loops < jnp.int32(max_sub))
+
+                def _mark_body(
+                    mc: tuple[BatchedSwimmerState, Any],
+                ) -> tuple[BatchedSwimmerState, Any]:
+                    sm, m_loops = mc
+                    ms = jnp.clip(sm.mark_cursor, 0, max(0, max_marks - 1))
+                    b_upd = apply_motor_event_mark(
+                        sm.body,
+                        marks[ms],
+                        cmd_rates,
+                        hazard_bound=config.hazard_bound,
+                        disrupt_tau_s=config.disrupt_tau_s,
+                        recover_tau_s=config.recover_tau_s,
+                        angle_gain=config.angle_gain,
+                        xp=jnp,
+                    )
+                    return (
+                        sm._replace(body=b_upd, mark_cursor=sm.mark_cursor + jnp.int32(1)),
+                        m_loops + jnp.int32(1),
+                    )
+
+                s_after, _ = jax.lax.while_loop(
+                    _mark_cond, _mark_body, (s_after, jnp.int32(0))
+                )
+
+                # Field exchange sampling on exact exchange-tick boundary
+                is_exch_edge = (next_t == edge) & (
+                    (global_tick % jnp.int32(exch_ticks)) == jnp.int32(0)
+                )
+                g_next = evaluate_world_field_uM(
+                    world_params,
+                    grid_conc_uM,
+                    grid_low_m,
+                    grid_spacing_m,
+                    grid_periodic_xyz,
+                    s_after.body.position_um,
+                    s_after.body.heading,
+                    s_after.speed_um_per_s,
+                    exch_dt,
+                    edge,
+                    direction_sign,
+                    xp=jnp,
+                )
+                s_after = s_after._replace(
+                    local_conc_uM=jnp.where(is_exch_edge, g_next, s_after.local_conc_uM)
+                )
+                return (s_after, next_t, it_cur + jnp.int32(1), m_it_next)
+
+            st_end, t_end, _, max_it_end = jax.lax.while_loop(
+                _sub_cond, _sub_body, (st_t, st_t.time_s, jnp.int32(0), max_it_t)
+            )
+            st_end = st_end._replace(valid=st_end.valid & (t_end >= edge - 1e-15))
+            return (st_end, max_it_end), None
+
+        (st_out, max_it_out), _ = jax.lax.scan(
+            _tick_body, (st_in, max_it_in), jnp.arange(step_ticks, dtype=jnp.int32)
+        )
+        return (st_out, max_it_out), (prop_rates, cmd_rates)
+
+    (final_st, max_iters), (all_prop, all_cmd) = jax.lax.scan(
+        _issue_body,
+        (st0, jnp.int32(0)),
+        (jnp.arange(n_issues, dtype=jnp.int32), imposed_rates, kicks_rad),
+    )
+
+    # Exact world energy closure check: (G_end - G_0) + Q_body + Q_rxn - W_bath + W_shaft == 0
+    pd_end = gpu_eft.two_word_collapse(final_st.pool_delta_hi, final_st.pool_delta_lo, xp=jnp)
+    sp_end = gpu_eft.two_word_collapse(final_st.species_hi, final_st.species_lo, xp=jnp)
+    g_end = _compute_swimmer_gibbs_single(config, pd_end, sp_end, xp=jnp)
+    dg_hi, dg_lo = gpu_eft.two_diff(g_end, final_st.initial_gibbs_pJ, xp=jnp)
+    tot_hi, tot_lo = gpu_eft.two_word_pair_add(
+        (dg_hi, dg_lo), (final_st.body_heat_hi, final_st.body_heat_lo), xp=jnp
+    )
+    tot_hi, tot_lo = gpu_eft.two_word_pair_add(
+        (tot_hi, tot_lo), (final_st.reaction_heat_hi, final_st.reaction_heat_lo), xp=jnp
+    )
+    tot_hi, tot_lo = gpu_eft.two_word_pair_add(
+        (tot_hi, tot_lo), (-final_st.bath_work_hi, -final_st.bath_work_lo), xp=jnp
+    )
+    tot_hi, tot_lo = gpu_eft.two_word_pair_add(
+        (tot_hi, tot_lo), (final_st.shaft_work_hi, final_st.shaft_work_lo), xp=jnp
+    )
+    closure_pJ = gpu_eft.two_word_collapse(tot_hi, tot_lo, xp=jnp)
+    return final_st, all_prop, all_cmd, closure_pJ, max_iters
+
+
+class BatchedSwimmerWindow:
+    """Compile-once batched multi-step swimmer window executor on deterministic GPU or CPU.
+
+    Compiles a single ``jax.jit(jax.vmap(...))`` multi-issue window rollout on the requested
+    execution device (``cpu`` or deterministic ``gpu``) with zero per-tick host dispatch and
+    zero recompilation when runtime ``WorldFieldParams`` geometries change.
+    """
+
+    def __init__(self, config: BatchedSwimmerConfig) -> None:
+        if config.backend not in ("cpu", "gpu"):
+            raise ConfigError(
+                f"live_session_invalid_backend: expected 'cpu' or 'gpu', got {config.backend!r}"
+            )
+        if config.backend == "gpu" and not row_checks.has_gpu_deterministic_ops_flag():
+            raise ConfigError(
+                "live_session_cpu_only: BatchedSwimmerWindow on GPU requires XLA_FLAGS to "
+                f"unambiguously set {row_checks.GPU_DETERMINISTIC_FLAG}"
+            )
+        self._config = config
+        self._device = execution_device(config.backend)
+        self._compile_count = 0
+
+        def _batched_fn(state: BatchedSwimmerState, inputs: BatchedSwimmerInputs):
+            self._compile_count += 1
+
+            def _one(st, pol, sgn, tid, base_r, imp_r, kck, mrk, mcnt):
+                return _advance_one_swimmer_window(
+                    config,
+                    st,
+                    inputs.world_params,
+                    inputs.grid_conc_uM,
+                    inputs.grid_low_m,
+                    inputs.grid_spacing_m,
+                    inputs.grid_periodic_xyz,
+                    pol,
+                    sgn,
+                    tid,
+                    base_r,
+                    imp_r,
+                    kck,
+                    mrk,
+                    mcnt,
+                    inputs.lookup,
+                )
+
+            return jax.vmap(_one)(
+                state,
+                inputs.policies,
+                inputs.direction_signs,
+                inputs.table_ids,
+                inputs.baseline_rates,
+                inputs.imposed_rates,
+                inputs.kicks_rad,
+                inputs.marks,
+                inputs.mark_counts,
+            )
+
+        self._jitted = jax.jit(_batched_fn)
+
+    @property
+    def config(self) -> BatchedSwimmerConfig:
+        return self._config
+
+    @property
+    def device(self) -> Any:
+        return self._device
+
+    @property
+    def compile_count(self) -> int:
+        return self._compile_count
+
+    def initial_state(
+        self,
+        headings: np.ndarray,
+        *,
+        initial_conc_uM: np.ndarray | float = 18.5,
+        positions_um: np.ndarray | None = None,
+    ) -> BatchedSwimmerState:
+        """Build an initialized ``BatchedSwimmerState`` for ``B = len(headings)`` swimmers."""
+        cfg = self._config
+        h_arr = np.asarray(headings, dtype=np.float64)
+        if h_arr.ndim != 2 or h_arr.shape[1] != 3:
+            raise ConfigError(f"live_session_invalid_heading: expected [B, 3], got {h_arr.shape}")
+        b_size = int(h_arr.shape[0])
+        pos_arr = (
+            np.zeros((b_size, 3), dtype=np.float64)
+            if positions_um is None
+            else np.asarray(positions_um, dtype=np.float64)
+        )
+        bodies = [
+            DiscreteMotorBundleState.initialize(
+                h_arr[i], n_shafts=cfg.n_shafts, position_um=pos_arr[i]
+            )
+            for i in range(b_size)
+        ]
+        batched_body = DiscreteMotorBundleState(
+            *(
+                np.stack([getattr(bd, f) for bd in bodies], axis=0)
+                for f in DiscreteMotorBundleState._fields
+            )
+        )
+        ns = len(cfg.pool_ref_mM)
+        nm = len(cfg.species_ref_uM)
+        pool_delta0 = np.zeros((b_size, ns), dtype=np.float64)
+        species0 = np.broadcast_to(
+            np.asarray(cfg.species_ref_uM, dtype=np.float64)[None, :], (b_size, nm)
+        ).copy()
+        conc = (
+            np.full(b_size, float(initial_conc_uM), dtype=np.float64)
+            if np.ndim(initial_conc_uM) == 0
+            else np.asarray(initial_conc_uM, dtype=np.float64)
+        )
+        g0 = np.array(
+            [
+                float(_compute_swimmer_gibbs_single(cfg, pool_delta0[i], species0[i], xp=np))
+                for i in range(b_size)
+            ],
+            dtype=np.float64,
+        )
+        z_b = np.zeros(b_size, dtype=np.float64)
+        return BatchedSwimmerState(
+            body=batched_body,
+            pool_delta_hi=pool_delta0,
+            pool_delta_lo=np.zeros_like(pool_delta0),
+            species_hi=species0,
+            species_lo=np.zeros_like(species0),
+            local_conc_uM=conc,
+            speed_um_per_s=z_b.copy(),
+            exposure_hi=z_b.copy(),
+            exposure_lo=z_b.copy(),
+            distance_hi=z_b.copy(),
+            distance_lo=z_b.copy(),
+            body_heat_hi=z_b.copy(),
+            body_heat_lo=z_b.copy(),
+            reaction_heat_hi=z_b.copy(),
+            reaction_heat_lo=z_b.copy(),
+            bath_work_hi=z_b.copy(),
+            bath_work_lo=z_b.copy(),
+            shaft_work_hi=z_b.copy(),
+            shaft_work_lo=z_b.copy(),
+            viscous_heat_hi=z_b.copy(),
+            viscous_heat_lo=z_b.copy(),
+            warm_start=bpc.MotorGroupWarmStart(
+                j0=z_b.copy(),
+                j1=z_b.copy(),
+                cw_cache=np.full(b_size, -1, dtype=np.int32),
+            ),
+            mark_cursor=np.zeros(b_size, dtype=np.int32),
+            substeps=np.zeros(b_size, dtype=np.int32),
+            arc_ends=np.zeros(b_size, dtype=np.int32),
+            time_s=z_b.copy(),
+            valid=np.ones(b_size, dtype=bool),
+            initial_gibbs_pJ=g0,
+        )
+
+    def advance(
+        self,
+        state: BatchedSwimmerState,
+        inputs: BatchedSwimmerInputs,
+    ) -> BatchedSwimmerResult:
+        """Execute a batched multi-issue window on ``self.device`` without per-tick dispatch."""
+        if self._config.backend == "gpu" and not row_checks.has_gpu_deterministic_ops_flag():
+            raise ConfigError(
+                "live_session_cpu_only: BatchedSwimmerWindow on GPU requires XLA_FLAGS to "
+                f"unambiguously set {row_checks.GPU_DETERMINISTIC_FLAG}"
+            )
+        dev_state = jax.device_put(state, self._device)
+        dev_inputs = jax.device_put(inputs, self._device)
+        final_st, all_prop, all_cmd, closure_pJ, max_iters = self._jitted(dev_state, dev_inputs)
+        jax.block_until_ready((final_st, all_prop, all_cmd, closure_pJ, max_iters))
+        return BatchedSwimmerResult(
+            state=final_st,
+            proposed_rates=all_prop,
+            applied_rates=all_cmd,
+            world_energy_closure_pJ=closure_pJ,
+            max_motor_newton_iters=max_iters,
+            compile_count=self._compile_count,
+            backend=self._config.backend,
+        )
+
+
+def advance_batched_gpu(
+    config: BatchedSwimmerConfig,
+    state: BatchedSwimmerState,
+    inputs: BatchedSwimmerInputs,
+    *,
+    window: BatchedSwimmerWindow | None = None,
+) -> BatchedSwimmerResult:
+    """Module-level convenience entry point matching ``LiveMotorSession.advance_batched_gpu``."""
+    return LiveMotorSession.advance_batched_gpu(config, state, inputs, window=window)
+
 
 __all__ = [
+    "BatchedSwimmerConfig",
+    "BatchedSwimmerInputs",
+    "BatchedSwimmerResult",
+    "BatchedSwimmerState",
+    "BatchedSwimmerWindow",
     "BodyPropulsionState",
     "BodyPropulsionStep",
+    "CHEBYSHEV_DEGREE5_WEIGHTS",
+    "DiscreteMotorBundleState",
     "DivisionThresholdRule",
     "GrandResistanceCoupling",
+    "ISSUE_POLICY_DIRECT",
+    "ISSUE_POLICY_FILTERED",
+    "ISSUE_POLICY_LINEAR",
+    "ISSUE_POLICY_LOOKUP",
+    "ISSUE_POLICY_MAP",
     "LiveControlUpdateResult",
     "LiveDivisionEvent",
     "LiveDivisionResult",
@@ -9461,9 +11000,18 @@ __all__ = [
     "LiveRotorControlSnapshot",
     "LiveSegmentExtents",
     "LiveSegmentResult",
+    "PiecewiseChebyshevLookup",
     "PortBoundaryMapping",
     "PropulsionCoupling",
     "PropulsionMobilityCoupling",
+    "WorldFieldParams",
+    "advance_batched_gpu",
+    "advance_swimmer_motion",
+    "apply_motor_event_mark",
+    "apply_rotational_diffusion_kick",
+    "evaluate_world_field_uM",
+    "perpendicular_unit",
+    "select_issue_command",
     "spherocylinder_body_resistance_si",
     "spherocylinder_grand_resistance",
 ]

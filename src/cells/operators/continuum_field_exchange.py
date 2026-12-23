@@ -48,8 +48,9 @@ to preserve D148 0-diff jaxprs on non-field and lower-phase worlds):
   `field_reservoir_amount_increment_fmol`, exact EE convex mixing and BE host-precomputed rank-2
   Schur solve; refused on charged/buffered grids).
 
-Fail-closed refusals retained across all phases: GPU backend, RK4 solver, `projective`,
-`fine_windows`, X2 (`energy_check`), volume-changing / slot-closing / retiring /
+Fail-closed refusals retained across all phases: non-deterministic GPU backend (GPU FP64 requires
+``XLA_FLAGS`` to unambiguously set ``--xla_gpu_deterministic_ops=true``, D335/D482), RK4 solver,
+`projective`, `fine_windows`, X2 (`energy_check`), volume-changing / slot-closing / retiring /
 `cells.operator.liquid_routing@1` partners, cell-owned compartment ports, extracellular faces on
 continuum ports, non-uniform `exchange_interval_steps`, multiple charged/buffered continuum ports
 on one cell, `finite_reservoir` on charged/buffered grids, multi-ligand unequal-mobile-D
@@ -2319,13 +2320,20 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
 
 def refuse_attached(spec):
     """Refuse execution options attached after definition checks (X2, projective, fine_windows)
-    plus non-CPU backend and RK4 solver."""
+    plus unqualified/non-deterministic GPU backend and RK4 solver."""
     x = spec.execution
     if x.backend != "cpu":
-        raise refusal(
-            UNSUPPORTED_COMP,
-            f"backend {x.backend!r} is refused (CPU FP64 only)",
+        from cells.execution.row_checks import (
+            GPU_DETERMINISTIC_FLAG,
+            has_gpu_deterministic_ops_flag,
         )
+
+        if x.backend != "gpu" or not has_gpu_deterministic_ops_flag():
+            raise refusal(
+                UNSUPPORTED_COMP,
+                f"backend {x.backend!r} without XLA_FLAGS={GPU_DETERMINISTIC_FLAG} is refused "
+                "(CPU FP64 or deterministic GPU FP64 only)",
+            )
     if x.solver == "rk4":
         raise refusal(
             UNSUPPORTED_COMP,
@@ -10407,3 +10415,343 @@ ContinuumFieldExchange.MANIFEST_VARIANTS = (
     type(dormant_ports_operator("buffered")),
     type(dormant_increment_operator("buffered")),
 )
+
+
+
+# ------------------------------------------------------------------ GPU batched field helpers
+
+ANALYTICAL_MODE_SLOPE = 0
+ANALYTICAL_MODE_BAND = 1
+FIELD_MODE_GRID = 2
+ANALYTICAL_PARAMS_LEN = 12
+
+
+@dataclass(frozen=True)
+class AnalyticalFieldParams:
+    """Dynamic runtime analytical field parameters passed as a JAX array (0-recompile per geometry).
+
+    Supports:
+    - ``mode == ANALYTICAL_MODE_SLOPE`` (0): sigmoidal spatial concentration profile
+      ``floor_uM + span_uM / (1 + exp(-dist / (length_scale_um * scale)))``
+    - ``mode == ANALYTICAL_MODE_BAND`` (1): diffusing and drifting Gaussian concentration band
+      ``floor_uM + (amplitude_uM * sigma_um / width(t)) * exp(-0.5 * dq(t)^2)``
+    """
+
+    mode: int
+    offset_um: float
+    scale: float
+    velocity_um_per_s: float
+    diffusivity_um2_per_s: float
+    sigma_um: float
+    center0_um: float
+    floor_uM: float
+    amplitude_uM: float
+    baseline_uM: float
+    span_uM: float = 27.0
+    length_scale_um: float = 64.0
+
+    @classmethod
+    def slope(
+        cls,
+        *,
+        offset_um: float = 0.0,
+        scale: float = 1.0,
+        floor_uM: float = 5.0,
+        span_uM: float = 27.0,
+        length_scale_um: float = 64.0,
+        baseline_uM: float = 18.5,
+    ) -> AnalyticalFieldParams:
+        if scale <= 0.0 or length_scale_um <= 0.0 or floor_uM <= 0.0 or baseline_uM <= 0.0:
+            raise refusal(
+                INVALID_GRID,
+                "analytical slope requires positive scale, length_scale_um, floor_uM, baseline_uM",
+            )
+        return cls(
+            mode=ANALYTICAL_MODE_SLOPE,
+            offset_um=float(offset_um),
+            scale=float(scale),
+            velocity_um_per_s=0.0,
+            diffusivity_um2_per_s=0.0,
+            sigma_um=1.0,
+            center0_um=0.0,
+            floor_uM=float(floor_uM),
+            amplitude_uM=0.0,
+            baseline_uM=float(baseline_uM),
+            span_uM=float(span_uM),
+            length_scale_um=float(length_scale_um),
+        )
+
+    @classmethod
+    def band(
+        cls,
+        *,
+        offset_um: float = 0.0,
+        velocity_um_per_s: float = 0.0,
+        diffusivity_um2_per_s: float = 0.0,
+        sigma_um: float = 100.0,
+        center0_um: float = 0.0,
+        floor_uM: float = 5.0,
+        amplitude_uM: float = 27.0,
+        baseline_uM: float = 18.5,
+    ) -> AnalyticalFieldParams:
+        if sigma_um <= 0.0 or diffusivity_um2_per_s < 0.0 or floor_uM <= 0.0 or baseline_uM <= 0.0:
+            raise refusal(
+                INVALID_GRID,
+                "analytical band requires sigma_um > 0, diffusivity >= 0, floor_uM > 0, baseline > 0",
+            )
+        return cls(
+            mode=ANALYTICAL_MODE_BAND,
+            offset_um=float(offset_um),
+            scale=1.0,
+            velocity_um_per_s=float(velocity_um_per_s),
+            diffusivity_um2_per_s=float(diffusivity_um2_per_s),
+            sigma_um=float(sigma_um),
+            center0_um=float(center0_um),
+            floor_uM=float(floor_uM),
+            amplitude_uM=float(amplitude_uM),
+            baseline_uM=float(baseline_uM),
+            span_uM=0.0,
+            length_scale_um=1.0,
+        )
+
+    def to_array(self) -> np.ndarray:
+        """Pack into a contiguous length-12 float64 array for dynamic JIT/GPU argument passing."""
+        return np.array(
+            [
+                float(self.mode),
+                self.offset_um,
+                self.scale,
+                self.velocity_um_per_s,
+                self.diffusivity_um2_per_s,
+                self.sigma_um,
+                self.center0_um,
+                self.floor_uM,
+                self.amplitude_uM,
+                self.baseline_uM,
+                self.span_uM,
+                self.length_scale_um,
+            ],
+            dtype=np.float64,
+        )
+
+
+def evaluate_analytical_field_uM(
+    params_array,
+    pos_x_um,
+    heading_x,
+    speed_um_per_s,
+    exchange_dt_s,
+    edge_time_s,
+    direction_sign,
+    *,
+    xp=None,
+):
+    """Evaluate dynamic analytical field concentration (uM) without recompiling per geometry.
+
+    Fully compatible with ``jax.jit``, ``jax.vmap``, and NumPy in binary64.
+    """
+    if xp is None:
+        import jax.numpy as jnp
+
+        xp = jnp
+    p = xp.asarray(params_array, dtype=xp.float64)
+    mode = p[0]
+    offset_um = p[1]
+    scale = p[2]
+    velocity = p[3]
+    diff = p[4]
+    sigma = p[5]
+    center0 = p[6]
+    floor_uM = p[7]
+    amplitude = p[8]
+    baseline_uM = p[9]
+    span_uM = p[10]
+    length_scale_um = p[11]
+
+    x0 = xp.asarray(pos_x_um, dtype=xp.float64)
+    hx = xp.asarray(heading_x, dtype=xp.float64)
+    spd = xp.asarray(speed_um_per_s, dtype=xp.float64)
+    dt_ex = xp.asarray(exchange_dt_s, dtype=xp.float64)
+    t_edge = xp.asarray(edge_time_s, dtype=xp.float64)
+    sgn = xp.asarray(direction_sign, dtype=xp.float64)
+
+    loc = x0 + 0.5 * dt_ex * hx * spd
+    dist = offset_um + sgn * loc
+
+    denom_slope = xp.maximum(length_scale_um * scale, 1e-30)
+    slope_val = floor_uM + span_uM / (1.0 + xp.exp(-dist / denom_slope))
+
+    tm = t_edge + 0.5 * dt_ex
+    width = xp.sqrt(xp.maximum(sigma * sigma + 2.0 * diff * tm, 1e-30))
+    dq = (dist - (center0 + velocity * tm)) / width
+    band_val = floor_uM + (amplitude * sigma) * xp.exp(-0.5 * dq * dq) / width
+
+    is_slope = mode < 0.5
+    spatial_val = xp.where(is_slope, slope_val, band_val)
+    return xp.where(sgn == 0.0, baseline_uM, spatial_val)
+
+
+def _batched_trilinear_stencil(
+    positions_m,
+    grid_shape_zyx: tuple[int, int, int],
+    low_m,
+    spacing_m,
+    periodic_xyz,
+    *,
+    xp,
+):
+    """Compute normalized 8-corner trilinear indices ``(iz, iy, ix)`` and weights ``w``."""
+    nz, ny, nx = grid_shape_zyx
+    pos = xp.asarray(positions_m, dtype=xp.float64)
+    low = xp.asarray(low_m, dtype=xp.float64)
+    dx = xp.asarray(spacing_m, dtype=xp.float64)
+    per = xp.asarray(periodic_xyz, dtype=bool)
+
+    def _axis_pair(coord, lo_d, h_d, n_d, is_per):
+        u = (coord - lo_d) / h_d - 0.5
+        u_np = xp.clip(u, 0.0, float(n_d - 1))
+        u_eff = xp.where(is_per, u, u_np)
+        i0_raw = xp.floor(u_eff).astype(xp.int32)
+        frac_raw = u_eff - i0_raw.astype(xp.float64)
+        frac = xp.where(is_per, frac_raw, xp.clip(frac_raw, 0.0, 1.0))
+        i0_per = xp.mod(i0_raw, n_d)
+        i1_per = xp.mod(i0_raw + 1, n_d)
+        i0_cl = xp.clip(i0_raw, 0, n_d - 1)
+        i1_cl = xp.clip(i0_raw + 1, 0, n_d - 1)
+        i0 = xp.where(is_per, i0_per, i0_cl)
+        i1 = xp.where(is_per, i1_per, i1_cl)
+        return i0, i1, 1.0 - frac, frac
+
+    ix0, ix1, wx0, wx1 = _axis_pair(pos[..., 0], low[0], dx[0], nx, per[0])
+    iy0, iy1, wy0, wy1 = _axis_pair(pos[..., 1], low[1], dx[1], ny, per[1])
+    iz0, iz1, wz0, wz1 = _axis_pair(pos[..., 2], low[2], dx[2], nz, per[2])
+
+    iz = xp.stack([iz0, iz0, iz0, iz0, iz1, iz1, iz1, iz1], axis=-1)
+    iy = xp.stack([iy0, iy0, iy1, iy1, iy0, iy0, iy1, iy1], axis=-1)
+    ix = xp.stack([ix0, ix1, ix0, ix1, ix0, ix1, ix0, ix1], axis=-1)
+    w = xp.stack(
+        [
+            wz0 * wy0 * wx0,
+            wz0 * wy0 * wx1,
+            wz0 * wy1 * wx0,
+            wz0 * wy1 * wx1,
+            wz1 * wy0 * wx0,
+            wz1 * wy0 * wx1,
+            wz1 * wy1 * wx0,
+            wz1 * wy1 * wx1,
+        ],
+        axis=-1,
+    )
+    return iz, iy, ix, w
+
+
+def batched_grid_sample_uM(
+    grid_conc_uM,
+    positions_m,
+    *,
+    low_m,
+    spacing_m,
+    periodic_xyz=(False, False, False),
+    footprint_kind: str = "trilinear",
+    xp=None,
+):
+    """Sample a 3D ``[Nz, Ny, Nx]`` continuum concentration grid at batched positions ``[..., 3]``."""
+    if xp is None:
+        import jax.numpy as jnp
+
+        xp = jnp
+    grid = xp.asarray(grid_conc_uM, dtype=xp.float64)
+    if grid.ndim != 3:
+        raise refusal(
+            INVALID_GRID, f"batched_grid_sample_uM expects [Nz, Ny, Nx], got {grid.shape}"
+        )
+    nz, ny, nx = grid.shape
+    if footprint_kind == "nearest":
+        pos = xp.asarray(positions_m, dtype=xp.float64)
+        low = xp.asarray(low_m, dtype=xp.float64)
+        dx = xp.asarray(spacing_m, dtype=xp.float64)
+        per = xp.asarray(periodic_xyz, dtype=bool)
+        raw_x = xp.floor((pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
+        raw_y = xp.floor((pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
+        raw_z = xp.floor((pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
+        ix = xp.where(per[0], xp.mod(raw_x, nx), xp.clip(raw_x, 0, nx - 1))
+        iy = xp.where(per[1], xp.mod(raw_y, ny), xp.clip(raw_y, 0, ny - 1))
+        iz = xp.where(per[2], xp.mod(raw_z, nz), xp.clip(raw_z, 0, nz - 1))
+        return grid[iz, iy, ix]
+    if footprint_kind != "trilinear":
+        raise refusal(INVALID_GRID, f"unsupported batched footprint_kind {footprint_kind!r}")
+    iz, iy, ix, w = _batched_trilinear_stencil(
+        positions_m, (nz, ny, nx), low_m, spacing_m, periodic_xyz, xp=xp
+    )
+    vals = grid[iz, iy, ix]
+    return xp.sum(w * vals, axis=-1)
+
+
+def batched_grid_exchange_debit(
+    grid_amount_fmol,
+    positions_m,
+    uptake_fmol,
+    *,
+    low_m,
+    spacing_m,
+    periodic_xyz=(False, False, False),
+    footprint_kind: str = "trilinear",
+    xp=None,
+):
+    """Conservatively sample and debit ``uptake_fmol [B]`` from a 3D ``[Nz, Ny, Nx]`` grid.
+
+    Returns ``(new_grid_amount_fmol, sampled_amount_fmol, valid)`` preserving exact material
+    conservation ``sum(new_grid_amount_fmol) + sum(uptake_fmol) == sum(grid_amount_fmol)`` across
+    overlapping swimmer footprints on both CPU and deterministic GPU.
+    """
+    if xp is None:
+        import jax.numpy as jnp
+
+        xp = jnp
+    grid = xp.asarray(grid_amount_fmol, dtype=xp.float64)
+    if grid.ndim != 3:
+        raise refusal(
+            INVALID_GRID, f"batched_grid_exchange_debit expects [Nz, Ny, Nx], got {grid.shape}"
+        )
+    nz, ny, nx = grid.shape
+    uptake = xp.asarray(uptake_fmol, dtype=xp.float64)
+
+    if footprint_kind == "nearest":
+        pos = xp.asarray(positions_m, dtype=xp.float64)
+        low = xp.asarray(low_m, dtype=xp.float64)
+        dx = xp.asarray(spacing_m, dtype=xp.float64)
+        per = xp.asarray(periodic_xyz, dtype=bool)
+        raw_x = xp.floor((pos[..., 0] - low[0]) / dx[0]).astype(xp.int32)
+        raw_y = xp.floor((pos[..., 1] - low[1]) / dx[1]).astype(xp.int32)
+        raw_z = xp.floor((pos[..., 2] - low[2]) / dx[2]).astype(xp.int32)
+        ix = xp.where(per[0], xp.mod(raw_x, nx), xp.clip(raw_x, 0, nx - 1))
+        iy = xp.where(per[1], xp.mod(raw_y, ny), xp.clip(raw_y, 0, ny - 1))
+        iz = xp.where(per[2], xp.mod(raw_z, nz), xp.clip(raw_z, 0, nz - 1))
+        sampled = grid[iz, iy, ix]
+        if xp is np:
+            new_grid = np.array(grid, dtype=np.float64, copy=True)
+            np.add.at(new_grid, (iz, iy, ix), -uptake)
+        else:
+            new_grid = grid.at[iz, iy, ix].add(-uptake)
+    elif footprint_kind == "trilinear":
+        iz, iy, ix, w = _batched_trilinear_stencil(
+            positions_m, (nz, ny, nx), low_m, spacing_m, periodic_xyz, xp=xp
+        )
+        sampled = xp.sum(w * grid[iz, iy, ix], axis=-1)
+        debits = uptake[..., None] * w
+        if xp is np:
+            new_grid = np.array(grid, dtype=np.float64, copy=True)
+            np.add.at(
+                new_grid,
+                (iz.reshape(-1), iy.reshape(-1), ix.reshape(-1)),
+                -debits.reshape(-1),
+            )
+        else:
+            new_grid = grid.at[iz.reshape(-1), iy.reshape(-1), ix.reshape(-1)].add(
+                -debits.reshape(-1)
+            )
+    else:
+        raise refusal(INVALID_GRID, f"unsupported batched footprint_kind {footprint_kind!r}")
+
+    valid = xp.all(xp.isfinite(new_grid) & (new_grid > 0.0)) & xp.all(xp.isfinite(sampled))
+    return new_grid, sampled, valid
