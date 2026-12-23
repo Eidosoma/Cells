@@ -82,6 +82,22 @@ PAPERS = {
         ],
     },
 }
+# The sizes of the shelf's organelles on the Machines view (schema/MACHINE_CATALOGUE.md, "Organelles"), read from open papers on
+# 23 December 2026 and written here as facts with their sources. Unlike PAPERS, nothing of them was downloaded: no saved copy stands
+# behind them, and the build does not check them against one. Each is a measurement in the species' own cells, the cell named.
+SHELF_FACTS = [
+    {"label": "Nucleus", "value": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper", "sources": ["pavlova2022"]},
+    {"label": "Golgi apparatus", "value": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”", "sources": ["tan2016"]},
+    {"label": "Mitochondrion", "value": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across", "sources": ["hou2026"]},
+    {"label": "Guard cell's vacuole", "value": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it", "sources": ["mirasole2023"]},
+]
+SHELF_SOURCES = {
+    "pavlova2022": {"text": "Pavlova and others (2022) 2D morphometric analysis of Arabidopsis thaliana nuclei reveals characteristic profiles of different cell types and accessions. Chromosome Research 30(1):5–24. Its Results, on Table 1 and Fig. 3A. Read as Europe PMC full text PMC8942920.", "doi": "10.1007/s10577-021-09673-2", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "tan2016": {"text": "Tan and others (2016) Arabidopsis COG Complex Subunits COG3 and COG8 Modulate Golgi Morphology, Vesicle Trafficking Homeostasis and Are Essential for Pollen Tube Growth. PLoS Genetics 12(7):e1006140. Its Results, on Fig. 6. Read as Europe PMC full text PMC4957783.", "doi": "10.1371/journal.pgen.1006140", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "hou2026": {"text": "Hou and others (2026) MDP25-VDAC3 Complex Orchestrates Actin Remodeling and Mitochondrial Dynamics to Modulate Innate Immunity in Arabidopsis. Advanced Science 13(14):e13442. Its Results, on Figure 2C and Figure S4D, and its section 4.11. Read as Europe PMC full text PMC12970276.", "doi": "10.1002/advs.202513442", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "mirasole2023": {"text": "Mirasole and others (2023) Vacuolar control of stomatal opening revealed by 3D imaging of the guard cells. Scientific Reports 13:7647. Its Results, on Fig. 2 and Table S1. Read as Europe PMC full text PMC10175559.", "doi": "10.1038/s41598-023-34273-x", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+}
+
 SOURCES = {
     KB: {"what": f"UniProtKB: every entry of the reference proteome {PROTEOME} of Arabidopsis thaliana, reviewed and unreviewed, with its name, gene, Araport gene, length, level of evidence, stated places with the evidence for each, segments, signals, transit peptides and anchors; the InterPro entries and Gene Ontology terms of each; the proteome's record and counts; and UniProt's gene-by-gene set of the proteome (one protein for each gene)", "licence": "CC BY 4.0"},
     PAPERS_AT: {"what": "One open paper from Europe PMC, as its record there (with its licence) and its full text: a quantitative atlas of the Arabidopsis leaf, for the sizes and numbers of a leaf cell and its parts", "licence": "CC BY, as its record at Europe PMC states"},
@@ -420,6 +436,7 @@ def build(datasets_folder, snapshot):
                 {"label": "Leaf and rosette", "value": "the paper's reference leaf has a surface of 121 mm²; its three-week-old rosette has 29 leaves with 10,500 mm² of leaf in all", "sources": ["tolleter2024"]},
                 {"label": "What joins its cells", "value": f"plasmodesmata, channels lined by the cell membrane that cross the wall between two cells; {len(at_plasmodesma)} of its proteins are stated to be there", "sources": ["uniprot"]},
                 {"label": "Cells' units", "value": f"of the 49 units of the law inventory, {findings['found']} have proteins of the same family in the plant; {findings['none found']} were not found, the gap junctions and the sodium-potassium pump among them", "sources": ["uniprot"]},
+                *SHELF_FACTS,
             ],
             "parts": {
                 "membranes": 1, "wall": True, "wall_nm": 150, "nucleus": True, "organelles": ["er", "golgi", "mitochondria", "chloroplasts", "vacuole"],
@@ -437,6 +454,7 @@ def build(datasets_folder, snapshot):
         "sources": {
             "uniprot": {"text": f"UniProt Consortium, UniProt release {release}: the reference proteome {PROTEOME} (Arabidopsis thaliana), its entries and its gene-by-gene set, and UniProt's vocabulary of subcellular locations.", "url": f"https://www.uniprot.org/proteomes/{PROTEOME}", "licence": "CC BY 4.0", "class": "permissive", "accessed": d.day(KB, PLACES_FILE)},
             "tolleter2024": {"text": P.paper_cite(d, PAPERS_AT, PAPERS, "tolleter2024"), "doi": PAPERS["tolleter2024"]["doi"], "licence": "CC BY", "class": "permissive", "accessed": d.day(PAPERS_AT, "tolleter2024_fulltext.xml")},
+            **SHELF_SOURCES,
         },
     }
     atlas = {

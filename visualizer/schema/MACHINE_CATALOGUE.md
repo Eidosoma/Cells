@@ -444,19 +444,32 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     the tool stops otherwise.
   - *Its size*: a fact of the species' file, whole (`size: { fact, shape, ... }`), or the size the file states for that part of its
     cell (`size: { part, shape }`, `cell.parts.organelle_sizes`); the shape one of `sphere` and `lens` (`across_um`), `stack`
-    (`across_um`, a cisterna), `capsule` (`across_um`, `long_um`) and `sheet` (`thick_nm`). Every number stands in the fact's words
+    (`across_um`, a cisterna; `tall_um` and `cisternae` where the source gives them), `capsule` (`across_um`, `long_um`), `sheet`
+    (`thick_nm`), `tubule` (`thick_nm`, a tubule's own width in a network of them), `helix` (`thick_nm`, `long_um`, a filament;
+    `radius_um` with `pitch_um` where the source gives its turn) and `layers` (`layers`, from the inside out, each a `membrane`, a
+    `wall` or a `gap` with its `label` and `thick_nm`; a gap may be `what_is_left_of` a width the source states once the layers it
+    also states are taken from it, and is then said to be worked out here). Every number stands in the fact's words
     (the tool stops otherwise); a fact says the cell type and species the paper measured in its own words. A range is drawn at its
     middle and says so. `what` (words, no number) says what the number is where the model takes it as another measure (a sheet's
     bilayer separation drawn as its thickness). No size: `no_size`, a dated line of what was looked for, and a card on the shelf.
-  - *A general figure* (since 20 November 2026): where no measurement in a named cell type is in hand, a general figure from an open
-    reference (a review, an encyclopedia) may stand as a fact, said plainly as general (whose words, which reference, what it cites),
-    never as a measurement of that species' cell. It stands on a species' shelf only as far as its reference's own qualifier reaches:
-    "in mammalian cells" serves the human and the mouse; a figure that names no species stands on the human's shelf alone (the
-    narrow reading); a figure for one cell type serves only that species. A card that no figure reaches says so.
-    On the planarian's shelf it goes further (22 December 2026, the viewer lane's rule): where no open paper gives a size of its
-    own or of a close relative, a general figure for animal cells is drawn, said as what it is. Such a figure is of no species'
-    file: the overlay holds it (`general_figures`), the entry names it (`size: { figure, shape, ... }`), and the builder refuses
-    one whose words do not say that it is general and no measurement of the species.
+  - *Where a size comes from* (the viewer lane's rule for every shelf, 23 December 2026, after the owner asked for the shapes still
+    missing and for the shelf to be as near to scale as it can be). Looked for in this order, and the first found is drawn:
+    1. one measured in the species' own cells, the cell type named: a fact of its species' file;
+    2. the same in a paper under a non-commercial licence: *a held size*, below. A number from a closed paper, or read only in an
+       abstract, is not used at all;
+    3. one measured in a close relative (another insect, another flowering plant, another slime mould, another haloarchaeon):
+       `size: { relative, ... }`, an entry of the overlay's `relatives_sizes`, with the species measured in `of`;
+    4. a general figure from an open reference, for the widest group its words reach: `size: { figure, ... }`, an entry of the
+       overlay's `general_figures`, or a fact of a species' file whose words say it is general (the human's and the mouse's).
+    Neither of the last two is in a species' file. Each holds the source's own words (`value`) and, for each species it serves, the
+    words its panel begins with (`for`): what it is, that it is not a measurement of that species (`shelves.<species>.whose` names
+    it), and when one of its own was looked for. The builder refuses an entry whose words do not say so, and the panel marks it "A
+    relative's size" or "A general figure" beside its title. Until 23 December 2026 a figure that names no species stood on the
+    human's shelf alone, and the others had cards.
+  - *A card* stands on a shelf only where none of the four is found or where any size would mislead; it says what was looked for and
+    when. Haloferax's possible storage granule is one: what it holds is unknown.
+  - *A model named for one species* (`illustration`, on the entry): where the Cell view's own model does not suit the cell (a fly's or a
+    plant's Golgi apparatus is separate stacks and no ribbon; a reticulum measured as tubules), the entry names a simple model.
   - *A length with no width*: `size.width_choice` says in words that the width drawn is the picture's choice (the rhabdite's:
     one paper gives another planarian's length and no width). The number drawn is then never given as a size, in the panel, the
     names on the shelf or the text page.
@@ -465,7 +478,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     door back ("Show it on the Machines shelf"). An organelle the Cell view draws as scenery (the chloroplast, the vacuole) has no
     record, and its panel says so.
   - *How it is drawn*: the Cell view's own model of it where there is one, built by the Cell view's builders
-    (`src/lenses/machines_shelf.js`, `MODELS`: the nucleus, the reticulum, the Golgi, a mitochondrion, the chloroplast, and a centriole,
+    (`src/lenses/machines_shelf.js`, `MODELS`, with fewer faces than there, so that a bench with its shelf in view keeps the bench's
+    own ceiling: the nucleus, the reticulum, the Golgi, a mitochondrion, the chloroplast, and a centriole,
     one barrel of the centrosome the Cell view draws as scenery) and scaled so that the one measure its size sets (a width, a sheet's
     thickness, a cisterna's width, a barrel's width and length) is the source's; every other proportion is the Cell view's, and the
     panel says so. An illustration.
@@ -477,13 +491,18 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
     … across, <words>, on a published measurement that the project's files cite and this page does not show", links the held file at
     the viewer's revision, and gives a permissive source's own measure where the entry names a `fact`, with why the picture differs.
     No file the page carries holds the held paper's numbers, name or source (`tests/licence_classes.test.mjs`). A held capsule (a
-    centriole) gives its length too (`long_um`, the held file's `drawn_long_um`).
+    centriole) gives its length too (`long_um`, the held file's `drawn_long_um`); any other shape's numbers stand in the held file
+    under `drawn`, by the names above (a sheet's `thick_nm`).
   - *A simple model*: an organelle the Cell view has no model of is named by the species' file's `cell.parts.shelf`, a list the Cell
     view does not read, and stands as a simple model of its own (`SIMPLE`, asked for on 20 November 2026: no flat cards), at its
     size: a sphere of one or two membranes cut open over a darker lumen (a lysosome, a peroxisome, an autophagosome), a sphere with
     knobs for its coat (a COPI vesicle), a sphere with short tubules (an endocytic vesicle), a body pointed at both ends (a
     rhabdite), a plain sphere (a lipid droplet). It claims no structure beyond its plain line and its source; the panel says which
-    part is the source's size and which the picture's choice. A kind with none there stands as a plain sphere, or a capsule where its size gives a length.
+    part is the source's size and which the picture's choice. Where one number does not set the whole, the model is made at the size
+    itself (`AT_SIZE`, 23 December 2026): a separate Golgi stack at its width, its height and its cisternae; a patch of the network of
+    tubules at their width, or of sheets at their thickness; a filament at its thickness, its length and its turn; an envelope at each
+    layer's thickness; a nucleoid; a plant's vacuole. A thing too thin to press has a body round it that is met by a press and never
+    drawn. A kind with none there stands as a plain sphere, or a capsule where its size gives a length.
   - *The small organelles' plank*: an organelle no longer than 1.5 µm at its longest (`SHELF.small`) stands on a plank of its own
     between the bench and the shelf, with a stop of its own; the loupe is offered beside the shelf's organelles only.
   - *Where machines sit in it*: not stated. The catalogue states no `where` for a machine, so no organelle lists machines.
@@ -546,7 +565,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
 - **The file holds no clock time**, so the same inputs give the same bytes, and
   `tests/machine_catalogue.test.mjs` holds the file to what the tool writes.
 
-A structure bench can also declare a microscopy shelf in its source JSON under `shelf`. Its label describes the collection, for example *Organelles* or *Cell structures*. Each row gives an id, label, species-specific description and source keys from that shelf. A sized row names its illustration and its dimensions with units and an evidence statement. A row lacking a dimension records which one in `no_size` and appears as a card. Generated shelf items use the existing `organelle:<id>` selection and scale rail. Only the deposited assemblies count toward the bench’s PDB total.
+A structure bench can also declare a microscopy shelf in its source JSON under `shelf`. Its label describes the collection, for example *Organelles* or *Cell structures*. Each row gives an id, label, species-specific description and source keys from that shelf. A sized row names its illustration and its dimensions with units and one basis: an evidence statement of its own (`text`), or, where none is found, a relative's size, a general figure or a held size as above. A row lacking a dimension records which one in `no_size` and appears as a card. Generated shelf items use the existing `organelle:<id>` selection and scale rail. Only the deposited assemblies count toward the bench’s PDB total.
 
 ## In the page
 

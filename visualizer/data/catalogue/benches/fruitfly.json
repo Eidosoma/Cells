@@ -30208,7 +30208,19 @@
     "part": "nucleus",
     "file": "data/species/fruitfly.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of the nucleus in a cell of the fruit fly, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     4,
+     8
+    ],
+    "label": "Nucleus",
+    "text": "in the fly's embryo as its fourteenth nuclear cycle begins, one paper gives “the nuclear diameter (4∼8 µm at early cycle 14)”. In the larva, cells whose chromosomes are copied many times over without dividing have larger ones: 11.1 µm across on average in the proventriculus of its gut and 26.8 µm in its salivary glands, by another paper",
+    "sources": [
+     "fruitfly:he2013",
+     "fruitfly:bondarenko2020"
+    ]
+   }
   },
   {
    "id": "endoplasmic-reticulum",
@@ -30219,7 +30231,18 @@
     "part": "er",
     "file": "data/species/fruitfly.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a sheet of the endoplasmic reticulum (its thickness) in a cell of the fruit fly, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for the sheets was read (Perkins and Allan 2021); it names no species, and by the narrow reading of how far a general figure reaches it stands on the human's shelf alone."
+   "illustration": "tubular-reticulum",
+   "size": {
+    "shape": "tubule",
+    "thick_nm": [
+     40
+    ],
+    "label": "Endoplasmic reticulum",
+    "text": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see",
+    "sources": [
+     "fruitfly:yalcin2017"
+    ]
+   }
   },
   {
    "id": "golgi-apparatus",
@@ -30230,7 +30253,19 @@
     "part": "golgi",
     "file": "data/species/fruitfly.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a Golgi cisterna or stack (its width) in a cell of the fruit fly, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape. On 20 November 2026 a review's general figure for mammalian cells was read (Martínez-Alonso and others 2013); it does not reach this species."
+   "illustration": "golgi-stack",
+   "size": {
+    "shape": "stack",
+    "across_um": [
+     1
+    ],
+    "label": "Golgi apparatus",
+    "text": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell",
+    "sources": [
+     "fruitfly:tago2024"
+    ],
+    "what": "the paper's limit, so the widest a typical stack would be"
+   }
   },
   {
    "id": "mitochondrion",
@@ -30241,7 +30276,21 @@
     "part": "mitochondria",
     "file": "data/species/fruitfly.json"
    },
-   "no_size": "Looked for on 20 November 2026, in one search: a size of a mitochondrion (its width and length) in a cell of the fruit fly, in papers whose terms allow commercial use. None was read, so it stands on the shelf as a card, not a shape."
+   "size": {
+    "shape": "capsule",
+    "across_um": [
+     0.304
+    ],
+    "long_um": [
+     1
+    ],
+    "label": "Mitochondrion",
+    "text": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each",
+    "sources": [
+     "fruitfly:li2023",
+     "fruitfly:matsuo2025"
+    ]
+   }
   }
  ]
 }

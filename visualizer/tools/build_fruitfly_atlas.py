@@ -68,6 +68,24 @@ ALL = f"(proteome:{PROTEOME})"
 PLACE_FIELDS = "accession,id,protein_name,gene_primary,xref_flybase,length,protein_existence,cc_subcellular_location,ft_transmem,ft_intramem,ft_signal,ft_transit,ft_topo_dom,ft_lipid,cc_alternative_products,fragment"
 FLYBASE_TERMS = r"All annotations and data produced by FlyBase that are accessible from flybase\.org are distributed under a Creative Commons Attribution 4\.0 International License \(CC BY 4\.0\)"
 
+# The sizes of the shelf's organelles on the Machines view (schema/MACHINE_CATALOGUE.md, "Organelles"), read from open papers on
+# 23 December 2026 and written here as facts with their sources. Unlike PAPERS, nothing of them was downloaded: no saved copy stands
+# behind them, and the build does not check them against one. Each is a measurement in the species' own cells, the cell named.
+SHELF_FACTS = [
+    {"label": "Nucleus", "value": "in the fly's embryo as its fourteenth nuclear cycle begins, one paper gives “the nuclear diameter (4∼8 µm at early cycle 14)”. In the larva, cells whose chromosomes are copied many times over without dividing have larger ones: 11.1 µm across on average in the proventriculus of its gut and 26.8 µm in its salivary glands, by another paper", "sources": ["he2013", "bondarenko2020"]},
+    {"label": "Endoplasmic reticulum", "value": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see", "sources": ["yalcin2017"]},
+    {"label": "Golgi apparatus", "value": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell", "sources": ["tago2024"]},
+    {"label": "Mitochondrion", "value": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each", "sources": ["li2023", "matsuo2025"]},
+]
+SHELF_SOURCES = {
+    "he2013": {"text": "He and Ma (2013) A spatial point pattern analysis in Drosophila blastoderm embryos evaluating the potential inheritance of transcriptional states. PLoS ONE 8(4):e60876. Its Results, on Figure 3. Read as Europe PMC full text PMC3621909.", "doi": "10.1371/journal.pone.0060876", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "bondarenko2020": {"text": "Bondarenko and Sharakhov (2020) Reorganization of the nuclear architecture in the Drosophila melanogaster Lamin B mutant lacking the CaaX box. Nucleus 11(1):283–298. Its Discussion and Table S2 as the Discussion gives it. Read as Europe PMC full text PMC7529411.", "doi": "10.1080/19491034.2020.1819704", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "yalcin2017": {"text": "Yalçın and others (2017) Modeling of axonal endoplasmic reticulum network by spastic paraplegia proteins. eLife 6:e23882. Its Results, on Figure 7B and C. Read as Europe PMC full text PMC5576921.", "doi": "10.7554/eLife.23882", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "li2023": {"text": "Li and others (2023) Milton assembles large mitochondrial clusters, mitoballs, to sustain spermatogenesis. Proceedings of the National Academy of Sciences 120(34):e2306073120. Its Results, on Fig. 4K and Fig. S4K. Read as Europe PMC full text PMC10450580.", "doi": "10.1073/pnas.2306073120", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "tago2024": {"text": "Tago and others (2024) Golgi clustering by the deficiency of COPI-SNARE in Drosophila photoreceptors. Frontiers in Cell and Developmental Biology 12:1442198. Its Introduction, and its Results, on Figure 4. Read as Europe PMC full text PMC11408282.", "doi": "10.3389/fcell.2024.1442198", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "matsuo2025": {"text": "Matsuo, Yamanaka and Inoue (2025) Marf- and Opa1-Dependent Formation of Mitochondrial Network Structure Is Required for Cell Growth and Subsequent Meiosis in Drosophila Males. International Journal of Molecular Sciences 26(20):9991. Its Results, on Figure 4. Read as Europe PMC full text PMC12562674.", "doi": "10.3390/ijms26209991", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+}
+
 SOURCES = {
     KB: {"what": f"UniProtKB: every entry of the reference proteome {PROTEOME} of Drosophila melanogaster, reviewed and unreviewed, with its name, gene, FlyBase gene, length, level of evidence, stated places with the evidence for each, segments, signals and anchors; the InterPro entries and Gene Ontology terms of each; the proteome's record and counts; UniProt's gene-by-gene set of the proteome (one protein for each gene) with the page that explains it; and UniProt's help page on its automatic annotation", "licence": "CC BY 4.0"},
     FLYBASE: {"what": "FlyBase's own statement of its licences, read before linking to it. Nothing else of FlyBase was downloaded", "licence": "CC BY 4.0 for its annotations and data, as the page states"},
@@ -317,10 +335,11 @@ def build(datasets_folder, snapshot):
             "facts": [
                 {"label": "Proteins", "value": f"{stated['genes']:,} genes in UniProt's reference proteome, with {stated['entries']:,} entries: {stated['reviewed']:,} reviewed by a curator and {stated['unreviewed']:,} annotated automatically. One protein is shown for each gene", "sources": ["uniprot"]},
                 {"label": "Cells' units", "value": f"of the 49 units of the law inventory, {findings['found']} have proteins of the same family in the fly and {findings['different family']} are built from another family; {findings['none found']} were not found", "sources": ["uniprot"]},
+                *SHELF_FACTS,
             ],
             "parts": {"membranes": 1, "wall": False, "nucleus": True, "organelles": ["er", "golgi", "mitochondria"]},
         },
-        "sources": {"uniprot": {"text": f"UniProt Consortium, UniProt release {release}: the reference proteome {PROTEOME} (Drosophila melanogaster), its entries and its gene-by-gene set.", "url": f"https://www.uniprot.org/proteomes/{PROTEOME}", "licence": "CC BY 4.0", "class": "permissive", "accessed": d.day(KB, PLACES_FILE)}},
+        "sources": {"uniprot": {"text": f"UniProt Consortium, UniProt release {release}: the reference proteome {PROTEOME} (Drosophila melanogaster), its entries and its gene-by-gene set.", "url": f"https://www.uniprot.org/proteomes/{PROTEOME}", "licence": "CC BY 4.0", "class": "permissive", "accessed": d.day(KB, PLACES_FILE)}, **SHELF_SOURCES},
     }
     atlas = {
         "format": P.ATLAS_FORMAT,

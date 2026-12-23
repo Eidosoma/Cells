@@ -41895,8 +41895,8 @@
     "sources": [
      "catalogue:perkins2021"
     ],
-    "what": "the review's bilayer separation, the distance between a sheet's two membranes, drawn as the sheet's whole thickness",
-    "general": true
+    "general": true,
+    "what": "the review's bilayer separation, the distance between a sheet's two membranes, drawn as the sheet's whole thickness"
    }
   },
   {
@@ -41915,12 +41915,12 @@
      1
     ],
     "label": "Golgi apparatus",
-    "text": "a review's general figure for mammalian cells, not a measurement of a planarian, and borrowed for it: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”",
+    "text": "a review's general figure for mammalian cells, not a measurement of a planarian: no paper read gives one of a planarian's cell or of another flatworm's (looked for in Europe PMC's open-access papers on 20 November, 16 December and 22 December 2026). “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”",
     "sources": [
      "catalogue:martinezalonso2013"
     ],
-    "what": "the review's diameter of the cisternae, drawn as the widest cisterna's",
-    "general": true
+    "general": true,
+    "what": "the review's diameter of the cisternae, drawn as the widest cisterna's"
    }
   },
   {

@@ -2157,7 +2157,7 @@
      "physarum:secretion"
     ]
    },
-   "no_size": "The archived microscopy study documents secretion at the advancing margin. This shelf has no openly licensed diameter for the illustration."
+   "no_size": "The microscopy study that shows them secreted at the advancing margin is not open, so its figure is not used here. No open paper read gives their size in Physarum, or that of a vesicle of the same kind in another slime mould (looked for in Europe PMC's open-access papers on 23 December 2026). The vesicles that other kinds of cell secrete from differ too widely in size for a general figure to stand for these: it stays a card."
   },
   {
    "id": "endoplasmic-reticulum",
@@ -2171,7 +2171,21 @@
      "physarum:endomembranes"
     ]
    },
-   "no_size": "The plasmodial anatomy reference identifies the reticulum. Its sheet thickness is unreported here."
+   "size": {
+    "shape": "sheet",
+    "thick_nm": [
+     30,
+     50
+    ],
+    "label": "Endoplasmic reticulum",
+    "text": "a review's general figure, not a measurement of Physarum: no open paper read gives a thickness of its own reticulum, or of another slime mould's (looked for in Europe PMC's open-access papers on 23 December 2026). “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
+    "sources": [
+     "catalogue:perkins2021"
+    ],
+    "general": true,
+    "what": "the distance between a sheet's two membranes, taken as the sheet's thickness"
+   },
+   "illustration": "reticulum-sheets"
   },
   {
    "id": "golgi-apparatus",
@@ -2185,7 +2199,19 @@
      "physarum:endomembranes"
     ]
    },
-   "no_size": "The anatomy reference identifies the Golgi apparatus. A plasmodial cisterna width is unreported here."
+   "size": {
+    "shape": "stack",
+    "across_um": [
+     1
+    ],
+    "label": "Golgi apparatus",
+    "text": "a review's general figure, not a measurement of Physarum: no open paper read gives a width of its own Golgi apparatus, or of another slime mould's (looked for in Europe PMC's open-access papers on 23 December 2026). “The size of the cisterna is approximately 1 μm in diameter and 20 nm in thickness”, of the stack that is the Golgi apparatus's unit “in most species”; the number of cisternae in one, 3 to 20 by the same review, goes by species and by the cell's state",
+    "sources": [
+     "catalogue:tachikawa2023"
+    ],
+    "general": true
+   },
+   "illustration": "golgi-stack"
   },
   {
    "id": "plasmodial-vacuole",
@@ -2199,7 +2225,19 @@
      "physarum:vacuoles"
     ]
    },
-   "no_size": "The cited observation identifies vacuoles. Their diameters are unreported here."
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     2.7
+    ],
+    "label": "Vacuole",
+    "text": "measured in Dictyostelium, a social amoeba and so another slime mould, and not a measurement of Physarum: no open paper read gives a size of its own vacuoles (looked for in Europe PMC's open-access papers on 23 December 2026). “The average maximum area” of the contractile vacuoles of its ordinary cells, seen from one side, was 5.7 ± 0.3 µm², by light microscopy. Ours, not the paper's: a circle of that area is 2.7 µm across. A contractile vacuole takes in the cell's spare water and empties it out; a plasmodium has vacuoles of several kinds, and this is a size of one kind at its fullest",
+    "sources": [
+     "catalogue:wight2020"
+    ],
+    "relative": "Dictyostelium"
+   },
+   "illustration": "vacuole"
   },
   {
    "id": "lysosome",
@@ -2213,7 +2251,19 @@
      "physarum:secretion"
     ]
    },
-   "no_size": "The microscopy study identifies lysosomes alongside slime vesicles. It gives a diameter only for the vesicles."
+   "size": {
+    "shape": "sphere",
+    "across_um": [
+     1.5
+    ],
+    "label": "Lysosome",
+    "text": "measured in Dictyostelium, a social amoeba and so another slime mould, and not a measurement of Physarum: no open paper read gives a size of its own lysosomes (looked for in Europe PMC's open-access papers on 23 December 2026). “The average diameter of the PLs was 1.50 ± 0.03 µm” in its ordinary cells, by light microscopy; PLs are postlysosomes, the last and largest stage of its lysosomes, before they empty out of the cell",
+    "sources": [
+     "catalogue:wight2020"
+    ],
+    "relative": "Dictyostelium"
+   },
+   "illustration": "lysosome"
   }
  ]
 }

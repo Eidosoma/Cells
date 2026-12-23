@@ -42344,6 +42344,7 @@
     "sources": [
      "human:perkins2021"
     ],
+    "general": true,
     "what": "the review's bilayer separation, the distance between a sheet's two membranes, drawn as the sheet's whole thickness"
    }
   },
@@ -42367,6 +42368,7 @@
     "sources": [
      "human:martinezalonso2013"
     ],
+    "general": true,
     "what": "the review's diameter of the cisternae, drawn as the widest cisterna's"
    }
   },
@@ -42389,7 +42391,8 @@
     "text": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
     "sources": [
      "human:wikipedia-lipid-droplet"
-    ]
+    ],
+    "general": true
    }
   },
   {
@@ -42435,7 +42438,8 @@
     "text": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
     "sources": [
      "human:wikipedia-autophagosome"
-    ]
+    ],
+    "general": true
    }
   },
   {
@@ -42478,7 +42482,8 @@
     "text": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
     "sources": [
      "human:wikipedia-peroxisome"
-    ]
+    ],
+    "general": true
    }
   },
   {

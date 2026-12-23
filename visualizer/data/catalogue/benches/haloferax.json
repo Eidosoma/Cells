@@ -6985,7 +6985,28 @@
      "haloferax:bridges"
     ]
    },
-   "no_size": "Cryotomography identifies the swimming filament. A complete filament length for this specimen is unreported here."
+   "size": {
+    "shape": "helix",
+    "thick_nm": [
+     14
+    ],
+    "long_um": [
+     4.3
+    ],
+    "radius_um": [
+     0.22
+    ],
+    "pitch_um": [
+     2.1
+    ],
+    "label": "Archaellum",
+    "text": "measured in Halobacterium salinarum, another salt-loving archaeon that swims, and not a measurement of Haloferax: no open paper read gives the length and the turn of its own archaellum (looked for in Europe PMC's open-access papers on 23 December 2026). “b = 0.22 μm (archaellum helix radius), L = 4.3 μm (archaellum length), p = 2.1 μm (archaellum helix pitch), and r = 7 nm (archaellum radius)”; ours, not the paper's: a filament of that radius is 14 nm thick",
+    "sources": [
+     "catalogue:iwata2019"
+    ],
+    "relative": "Halobacterium salinarum"
+   },
+   "illustration": "filament"
   },
   {
    "id": "putative-storage-granule",
@@ -6999,7 +7020,7 @@
      "haloferax:bridges"
     ]
    },
-   "no_size": "The paper identifies a candidate granule in Fig. 1. Its diameter is unreported here."
+   "no_size": "The paper points to a candidate granule in its Fig. 1 and gives no diameter. No open paper read gives one of a storage granule in Haloferax (looked for in Europe PMC's open-access papers on 23 December 2026). What this body holds is unknown, so a known granule's size, a relative's or a general one, would say more of it than the paper does: it stays a card."
   }
  ]
 }

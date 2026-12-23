@@ -66,6 +66,32 @@
      "accessed": "2026-11-20"
     }
    }
+  },
+  "mouse": {
+   "endoplasmic-reticulum": {
+    "shape": "sheet",
+    "drawn": {
+     "thick_nm": [
+      60
+     ]
+    },
+    "page_words": "near the thickness of the reticulum in the liver cells of a mouse",
+    "read": {
+     "by": "the visualizer's shelf agent",
+     "on": "2026-12-23",
+     "as": "Europe PMC full text PMC13061606",
+     "results": "Its Results, on Fig. 1b, of wild-type liver cells: lipid droplets “often juxtaposed to the ER with an average lumen width of around 50 nm”",
+     "method": "Liver tissue of mice frozen under high pressure, electron tomography (its Results and Methods)"
+    },
+    "working": "Ours, not the paper's: the paper gives the width of the space inside the reticulum; with a membrane of about 4 to 5 nm on each side of it a sheet is about 60 nm through, drawn 60 nm.",
+    "source": {
+     "text": "Wu and others (2026) CLCC1 governs ER bilayer equilibration to maintain lipid homeostasis. Nature 652(8109):471–480. Read as Europe PMC full text PMC13061606 on 23 December 2026.",
+     "doi": "10.1038/s41586-026-10161-y",
+     "licence": "CC BY-NC-ND 4.0, as the article states",
+     "class": "non-commercial",
+     "accessed": "2026-12-23"
+    }
+   }
   }
  }
 }

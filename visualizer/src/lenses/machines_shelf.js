@@ -17,7 +17,7 @@ import structures from "./parts/structures.js";
 import mitochondria from "./parts/mitochondria.js";
 import scenery from "./parts/scenery.js";
 import { UNIT_NM } from "./machines_layout.js";
-import { seeded } from "./parts/geometry.js";
+import { seeded, tubes } from "./parts/geometry.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -59,6 +59,16 @@ export const SIMPLE = {
   "copi-vesicle": { make: "coat", hue: "bioGolgi", words: "a small sphere of membrane studded with knobs that stand for its coat", choice: "the size above is the whole's, coat included, and how many knobs, how large and how thick the coat is are the picture's choice" },
   "endocytic-vesicle": { make: "tubules", hue: "bioWater", words: "a small sphere with short tubules, for the vesicles and tubules its source measured", choice: "the size above is the sphere's, and how many tubules, how long and how wide are the picture's choice" },
   rhabdite: { make: "spindle", hue: "bioSignal", words: "a slender body pointed at both ends", choice: "its width, how its ends taper and its shade are the picture's choice" },
+  // Shapes made at the size itself (`atSize`: `drawn`, in the view's units), where one number does not set the whole: what a source
+  // gives beside the first measure (a stack's height, how many cisternae, a helix's radius and pitch, each layer's thickness) is
+  // drawn at it, and `choice` names as the picture's only what the source left out.
+  "golgi-stack": { make: "stack", hue: "bioGolgi", words: "one separate stack of dished cisternae, with vesicles by their rims, not the ribbon of joined stacks of a vertebrate's cell", choice: (size) => `${[size?.cisternae ? null : "how many cisternae", size?.tall_um ? null : "how tall the stack is"].filter(Boolean).map((words) => `${words}, `).join("")}how wide each other cisterna is, how they curve, and the vesicles are the picture's choice` },
+  "tubular-reticulum": { make: "net", hue: "bioEr", words: "a patch of the reticulum's network of tubules, joined three at a time", choice: () => "how large the patch is, how far apart its tubules lie and how they bend are the picture's choice" },
+  "reticulum-sheets": { make: "sheets", hue: "bioEr", words: "a few sheets of the reticulum side by side, each folded gently along its length", choice: () => "how many sheets there are, how long and tall they are, how far apart they stand and how they fold are the picture's choice" },
+  filament: { make: "helix", hue: "bioSignal", words: "one filament as a helix", choice: (size) => `${size?.pitch_um ? "" : "its helix, which the source does not measure, and "}where its ends lie ${size?.pitch_um ? "is" : "are"} the picture's choice` },
+  "layered-envelope": { make: "layers", hue: "bioMembrane", words: "a patch of the cell's envelope, each layer set back from the one below it", choice: () => "how wide the patch is, how its layers are set back and the look of each are the picture's choice" },
+  nucleoid: { make: "thread", hue: "bioNucleus", words: "a thread wound through a see-through body that marks how far it reaches", choice: () => "the thread's course, its width and its length are the picture's choice, and it is far shorter than the DNA" },
+  vacuole: { make: "sac", hue: "bioWater", words: "a sac of one membrane, cut open", choice: () => "its rounded outline, its membrane's thickness and where it is cut open are the picture's choice" },
   "lipid-droplet": { make: "ball", hue: "bioFuel", shade: 0.35, words: "a plain sphere", choice: "its surface and shade are the picture's choice" },
 };
 
@@ -68,7 +78,10 @@ export function drawnSize(size) {
   const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
   const um = (values) => (middle(values) * 1000) / UNIT_NM;
   if (size.shape === "sphere" || size.shape === "lens") return { across: um(size.across_um) };
-  if (size.shape === "stack") return { cisterna: um(size.across_um) };
+  if (size.shape === "stack") return { cisterna: um(size.across_um), ...(size.tall_um ? { tall: um(size.tall_um) } : {}), ...(size.cisternae ? { cisternae: Math.round(middle(size.cisternae)) } : {}) };
+  if (size.shape === "tubule") return { tube: middle(size.thick_nm) / UNIT_NM };
+  if (size.shape === "helix") return { tube: middle(size.thick_nm) / UNIT_NM, long: um(size.long_um), ...(size.pitch_um ? { radius: um(size.radius_um), pitch: um(size.pitch_um) } : {}) };
+  if (size.shape === "layers") return { layers: size.layers.map(({ kind, thick_nm }) => ({ kind, thick: middle(thick_nm) / UNIT_NM })) };
   if (size.shape === "sheet") return { thick: middle(size.thick_nm) / UNIT_NM };
   if (size.shape === "capsule") return { across: um(size.across_um), long: um(size.long_um) };
   return null;
@@ -184,13 +197,9 @@ export function organelleModels(cell, kinds) {
         delete object.userData.pickFilter;
         delete object.userData.pick;
       });
-      const materials = new Set();
-      root.traverse((object) => {
-        for (const material of [object.material].flat().filter(Boolean)) {
-          materials.add(material);
-          if (material.userData?.twin) materials.add(material.userData.twin);
-        }
-      });
+      const box = boxOf(root), body = spec.model || spec.sets !== "capsule" ? null : capsuleOf(root);
+      lighten(root);
+      const materials = materialsOf(root);
       // The planes its materials are cut by: the nucleus's wedge (made in the cell's world, its frame times u), and the cell's cut
       // for a part that asks for it (in the frame), each made once and moved with the organelle (placeModel).
       const planes = [];
@@ -203,15 +212,185 @@ export function organelleModels(cell, kinds) {
         } else for (const plane of material.clippingPlanes || []) if (!planes.some((entry) => entry.plane === plane)) planes.push({ plane, scale: 1 / u });
       }
       if (cutUsed) planes.push({ plane: cut, scale: 1 });
-      const box = boxOf(root);
       // The model's own measure: given by its builder's constants, or, for a mitochondrion, its body's width and length as built,
       // or, for a centriole's barrel, its length (along x, as it lies) and its width as built.
-      const measure = spec.model ? { [spec.sets]: spec.model() } : spec.sets === "across" ? { across: Math.max(box.max.x - box.min.x, box.max.z - box.min.z) } : spec.barrel ? { long: box.max.x - box.min.x, across: Math.max(box.max.y - box.min.y, box.max.z - box.min.z) } : capsuleOf(root);
+      const measure = spec.model ? { [spec.sets]: spec.model() } : spec.sets === "across" ? { across: Math.max(box.max.x - box.min.x, box.max.z - box.min.z) } : spec.barrel ? { long: box.max.x - box.min.x, across: Math.max(box.max.y - box.min.y, box.max.z - box.min.z) } : body;
       out.set(kind, { kind, root, box, measure, planes, materials: [...materials], words: spec.words, mode });
     }
   }
   return out;
 }
+
+/** There to be pressed and never drawn (a thread or a net is thinner than a fingertip at the shelf's stop): `costOf` leaves it out. */
+const pressed = (geometry) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, visible: false }));
+
+/** The makes of SIMPLE built at the size itself: each adds its meshes to `root`, in the view's units, standing on y = 0 or above it. */
+const AT_SIZE = {
+  // One Golgi stack, lying: each cisterna a dished disc with a swollen rim, the widest `cisterna` across and the whole `tall`.
+  stack({ root, material, drawn }) {
+    const count = drawn.cisternae || 5, tall = drawn.tall || 0.3 * drawn.cisterna, step = tall / (count - 1 + 0.55 + 0.9), thick = 0.55 * step, bow = 0.9 * step;
+    const tops = [];
+    for (let level = 0; level < count; level++) {
+      // The widest in the middle of the stack, the others a little narrower toward both faces.
+      const share = count > 1 ? Math.abs(level - Math.floor(count / 2)) / Math.max(1, Math.floor(count / 2)) : 0, radius = (drawn.cisterna / 2) * (1 - 0.16 * share);
+      const rim = Math.min(0.62 * thick, 0.2 * radius), inner = radius - rim, at = (r) => bow * (r / (drawn.cisterna / 2)) ** 2;
+      const profile = [new THREE.Vector2(0.0001, -0.3 * thick)];
+      for (const r of [0.35, 0.7, 1]) profile.push(new THREE.Vector2(r * inner, at(r * inner) - 0.3 * thick));
+      for (let turn = -2; turn <= 2; turn++) profile.push(new THREE.Vector2(inner + rim * Math.cos((turn * Math.PI) / 5), at(radius) + 0.5 * thick * Math.sin((turn * Math.PI) / 4)));
+      for (const r of [1, 0.7, 0.35]) profile.push(new THREE.Vector2(r * inner, at(r * inner) + 0.3 * thick));
+      profile.push(new THREE.Vector2(0.0001, 0.3 * thick));
+      const disc = new THREE.Mesh(new THREE.LatheGeometry(profile, 36), material(0.22 - (0.5 * level) / Math.max(1, count - 1), { side: THREE.DoubleSide }));
+      disc.position.y = level * step + 0.5 * thick;
+      root.add(disc);
+      tops.push({ y: disc.position.y + at(radius), radius });
+    }
+    // The stack is just as tall as its size says, from its lowest membrane to its highest.
+    const { min, max } = boxOf(root), fit = tall / (max.y - min.y);
+    root.children.forEach((disc) => {
+      disc.scale.y = fit;
+      disc.position.y = (disc.position.y - min.y) * fit;
+    });
+    for (const top of tops) top.y = (top.y - min.y) * fit;
+    const random = seeded(4127), bud = Math.min(3, 0.5 * step + 1), stamp = new THREE.Object3D(), many = 3 * count;
+    const buds = new THREE.InstancedMesh(new THREE.SphereGeometry(bud, 10, 8), material(0.12), many);
+    for (let index = 0; index < many; index++) {
+      const { y, radius } = tops[index % count], turn = 2.39996 * index + 0.4 * random();
+      stamp.position.set(Math.cos(turn) * (radius + bud * (1.1 + 0.5 * random())), Math.max(bud, y), Math.sin(turn) * (radius + bud * (1.1 + 0.5 * random())));
+      stamp.updateMatrix();
+      buds.setMatrixAt(index, stamp.matrix);
+    }
+    buds.computeBoundingSphere();
+    root.add(buds);
+  },
+  // A patch of the tubular network: tubes `tube` across along the edges of a shaken honeycomb, so that three meet at each joint.
+  net({ root, material, drawn }) {
+    const random = seeded(2203), cell = 34, tube = drawn.tube, nodes = new Map(), edges = [];
+    const node = (x, z) => {
+      const key = `${Math.round(x)}|${Math.round(z)}`;
+      if (!nodes.has(key)) nodes.set(key, new THREE.Vector3(x + (random() - 0.5) * 0.55 * cell, 0.5 * tube + 1 + random() * 0.35 * cell, z + (random() - 0.5) * 0.55 * cell));
+      return key;
+    };
+    const wide = Math.sqrt(3) * cell;
+    for (let row = -2; row <= 2; row++) for (let column = -2; column <= 2; column++) {
+      const x = (column + (row % 2 ? 0.5 : 0)) * wide, z = row * 1.5 * cell;
+      const ring = Array.from({ length: 6 }, (_, corner) => node(x + cell * Math.sin((corner * Math.PI) / 3), z + cell * Math.cos((corner * Math.PI) / 3)));
+      ring.forEach((from, corner) => {
+        const pair = [from, ring[(corner + 1) % 6]].sort().join(">");
+        if (!edges.includes(pair)) edges.push(pair);
+      });
+    }
+    const list = edges.map((pair) => {
+      const [a, b] = pair.split(">").map((key) => nodes.get(key)), middle = a.clone().lerp(b, 0.5).add(new THREE.Vector3((random() - 0.5) * 9, (random() - 0.5) * 5, (random() - 0.5) * 9));
+      middle.y = Math.max(middle.y, 0.5 * tube);
+      return { path: new THREE.CatmullRomCurve3([a, middle, b]), segments: 4, radius: tube / 2 };
+    });
+    root.add(new THREE.Mesh(tubes(list, 7), material(0)));
+    const joints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.62 * tube, 7, 5), material(0.05), nodes.size), stamp = new THREE.Object3D();
+    [...nodes.values()].forEach((at, index) => {
+      stamp.position.copy(at);
+      stamp.updateMatrix();
+      joints.setMatrixAt(index, stamp.matrix);
+    });
+    joints.computeBoundingSphere();
+    root.add(joints);
+    const box = boxOf(root), size = box.getSize(new THREE.Vector3()), plate = pressed(new THREE.BoxGeometry(size.x, size.y, size.z));
+    plate.position.copy(box.getCenter(new THREE.Vector3()));
+    root.add(plate);
+  },
+  // A few sheets of the reticulum on edge, side by side, each `thick` through with rounded corners, folded in step along its length.
+  sheets({ root, material, drawn }) {
+    const { thick } = drawn, many = 5, apart = 3.4 * thick, long = 28 * thick, tall = 11 * thick;
+    for (let sheet = 0; sheet < many; sheet++) {
+      const wide = long * (1 - 0.07 * Math.abs(sheet - 2)), high = tall * (1 - 0.1 * ((sheet * 2) % 3)), slab = new THREE.BoxGeometry(wide, high, thick, 30, 8, 1), at = slab.getAttribute("position");
+      for (let index = 0; index < at.count; index++) {
+        const x = at.getX(index), y = at.getY(index), u = (2 * x) / wide, v = (2 * y) / high;
+        // The corners drawn in, so that a sheet's outline is a rounded one; then the fold, the same for each sheet at one place.
+        const roundX = x * (1 - 0.1 * v ** 4), roundY = y * (1 - 0.34 * u ** 6);
+        at.setXYZ(index, roundX, roundY + tall / 2, at.getZ(index) + (sheet - (many - 1) / 2) * apart + 1.5 * thick * Math.sin((roundX * 2 * Math.PI) / (17 * thick)));
+      }
+      slab.computeVertexNormals();
+      root.add(new THREE.Mesh(slab, material(0.12 - 0.06 * sheet)));
+    }
+    const { min } = boxOf(root);
+    for (const mesh of root.children) mesh.position.y = -min.y;
+  },
+  // A filament lying along the shelf: a helix of its own radius and pitch, or a slight wave where its source gives none.
+  helix({ root, material, drawn }) {
+    const { tube, long } = drawn, radius = drawn.radius ?? 0.02 * long, pitch = drawn.pitch ?? long / 3, turns = long / pitch;
+    const steps = Math.max(24, Math.ceil(turns * 16));
+    const points = Array.from({ length: steps + 1 }, (_, index) => {
+      const t = index / steps, angle = 2 * Math.PI * turns * t;
+      return new THREE.Vector3((t - 0.5) * long, radius + tube / 2 + radius * Math.cos(angle), radius * Math.sin(angle));
+    });
+    root.add(new THREE.Mesh(tubes([{ path: new THREE.CatmullRomCurve3(points), segments: Math.min(360, steps * 3), radius: tube / 2 }], 8), material(0, { side: THREE.DoubleSide })));
+    const reach = Math.max(radius + tube / 2, 0.018 * long), body = pressed(new THREE.CylinderGeometry(reach, reach, long, 10).rotateZ(Math.PI / 2));
+    body.position.y = radius + tube / 2;
+    root.add(body);
+  },
+  // An envelope's patch: its layers from the cytoplasm's side up, each at its thickness, each a step back from the front of the
+  // one below. A wall is a mesh of crossing strands within its thickness; a gap between layers a pale filling.
+  layers({ root, material, drawn }) {
+    const wide = 14, deep = 9, solid = drawn.layers.filter(({ kind }) => kind !== "gap").length;
+    let y = 0, back = 0, seen = 0;
+    const slab = (thick, made, front) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(wide, thick, deep - front), made);
+      mesh.position.set(0, y + thick / 2, -front / 2);
+      root.add(mesh);
+    };
+    for (const { kind, thick } of drawn.layers) {
+      if (kind === "gap") {
+        const pale = material(0.45, { hue: "bioWater" });
+        Object.assign(pale, { transparent: true, opacity: 0.28, depthWrite: false });
+        slab(thick, pale, back + 0.9);
+      } else {
+        back = (seen * 0.42 * deep) / Math.max(1, solid - 1);
+        if (kind === "wall") {
+          const strand = 0.3 * thick, bars = [];
+          for (let x = -wide / 2 + strand; x < wide / 2; x += 0.95) bars.push([strand, deep - back, x, -back / 2, 0.3]);
+          for (let z = -deep / 2 + strand; z < deep / 2 - back; z += 0.95) bars.push([wide, strand, 0, z, 0.7]);
+          for (const [w, d, x, z, at] of bars) {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.6 * thick, d), material(0.1, { hue: "bioCyto" }));
+            bar.position.set(x, y + at * thick, z);
+            root.add(bar);
+          }
+        } else slab(thick, material(seen ? -0.12 : 0.06), back);
+        seen += 1;
+      }
+      y += thick;
+    }
+  },
+  // A nucleoid: one thread wound through an ellipsoid `long` by `across`, whose see-through skin marks how far it reaches.
+  thread({ root, material, drawn }) {
+    const random = seeded(8161), { across } = drawn, long = drawn.long ?? across, stretch = long / across, reach = 0.46 * across, points = [];
+    const at = new THREE.Vector3(0, 0, 0), way = new THREE.Vector3(1, 0, 0);
+    for (let step = 0; step < Math.round(150 * Math.sqrt(stretch)); step++) {
+      way.add(new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(1.7)).normalize();
+      const next = at.clone().addScaledVector(way, 0.2 * across), inside = Math.hypot(next.x / stretch, next.y, next.z);
+      if (inside > reach) {
+        way.set(-next.x / stretch, -next.y, -next.z).normalize();
+        next.copy(at).addScaledVector(way, 0.2 * across);
+      }
+      points.push(next.clone().setY(next.y + across / 2));
+      at.copy(next);
+    }
+    const path = new THREE.CatmullRomCurve3(points, true);
+    root.add(new THREE.Mesh(tubes([{ path, segments: points.length * 3, radius: 0.016 * across }], 5, true), material(-0.1)));
+    const skin = material(0.35);
+    Object.assign(skin, { transparent: true, opacity: 0.2, depthWrite: false });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(across / 2, 36, 24).scale(stretch, 1, 1), skin);
+    body.position.y = across / 2;
+    root.add(body);
+  },
+  // A sac of one thin membrane, `across` wide and deep and `long` tall where its source gives a height, cut open toward the front.
+  sac({ root, material, drawn }) {
+    const { across } = drawn, tall = drawn.long ?? across, wedge = 1.7, start = Math.PI / 2 + wedge / 2 + 0.25, turn = 2 * Math.PI - wedge;
+    for (const [radius, shade] of [[across / 2, 0.02], [0.985 * (across / 2), 0.3]]) {
+      const wall = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 30, start, turn).scale(1, tall / across, 1), material(shade, { side: THREE.DoubleSide }));
+      wall.position.y = tall / 2;
+      root.add(wall);
+    }
+  },
+};
 
 /**
  * A simple model of an organelle the Cell view has no model of (SIMPLE), at one unit across, in the shape `placeModel` and
@@ -219,7 +398,7 @@ export function organelleModels(cell, kinds) {
  * sphere, or a capsule where its size gives a length. Every material carries its hue and shade (`look`), so a change of
  * theme repaints it. Its cut is made in the geometry (a sphere with a wedge left out toward the camera), not by clipping.
  */
-export function simpleModel(kind, { long = 1 } = {}) {
+export function simpleModel(kind, { long = 1, drawn = null } = {}) {
   const spec = SIMPLE[kind] || { make: long > 1 ? "capsule" : "ball", hue: "ghost", words: long > 1 ? "a plain capsule" : "a plain sphere", choice: "" };
   const materials = [];
   const material = (shade = 0, { side = THREE.FrontSide, roughness = 0.42, hue = spec.hue } = {}) => {
@@ -231,7 +410,13 @@ export function simpleModel(kind, { long = 1 } = {}) {
   const root = new THREE.Group();
   // The wedge left out of a shell faces the bench's camera (toward +z, a little to one side, as the nucleus's is opened).
   const wedge = 1.9, open = { start: Math.PI / 2 + wedge / 2 + 0.25, length: Math.PI * 2 - wedge };
-  const shell = (radius, shade) => new THREE.Mesh(new THREE.SphereGeometry(radius, 36, 20, open.start, open.length), material(shade, { side: THREE.DoubleSide }));
+  const shell = (radius, shade) => new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 18, open.start, open.length), material(shade, { side: THREE.DoubleSide }));
+  if (AT_SIZE[spec.make]) {
+    if (!drawn) return null;
+    AT_SIZE[spec.make]({ root, material, drawn });
+    lighten(root);
+    return { kind, root, box: boxOf(root), measure: { ...drawn }, atSize: true, planes: [], materials: [...materialsOf(root)], words: spec.words, choice: spec.choice, simple: true };
+  }
   if (spec.make === "envelope") {
     const membrane=new THREE.Mesh(new THREE.BoxGeometry(3.4,.09,2.12),material(.04,{hue:"bioCell"}));
     membrane.position.y=-.045;
@@ -300,7 +485,7 @@ export function simpleModel(kind, { long = 1 } = {}) {
       const outer = 0.5 - layer * 2.2 * step;
       root.add(shell(outer, 0.08), shell(outer - step * 0.55, -0.05));
     }
-    root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5 - layers * 2.2 * step + step * 0.6, 28, 18), material(-0.45, { roughness: 0.7 })));
+    root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5 - layers * 2.2 * step + step * 0.6, 24, 16), material(-0.45, { roughness: 0.7 })));
   } else if (spec.make === "coat") {
     // The vesicle's membrane, and knobs spread evenly over it (a Fibonacci lattice), reaching half a unit from its middle.
     root.add(new THREE.Mesh(new THREE.SphereGeometry(0.37, 32, 22), material(0.15)));
@@ -330,8 +515,113 @@ export function simpleModel(kind, { long = 1 } = {}) {
     root.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 28).rotateZ(Math.PI / 2), material(0)));
   } else root.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28), material(0, { roughness: 0.3 })));
   const box = boxOf(root);
-  const measure = spec.make === "envelope" ? {thick:1} : ["bridge","tubular-cristae","capsule","spindle"].includes(spec.make) ? { across: 1, long } : { across: 1 };
-  return { kind, root, box, measure, planes: [], materials, words: spec.words, choice: spec.choice, simple: true };
+  const measure = spec.make === "envelope" ? {thick:1} : ["bridge","tubular-cristae","capsule","spindle"].includes(spec.make) ? { across: spec.make === "bridge" ? box.max.y - box.min.y : 1, long } : { across: 1 };
+  lighten(root);
+  return { kind, root, box, measure, planes: [], materials: [...materialsOf(root)], words: spec.words, choice: spec.choice, simple: true };
+}
+
+/**
+ * An instanced shape's geometry with fewer faces (a capsule, a sphere or a disc of three.js's own, made again by its own
+ * parameters), for a shape of which a model draws dozens, each a few pixels across at the shelf's stop; null for any other.
+ */
+function plainer({ type, parameters: p }) {
+  if (type === "CapsuleGeometry") return new THREE.CapsuleGeometry(p.radius, p.length ?? p.height, 2, 6);
+  if (type === "SphereGeometry" && p.widthSegments > 8) return new THREE.SphereGeometry(p.radius, 8, 6);
+  // A flat speck (the chromatin cut across): its upper face alone, all that is seen of it.
+  if (type === "CylinderGeometry" && p.height < 0.2 * p.radiusTop) return new THREE.CircleGeometry(p.radiusTop, 6).rotateX(-Math.PI / 2).translate(0, p.height / 2, 0);
+  return null;
+}
+
+/** The size of a plain sphere's mesh on the shelf: smooth to its rim at the size a chosen organelle is framed at, and no finer. */
+const ROUND = [48, 32];
+
+/**
+ * A mesh of tubes as three.js's TubeGeometry lays them, a grid of rings of points, one tube or many joined in one, with
+ * fewer rings: of thin round strands (the chromatin's, of six sides) every fourth ring and every second side, an eighth of
+ * the faces; of a wall that stands along a path (a sheet of the reticulum, a cisterna, of ten) every second ring, half of them. The points kept are the
+ * tube's own. Null where the mesh is not such a grid.
+ */
+function plainerTubes(geometry) {
+  const index = geometry.index?.array, sides = index?.length > 6 ? index[1] - index[0] - 1 : 0;
+  if (!["BufferGeometry", "TubeGeometry"].includes(geometry.type) || ![6, 10].includes(sides) || index.length % (6 * sides)) return null;
+  const [along, round] = sides === 6 ? [4, 2] : [2, 1];
+  const across = sides + 1, out = [];
+  let start = 0;
+  const rings = index.length / (6 * sides), at = (ring) => index[6 * sides * ring];
+  for (let ring = 1; ring <= rings; ring++) {
+    if (ring < rings && at(ring) === at(ring - 1) + across) continue;
+    // One strand: its rings from `start` to `ring`, the last of them its end.
+    for (let from = start; from < ring; from += along) {
+      const low = at(start) + (from - start) * across, high = at(start) + (Math.min(ring, from + along) - start) * across;
+      for (let side = 0; side < sides; side += round) out.push(low + side, high + side, low + side + round, high + side, high + side + round, low + side + round);
+    }
+    start = ring;
+  }
+  const made = new THREE.BufferGeometry();
+  for (const name of ["position", "normal"]) made.setAttribute(name, geometry.attributes[name]);
+  return made.setIndex(out);
+}
+
+/**
+ * A model made light enough to stand on a shelf beside a dozen others and the whole bench (CEILING, machines_layout.js): its
+ * small instanced shapes and its thin strands with fewer faces, and its solid parts that differ only in shade joined into one
+ * mesh, each part's faces wearing its own shade (`fused`, coloured in `paintModel`). Nothing is moved, and no size changes. What is
+ * see-through, cut by a plane, made of lines or dots, or there only to be pressed stays as it was built.
+ */
+function lighten(root) {
+  root.updateMatrixWorld(true);
+  const inside = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map();
+  root.traverse((object) => {
+    if (!object.isMesh || Array.isArray(object.material) || object.material.visible === false) return;
+    const { material, geometry } = object;
+    if (object.isInstancedMesh) {
+      object.geometry = plainer(geometry) || geometry;
+      return;
+    }
+    if (geometry.type === "SphereGeometry" && geometry.parameters.widthSegments > ROUND[0] && geometry.parameters.phiLength === Math.PI * 2) object.geometry = new THREE.SphereGeometry(geometry.parameters.radius, ...ROUND);
+    else object.geometry = plainerTubes(geometry) || geometry;
+    if (!material.userData?.look || material.transparent || material.clippingPlanes?.length || material.userData.look.clip) return;
+    const key = [material.type, material.side, material.roughness, material.metalness, material.flatShading].join("|");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(object);
+  });
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const position = [], normal = [], index = [], fused = [], point = new THREE.Vector3(), turn = new THREE.Matrix3(), place = new THREE.Matrix4();
+    for (const object of list) {
+      place.multiplyMatrices(inside, object.matrixWorld);
+      turn.getNormalMatrix(place);
+      const { attributes, index: own } = object.geometry, start = position.length / 3;
+      for (let at = 0; at < attributes.position.count; at++) {
+        position.push(...point.fromBufferAttribute(attributes.position, at).applyMatrix4(place));
+        normal.push(...point.fromBufferAttribute(attributes.normal, at).applyMatrix3(turn).normalize());
+      }
+      for (let at = 0; at < (own ? own.count : attributes.position.count); at++) index.push(start + (own ? own.getX(at) : at));
+      fused.push({ look: object.material.userData.look, start, count: attributes.position.count });
+      object.removeFromParent();
+    }
+    const made = new THREE.BufferGeometry();
+    made.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    made.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    made.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(position.length), 3));
+    made.setIndex(index);
+    const material = list[0].material.clone();
+    material.vertexColors = true;
+    material.userData = { look: { ...list[0].material.userData.look }, fused: { colours: made.attributes.color, parts: fused } };
+    root.add(new THREE.Mesh(made, material));
+  }
+}
+
+/** The materials a model wears now, a material's twin with it. */
+function materialsOf(root) {
+  const materials = new Set();
+  root.traverse((object) => {
+    for (const material of [object.material].flat().filter(Boolean)) {
+      materials.add(material);
+      if (material.userData?.twin) materials.add(material.userData.twin);
+    }
+  });
+  return materials;
 }
 
 /** The extent of a group's drawn objects, each copy of an instanced shape placed. */
@@ -368,6 +658,7 @@ function capsuleOf(root) {
  */
 export function scaleFor(model, drawn) {
   if (!model?.measure || !drawn) return null;
+  if (model.atSize) return new THREE.Vector3(1, 1, 1); // made at its size
   const { measure } = model;
   if (drawn.across !== undefined && drawn.long !== undefined && measure.long) return new THREE.Vector3(drawn.long / measure.long, drawn.across / measure.across, drawn.across / measure.across);
   for (const key of ["across", "thick", "cisterna"]) if (drawn[key] !== undefined && measure[key]) return new THREE.Vector3().setScalar(drawn[key] / measure[key]);
@@ -399,12 +690,23 @@ export function placeModel(model, { scale, turn = 0, at = new THREE.Vector3() })
 export function paintModel(model, palette = {}) {
   const white = new THREE.Color(1, 1, 1), black = new THREE.Color(0, 0, 0);
   for (const material of model.materials) {
-    const look = material.userData?.look;
+    const { look, fused } = material.userData || {};
     if (!look || !material.color) continue;
-    const colour = new THREE.Color(palette[look.hue] || palette.ghost || "#8a96a3");
-    if (look.shade > 0) colour.lerp(white, look.shade);
-    else if (look.shade < 0) colour.lerp(black, -look.shade);
-    material.color.copy(colour);
+    const worn = ({ hue, shade }) => {
+      const colour = new THREE.Color(palette[hue] || palette.ghost || "#8a96a3");
+      return shade > 0 ? colour.lerp(white, shade) : shade < 0 ? colour.lerp(black, -shade) : colour;
+    };
+    if (!fused) {
+      material.color.copy(worn(look));
+      continue;
+    }
+    // Parts joined in one mesh: each part's faces in its own shade.
+    material.color.set(1, 1, 1);
+    for (const { look: own, start, count } of fused.parts) {
+      const colour = worn(own);
+      for (let at = start; at < start + count; at++) fused.colours.setXYZ(at, colour.r, colour.g, colour.b);
+    }
+    fused.colours.needsUpdate = true;
   }
 }
 

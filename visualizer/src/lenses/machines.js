@@ -21,7 +21,7 @@ import { fitView, plaqueMesh } from "./laws_marks.js";
 import { buildMachine, describeMachinePart, ringGeometry } from "./machine_parts.js";
 import { loadBeside } from "./protein_shelves.js";
 import { IONS, PREFIX, kindOf, byFamily, organelleKind } from "./machines_data.js";
-import { catalogueOf, describe as describeItem, describePart, engineWords, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote } from "./machines_card.js";
+import { catalogueOf, describe as describeItem, describePart, engineWords, sections as listSections, levelsOf, shapeWords, speciesLabel, SHAPE_LEVEL, SWATCH, groupSwatch, NONE_FOUND, noneFoundNote, sizeInBars, sizeShort } from "./machines_card.js";
 import { h } from "../ui/dom.js";
 import { loadShape, buildShape } from "./machine_shape.js";
 import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
@@ -56,7 +56,7 @@ export const MARKS = [
   { id: SWATCH.sized, label: "A shape: drawn to scale from a size in hand", description: "A simple shape at a size in hand, every one at the same scale (the scale bar on the bench is 100 nm): a size a paper or a species' file gives, or the viewer's own measure from a structure of the Protein Data Bank. Where that structure is a relative's (another organism's, or a near relative of the protein), the panel says so first. Shapes, not structures.", when: (lens) => lens.counts.sized > 0 },
   { id: SWATCH.card, label: "A card: no size in hand, not to scale", description: "A machine whose size no source in hand gives: a card with its name, the same size for all. It is a label, not a shape.", when: (lens) => lens.counts.cards > 0 },
   { id: "mach-found", label: "Forward: found; faint: not found", description: "While a search is set, the machines it finds stand as they are and the rest fade.", when: (lens) => Boolean(lens.query) },
-  { id: SWATCH.organelle, label: "On the shelf: organelles, at the same scale", description: "Behind the bench, the cell's organelles at the bench's one scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail at the side travels between the bench and the shelf.", when: (lens) => (lens.organelles?.length || 0) > 0 },
+  { id: SWATCH.organelle, label: "On the shelf: organelles or cell structures, at the same scale", description: "Behind the bench, the cell's organelles, or a bacterium's or an archaeon's cell structures, at the bench's one scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one that suits its cell, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in the species' own cells or a close relative's, or a general figure); one with no size in hand is a card. The rail at the side travels between the bench and the shelf.", when: (lens) => (lens.organelles?.length || 0) > 0 },
   { id: SWATCH.chosen, label: "Blue light: your choice", description: "The machine you chose rises from its tray and is lit; a part or a chain you chose in it is lit the same blue.", when: () => true },
 ];
 export const MACHINES_NOTE = "The bench, the trays and the scale bar's line are the room, and stand for nothing; a tray's colour is the group's.";
@@ -339,17 +339,18 @@ export class MachinesLens {
     let models = new Map();
     try {
       // Only those with a size in hand are built: the others stand as cards.
-      if (cell.shape) models = organelleModels(cell, this.organelles.filter((item) => item.size).map((item) => item.kind.id).filter((kind) => SHELF_MODELS[kind]));
+      if (cell.shape) models = organelleModels(cell, this.organelles.filter((item) => item.size && !item.entry?.illustration).map((item) => item.kind.id).filter((kind) => SHELF_MODELS[kind]));
     } catch (error) {
       console.warn(`the shelf's models could not be built: ${error.message}`);
     }
     const placed = [], made = new Map();
     for (const item of this.organelles) {
       const drawn = drawnSize(item.size);
-      // No model in the Cell view, a size in hand: a simple model of its own (machines_shelf.js, SIMPLE), an illustration; a kind
-      // with none there, a plain sphere, or a capsule where its size gives a length.
+      // No model in the Cell view, or one that does not suit this species' cell (its entry then names another: `illustration`), and a
+      // size in hand: a simple model of its own (machines_shelf.js, SIMPLE), an illustration; a kind with none there, a plain
+      // sphere, or a capsule where its size gives a length.
       const illustration = item.entry?.illustration || item.kind.id;
-      const model = models.get(item.kind.id) || (drawn && !SHELF_MODELS[illustration] ? simpleModel(illustration, { long: drawn.long ? drawn.long / drawn.across : 1 }) : null);
+      const model = models.get(item.kind.id) || (drawn && !SHELF_MODELS[illustration] ? simpleModel(illustration, { long: drawn.long && drawn.across ? drawn.long / drawn.across : 1, drawn }) : null);
       const scale = model ? scaleFor(model, drawn) : null;
       if (!scale) {
         placed.push({ id: item.id, item });
@@ -1075,11 +1076,13 @@ export class MachinesLens {
   drawnWords(id) {
     const item = this.item(id), illustration = item?.entry?.illustration || item?.kind?.id;
     const model = SHELF_MODELS[illustration], simple = SIMPLE[illustration];
-    if (item?.entry?.illustration && simple) return `${simple.words[0].toUpperCase()}${simple.words.slice(1)}. The scale follows the cited dimensions and ${simple.choice}.`;
+    const words = simple && `${simple.words[0].toUpperCase()}${simple.words.slice(1)}`, choice = typeof simple?.choice === "function" ? simple.choice(item?.size) : simple?.choice;
     if (item?.entry?.named?.where === "shelf" && !item.size) return "A labelled card on the shelf.";
-    const plank = item?.size && this.plankOf(id) === "small" ? " It stands on the small organelles' own plank, between the bench and the shelf." : "";
-    // The Cell view has no model of it: a simple model of its own (machines_shelf.js), whose every part but the size is the picture's choice.
-    if (!model && simple && item?.size) return `${simple.words.charAt(0).toUpperCase()}${simple.words.slice(1)}, at the size above: a simple model of its own, since the Cell view has none; ${simple.choice}. An illustration, at the bench's one scale.${plank}`;
+    if (item?.entry?.named?.where === "shelf" && simple) return `${words}. The scale follows the cited dimensions and ${choice}.`;
+    const plank = item?.size && this.plankOf(id) === "small" ? ` It stands on the small ${this.shelfLabel.toLowerCase()}' own plank, between the bench and the shelf.` : "";
+    // The Cell view has no model of it, or one of another kind of cell's: a simple model of its own (machines_shelf.js), whose every
+    // part but the size is the picture's choice.
+    if (!model && simple && item?.size) return `${words}, at the size above: a simple model of its own, since the Cell view has ${SHELF_MODELS[item.kind.id] ? "no such model" : "none"}; ${choice}. An illustration, at the bench's one scale.${plank}`;
     if (!model && item?.size) return `A plain ${item.size.long_um ? "capsule" : "sphere"} at the size above: the Cell view has no model of it. An illustration, at the bench's one scale.${plank}`;
     if (!model) return item ? (simple ? `No size in hand: a card on the shelf, not to scale. With a size it would stand as ${simple.words}, a simple model of its own, since the Cell view has none.` : "No model of it in the Cell view: a card on the shelf, not to scale.") : null;
     if (!item.size) return `No size in hand: a card on the shelf, not to scale. The Cell view draws it as ${model.words}.`;
@@ -1308,7 +1311,7 @@ export class MachinesLens {
         // A species whose dossier looks by family: how many machines its own records name, and how many are candidates by family.
         stats: structural?.structures ? [[structural.machines, "3D entries"], [structural.structures, "PDB records"], ...(structural.organelles ? [[structural.organelles, this.shelfLabel.toLowerCase()]] : [])] : counts.family || counts.none ? [[counts.named, "named by its own records"], [counts.family, "candidates by family"], [counts.laws, "in the law inventory"]] : [[counts.machines, "machines"], [counts.sized, "drawn to scale"], [counts.laws, "in the law inventory"]],
         own: () => this.cardNoneFound(),
-        text: structural?.structures ? `Choose an entry to inspect its measured surface and individual chains. Related experimental structures are listed on each card. Use the scale rail to visit the ${this.shelfLabel.toLowerCase()} shelf.` : `Illustration: simple shapes at a size in hand (a paper's, a species file's, or the viewer's own measure from a structure, some of them a relative's: each panel says whose), not structures, and cards where no size is in hand. ${engineWords(this.catalogue, this.species)}${counts.laws ? " The membrane machines in the tray of moving ions are units of the law inventory; each panel says what the inventory states of its laws, and which of them an active model declares." : ""}${this.organelles.length ? ` Behind the bench, a shelf holds ${label}'s organelles at the same scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in one cell type, or a general figure); one with no size in hand is a card. The rail travels between them.` : ""}`,
+        text: structural?.structures ? `Choose an entry to inspect its measured surface and individual chains. Related experimental structures are listed on each card. Use the scale rail to visit the ${this.shelfLabel.toLowerCase()} shelf.` : `Illustration: simple shapes at a size in hand (a paper's, a species file's, or the viewer's own measure from a structure, some of them a relative's: each panel says whose), not structures, and cards where no size is in hand. ${engineWords(this.catalogue, this.species)}${counts.laws ? " The membrane machines in the tray of moving ions are units of the law inventory; each panel says what the inventory states of its laws, and which of them an active model declares." : ""}${this.organelles.length ? ` Behind the bench, a shelf holds ${label}'s ${this.shelfLabel.toLowerCase()} at the same scale, the small ones on a plank of their own: each drawn with the Cell view's model of it where there is one that suits its cell, else with a simple model, an illustration, at a size its panel gives with its source (a measurement in this species' own cells or a close relative's, or a general figure: the panel says which first)${this.organelles.some((item) => !item.sized) ? "; one with no size in hand is a card" : ""}. The rail travels between them.` : ""}`,
         sources: [
           { name: "The species' files and their own proteins", holds: "which machines each species has, how many, and the proteins its data marks with each (tools/build_catalogue.py)", licence: "each source's own, named in each panel; the files are the project's own, MIT" },
           { name: "Sizes", holds: "from the species' files, each with its sources (the attachment organelle's length); from the flagellar motor's own file; and the viewer's own measures from entries of the Protein Data Bank (the ribosome), each naming its entry, its definition and its tool", licence: "each source's own, named in each panel; the Protein Data Bank's entries CC0 1.0" },
@@ -1501,31 +1504,12 @@ export class MachinesLens {
 
   /** How many of the bench's 100 nm scale bars an organelle's size makes, in words, by what its size states. */
   barsWords(item) {
-    const size = item.size;
-    if (!size) return "a card: no size in hand";
-    const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
-    // Its size in its own unit first, then how many of the bench's own etched bars (100 nm, whatever the page's bar reads) it makes.
-    const bars = (nm) => `${Number((nm / 100).toPrecision(3)).toLocaleString("en-US")} of the bench's bars`;
-    const um = (value) => `${Number(value.toPrecision(3))} µm`;
-    if (size.shape === "sphere" || size.shape === "lens") return `${um(middle(size.across_um))} across, ${bars(middle(size.across_um) * 1000)}`;
-    if (size.width_choice) return `${um(middle(size.long_um))} long, ${bars(middle(size.long_um) * 1000)}; its width is the picture's choice`;
-    if (size.shape === "capsule") return `${um(middle(size.across_um))} across and ${um(middle(size.long_um))} long, ${bars(middle(size.across_um) * 1000)} across`;
-    if (size.shape === "stack") return `${um(middle(size.across_um))} across, ${bars(middle(size.across_um) * 1000)}`;
-    if (size.shape === "sheet") return `a sheet ${Number(middle(size.thick_nm).toPrecision(3))} nm thick`;
-    return "";
+    return sizeInBars(item.size);
   }
 
   /** An organelle's size in a few words, for its name at a stop: its width, or its width and length, a cisterna's, or a sheet's. */
   sizeShort(item) {
-    const size = item.size;
-    if (!size) return "a card";
-    const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
-    const um = (value) => `${Number(value.toPrecision(3))} µm`;
-    if (size.width_choice) return `${um(middle(size.long_um))} long`;
-    if (size.shape === "capsule") return `${Number(middle(size.across_um).toPrecision(3))} by ${um(middle(size.long_um))}`;
-    if (size.shape === "stack") return `cisternae ${um(middle(size.across_um))}`;
-    if (size.shape === "sheet") return `sheets ${Number(middle(size.thick_nm).toPrecision(3))} nm`;
-    return um(middle(size.across_um));
+    return sizeShort(item.size);
   }
 
   /** The organelles in the order the shelf shows them: the shelf's plank first, then the small organelles' (the catalogue's order in each). */

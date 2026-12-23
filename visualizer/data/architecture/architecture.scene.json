@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-23T00:11:45Z",
+  "generated_at": "2026-12-23T11:58:38Z",
   "revision": "d2118347b",
   "revision_date": "2026-12-22",
   "dirty": false,
@@ -4757,6 +4757,13 @@
       "sources": [
        "wikipedia-autophagosome"
       ]
+     },
+     {
+      "label": "Mitochondrion",
+      "value": "heart muscle of C57BL/6 mice fed a standard diet, the paper's control group, beside the diabetic mice it studies: broken open while frozen and seen by scanning electron microscopy, its mitochondria were 1.02 ± 0.31 µm long and 0.61 ± 0.19 µm wide (the paper gives them in nanometres). By serial sections put together in three dimensions the same paper gives a greater length, 1.68 ± 0.97 µm",
+      "sources": [
+       "wang2025"
+      ]
      }
     ],
     "parts": {
@@ -4809,6 +4816,13 @@
      "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
      "class": "permissive",
      "accessed": "2026-11-20"
+    },
+    "wang2025": {
+     "text": "Wang and others (2025) Mitochondrial ultrastructural pathology in diabetic cardiomyopathy: integrated analysis via scanning electron microscopy and 3D visualization imaging. Cardiovascular Diabetology 24:331. Section “Freeze-fracture SEM observations of mitochondria” and Fig. 6C. Read as Europe PMC full text PMC12345013.",
+     "doi": "10.1186/s12933-025-02884-5",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -4934,6 +4948,13 @@
        "value": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
        "sources": [
         "wikipedia-autophagosome"
+       ]
+      },
+      {
+       "label": "Mitochondrion",
+       "value": "heart muscle of C57BL/6 mice fed a standard diet, the paper's control group, beside the diabetic mice it studies: broken open while frozen and seen by scanning electron microscopy, its mitochondria were 1.02 ± 0.31 µm long and 0.61 ± 0.19 µm wide (the paper gives them in nanometres). By serial sections put together in three dimensions the same paper gives a greater length, 1.68 ± 0.97 µm",
+       "sources": [
+        "wang2025"
        ]
       }
      ],
@@ -5955,6 +5976,36 @@
       "sources": [
        "uniprot"
       ]
+     },
+     {
+      "label": "Nucleus",
+      "value": "in the fly's embryo as its fourteenth nuclear cycle begins, one paper gives “the nuclear diameter (4∼8 µm at early cycle 14)”. In the larva, cells whose chromosomes are copied many times over without dividing have larger ones: 11.1 µm across on average in the proventriculus of its gut and 26.8 µm in its salivary glands, by another paper",
+      "sources": [
+       "he2013",
+       "bondarenko2020"
+      ]
+     },
+     {
+      "label": "Endoplasmic reticulum",
+      "value": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see",
+      "sources": [
+       "yalcin2017"
+      ]
+     },
+     {
+      "label": "Golgi apparatus",
+      "value": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell",
+      "sources": [
+       "tago2024"
+      ]
+     },
+     {
+      "label": "Mitochondrion",
+      "value": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each",
+      "sources": [
+       "li2023",
+       "matsuo2025"
+      ]
      }
     ],
     "parts": {
@@ -5976,6 +6027,48 @@
      "licence": "CC BY 4.0",
      "class": "permissive",
      "accessed": "2026-11-15"
+    },
+    "he2013": {
+     "text": "He and Ma (2013) A spatial point pattern analysis in Drosophila blastoderm embryos evaluating the potential inheritance of transcriptional states. PLoS ONE 8(4):e60876. Its Results, on Figure 3. Read as Europe PMC full text PMC3621909.",
+     "doi": "10.1371/journal.pone.0060876",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "bondarenko2020": {
+     "text": "Bondarenko and Sharakhov (2020) Reorganization of the nuclear architecture in the Drosophila melanogaster Lamin B mutant lacking the CaaX box. Nucleus 11(1):283–298. Its Discussion and Table S2 as the Discussion gives it. Read as Europe PMC full text PMC7529411.",
+     "doi": "10.1080/19491034.2020.1819704",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "yalcin2017": {
+     "text": "Yalçın and others (2017) Modeling of axonal endoplasmic reticulum network by spastic paraplegia proteins. eLife 6:e23882. Its Results, on Figure 7B and C. Read as Europe PMC full text PMC5576921.",
+     "doi": "10.7554/eLife.23882",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "li2023": {
+     "text": "Li and others (2023) Milton assembles large mitochondrial clusters, mitoballs, to sustain spermatogenesis. Proceedings of the National Academy of Sciences 120(34):e2306073120. Its Results, on Fig. 4K and Fig. S4K. Read as Europe PMC full text PMC10450580.",
+     "doi": "10.1073/pnas.2306073120",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "tago2024": {
+     "text": "Tago and others (2024) Golgi clustering by the deficiency of COPI-SNARE in Drosophila photoreceptors. Frontiers in Cell and Developmental Biology 12:1442198. Its Introduction, and its Results, on Figure 4. Read as Europe PMC full text PMC11408282.",
+     "doi": "10.3389/fcell.2024.1442198",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "matsuo2025": {
+     "text": "Matsuo, Yamanaka and Inoue (2025) Marf- and Opa1-Dependent Formation of Mitochondrial Network Structure Is Required for Cell Growth and Subsequent Meiosis in Drosophila Males. International Journal of Molecular Sciences 26(20):9991. Its Results, on Figure 4. Read as Europe PMC full text PMC12562674.",
+     "doi": "10.3390/ijms26209991",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -6070,6 +6163,36 @@
        "value": "of the 49 units of the law inventory, 38 have proteins of the same family in the fly and 3 are built from another family; 2 were not found",
        "sources": [
         "uniprot"
+       ]
+      },
+      {
+       "label": "Nucleus",
+       "value": "in the fly's embryo as its fourteenth nuclear cycle begins, one paper gives “the nuclear diameter (4∼8 µm at early cycle 14)”. In the larva, cells whose chromosomes are copied many times over without dividing have larger ones: 11.1 µm across on average in the proventriculus of its gut and 26.8 µm in its salivary glands, by another paper",
+       "sources": [
+        "he2013",
+        "bondarenko2020"
+       ]
+      },
+      {
+       "label": "Endoplasmic reticulum",
+       "value": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see",
+       "sources": [
+        "yalcin2017"
+       ]
+      },
+      {
+       "label": "Golgi apparatus",
+       "value": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell",
+       "sources": [
+        "tago2024"
+       ]
+      },
+      {
+       "label": "Mitochondrion",
+       "value": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each",
+       "sources": [
+        "li2023",
+        "matsuo2025"
        ]
       }
      ],
@@ -9156,6 +9279,34 @@
       "sources": [
        "uniprot"
       ]
+     },
+     {
+      "label": "Nucleus",
+      "value": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper",
+      "sources": [
+       "pavlova2022"
+      ]
+     },
+     {
+      "label": "Golgi apparatus",
+      "value": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”",
+      "sources": [
+       "tan2016"
+      ]
+     },
+     {
+      "label": "Mitochondrion",
+      "value": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across",
+      "sources": [
+       "hou2026"
+      ]
+     },
+     {
+      "label": "Guard cell's vacuole",
+      "value": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it",
+      "sources": [
+       "mirasole2023"
+      ]
      }
     ],
     "parts": {
@@ -9212,6 +9363,34 @@
      "licence": "CC BY",
      "class": "permissive",
      "accessed": "2026-11-15"
+    },
+    "pavlova2022": {
+     "text": "Pavlova and others (2022) 2D morphometric analysis of Arabidopsis thaliana nuclei reveals characteristic profiles of different cell types and accessions. Chromosome Research 30(1):5–24. Its Results, on Table 1 and Fig. 3A. Read as Europe PMC full text PMC8942920.",
+     "doi": "10.1007/s10577-021-09673-2",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "tan2016": {
+     "text": "Tan and others (2016) Arabidopsis COG Complex Subunits COG3 and COG8 Modulate Golgi Morphology, Vesicle Trafficking Homeostasis and Are Essential for Pollen Tube Growth. PLoS Genetics 12(7):e1006140. Its Results, on Fig. 6. Read as Europe PMC full text PMC4957783.",
+     "doi": "10.1371/journal.pgen.1006140",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "hou2026": {
+     "text": "Hou and others (2026) MDP25-VDAC3 Complex Orchestrates Actin Remodeling and Mitochondrial Dynamics to Modulate Innate Immunity in Arabidopsis. Advanced Science 13(14):e13442. Its Results, on Figure 2C and Figure S4D, and its section 4.11. Read as Europe PMC full text PMC12970276.",
+     "doi": "10.1002/advs.202513442",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "mirasole2023": {
+     "text": "Mirasole and others (2023) Vacuolar control of stomatal opening revealed by 3D imaging of the guard cells. Scientific Reports 13:7647. Its Results, on Fig. 2 and Table S1. Read as Europe PMC full text PMC10175559.",
+     "doi": "10.1038/s41598-023-34273-x",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -9378,6 +9557,34 @@
        "value": "of the 49 units of the law inventory, 5 have proteins of the same family in the plant; 38 were not found, the gap junctions and the sodium-potassium pump among them",
        "sources": [
         "uniprot"
+       ]
+      },
+      {
+       "label": "Nucleus",
+       "value": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper",
+       "sources": [
+        "pavlova2022"
+       ]
+      },
+      {
+       "label": "Golgi apparatus",
+       "value": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”",
+       "sources": [
+        "tan2016"
+       ]
+      },
+      {
+       "label": "Mitochondrion",
+       "value": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across",
+       "sources": [
+        "hou2026"
+       ]
+      },
+      {
+       "label": "Guard cell's vacuole",
+       "value": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it",
+       "sources": [
+        "mirasole2023"
        ]
       }
      ],
