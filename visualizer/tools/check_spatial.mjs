@@ -2769,6 +2769,8 @@ try {
     // 3. Repeats: one in space at a time, the other a press away; on the card's chart every repeat a line in its case's tone.
     await evaluate(`${LENS}.setPlot("speed")`);
     await atRest();
+    // The chart's lines come when the plotted track is read, which on a busy machine can be after the scene is at rest.
+    await until(`${ROOT_}.querySelectorAll(".sp-chart:not(.sp-difference):not(.sp-sweep) path.sp-line").length > 0`, 20000);
     const repeatsRead = async (inSpace) => {
       const found = await evaluate(`({ arms: ${LENS}.arms.map((arm) => arm.run.id), pressed: [...${ROOT_}.querySelectorAll(".sp-repeat")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]), lines: [...${ROOT_}.querySelectorAll(".sp-chart:not(.sp-difference):not(.sp-sweep) path.sp-line")].map((line) => line.getAttribute("class")) })`);
       return { found, ok: same(found.arms, ["setting-held", inSpace]) && same(found.pressed, [["Repeat 0", String(inSpace === "as-set-0")], ["Repeat 1", String(inSpace === "as-set-1")]]) && same(found.lines.map((cls) => cls.replace("sp-line ", "")).sort(), ["sp-arm-0", "sp-arm-1", "sp-arm-1 sp-repeat-line"]) };
