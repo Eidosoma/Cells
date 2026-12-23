@@ -3718,6 +3718,24 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-waveA1-boxgeom-o2-20261223/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `37.7 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=crossrev,tiers,g1`, exact gated trial commits `36fc5593a526` [tree `dd5fbf9b7a87`] and `f3d118f22ef2` [tree `86e9ef3eab23`] landed bit-for-bit on `main` `07dde1695`):** `preflight` 0, `ruff` 0 (`10` `.py`), IDs `12,358 → 12,360` (`+2`, `0` missing), pre-lock `11/11` (`471 s`, `cold 0`), `crossrev` **`11/11` identical** (`342 s`, `cold 0`), full Tiers 1+2 **`530/530` `0 changed`** (`520` ran + `10` reused, `1,286 s`, `cold 0`), warm G1 **`113/113` equal** (`165 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D548: 23 Dec external review Wave A2 — manual-division historical propulsion replay (`7d1f0059e` → `8fa16e9e6`, closing Finding 4 & 8/8 engine findings) landed
+
+2026-12-23.
+
+- **Manual-division & non-dividing historical propulsion replay hardening (`review4-manual-division-history-20261223` `7d1f0059e60a` → `8fa16e9e61ec`, `3` files, `+0` pytest IDs; 23 Dec Review Finding 4):**
+  - Resolves Finding 4 in `src/cells/execution/live_session.py` (where re-reading a saved `0–4 ms` pre-propulsion segment after manual division and advancing to `6 ms` invented `107.625 nm` travel and halved daughter x-separation from `2 µm` to `1 µm`) and closes three deeper edge cases caught by independent audit:
+    1. Persists sparse `_BoundarySnapshot` records strictly on boundary mutations (divisions, propulsion/port/control changes) indexed by sorted `_boundary_times` with $O(\log K)$ `bisect` lookup (`len == 0` over `2,000` steady non-dividing steps; `0.99×` lookup ratio across `10,000` keys vs Round 1 $O(N^2)$).
+    2. Records explicit empty `_PropulsionSubSegment(couplings={})` on every `advance_to` segment executed without propulsion (removing the asymmetric `_record_empty_propulsion` split so `auto_trigger=False`, `auto_trigger=True` with `0` divisions, and `0→2→4 ms` all produce exact `0.000000 nm` on `0–4 ms` and identical `0–6 ms` travel while retaining the `_propulsion_subsegments is None` fallback strictly for manually constructed legacy segments).
+    3. Tags `LiveSegmentResult` with a non-serialized per-session `_session_token` so pre-reload (`load_snapshot`) and cross-session historical reads fail closed with `ConfigError`.
+    4. Persists immutable historical base port positions (`_end_port_positions` / `_BoundarySnapshot.port_positions`) so `BodyPropulsionStep.mapping` stays 0-ULP invariant across later multi-generation divisions and `set_port_positions` calls.
+  - Adds NumPy & compiled CPU JAX (`compile_count == 1`) regressions in `tests/unit/test_pump_composite_writers.py` and `tests/unit/test_rotary_load_restart_part10.py`.
+  - 2-round independent read-only audit (`/mnt/workspaces/Cells/review4-manual-div-audit-20261223/REVIEW.md`): **`APPROVE`** (`0` blockers, `0` nits; `8/8` core matrix + multi-gen + multi-toggle + rollback + fail-closed probes all PASS).
+- **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-waveA2-B-find4-m2-20261223/out-r2/restack/{stack.json,stack.log,gate/gate.log}`):**
+  - Initial 2-head stack run (`/mnt/workspaces/Cells/stack-waveA2-B-find4-m2-20261223/out-r2/`) caught a pre-lock `test_modules_surface.py` import guard on Head 2 (`m2-coupled-membrane-surface-20261223`), bisected cleanly to Head 2, and automatically restacked Head 1 (`review4-manual-division-history-20261223`) solo (M2 fixed in `fabd926ae`, audited `APPROVE`, and queued immediately next).
+  - **Restack PASS (`done = 0`, `39.7 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=lane`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `8fa16e9e61ec` [tree `d76bd83ceb97`] landed bit-for-bit on `main` `238d5e548`):** `preflight` 0, `ruff` 0 (`3` `.py`), IDs `12,360 → 12,360` (`+0`, `0` missing), pre-lock `8/8` (`148 s`, `cold 0`), `crossrev` **`11/11` identical** (`171 s`, `cold 0`), full Tiers 1+2 **`530/530` `0 changed`** (`522` ran + `8` reused, `1,810 s`, `cold 0`), warm G1 **`113/113` equal** (`255 s`, `cold 0`), privacy scan `0/0/0/0`.
+  - Closes all **8/8 engine findings** of the 23 December external review across D546–D548.
+
+
 
 
 

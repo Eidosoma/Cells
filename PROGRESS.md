@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D547).
+Last updated: 2026-12-23 UTC (post-D548).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D547; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D548; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D547)
+## Active tracks as of 2026-12-23 (D548)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 23 December 2026
+
+- **23 Dec external review Wave A2 — manual-division historical propulsion replay (`review4-manual-division-history-20261223` `7d1f0059e` → `8fa16e9e6`, closing Finding 4 & all 8/8 engine review findings) landed (D548):**
+  - `3` files (`src/cells/execution/live_session.py`, `tests/unit/test_pump_composite_writers.py`, `tests/unit/test_rotary_load_restart_part10.py`; `+0` IDs): adds sparse $O(1)$ steady-run `_BoundarySnapshot` persistence with $O(\log K)$ `bisect` lookup (`len == 0` over `2,000` steady steps, `0.99×` ratio across `10k` keys), records explicit empty propulsion sub-intervals on all `advance_to` segments (closing the `93.58 nm` non-dividing late-attachment divergence across `auto_trigger=False`/`True`/`0→2→4 ms`), tags segments with a non-serialized per-session `_session_token` failing closed on pre-reload/cross-session historical reads, and preserves 0-ULP historical `BodyPropulsionStep.mapping` port positions across multi-generation divisions (`compile_count == 1`). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review4-manual-div-audit-20261223/REVIEW.md)): **`APPROVE`**.
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-waveA2-B-find4-m2-20261223/out-r2/restack/gate/gate.log) PASS (`done = 0`, `39.7 min`, exact tree `d76bd83ceb97`):** `ruff 0` (`3` `.py`), IDs `12,360 → 12,360` (`+0`), pre-lock `8/8` (`148 s`), `crossrev` **`11/11` identical** (`171 s`), full Tiers 1+2 **`530/530` `0 changed`** (`1,810 s`), warm G1 **`113/113` equal** (`255 s`), cold `0`, privacy `0/0/0/0`.
 
 - **23 Dec external review Wave A1 — box-contact geometry/memory hardening (`c315929c6` → `36fc5593a`) & 2nd O2 declared machine `cells.machine.bacterial_flagellar_motor@1` + O2 defaults/validation/atomic publication (`687bb10be` → `f3d118f22`) landed as 2-head stack (D547):**
   - **Head 1 (`review4-box-geom-memory-20261223` `c315929c6` → `36fc5593a`, `3` files, `+0` IDs; Review Findings 1 full-run, 2, 3, 5):** double-double local-voxel `_box_overlap_stencils` (`continuum_grid.py`) eliminates NumPy's `3.47e-17` spurious face-touch overlap (`2.8 µm` exact `0.0`, `-1 ULP` preserved) and `32-ULP` translation occupancy drift (`27.2–10027.2 µm` `+0.0 ULP`), replaces quadratic `(P·K)^2` `footprints_overlap` with $O(PK \log(PK))$ lex-sort + static/device disabled-mode skip (`P=8, K=512` `48.01 → 0.173 MiB`, `277×` reduction across all 4 buffered paths), and adds full 20 ms compiled/host reversed-transfer regressions (`test_species_exchange.py` cold `120.91 s`, `22/22` true IEEE-754 HLO divides, `8/8` `0-diff` non-box jaxprs, Lean `80/80` + `16/16` PASS). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review4-box-geom-audit-20261223/REVIEW.md)): **`APPROVE`**.
