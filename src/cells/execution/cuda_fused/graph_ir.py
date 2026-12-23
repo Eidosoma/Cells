@@ -1,0 +1,3166 @@
+"""Declarative, self-verifying graph IR for the fused CUDA chemical-mechanical backend.
+
+Represents a coupled whole-cell chemical-mechanical-motor-field model as a flat,
+immutable, JSON-serializable specification with:
+
+- Species (internal biochemical species, internal/external boundary ports, and
+  bulk physical pools),
+- Reversible reactions with thermodynamically neutral kinetic modifiers (scaling
+  forward and reverse rates identically),
+- Active bioenergetic cycles with saturation kinetics and metabolic regulation,
+- Buffered proton capacitor and multi-shaft rotary motor hydrodynamics,
+- Runtime environmental field parameters (zero recompile across field geometries),
+- Four neutral command policies including 16-knot piecewise degree-5 barycentric
+  Chebyshev lookup,
+- Counter-based Philox-4x32-10 tape specification and CPU reference generator,
+- L2-aware batch chunking and multi-GPU shard planning,
+- Independent vectorized CPU conservation and world free-energy auditing.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import time
+from bisect import bisect_left
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, fields, replace
+from enum import IntEnum
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Literal
+
+import numpy as np
+
+SCHEMA_VERSION = "cells.cuda_fused.graph_ir/v1"
+
+VALID_SPECIES_KINDS = ("internal", "port_internal", "port_external", "pool")
+VALID_MODIFIER_KINDS = (
+    "mass_action",
+    "collective_gate",
+    "rotor_direction_gate",
+    "site_write_erase",
+    "power_binding",
+    "precursor_renewal",
+)
+
+# Standard 16-knot Chebyshev grid geometry across three log-concentration panels
+DEFAULT_CHEBYSHEV_LO = 5.0
+DEFAULT_CHEBYSHEV_BASE = 18.5
+DEFAULT_CHEBYSHEV_HI = 32.0
+DEFAULT_CHEBYSHEV_DEGREE = 5
+
+# Philox-4x32-10 standard constants (Salmon et al. 2011)
+_PHILOX_M0 = 0xD2511F53
+_PHILOX_M1 = 0xCD9E8D57
+_PHILOX_W0 = 0x9E3779B9
+_PHILOX_W1 = 0xBB67AE85
+_MASK32 = 0xFFFFFFFF
+
+
+class PolicyMode(IntEnum):
+    """Neutral motor command selection policies supported on GPU."""
+
+    CLOSED_LOOP = 0
+    FIXED_BASELINE = 1
+    IMPOSED_SCHEDULE = 2
+    CHEBYSHEV_LOOKUP = 3
+
+
+_POLICY_STR_MAP: dict[str, PolicyMode] = {
+    "closed_loop": PolicyMode.CLOSED_LOOP,
+    "fixed_baseline": PolicyMode.FIXED_BASELINE,
+    "baseline": PolicyMode.FIXED_BASELINE,
+    "imposed": PolicyMode.IMPOSED_SCHEDULE,
+    "imposed_schedule": PolicyMode.IMPOSED_SCHEDULE,
+    "chebyshev": PolicyMode.CHEBYSHEV_LOOKUP,
+    "chebyshev_lookup": PolicyMode.CHEBYSHEV_LOOKUP,
+    "lookup": PolicyMode.CHEBYSHEV_LOOKUP,
+}
+
+
+def parse_policy_mode(value: int | str | PolicyMode) -> PolicyMode:
+    """Normalize an integer, PolicyMode, or neutral string into a PolicyMode."""
+    if isinstance(value, PolicyMode):
+        return value
+    if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+        return PolicyMode(int(value))
+    if isinstance(value, str):
+        key = value.strip().lower()
+        if key in _POLICY_STR_MAP:
+            return _POLICY_STR_MAP[key]
+    raise ValueError(f"Unsupported policy mode: {value!r}")
+
+
+# ---------------------------------------------------------------------------
+# Unified 4-tier recording contract (endpoint / study / viz / forensic)
+# ---------------------------------------------------------------------------
+
+RECORDING_TIERS = ("endpoint", "study", "viz", "forensic")
+RECORDING_MODES = ("off", "viz", "full")
+BASE_TIERS = ("study", "endpoint")
+
+RECORDING_TO_TIER = {
+    "off": "study",
+    "viz": "viz",
+    "full": "forensic",
+}
+TIER_TO_RECORDING = {
+    "endpoint": "off",
+    "study": "off",
+    "viz": "viz",
+    "forensic": "full",
+}
+
+DEFAULT_VIZ_CHANNELS: tuple[str, ...] = (
+    "time_s",
+    "x",
+    "y",
+    "z",
+    "hx",
+    "hy",
+    "hz",
+    "speed_um_s",
+    "held_uM",
+    "cw",
+    "activity",
+    "pmf_mV",
+    "energy_ratio",
+)
+
+
+def _check_positive_int(value: Any, name: str) -> int:
+    if type(value) is not int or value < 1:
+        raise ValueError(f"{name} must be a positive integer, got {value!r}")
+    return value
+
+
+def _check_positive_float(value: Any, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{name} must be a finite positive number, got {value!r}")
+    out = float(value)
+    if not math.isfinite(out) or out <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number, got {value!r}")
+    return out
+
+
+@dataclass(frozen=True)
+class RecordingPolicy:
+    """Validated 4-tier recording policy with ``recording='off' | 'viz' | 'full'`` aliases."""
+
+    tier: Literal["endpoint", "study", "viz", "forensic"] | None = None
+    recording: Literal["off", "viz", "full"] | None = None
+    base_tier: Literal["study", "endpoint"] = "study"
+    viz_stride: int | None = None
+    viz_hz: float | None = None
+    viz_channels: tuple[str, ...] | None = None
+    channel_mask: Mapping[str, bool] | int | None = None
+    accumulate_rotor_phases: bool = False
+    capture_discrete_events: bool = True
+    max_discrete_events_per_window: int = 32
+    capture_refusal_snapshot: bool = True
+    async_d2h: bool = True
+
+    def __post_init__(self) -> None:
+        raw_tier = self.tier
+        raw_rec = self.recording
+        if raw_tier is None and raw_rec is None:
+            resolved_tier = "study"
+            resolved_rec = "off"
+        elif raw_tier is None:
+            if type(raw_rec) is not str or raw_rec not in RECORDING_MODES:
+                raise ValueError(f"recording must be one of {RECORDING_MODES}, got {raw_rec!r}")
+            resolved_rec = raw_rec
+            resolved_tier = RECORDING_TO_TIER[raw_rec]
+        elif raw_rec is None:
+            if type(raw_tier) is not str or raw_tier not in RECORDING_TIERS:
+                raise ValueError(f"tier must be one of {RECORDING_TIERS}, got {raw_tier!r}")
+            resolved_tier = raw_tier
+            resolved_rec = TIER_TO_RECORDING[raw_tier]
+        else:
+            if type(raw_tier) is not str or raw_tier not in RECORDING_TIERS:
+                raise ValueError(f"tier must be one of {RECORDING_TIERS}, got {raw_tier!r}")
+            if type(raw_rec) is not str or raw_rec not in RECORDING_MODES:
+                raise ValueError(f"recording must be one of {RECORDING_MODES}, got {raw_rec!r}")
+            if TIER_TO_RECORDING[raw_tier] != raw_rec:
+                raise ValueError(
+                    f"Conflicting tier={raw_tier!r} and recording={raw_rec!r}: "
+                    f"tier={raw_tier!r} corresponds to recording={TIER_TO_RECORDING[raw_tier]!r}"
+                )
+            resolved_tier = raw_tier
+            resolved_rec = raw_rec
+
+        object.__setattr__(self, "tier", resolved_tier)
+        object.__setattr__(self, "recording", resolved_rec)
+
+        if type(self.base_tier) is not str or self.base_tier not in BASE_TIERS:
+            raise ValueError(f"base_tier must be one of {BASE_TIERS}, got {self.base_tier!r}")
+        if resolved_tier in ("study", "forensic") and self.base_tier != "study":
+            raise ValueError(
+                f"base_tier={self.base_tier!r} is incompatible with tier={resolved_tier!r}"
+            )
+        if resolved_tier == "endpoint":
+            object.__setattr__(self, "base_tier", "endpoint")
+
+        for flag_name in (
+            "accumulate_rotor_phases",
+            "capture_discrete_events",
+            "capture_refusal_snapshot",
+            "async_d2h",
+        ):
+            if type(getattr(self, flag_name)) is not bool:
+                raise ValueError(f"{flag_name} must be a bool")
+
+        _check_positive_int(self.max_discrete_events_per_window, "max_discrete_events_per_window")
+
+        if self.viz_stride is not None:
+            _check_positive_int(self.viz_stride, "viz_stride")
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"viz_stride is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+        if self.viz_hz is not None:
+            hz = _check_positive_float(self.viz_hz, "viz_hz")
+            object.__setattr__(self, "viz_hz", hz)
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"viz_hz is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+
+        normalized_channels: tuple[str, ...] | None = None
+        if self.viz_channels is not None:
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"viz_channels is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+            if isinstance(self.viz_channels, (str, bytes)) or not isinstance(
+                self.viz_channels, Sequence
+            ):
+                raise ValueError("viz_channels must be a non-empty sequence of channel names")
+            items = tuple(self.viz_channels)
+            if not items or any(type(c) is not str or not c.strip() for c in items):
+                raise ValueError("viz_channels must contain non-empty string channel names")
+            if len(set(items)) != len(items):
+                raise ValueError(f"viz_channels contains duplicate entries: {items!r}")
+            normalized_channels = items
+            object.__setattr__(self, "viz_channels", normalized_channels)
+
+        if self.channel_mask is not None:
+            if resolved_tier != "viz":
+                raise ValueError(
+                    f"channel_mask is only valid with recording='viz' / tier='viz' "
+                    f"(got tier={resolved_tier!r}, recording={resolved_rec!r})"
+                )
+            if type(self.channel_mask) is int:
+                if self.channel_mask <= 0:
+                    raise ValueError(
+                        f"Integer channel_mask must be a positive bitmask, "
+                        f"got {self.channel_mask!r}"
+                    )
+            elif isinstance(self.channel_mask, Mapping):
+                if not self.channel_mask:
+                    raise ValueError("Mapping channel_mask cannot be empty")
+                clean_mask: dict[str, bool] = {}
+                for k, v in self.channel_mask.items():
+                    if type(k) is not str or not k.strip():
+                        raise ValueError(f"channel_mask key must be a non-empty string, got {k!r}")
+                    if type(v) is not bool:
+                        raise ValueError(
+                            f"channel_mask[{k!r}] must be a bool, got {type(v).__name__}"
+                        )
+                    clean_mask[k] = v
+                if not any(clean_mask.values()):
+                    raise ValueError("channel_mask must enable at least one channel")
+                if normalized_channels is not None:
+                    disabled_conflict = [
+                        c for c in normalized_channels if clean_mask.get(c) is False
+                    ]
+                    extra_enabled = [
+                        c for c, on in clean_mask.items() if on and c not in normalized_channels
+                    ]
+                    if disabled_conflict or extra_enabled:
+                        raise ValueError(
+                            f"Conflicting viz_channels={normalized_channels!r} and "
+                            f"channel_mask={clean_mask!r}"
+                        )
+                object.__setattr__(self, "channel_mask", MappingProxyType(clean_mask))
+            else:
+                raise ValueError(
+                    "channel_mask must be a Mapping[str, bool] or positive int bitmask"
+                )
+
+        if self.accumulate_rotor_phases and resolved_tier in ("endpoint", "study"):
+            raise ValueError(
+                "accumulate_rotor_phases=True is refused under recording='off' "
+                "(tier='endpoint' or 'study') to guarantee zero device state/FLOP cost"
+            )
+
+    def __hash__(self) -> int:
+        mask_key: Any = self.channel_mask
+        if isinstance(mask_key, Mapping):
+            mask_key = tuple(sorted(mask_key.items()))
+        return hash(
+            (
+                self.tier,
+                self.recording,
+                self.base_tier,
+                self.viz_stride,
+                self.viz_hz,
+                self.viz_channels,
+                mask_key,
+                self.accumulate_rotor_phases,
+                self.capture_discrete_events,
+                self.max_discrete_events_per_window,
+                self.capture_refusal_snapshot,
+                self.async_d2h,
+            )
+        )
+
+    @property
+    def checks_enabled(self) -> bool:
+        """Whether full reaction/cycle extent tracking and study audit checks run."""
+        if self.tier == "endpoint":
+            return False
+        if self.tier == "viz":
+            return self.base_tier == "study"
+        return True
+
+
+def resolve_recording_policy(
+    policy: RecordingPolicy | None = None,
+    *,
+    tier: str | None = None,
+    recording: str | None = None,
+    base_tier: str | None = None,
+    viz_stride: int | None = None,
+    viz_hz: float | None = None,
+    viz_channels: Sequence[str] | None = None,
+    channel_mask: Mapping[str, bool] | int | None = None,
+    accumulate_rotor_phases: bool | None = None,
+    capture_discrete_events: bool | None = None,
+) -> RecordingPolicy:
+    """Normalize an optional ``RecordingPolicy`` plus keyword overrides, failing on conflicts."""
+    if policy is not None:
+        if not isinstance(policy, RecordingPolicy):
+            raise ValueError(f"recording_policy must be a RecordingPolicy, got {type(policy)!r}")
+        if tier is not None and tier != policy.tier:
+            raise ValueError(
+                f"Conflicting recording_policy.tier={policy.tier!r} and tier={tier!r}"
+            )
+        if recording is not None and recording != policy.recording:
+            raise ValueError(
+                f"Conflicting recording_policy.recording={policy.recording!r} "
+                f"and recording={recording!r}"
+            )
+        if base_tier is not None and base_tier != policy.base_tier:
+            raise ValueError(
+                f"Conflicting recording_policy.base_tier={policy.base_tier!r} "
+                f"and base_tier={base_tier!r}"
+            )
+        if viz_stride is not None and viz_stride != policy.viz_stride:
+            raise ValueError("Conflicting viz_stride override on recording_policy")
+        if viz_hz is not None and viz_hz != policy.viz_hz:
+            raise ValueError("Conflicting viz_hz override on recording_policy")
+        if viz_channels is not None and tuple(viz_channels) != policy.viz_channels:
+            raise ValueError("Conflicting viz_channels override on recording_policy")
+        if channel_mask is not None and channel_mask != policy.channel_mask:
+            raise ValueError("Conflicting channel_mask override on recording_policy")
+        if (
+            accumulate_rotor_phases is not None
+            and accumulate_rotor_phases != policy.accumulate_rotor_phases
+        ):
+            raise ValueError("Conflicting accumulate_rotor_phases override on recording_policy")
+        if (
+            capture_discrete_events is not None
+            and capture_discrete_events != policy.capture_discrete_events
+        ):
+            raise ValueError("Conflicting capture_discrete_events override on recording_policy")
+        return policy
+
+    return RecordingPolicy(
+        tier=tier,  # type: ignore[arg-type]
+        recording=recording,  # type: ignore[arg-type]
+        base_tier="study" if base_tier is None else base_tier,  # type: ignore[arg-type]
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=None if viz_channels is None else tuple(viz_channels),
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=(
+            False if accumulate_rotor_phases is None else accumulate_rotor_phases
+        ),
+        capture_discrete_events=(
+            True if capture_discrete_events is None else capture_discrete_events
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class WorldFieldParams:
+    """Runtime environmental field parameters (passed as kernel arg — zero recompile)."""
+
+    name: str
+    origin: int
+    is_slope: bool
+    offset: float
+    scale: float
+    velocity: float
+    diff: float
+    sigma: float
+    c0: float
+    floor: float
+    amp: float
+    base: float
+
+    @classmethod
+    def constant_bath(
+        cls, level_uM: float = 18.5, *, name: str = "constant_bath"
+    ) -> WorldFieldParams:
+        return cls(
+            name=name,
+            origin=0,
+            is_slope=True,
+            offset=0.0,
+            scale=1.0,
+            velocity=0.0,
+            diff=0.0,
+            sigma=1.0,
+            c0=0.0,
+            floor=float(level_uM),
+            amp=0.0,
+            base=float(level_uM),
+        )
+
+    @classmethod
+    def logistic_slope(
+        cls,
+        *,
+        offset: float = 0.0,
+        scale: float = 1.0,
+        base: float = 18.5,
+        floor: float = 5.0,
+        origin: int = 0,
+        name: str = "logistic_slope",
+    ) -> WorldFieldParams:
+        if not (scale > 0.0 and base > 0.0 and floor > 0.0):
+            raise ValueError("slope scale, base, and floor must be positive")
+        return cls(
+            name=name,
+            origin=int(origin),
+            is_slope=True,
+            offset=float(offset),
+            scale=float(scale),
+            velocity=0.0,
+            diff=0.0,
+            sigma=1.0,
+            c0=0.0,
+            floor=float(floor),
+            amp=0.0,
+            base=float(base),
+        )
+
+    @classmethod
+    def gaussian_plume(
+        cls,
+        *,
+        offset: float = 0.0,
+        scale: float = 1.0,
+        velocity: float = 0.0,
+        diff: float = 0.0,
+        sigma: float = 64.0,
+        c0: float = 0.0,
+        floor: float = 5.0,
+        amp: float = 1728.0,
+        base: float = 18.5,
+        origin: int = 0,
+        name: str = "gaussian_plume",
+    ) -> WorldFieldParams:
+        if not (sigma > 0.0 and diff >= 0.0 and floor > 0.0 and base > 0.0):
+            raise ValueError("gaussian_plume requires positive sigma/floor/base and diff >= 0")
+        return cls(
+            name=name,
+            origin=int(origin),
+            is_slope=False,
+            offset=float(offset),
+            scale=float(scale),
+            velocity=float(velocity),
+            diff=float(diff),
+            sigma=float(sigma),
+            c0=float(c0),
+            floor=float(floor),
+            amp=float(amp),
+            base=float(base),
+        )
+
+    def to_c_array(self) -> np.ndarray:
+        """Pack into 10 float64s matching ``struct WorldFieldParams`` in ``common.cuh``."""
+        return np.array(
+            [
+                1.0 if self.is_slope else 0.0,
+                self.offset,
+                self.scale,
+                self.velocity,
+                self.diff,
+                self.sigma,
+                self.c0,
+                self.floor,
+                self.amp,
+                self.base,
+            ],
+            dtype=np.float64,
+        )
+
+    def eval_field_uM(
+        self,
+        x0: float,
+        hx0: float,
+        speed: float,
+        exchange_dt: float,
+        edge_s: float,
+        sign: int,
+    ) -> float:
+        """Evaluate field concentration in uM (matches CUDA ``world_field_uM``)."""
+        if sign == 0:
+            return float(self.base)
+        loc = x0 + 0.5 * exchange_dt * hx0 * speed
+        dist = self.offset + sign * loc
+        if self.is_slope:
+            return 5.0 + 27.0 / (1.0 + math.exp(-dist / (64.0 * self.scale)))
+        tm = edge_s + 0.5 * exchange_dt
+        width = math.sqrt(self.sigma * self.sigma + 2.0 * self.diff * tm)
+        dq = (dist - (self.c0 + self.velocity * tm)) / width
+        return self.floor + self.amp * math.exp(-0.5 * dq * dq) / width
+
+
+@dataclass(frozen=True)
+class SpeciesSpec:
+    """Chemical species, boundary port, or bulk physical pool declaration."""
+
+    id: int
+    name: str
+    kind: str
+    valence: float
+    mu0: float
+    initial: float
+    atoms: tuple[int, ...] = ()
+    pool_map: int = -1
+
+
+@dataclass(frozen=True)
+class ModifierSpec:
+    """Thermodynamically neutral kinetic modifier scaling fwd & rev identically."""
+
+    kind: str = "mass_action"
+    gate_id: int = 0
+    team_class: int = -1
+    direction: int = -1  # 0=write, 1=erase
+    shaft: int = -1
+    site_access: float = 1.0
+    exponent: int = 1
+
+
+@dataclass(frozen=True)
+class ReactionSpec:
+    """Reversible mass-action reaction with an optional neutral kinetic modifier."""
+
+    id: int
+    name: str
+    reactants: tuple[int, ...]
+    products: tuple[int, ...]
+    k_fwd: float
+    k_rev: float
+    modifier: ModifierSpec = ModifierSpec()
+
+    @property
+    def max_molecularity(self) -> int:
+        return max(len(self.reactants), len(self.products))
+
+
+@dataclass(frozen=True)
+class ActiveCycleSpec:
+    """Active bioenergetic membrane/metabolic cycle coupled to bulk pools."""
+
+    id: int
+    name: str
+    active: bool
+    capacity: float
+    drive0: float
+    share: float
+    charge_nu: float
+    outside_activity: float
+    inside_nu: tuple[tuple[int, float], ...]
+    outside_nu: tuple[tuple[int, float], ...]
+    saturation: tuple[tuple[int, float], ...]  # (sat_index, Km)
+    regulation_slot: int = -1  # 0, 1, 2 or -1
+
+
+@dataclass(frozen=True)
+class PoolRoleBindings:
+    """Neutral bulk-pool and active-cycle index bindings."""
+
+    proton_pool: int
+    buffer_pool: int
+    field_pool: int
+    redox_ox_pool: int
+    redox_red_pool: int
+    energy_high_pool: int
+    energy_low_pool: int
+    oxygen_pool: int
+    reg_substrate_pool: int = -1
+    reg_cycle_ids: tuple[int, int, int] = (-1, -1, -1)
+    reg_u0: float = 1.0
+    reg_v0: float = 1.0
+    reg_weight: float = 0.0
+    valve_low_cycle: int = -1
+    valve_high_cycle: int = -1
+
+
+@dataclass(frozen=True)
+class SignalRoleBindings:
+    """Neutral index bindings for internal signaling species and boundary ports."""
+
+    ring_first: int = -1
+    site_first: int = -1
+    write_first: int = 0
+    write_end: int = 0
+    exchange_first: int = -1
+    exchange_stride: int = 4
+    renewal_rxn_id: int = -1
+    binding_rxn_id: int = -1
+    redox_ox_idx: int = -1
+    redox_red_idx: int = -1
+    proton_bound_idx: int = -1
+    proton_free_idx: int = -1
+    proton_port_idx: int = -1
+    carrier_primary_idx: int = -1
+    carrier_fallback_idx: int = -1
+    ligand_bound_idx: int = -1
+    ligand_team_class: int = 0
+    pmf_team_class: int = 2
+    donor_idx: int = -1
+    byproduct_idx: int = -1
+    erase_cosubstrate_idx: int = -1
+    erase_product_idx: int = -1
+    erase_enzyme_idx: int = -1
+    binding_regulator_idx: int = -1
+    energy_port_idx: int = -1
+    reductant_port_idx: int = -1
+    carbon_port_idx: int = -1
+    field_port_idx: int = -1
+
+
+@dataclass(frozen=True)
+class BufferCapacitorParams:
+    """Buffered proton equilibrium and membrane capacitor parameters."""
+
+    v0: float
+    voltage_scale: float
+    thermal: float
+    volume: float
+    gibbs_scale: float
+    kb_pJ: float
+    capacitance: float
+    ions: float
+    kd: float
+    buffer_total: float
+    bath_pH: float
+    leak_scale: float
+
+
+@dataclass(frozen=True)
+class MotorMechanicsParams:
+    """Multi-shaft rotary motor and 3D run-and-tumble hydrodynamics parameters."""
+
+    n_shafts: int
+    angle: float
+    attempt_s: float
+    intermediate: float
+    pause_factor: float
+    base_entry: float
+    bias: float
+    diffusion: float
+    release_fraction: float
+    cw_access: float
+    disrupt_tau: float
+    recover_tau: float
+    angle_gain: float
+    prop_n0: float
+    prop_fraction0: float
+    prop_gain: float
+    prop_limit: float
+    prop_hill: float
+    prop_rest_logit: float
+    unit_to_uM: float
+    bundle_enabled: bool
+    cw_exchange_gate_enabled: bool
+    motor_body: np.ndarray          # [n_shafts+1, 2, n_shafts]
+    motor_gears: np.ndarray         # [n_shafts+1, n_shafts]
+    grouped_resistance: np.ndarray  # [n_shafts+1, 2, 2]
+    hydro_coupling: np.ndarray      # [n_shafts+1, n_shafts]
+    fluid_coeffs: np.ndarray        # [4]
+
+
+@dataclass(frozen=True)
+class SignalingArrayParams:
+    """Collective sensor-array, site-hypercube, and neutral-modifier parameters."""
+
+    class_names: tuple[str, ...]
+    class_site_counts: tuple[int, ...]
+    setpoint: np.ndarray            # [n_classes]
+    abundance: np.ndarray           # [n_classes]
+    mixture: np.ndarray             # [n_classes, n_classes]
+    chain_totals: np.ndarray        # [n_classes]
+    mark_weight: np.ndarray         # [total_sites]
+    mark_class: np.ndarray          # [total_sites] int32
+    site_access: np.ndarray         # [2 * n_pairs]
+    writing_class: np.ndarray       # [2 * n_pairs] int32
+    demand: np.ndarray              # [4, total_sites]
+    budget: np.ndarray              # [n_classes, 2]
+    half_sat: np.ndarray            # [n_classes, 2]
+    renewal_k: np.ndarray           # [3]
+    renewal_ref: np.ndarray         # [3]
+    # Scalar couplings
+    energy_half: float
+    basal_act: float
+    rest_logit: float
+    rest_carrier_fallback: float
+    total_carrier_fallback: float
+    rest_bound: float
+    total_ligand_class: float
+    rest_q: float
+    rest_pmf: float
+    team_gain: float
+    site_logit: float
+    engagement_logit: float
+    carrier_report_logit: float
+    redox_logit: float
+    pmf_logit: float
+    pmf_scale_mV: float
+    rest_h: float
+    rest_carrier_primary: float
+    total_carrier_primary: float
+    energy_redox_gain: float
+    energy_proton_gain: float
+    binding_ref: float
+    write_k_act: float
+    erase_k_act: float
+    # Feature switches
+    use_sensor_feedback: bool
+    use_primary_carrier: bool
+    finite_energy: bool
+    workload_competition: bool
+    renewal_enabled: bool
+    activity_factor_enabled: bool
+    power_binding_enabled: bool
+    binding_exponent: int = 1
+
+
+# ---------------------------------------------------------------------------
+# Piecewise degree-5 barycentric Chebyshev lookup table (16 knots)
+# ---------------------------------------------------------------------------
+
+
+def chebyshev_lobatto_knots(
+    a: float, b: float, degree: int = DEFAULT_CHEBYSHEV_DEGREE
+) -> tuple[float, ...]:
+    """Return ``degree + 1`` log-Chebyshev-Lobatto knots on ``[a, b]`` with exact endpoints."""
+    if not (a > 0.0 and b > a and degree >= 1):
+        raise ValueError("Require 0 < a < b and degree >= 1")
+    la, lb = math.log(a), math.log(b)
+    pts = np.exp(0.5 * (la + lb) - np.cos(np.linspace(0.0, np.pi, degree + 1)) * 0.5 * (lb - la))
+    pts[0] = a
+    pts[-1] = b
+    return tuple(float(x) for x in pts)
+
+
+def build_chebyshev_grid(
+    lo: float = DEFAULT_CHEBYSHEV_LO,
+    base: float = DEFAULT_CHEBYSHEV_BASE,
+    hi: float = DEFAULT_CHEBYSHEV_HI,
+    degree: int = DEFAULT_CHEBYSHEV_DEGREE,
+) -> tuple[float, ...]:
+    """Build the 3-panel (16-knot for degree 5) piecewise log-Chebyshev grid."""
+    if not (0.0 < lo < base < hi):
+        raise ValueError("Require 0 < lo < base < hi")
+    mid = math.sqrt(lo * base)
+    return (
+        chebyshev_lobatto_knots(lo, mid, degree)
+        + chebyshev_lobatto_knots(mid, base, degree)[1:]
+        + chebyshev_lobatto_knots(base, hi, degree)[1:]
+    )
+
+
+def barycentric_weights(degree: int = DEFAULT_CHEBYSHEV_DEGREE) -> np.ndarray:
+    """Return Chebyshev-Lobatto barycentric weights ``[0.5, -1, 1, ..., 0.5*(-1)^d]``."""
+    w = (-1.0) ** np.arange(degree + 1, dtype=np.float64)
+    w[0] *= 0.5
+    w[-1] *= 0.5
+    return np.ascontiguousarray(w, dtype=np.float64)
+
+
+@dataclass(frozen=True)
+class ChebyshevPolicyTable:
+    """Piecewise degree-5 log-odds barycentric Chebyshev command lookup table."""
+
+    grid: np.ndarray      # [3*degree + 1] (16 for degree=5)
+    nodes: np.ndarray     # [3*degree + 1] = log(grid)
+    weights: np.ndarray   # [degree + 1]
+    data: np.ndarray      # [n_knots, n_issues+1, n_shafts]
+    values: np.ndarray    # [n_knots, n_issues+1, n_shafts] log-odds
+    same: np.ndarray      # [n_issues+1, n_shafts] uint8/bool
+    upper: float
+    degree: int = DEFAULT_CHEBYSHEV_DEGREE
+
+    @classmethod
+    def from_samples(
+        cls,
+        samples_by_level: Mapping[float, np.ndarray],
+        upper: float,
+        *,
+        grid: Sequence[float] | None = None,
+        degree: int = DEFAULT_CHEBYSHEV_DEGREE,
+    ) -> ChebyshevPolicyTable:
+        """Construct a verified lookup table from constant-bath trajectory proposals."""
+        g_tuple = (
+            build_chebyshev_grid(degree=degree)
+            if grid is None
+            else tuple(float(x) for x in grid)
+        )
+        expected_knots = 3 * degree + 1
+        if len(g_tuple) != expected_knots:
+            raise ValueError(
+                f"Expected {expected_knots} knots for degree {degree}, got {len(g_tuple)}"
+            )
+        if set(samples_by_level.keys()) != set(g_tuple):
+            raise ValueError("samples_by_level keys must match the Chebyshev knot grid exactly")
+        up = float(upper)
+        data = np.ascontiguousarray(
+            np.stack([samples_by_level[k] for k in g_tuple], axis=0), dtype=np.float64
+        )
+        if (
+            data.ndim != 3
+            or data.shape[1] < 2
+            or data.shape[2] < 1
+            or not math.isfinite(up)
+            or not np.all(np.isfinite(data))
+            or not np.all((data > 0.0) & (data < up))
+            or not np.all(data[:, 0, :] == data[0, 0, :])
+        ):
+            raise ValueError("Invalid Chebyshev calibration samples or mismatched initial issue")
+        p = data / up
+        if not np.all((p > 0.0) & (p < 1.0)):
+            raise ValueError("Calibration proposals out of open (0, upper) interval")
+        values = np.ascontiguousarray(np.log(p) - np.log1p(-p), dtype=np.float64)
+        same = np.ascontiguousarray(
+            np.all(data == data[0], axis=0).astype(np.uint8), dtype=np.uint8
+        )
+        grid_arr = np.ascontiguousarray(g_tuple, dtype=np.float64)
+        nodes_arr = np.ascontiguousarray(np.log(grid_arr), dtype=np.float64)
+        weights_arr = barycentric_weights(degree)
+        return cls(
+            grid=grid_arr,
+            nodes=nodes_arr,
+            weights=weights_arr,
+            data=data,
+            values=values,
+            same=same,
+            upper=up,
+            degree=int(degree),
+        )
+
+    def eval_issue(self, issue_idx: int, level_uM: float) -> np.ndarray:
+        """Evaluate the barycentric log-odds interpolant at ``(issue_idx, level_uM)``."""
+        j = int(issue_idx)
+        g = float(level_uM)
+        if not (0 <= j < self.data.shape[1] and self.grid[0] <= g <= self.grid[-1]):
+            raise ValueError(
+                f"Lookup query out of bounds: issue={j}, level={g} "
+                f"not in [{self.grid[0]}, {self.grid[-1]}]"
+            )
+        i = bisect_left(self.grid.tolist(), g)
+        if i < len(self.grid) and g == float(self.grid[i]):
+            return self.data[i, j].copy()
+        a = ((max(i - 1, 0)) // self.degree) * self.degree
+        a = min(a, len(self.grid) - self.degree - 1)
+        lg = math.log(g)
+        delta = lg - self.nodes[a : a + self.degree + 1]
+        if not np.all(delta != 0.0):
+            return self.data[a + int(np.argmin(np.abs(delta))), j].copy()
+        w = self.weights / delta
+        y = (w / np.sum(w)) @ self.values[a : a + self.degree + 1, j]
+        # Numerically stable logistic
+        sig = np.where(y >= 0.0, 1.0 / (1.0 + np.exp(-y)), np.exp(y) / (1.0 + np.exp(y)))
+        out = np.where(self.same[j].astype(bool), self.data[0, j], self.upper * sig)
+        return np.ascontiguousarray(out, dtype=np.float64)
+
+    def eval_path(self, levels_uM: Sequence[float] | np.ndarray) -> np.ndarray:
+        """Evaluate across every issue along a trajectory's bath-level sequence."""
+        lv = np.asarray(levels_uM, dtype=np.float64)
+        if lv.shape != (self.data.shape[1],):
+            raise ValueError(f"Expected {self.data.shape[1]} levels, got shape {lv.shape}")
+        return np.stack([self.eval_issue(j, float(lv[j])) for j in range(len(lv))], axis=0)
+
+
+# ---------------------------------------------------------------------------
+# Counter-based Philox-4x32-10 tape specification & CPU reference generator
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PhiloxTapeSpec:
+    """Parameters for deterministic on-GPU / CPU Philox-4x32-10 event tape generation."""
+
+    bound_rate_s: float = 12.0
+    mean_cw_duration_s: float = 0.14
+    mean_turn_angle_rad: float = 1.05
+    turn_angle_spread_rad: float = 0.35
+    noise_sigma: float = 0.0
+    noise_tau_s: float = 0.0
+    issue_dt_s: float = 0.0125
+    n_shafts: int = 5
+    max_marks_per_shaft: int = 2048
+
+    def __post_init__(self) -> None:
+        if not (self.bound_rate_s >= 0.0 and self.mean_cw_duration_s > 0.0):
+            raise ValueError("bound_rate_s must be >= 0 and mean_cw_duration_s > 0")
+        if not (self.issue_dt_s > 0.0 and self.n_shafts >= 1 and self.max_marks_per_shaft >= 2):
+            raise ValueError("Invalid PhiloxTapeSpec dimensions")
+        if not (self.noise_sigma >= 0.0 and self.noise_tau_s >= 0.0):
+            raise ValueError("noise_sigma and noise_tau_s must be non-negative")
+
+
+def philox4x32_10(
+    c0: int,
+    c1: int,
+    c2: int,
+    c3: int,
+    k0: int,
+    k1: int,
+) -> tuple[int, int, int, int]:
+    """Exact 10-round Philox-4x32 counter-based PRNG matching CUDA ``philox4x32_10``."""
+    x0, x1, x2, x3 = c0 & _MASK32, c1 & _MASK32, c2 & _MASK32, c3 & _MASK32
+    rk0, rk1 = k0 & _MASK32, k1 & _MASK32
+    for _ in range(10):
+        p0 = _PHILOX_M0 * x0
+        p1 = _PHILOX_M1 * x2
+        hi0, lo0 = (p0 >> 32) & _MASK32, p0 & _MASK32
+        hi1, lo1 = (p1 >> 32) & _MASK32, p1 & _MASK32
+        x0, x1, x2, x3 = (hi1 ^ x1 ^ rk0) & _MASK32, lo1, (hi0 ^ x3 ^ rk1) & _MASK32, lo0
+        rk0 = (rk0 + _PHILOX_W0) & _MASK32
+        rk1 = (rk1 + _PHILOX_W1) & _MASK32
+    return x0, x1, x2, x3
+
+
+def philox_u01(u0: int, u1: int) -> float:
+    """Convert two uint32 words to a strictly-in-(0, 1) 53-bit IEEE-754 float64."""
+    bits53 = (((u0 & _MASK32) << 32) | (u1 & _MASK32)) >> 11
+    return (float(bits53) + 0.5) * (2.0**-53)
+
+
+def generate_tapes_philox_cpu(
+    keys: Sequence[int] | np.ndarray,
+    seconds: float,
+    spec: PhiloxTapeSpec | None = None,
+) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray]:
+    """Reference CPU Philox-4x32-10 tape generator matching GPU ``cells_cf_generate_tapes``."""
+    if spec is None:
+        spec = PhiloxTapeSpec()
+    sec = float(seconds)
+    if not (math.isfinite(sec) and sec > 0.0):
+        raise ValueError(f"seconds must be finite and positive, got {seconds!r}")
+    keys_arr = np.asarray(keys, dtype=np.uint64)
+    if keys_arr.ndim != 1 or len(keys_arr) == 0:
+        raise ValueError("keys must be a non-empty 1D sequence")
+    B = len(keys_arr)
+    n_issues = int(round(sec / spec.issue_dt_s))
+    if n_issues <= 0:
+        raise ValueError(f"seconds={seconds!r} yields non-positive n_issues={n_issues}")
+    horizon = n_issues * spec.issue_dt_s
+    two_pi = 2.0 * math.pi
+
+    headings = np.empty((B, 3), dtype=np.float64)
+    kicks = np.empty((B, n_issues), dtype=np.float64)
+    noise = np.empty((B, n_issues + 1), dtype=np.float64)
+    marks_list: list[np.ndarray] = []
+
+    rho = math.exp(-spec.issue_dt_s / spec.noise_tau_s) if spec.noise_tau_s > 0.0 else 0.0
+    innov_scale = spec.noise_sigma * math.sqrt(max(0.0, 1.0 - rho * rho))
+    total_marks = 0
+
+    for b in range(B):
+        key64 = int(keys_arr[b])
+        k0 = key64 & _MASK32
+        k1 = (key64 >> 32) & _MASK32
+
+        # Stream 0: isotropic 3D initial heading
+        r0, r1, r2, r3 = philox4x32_10(0, 0, 0, 0, k0, k1)
+        u_z = philox_u01(r0, r1)
+        u_phi = philox_u01(r2, r3)
+        hz = 2.0 * u_z - 1.0
+        rad = math.sqrt(max(0.0, 1.0 - hz * hz))
+        phi = two_pi * u_phi
+        headings[b, 0] = rad * math.cos(phi)
+        headings[b, 1] = rad * math.sin(phi)
+        headings[b, 2] = hz
+
+        # Stream 1: rotational diffusion kick azimuths
+        for i in range(n_issues):
+            a0, a1, _, _ = philox4x32_10(i, 0, 0, 1, k0, k1)
+            kicks[b, i] = two_pi * philox_u01(a0, a1)
+
+        # Stream 2: issue-clock OU / Gaussian fluctuations (Box-Muller)
+        if spec.noise_sigma == 0.0:
+            noise[b, :] = 0.0
+        else:
+            prev = 0.0
+            for i in range(n_issues + 1):
+                n0, n1, n2, n3 = philox4x32_10(i, 0, 0, 2, k0, k1)
+                u1 = philox_u01(n0, n1)
+                u2 = philox_u01(n2, n3)
+                z = math.sqrt(-2.0 * math.log(u1)) * math.cos(two_pi * u2)
+                if i == 0:
+                    prev = spec.noise_sigma * z
+                else:
+                    prev = rho * prev + innov_scale * z
+                noise[b, i] = prev
+
+        # Stream 3: Poisson thinning marks per shaft (enter + matching exit)
+        rows: list[tuple[float, float, float, float, float, float, float]] = []
+        if spec.bound_rate_s > 0.0:
+            inv_rate = 1.0 / spec.bound_rate_s
+            for s in range(spec.n_shafts):
+                t_cur = 0.0
+                token = 1
+                step = 0
+                reached_horizon = False
+                while step < spec.max_marks_per_shaft:
+                    p0, p1, p2, p3 = philox4x32_10(step, s, 0, 3, k0, k1)
+                    q0, q1, q2, q3 = philox4x32_10(step, s, 1, 3, k0, k1)
+                    dt_arr = -math.log(philox_u01(p0, p1)) * inv_rate
+                    t_cur += dt_arr
+                    if not (t_cur < horizon):
+                        reached_horizon = True
+                        break
+                    u_draw = philox_u01(p2, p3)
+                    dur = -math.log(philox_u01(q0, q1)) * spec.mean_cw_duration_s
+                    dur = max(1.0e-4, dur)
+                    u_ang = philox_u01(q2, q3)
+                    # Deterministic angle + azimuth from counter lane 2
+                    w0, w1, _, _ = philox4x32_10(step, s, 2, 3, k0, k1)
+                    u_az = philox_u01(w0, w1)
+                    ang = spec.mean_turn_angle_rad + spec.turn_angle_spread_rad * (
+                        2.0 * u_ang - 1.0
+                    )
+                    ang = min(math.pi - 1.0e-3, max(0.05, ang))
+                    az = two_pi * u_az
+                    rows.append((t_cur, float(s), float(token), u_draw, dur, ang, az))
+                    t_exit = t_cur + dur
+                    if t_exit < horizon:
+                        rows.append((t_exit, float(s), float(-token), 0.0, 0.0, 0.0, 0.0))
+                    token += 1
+                    step += 1
+                if not reached_horizon:
+                    raise ValueError(
+                        f"Philox mark generation overflowed max_marks_per_shaft="
+                        f"{spec.max_marks_per_shaft} for batch index {b}, shaft {s} "
+                        f"(reached t={t_cur:.6f}s < horizon={horizon:.6f}s)"
+                    )
+        total_marks += len(rows)
+        if total_marks > 2_147_483_647:
+            raise ValueError(
+                f"Total generated Philox marks ({total_marks}) exceed int32 indexing limit"
+            )
+        rows.sort(key=lambda r: (r[0], r[1], r[2]))
+        if rows:
+            marks_list.append(np.ascontiguousarray(rows, dtype=np.float64))
+        else:
+            marks_list.append(np.zeros((0, 7), dtype=np.float64))
+
+    return headings, marks_list, kicks, noise
+
+
+# ---------------------------------------------------------------------------
+# L2-aware batch chunking & multi-GPU shard planning
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class L2ChunkPlan:
+    """L2-cache-aware batch chunking recommendation for thread-per-cell SoA runs."""
+
+    total_batch: int
+    chunk_size: int
+    n_chunks: int
+    bytes_per_cell: int
+    l2_cache_bytes: int
+    estimated_chunk_working_set_bytes: int
+
+
+def plan_l2_batch_chunk(
+    n_internal: int,
+    n_ports: int,
+    n_pools: int,
+    n_cycles: int,
+    n_reactions: int,
+    n_shafts: int,
+    batch_size: int,
+    *,
+    l2_cache_bytes: int = 48 * 1024 * 1024,
+    track_extents: bool = False,
+    l2_target_fraction: float = 0.85,
+    warp_align: int = 256,
+    sm_count: int | None = None,
+    threads_per_block: int = 64,
+    min_sm_waves: int = 4,
+    total_global_mem_bytes: int | None = None,
+) -> L2ChunkPlan:
+    """Compute a warp- or SM-wave-aligned batch chunk size for thread-per-cell SoA runs.
+
+    When ``sm_count`` is supplied, chunks are aligned to full SM-wave multiples
+    (``sm_count * threads_per_block``) and kept at least ``min_sm_waves`` waves
+    wide (bounded by available VRAM) so medium-to-large batches like ``B = 11,136``
+    on 58-SM Ada GPUs execute in a single balanced launch without partial-wave stalls.
+    """
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    if l2_cache_bytes <= 0 or not (0.1 <= l2_target_fraction <= 1.0):
+        raise ValueError("Invalid L2 cache budget")
+    if threads_per_block <= 0 or min_sm_waves <= 0:
+        raise ValueError("threads_per_block and min_sm_waves must be positive")
+    nv = n_internal + n_ports
+    view_count = 51 + 3 * n_shafts
+    # Hot per-cell SoA state in thread-per-cell mode:
+    # x, xc, log_x, inv_x, pred (5*MOL) + d_buf (NV) + delta, dc (2*NS)
+    # + ext, ec (2*NR) + v, err (2*VIEW) + cmd, prop0 (2*N_SHAFTS) + aux (~288 B)
+    doubles_per_cell = (
+        5 * n_internal + nv + 2 * n_pools + 2 * n_cycles + 2 * view_count + 2 * n_shafts
+    )
+    if track_extents:
+        doubles_per_cell += 2 * n_reactions
+    bytes_per_cell = 8 * doubles_per_cell + 288
+    budget = int(l2_cache_bytes * l2_target_fraction)
+    if sm_count is not None:
+        if sm_count <= 0:
+            raise ValueError(f"sm_count must be positive, got {sm_count!r}")
+        wave = int(sm_count) * int(threads_per_block)
+        l2_waves = max(int(min_sm_waves), budget // max(bytes_per_cell * wave, 1))
+        aligned = l2_waves * wave
+        if total_global_mem_bytes is not None and total_global_mem_bytes > 0:
+            vram_budget = int(0.45 * total_global_mem_bytes)
+            vram_waves = max(1, vram_budget // max(bytes_per_cell * wave, 1))
+            aligned = min(aligned, vram_waves * wave)
+    else:
+        raw_chunk = max(warp_align, budget // max(bytes_per_cell, 1))
+        aligned = max(warp_align, (raw_chunk // warp_align) * warp_align)
+    chunk_size = min(batch_size, aligned)
+    n_chunks = (batch_size + chunk_size - 1) // chunk_size
+    return L2ChunkPlan(
+        total_batch=batch_size,
+        chunk_size=chunk_size,
+        n_chunks=n_chunks,
+        bytes_per_cell=bytes_per_cell,
+        l2_cache_bytes=l2_cache_bytes,
+        estimated_chunk_working_set_bytes=chunk_size * bytes_per_cell,
+    )
+
+
+@dataclass(frozen=True)
+class DeviceShard:
+    """One contiguous batch slice assigned to a specific CUDA device."""
+
+    device_id: int
+    start: int
+    stop: int
+
+    @property
+    def count(self) -> int:
+        return self.stop - self.start
+
+
+def plan_device_shards(
+    batch_size: int,
+    device_ids: Sequence[int],
+    *,
+    min_per_shard: int = 2,
+) -> tuple[DeviceShard, ...]:
+    """Partition ``batch_size`` trajectories deterministically across CUDA devices."""
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    devs = tuple(int(d) for d in device_ids)
+    if not devs:
+        raise ValueError("device_ids must be non-empty")
+    if any(d < 0 for d in devs):
+        raise ValueError(f"CUDA device IDs must be non-negative, got {devs}")
+    if len(devs) == 1 or batch_size < max(1, min_per_shard) * len(devs):
+        return (DeviceShard(device_id=devs[0], start=0, stop=batch_size),)
+    base, rem = divmod(batch_size, len(devs))
+    shards: list[DeviceShard] = []
+    cur = 0
+    for idx, dev in enumerate(devs):
+        sz = base + (1 if idx < rem else 0)
+        if sz > 0:
+            shards.append(DeviceShard(device_id=dev, start=cur, stop=cur + sz))
+            cur += sz
+    return tuple(shards)
+
+
+# ---------------------------------------------------------------------------
+# Verification, audit reports, and flat declarative FusedGraphIR
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GraphVerificationReport:
+    """Static conservation, neutrality, and topology verification summary."""
+
+    ok: bool
+    n_species_internal: int
+    n_ports: int
+    n_pools: int
+    n_reactions: int
+    n_active_cycles: int
+    max_reactant_molecularity: int
+    max_product_molecularity: int
+    max_charge_imbalance: float
+    max_inventory_imbalance: float
+    non_site_touches_site_hypercube: bool
+    thermodynamically_neutral_modifiers: bool
+    errors: tuple[str, ...]
+    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AuditSummary:
+    """Vectorized independent CPU conservation and world free-energy audit result."""
+
+    n_cells: int
+    audit_ms: float
+    max_world_pJ: float
+    max_inventory_uM: float
+    max_stoich_uM: float | None
+    max_voltage_mV: float
+    min_energy_ratio: float
+    min_biochemical_uM: float
+    passed: bool
+    mode: str = "quick"
+    max_pools_mM: float | None = None
+    max_cell_work_pJ: float | None = None
+    max_network_work_pJ: float | None = None
+    unmeasured_checks: tuple[str, ...] = ()
+
+
+def _compute_ir_sha256(
+    name: str,
+    species: tuple[SpeciesSpec, ...],
+    pools: tuple[SpeciesSpec, ...],
+    reactions: tuple[ReactionSpec, ...],
+    cycles: tuple[ActiveCycleSpec, ...],
+    pool_roles: PoolRoleBindings,
+    signal_roles: SignalRoleBindings,
+    capacitor: BufferCapacitorParams,
+    motor: MotorMechanicsParams,
+    signaling: SignalingArrayParams,
+    arrays: Sequence[np.ndarray],
+) -> str:
+    h = hashlib.sha256()
+    meta = {
+        "schema": SCHEMA_VERSION,
+        "name": name,
+        "species": [asdict(s) for s in species],
+        "pools": [asdict(p) for p in pools],
+        "reactions": [asdict(r) for r in reactions],
+        "cycles": [asdict(c) for c in cycles],
+        "pool_roles": asdict(pool_roles),
+        "signal_roles": asdict(signal_roles),
+        "capacitor": asdict(capacitor),
+        "motor_scalars": {
+            k: v
+            for k, v in asdict(motor).items()
+            if not isinstance(v, np.ndarray)
+        },
+        "signaling_scalars": {
+            k: v
+            for k, v in asdict(signaling).items()
+            if not isinstance(v, np.ndarray)
+        },
+    }
+    h.update(json.dumps(meta, sort_keys=True).encode("utf-8"))
+    for arr in arrays:
+        a = np.ascontiguousarray(arr)
+        h.update(str(a.shape).encode("utf-8"))
+        h.update(str(a.dtype).encode("utf-8"))
+        h.update(a.view(np.uint8).tobytes())
+    return h.hexdigest()
+
+
+@dataclass(frozen=True)
+class FusedGraphIR:
+    """Flat, immutable, JSON-serializable declarative chemical-mechanical graph IR."""
+
+    schema: str
+    name: str
+    sha256: str
+    # Declarative specifications
+    species: tuple[SpeciesSpec, ...]     # n_internal + n_ports
+    pools: tuple[SpeciesSpec, ...]       # n_pools
+    reactions: tuple[ReactionSpec, ...]  # n_reactions
+    cycles: tuple[ActiveCycleSpec, ...]  # n_cycles
+    pool_roles: PoolRoleBindings
+    signal_roles: SignalRoleBindings
+    capacitor: BufferCapacitorParams
+    motor: MotorMechanicsParams
+    signaling: SignalingArrayParams
+    # Lowered numerical arrays (contiguous float64 / int32)
+    model_initial: np.ndarray            # [n_pools]
+    outside: np.ndarray                  # [n_pools]
+    free_kinetic0: np.ndarray            # [n_pools]
+    mu_out: np.ndarray                   # [n_pools]
+    gibbs_ref: np.ndarray                # [n_pools + 1]
+    gibbs_mu: np.ndarray                 # [n_pools + 1]
+    pool_valence: np.ndarray             # [n_pools]
+    inside_nu: np.ndarray                # [n_cycles, n_pools]
+    outside_nu: np.ndarray               # [n_cycles, n_pools]
+    drive0: np.ndarray                   # [n_cycles]
+    charge_nu: np.ndarray                # [n_cycles]
+    capacity: np.ndarray                 # [n_cycles]
+    share: np.ndarray                    # [n_cycles]
+    km: np.ndarray                       # [n_cycles, nk]
+    sat_index: np.ndarray                # [n_cycles, nk] int32
+    outside_activity: np.ndarray         # [n_cycles]
+    body_mu: np.ndarray                  # [n_pools] = mu0_pool - log(c0)
+    signal0: np.ndarray                  # [n_internal]
+    start_delta: np.ndarray              # [n_pools]
+    signal_mu: np.ndarray                # [n_internal + n_ports]
+    signal_z: np.ndarray                 # [n_internal]
+    port_map: np.ndarray                 # [n_ports] int32
+    port_external: np.ndarray            # [n_ports] int32
+    inventory_matrix: np.ndarray | None = None  # [n_inv, n_internal] moiety conservation rows
+
+    @property
+    def n_internal(self) -> int:
+        return int(self.signal0.shape[0])
+
+    @property
+    def n_ports(self) -> int:
+        return int(self.port_map.shape[0])
+
+    @property
+    def n_species_total(self) -> int:
+        return self.n_internal + self.n_ports
+
+    @property
+    def n_pools(self) -> int:
+        return int(self.model_initial.shape[0])
+
+    @property
+    def n_cycles(self) -> int:
+        return int(self.capacity.shape[0])
+
+    @property
+    def nk(self) -> int:
+        return int(self.km.shape[1]) if self.km.ndim == 2 else 0
+
+    @property
+    def n_reactions(self) -> int:
+        return len(self.reactions)
+
+    @property
+    def n_pairs(self) -> int:
+        return (self.signal_roles.write_end - self.signal_roles.write_first) // 2
+
+    @property
+    def n_classes(self) -> int:
+        return len(self.signaling.class_site_counts)
+
+    @property
+    def total_sites(self) -> int:
+        return int(sum(self.signaling.class_site_counts))
+
+    @property
+    def n_shafts(self) -> int:
+        return int(self.motor.n_shafts)
+
+    @property
+    def port_rxn_ids(self) -> np.ndarray:
+        """Reaction indices touching at least one boundary port."""
+        ids = [
+            r.id
+            for r in self.reactions
+            if any(idx >= self.n_internal for idx in (*r.reactants, *r.products))
+        ]
+        return np.asarray(ids, dtype=np.int32)
+
+    def stoichiometry_internal(self) -> np.ndarray:
+        """Dense ``[n_internal, n_reactions]`` stoichiometric matrix."""
+        mat = np.zeros((self.n_internal, self.n_reactions), dtype=np.float64)
+        for r in self.reactions:
+            for idx in r.reactants:
+                if idx < self.n_internal:
+                    mat[idx, r.id] -= 1.0
+            for idx in r.products:
+                if idx < self.n_internal:
+                    mat[idx, r.id] += 1.0
+        return mat
+
+    def stoichiometry_ports(self) -> np.ndarray:
+        """Dense ``[n_ports, n_reactions]`` stoichiometric matrix for boundary ports."""
+        mat = np.zeros((self.n_ports, self.n_reactions), dtype=np.float64)
+        for r in self.reactions:
+            for idx in r.reactants:
+                if idx >= self.n_internal:
+                    mat[idx - self.n_internal, r.id] -= 1.0
+            for idx in r.products:
+                if idx >= self.n_internal:
+                    mat[idx - self.n_internal, r.id] += 1.0
+        return mat
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        name: str,
+        species: Sequence[SpeciesSpec],
+        pools: Sequence[SpeciesSpec],
+        reactions: Sequence[ReactionSpec],
+        cycles: Sequence[ActiveCycleSpec],
+        pool_roles: PoolRoleBindings,
+        signal_roles: SignalRoleBindings,
+        capacitor: BufferCapacitorParams,
+        motor: MotorMechanicsParams,
+        signaling: SignalingArrayParams,
+        model_initial: np.ndarray,
+        outside: np.ndarray,
+        free_kinetic0: np.ndarray,
+        mu_out: np.ndarray,
+        gibbs_ref: np.ndarray,
+        gibbs_mu: np.ndarray,
+        pool_valence: np.ndarray,
+        inside_nu: np.ndarray,
+        outside_nu: np.ndarray,
+        drive0: np.ndarray,
+        charge_nu: np.ndarray,
+        capacity: np.ndarray,
+        share: np.ndarray,
+        km: np.ndarray,
+        sat_index: np.ndarray,
+        outside_activity: np.ndarray,
+        body_mu: np.ndarray,
+        signal0: np.ndarray,
+        start_delta: np.ndarray,
+        signal_mu: np.ndarray,
+        signal_z: np.ndarray,
+        port_map: np.ndarray,
+        port_external: np.ndarray,
+        inventory_matrix: np.ndarray | None = None,
+    ) -> FusedGraphIR:
+        """Construct an immutable ``FusedGraphIR`` with contiguous arrays and SHA-256."""
+        sp_t = tuple(species)
+        pl_t = tuple(pools)
+        rx_t = tuple(reactions)
+        cy_t = tuple(cycles)
+
+        def f64(x: Any) -> np.ndarray:
+            return np.ascontiguousarray(x, dtype=np.float64)
+
+        def i32(x: Any) -> np.ndarray:
+            return np.ascontiguousarray(x, dtype=np.int32)
+
+        motor_c = replace(
+            motor,
+            motor_body=f64(motor.motor_body),
+            motor_gears=f64(motor.motor_gears),
+            grouped_resistance=f64(motor.grouped_resistance),
+            hydro_coupling=f64(motor.hydro_coupling),
+            fluid_coeffs=f64(motor.fluid_coeffs),
+        )
+        sig_c = replace(
+            signaling,
+            setpoint=f64(signaling.setpoint),
+            abundance=f64(signaling.abundance),
+            mixture=f64(signaling.mixture),
+            chain_totals=f64(signaling.chain_totals),
+            mark_weight=f64(signaling.mark_weight),
+            mark_class=i32(signaling.mark_class),
+            site_access=f64(signaling.site_access),
+            writing_class=i32(signaling.writing_class),
+            demand=f64(signaling.demand),
+            budget=f64(signaling.budget),
+            half_sat=f64(signaling.half_sat),
+            renewal_k=f64(signaling.renewal_k),
+            renewal_ref=f64(signaling.renewal_ref),
+        )
+
+        arrs = (
+            f64(model_initial),
+            f64(outside),
+            f64(free_kinetic0),
+            f64(mu_out),
+            f64(gibbs_ref),
+            f64(gibbs_mu),
+            f64(pool_valence),
+            f64(inside_nu),
+            f64(outside_nu),
+            f64(drive0),
+            f64(charge_nu),
+            f64(capacity),
+            f64(share),
+            f64(km),
+            i32(sat_index),
+            f64(outside_activity),
+            f64(body_mu),
+            f64(signal0),
+            f64(start_delta),
+            f64(signal_mu),
+            f64(signal_z),
+            i32(port_map),
+            i32(port_external),
+        )
+        inv_arr = None if inventory_matrix is None else f64(inventory_matrix)
+        hash_arrays = (
+            *arrs,
+            motor_c.motor_body,
+            motor_c.motor_gears,
+            motor_c.grouped_resistance,
+            motor_c.hydro_coupling,
+            motor_c.fluid_coeffs,
+            sig_c.setpoint,
+            sig_c.abundance,
+            sig_c.mixture,
+            sig_c.chain_totals,
+            sig_c.mark_weight,
+            sig_c.mark_class,
+            sig_c.site_access,
+            sig_c.writing_class,
+            sig_c.demand,
+            sig_c.budget,
+            sig_c.half_sat,
+            sig_c.renewal_k,
+            sig_c.renewal_ref,
+            *([] if inv_arr is None else [inv_arr]),
+        )
+        digest = _compute_ir_sha256(
+            name,
+            sp_t,
+            pl_t,
+            rx_t,
+            cy_t,
+            pool_roles,
+            signal_roles,
+            capacitor,
+            motor_c,
+            sig_c,
+            hash_arrays,
+        )
+        return cls(
+            schema=SCHEMA_VERSION,
+            name=name,
+            sha256=digest,
+            species=sp_t,
+            pools=pl_t,
+            reactions=rx_t,
+            cycles=cy_t,
+            pool_roles=pool_roles,
+            signal_roles=signal_roles,
+            capacitor=capacitor,
+            motor=motor_c,
+            signaling=sig_c,
+            model_initial=arrs[0],
+            outside=arrs[1],
+            free_kinetic0=arrs[2],
+            mu_out=arrs[3],
+            gibbs_ref=arrs[4],
+            gibbs_mu=arrs[5],
+            pool_valence=arrs[6],
+            inside_nu=arrs[7],
+            outside_nu=arrs[8],
+            drive0=arrs[9],
+            charge_nu=arrs[10],
+            capacity=arrs[11],
+            share=arrs[12],
+            km=arrs[13],
+            sat_index=arrs[14],
+            outside_activity=arrs[15],
+            body_mu=arrs[16],
+            signal0=arrs[17],
+            start_delta=arrs[18],
+            signal_mu=arrs[19],
+            signal_z=arrs[20],
+            port_map=arrs[21],
+            port_external=arrs[22],
+            inventory_matrix=inv_arr,
+        )
+
+    def verify(self) -> GraphVerificationReport:
+        """Statically verify finiteness, bounds, charge balance, inventories, and consistency."""
+        errors: list[str] = []
+        notes: list[str] = []
+
+        def _check_finite_arr(arr: np.ndarray | None, label: str) -> None:
+            if arr is not None and arr.size > 0 and not np.all(np.isfinite(arr)):
+                errors.append(f"Non-finite (NaN/inf) values in {label}")
+
+        def _check_finite_dc(obj: Any, label: str) -> None:
+            for f in fields(obj):
+                val = getattr(obj, f.name)
+                if isinstance(val, np.ndarray):
+                    _check_finite_arr(val, f"{label}.{f.name}")
+                elif isinstance(val, float) and not math.isfinite(val):
+                    errors.append(f"Non-finite scalar {label}.{f.name}={val!r}")
+
+        for arr_name in (
+            "model_initial", "outside", "free_kinetic0", "mu_out", "gibbs_ref", "gibbs_mu",
+            "pool_valence", "inside_nu", "outside_nu", "drive0", "charge_nu", "capacity",
+            "share", "km", "outside_activity", "body_mu", "signal0", "start_delta",
+            "signal_mu", "signal_z", "inventory_matrix",
+        ):
+            _check_finite_arr(getattr(self, arr_name), arr_name)
+        _check_finite_dc(self.capacitor, "capacitor")
+        _check_finite_dc(self.motor, "motor")
+        _check_finite_dc(self.signaling, "signaling")
+        _check_finite_dc(self.pool_roles, "pool_roles")
+
+        for sc_name, sc_val in (
+            ("capacitor.thermal", self.capacitor.thermal),
+            ("capacitor.ions", self.capacitor.ions),
+            ("capacitor.kd", self.capacitor.kd),
+            ("capacitor.gibbs_scale", self.capacitor.gibbs_scale),
+            ("capacitor.capacitance", self.capacitor.capacitance),
+            ("motor.unit_to_uM", self.motor.unit_to_uM),
+            ("motor.base_entry", self.motor.base_entry),
+            ("motor.bias", self.motor.bias),
+            ("motor.prop_fraction0", self.motor.prop_fraction0),
+            ("motor.prop_limit", self.motor.prop_limit),
+        ):
+            if not (math.isfinite(sc_val) and sc_val > 0.0):
+                errors.append(f"Scalar {sc_name} must be finite and positive, got {sc_val!r}")
+
+        if self.n_internal <= 0 or self.n_pools <= 0:
+            errors.append("IR must declare at least one internal species and one bulk pool")
+        if len(self.species) != self.n_species_total:
+            errors.append(
+                f"species length {len(self.species)} != n_internal + n_ports "
+                f"({self.n_species_total})"
+            )
+        if len(self.pools) != self.n_pools:
+            errors.append(f"pools length {len(self.pools)} != n_pools ({self.n_pools})")
+        if len(self.cycles) != self.n_cycles:
+            errors.append(f"cycles length {len(self.cycles)} != n_cycles ({self.n_cycles})")
+        if not np.all(np.isfinite(self.signal0)) or not np.all(self.signal0 > 0.0):
+            errors.append("Non-positive or non-finite internal species initial concentration")
+        if (
+            not np.all(np.isfinite(self.model_initial))
+            or not np.all(self.model_initial > 0.0)
+            or not np.all(np.isfinite(self.free_kinetic0))
+            or not np.all(self.free_kinetic0 > 0.0)
+        ):
+            errors.append("Non-positive or non-finite pool initial or free kinetic concentration")
+        if self.n_shafts != 5:
+            errors.append(
+                f"Fused rotary hydrodynamics currently requires n_shafts == 5, got {self.n_shafts}"
+            )
+        if self.n_classes < 1:
+            errors.append(f"n_classes must be >= 1, got {self.n_classes}")
+        else:
+            sig = self.signaling
+            if sig.mixture.shape != (self.n_classes, self.n_classes):
+                errors.append(
+                    f"signaling.mixture shape {sig.mixture.shape} != "
+                    f"({self.n_classes}, {self.n_classes})"
+                )
+            for sname, sarr, expected_shape in (
+                ("setpoint", sig.setpoint, (self.n_classes,)),
+                ("abundance", sig.abundance, (self.n_classes,)),
+                ("chain_totals", sig.chain_totals, (self.n_classes,)),
+                ("budget", sig.budget, (self.n_classes, 2)),
+                ("half_sat", sig.half_sat, (self.n_classes, 2)),
+            ):
+                if sarr.shape != expected_shape:
+                    errors.append(
+                        f"signaling.{sname} shape {sarr.shape} != expected {expected_shape}"
+                    )
+
+        # Pool role bounds and outside positivity
+        pr = self.pool_roles
+        for pname in (
+            "proton_pool", "buffer_pool", "field_pool", "redox_ox_pool",
+            "redox_red_pool", "energy_high_pool", "energy_low_pool", "oxygen_pool",
+        ):
+            pidx = int(getattr(pr, pname))
+            if not (0 <= pidx < self.n_pools):
+                errors.append(f"pool_roles.{pname}={pidx} out of range [0, {self.n_pools})")
+        if np.any(self.outside < 0.0):
+            errors.append("Negative concentration in outside pool array")
+        if 0 <= pr.field_pool < self.n_pools and not (
+            math.isfinite(float(self.outside[pr.field_pool]))
+            and float(self.outside[pr.field_pool]) > 0.0
+        ):
+            errors.append(
+                f"outside[field_pool] must be finite and positive, "
+                f"got {self.outside[pr.field_pool]!r}"
+            )
+        if 0 <= pr.proton_pool < self.n_pools and not (
+            math.isfinite(float(self.outside[pr.proton_pool]))
+            and float(self.outside[pr.proton_pool]) > 0.0
+        ):
+            errors.append(
+                f"outside[proton_pool] must be finite and positive, "
+                f"got {self.outside[pr.proton_pool]!r}"
+            )
+        for j in range(self.n_ports):
+            pm = int(self.port_map[j])
+            if not (0 <= pm < self.n_pools):
+                errors.append(f"port_map[{j}]={pm} out of range [0, {self.n_pools})")
+            elif int(self.port_external[j]) != 0 and not (float(self.outside[pm]) > 0.0):
+                errors.append(
+                    f"External port {j} maps to pool {pm} with non-positive "
+                    f"outside={self.outside[pm]!r}"
+                )
+
+        # Signal role bounds & [write_first, write_end) validity
+        sr = self.signal_roles
+        if not (0 <= sr.write_first <= sr.write_end <= self.n_reactions):
+            errors.append(
+                f"Invalid write range [{sr.write_first}, {sr.write_end}) for "
+                f"n_reactions={self.n_reactions}"
+            )
+        elif (sr.write_end - sr.write_first) % 2 != 0:
+            errors.append("write_end - write_first must be even (write/erase pairs)")
+
+        if sr.ring_first >= 0 and sr.ring_first + 3 * self.n_shafts > self.n_internal:
+            errors.append(
+                f"ring_first={sr.ring_first} overflows n_internal={self.n_internal} "
+                f"for n_shafts={self.n_shafts}"
+            )
+        for idx_name in (
+            "redox_ox_idx", "redox_red_idx", "proton_bound_idx", "proton_free_idx",
+            "carrier_primary_idx", "carrier_fallback_idx", "ligand_bound_idx",
+            "erase_enzyme_idx", "binding_regulator_idx",
+        ):
+            iv = int(getattr(sr, idx_name))
+            if iv != -1 and not (0 <= iv < self.n_internal):
+                errors.append(
+                    f"signal_roles.{idx_name}={iv} out of range [0, {self.n_internal})"
+                )
+        for idx_name in (
+            "proton_port_idx", "energy_port_idx", "reductant_port_idx",
+            "carbon_port_idx", "field_port_idx",
+        ):
+            iv = int(getattr(sr, idx_name))
+            if iv != -1 and not (self.n_internal <= iv < self.n_species_total):
+                errors.append(
+                    f"signal_roles.{idx_name}={iv} out of port range "
+                    f"[{self.n_internal}, {self.n_species_total})"
+                )
+
+        # Declarative species/pools vs lowered arrays consistency
+        if len(self.species) == self.n_species_total:
+            for i, sp in enumerate(self.species):
+                if not (
+                    math.isfinite(sp.valence)
+                    and math.isfinite(sp.mu0)
+                    and math.isfinite(sp.initial)
+                ):
+                    errors.append(f"species[{i}] ({sp.name}) has non-finite scalar field")
+                if not math.isclose(sp.mu0, float(self.signal_mu[i]), rel_tol=0.0, abs_tol=1e-12):
+                    errors.append(
+                        f"species[{i}].mu0={sp.mu0} disagrees with lowered signal_mu[{i}]="
+                        f"{self.signal_mu[i]}"
+                    )
+                if i < self.n_internal:
+                    if not math.isclose(
+                        sp.valence, float(self.signal_z[i]), rel_tol=0.0, abs_tol=1e-12
+                    ):
+                        errors.append(
+                            f"species[{i}].valence={sp.valence} disagrees with lowered "
+                            f"signal_z[{i}]={self.signal_z[i]}"
+                        )
+                    if not math.isclose(
+                        sp.initial, float(self.signal0[i]), rel_tol=0.0, abs_tol=1e-12
+                    ):
+                        errors.append(
+                            f"species[{i}].initial={sp.initial} disagrees with lowered "
+                            f"signal0[{i}]={self.signal0[i]}"
+                        )
+        if len(self.pools) == self.n_pools:
+            for i, pl in enumerate(self.pools):
+                if not (
+                    math.isfinite(pl.valence)
+                    and math.isfinite(pl.mu0)
+                    and math.isfinite(pl.initial)
+                ):
+                    errors.append(f"pools[{i}] ({pl.name}) has non-finite scalar field")
+                if not math.isclose(
+                    pl.valence, float(self.pool_valence[i]), rel_tol=0.0, abs_tol=1e-12
+                ):
+                    errors.append(
+                        f"pools[{i}].valence={pl.valence} disagrees with pool_valence[{i}]="
+                        f"{self.pool_valence[i]}"
+                    )
+                if not math.isclose(
+                    pl.initial, float(self.model_initial[i]), rel_tol=0.0, abs_tol=1e-12
+                ):
+                    errors.append(
+                        f"pools[{i}].initial={pl.initial} disagrees with model_initial[{i}]="
+                        f"{self.model_initial[i]}"
+                    )
+
+        valences = np.array([s.valence for s in self.species], dtype=np.float64)
+        max_q_err = 0.0
+        max_lhs = 0
+        max_rhs = 0
+        non_site_hits_sites = False
+        all_neutral = True
+
+        sf = sr.site_first
+        site_lo = sf if sf >= 0 else -1
+        site_hi = (sf + self.total_sites) if sf >= 0 else -1
+        n_gates = 4 + 2 * self.n_shafts
+
+        for r in self.reactions:
+            max_lhs = max(max_lhs, len(r.reactants))
+            max_rhs = max(max_rhs, len(r.products))
+            if r.modifier.kind not in VALID_MODIFIER_KINDS:
+                errors.append(f"rxn {r.id} ({r.name}): unknown modifier kind {r.modifier.kind!r}")
+                all_neutral = False
+            if not (0 <= r.modifier.gate_id < n_gates):
+                errors.append(
+                    f"rxn {r.id} ({r.name}): modifier.gate_id={r.modifier.gate_id} "
+                    f"out of range [0, {n_gates})"
+                )
+            if r.modifier.kind == "rotor_direction_gate" and not (
+                0 <= r.modifier.shaft < self.n_shafts
+            ):
+                errors.append(
+                    f"rxn {r.id} ({r.name}): rotor_direction_gate shaft={r.modifier.shaft} "
+                    f"out of range [0, {self.n_shafts})"
+                )
+            if not (
+                math.isfinite(r.k_fwd)
+                and math.isfinite(r.k_rev)
+                and r.k_fwd >= 0.0
+                and r.k_rev >= 0.0
+            ):
+                errors.append(f"rxn {r.id} ({r.name}): negative or non-finite rate constants")
+                all_neutral = False
+            for idx in (*r.reactants, *r.products):
+                if idx < 0 or idx >= self.n_species_total:
+                    errors.append(f"rxn {r.id} ({r.name}): species index {idx} out of range")
+            if len(valences) == self.n_species_total and all(
+                0 <= idx < self.n_species_total for idx in (*r.reactants, *r.products)
+            ):
+                q_lhs = sum(valences[i] for i in r.reactants)
+                q_rhs = sum(valences[i] for i in r.products)
+                max_q_err = max(max_q_err, abs(q_rhs - q_lhs))
+            if site_lo >= 0 and r.modifier.kind != "site_write_erase":
+                if any(site_lo <= idx < site_hi for idx in (*r.reactants, *r.products)):
+                    non_site_hits_sites = True
+
+        if max_q_err > 1.0e-12:
+            errors.append(
+                f"Reaction charge imbalance detected: max_charge_imbalance={max_q_err:.3e}"
+            )
+        if non_site_hits_sites:
+            errors.append(
+                "A non-site reaction touches species inside the covalent site hypercube block"
+            )
+
+        # Validate contiguous site classes, cofactors, and pair ordering when site pairs exist
+        if self.n_pairs > 0:
+            if self.n_classes <= 0 or self.total_sites <= 0:
+                errors.append("n_pairs > 0 requires n_classes > 0 and total_sites > 0")
+            if sr.site_first < 0 or sr.site_first + self.total_sites > self.n_internal:
+                errors.append(
+                    f"Invalid site_first={sr.site_first} for total_sites={self.total_sites}, "
+                    f"n_internal={self.n_internal}"
+                )
+            if not (0 <= sr.donor_idx < self.n_internal):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.donor_idx < {self.n_internal}, "
+                    f"got {sr.donor_idx}"
+                )
+            if not (0 <= sr.byproduct_idx < self.n_internal):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.byproduct_idx < {self.n_internal}, "
+                    f"got {sr.byproduct_idx}"
+                )
+            if not (0 <= sr.erase_cosubstrate_idx < self.n_species_total):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.erase_cosubstrate_idx < "
+                    f"{self.n_species_total}, got {sr.erase_cosubstrate_idx}"
+                )
+            if not (0 <= sr.erase_product_idx < self.n_internal):
+                errors.append(
+                    f"n_pairs > 0 requires 0 <= signal_roles.erase_product_idx < "
+                    f"{self.n_internal}, got {sr.erase_product_idx}"
+                )
+            if (
+                len(self.signaling.writing_class) != 2 * self.n_pairs
+                or len(self.signaling.site_access) != 2 * self.n_pairs
+            ):
+                errors.append(
+                    "signaling.writing_class and site_access lengths must equal 2 * n_pairs"
+                )
+            elif self.n_classes > 0 and self.total_sites > 0:
+                pair_cls = np.array(
+                    [int(self.signaling.writing_class[2 * p]) for p in range(self.n_pairs)],
+                    dtype=np.int32,
+                )
+                if np.any(np.diff(pair_cls) < 0):
+                    errors.append(
+                        "Site write/erase pairs must be grouped in non-decreasing class order"
+                    )
+                if int(pair_cls.min()) < 0 or int(pair_cls.max()) >= self.n_classes:
+                    errors.append("Site write/erase pair class index out of range")
+                off = 0
+                for cls_id, cnt in enumerate(self.signaling.class_site_counts):
+                    if not np.all(self.signaling.mark_class[off : off + cnt] == cls_id):
+                        errors.append(f"Site mark_class block for class {cls_id} is not contiguous")
+                    off += cnt
+                if 0 <= sr.write_first <= sr.write_end <= self.n_reactions and site_lo >= 0:
+                    for p in range(self.n_pairs):
+                        rw = self.reactions[sr.write_first + 2 * p]
+                        if not rw.reactants or not rw.products:
+                            errors.append(
+                                f"Site write reaction {rw.id} has empty reactants/products"
+                            )
+                        elif not (
+                            site_lo <= rw.reactants[0] < site_hi
+                            and site_lo <= rw.products[0] < site_hi
+                        ):
+                            errors.append(
+                                f"Site pair {p} endpoints ({rw.reactants[0]}, {rw.products[0]}) "
+                                f"outside site block [{site_lo}, {site_hi})"
+                            )
+
+        # Check stoichiometry vs inventory rows (if supplied)
+        max_inv_err = 0.0
+        if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
+            stoich = self.stoichiometry_internal()
+            max_inv_err = float(np.max(np.abs(self.inventory_matrix @ stoich)))
+            if max_inv_err > 1.0e-12:
+                errors.append(f"Moiety/protein inventory imbalance: {max_inv_err:.3e}")
+
+        # Check active cycle consistency between declarative specs and lowered arrays
+        for k, c in enumerate(self.cycles):
+            if k < self.n_cycles:
+                cap_arr = float(self.capacity[k])
+                sh_arr = float(self.share[k])
+                if c.active != (cap_arr != 0.0):
+                    errors.append(
+                        f"Cycle {k} ({c.name}) active={c.active} disagrees with "
+                        f"lowered capacity[{k}]={cap_arr}"
+                    )
+                for field_nm, spec_v, arr_v in (
+                    ("capacity", c.capacity, cap_arr),
+                    ("share", c.share, sh_arr),
+                    ("drive0", c.drive0, float(self.drive0[k])),
+                    ("charge_nu", c.charge_nu, float(self.charge_nu[k])),
+                    ("outside_activity", c.outside_activity, float(self.outside_activity[k])),
+                ):
+                    if not (
+                        math.isfinite(spec_v)
+                        and math.isfinite(arr_v)
+                        and math.isclose(spec_v, arr_v, rel_tol=0.0, abs_tol=1e-12)
+                    ):
+                        errors.append(
+                            f"Cycle {k} ({c.name}) {field_nm}={spec_v} disagrees with "
+                            f"lowered array {arr_v}"
+                        )
+                if (c.active or cap_arr != 0.0) and not (sh_arr > 0.0 and c.share > 0.0):
+                    errors.append(
+                        f"Active cycle {k} ({c.name}) requires positive share, "
+                        f"got spec={c.share!r}, lowered={sh_arr!r}"
+                    )
+                if sh_arr < 0.0:
+                    errors.append(f"Cycle {k} ({c.name}) has negative lowered share={sh_arr!r}")
+            elif c.active and not (
+                c.share > 0.0 and math.isfinite(c.capacity) and math.isfinite(c.drive0)
+            ):
+                errors.append(f"Active cycle {c.id} ({c.name}) has invalid share/capacity/drive0")
+
+        n_active = sum(1 for c in self.cycles if c.active)
+        notes.append(
+            f"{self.n_pairs} write/erase pairs across {self.n_classes} site classes "
+            f"({list(self.signaling.class_site_counts)}); {n_active} active cycles."
+        )
+        ok = len(errors) == 0 and all_neutral and not non_site_hits_sites
+        return GraphVerificationReport(
+            ok=ok,
+            n_species_internal=self.n_internal,
+            n_ports=self.n_ports,
+            n_pools=self.n_pools,
+            n_reactions=self.n_reactions,
+            n_active_cycles=n_active,
+            max_reactant_molecularity=max_lhs,
+            max_product_molecularity=max_rhs,
+            max_charge_imbalance=max_q_err,
+            max_inventory_imbalance=max_inv_err,
+            non_site_touches_site_hypercube=non_site_hits_sites,
+            thermodynamically_neutral_modifiers=all_neutral,
+            errors=tuple(errors),
+            notes=tuple(notes),
+        )
+
+    # ------------------------------------------------------------------
+    # Fluent immutable modifications (zero source string patching)
+    # ------------------------------------------------------------------
+    def _rehash(self, **updates: Any) -> FusedGraphIR:
+        candidate = replace(self, **updates)
+        return FusedGraphIR.create(
+            name=candidate.name,
+            species=candidate.species,
+            pools=candidate.pools,
+            reactions=candidate.reactions,
+            cycles=candidate.cycles,
+            pool_roles=candidate.pool_roles,
+            signal_roles=candidate.signal_roles,
+            capacitor=candidate.capacitor,
+            motor=candidate.motor,
+            signaling=candidate.signaling,
+            model_initial=candidate.model_initial,
+            outside=candidate.outside,
+            free_kinetic0=candidate.free_kinetic0,
+            mu_out=candidate.mu_out,
+            gibbs_ref=candidate.gibbs_ref,
+            gibbs_mu=candidate.gibbs_mu,
+            pool_valence=candidate.pool_valence,
+            inside_nu=candidate.inside_nu,
+            outside_nu=candidate.outside_nu,
+            drive0=candidate.drive0,
+            charge_nu=candidate.charge_nu,
+            capacity=candidate.capacity,
+            share=candidate.share,
+            km=candidate.km,
+            sat_index=candidate.sat_index,
+            outside_activity=candidate.outside_activity,
+            body_mu=candidate.body_mu,
+            signal0=candidate.signal0,
+            start_delta=candidate.start_delta,
+            signal_mu=candidate.signal_mu,
+            signal_z=candidate.signal_z,
+            port_map=candidate.port_map,
+            port_external=candidate.port_external,
+            inventory_matrix=candidate.inventory_matrix,
+        )
+
+    def with_binding_exponent(self, exponent: int) -> FusedGraphIR:
+        """Return a new IR with an updated cooperative power-binding exponent (1 or 2)."""
+        if exponent not in (1, 2):
+            raise ValueError("Supported cooperative binding exponents: 1 or 2")
+        new_sig = replace(self.signaling, binding_exponent=int(exponent))
+        new_rxns = tuple(
+            replace(r, modifier=replace(r.modifier, exponent=int(exponent)))
+            if r.modifier.kind == "power_binding"
+            else r
+            for r in self.reactions
+        )
+        return self._rehash(
+            name=f"{self.name}_exp{exponent}", signaling=new_sig, reactions=new_rxns
+        )
+
+    def with_reaction_rate_scale(self, rxn_names: Sequence[str], factor: float) -> FusedGraphIR:
+        """Thermodynamically neutral scaling of both k_fwd and k_rev on named channels."""
+        if not (factor > 0.0 and math.isfinite(factor)):
+            raise ValueError("Rate scale factor must be finite and positive")
+        targets = set(rxn_names)
+        matched = 0
+        new_rxns: list[ReactionSpec] = []
+        for r in self.reactions:
+            if r.name in targets:
+                new_rxns.append(replace(r, k_fwd=r.k_fwd * factor, k_rev=r.k_rev * factor))
+                matched += 1
+            else:
+                new_rxns.append(r)
+        if matched != len(targets):
+            raise ValueError(f"Expected {len(targets)} named reactions, matched {matched}")
+        return self._rehash(name=f"{self.name}_scale_{factor:g}", reactions=tuple(new_rxns))
+
+    def with_workload_budget_scale(self, factor: float) -> FusedGraphIR:
+        """Symmetrically scale shared covalent-modification workload budgets."""
+        if not (factor > 0.0 and math.isfinite(factor)):
+            raise ValueError("Budget scale factor must be finite and positive")
+        scaled_budget = np.ascontiguousarray(self.signaling.budget * factor, dtype=np.float64)
+        new_sig = replace(self.signaling, budget=scaled_budget)
+        return self._rehash(name=f"{self.name}_budget_{factor:g}", signaling=new_sig)
+
+    # ------------------------------------------------------------------
+    # Independent vectorized CPU conservation & free-energy audit
+    # ------------------------------------------------------------------
+    def audit_batch(
+        self,
+        seed_x: np.ndarray,
+        seed_delta: np.ndarray,
+        final_view: np.ndarray,
+        final_delta: np.ndarray,
+        final_x: np.ndarray,
+        final_extents: np.ndarray | None = None,
+        *,
+        final_cycles: np.ndarray | None = None,
+        mode: Literal["study", "quick"] | None = None,
+        view_row: Mapping[str, int],
+        world_tol_pJ: float = 1e-11,
+        inv_tol_uM: float = 1e-11,
+        stoich_tol_uM: float = 1e-10,
+        volt_tol_mV: float = 1e-10,
+        pools_tol_mM: float = 1e-11,
+        work_tol_pJ: float = 1e-11,
+    ) -> AuditSummary:
+        """Vectorized independent CPU ledger check across B completed trajectories.
+
+        When both ``final_extents`` and ``final_cycles`` are provided (``mode='study'``),
+        bulk-pool increments and boundary work are reconstructed independently from
+        cycle and reaction extents so cancelling ``heat + bath`` faults also fail closed.
+        Omitted checks under ``mode='quick'`` are explicitly recorded as ``None`` in
+        their fields and listed in ``unmeasured_checks``.
+        """
+        t0 = time.perf_counter()
+        if mode is not None and mode not in ("study", "quick"):
+            raise ValueError(f"audit_batch mode must be 'study', 'quick', or None, got {mode!r}")
+        if mode == "study" and (final_extents is None or final_cycles is None):
+            raise ValueError(
+                "Study audit requires both final_extents and final_cycles "
+                "(pass mode='quick' for an endpoint-only check)"
+            )
+        eff_mode = (
+            "study"
+            if (
+                mode == "study"
+                or (mode is None and final_extents is not None and final_cycles is not None)
+            )
+            else "quick"
+        )
+        B = int(final_x.shape[0])
+        seed_x = np.asarray(seed_x, dtype=np.float64)
+        seed_delta = np.asarray(seed_delta, dtype=np.float64)
+        unmeasured: list[str] = []
+
+        # 1. Moiety / protein inventories (if provided)
+        inv_err = 0.0
+        if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
+            inv_err = float(np.max(np.abs((final_x - seed_x[None, :]) @ self.inventory_matrix.T)))
+
+        # 2. Full reaction stoichiometry closure (when extents tracked)
+        stoich_err: float | None
+        if final_extents is not None:
+            recon_x = seed_x[None, :] + final_extents @ self.stoichiometry_internal().T
+            stoich_err = float(np.max(np.abs(final_x - recon_x)))
+        else:
+            stoich_err = None
+            unmeasured.append("stoich_uM")
+
+        # 3. Membrane charge & voltage relation Q = C * delta_psi
+        cap = self.capacitor
+        sig_charge = 0.001 * ((final_x - self.signal0[None, :]) @ self.signal_z)
+        voltage = cap.v0 + cap.voltage_scale * (final_delta @ self.pool_valence + sig_charge)
+        volt_err_mV = float(
+            np.max(np.abs(voltage * 1000.0 - final_view[:, view_row["voltage_mV"]]))
+        )
+
+        # 4. Independent pool & boundary-work reconstruction (when cycles + extents available)
+        h_idx = self.pool_roles.proton_pool
+        b_idx = self.pool_roles.buffer_pool
+        f_idx = self.pool_roles.field_pool
+        pools_err: float | None = None
+        cell_work_err: float | None = None
+        net_work_err: float | None = None
+
+        if final_extents is not None and final_cycles is not None:
+            s_ports = self.stoichiometry_ports()
+            port_delta_mM = 0.001 * (final_extents @ s_ports.T)
+            pool_from_ports = np.zeros((B, self.n_pools), dtype=np.float64)
+            for j in range(self.n_ports):
+                if int(self.port_external[j]) == 0:
+                    pool_from_ports[:, int(self.port_map[j])] += port_delta_mM[:, j]
+            recon_delta = seed_delta[None, :] + final_cycles @ self.inside_nu + pool_from_ports
+            proton_xch = final_view[:, view_row["leak_mM"]] + final_view[:, view_row["shaft_mM"]]
+            recon_delta[:, h_idx] += proton_xch
+            pools_err = float(np.max(np.abs(final_delta - recon_delta)))
+
+            boundary_mM = -(final_cycles @ self.outside_nu)
+            boundary_mM[:, h_idx] += proton_xch
+            mu_eff = self.mu_out.copy()
+            mu_eff[f_idx] = self.mu_out[f_idx] - math.log(1000.0 * float(self.outside[f_idx]))
+            recon_body_bath = (
+                boundary_mM @ mu_eff + final_view[:, view_row["reference_log_substrate"]]
+            ) * cap.gibbs_scale
+            cell_work_err = float(
+                np.max(np.abs(final_view[:, view_row["bath_pJ"]] - recon_body_bath))
+            )
+
+            recon_mol_bath = np.zeros(B, dtype=np.float64)
+            for j in range(self.n_ports):
+                if int(self.port_external[j]) == 0:
+                    continue
+                pm = int(self.port_map[j])
+                mu_p = float(self.signal_mu[self.n_internal + j])
+                if pm == f_idx:
+                    recon_mol_bath += (
+                        -port_delta_mM[:, j] * mu_p
+                        + final_view[:, view_row["molecular_log_substrate"]]
+                    ) * cap.gibbs_scale
+                else:
+                    recon_mol_bath += (
+                        -port_delta_mM[:, j]
+                        * (mu_p + math.log(1000.0 * float(self.outside[pm])))
+                        * cap.gibbs_scale
+                    )
+            net_work_err = float(
+                np.max(np.abs(final_view[:, view_row["additional_bath_pJ"]] - recon_mol_bath))
+            )
+            bath = recon_body_bath + recon_mol_bath
+        else:
+            unmeasured.extend(("pools_mM", "cell_work_pJ", "network_work_pJ"))
+            bath = (
+                final_view[:, view_row["bath_pJ"]]
+                + final_view[:, view_row["additional_bath_pJ"]]
+            )
+
+        # 5. World free-energy closure: dG_fuel + dG_signal + heat + shaft_work - bath = 0
+        mu_sig = self.signal_mu[: self.n_internal]
+        g_sig_seed = (
+            0.001 * cap.gibbs_scale * float(np.sum(seed_x * (mu_sig + np.log(seed_x) - 1.0)))
+        )
+        g_sig_final = 0.001 * cap.gibbs_scale * np.sum(
+            final_x * (mu_sig[None, :] + np.log(final_x) - 1.0), axis=1
+        )
+        dG_sig = g_sig_final - g_sig_seed
+
+        ref = self.gibbs_ref
+        log_ref = np.log(ref)
+        mu_fuel = self.gibbs_mu
+
+        def fuel_gibbs_batch(d_mat: np.ndarray, x_mat: np.ndarray) -> np.ndarray:
+            tot = self.model_initial[None, :] + d_mat
+            h_tot = tot[:, h_idx]
+            den = cap.kd + cap.buffer_total - h_tot
+            h_free = 2.0 * cap.kd * h_tot / (den + np.sqrt(den * den + 4.0 * cap.kd * h_tot))
+            bound = h_tot - h_free
+            free_mat = tot.copy()
+            free_mat[:, h_idx] = h_free
+            free_mat[:, b_idx] -= bound
+            n_all = np.concatenate([free_mat, bound[:, None]], axis=1)
+            d = n_all - ref[None, :]
+            xlog = np.where(
+                n_all != 0.0,
+                n_all * (np.log(np.maximum(n_all, 1e-300)) - log_ref[None, :]),
+                0.0,
+            )
+            g_chem = cap.gibbs_scale * np.sum(d * mu_fuel[None, :] + xlog - d, axis=1)
+            q_s = 0.001 * ((x_mat - self.signal0[None, :]) @ self.signal_z)
+            v_now = cap.v0 + cap.voltage_scale * (d_mat @ self.pool_valence + q_s)
+            return g_chem + 0.5 * cap.capacitance * 1e12 * (v_now - cap.v0) * (v_now + cap.v0)
+
+        g_fuel_seed = fuel_gibbs_batch(seed_delta[None, :], seed_x[None, :])[0]
+        g_fuel_final = fuel_gibbs_batch(final_delta, final_x)
+        dG_fuel = g_fuel_final - g_fuel_seed
+
+        heat = final_view[:, view_row["body_heat_pJ"]] + final_view[:, view_row["reaction_heat_pJ"]]
+        work = final_view[:, view_row["shaft_work_pJ"]]
+        world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
+
+        min_er = float(np.min(final_view[:, view_row["minimum_energy_ratio"]]))
+        min_bio = float(np.min(final_view[:, view_row["minimum_biochemical_uM"]]))
+        audit_ms = (time.perf_counter() - t0) * 1000.0
+        passed = (
+            math.isfinite(world_err)
+            and world_err < world_tol_pJ
+            and math.isfinite(inv_err)
+            and inv_err < inv_tol_uM
+            and math.isfinite(volt_err_mV)
+            and volt_err_mV < volt_tol_mV
+            and (stoich_err is None or (math.isfinite(stoich_err) and stoich_err < stoich_tol_uM))
+            and (pools_err is None or (math.isfinite(pools_err) and pools_err < pools_tol_mM))
+            and (
+                cell_work_err is None
+                or (math.isfinite(cell_work_err) and cell_work_err < work_tol_pJ)
+            )
+            and (
+                net_work_err is None
+                or (math.isfinite(net_work_err) and net_work_err < work_tol_pJ)
+            )
+        )
+        return AuditSummary(
+            n_cells=B,
+            audit_ms=audit_ms,
+            max_world_pJ=world_err,
+            max_inventory_uM=inv_err,
+            max_stoich_uM=stoich_err,
+            max_voltage_mV=volt_err_mV,
+            min_energy_ratio=min_er,
+            min_biochemical_uM=min_bio,
+            passed=passed,
+            mode=eff_mode,
+            max_pools_mM=pools_err,
+            max_cell_work_pJ=cell_work_err,
+            max_network_work_pJ=net_work_err,
+            unmeasured_checks=tuple(unmeasured),
+        )
+
+    def verify_planted_fault(
+        self,
+        seed_x: np.ndarray,
+        seed_delta: np.ndarray,
+        final_view: np.ndarray,
+        final_delta: np.ndarray,
+        final_x: np.ndarray,
+        final_extents: np.ndarray | None,
+        *,
+        final_cycles: np.ndarray | None = None,
+        view_row: Mapping[str, int],
+        species_index: int = 0,
+        eps_uM: float = 1e-6,
+        eps_pJ: float = 1e-6,
+    ) -> AuditSummary:
+        """Verify independent accounting fails closed on species and cancelling-work faults."""
+        bad_x = final_x[:1].copy()
+        bad_x[0, int(species_index)] += float(eps_uM)
+        res = self.audit_batch(
+            seed_x,
+            seed_delta,
+            final_view[:1],
+            final_delta[:1],
+            bad_x,
+            final_extents[:1] if final_extents is not None else None,
+            final_cycles=final_cycles[:1] if final_cycles is not None else None,
+            view_row=view_row,
+        )
+        if res.passed:
+            raise AssertionError(
+                f"Planted fault ({eps_uM} uM on species {species_index}) was NOT caught: {res}"
+            )
+        if final_extents is not None and final_cycles is not None:
+            bad_view = final_view[:1].copy()
+            bad_view[0, view_row["body_heat_pJ"]] += float(eps_pJ)
+            bad_view[0, view_row["bath_pJ"]] += float(eps_pJ)
+            res_cancel = self.audit_batch(
+                seed_x,
+                seed_delta,
+                bad_view,
+                final_delta[:1],
+                final_x[:1],
+                final_extents[:1],
+                final_cycles=final_cycles[:1],
+                view_row=view_row,
+            )
+            if res_cancel.passed:
+                raise AssertionError(
+                    f"Cancelling heat+bath planted fault ({eps_pJ} pJ) was NOT caught: {res_cancel}"
+                )
+        return res
+
+    # ------------------------------------------------------------------
+    # Lossless JSON serialization
+    # ------------------------------------------------------------------
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the complete IR to a JSON-compatible dictionary."""
+        motor_d = asdict(self.motor)
+        motor_arr_keys = (
+            "motor_body",
+            "motor_gears",
+            "grouped_resistance",
+            "hydro_coupling",
+            "fluid_coeffs",
+        )
+        for k in motor_arr_keys:
+            motor_d[k] = getattr(self.motor, k).tolist()
+        sig_d = asdict(self.signaling)
+        for k in (
+            "setpoint", "abundance", "mixture", "chain_totals", "mark_weight",
+            "mark_class", "site_access", "writing_class", "demand", "budget",
+            "half_sat", "renewal_k", "renewal_ref",
+        ):
+            sig_d[k] = getattr(self.signaling, k).tolist()
+        return {
+            "schema": self.schema,
+            "name": self.name,
+            "sha256": self.sha256,
+            "species": [asdict(s) for s in self.species],
+            "pools": [asdict(p) for p in self.pools],
+            "reactions": [asdict(r) for r in self.reactions],
+            "cycles": [asdict(c) for c in self.cycles],
+            "pool_roles": asdict(self.pool_roles),
+            "signal_roles": asdict(self.signal_roles),
+            "capacitor": asdict(self.capacitor),
+            "motor": motor_d,
+            "signaling": sig_d,
+            "arrays": {
+                "model_initial": self.model_initial.tolist(),
+                "outside": self.outside.tolist(),
+                "free_kinetic0": self.free_kinetic0.tolist(),
+                "mu_out": self.mu_out.tolist(),
+                "gibbs_ref": self.gibbs_ref.tolist(),
+                "gibbs_mu": self.gibbs_mu.tolist(),
+                "pool_valence": self.pool_valence.tolist(),
+                "inside_nu": self.inside_nu.tolist(),
+                "outside_nu": self.outside_nu.tolist(),
+                "drive0": self.drive0.tolist(),
+                "charge_nu": self.charge_nu.tolist(),
+                "capacity": self.capacity.tolist(),
+                "share": self.share.tolist(),
+                "km": self.km.tolist(),
+                "sat_index": self.sat_index.tolist(),
+                "outside_activity": self.outside_activity.tolist(),
+                "body_mu": self.body_mu.tolist(),
+                "signal0": self.signal0.tolist(),
+                "start_delta": self.start_delta.tolist(),
+                "signal_mu": self.signal_mu.tolist(),
+                "signal_z": self.signal_z.tolist(),
+                "port_map": self.port_map.tolist(),
+                "port_external": self.port_external.tolist(),
+                "inventory_matrix": (
+                    None if self.inventory_matrix is None else self.inventory_matrix.tolist()
+                ),
+            },
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> FusedGraphIR:
+        """Deserialize a ``FusedGraphIR`` from a dictionary produced by ``to_dict``."""
+        if data.get("schema") != SCHEMA_VERSION:
+            raise ValueError(f"Unsupported FusedGraphIR schema: {data.get('schema')!r}")
+        species = tuple(
+            SpeciesSpec(
+                id=int(s["id"]),
+                name=str(s["name"]),
+                kind=str(s["kind"]),
+                valence=float(s["valence"]),
+                mu0=float(s["mu0"]),
+                initial=float(s["initial"]),
+                atoms=tuple(int(a) for a in s.get("atoms", ())),
+                pool_map=int(s.get("pool_map", -1)),
+            )
+            for s in data["species"]
+        )
+        pools = tuple(
+            SpeciesSpec(
+                id=int(p["id"]),
+                name=str(p["name"]),
+                kind=str(p["kind"]),
+                valence=float(p["valence"]),
+                mu0=float(p["mu0"]),
+                initial=float(p["initial"]),
+                atoms=tuple(int(a) for a in p.get("atoms", ())),
+                pool_map=int(p.get("pool_map", -1)),
+            )
+            for p in data["pools"]
+        )
+        reactions = tuple(
+            ReactionSpec(
+                id=int(r["id"]),
+                name=str(r["name"]),
+                reactants=tuple(int(x) for x in r["reactants"]),
+                products=tuple(int(x) for x in r["products"]),
+                k_fwd=float(r["k_fwd"]),
+                k_rev=float(r["k_rev"]),
+                modifier=ModifierSpec(**r["modifier"]),
+            )
+            for r in data["reactions"]
+        )
+        cycles = tuple(
+            ActiveCycleSpec(
+                id=int(c["id"]),
+                name=str(c["name"]),
+                active=bool(c["active"]),
+                capacity=float(c["capacity"]),
+                drive0=float(c["drive0"]),
+                share=float(c["share"]),
+                charge_nu=float(c["charge_nu"]),
+                outside_activity=float(c["outside_activity"]),
+                inside_nu=tuple((int(i), float(v)) for i, v in c["inside_nu"]),
+                outside_nu=tuple((int(i), float(v)) for i, v in c["outside_nu"]),
+                saturation=tuple((int(i), float(v)) for i, v in c["saturation"]),
+                regulation_slot=int(c.get("regulation_slot", -1)),
+            )
+            for c in data["cycles"]
+        )
+        pr_d = dict(data["pool_roles"])
+        pr_d["reg_cycle_ids"] = tuple(int(x) for x in pr_d["reg_cycle_ids"])
+        pool_roles = PoolRoleBindings(**pr_d)
+        signal_roles = SignalRoleBindings(**data["signal_roles"])
+        capacitor = BufferCapacitorParams(**data["capacitor"])
+        md = dict(data["motor"])
+        motor_arr_keys = (
+            "motor_body",
+            "motor_gears",
+            "grouped_resistance",
+            "hydro_coupling",
+            "fluid_coeffs",
+        )
+        for k in motor_arr_keys:
+            md[k] = np.asarray(md[k], dtype=np.float64)
+        motor = MotorMechanicsParams(**md)
+        sd = dict(data["signaling"])
+        sd["class_names"] = tuple(str(x) for x in sd["class_names"])
+        sd["class_site_counts"] = tuple(int(x) for x in sd["class_site_counts"])
+        for k in (
+            "setpoint", "abundance", "mixture", "chain_totals", "mark_weight",
+            "site_access", "demand", "budget", "half_sat", "renewal_k", "renewal_ref",
+        ):
+            sd[k] = np.asarray(sd[k], dtype=np.float64)
+        for k in ("mark_class", "writing_class"):
+            sd[k] = np.asarray(sd[k], dtype=np.int32)
+        signaling = SignalingArrayParams(**sd)
+        arrs = data["arrays"]
+        inv = arrs.get("inventory_matrix")
+        return cls.create(
+            name=str(data["name"]),
+            species=species,
+            pools=pools,
+            reactions=reactions,
+            cycles=cycles,
+            pool_roles=pool_roles,
+            signal_roles=signal_roles,
+            capacitor=capacitor,
+            motor=motor,
+            signaling=signaling,
+            model_initial=np.asarray(arrs["model_initial"], dtype=np.float64),
+            outside=np.asarray(arrs["outside"], dtype=np.float64),
+            free_kinetic0=np.asarray(arrs["free_kinetic0"], dtype=np.float64),
+            mu_out=np.asarray(arrs["mu_out"], dtype=np.float64),
+            gibbs_ref=np.asarray(arrs["gibbs_ref"], dtype=np.float64),
+            gibbs_mu=np.asarray(arrs["gibbs_mu"], dtype=np.float64),
+            pool_valence=np.asarray(arrs["pool_valence"], dtype=np.float64),
+            inside_nu=np.asarray(arrs["inside_nu"], dtype=np.float64),
+            outside_nu=np.asarray(arrs["outside_nu"], dtype=np.float64),
+            drive0=np.asarray(arrs["drive0"], dtype=np.float64),
+            charge_nu=np.asarray(arrs["charge_nu"], dtype=np.float64),
+            capacity=np.asarray(arrs["capacity"], dtype=np.float64),
+            share=np.asarray(arrs["share"], dtype=np.float64),
+            km=np.asarray(arrs["km"], dtype=np.float64),
+            sat_index=np.asarray(arrs["sat_index"], dtype=np.int32),
+            outside_activity=np.asarray(arrs["outside_activity"], dtype=np.float64),
+            body_mu=np.asarray(arrs["body_mu"], dtype=np.float64),
+            signal0=np.asarray(arrs["signal0"], dtype=np.float64),
+            start_delta=np.asarray(arrs["start_delta"], dtype=np.float64),
+            signal_mu=np.asarray(arrs["signal_mu"], dtype=np.float64),
+            signal_z=np.asarray(arrs["signal_z"], dtype=np.float64),
+            port_map=np.asarray(arrs["port_map"], dtype=np.int32),
+            port_external=np.asarray(arrs["port_external"], dtype=np.int32),
+            inventory_matrix=None if inv is None else np.asarray(inv, dtype=np.float64),
+        )
+
+    def export_json(self, out_path: Path) -> Path:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
+        return out_path
+
+    @classmethod
+    def load_json(cls, path: Path) -> FusedGraphIR:
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+# ---------------------------------------------------------------------------
+# Neutral self-consistent synthetic swimmer IR for standalone open-source tests
+# ---------------------------------------------------------------------------
+
+
+def build_minimal_swimmer_ir(
+    *,
+    name: str = "synthetic_minimal_swimmer",
+    include_site_classes: bool = True,
+) -> FusedGraphIR:
+    """Build a compact, thermodynamically valid neutral swimmer IR for unit/GPU testing.
+
+    Every reaction satisfies exact charge balance, moiety inventory conservation,
+    and detailed balance ``ln(k_fwd / k_rev) = sum_L mu0 - sum_R mu0``; every
+    active bioenergetic cycle satisfies exact free-energy drive closure.
+    """
+    # 10 bulk pools:
+    # 0: H (buffered proton), 1: B (buffer), 2: Sub (field substrate),
+    # 3: Qox, 4: Qred, 5: Ehi (high-energy), 6: Elo (low-energy),
+    # 7: Pi, 8: Acc (acceptor/O2), 9: Solv (solvent/water)
+    pool_names = ("H", "B", "Sub", "Qox", "Qred", "Ehi", "Elo", "Pi", "Acc", "Solv")
+    n_pools = len(pool_names)
+    pool_valence = np.array([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64)
+    c0 = 1000.0  # standard 1 M in mM
+    kd = 1.0e-4  # mM (pKa = 7.0)
+    buffer_total = 40.0  # mM
+    h_free0 = 2.5e-5  # mM (~pH 7.6)
+    hb0 = buffer_total * h_free0 / (kd + h_free0)
+    h_tot0 = h_free0 + hb0
+
+    model_initial = np.array(
+        [h_tot0, buffer_total, 0.5, 2.0, 2.0, 5.0, 1.0, 10.0, 0.2, 55000.0],
+        dtype=np.float64,
+    )
+    outside = np.array(
+        [1.0e-4, 1.0, 0.0185, 1.0, 1.0, 1.0, 1.0, 1.0, 0.22, 55000.0],
+        dtype=np.float64,
+    )
+    free_kinetic0 = model_initial.copy()
+    free_kinetic0[0] = h_free0
+    free_for_gibbs = free_kinetic0.copy()
+    free_for_gibbs[1] = buffer_total - hb0
+    gibbs_ref = np.r_[free_for_gibbs, hb0]
+
+    # Pool standard chemical potentials (dimensionless mu0 / RT) chosen near
+    # steady operating balance so all cycle affinities are O(1-3 kT).
+    # Buffer equilibrium condition: mu0_HB - mu0_H - mu0_B = ln(kd / c0).
+    pool_mu0 = np.array([0.0, 0.0, 2.0, 2.0, 2.0, 12.0, 4.0, 0.0, 12.0, 0.0], dtype=np.float64)
+    hb_mu0 = pool_mu0[0] + pool_mu0[1] + math.log(kd / c0)
+    gibbs_mu = np.r_[pool_mu0, hb_mu0] + np.log(gibbs_ref / c0)
+    mu_out = pool_mu0 + np.log(outside / c0)
+    body_mu = pool_mu0 - math.log(c0)
+
+    v0 = -0.14  # V (-140 mV)
+    temp_k = 298.15
+    k_b = 1.380649e-23
+    n_avogadro = 6.02214076e23
+    q_elem = 1.602176634e-19
+    thermal = k_b * temp_k / q_elem
+    vol = 1.0e-15  # L (1 fL)
+    kb_pJ = k_b * temp_k * 1.0e12
+    ions_per_mM = n_avogadro * 1.0e-3 * vol
+    rt_vol = kb_pJ * ions_per_mM  # exact: R * T * vol * (1 mM) in pJ
+    cap_F = 1.0e-13  # F (100 fF)
+    faraday = n_avogadro * q_elem
+    voltage_scale = (faraday * 1.0e-3 * vol) / cap_F  # V / mM net charge
+
+    capacitor = BufferCapacitorParams(
+        v0=v0,
+        voltage_scale=voltage_scale,
+        thermal=thermal,
+        volume=vol,
+        gibbs_scale=rt_vol,
+        kb_pJ=kb_pJ,
+        capacitance=cap_F,
+        ions=ions_per_mM,
+        kd=kd,
+        buffer_total=buffer_total,
+        bath_pH=-math.log10(outside[0] / 1000.0),
+        leak_scale=1.5e-2,
+    )
+
+    # 3 active bioenergetic cycles with exact drive0 closure and bounded O(1 kT) affinities:
+    # Cycle 0 (proton_pump): Qred + Acc + 2 H_in -> Qox + 2 H_out
+    # Cycle 1 (energy_synth): Elo + Pi + 3 H_out -> Ehi + 3 H_in
+    # Cycle 2 (substrate_import): Sub_out + Qox -> Sub_in + Qred
+    n_cycles = 3
+    inside_nu = np.zeros((n_cycles, n_pools), dtype=np.float64)
+    outside_nu = np.zeros((n_cycles, n_pools), dtype=np.float64)
+    inside_nu[0, [0, 3, 4, 8]] = [-2.0, 1.0, -1.0, -1.0]
+    outside_nu[0, [0]] = [2.0]
+    inside_nu[1, [0, 5, 6, 7]] = [3.0, 1.0, -1.0, -1.0]
+    outside_nu[1, [0]] = [-3.0]
+    inside_nu[2, [2, 3, 4]] = [1.0, -1.0, 1.0]
+    outside_nu[2, [2]] = [-1.0]
+
+    charge_nu = inside_nu @ pool_valence
+    mu_in0 = pool_mu0 + np.log(free_kinetic0 / c0) + pool_valence * (v0 / thermal)
+    drive0 = inside_nu @ mu_in0 + outside_nu @ mu_out
+    capacity = np.array([0.05, 0.05, 0.02], dtype=np.float64)
+    share = np.array([6.0, 6.0, 6.0], dtype=np.float64)
+    outside_activity = np.array([1.0, 1.0, 1.0], dtype=np.float64)
+    km = np.array([[0.2, 0.05], [0.5, 0.0], [0.01, 0.0]], dtype=np.float64)
+    sat_index = np.array([[4, 8], [6, 0], [n_pools + 2, 0]], dtype=np.int32)
+
+    cycles = []
+    cyc_names = ("proton_pump", "energy_synth", "substrate_import")
+    for k in range(n_cycles):
+        cycles.append(
+            ActiveCycleSpec(
+                id=k,
+                name=cyc_names[k],
+                active=True,
+                capacity=float(capacity[k]),
+                drive0=float(drive0[k]),
+                share=float(share[k]),
+                charge_nu=float(charge_nu[k]),
+                outside_activity=float(outside_activity[k]),
+                inside_nu=tuple(
+                    (i, float(inside_nu[k, i]))
+                    for i in range(n_pools)
+                    if inside_nu[k, i] != 0.0
+                ),
+                outside_nu=tuple(
+                    (i, float(outside_nu[k, i]))
+                    for i in range(n_pools)
+                    if outside_nu[k, i] != 0.0
+                ),
+                saturation=tuple(
+                    (int(sat_index[k, m]), float(km[k, m]))
+                    for m in range(km.shape[1])
+                    if km[k, m] != 0.0
+                ),
+                regulation_slot=-1,
+            )
+        )
+
+    # 5-shaft rotary motor hydrodynamics (symmetric positive-definite resistance)
+    n_shafts = 5
+    motor_gears = np.zeros((n_shafts + 1, n_shafts), dtype=np.float64)
+    motor_body = np.zeros((n_shafts + 1, 2, n_shafts), dtype=np.float64)
+    grouped_resistance = np.zeros((n_shafts + 1, 2, 2), dtype=np.float64)
+    hydro_coupling = np.zeros((n_shafts + 1, n_shafts), dtype=np.float64)
+    for cw in range(n_shafts + 1):
+        for n in range(n_shafts):
+            is_cw = n < cw
+            motor_gears[cw, n] = -1.0 if is_cw else 1.0
+            motor_body[cw, 0, n] = 0.008 if not is_cw else -0.002
+            motor_body[cw, 1, n] = -0.03 if not is_cw else 0.03
+            hydro_coupling[cw, n] = -0.15 if not is_cw else 0.05
+        if cw in (0, n_shafts):
+            grouped_resistance[cw, 0, 0] = 0.015
+        else:
+            grouped_resistance[cw, 0, 0] = 0.016
+            grouped_resistance[cw, 1, 1] = 0.014
+            grouped_resistance[cw, 0, 1] = 0.001
+            grouped_resistance[cw, 1, 0] = 0.001
+    fluid_coeffs = np.array([15.0, 2.5, 18.0, 4.0], dtype=np.float64)
+
+    motor = MotorMechanicsParams(
+        n_shafts=n_shafts,
+        angle=2.0 * math.pi / 26.0,
+        attempt_s=2200.0,
+        intermediate=4.0,
+        pause_factor=1.0e3,
+        base_entry=1.2,
+        bias=0.1,
+        diffusion=0.062,
+        release_fraction=0.25,
+        cw_access=0.5,
+        disrupt_tau=0.08,
+        recover_tau=0.15,
+        angle_gain=0.15,
+        prop_n0=34.0,
+        prop_fraction0=0.35,
+        prop_gain=0.1,
+        prop_limit=3.0,
+        prop_hill=10.0,
+        prop_rest_logit=math.log(0.1 / 0.9),
+        unit_to_uM=0.01,
+        bundle_enabled=True,
+        cw_exchange_gate_enabled=True,
+        motor_body=motor_body,
+        motor_gears=motor_gears,
+        grouped_resistance=grouped_resistance,
+        hydro_coupling=hydro_coupling,
+        fluid_coeffs=fluid_coeffs,
+    )
+
+    # Internal biochemical species:
+    # 0: sig_base (unmodified effector)
+    # 1: sig_act  (activated effector, drives power_binding)
+    # 2: donor    (write cofactor)
+    # 3: byprod   (write byproduct)
+    # 4: e_prod   (erase byproduct)
+    # 5: e_cat    (erase catalyst)
+    # 6: sens_free (free ligand sensor)
+    # 7: sens_bound (ligand-bound sensor)
+    # 8..22: 5 motor rings * 3 states (free, unbound_site, bound_site) = 15 species
+    # 23..30: 2 site classes * 4 sites = 8 site species (when include_site_classes=True)
+    ring_first = 8
+    internal_defs: list[tuple[str, float, float, float]] = [
+        ("sig_base", 0.0, 0.0, 4.0),
+        ("sig_act", 0.0, 1.5, 2.0),
+        ("donor", 0.0, 6.0, 20.0),
+        ("byprod", 0.0, 1.0, 5.0),
+        ("e_prod", 0.0, 0.5, 3.0),
+        ("e_cat", 0.0, 0.0, 1.2),
+        ("sens_free", 0.0, 0.0, 3.0),
+        ("sens_bound", 0.0, -1.0, 1.5),
+    ]
+    for s in range(n_shafts):
+        internal_defs.extend(
+            [
+                (f"ring{s}_free", 0.0, 0.0, 0.40),
+                (f"ring{s}_open", 0.0, 0.0, 0.22),
+                (f"ring{s}_occ", 0.0, 0.8, 0.12),
+            ]
+        )
+
+    site_first = len(internal_defs) if include_site_classes else -1
+    if include_site_classes:
+        for cls_i in range(2):
+            for st in range(4):
+                internal_defs.append((f"site_c{cls_i}_m{st}", 0.0, 0.2 * st, 0.5))
+
+    n_internal = len(internal_defs)
+
+    # 5 boundary ports (species IDs n_internal .. n_internal + 4):
+    # 0: p_Ehi (internal pool 5)
+    # 1: p_Elo (internal pool 6)
+    # 2: p_Pi  (internal pool 7)
+    # 3: p_Sub (external field pool 2)
+    # 4: p_Solv (internal pool 9)
+    port_defs = [
+        ("p_Ehi", 5, False),
+        ("p_Elo", 6, False),
+        ("p_Pi", 7, False),
+        ("p_Sub", 2, True),
+        ("p_Solv", 9, False),
+    ]
+    n_ports = len(port_defs)
+    port_map = np.array([pm for _, pm, _ in port_defs], dtype=np.int32)
+    port_external = np.array([1 if ext else 0 for _, _, ext in port_defs], dtype=np.int32)
+
+    species_list: list[SpeciesSpec] = []
+    signal0 = np.empty(n_internal, dtype=np.float64)
+    signal_z = np.empty(n_internal, dtype=np.float64)
+    signal_mu = np.empty(n_internal + n_ports, dtype=np.float64)
+    for i, (nm, zv, mu_v, x0) in enumerate(internal_defs):
+        signal0[i] = x0
+        signal_z[i] = zv
+        signal_mu[i] = mu_v
+        species_list.append(
+            SpeciesSpec(id=i, name=nm, kind="internal", valence=zv, mu0=mu_v, initial=x0)
+        )
+    for j, (nm, pm, is_ext) in enumerate(port_defs):
+        idx = n_internal + j
+        mu_v = float(body_mu[pm] - math.log(1000.0))
+        init_v = float(1000.0 * (outside[pm] if is_ext else free_kinetic0[pm]))
+        signal_mu[idx] = mu_v
+        species_list.append(
+            SpeciesSpec(
+                id=idx,
+                name=nm,
+                kind="port_external" if is_ext else "port_internal",
+                valence=float(pool_valence[pm]),
+                mu0=mu_v,
+                initial=init_v,
+                pool_map=pm,
+            )
+        )
+
+    pools_list = tuple(
+        SpeciesSpec(
+            id=i,
+            name=pool_names[i],
+            kind="pool",
+            valence=float(pool_valence[i]),
+            mu0=float(body_mu[i]),
+            initial=float(model_initial[i]),
+        )
+        for i in range(n_pools)
+    )
+
+    p_ehi = n_internal + 0
+    p_elo = n_internal + 1
+    p_pi = n_internal + 2
+    p_sub = n_internal + 3
+    p_solv = n_internal + 4
+
+    def _detailed_balance_pair(
+        lhs: tuple[int, ...],
+        rhs: tuple[int, ...],
+        base_rate: float,
+    ) -> tuple[float, float]:
+        # ln(k_fwd / k_rev) = sum_L mu0 - sum_R mu0
+        dmu = sum(float(signal_mu[i]) for i in lhs) - sum(float(signal_mu[j]) for j in rhs)
+        scale_f = math.exp(0.5 * dmu)
+        scale_r = math.exp(-0.5 * dmu)
+        return base_rate * scale_f, base_rate * scale_r
+
+    reactions: list[ReactionSpec] = []
+
+    def _add_rxn(
+        rname: str,
+        lhs: tuple[int, ...],
+        rhs: tuple[int, ...],
+        base_rate: float,
+        mod: ModifierSpec,
+    ) -> int:
+        rid = len(reactions)
+        kf, kr = _detailed_balance_pair(lhs, rhs, base_rate)
+        reactions.append(
+            ReactionSpec(
+                id=rid,
+                name=rname,
+                reactants=lhs,
+                products=rhs,
+                k_fwd=kf,
+                k_rev=kr,
+                modifier=mod,
+            )
+        )
+        return rid
+
+    # Pre-write reactions:
+    # 0: sig_base + p_Ehi <-> sig_act + p_Elo (collective_gate gate_id=1)
+    _add_rxn(
+        "sig_activate",
+        (0, p_ehi),
+        (1, p_elo),
+        1.0e-4,
+        ModifierSpec(kind="collective_gate", gate_id=1),
+    )
+    # 1: sig_act <-> sig_base + p_Pi (power_binding)
+    binding_rxn_id = _add_rxn(
+        "sig_deactivate", (1,), (0, p_pi), 5.0e-4, ModifierSpec(kind="power_binding", exponent=1)
+    )
+    # 2: sens_free + p_Sub <-> sens_bound (mass_action)
+    _add_rxn("sensor_bind", (6, p_sub), (7,), 5.0e-2, ModifierSpec(kind="mass_action"))
+
+    # Motor ring reactions (exchange_first .. exchange_first + 2*n_shafts - 1, stride=2):
+    exchange_first = len(reactions)
+    for s in range(n_shafts):
+        r0 = ring_first + 3 * s
+        # exchange_s: ring_free <-> ring_open (rotor_direction_gate)
+        _add_rxn(
+            f"ring_exchange_{s}",
+            (r0,),
+            (r0 + 1,),
+            0.25,
+            ModifierSpec(kind="rotor_direction_gate", shaft=s),
+        )
+        # bind_s: ring_open + sig_act <-> ring_occ (collective_gate gate_id=4+s)
+        _add_rxn(
+            f"ring_bind_{s}",
+            (r0 + 1, 1),
+            (r0 + 2,),
+            0.35,
+            ModifierSpec(kind="collective_gate", gate_id=4 + s),
+        )
+
+    # Site write/erase pairs (2 classes * 3 linear chain edges = 6 pairs = 12 reactions)
+    write_first = len(reactions)
+    site_access_list: list[float] = []
+    writing_class_list: list[int] = []
+    if include_site_classes:
+        for cls_i in range(2):
+            base_s = site_first + 4 * cls_i
+            for edge in range(3):
+                lo_s = base_s + edge
+                hi_s = base_s + edge + 1
+                _add_rxn(
+                    f"write_c{cls_i}_e{edge}",
+                    (lo_s, 2),
+                    (hi_s, 3),
+                    1.0e-3,
+                    ModifierSpec(
+                        kind="site_write_erase", team_class=cls_i, direction=0, site_access=1.0
+                    ),
+                )
+                site_access_list.append(1.0)
+                writing_class_list.append(cls_i)
+                _add_rxn(
+                    f"erase_c{cls_i}_e{edge}",
+                    (hi_s, p_solv),
+                    (lo_s, 4),
+                    1.0e-7,
+                    ModifierSpec(
+                        kind="site_write_erase", team_class=cls_i, direction=1, site_access=1.0
+                    ),
+                )
+                site_access_list.append(1.0)
+                writing_class_list.append(cls_i)
+    write_end = len(reactions)
+
+    # Post-write cofactor recycling reaction: byprod + e_prod + p_Ehi <-> donor + p_Elo + p_Pi
+    _add_rxn(
+        "cofactor_recycle",
+        (3, 4, p_ehi),
+        (2, p_elo, p_pi),
+        1.0e-6,
+        ModifierSpec(kind="mass_action"),
+    )
+
+    # Inventory matrix: conserved moieties across all reactions!
+    # Row 0: sig_base + sig_act + sum_s ring_occ
+    # Row 1: sens_free + sens_bound
+    # Row 2: donor + byprod
+    # Row 3: e_cat
+    # Row 4..8: ring_free + ring_open + ring_occ per shaft
+    # Row 9..10: site total per class (if include_site_classes)
+    inv_rows: list[np.ndarray] = []
+    r_sig = np.zeros(n_internal, dtype=np.float64)
+    r_sig[0] = r_sig[1] = 1.0
+    for s in range(n_shafts):
+        r_sig[ring_first + 3 * s + 2] = 1.0
+    inv_rows.append(r_sig)
+
+    r_sens = np.zeros(n_internal, dtype=np.float64)
+    r_sens[6] = r_sens[7] = 1.0
+    inv_rows.append(r_sens)
+
+    r_don = np.zeros(n_internal, dtype=np.float64)
+    r_don[2] = r_don[3] = 1.0
+    inv_rows.append(r_don)
+
+    r_ecat = np.zeros(n_internal, dtype=np.float64)
+    r_ecat[5] = 1.0
+    inv_rows.append(r_ecat)
+
+    for s in range(n_shafts):
+        rr = np.zeros(n_internal, dtype=np.float64)
+        rr[ring_first + 3 * s : ring_first + 3 * s + 3] = 1.0
+        inv_rows.append(rr)
+
+    if include_site_classes:
+        for cls_i in range(2):
+            rs = np.zeros(n_internal, dtype=np.float64)
+            rs[site_first + 4 * cls_i : site_first + 4 * cls_i + 4] = 1.0
+            inv_rows.append(rs)
+    inventory_matrix = np.stack(inv_rows, axis=0)
+
+    if include_site_classes:
+        class_names = ("sensor_class_0", "sensor_class_1")
+        class_site_counts = (4, 4)
+        n_cls = 2
+        tot_sites = 8
+        mark_weight = np.array([0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0], dtype=np.float64)
+        mark_class = np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=np.int32)
+        demand = np.ones((4, tot_sites), dtype=np.float64) * 0.25
+        budget = np.ones((n_cls, 2), dtype=np.float64) * 1.5
+        half_sat = np.ones((n_cls, 2), dtype=np.float64) * 2.0
+        setpoint = np.array([1.5, 1.5], dtype=np.float64)
+        abundance = np.array([0.5, 0.5], dtype=np.float64)
+        mixture = np.array([[0.8, 0.2], [0.2, 0.8]], dtype=np.float64)
+        chain_totals = np.array([2.0, 2.0], dtype=np.float64)
+        pmf_cls = 1
+    else:
+        class_names = ("sensor_class_0",)
+        class_site_counts = (0,)
+        n_cls = 1
+        tot_sites = 0
+        mark_weight = np.zeros(0, dtype=np.float64)
+        mark_class = np.zeros(0, dtype=np.int32)
+        demand = np.zeros((4, 0), dtype=np.float64)
+        budget = np.ones((1, 2), dtype=np.float64)
+        half_sat = np.ones((1, 2), dtype=np.float64)
+        setpoint = np.zeros(1, dtype=np.float64)
+        abundance = np.ones(1, dtype=np.float64)
+        mixture = np.ones((1, 1), dtype=np.float64)
+        chain_totals = np.ones(1, dtype=np.float64)
+        pmf_cls = 0
+
+    signaling = SignalingArrayParams(
+        class_names=class_names,
+        class_site_counts=class_site_counts,
+        setpoint=setpoint,
+        abundance=abundance,
+        mixture=mixture,
+        chain_totals=chain_totals,
+        mark_weight=mark_weight,
+        mark_class=mark_class,
+        site_access=np.array(site_access_list, dtype=np.float64),
+        writing_class=np.array(writing_class_list, dtype=np.int32),
+        demand=demand,
+        budget=budget,
+        half_sat=half_sat,
+        renewal_k=np.array([100.0, 10.0, 10.0], dtype=np.float64),
+        renewal_ref=np.array([5000.0, 50.0, 50.0], dtype=np.float64),
+        energy_half=500.0,
+        basal_act=0.35,
+        rest_logit=math.log(0.35 / 0.65),
+        rest_carrier_fallback=0.5,
+        total_carrier_fallback=1.0,
+        rest_bound=1.5 / 4.5,
+        total_ligand_class=4.5,
+        rest_q=0.5,
+        rest_pmf=-175.0,
+        team_gain=2.0,
+        site_logit=0.8,
+        engagement_logit=1.2,
+        carrier_report_logit=0.0,
+        redox_logit=0.5,
+        pmf_logit=0.5,
+        pmf_scale_mV=30.0,
+        rest_h=float(1000.0 * h_free0),
+        rest_carrier_primary=0.5,
+        total_carrier_primary=1.0,
+        energy_redox_gain=0.5,
+        energy_proton_gain=0.5,
+        binding_ref=2.0,
+        write_k_act=0.5,
+        erase_k_act=0.5,
+        use_sensor_feedback=False,
+        use_primary_carrier=False,
+        finite_energy=True,
+        workload_competition=include_site_classes,
+        renewal_enabled=False,
+        activity_factor_enabled=include_site_classes,
+        power_binding_enabled=True,
+        binding_exponent=1,
+    )
+
+    pool_roles = PoolRoleBindings(
+        proton_pool=0,
+        buffer_pool=1,
+        field_pool=2,
+        redox_ox_pool=3,
+        redox_red_pool=4,
+        energy_high_pool=5,
+        energy_low_pool=6,
+        oxygen_pool=8,
+        reg_substrate_pool=-1,
+        reg_cycle_ids=(-1, -1, -1),
+        reg_u0=1.0,
+        reg_v0=1.0,
+        reg_weight=0.0,
+        valve_low_cycle=-1,
+        valve_high_cycle=-1,
+    )
+
+    signal_roles = SignalRoleBindings(
+        ring_first=ring_first,
+        site_first=site_first,
+        write_first=write_first,
+        write_end=write_end,
+        exchange_first=exchange_first,
+        exchange_stride=2,
+        renewal_rxn_id=-1,
+        binding_rxn_id=binding_rxn_id,
+        redox_ox_idx=-1,
+        redox_red_idx=-1,
+        proton_bound_idx=-1,
+        proton_free_idx=-1,
+        proton_port_idx=-1,
+        carrier_primary_idx=-1,
+        carrier_fallback_idx=-1,
+        ligand_bound_idx=7,
+        ligand_team_class=0,
+        pmf_team_class=pmf_cls,
+        donor_idx=2,
+        byproduct_idx=3,
+        erase_cosubstrate_idx=p_solv,
+        erase_product_idx=4,
+        erase_enzyme_idx=5,
+        binding_regulator_idx=1,
+        energy_port_idx=p_ehi,
+        reductant_port_idx=-1,
+        carbon_port_idx=-1,
+        field_port_idx=p_sub,
+    )
+
+    return FusedGraphIR.create(
+        name=name,
+        species=species_list,
+        pools=pools_list,
+        reactions=reactions,
+        cycles=cycles,
+        pool_roles=pool_roles,
+        signal_roles=signal_roles,
+        capacitor=capacitor,
+        motor=motor,
+        signaling=signaling,
+        model_initial=model_initial,
+        outside=outside,
+        free_kinetic0=free_kinetic0,
+        mu_out=mu_out,
+        gibbs_ref=gibbs_ref,
+        gibbs_mu=gibbs_mu,
+        pool_valence=pool_valence,
+        inside_nu=inside_nu,
+        outside_nu=outside_nu,
+        drive0=drive0,
+        charge_nu=charge_nu,
+        capacity=capacity,
+        share=share,
+        km=km,
+        sat_index=sat_index,
+        outside_activity=outside_activity,
+        body_mu=body_mu,
+        signal0=signal0,
+        start_delta=np.zeros(n_pools, dtype=np.float64),
+        signal_mu=signal_mu,
+        signal_z=signal_z,
+        port_map=port_map,
+        port_external=port_external,
+        inventory_matrix=inventory_matrix,
+    )

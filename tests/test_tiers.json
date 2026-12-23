@@ -460,7 +460,8 @@
   "/mnt/workspaces/Cells/o2-atp-synthase-measure-20261221/measure/measured.json",
   "/mnt/workspaces/Cells/o2-second-machine-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/m2-coupled-membrane-measure-20261223/measure/measured.json",
-  "/mnt/workspaces/Cells/gpu-ws1-measure-20261223/measure/measured.json"
+  "/mnt/workspaces/Cells/gpu-ws1-measure-20261223/measure/measured.json",
+  "/mnt/workspaces/Cells/gpu-ws3-measure-20261223/measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3928,6 +3929,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/gpu-ws1-swimmer-gates-20261223",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-23T17:46:17+00:00"
+  },
+  {
+   "git_revision": "148d1cbf63752a9b9bd497fcd01494d079ea6ee5",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/gpu-ws3-fused-cuda-backend-20261223",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-23T21:10:01+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4573,6 +4581,15 @@
     "exit_code": 0,
     "counts": {
      "passed": 8
+    }
+   },
+   {
+    "file": "tests/unit/test_cuda_fused_backend.py",
+    "seconds": 1.17,
+    "exit_code": 0,
+    "counts": {
+     "passed": 11,
+     "skipped": 1
     }
    },
    {
