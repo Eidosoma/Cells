@@ -1,7 +1,7 @@
 # Declared Runnable Molecular Machines (O2): Design Note
 
-Date: 2026-12-21 (UTC)
-Status: **Landed on main (D538 `a4d36358a`, Lean review fixes D539 `032b84836`); no pre-registered biological comparison yet**
+Date: 2026-12-23 (UTC)
+Status: **Landed on main (D538 `a4d36358a`, Lean review fixes D539 `032b84836`, Lean proofs D541 `4679e4c79`, Viz head 23 `64fe36755`); 2nd declared machine (`cells.machine.bacterial_flagellar_motor@1`) empirically verifying 0-infra-edit scaling; no pre-registered biological comparison yet**
 Engine models exercised: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (CPU float64, zero traced JAX kernel edits).
 
 ---
@@ -39,7 +39,8 @@ Zero traced JAX kernels are modified, so existing `crossrev` and `G1` runs remai
 
 - `src/cells/registry/ids.py` adds `"machine"` to `FIXED_FAMILIES`, making
   `cells.machine.<name>@<major>` a first-class reserved-namespace piece family under D345/D371.
-- `src/cells/registry/model_table.py` declares static `MACHINE_HOMES = ("cells.machines.atp_synthase",)`.
+- `src/cells/registry/model_table.py` declares static
+  `MACHINE_HOMES = ("cells.machines.atp_synthase", "cells.machines.bacterial_flagellar_motor")`.
 - `tests/unit/test_model_table.py` enforces that every module under `src/cells/` declaring an
   inert `MACHINE = MachineDeclaration(...)` or registering on `machines.BUILTIN` appears in
   `MACHINE_HOMES`, guaranteeing import-order-independent manifest output.
@@ -103,7 +104,7 @@ chemical potentials come exclusively from `cells.registry.species_registry`.
 | --- | --- | --- | --- |
 | **O2 infrastructure (one-time)** | 6 files (`ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, `DECLARATIONS_FORMAT.md`, `O2_DECLARED_MACHINES_DESIGN.md`) | ~1,300 lines (neutral registry, companion manifest, C5 format tables, machine page renderer, design note) | One-time setup |
 | **1st machine (`cells.machine.atp_synthase@1`)** | 7 files (`model_table.py`, `machines/__init__.py`, `machines/atp_synthase.py`, `standing.json`, `machine.atp_synthase@1.md`, `README.md`, `GLOSSARY.md`) + 4 test files (`test_atp_synthase_machine.py`, `test_declarations.py`, `test_library_pages.py`, `test_model_table.py`) | ~1,180 lines machine + docs, ~760 lines tests (17 files total across O2 + 1st machine) | **0** extra infrastructure changes beyond O2 |
-| **2nd machine (projected, e.g. respiratory complex or rotary motor)** | **4 hand-edited files:** (1) `src/cells/machines/<second>.py`, (2) 1 line in `model_table.MACHINE_HOMES`, (3) 1 standing row in `docs/library/standing.json`, (4) `docs/library/cells/machines/machine.<second>@1.md` (+ `--write` generated index/glossary refresh & 1 compact unit test) | ~300–600 lines machine + page + test | **0 edits** to `ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, or `DECLARATIONS_FORMAT.md` |
+| **2nd machine (`cells.machine.bacterial_flagellar_motor@1`, empirically verified)** | **4 hand-edited machine/docs files:** (1) `src/cells/machines/bacterial_flagellar_motor.py`, (2) 1 line in `model_table.MACHINE_HOMES`, (3) 1 standing row in `docs/library/standing.json`, (4) `docs/library/cells/machines/machine.bacterial_flagellar_motor@1.md` (+ `--write` auto-refreshed `README.md`/`GLOSSARY.md` & 1 compact unit test `tests/unit/test_bacterial_flagellar_motor_machine.py`) | ~680 lines machine + ~155 lines page + compact unit test | **0 edits** to `ids.py`, `machines.py`, `declarations.py`, `library_pages.py`, or `DECLARATIONS_FORMAT.md`, and **0 schema bumps** to `cells.declarations@3`, `cells.standing_manifest@1`, or `cells.machines_manifest@1` |
 
 ---
 
@@ -133,3 +134,26 @@ verbatim into machine library pages and `docs/library/README.md`.
 - **Explicit omissions:** rotor shaft inertia, uncoupled proton slip, explicit mechanical
   torque/angle state, subunit assembly from polypeptides, enzyme-specific elementary kinetics, and
   3D spatial placement within the membrane.
+
+### `cells.machine.bacterial_flagellar_motor@1`
+
+- **Status:** `landed` (within stated scope; no pre-registered biological comparison yet).
+- **Bound qualified/landed engine pieces (all 5 runnable through the machine's builders; 0 refused):**
+  - `cells.cycle.ion_rotary_step@1` (`primary_rotary_step_law`, required; qualified under `rotary-load-v3`, D463)
+  - `cells.cycle.ion_rotary_serial@1` (`serial_rotary_motor_law`, optional; landed D481)
+  - `cells.kind.transporter@1` (`membrane_cycle_host`, required)
+  - `cells.binding.rapid_binding@1` (`proton_and_ligand_speciation_read`, optional)
+  - `cells.kind.rapid_proton_buffer@1` (`proton_buffer_composition`, optional)
+- **Verified capabilities on CPU:** runnable conserved single-vesicle worlds on both
+  `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` across both
+  `H+` (unbuffered and buffered via `rapid_binding@1` / `rapid_proton_buffer@1`) and `Na+` driving,
+  4 `stoichiometry_only` biological reference preparations (*Salmonella enterica* C34 `H+`,
+  *Campylobacter jejuni* C38 `H+`, *Vibrio alginolyticus* C34 `Na+`, *Escherichia coli* single-stator
+  26-step `Na+` chimera), scheduled rotational sense (`direction` in `{+1, -1}`), exact analytical
+  `thermodynamic_stall_torque_pN_nm` and `thermodynamic_stall_potential_V` inverses, forward driving,
+  exact stall (`J = 0`, `omega = 0`, `tau_u = -tau_ext`), mechanical-work-driven reverse ion pumping
+  against the gradient, FR-50 one-way records, FR-72 trapezoid heat, `row_checks="device"`, and
+  bitwise checkpoint restart parity.
+- **Explicit omissions:** rotor inertia, uncoupled ion slip, stochastic single-stator stepping,
+  angle-dependent torque ripple, load-dependent stator recruitment/remodeling, chemotaxis CheY-P
+  switching kinetics, 3D flagellar filament hydrodynamics, and subunit assembly from polypeptides.
