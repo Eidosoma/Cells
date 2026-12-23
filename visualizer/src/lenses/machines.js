@@ -814,7 +814,11 @@ export class MachinesLens {
    */
   async drawSurface(entry, built, surface) {
     const found = await (this.surfaces ??= new Map()).get(surface.file) || (await loadShape(surface.file, { pack: this.catalogue.shapePack(surface.file) }));
-    if (found.status === "found") this.surfaces.set(surface.file, found);
+    // Read now: what was said of a failed try before is said no more, wherever the shape is shown, and an open panel is made again.
+    if (found.status === "found") {
+      this.surfaces.set(surface.file, found);
+      if (this.catalogue.shapeWords.delete(surface.file)) this.onOpen?.();
+    }
     if (this.built.get(entry.id) !== built || this.disposed) return; // chosen otherwise meanwhile
     if (found.status !== "found") {
       built.surfaceWords = found.words;

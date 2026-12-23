@@ -40,28 +40,31 @@ const chainItem = (chain) => ({ label: chain.label, detail: chain.organism, link
 /**
  * Whose structure a size is of, where it is not of the machine's own organism, or not of what a unit names: the first words of
  * the size, before any number (decided 22 December 2026). A stand-in (a unit's `stand_in`) says that the structure is not of what
- * the unit names, what stands there and why; a species whose machines may take a relative's size (the catalogue's
- * `borrowed_sizes`) adds that it is an approximation for it. `entries` are the words for the entry or the models. Null for the
- * species' own, and where the species' file says whose it is (`whose`).
+ * the unit names, what stands there and why; else the entry and its organism stand first on every bench, and a species whose
+ * machines may take a relative's size (the catalogue's `borrowed_sizes`) adds that it is an approximation for it. Where the
+ * species' file has words of its own on it (`whose`), they follow the size (sizeWords), so that a number in them comes after
+ * the organism too; so it is where the panel says elsewhere what is in hand of the species' own (`ownSaid`: the vault's).
+ * `entries` are the words for the entry or the models. Null for the species' own.
  */
-export function borrowedWords(catalogue, size, { organism = null, species = null, pick = null, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
-  if (!size?.of || size.whose) return null;
+export function borrowedWords(catalogue, size, { organism = null, species = null, pick = null, ownSaid = false, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
+  if (!size?.of) return null;
   const elsewhere = organism && !sameOrganism(organism, size.of);
   const says = elsewhere ? catalogue?.raw?.borrowed_sizes?.species?.[species]?.says : null;
   const stand = size.stand_in;
   if (stand) return [`This is not a structure of ${stand.not}. What stands here is ${stand.stands} (${entries}, a structure of ${size.of}), an approximation for this unit.`, stand.why, says].filter(Boolean).join(" ");
-  return says ? `Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${elsewhereWords(organism, size.of, pick)}. ${says}${size.own_not_taken ? ` ${size.own_not_taken}.` : ""}` : null;
+  if (!elsewhere) return null;
+  return [`Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${size.whose || ownSaid ? size.of : elsewhereWords(organism, size.of, pick)}.`, says, size.own_not_taken ? `${size.own_not_taken}.` : ""].filter(Boolean).join(" ");
 }
 
 /**
  * What a size says, in words, with what it rests on. `organism` is the organism of the species shown: where the
  * structure measured is of another, the words say so, and that none of the species' own is in hand.
  */
-export function sizeWords(catalogue, size, { organism = null, species = null, pick = null } = {}) {
+export function sizeWords(catalogue, size, { organism = null, species = null, pick = null, ownSaid = false } = {}) {
   if (!size) return null;
   if (size.dimension) return size.text;
   const source = size.sources?.map((key) => citeShort(catalogue.source(key))).join(", ");
-  const borrowed = borrowedWords(catalogue, size, { organism, species, pick, ...(size.shape === "ring" ? { entries: size.models?.length === 1 ? `a model, Protein Data Bank entry ${size.entry}` : `${size.models?.length} models of the Protein Data Bank` } : {}) });
+  const borrowed = borrowedWords(catalogue, size, { organism, species, pick, ownSaid, ...(size.shape === "ring" ? { entries: size.models?.length === 1 ? `a model, Protein Data Bank entry ${size.entry}` : `${size.models?.length} models of the Protein Data Bank` } : {}) });
   if (size.shape === "measured") {
     const by = (list) => list.map((n) => Number(n).toFixed(1)).join(" by ");
     return [
@@ -184,10 +187,11 @@ export function describePart(catalogue, species, owner, partId, { scene = catalo
     plain: size.parts.includes(part) ? `One of the ${item.label}'s ${size.parts.length} measured parts.` : `One of the ${size.chains.length} chains of the entry the ${item.label} is measured from.`,
     facts: [
       ...(deposited ? [["Source organism", part.organism]] : protein ? [["Its protein", `${protein[1] || protein[0]}, ${protein[2]} (UniProt ${protein[0]}), as its dossier reads the entry's entity ${part.entity}`]] : []),
+      // Whose structure it is, before any size (the rule of the machine's own panel, borrowedWords).
+      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of, item.entry?.gathered?.pick)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
       ["How big", `${by(part.across_nm)} nm, the ellipsoid of the same spread as its atoms${part.farthest_nm ? ` (its farthest atoms ${by(part.farthest_nm)} nm)` : ""}`],
       ["Where", `Its centre at ${part.centre_nm.map((n) => Number(n).toFixed(1)).join(", ")} nm from the machine's, in the measure's frame`],
       ...(partsByChains(size) && size.parts.includes(part) ? [["Drawn as", `Its ${size.chains.filter((chain) => partOfChainIn(size, chain) === part).length} chains' ellipsoids, in its colour; the size above is the part's own ellipsoid, of the same spread as all its atoms`]] : []),
-      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of, item.entry?.gathered?.pick)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
     ],
     sections: deposited && part.protein ? [{ title: "Protein record", count: false, items: [chainItem(part)] }] : proteins.length ? [{ title: "Its proteins", items: proteins.map(gatheredItem) }] : [],
     doors: [
@@ -588,7 +592,7 @@ function describeVault(catalogue, species, item, scene, level) {
   const perCell = vault.preprint.statements.find((value) => value.id === "per-cell");
   facts.push(["How many", species === vault.reference_portal?.species && perCell ? `${quoted(perCell)}: a prediction the preprint cites from another work, not a measured count.` : "No count in hand for this species"]);
   const own = vault.structure.own;
-  const sizeLine = sizeWords(catalogue, item.size, { organism: null });
+  const sizeLine = sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species, ownSaid: true });
   facts.push(["How big", [vaultSizes(vault, sizeLine, scene), "None of the three is hidden; they differ in what they measure."].join(" ")]);
   if (shapeFact(item, scene, species)) facts.push(shapeFact(item, scene, species));
   if (!own && item.size) {
@@ -733,6 +737,8 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   // A dossier that looked for its proteins by family names nothing: its line says what was looked for, labelled so.
   const familyNamed = (said) => family && said?.by === FAMILY;
   if (entry.structures) facts.push(["Reference", `PDB ${entry.size.surface.entry} · biological assembly ${entry.size.surface.assembly}`]);
+  // Whose chains they are, before the span measured (as every other bench's panel: borrowedWords).
+  if (entry.structures) facts.push(["Source organisms", [...new Set(entry.size.chains.map((chain) => chain.organism))].join(" · ")]);
   else if (familyNamed(entry.named)) facts.push(["Looked for, by family", lookedFor(gathered, where, reference)]);
   // A filament on a bench read by family (the planarian's): its atlas's families give it candidates, as the bench's other machines have.
   else if (entry.named?.by === FAMILY && entry.named.families) facts.push(["Candidates by family", entry.named.text]);
@@ -762,7 +768,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   // Where the size is measured from another entry than the dossier's, the structure that holds these parts is the dossier's, not the one drawn.
   const tiers = TIERS.map(([tier, title]) => ({ title: tier === "part" && pick && item.size ? `Its parts, held by the gathering's pick, entry ${pick.entry}` : title, items: (entry.gathered?.proteins || []).filter((row) => row[3] === tier) }));
   const candidates = family ? gathered.proteins : [];
-  if (entry.structures) facts.push(["Source organisms", [...new Set(entry.size.chains.map((chain) => chain.organism))].join(" · ")]);
+  if (entry.structures); // its organisms are said above
   else if (entry.proteins) facts.push(["Its proteins", `${number(entry.proteins.items.length)} in ${where}'s data carry the mark “${entry.proteins.label}: ${entry.proteins.value}”. ${entry.proteins.by || ""}`.trim()]);
   else if (family) facts.push(["Its proteins", `${number(candidates.length)} of ${where}'s proteins are candidates by their family (InterPro) for parts of ${reference}'s machine: candidates, not the machine's parts${gathered.in_atlas ? "; every one is in the Protein atlas" : ""}`]);
   else if (entry.gathered) facts.push(["Its proteins", `${number(tiers[0].items.length + tiers[1].items.length)} parts and ${number(tiers[2].items.length)} named with it alone, by the Gene Ontology and UniProt (its dossier)${entry.gathered.in_atlas && entry.gathered.proteins.length ? "; every one is in the Protein atlas" : ""}`]);

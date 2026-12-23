@@ -219,8 +219,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   three is the most.
 - **Whose structure.** A measure names the organism its entry is of (`of`). Where the species shown
   is of another, the words say so and that none of the species' own is in hand: "a structure of
-  Homo sapiens (one of Schmidtea mediterranea: none in hand)"; where the species' file gives its
-  own words on it (`whose`), those stand instead. Until a dated search of the Protein
+  Homo sapiens (one of Schmidtea mediterranea: none in hand)". The entry and its organism come before any
+  size, on every bench, in the machine's panel and in each part's (23 December 2026). Where the species' file
+  has words of its own on it (`whose`), they follow the size, in place of "none in hand". Until a dated search of the Protein
   Data Bank by organism is written down for a machine, that is all they say of the species' own.
   A measure that leaves something of its entry out says what, in its `note` (the human 80S: RACK1,
   which the tool does not count among the subunits' chains). Where entries were compared, the

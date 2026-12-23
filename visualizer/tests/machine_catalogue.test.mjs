@@ -475,7 +475,7 @@ test("a species' machines: its own entries, and the law inventory's units its at
   for (const species of ["syn3a", "mpneumoniae"]) {
     assert.deepEqual(catalogue.of(species).filter((item) => !item.size).map((item) => item.id), ["machine:degradosome"], species);
     assert.match(fact(describe(catalogue, species, "machine:degradosome", { scene }), "How big"), /^No shape stands for it: .* RNase E, .* has none by its family\./);
-    for (const item of catalogue.of(species).filter((value) => value.size?.entry && value.id !== "machine:ribosome")) assert.match(fact(describe(catalogue, species, item.id, { scene }), "How big"), /^Drawn from Protein Data Bank entry \S+, a structure of Escherichia coli \(.*\)\. An approximation for this species: /, `${species} ${item.id}`);
+    for (const item of catalogue.of(species).filter((value) => value.size?.entry)) assert.match(fact(describe(catalogue, species, item.id, { scene }), "How big"), /^Drawn from Protein Data Bank entry \S+, a structure of Escherichia coli(?: \(.*\))?\. An approximation for this species: /, `${species} ${item.id}`);
   }
   // FtsH is drawn alone, never in the cage of E. coli's bench: of the named parts of what is drawn, fewer than half may be proteins
   // looked for with no candidate. Planted: the cage.
@@ -856,13 +856,13 @@ print(json.dumps([tried(spec, record), tried({**spec, "stretch": {}}, record), t
   };
   /** What is wrong with the words of a size that is not of the species' own organism, or not of the unit's own protein. */
   const untold = (from, species, item) => {
-    const panel = describe(from, species, item.id, { scene }), words = panel.facts.find(([label]) => label === "How big")[1], first = words.split(/\d nm\b/)[0], out = [];
+    const panel = describe(from, species, item.id, { scene }), all = panel.facts.find(([label]) => label === "How big")[1], words = all.slice(Math.max(0, all.indexOf("The viewer's measure of a structure: "))), first = words.split(/\d nm\b/)[0], out = [];
     const { size, unit } = item, family = unit?.species?.[species]?.finding === "different family" && unit.id === "unit.U36";
     const own = !unit || family || ownProtein(unit, size);
     if (!own && !(first.startsWith("This is not a structure of ") && first.includes("an approximation for this unit") && first.includes(size.of) && first.includes(size.entry))) out.push("a relative's structure, and its size does not say first that it is not of what the unit names");
     if (!own && (/of its own kind/.test(panel.note) || !panel.chips.some(({ label }) => label === "A relative's shape"))) out.push("a stand-in that reads as the unit's own protein");
     if (own && /This is not a structure of/.test(words)) out.push("its own protein's structure, said not to be");
-    const elsewhere = size.of && !size.of.startsWith(raw.benches[species].organism || read(`data/species/${species}.json`).organism) && !size.whose && !item.entry?.gathered?.vault;
+    const elsewhere = size.of && !size.of.startsWith(raw.benches[species].organism || read(`data/species/${species}.json`).organism);
     if (elsewhere && !(first.includes(`a structure of ${size.of}`) && first.includes("An approximation for this species"))) out.push("another organism's structure, and its size does not say so first");
     if (size.of && !elsewhere && /An approximation for this species/.test(words)) out.push("its own organism's structure, said to be an approximation");
     return out;
@@ -870,6 +870,35 @@ print(json.dumps([tried(spec, record), tried({**spec, "stretch": {}}, record), t
   const wrong = (from, among) => among.flatMap((species) => from.of(species).filter((item) => item.size?.of).flatMap((item) => untold(from, species, item).map((why) => `${species} ${item.id}: ${why}`)));
   const BENCHES = ["human", "mouse", "planarian", "fruitfly", "thalecress"];
   assert.deepEqual(wrong(catalogue, BENCHES), []);
+  // On every bench (23 December 2026, after a review found three cards that did not): where a structure is not of the species' own
+  // organism, or holds another's chains, that organism is named before the first size, in the machine's panel and in each part's.
+  // The vault's panel gives two published sizes first, each with whose it is, so its rule begins at the viewer's own measure.
+  const two = (name) => String(name || "").split(/\s+/).slice(0, 2).join(" ");
+  const SIZE = /\d[\d.,]*\s*(?:nm|µm)\b|\d[\d.,]* (?:by|×) \d/;
+  const checked = {};
+  const sizeFirst = (species, item, panelOf = (id) => (id === item.id ? describe(catalogue, species, id, { scene }) : describePart(catalogue, species, item.id, id, { scene }))) => {
+    const { size, entry } = item, own = raw.benches[species].organism || read(`data/species/${species}.json`).organism;
+    if (!size.of) return size.entry || size.shape === "measured" ? [`${species} ${item.id}: a structure's size that names no organism`] : []; // a size the species' file states, of its own cell
+    const others = [...new Set(entry?.structures ? size.chains.map((chain) => chain.organism) : [size.of])].filter((name) => two(name) !== two(own) && !/^No source organism/.test(name));
+    if (!others.length) return [];
+    checked[species] = (checked[species] || 0) + 1;
+    const said = (id) => {
+      const facts = panelOf(id).facts.filter(([label]) => entry?.structures || id !== item.id || label === "How big").map((fact) => fact.join(": ")).join(" ");
+      return entry?.gathered?.vault && id === item.id ? facts.slice(facts.indexOf("The viewer's measure of a structure: ")) : facts;
+    };
+    // A structure bench's part is a chain, whose own organism its panel gives first.
+    const parts = entry?.structures ? [] : [...(size.parts || []), ...(size.chains || [])].map((part) => part.id);
+    return [item.id, ...parts].filter((id) => { const words = said(id), at = words.search(SIZE); return at < 0 || !others.every((name) => words.slice(0, at).includes(name)); }).map((id) => `${species} ${id === item.id ? id : `${item.id}:${id}`}: a size before whose structure it is`);
+  };
+  const benches = Object.keys(core.benches), drawnOf = (species) => catalogue.of(species).filter((item) => item.size);
+  assert.deepEqual(benches.flatMap((species) => drawnOf(species).flatMap((item) => sizeFirst(species, item))), []);
+  assert.deepEqual(benches.filter((species) => !checked[species]), [], "every bench has at least one such structure, so none passes unread");
+  // Planted: the words as they were (the size, then the entry), a part's size before its entry, a structure bench's span before its organisms, a size with no organism.
+  const reversed = (panel) => ({ ...panel, facts: [...panel.facts].reverse().map(([label, words]) => [label, label === "How big" ? `26.1 by 21.1 by 17.3 nm. ${words}` : words]) });
+  const [ribosome, chimera] = [catalogue.item("syn3a", "machine:ribosome"), catalogue.item("physarum", "machine:actin-fragmin-complex")];
+  assert.deepEqual(sizeFirst("syn3a", ribosome, (id) => reversed(id === ribosome.id ? describe(catalogue, "syn3a", id, { scene }) : describePart(catalogue, "syn3a", ribosome.id, id, { scene }))), ["syn3a machine:ribosome", "syn3a machine:ribosome:large", "syn3a machine:ribosome:small"].map((id) => `${id}: a size before whose structure it is`));
+  assert.deepEqual(sizeFirst("physarum", chimera, (id) => reversed(describe(catalogue, "physarum", id, { scene }))), ["physarum machine:actin-fragmin-complex: a size before whose structure it is"]);
+  assert.match(sizeFirst("syn3a", { ...ribosome, size: { ...ribosome.size, of: undefined } })[0], /names no organism/);
   // Planted: a species with no sentence for a relative's size; Kv1.2's channel given to Kv1.1 as its own; a stand-in with no words
   // of its own (no size at all, a card); and in the builder a stand-in that does not say why, and a species with no sentence.
   const unsaid = new Catalogue({ ...raw, borrowed_sizes: { species: { ...raw.borrowed_sizes.species, mouse: undefined } } }, scene);
@@ -1586,6 +1615,22 @@ test("a unit whose shape file cannot be read says why in its panel, as a machine
   // The page builds a unit's panel through `present`: it says why all the same.
   const panel = present(scene.entities.find((entity) => entity.id === "unit.U39"), scene, "planarian");
   assert.equal(panel.facts.find(([label]) => label === "Its shape")[1], "The shape file shapes/animals.sodium-pump.json could not be read (a test).");
+  // Read at the next try (23 December 2026, a review's finding): the surface is drawn, what was said of the failed try is gone from
+  // the panel, and the open panel is told once to be made again.
+  const shapeSaid = () => present(scene.entities.find((entity) => entity.id === "unit.U39"), scene, "planarian").facts.find(([label]) => label === "Its shape")[1];
+  let opened = 0;
+  lens.onOpen = () => (opened += 1);
+  const again = async () => { lens.setMode("2"); await settle(); lens.setMode("4"); await settle(); };
+  lens.surfaces.set("shapes/animals.sodium-pump.json", { status: "found", data: read("data/catalogue/shapes/animals.sodium-pump.json"), words: null });
+  opened = 0;
+  await again();
+  assert.ok(lens.built.get("unit.U39").surface && !lens.built.get("unit.U39").bodies.visible);
+  assert.ok(!lens.catalogue.shapeWords.has("shapes/animals.sodium-pump.json"), "a failed try's words outlive the try that read the file");
+  assert.match(shapeSaid(), /^The viewer's own smooth surface of Protein Data Bank entry /);
+  const told = opened;
+  opened = 0;
+  await again();
+  assert.equal(told - opened, 1, "the open panel is made again for the words that went, and not where none went");
   lens.catalogue.shapeWords.clear();
 });
 
@@ -1684,7 +1729,9 @@ test("a kind's forms stand in its panel and are no machines; the vault says each
   assert.match(footing(human, "TEP1"), /\(by similarity to the mouse protein P97499\)/, "the human TEP1's vault lines are by similarity to the mouse's TEP1, not to a human protein");
   assert.match(footing(planarian, "h1SMcG0002250"), /A candidate is a candidate: it is not called a part of the vault/);
   for (const panel of [human, mouseVault, planarian]) {
-    assert.match(fact(panel, "How big"), /^The Complex Portal's entry CPX-10181 \(the human vault\): 72\.5 by 41 by 41 nm, about 13 MDa\. The preprint, for mammalian vaults: “about 67 nm long and 40 nm wide” \(Introduction, .*The viewer's measure of a structure: 74\.5 by 50\.4 by 50\.4 nm/);
+    assert.match(fact(panel, "How big"), /^The Complex Portal's entry CPX-10181 \(the human vault\): 72\.5 by 41 by 41 nm, about 13 MDa\. The preprint, for mammalian vaults: “about 67 nm long and 40 nm wide” \(Introduction, .*The viewer's measure of a structure: /);
+    // The human's own at once by its size; on another bench whose it is stands before the size (23 December 2026).
+    assert.match(fact(panel, "How big"), panel === human ? /The viewer's measure of a structure: 74\.5 by 50\.4 by 50\.4 nm/ : /The viewer's measure of a structure: Drawn from Protein Data Bank entry 9MXV-assembly1, a structure of Homo sapiens\. An approximation for this species: .* 74\.5 by 50\.4 by 50\.4 nm/);
     const preprint = fact(panel, "A preprint on prokaryotic vaults");
     assert.match(preprint, /^A bioRxiv preprint, not peer reviewed, posted 5 November 2026: Athukoralage and others, doi:10\.64898\/2026\.11\.04\.764334, version 1 \(CC BY 4\.0\), reports that relatives of the major vault protein from phages and some bacteria form vault-like particles when they are made in a host bacterium: it says “homologs assemble into vaults when expressed in Escherichia coli” \(Introduction, the paragraph that begins “Here, we survey”\), “found MVP homologs in 29 bacterial and 4 archaeal phyla” \(Abstract\)/);
     assert.match(preprint, /Whether such particles form in the organisms themselves, and what they do, is not known: .* No prokaryotic vault stands on any bench as a species' machine/);
