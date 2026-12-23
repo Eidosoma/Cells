@@ -3673,9 +3673,10 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
                 st_no_p["cell_1"].position_m, st_ex_p["cell_1"].position_m, rtol=0.0, atol=1e-18
             )
 
-    # Review Track 2 Round 2 Blocker 1 + Review 3 Finding 2 regressions:
-    # (a) propulsion=None -> advance_to -> set_propulsion_couplings -> step_propulsion(seg)
-    #     AND direct legacy LiveSegmentResult without _propulsion_subsegments use the fallback;
+    # Review Track 2 Round 2 Blocker 1 + Review 3 Finding 2 + Review 4 Audit Blocker 2 regressions:
+    # (a) real advance_to segments executed while propulsion=None record explicit empty propulsion
+    #     intervals and yield 0.0 displacement & 0.0 rotation even after set_propulsion_couplings;
+    #     direct legacy LiveSegmentResult without _propulsion_subsegments retains the fallback;
     # (b) mixed auto_trigger starting with propulsion=None where propulsion_factory attaches
     #     couplings at t=4 ms gives 0.0 pre-attachment displacement on 0->4 ms and identical
     #     1-call (0->6 ms) vs 2-call (0->4 ms + 4->6 ms) travel, position, and orientation.
@@ -3684,15 +3685,31 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         assert seg_late.propulsion is None
         s_late_prop.set_propulsion_couplings({"cell_0": pm_init})
         st_late = s_late_prop.step_propulsion(seg_late)
+        pr_late = s_late_prop.propulsion_readout()
+        assert np.array_equal(st_late["cell_0"].displacement_lab_m, np.zeros(3))
+        assert np.array_equal(st_late["cell_0"].rotation_body_rad, np.zeros(3))
+        assert np.array_equal(
+            st_late["cell_0"].propulsion_state.body_frame_integrated_displacement_m, np.zeros(3)
+        )
+        np.testing.assert_allclose(
+            st_late["cell_0"].propulsion_state.linear_velocity_m_per_s,
+            pr_late["cell_0"].linear_velocity_m_per_s,
+            rtol=1e-14,
+            atol=1e-22,
+        )
         # Direct legacy LiveSegmentResult without _propulsion_subsegments reproduces fallback.
         seg_legacy = dc_replace(seg_late, _propulsion_subsegments=None)
+        seg_legacy_unowned = dc_replace(
+            seg_late, _propulsion_subsegments=None, _session_token=None
+        )
         st_legacy = s_late_prop.step_propulsion(seg_legacy)
+        st_legacy_unowned = s_late_prop.step_propulsion(seg_legacy_unowned)
         mv_pm, mw_pm = pm_init.propulsion_mobility()
         dth_late = np.asarray([seg_late.extents.delta_rotor_angle_rad[0]], dtype=np.float64)
         exp_late_body = mv_pm @ dth_late
         exp_late_rot = mw_pm @ dth_late
         assert float(np.linalg.norm(exp_late_body)) > 0.0
-        for st_chk in (st_late, st_legacy):
+        for st_chk in (st_legacy, st_legacy_unowned):
             np.testing.assert_allclose(
                 st_chk["cell_0"].propulsion_state.body_frame_integrated_displacement_m,
                 exp_late_body,
@@ -3706,6 +3723,11 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
                 atol=1e-15,
             )
             assert float(np.linalg.norm(st_chk["cell_0"].displacement_lab_m)) > 0.0
+        s_late_prop.advance_to(0.004, observe=None)
+        st_late_replay = s_late_prop.step_propulsion(seg_late)
+        assert np.array_equal(st_late_replay["cell_0"].displacement_lab_m, np.zeros(3))
+        with pytest.raises(ConfigError, match="live_session_historical_propulsion_unavailable"):
+            s_late_prop.step_propulsion(seg_legacy_unowned)
 
     with (
         LiveMotorSession(spec, propulsion=None) as s_mix_one,
@@ -3803,6 +3825,12 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
                     assert np.array_equal(va, vb)
                 else:
                     assert va == vb
+            if a.mapping is None:
+                assert b.mapping is None
+            else:
+                assert b.mapping is not None
+                assert dict(a.mapping.positions_m) == dict(b.mapping.positions_m)
+                assert np.array_equal(a.mapping.positions_array_m, b.mapping.positions_array_m)
 
     raw_r4 = _copy.deepcopy(raw)
     center_r4 = [float(dx), float(dx), float(0.5 * dx)]
@@ -3849,6 +3877,7 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
                     assert len(divs_r4) == 1 and divs_r4[0].executed is True
                 st_r4_before = s_r4.step_propulsion(seg_r4_4)
                 seg_r4_46 = s_r4.advance_to(0.006, observe=None)
+                assert len(s_r4._boundary_snapshots) == 1
                 st_r4_after = s_r4.step_propulsion(seg_r4_4)
                 _assert_identical_propulsion_steps(st_r4_before, st_r4_after)
                 x_sep_r4 = float(
@@ -3954,6 +3983,91 @@ def test_live_motor_session_moving_slot_division_online_lineage_and_exhaustion(
         assert set(st_rel_6.keys()) == {"cell_0", "cell_1"}
         with pytest.raises(ConfigError, match="live_session_historical_propulsion_unavailable"):
             s_r4_rel.step_propulsion(seg_sep_4)
+
+    # Review 4 Audit Blockers 1-3 + Finding 4 regressions:
+    # (1) Non-dividing late propulsion attachment at 4 ms: auto_trigger=False (1-step 0->4->6),
+    #     auto_trigger=True (0 divisions), and 2-step 0->2->4->6 all give 0.0 nm on 0->4 ms and
+    #     identical 0->6 ms travel, with sparse O(1) _boundary_snapshots.
+    nd_totals: list[np.ndarray] = []
+    for nd_mode in ("manual_1step", "auto_nodiv", "manual_2step"):
+        with LiveMotorSession(spec_r4, propulsion=None) as s_nd:
+            if nd_mode == "auto_nodiv":
+                s_nd.set_division_thresholds(length_m=1.0, auto_trigger=True)
+            if nd_mode == "manual_2step":
+                seg_nd2 = s_nd.advance_to(0.002, observe=None)
+            else:
+                seg_nd2 = None
+            seg_nd4 = s_nd.advance_to(0.004, observe=None)
+            assert len(s_nd._boundary_snapshots) == 0
+            s_nd.set_propulsion_couplings({"cell_0": gr0})
+            assert len(s_nd._boundary_snapshots) == 1
+            st_nd4_b = s_nd.step_propulsion(seg_nd4)
+            assert np.array_equal(st_nd4_b["cell_0"].displacement_lab_m, np.zeros(3))
+            assert np.array_equal(st_nd4_b["cell_0"].rotation_body_rad, np.zeros(3))
+            if seg_nd2 is not None:
+                assert s_nd.step_propulsion(seg_nd2) == {}
+            seg_nd6 = s_nd.advance_to(0.006, observe=None)
+            assert len(s_nd._boundary_snapshots) == 1
+            st_nd4_a = s_nd.step_propulsion(seg_nd4)
+            _assert_identical_propulsion_steps(st_nd4_b, st_nd4_a)
+            st_nd6 = s_nd.step_propulsion(
+                seg_nd6,
+                positions={"cell_0": st_nd4_a["cell_0"].position_m},
+                orientations={"cell_0": st_nd4_a["cell_0"].orientation},
+            )
+            assert float(np.linalg.norm(st_nd6["cell_0"].displacement_lab_m)) > 0.0
+            nd_totals.append(
+                st_nd4_a["cell_0"].displacement_lab_m + st_nd6["cell_0"].displacement_lab_m
+            )
+    np.testing.assert_allclose(nd_totals[0], nd_totals[1], rtol=0.0, atol=1e-22)
+    np.testing.assert_allclose(nd_totals[0], nd_totals[2], rtol=0.0, atol=1e-22)
+
+    # (2) Post-load_snapshot & cross-session non-dividing detach fail-closed (Blocker 3)
+    #     + historical BodyPropulsionStep.mapping invariance after later port moves (Finding 4).
+    snap_nd_det = tmp_path / "snap_r4_nondiv_detach"
+    with (
+        LiveMotorSession(spec_r4, propulsion={"cell_0": pm_init}) as s_det_a,
+        LiveMotorSession(spec_r4, propulsion={"cell_0": pm_init}) as s_det_b,
+    ):
+        seg_det2 = s_det_a.advance_to(0.002, observe=None)
+        st_det2_active = s_det_a.step_propulsion(seg_det2)
+        s_det_a.set_propulsion_couplings({})
+        assert s_det_a.step_propulsion(seg_det2) == {}
+        s_det_a.advance_to(0.004, observe=None)
+        assert s_det_a.step_propulsion(seg_det2) == {}
+        s_det_a.save_snapshot(snap_nd_det)
+
+        seg_b2 = s_det_b.advance_to(0.002, observe=None)
+        st_b2_before = s_det_b.step_propulsion(seg_b2)
+        s_det_b.advance_to(0.004, observe=None)
+        s_det_b.set_port_positions({"p_1": (9.5e-6, 7.5e-6, 3.0e-6)})
+        st_b2_after = s_det_b.step_propulsion(seg_b2)
+        # Future port move of p_1 at 4 ms must not leak into seg_b2's mapping at 2 ms.
+        _assert_identical_propulsion_steps(st_b2_before, st_b2_after)
+        assert st_b2_after["cell_0"].mapping is not None
+        assert st_b2_after["cell_0"].mapping.positions_m["p_1"] == tuple(center_r4)
+        # Cross-session read of non-dividing seg_det2 fails closed.
+        with pytest.raises(ConfigError, match="live_session_historical_propulsion_unavailable"):
+            s_det_b.step_propulsion(seg_det2)
+        assert float(np.linalg.norm(st_det2_active["cell_0"].displacement_lab_m)) > 0.0
+
+    with LiveMotorSession.load_snapshot(snap_nd_det, propulsion=None) as s_det_rel:
+        with pytest.raises(ConfigError, match="live_session_historical_propulsion_unavailable"):
+            s_det_rel.step_propulsion(seg_det2)
+
+    # (3) Sparse O(1) _boundary_snapshots across 200 steady non-dividing steps (Blocker 1).
+    raw_sparse = _copy.deepcopy(raw_off)
+    raw_sparse["execution"]["dt"] = 1e-4
+    raw_sparse["execution"]["max_steps"] = 250
+    raw_sparse["experiment"]["end_time"] = 0.022
+    raw_sparse["experiment"]["observation_times"] = [0.0, 0.022]
+    spec_sparse = parse_spec(raw_sparse)
+    with LiveMotorSession(spec_sparse, propulsion={"cell_0": pm_init}) as s_sparse:
+        s_sparse.set_division_thresholds(volume_pL=1e9, auto_trigger=True)
+        for k_sp in range(1, 201):
+            s_sparse.advance_to(k_sp * 1e-4, observe=None)
+        assert len(s_sparse._boundary_snapshots) == 0
+        assert len(s_sparse._boundary_times) == 0
 
     # Review Track 2 Finding 5: prescribed 2-event asymmetric divisions (2 ms, 4 ms) produce
     # identical division_history[*].split_work_pJ and division_records.npz regardless of caller

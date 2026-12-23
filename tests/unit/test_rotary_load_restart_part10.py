@@ -336,9 +336,11 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
     import json
     import math
 
+    from cells.definitions.specs import ConfigError
     from cells.execution import row_checks, runner
     from cells.execution.live_session import (
         LiveMotorSession,
+        PropulsionMobilityCoupling,
         spherocylinder_grand_resistance,
     )
     from cells.execution.windows import WindowPolicy, iter_windows
@@ -409,6 +411,42 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
     monkeypatch.setattr(
         row_checks, "_compiled_window_checks", _CountingJit(orig_checks, "checks_lower")
     )
+
+    def _assert_same_compiled_steps(st_a, st_b):
+        assert set(st_a.keys()) == set(st_b.keys())
+        for bid_k in st_a:
+            a, b = st_a[bid_k], st_b[bid_k]
+            for fld in (
+                "position_m",
+                "raw_position_m",
+                "orientation",
+                "displacement_lab_m",
+                "rotation_body_rad",
+            ):
+                assert np.array_equal(getattr(a, fld), getattr(b, fld))
+            pa, pb = a.propulsion_state, b.propulsion_state
+            assert pa.frame == pb.frame and pa.rotor_ids == pb.rotor_ids
+            for fld in (
+                "rotor_speed_rad_s",
+                "linear_velocity_m_per_s",
+                "angular_velocity_rad_per_s",
+                "body_frame_integrated_displacement_m",
+                "body_frame_integrated_rotation_rad",
+                "body_frame_mean_linear_velocity_m_per_s",
+                "body_frame_mean_angular_velocity_rad_per_s",
+                "total_viscous_power_pJ_s",
+            ):
+                va, vb = getattr(pa, fld), getattr(pb, fld)
+                if isinstance(va, np.ndarray):
+                    assert np.array_equal(va, vb)
+                else:
+                    assert va == vb
+            if a.mapping is None:
+                assert b.mapping is None
+            else:
+                assert b.mapping is not None
+                assert dict(a.mapping.positions_m) == dict(b.mapping.positions_m)
+                assert np.array_equal(a.mapping.positions_array_m, b.mapping.positions_array_m)
 
     policy = WindowPolicy(window_steps=8, row_checks="device")
     snap_dir = tmp_path / "ref5_snap_006"
@@ -509,6 +547,11 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
             )
         for bstep in steps4.values():
             assert np.allclose(bstep.orientation.T @ bstep.orientation, np.eye(3), atol=1e-12)
+        # Review 4 Audit Blockers 1 & 4 (compiled CPU JAX): sparse boundary history (only 2
+        # division timestamps) and 0-ULP replay of seg1 at 14 ms without Gen-2 port leaks.
+        assert len(sess._boundary_snapshots) == 2
+        steps2_replay = sess.step_propulsion(seg1)
+        _assert_same_compiled_steps(steps2, steps2_replay)
 
         # Stage 3: advance toward t=0.024 -> 5th division trigger at t=0.020 hits slots_exhausted!
         seg3 = sess.advance_to(0.024, observe="end")
@@ -614,6 +657,12 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
         assert resumed.active_cell_ids == ("cell_0", "cell_1")
         assert resumed.dormant_cell_ids == ("cell_2", "cell_3")
         assert len(resumed.division_history) == 1
+        # Review 4 Audit Blocker 3 (compiled CPU JAX): pre-reload segment fails closed.
+        try:
+            resumed.step_propulsion(seg1)
+            raise AssertionError("Expected pre-reload historical segment read to fail closed")
+        except ConfigError as exc:
+            assert "live_session_historical_propulsion_unavailable" in str(exc)
         resumed.set_division_thresholds(
             length_m=l_div_m,
             volume_fraction=0.5,
@@ -656,36 +705,11 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
     # 4 ms division yields 0.0 displacement and 2 um separation on 0->4 ms, identical 1-call
     # (0->6 ms) vs 2-call (0->4->6 ms) travel, and 0-ULP identical repeated reads of the saved
     # 0->4 ms segment before and after advancing to 6 ms across BOTH manual and automatic paths.
-    def _assert_same_compiled_steps(st_a, st_b):
-        assert set(st_a.keys()) == set(st_b.keys())
-        for bid_k in st_a:
-            a, b = st_a[bid_k], st_b[bid_k]
-            for fld in (
-                "position_m",
-                "raw_position_m",
-                "orientation",
-                "displacement_lab_m",
-                "rotation_body_rad",
-            ):
-                assert np.array_equal(getattr(a, fld), getattr(b, fld))
-            pa, pb = a.propulsion_state, b.propulsion_state
-            assert pa.frame == pb.frame and pa.rotor_ids == pb.rotor_ids
-            for fld in (
-                "rotor_speed_rad_s",
-                "linear_velocity_m_per_s",
-                "angular_velocity_rad_per_s",
-                "body_frame_integrated_displacement_m",
-                "body_frame_integrated_rotation_rad",
-                "body_frame_mean_linear_velocity_m_per_s",
-                "body_frame_mean_angular_velocity_rad_per_s",
-                "total_viscous_power_pJ_s",
-            ):
-                va, vb = getattr(pa, fld), getattr(pb, fld)
-                if isinstance(va, np.ndarray):
-                    assert np.array_equal(va, vb)
-                else:
-                    assert va == vb
-
+    pm_nondiv_probe = PropulsionMobilityCoupling(
+        rotor_ids=("r_0",),
+        linear_m_per_rad=((0.0,), (0.0,), (1.0e-7,)),
+        angular_per_rad=((0.0,), (0.0,), (0.1,)),
+    )
     with (
         LiveMotorSession(spec, policy=policy, propulsion=None) as s_f2_one,
         LiveMotorSession(spec, policy=policy, propulsion=None) as s_f2_two,
@@ -716,12 +740,20 @@ def test_live_motor_session_moving_slot_division_reference5_compiled(monkeypatch
             orientations={k: v.orientation for k, v in st_f2_4.items()},
         )
 
-        # Manual threshold division at 4 ms: read saved 0->4 ms segment twice (at 4 ms & at 6 ms).
+        # Manual threshold division at 4 ms: first verify non-dividing late-propulsion attach
+        # yields 0.0 nm on compiled CPU JAX (Blocker 2), then divide & read 0->4 ms twice.
         seg_m4 = s_f4_man.advance_to(0.004, observe=None)
+        assert len(s_f4_man._boundary_snapshots) == 0
+        s_f4_man.set_propulsion_couplings({"cell_0": pm_nondiv_probe})
+        st_m4_nondiv = s_f4_man.step_propulsion(seg_m4)
+        assert np.array_equal(st_m4_nondiv["cell_0"].displacement_lab_m, np.zeros(3))
+        assert np.array_equal(st_m4_nondiv["cell_0"].rotation_body_rad, np.zeros(3))
+        s_f4_man.set_propulsion_couplings({})
         divs_m4 = s_f4_man.evaluate_division_triggers()
         assert len(divs_m4) == 1 and divs_m4[0].executed is True
         st_m4_before = s_f4_man.step_propulsion(seg_m4)
         seg_m46 = s_f4_man.advance_to(0.006, observe=None)
+        assert len(s_f4_man._boundary_snapshots) == 1
         st_m4_after = s_f4_man.step_propulsion(seg_m4)
         _assert_same_compiled_steps(st_m4_before, st_m4_after)
         _assert_same_compiled_steps(st_f2_4, st_m4_after)

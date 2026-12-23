@@ -942,13 +942,14 @@ class _PropulsionSubSegment:
 
 @dataclass(frozen=True)
 class _BoundarySnapshot:
-    """Immutable boundary propulsion and division-placement record persisted at `time`."""
+    """Immutable sparse boundary state persisted at a mutation instant `time`."""
 
     time: float
     step_index: int
     placements: tuple[_DivisionPlacement, ...]
     propulsion: Mapping[str, PropulsionCoupling]
-    end_propulsion: Mapping[str, BodyPropulsionState]
+    end_propulsion: Mapping[str, BodyPropulsionState] | None
+    port_positions: LivePortPositionSnapshot | None = None
 
 
 @dataclass(frozen=True)
@@ -979,7 +980,13 @@ class LiveSegmentResult:
     _start_port_positions: LivePortPositionSnapshot | None = field(
         default=None, repr=False, compare=False
     )
+    _end_port_positions: LivePortPositionSnapshot | None = field(
+        default=None, repr=False, compare=False
+    )
     _start_active_cell_ids: tuple[str, ...] | None = field(
+        default=None, repr=False, compare=False
+    )
+    _session_token: object | None = field(
         default=None, repr=False, compare=False
     )
 
@@ -2118,9 +2125,8 @@ class LiveMotorSession:
         self._division_events: list[LiveDivisionEvent] = []
         self._division_placements_by_daughter: dict[str, _DivisionPlacement] = {}
         self._boundary_snapshots: dict[float, _BoundarySnapshot] = {}
-        self._last_segment_end_propulsion: (
-            tuple[float, Mapping[str, PropulsionCoupling], Mapping[str, BodyPropulsionState]] | None
-        ) = None
+        self._boundary_times: list[float] = []
+        self._session_token: object = object()
         self._division_work_rows: dict[float, tuple[np.ndarray, np.ndarray]] = {}
         self._division_overlay: dict[str, np.ndarray] = {}
 
@@ -2201,7 +2207,7 @@ class LiveMotorSession:
         self._base_dev_leaves_cache.clear()
         self._overlay_dev_cache.clear()
         self._boundary_snapshots.clear()
-        self._last_segment_end_propulsion = None
+        self._boundary_times.clear()
         self._closed = True
 
     def __enter__(self) -> LiveMotorSession:
@@ -3534,9 +3540,8 @@ class LiveMotorSession:
             self._control_history[-1] = snap
         else:
             self._control_history.append(snap)
-        self._last_segment_end_propulsion = None
         if refresh_boundary:
-            self._refresh_division_boundary_at_current_time()
+            self._record_boundary_snapshot_at_current_time(rotor_updated=True)
         return snap
 
     def set_rotor_controls(
@@ -3670,21 +3675,15 @@ class LiveMotorSession:
             "{port_id: (vx, vy, vz)} or a [P, 3] numeric array/sequence"
         )
 
-    def map_port_positions(
+    def _map_port_positions_with_base(
         self,
         positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray,
         *,
+        base_positions: Mapping[str, tuple[float, float, float]] | None = None,
         velocities: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
         boundary_mode: str | Sequence[str] = "grid_reflect",
         wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
     ) -> PortBoundaryMapping:
-        """Pure, side-effect-free kinematic box-boundary mapper aligned with `grid.boundaries`.
-
-        Validates `boundary_mode` and `wall_margin_m` fail-closed against the grid's PDE boundary
-        topology, maps raw coordinates into the canonical grid domain using half-open `[low, high)`
-        periodic reduction and cancellation-free wall-distance reflection, and returns exact
-        per-axis integer wrap/reflection counts and velocity reflection signs.
-        """
         self._require_open()
         self._require_continuum_field()
         rules, margins = _resolve_boundary_rules(
@@ -3694,9 +3693,13 @@ class LiveMotorSession:
             self._field_high_m,
             self._field_periodic_xyz,
         )
-        cur_snap = self.current_port_positions
-        assert cur_snap is not None
-        raw_pos = self._parse_port_positions_input(positions, base_positions=cur_snap.positions_m)
+        if base_positions is None:
+            cur_snap = self.current_port_positions
+            assert cur_snap is not None
+            resolved_base = cur_snap.positions_m
+        else:
+            resolved_base = base_positions
+        raw_pos = self._parse_port_positions_input(positions, base_positions=resolved_base)
         raw_vel = (
             self._parse_port_velocities_input(velocities) if velocities is not None else None
         )
@@ -3761,6 +3764,29 @@ class LiveMotorSession:
             reflection_counts=MappingProxyType(refs),
             velocity_signs=MappingProxyType(vsigns),
             clamped=MappingProxyType(clamped_map),
+        )
+
+    def map_port_positions(
+        self,
+        positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray,
+        *,
+        velocities: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
+        boundary_mode: str | Sequence[str] = "grid_reflect",
+        wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
+    ) -> PortBoundaryMapping:
+        """Pure, side-effect-free kinematic box-boundary mapper aligned with `grid.boundaries`.
+
+        Validates `boundary_mode` and `wall_margin_m` fail-closed against the grid's PDE boundary
+        topology, maps raw coordinates into the canonical grid domain using half-open `[low, high)`
+        periodic reduction and cancellation-free wall-distance reflection, and returns exact
+        per-axis integer wrap/reflection counts and velocity reflection signs.
+        """
+        return self._map_port_positions_with_base(
+            positions,
+            base_positions=None,
+            velocities=velocities,
+            boundary_mode=boundary_mode,
+            wall_margin_m=wall_margin_m,
         )
 
     def _check_dilute_volume_cap(
@@ -4047,6 +4073,8 @@ class LiveMotorSession:
         new_port_overlay: dict[str, np.ndarray],
         new_wraps: dict[str, tuple[int, int, int]],
         new_refs: dict[str, tuple[int, int, int]],
+        *,
+        refresh_boundary: bool = True,
     ) -> LivePortPositionSnapshot:
         self._current_port_pos = new_pos_dict
         self._port_overlay = new_port_overlay
@@ -4061,7 +4089,8 @@ class LiveMotorSession:
             self._live_port_updates[-1] = snap
         else:
             self._live_port_updates.append(snap)
-        self._last_segment_end_propulsion = None
+        if refresh_boundary:
+            self._record_boundary_snapshot_at_current_time(port_updated=True)
         return snap
 
     def set_port_positions(
@@ -4412,7 +4441,6 @@ class LiveMotorSession:
             self._growth_history.append(snap)
         if step_checks is not None:
             self._step_checks = step_checks
-        self._last_segment_end_propulsion = None
         return snap
 
     def set_growth_rates(
@@ -4436,8 +4464,7 @@ class LiveMotorSession:
             propulsion, self._current_resistance, self._current_drag
         )
         self._propulsion = cand
-        self._last_segment_end_propulsion = None
-        self._refresh_division_boundary_at_current_time()
+        self._record_boundary_snapshot_at_current_time(propulsion_updated=True)
 
     def set_controls(
         self,
@@ -4556,7 +4583,14 @@ class LiveMotorSession:
             else None
         )
         committed_port_snap = (
-            self._commit_port_update(new_pos_dict, port_snap, new_port_ov, new_wraps, new_refs)
+            self._commit_port_update(
+                new_pos_dict,
+                port_snap,
+                new_port_ov,
+                new_wraps,
+                new_refs,
+                refresh_boundary=False,
+            )
             if has_ports and port_snap is not None
             else None
         )
@@ -4569,9 +4603,12 @@ class LiveMotorSession:
         )
         if has_propulsion:
             self._propulsion = cand_propulsion
-            self._last_segment_end_propulsion = None
-        if has_rotor or has_propulsion:
-            self._refresh_division_boundary_at_current_time()
+        if has_rotor or has_propulsion or has_ports:
+            self._record_boundary_snapshot_at_current_time(
+                propulsion_updated=has_propulsion,
+                rotor_updated=has_rotor,
+                port_updated=has_ports,
+            )
         return LiveControlUpdateResult(
             rotors=rotor_snap, ports=committed_port_snap, growth=committed_growth_snap
         )
@@ -4687,56 +4724,107 @@ class LiveMotorSession:
         t_f = float(t_val)
         if t_f in self._boundary_snapshots:
             return t_f
-        for k in self._boundary_snapshots:
-            if clock_instants.same_instant(k, t_f):
-                return k
+        times = self._boundary_times
+        if not times:
+            return None
+        pos = bisect_left(times, t_f)
+        for cand_idx in (pos - 1, pos):
+            if 0 <= cand_idx < len(times):
+                cand = times[cand_idx]
+                if clock_instants.same_instant(cand, t_f):
+                    return cand
         return None
 
     def _find_boundary_snapshot(self, t_val: float) -> _BoundarySnapshot | None:
         key = self._find_boundary_snapshot_key(t_val)
         return self._boundary_snapshots[key] if key is not None else None
 
-    def _refresh_division_boundary_at_current_time(
+    def _store_boundary_snapshot(self, t_key: float, snap: _BoundarySnapshot) -> None:
+        if t_key not in self._boundary_snapshots:
+            times = self._boundary_times
+            if not times or t_key > times[-1]:
+                times.append(t_key)
+            else:
+                times.insert(bisect_left(times, t_key), t_key)
+        self._boundary_snapshots[t_key] = snap
+
+    def _record_boundary_snapshot_at_current_time(
         self,
         *,
         added_placement: _DivisionPlacement | None = None,
         preview_state: Any | None = None,
+        propulsion_updated: bool = False,
+        rotor_updated: bool = False,
+        port_updated: bool = False,
     ) -> None:
-        """Persist or refresh the immutable post-division boundary snapshot at `self.time`."""
+        """Sparsely persist or refresh the immutable boundary snapshot at `self.time` ONLY when
+        a division, propulsion coupling change, or port relocation occurs at `step_index > 0`
+        (or when rotor controls change at an already-mutated boundary)."""
+        if self.step_index == 0 and added_placement is None:
+            return
         t_now = float(self.time)
         existing_key = self._find_boundary_snapshot_key(t_now)
         prev = self._boundary_snapshots[existing_key] if existing_key is not None else None
-        if added_placement is None:
-            if prev is None or not prev.placements:
+
+        has_new_mutation = (
+            added_placement is not None or propulsion_updated or port_updated
+        )
+        if not has_new_mutation:
+            # Rotor-only update: refresh ONLY when this boundary already carries a division or
+            # an explicit post-boundary propulsion override.
+            if not rotor_updated or prev is None:
                 return
-            placements = prev.placements
-            t_key = existing_key if existing_key is not None else t_now
-        else:
+            if not prev.placements and prev.end_propulsion is None:
+                return
+
+        t_key = existing_key if existing_key is not None else t_now
+        if added_placement is not None:
             placements = (
                 (*prev.placements, added_placement)
                 if prev is not None
                 else (added_placement,)
             )
-            t_key = existing_key if existing_key is not None else t_now
-        if self._propulsion:
-            if preview_state is not None:
-                eval_state = preview_state
-            elif self._has_moving_slot_division and self._pending_division_events(t_now):
-                eval_state = self._preview_state_with_pending_divisions()
-            else:
-                eval_state = self._checkpoint.state
-            omega_now = self._instantaneous_omega(eval_state, t_now)
-            end_prop = self._build_propulsion_states(
-                omega_now, orientations=None, state=eval_state
-            )
         else:
-            end_prop = MappingProxyType({})
-        self._boundary_snapshots[t_key] = _BoundarySnapshot(
-            time=t_key,
-            step_index=int(self.step_index),
-            placements=placements,
-            propulsion=self._propulsion,
-            end_propulsion=end_prop,
+            placements = prev.placements if prev is not None else ()
+
+        need_end_prop = (
+            added_placement is not None
+            or propulsion_updated
+            or (
+                rotor_updated
+                and prev is not None
+                and (bool(prev.placements) or prev.end_propulsion is not None)
+            )
+        )
+        if need_end_prop:
+            if self._propulsion:
+                if preview_state is not None:
+                    eval_state = preview_state
+                elif self._has_moving_slot_division and self._pending_division_events(t_now):
+                    eval_state = self._preview_state_with_pending_divisions()
+                else:
+                    eval_state = self._checkpoint.state
+                omega_now = self._instantaneous_omega(eval_state, t_now)
+                end_prop: Mapping[str, BodyPropulsionState] | None = (
+                    self._build_propulsion_states(
+                        omega_now, orientations=None, state=eval_state
+                    )
+                )
+            else:
+                end_prop = MappingProxyType({})
+        else:
+            end_prop = prev.end_propulsion if prev is not None else None
+
+        self._store_boundary_snapshot(
+            t_key,
+            _BoundarySnapshot(
+                time=t_key,
+                step_index=int(self.step_index),
+                placements=placements,
+                propulsion=self._propulsion,
+                end_propulsion=end_prop,
+                port_positions=self.current_port_positions,
+            ),
         )
 
     def _check_rod_division_minimum_volume(
@@ -4838,7 +4926,7 @@ class LiveMotorSession:
             "division_events": list(self._division_events),
             "division_placements_by_daughter": dict(self._division_placements_by_daughter),
             "boundary_snapshots": dict(self._boundary_snapshots),
-            "last_segment_end_propulsion": self._last_segment_end_propulsion,
+            "boundary_times": list(self._boundary_times),
             "division_overlay": self._division_overlay,
             "division_work_rows": dict(self._division_work_rows),
             "propulsion": self._propulsion,
@@ -4875,7 +4963,7 @@ class LiveMotorSession:
         self._division_events = snap["division_events"]
         self._division_placements_by_daughter = snap["division_placements_by_daughter"]
         self._boundary_snapshots = snap["boundary_snapshots"]
-        self._last_segment_end_propulsion = snap["last_segment_end_propulsion"]
+        self._boundary_times = snap["boundary_times"]
         self._division_overlay = snap["division_overlay"]
         self._division_work_rows = snap["division_work_rows"]
         self._propulsion = snap["propulsion"]
@@ -5517,7 +5605,14 @@ class LiveMotorSession:
             else None
         )
         committed_port_snap = (
-            self._commit_port_update(new_pos_dict, port_snap, new_port_ov, new_wraps, new_refs)
+            self._commit_port_update(
+                new_pos_dict,
+                port_snap,
+                new_port_ov,
+                new_wraps,
+                new_refs,
+                refresh_boundary=False,
+            )
             if has_port_update and port_snap is not None
             else None
         )
@@ -5539,8 +5634,7 @@ class LiveMotorSession:
             separation_m=placement_sep_m,
         )
         self._division_placements_by_daughter[d_cid] = placement
-        self._last_segment_end_propulsion = None
-        self._refresh_division_boundary_at_current_time(
+        self._record_boundary_snapshot_at_current_time(
             added_placement=placement, preview_state=preview_after
         )
         return LiveDivisionResult(
@@ -6369,6 +6463,7 @@ class LiveMotorSession:
             divisions=tuple(all_divs),
             _propulsion_subsegments=sub_tuple,
             _start_port_positions=start_port_positions,
+            _end_port_positions=self.current_port_positions,
             _start_active_cell_ids=start_active_cell_ids,
         )
 
@@ -6430,9 +6525,7 @@ class LiveMotorSession:
                     sub_indices = [i for i, _ in sub_items]
                     seg_obs = [t for _, t in sub_items] if sub_items else None
                 seg_target = t_mark if t_next == t_applied else t_next
-                seg = self._advance_single_segment(
-                    seg_target, observe=seg_obs, _record_empty_propulsion=True
-                )
+                seg = self._advance_single_segment(seg_target, observe=seg_obs)
                 last_seg = seg
                 assert seg._propulsion_subsegments is not None
                 all_prop_subsegments.extend(seg._propulsion_subsegments)
@@ -6603,9 +6696,7 @@ class LiveMotorSession:
                     sub_indices = [i for i, _ in sub_items]
                     seg_obs = [t for _, t in sub_items] if sub_items else None
                 seg_target = t_mark if t_next == t_applied else t_next
-                seg = self._advance_single_segment(
-                    seg_target, observe=seg_obs, _record_empty_propulsion=True
-                )
+                seg = self._advance_single_segment(seg_target, observe=seg_obs)
                 last_seg = seg
                 assert seg._propulsion_subsegments is not None
                 all_prop_subsegments.extend(seg._propulsion_subsegments)
@@ -6690,7 +6781,6 @@ class LiveMotorSession:
         t_mark: float,
         *,
         observe: Literal["end", "scheduled", "all"] | Sequence[float] | None = "end",
-        _record_empty_propulsion: bool = False,
     ) -> LiveSegmentResult:
         blas_threads.verify_pinned("LiveMotorSession.advance_to")
         started = perf_counter()
@@ -6714,38 +6804,6 @@ class LiveMotorSession:
         seg_port_snapshot = self.current_port_positions
 
         chunk_state = self._checkpoint.state
-        start_boundary_to_commit: tuple[float, _BoundarySnapshot] | None = None
-        if (
-            start_step > 0
-            and self._find_boundary_snapshot_key(start_time) is None
-            and not pending_at_start
-        ):
-            if self._propulsion:
-                cached = self._last_segment_end_propulsion
-                if (
-                    cached is not None
-                    and clock_instants.same_instant(cached[0], start_time)
-                    and cached[1] is self._propulsion
-                ):
-                    start_end_prop = cached[2]
-                else:
-                    start_end_prop = self._build_propulsion_states(
-                        self._instantaneous_omega(chunk_state, start_time),
-                        orientations=None,
-                        state=chunk_state,
-                    )
-            else:
-                start_end_prop = MappingProxyType({})
-            start_boundary_to_commit = (
-                float(start_time),
-                _BoundarySnapshot(
-                    time=float(start_time),
-                    step_index=int(start_step),
-                    placements=(),
-                    propulsion=self._propulsion,
-                    end_propulsion=start_end_prop,
-                ),
-            )
         start_ext = self._extents_from_state(chunk_state, start_time)
         chunk_step = start_step
         seg_diagnostics: dict[str, float] = {}
@@ -7064,14 +7122,10 @@ class LiveMotorSession:
             chunk_step,
             schedule.event_index(self._base_spec, float(t_applied)),
         )
-        if start_boundary_to_commit is not None:
-            self._boundary_snapshots[start_boundary_to_commit[0]] = start_boundary_to_commit[1]
-        self._last_segment_end_propulsion = (
-            (float(t_applied), self._propulsion, seg_propulsion)
-            if seg_propulsion is not None
-            else None
-        )
         self._checkpoint = new_checkpoint
+        end_port_snapshot = (
+            seg_port_snapshot if self._live_ports else self.current_port_positions
+        )
         if self._has_moving_slot_division and not self._live_division and self._division_schedule:
             passed_raw = [
                 ev
@@ -7203,7 +7257,7 @@ class LiveMotorSession:
             timings["host_row_check_seconds"] = host_check_seconds
 
         if self._propulsion:
-            prop_subsegments: tuple[_PropulsionSubSegment, ...] | None = (
+            prop_subsegments: tuple[_PropulsionSubSegment, ...] = (
                 _PropulsionSubSegment(
                     couplings=self._propulsion,
                     delta_rotor_angle_rad=delta_rotor,
@@ -7211,7 +7265,7 @@ class LiveMotorSession:
                     end_propulsion=seg_propulsion,
                 ),
             )
-        elif _record_empty_propulsion:
+        else:
             prop_subsegments = (
                 _PropulsionSubSegment(
                     couplings=MappingProxyType({}),
@@ -7220,8 +7274,6 @@ class LiveMotorSession:
                     end_propulsion=None,
                 ),
             )
-        else:
-            prop_subsegments = None
 
         return LiveSegmentResult(
             start_time=start_time,
@@ -7243,7 +7295,9 @@ class LiveMotorSession:
             propulsion=seg_propulsion,
             _propulsion_subsegments=prop_subsegments,
             _start_port_positions=seg_port_snapshot,
+            _end_port_positions=end_port_snapshot,
             _start_active_cell_ids=start_active_cells,
+            _session_token=self._session_token,
         )
 
     # ------------------------------------------------------------------ live observation & readouts
@@ -7828,6 +7882,15 @@ class LiveMotorSession:
                 "live_session_invalid_propulsion: LiveSegmentResult carries no extents readout"
             )
 
+        if (
+            segment._session_token is not None
+            and segment._session_token is not self._session_token
+        ):
+            raise ConfigError(
+                "live_session_historical_propulsion_unavailable: LiveSegmentResult belongs to a "
+                "different or pre-reload LiveMotorSession instance"
+            )
+
         t_end = float(segment.end_time)
         dt_seg = t_end - float(segment.start_time)
         delta_theta_all = np.asarray(segment.extents.delta_rotor_angle_rad, dtype=np.float64)
@@ -7839,7 +7902,24 @@ class LiveMotorSession:
             else None
         )
         at_current_time = clock_instants.same_instant(t_end, self.time)
+        if segment._session_token is None and not at_current_time:
+            raise ConfigError(
+                "live_session_historical_propulsion_unavailable: cannot replay step_propulsion "
+                f"for unowned historical segment ending at t={t_end!r} s (current session time "
+                f"{self.time!r} s)"
+            )
         end_boundary = self._find_boundary_snapshot(t_end)
+        if at_current_time:
+            base_port_snap = cur_ports
+        elif end_boundary is not None and end_boundary.port_positions is not None:
+            base_port_snap = end_boundary.port_positions
+        elif segment._end_port_positions is not None:
+            base_port_snap = segment._end_port_positions
+        elif start_ports is not None:
+            base_port_snap = start_ports
+        else:
+            base_port_snap = cur_ports
+        base_port_map = base_port_snap.positions_m if base_port_snap is not None else None
         divs_at_end_events = (
             tuple(
                 ev
@@ -8015,8 +8095,8 @@ class LiveMotorSession:
             if pid is not None:
                 if start_ports is not None and (start_active is None or cid in start_active):
                     return np.asarray(start_ports.positions_m[pid], dtype=np.float64).copy()
-                if cur_ports is not None:
-                    return np.asarray(cur_ports.positions_m[pid], dtype=np.float64).copy()
+                if base_port_map is not None:
+                    return np.asarray(base_port_map[pid], dtype=np.float64).copy()
             return np.zeros((3,), dtype=np.float64)
 
         pos_body: dict[str, np.ndarray] = {}
@@ -8122,8 +8202,9 @@ class LiveMotorSession:
                             split_port_candidates[d_pid] = x_d_new
                             split_cells_for_port[d_pid] = d_cid
                 if split_port_candidates:
-                    mid_map = self.map_port_positions(
+                    mid_map = self._map_port_positions_with_base(
                         split_port_candidates,
+                        base_positions=base_port_map,
                         boundary_mode=boundary_mode,
                         wall_margin_m=wall_margin_m,
                     )
@@ -8143,25 +8224,27 @@ class LiveMotorSession:
                 port_candidates[body_port[bid]] = pos_body[bid]
 
         port_mapping = (
-            self.map_port_positions(
-                port_candidates, boundary_mode=boundary_mode, wall_margin_m=wall_margin_m
+            self._map_port_positions_with_base(
+                port_candidates,
+                base_positions=base_port_map,
+                boundary_mode=boundary_mode,
+                wall_margin_m=wall_margin_m,
             )
             if port_candidates
             else None
         )
 
         end_body_states: dict[str, BodyPropulsionState | None] = {}
+        end_bnd_prop = end_boundary.end_propulsion if end_boundary is not None else None
         for bid, cpl in target_propulsion.items():
-            if has_div_at_end and end_boundary is not None and bid in end_boundary.end_propulsion:
-                end_body_states[bid] = end_boundary.end_propulsion[bid]
+            if end_bnd_prop is not None and bid in end_bnd_prop:
+                end_body_states[bid] = end_bnd_prop[bid]
             elif (
                 not has_div_at_end
                 and last_sub_states[bid] is not None
                 and last_sub_cpl[bid] == cpl
             ):
                 end_body_states[bid] = last_sub_states[bid]
-            elif end_boundary is not None and bid in end_boundary.end_propulsion:
-                end_body_states[bid] = end_boundary.end_propulsion[bid]
             else:
                 end_body_states[bid] = None
 
