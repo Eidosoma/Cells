@@ -18,7 +18,8 @@
 //   motion    decoration: its clock, held from outside, and reduced motion
 //   trial     the readout behind "fps=1"
 //   quality   the quality levels (src/core/quality.js) on the Machines view: Standard for a browser that a program drives,
-//             High by the address, the switch, slow frames, a choice kept over a visit, the trays' colours at High
+//             High by the address, the switch in its two forms, slow frames, a choice kept over a visit, the trays' colours at High;
+//             at 1280 by 720 with a panel open, that no name and no control gives way to the switch
 //   loss      a lost GPU process: every view pictured, the process lost once, every view pictured again
 //   pictures  for looking, not a check: one load, then one picture for each step that the
 //             file named by STEPS lists as JSON, [{ name, run, size: [width, height, pixel ratio], clip: [x, y, width, height] }];
@@ -695,14 +696,21 @@ try {
     const levelled = async () => {
       for (let tries = 0; tries < 240 && !(await evaluate(`${S}.settled`)); tries++) await sleep(250);
       return evaluate(`(() => {
-        const v = ${V}, s = v.stage, root = v.shadowRoot, sun = s.sun, contact = s.finish?.contact, row = root.querySelector(".graphics-switch .seg-row");
+        const v = ${V}, s = v.stage, root = v.shadowRoot, sun = s.sun, contact = s.finish?.contact, box = root.querySelector(".graphics-pick:not([hidden])") ?? root.querySelector(".graphics-switch"), words = [...(box?.querySelectorAll(".graphics-list button, .seg button") || [])];
         return {
-          settled: s.settled, level: s.level, reached: s.quality.level, choice: s.quality.choice, out: s.quality.out, driven: s.quality.driven, says: root.querySelector(".graphics-note")?.textContent ?? null,
-          row: row ? [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | ") : null,
+          settled: s.settled, level: s.level, reached: s.quality.level, choice: s.quality.choice, out: s.quality.out, driven: s.quality.driven, says: box?.querySelector(".graphics-note:not([hidden])")?.textContent ?? null,
+          row: box ? words.map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | ") : null, folded: Boolean(box?.matches(".graphics-pick")),
           pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, lamps: s.scene.children.filter((object) => object.isDirectionalLight && object.castShadow).length, samples: contact?.pass?.gtaoMaterial.defines.SAMPLES ?? null, ground: v.frame.dataset.ground ?? null,
           address: new URLSearchParams(location.search).get("quality"),
         };
       })()`);
+    };
+    /** A level pressed by its word: in the row by the scale bar, or, where the switch is folded, in the list its button opens. */
+    const pressLevel = async (name) => {
+      if (await evaluate(`Boolean(${V}.shadowRoot.querySelector(".graphics-pick:not([hidden])"))`)) {
+        await press(`(root) => root.querySelector(".graphics-toggle")`, "the folded switch");
+        await press(`(root) => [...root.querySelectorAll(".graphics-list:not([hidden]) button")].find((b) => b.textContent === ${JSON.stringify(name)})`, `${name} in its list`);
+      } else await press(button("Graphics", name), `${name} by the scale bar`);
     };
     /** The colour of each tray's back rim: forty points of its front face, each tray looked at closely. */
     const rims = () => evaluate(`(() => {
@@ -743,7 +751,7 @@ try {
     const plain = await atRest(), plainRims = await rims();
     await shot("quality-standard");
     for (const [word, name, map, lamps] of [["high", "High", 4096, 1], ["film", "Film", 2048, 8]]) {
-      await press(button("Graphics", name), `${name} by the scale bar`);
+      await pressLevel(name);
       q = await levelled();
       check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.lamps === lamps && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
       const seen = await rims(), apart = seen.map((along, tray) => {
@@ -761,7 +769,7 @@ try {
     down = await slowFrames(90, 60, 80);
     q = await levelled();
     check("Film chosen by hand holds where frames are slow, and the page says they are", down === 0 && q.level === "film" && /moves slowly at Film/.test(q.says || ""), JSON.stringify([down, q.level, q.says]));
-    await press(button("Graphics", "Standard"), "Standard by the scale bar");
+    await pressLevel("Standard");
     q = await levelled();
     const again = await atRest();
     check("Standard, pressed: the picture as it was, to the last count in software", q.level === "standard" && !q.sun && q.ground === null && same(plain.light, again.light) && same(plain.cover, again.cover) && sameCount(plain.lit, again.lit), JSON.stringify([q.level, plain, again]));
@@ -791,6 +799,71 @@ try {
     await shot("quality-machines-liquid");
     check("liquid=on puts it on the shelves, where it is off by itself", q.level === "high" && (await haze()).fog && q.ground === "liquid", JSON.stringify(q));
 
+    // At 1280 by 720 with a panel open (24 December 2026: 312 pixels wide over the scale bar, the switch stood over the loupe, whose own
+    // name, with the way to put it back, was let go for it). What is in sight is read with the switch and with it hidden, in one breath: the
+    // names, each with its words, and the controls a press at their middle reaches.
+    const room = (width, height) => page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const inSight = () => evaluate(`(() => {
+      const v = ${V}, root = v.shadowRoot, away = document.createElement("style"), one = root.querySelector(".graphics-pick:not([hidden]) .graphics-toggle") ?? root.querySelector(".graphics-switch");
+      away.textContent = ".graphics-pick, .graphics-switch { display: none !important; }";
+      const seen = () => {
+        v.blockedNow = null;
+        v.labels.layout();
+        const names = [...root.querySelectorAll(".labels .label:not(.is-off)")].map((el) => el.textContent.trim());
+        const controls = [...root.querySelectorAll("button, a, input, select, summary")].filter((el) => {
+          const box = el.getBoundingClientRect();
+          return !el.closest(".graphics-pick, .graphics-switch") && box.width > 0 && el.contains(root.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+        }).map((el) => el.getAttribute("aria-label") || el.textContent.trim() || el.tagName);
+        return [...names, ...controls];
+      };
+      const shown = Boolean(one?.getClientRects().length), box = one?.getBoundingClientRect(), withIt = seen();
+      root.append(away);
+      const without = seen();
+      away.remove();
+      seen();
+      return { shown, box: box && [box.left, box.top, box.right, box.bottom].map(Math.round), count: without.length, loupe: without.some((words) => /Put it back/.test(words)), gone: without.filter((words) => !withIt.includes(words)), more: withIt.filter((words) => !without.includes(words)) };
+    })()`);
+    await room(1280, 720);
+    await open("lens=machines&quality=high&select=machine:proteasome");
+    await evaluate(`${V}.current.holdLoupe("machine:proteasome@organelle:nucleus")`);
+    const sights = [];
+    for (const query of [null, "lens=cell&quality=high&select=cap.membrane"]) {
+      if (query) await open(query);
+      await levelled();
+      await sleep(500);
+      sights.push(await inSight());
+      await shot(`quality-720-${query ? "cell" : "loupe"}`);
+    }
+    check("at 1280 by 720 with a panel open, the loupe held and in the Cell view: every name and control in sight without the switch is in sight with it", sights[0].loupe && sights.every((sight) => sight.shown && sight.count > 10 && !sight.gone.length && !sight.more.length), JSON.stringify(sights));
+    // Its other form: four words side by side, in a wide window with no panel; and the folded one by the keyboard, with its name.
+    await open("lens=machines&quality=high");
+    const forms = [];
+    for (const [width, height, chosen] of [[1280, 720, null], [1600, 900, null], [1600, 900, "machine:proteasome"], [1600, 900, null]]) {
+      await room(width, height);
+      await evaluate(`${V}.select(${JSON.stringify(chosen)}, { fly: false })`);
+      await sleep(400);
+      forms.push((await levelled()).folded ? "folded" : "side by side");
+    }
+    await pressLevel("Standard");
+    q = await levelled();
+    check("a wide window with no panel shows its four words side by side; a smaller one, and one with a panel, fold them", forms.join(", ") === "folded, side by side, folded, side by side" && !q.folded && q.level === "standard", JSON.stringify([forms, q.level]));
+    await room(1280, 720);
+    await sleep(400);
+    const key = async (name, code) => {
+      for (const type of ["keyDown", "keyUp"]) await page("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, ...(name === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
+      await sleep(200);
+    };
+    const folded = () => evaluate(`(() => { const root = ${V}.shadowRoot, b = root.querySelector(".graphics-toggle"); return { held: root.activeElement === b, at: root.activeElement?.textContent ?? null, open: b.getAttribute("aria-expanded"), list: Boolean(root.querySelector("#" + b.getAttribute("aria-controls")).getClientRects().length), name: b.getAttribute("aria-label") }; })()`);
+    await evaluate(`${V}.shadowRoot.querySelector(".graphics-toggle").focus()`);
+    const steps = [];
+    for (const [name, code] of [["Enter", 13], ["Escape", 27], ["Enter", 13], ["Tab", 9], ["Tab", 9], ["Tab", 9], ["Enter", 13]]) {
+      await key(name, code);
+      steps.push(await folded());
+    }
+    q = await levelled();
+    check("folded, it is worked by the keyboard: Enter opens its list, Escape closes it and gives the focus back, and a level is reached by Tab and chosen by Enter", steps[0].open === "true" && steps[0].list && steps[1].open === "false" && !steps[1].list && steps[1].held && steps[5].at === "High" && steps[6].open === "false" && steps[6].held && q.level === "high" && /^Graphics: High\. /.test(steps[6].name), JSON.stringify([steps, q.level]));
+    await room(WIDTH, HEIGHT);
+
     // The address's word wins, and "auto" there looks at the machine as a visitor's page would.
     await open("lens=machines&quality=auto");
     q = await levelled();
@@ -811,14 +884,14 @@ try {
     await page("Page.enable"); // without it the line below is taken and never run
     const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false })` });
     await open("lens=machines&quality=standard");
-    await press(button("Graphics", "High"), "High by the scale bar");
+    await pressLevel("High");
     q = await levelled();
     check("a level pressed takes the address's word out", q.level === "high" && q.address === null, JSON.stringify([q.level, q.address]));
     await open("lens=machines");
     q = await levelled();
     check("the choice is kept for the next visit", !q.driven && q.choice === "high" && q.level === "high", JSON.stringify(q));
     await open("lens=proteins");
-    check("a view without levels has no switch and is drawn at Standard", await evaluate(`${S}.level === "standard" && !${V}.shadowRoot.querySelector(".graphics-switch")?.offsetParent && !${S}.sun.castShadow`));
+    check("a view without levels has no switch and is drawn at Standard", await evaluate(`${S}.level === "standard" && ![".graphics-switch", ".graphics-toggle"].some((one) => ${V}.shadowRoot.querySelector(one)?.getClientRects().length) && !${S}.sun.castShadow`));
     await evaluate(`localStorage.removeItem("cells-quality")`);
     await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }

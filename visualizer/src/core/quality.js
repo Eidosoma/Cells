@@ -366,4 +366,16 @@ export class Quality {
     if (this.top === "standard") return "Drawn at Standard: this device could not keep a richer picture moving smoothly on an earlier visit.";
     return `Drawn at ${NAMES[this.level]}.`;
   }
+
+  /** The same in the two words that stand on the folded switch: what is chosen, and the level the page found for it or that it is slow ("" for neither). */
+  short() {
+    const chosen = CHOICES.find(([word]) => word === this.choice)[1], said = this.says();
+    return [chosen, !said ? "" : this.choice === "auto" ? NAMES[this.level] : this.slow ? "slow" : ""];
+  }
+
+  /** Whether what the page says is more than the level's name: a picture that moves slowly, or a level this machine is kept from. */
+  get noted() {
+    const said = this.says();
+    return said !== null && said !== `Drawn at ${NAMES[this.level]}.`;
+  }
 }

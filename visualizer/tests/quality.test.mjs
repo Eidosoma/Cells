@@ -158,6 +158,7 @@ test("left to the page: Standard first, then High; down at once and for good whe
   assert.equal(frames(quality, 200, 200), 0, "nothing is judged at Standard: the look's own rule holds there");
   quality.meet(CARD);
   assert.deepEqual([quality.level, quality.says()], ["high", "Drawn at High."]);
+  assert.deepEqual([quality.short(), quality.noted], [["Auto", "High"], false], "on the folded switch");
   // Frames that keep up say nothing of room to spare: with no word from the card the page stays at High.
   assert.equal(frames(quality, 16.7, 500), 0);
   assert.equal(quality.level, "high");
@@ -251,6 +252,7 @@ test("chosen by hand: held whatever the frames take, with a note; kept for the n
   assert.equal(quality.choose("best"), false);
   quality.choose("film");
   assert.deepEqual([quality.level, kept().choice, frames(quality, 90, 300), quality.level, quality.says()], ["film", "film", 0, "film", "The picture moves slowly at Film on this device."]);
+  assert.deepEqual([quality.short(), quality.noted], [["Film", "slow"], true]);
   frames(quality, 12, 100);
   assert.equal(quality.says(), null, "no longer slow, no longer said");
   const next = (word, store = kept()) => {
@@ -557,6 +559,10 @@ test("the switch stands beside the look's, on a view with levels, and says what 
   assert.match(viewer, /this\.stage\.quality\.open\(query\.get\("quality"\)\)/);
   assert.match(viewer, /this\.segmented\("Graphics", CHOICES, quality\.choice, \(word\) => this\.setQuality\(word\)\)/);
   assert.deepEqual(CHOICES.map(([, name]) => name), ["Auto", "Standard", "High", "Film"]);
+  // Folded (graphicsFolds), its list offers the same four through the same call; the button is named and says what it opens.
+  assert.match(viewer, /CHOICES\.map\(\(\[word, name\]\) => h\("button", \{[^\n]*this\.setQuality\(word\)\)/);
+  assert.match(viewer, /class: "graphics-toggle card"[^\n]*"aria-expanded": "false", "aria-controls": "cells-graphics"/);
+  assert.match(viewer, /this\.graphicsToggle\.setAttribute\("aria-label", `Graphics: /);
   const styles = text("src/ui/styles.js");
   for (const rule of [/\.graphics-switch \.seg button \{[^}]*font-size: (\d+)px/, /\.graphics-note \{[^}]*font-size: (\d+)px/]) assert.ok(Number(rule.exec(styles)[1]) >= 12);
 });

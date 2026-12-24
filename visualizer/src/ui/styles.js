@@ -226,15 +226,38 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: var(--muted); pointer-events: none; transition: opacity .4s; white-space: nowrap; }
 .hint.is-off { opacity: 0; }
 .rail { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); display: grid; gap: 2px; padding: 6px; }
-.rail button { display: grid; grid-template-columns: 12px auto; align-items: center; gap: 9px; padding: 6px 10px 6px 8px; border-radius: 8px; text-align: left; font-weight: 500; color: var(--muted); }
-.rail button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid currentColor; justify-self: center; }
-.rail button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
-.rail button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
-.rail button[aria-pressed="true"]::before { background: currentColor; }
+.rail button, .graphics-list button { display: grid; grid-template-columns: 12px auto; align-items: center; gap: 9px; padding: 6px 10px 6px 8px; border-radius: 8px; text-align: left; font-weight: 500; color: var(--muted); }
+.rail button::before, .graphics-list button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid currentColor; justify-self: center; }
+.rail button:hover, .graphics-list button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.rail button[aria-pressed="true"], .graphics-list button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.rail button[aria-pressed="true"]::before, .graphics-list button[aria-pressed="true"]::before { background: currentColor; }
 .rail .rail-title { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 2px; }
 .has-panel .rail { display: none; }
-/* A view whose rail marks what is chosen (the Machines view's scale) folds it, while a panel is open on a wide window, behind the page's own button, beside the panel. */
-@media (min-width: 761px) { .frame.rail-beside-panel.has-panel .rail-toggle { display: flex; position: absolute; top: 68px; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; } .frame.rail-beside-panel.has-panel .rail-toggle .chevron { transform: rotate(45deg); margin-top: -4px; } .frame.rail-beside-panel.has-panel .rail-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; } .frame.rail-beside-panel.has-panel.rail-open .rail { display: grid; top: 118px; transform: none; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); z-index: 2; } }
+/* On a wide window the page's folded choices stand under the bar at the right, clear of the picture's names, or beside the panel where one
+   is open, at the right of the row the Scale's, then the Graphics' (viewer.js, graphicsFolds); where the two do not fit between the
+   cards on the left and the panel, the second stands under the first. A view whose rail marks what is chosen (the Machines
+   view's scale) folds it, while a panel is open, behind the page's own button. */
+.picks { display: contents; }
+.graphics-pick { position: relative; pointer-events: auto; }
+@media (min-width: 761px) {
+  .picks { display: flex; flex-flow: row-reverse wrap; gap: 8px; position: absolute; z-index: 2; top: max(68px, calc(var(--bar-height, 0px) + 6px)); right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
+  .has-panel .picks { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); max-width: calc(100% - 392px - 268px); }
+  .frame.rail-beside-panel.has-panel .rail-toggle, .graphics-toggle { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
+  .frame.rail-beside-panel.has-panel .rail-toggle .chevron, .graphics-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
+  .frame.rail-beside-panel.has-panel .rail-toggle.is-open .chevron, .graphics-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
+  .frame.rail-beside-panel.has-panel.rail-open .rail { display: grid; top: 118px; transform: none; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); z-index: 2; }
+}
+/* In a window with less room than a laptop's the button is lower, stands where the cards beside it begin, and says the choice alone. */
+@media (min-width: 761px) and (max-width: 1239px) {
+  .graphics-toggle { min-height: 32px; padding: 0 11px; gap: 9px; }
+  .graphics-more { display: none; }
+  .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
+}
+/* What the page has to say of the level (a picture that moves slowly) is read in the list and as the button's title; a dot marks that there is something. */
+.graphics-toggle.is-noted .graphics-now::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+.graphics-list { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; min-width: 100%; max-width: 230px; display: grid; gap: 2px; padding: 6px; }
+.graphics-list[hidden] { display: none; }
+.graphics-list .graphics-note { padding: 6px 8px 3px; margin-top: 2px; border-top: 1px solid var(--line); text-align: left; }
 /* On a phone the rail folds behind one button that names the level shown (viewer.js); a wide window has no need of it. */
 .rail-toggle, .view-toggle, .view-notice { display: none; }
 
@@ -762,7 +785,7 @@ cells-trace { display: grid; gap: 4px; }
   .has-panel .scalebar-line, .has-panel .scalebar-text, .has-panel .look-note { display: none; }
   .has-panel .look-box { margin-bottom: 0; }
   /* A phone's page stays at Standard by itself, and its foot has no room for another switch: a level is asked for in the address. */
-  .graphics-switch { display: none; }
+  .graphics-switch, .graphics-pick { display: none; }
   .run-card { width: min(232px, calc(100% - 32px)); max-height: 40%; padding: 8px 10px; gap: 6px; }
   .run-card .run-plain, .run-card .run-class-note, .run-card details, .run-card .eyebrow { display: none; }
   .run-row { padding: 4px 7px; align-content: center; }
