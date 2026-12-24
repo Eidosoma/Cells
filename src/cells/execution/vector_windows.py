@@ -512,6 +512,8 @@ def _plan_vector_windows(
                 for p in distinct
             }
             viz_uniform = len(clock_sigs) == 1
+            if not viz_uniform and viz_stride_resolved > 1:
+                viz_rows_resolved += 1
             if schema is not None and schema.channel_names:
                 available = schema.channel_names
             elif viz_extractor is not None and rec_policy.viz_channels is not None:
@@ -1575,6 +1577,18 @@ def _unpack_discrete_events(ev_host, ids, plan, channel_names, *, dropped=()):
     return tuple(events), overflow
 
 
+def _hetero_world_viz_rows(origin_step, count, horizon_step, stride):
+    """Local 1-based step offsets captured for one world in a heterogeneous viz window,
+    always including the terminal horizon step when it does not land on a stride boundary."""
+    if count <= 0:
+        return []
+    off = origin_step % stride
+    rows = [r for r in range(1, count + 1) if (off + r) % stride == 0]
+    if origin_step + count == horizon_step and (not rows or rows[-1] != count):
+        rows.append(count)
+    return rows
+
+
 def _make_refusal_snapshot(refusal, endpoint_state, diagnostics, *, tier, ledgers_measured):
     return RefusalSnapshot(
         world_id=refusal.world_id,
@@ -1623,6 +1637,8 @@ def _recorded_vector_window_rounds(
     viz_rows = plan.viz_rows
     viz_uniform = plan.viz_uniform
     acc_rotors = rec_policy.accumulate_rotor_phases
+    cohort_horizon_steps = max(len(p.grid) - 1 for p in plan.worlds)
+    cohort_end_time_s = max(float(p.grid[-1]) for p in plan.worlds)
 
     active_viz_extractor = None
     if tier == "viz":
@@ -1747,13 +1763,12 @@ def _recorded_vector_window_rounds(
         for wi in range(worlds_n):
             if not rnd.live[wi]:
                 continue
-            off = int(origin[wi]) % stride
-            cnt = int(rnd.arrays[1][wi])
-            slot_k = 0
-            for r in range(1, cnt + 1):
-                if (off + r) % stride == 0:
-                    vslots[wi, r - 1] = slot_k
-                    slot_k += 1
+            horizon_wi = len(plan.worlds[wi].grid) - 1
+            rows_w = _hetero_world_viz_rows(
+                int(origin[wi]), int(rnd.arrays[1][wi]), horizon_wi, stride
+            )
+            for slot_k, r in enumerate(rows_w):
+                vslots[wi, r - 1] = slot_k
         return vslots
 
     def launch(rnd, cur_state, cur_rotor, cur_disc):
@@ -1977,6 +1992,79 @@ def _recorded_vector_window_rounds(
                     ch_h = {} if vb_h is None else {k: np.asarray(v) for k, v in vb_h.items()}
                     p_arr = None if pb_h is None else np.asarray(pb_h)
                     r_arr = None if rb_h is None else np.asarray(rb_h)
+                ref_end_step = ref_origin + max_cnt
+                ref_horizon_step = len(plan.worlds[ref_i].grid) - 1
+                need_terminal = ref_end_step == ref_horizon_step and (
+                    s_arr.size == 0 or int(s_arr[-1]) != ref_end_step
+                )
+                if need_terminal:
+                    term_valid = np.asarray(
+                        [
+                            1 if (current.live[wi] and wi not in dropped) else 0
+                            for wi in range(len(ids))
+                        ],
+                        dtype=np.uint8,
+                    )[None, :]
+                    if hasattr(active_viz_extractor, "extract_host_batch"):
+                        term_ep = endpoint if endpoint is not None else jax.device_get(final)
+                        vt_h = active_viz_extractor.extract_host_batch(
+                            [model.STATE_TYPE(*(v[wi] for v in term_ep)) for wi in range(len(ids))]
+                        )
+                    else:
+                        last_ctrl_idx = [
+                            int(current.arrays[3][wi, int(current.arrays[1][wi]) - 1])
+                            if int(current.arrays[1][wi]) > 0
+                            else 0
+                            for wi in range(len(ids))
+                        ]
+                        last_ctrl_host = jax.tree.map(
+                            lambda t, ctrl_idx=last_ctrl_idx: np.stack(
+                                [t[wi, ctrl_idx[wi]] for wi in range(len(ids))], axis=0
+                            ),
+                            current.arrays[2],
+                        )
+                        last_ctrl_dev = jax.device_put(last_ctrl_host, device)
+                        vt_dev = jax.vmap(active_viz_extractor, in_axes=(0, 0, p_axes, a_axes))(
+                            final, last_ctrl_dev, params_u, active_u
+                        )
+                        vt_h = jax.device_get(vt_dev)
+                        viz_transfer_bytes += sum(
+                            int(np.asarray(v).nbytes) for v in vt_h.values()
+                        )
+                    if acc_rotors:
+                        pt_h, rt_h = jax.device_get(
+                            (next_rotor.rotor_phases_rad, next_rotor.body_roll_rad)
+                        )
+                        viz_transfer_bytes += int(np.asarray(pt_h).nbytes) + int(
+                            np.asarray(rt_h).nbytes
+                        )
+                    else:
+                        pt_h, rt_h = None, None
+                    t_arr = np.concatenate(
+                        [t_arr, np.asarray([float(ref_times[-1])], dtype=np.float64)], axis=0
+                    )
+                    s_arr = np.concatenate(
+                        [s_arr, np.asarray([ref_end_step], dtype=np.int64)], axis=0
+                    )
+                    vv_arr = np.concatenate([vv_arr, term_valid], axis=0)
+                    if not ch_h:
+                        ch_h = {k: np.asarray(vt_h[k])[None] for k in vt_h}
+                    else:
+                        ch_h = {
+                            k: np.concatenate([ch_h[k], np.asarray(vt_h[k])[None]], axis=0)
+                            for k in ch_h
+                        }
+                    if acc_rotors:
+                        p_arr = (
+                            np.asarray(pt_h)[None]
+                            if p_arr is None
+                            else np.concatenate([p_arr, np.asarray(pt_h)[None]], axis=0)
+                        )
+                        r_arr = (
+                            np.asarray(rt_h)[None]
+                            if r_arr is None
+                            else np.concatenate([r_arr, np.asarray(rt_h)[None]], axis=0)
+                        )
             else:
                 # Heterogeneous layout [worlds, viz_rows, ...] -> [viz_rows, worlds, ...]
                 if acc_rotors:
@@ -1987,13 +2075,18 @@ def _recorded_vector_window_rounds(
                 vv_full = np.swapaxes(np.asarray(vv_h, dtype=np.uint8), 0, 1).copy()
                 for wi in dropped:
                     vv_full[:, wi] = 0
+                rows_by_world = []
                 n_used = 0
                 for wi in range(len(ids)):
                     if not current.live[wi] or wi in dropped:
+                        rows_by_world.append([])
                         continue
-                    off = int(origin[wi]) % stride
-                    cnt = int(current.arrays[1][wi])
-                    n_used = max(n_used, (off + cnt) // stride)
+                    horizon_wi = len(plan.worlds[wi].grid) - 1
+                    rows_w = _hetero_world_viz_rows(
+                        int(origin[wi]), int(current.arrays[1][wi]), horizon_wi, stride
+                    )
+                    rows_by_world.append(rows_w)
+                    n_used = max(n_used, len(rows_w))
                 vv_arr = vv_full[:n_used]
                 ch_h = {
                     k: np.swapaxes(np.asarray(v), 0, 1)[:n_used] for k, v in vb_h.items()
@@ -2002,12 +2095,7 @@ def _recorded_vector_window_rounds(
                 r_arr = None if rb_h is None else np.swapaxes(np.asarray(rb_h), 0, 1)[:n_used]
                 t_mat = np.zeros((n_used, len(ids)), dtype=np.float64)
                 s_mat = np.zeros((n_used, len(ids)), dtype=np.int64)
-                for wi in range(len(ids)):
-                    if not current.live[wi] or wi in dropped:
-                        continue
-                    off = int(origin[wi]) % stride
-                    cnt = int(current.arrays[1][wi])
-                    rows_w = [r for r in range(1, cnt + 1) if (off + r) % stride == 0]
+                for wi, rows_w in enumerate(rows_by_world):
                     for k_idx, r in enumerate(rows_w[:n_used]):
                         t_mat[k_idx, wi] = float(current.times[wi][r])
                         s_mat[k_idx, wi] = int(origin[wi]) + r
@@ -2061,6 +2149,8 @@ def _recorded_vector_window_rounds(
                 discrete_events=disc_events,
                 discrete_event_overflow=disc_overflow,
                 transfer_bytes=viz_transfer_bytes,
+                simulation_end_time_s=cohort_end_time_s,
+                horizon_steps=cohort_horizon_steps,
             )
 
         if following is not None and not rec_policy.async_d2h:
@@ -2154,6 +2244,8 @@ def _recorded_vector_window_rounds(
         rec_res["viz_transfer_bytes"] = viz_transfer_bytes
         rec_res["discrete_event_count"] = len(disc_events)
         rec_res["discrete_event_overflow"] = disc_overflow
+        rec_res["simulation_end_time_s"] = cohort_end_time_s
+        rec_res["horizon_steps"] = cohort_horizon_steps
 
         timings = {
             "static_preparation_seconds": static_seconds if round_index == 0 else 0.0,

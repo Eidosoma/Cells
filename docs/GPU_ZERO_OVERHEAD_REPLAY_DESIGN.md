@@ -87,7 +87,10 @@ of `jax.jit`:
 - `viz_offset = first_step % viz_stride` is passed as a dynamic `int32` scalar, and
   `jax.lax.cond((viz_offset + row) % viz_stride == 0, write_viz, noop, ...)` skips channel
   extraction and memory writes completely on non-recording steps (`39 / 40` steps at 25 Hz on a
-  1 kHz clock).
+  1 kHz clock). Whenever a world's final horizon step does not land on a `viz_stride` boundary
+  (`total_steps % viz_stride != 0`), the exact terminal frame (`t = end_time`, exact final state,
+  validity, and rotor phases) is always captured into the `viz` stream, and `simulation_end_time_s`
+  / `horizon_steps` are recorded on `VizTrajectory` and `resources["recording"]`.
 - `build_state_viz_extractor` and `make_rotor_omega_fn` return value-hashable frozen callables so
   repeated `tier="viz"` and rotor-accumulating calls hit `_RECORDED_EXECUTABLES` with zero
   recompilation.
@@ -142,10 +145,12 @@ preserve a `RefusalSnapshot` with zero extra VRAM on healthy worlds.
 4. **Fail-Closed Parity Gate:** `verify_endpoint_parity` compares Pass 2 vs the immutable Pass 1
    snapshots for every selected hero world (asserting exact key-set match against `expected_worlds`,
    strict wrapper/container/type structural equality such as refusing `Checkpoint` vs raw state
-   substitutions, checkpoint metadata equality, and bitwise leaf equality at default
-   `rtol=0.0, atol=0.0`). Any missing/extra hero ID, buffer-aliasing drift, structural/type
-   mismatch, shape/dtype mismatch, or non-finite value raises `EndpointParityError` (a
-   `NumericalError` / `RuntimeError`) before returning.
+   substitutions, canonical model/spec/layout identity equality across `Checkpoint.layout`,
+   `WindowedResult.spec`, and explicit `model_fingerprint`/`layout_fingerprint`/`spec_fingerprint`/
+   `model_id`/`state_layout` attributes, checkpoint metadata equality, and bitwise leaf equality at
+   default `rtol=0.0, atol=0.0`). Any missing/extra hero ID, buffer-aliasing drift, model/layout
+   substitution, structural/type mismatch, shape/dtype mismatch, or non-finite value raises
+   `EndpointParityError` (a `NumericalError` / `RuntimeError`) before returning.
 
 The orchestrator works directly on `BatchSpec` (via `vector_windows`) and accepts a generic
 `runner(ensemble, recording_policy, checkpoints=...)` callback for alternative backends such as
@@ -165,10 +170,17 @@ if a higher-rank `[T, B, M, ...]` telemetry channel lacks an explicit `VizChanne
 `channel_reducers[name]` entry, if a discrete event references an undeclared entity ID, or if
 recorded discrete events would be discarded without `allow_discard_events=True`), supporting:
 
-- `populations@1` (hundreds to 10,000+ bodies with optional `lifetimes@1`), propagating per-world,
-  per-frame `validity` masks into EVERY dependent population track (position/pose/direction AND
-  every quantity track), marking partial/failed completion status, recording `masked-invalid-samples`
-  in `detail.recording_reduction`, and summarizing validity/refusals in `evidence.json`,
+- `populations@1` (hundreds to 10,000+ bodies with optional `lifetimes@1`), canonically ordering
+  unsorted `uint32` population world IDs (and all aligned position/pose/direction/validity/quantity
+  tracks plus discrete event routing) in ascending original-ID order so `@3` `numbers` directly
+  carries true world IDs, recording lossless `population_world_mapping` (`member_world_ids`,
+  `source_world_order`, `member_to_world_id`) in `evidence.json` (including for non-`uint32` or
+  non-integer IDs), propagating per-world, per-frame `validity` masks into EVERY dependent
+  population track (position/pose/direction AND every quantity track), enforcing declared
+  `simulation_end_time_s` / `horizon_time_s` coverage (marking truncated telemetry `"partial"` with
+  an `uncovered-horizon-tail` reduction and refusing past-end events), marking partial/failed
+  completion status, recording `masked-invalid-samples` in `detail.recording_reduction`, and
+  summarizing validity/refusals in `evidence.json`,
 - `body_model@1` (`rod_bacterium`, taxon `83333`) with `"simulated"` `phase_attachment@1` tracks
   and body counter-roll composed into unit-norm hemisphere-continuous `rigid_pose` quaternions,
 - `events@1` with compact switch streams, exact transition boundaries, population-member events

@@ -30,7 +30,9 @@ batch runners):
 
 from __future__ import annotations
 
+import hashlib
 import math
+import struct
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
 from time import perf_counter
@@ -39,7 +41,7 @@ from typing import Any, Literal, NamedTuple
 
 import numpy as np
 
-from cells.definitions.specs import ConfigError
+from cells.definitions.specs import ConfigError, digest, is_parsed_spec
 from cells.execution.errors import NumericalError
 from cells.records.gpu_spatial_replay import (
     BodyModelBinding,
@@ -773,6 +775,8 @@ class VizWindowChunk:
     discrete_events: tuple[DiscreteSwitchEvent, ...] = ()
     discrete_event_overflow: int = 0
     transfer_bytes: int = 0
+    simulation_end_time_s: float | None = None
+    horizon_steps: int | None = None
 
     @property
     def has_discrete_event_overflow(self) -> bool:
@@ -794,6 +798,8 @@ class VizTrajectory:
     discrete_events: tuple[DiscreteSwitchEvent, ...] = ()
     discrete_event_overflow: int = 0
     total_transfer_bytes: int = 0
+    simulation_end_time_s: float | None = None
+    horizon_steps: int | None = None
 
     @property
     def frame_count(self) -> int:
@@ -810,6 +816,12 @@ def concat_viz_chunks(chunks: Sequence[VizWindowChunk]) -> VizTrajectory | None:
     all_events = tuple(ev for c in chunks for ev in c.discrete_events)
     total_overflow = sum(int(c.discrete_event_overflow) for c in chunks)
     total_bytes = sum(int(c.transfer_bytes) for c in chunks)
+    sim_ends = [
+        float(c.simulation_end_time_s) for c in chunks if c.simulation_end_time_s is not None
+    ]
+    sim_end_s = max(sim_ends) if sim_ends else None
+    h_steps = [int(c.horizon_steps) for c in chunks if c.horizon_steps is not None]
+    horizon_steps = max(h_steps) if h_steps else None
     if not nonempty:
         if not chunks:
             return None
@@ -826,6 +838,8 @@ def concat_viz_chunks(chunks: Sequence[VizWindowChunk]) -> VizTrajectory | None:
             discrete_events=all_events,
             discrete_event_overflow=total_overflow,
             total_transfer_bytes=total_bytes,
+            simulation_end_time_s=sim_end_s,
+            horizon_steps=horizon_steps,
         )
     ref = nonempty[0]
     times = np.concatenate([c.times for c in nonempty], axis=0)
@@ -862,6 +876,8 @@ def concat_viz_chunks(chunks: Sequence[VizWindowChunk]) -> VizTrajectory | None:
         discrete_events=all_events,
         discrete_event_overflow=total_overflow,
         total_transfer_bytes=total_bytes,
+        simulation_end_time_s=sim_end_s,
+        horizon_steps=horizon_steps,
     )
 
 
@@ -908,10 +924,11 @@ class EndpointParityError(NumericalError):
 
 @dataclass(frozen=True)
 class _EndpointSnapshot:
-    """Immutable, independent deep snapshot of one world's endpoint wrapper, schema, and leaves."""
+    """Immutable, independent deep snapshot of one world's endpoint wrapper, identity, and data."""
 
     wrapper_kind: tuple[Any, ...]
     kind_label: str
+    identity: tuple[tuple[str, Any], ...]
     meta: tuple[int, float, int | None] | None
     structure: Any
     leaves: tuple[tuple[str, np.ndarray], ...]
@@ -920,6 +937,219 @@ class _EndpointSnapshot:
 def _type_tag(obj: Any) -> tuple[str, str]:
     cls = type(obj)
     return (cls.__module__, cls.__qualname__)
+
+
+def _update_canonical_hash(hasher: Any, value: Any, *, where: str) -> None:
+    """Feed a type-tagged, bit-exact canonical encoding of ``value`` into ``hasher``."""
+    if value is None:
+        hasher.update(b"none;")
+        return
+    if isinstance(value, (bool, np.bool_)):
+        hasher.update(b"bool:1;" if bool(value) else b"bool:0;")
+        return
+    if isinstance(value, int):
+        hasher.update(f"int:{value};".encode())
+        return
+    if isinstance(value, float):
+        hasher.update(b"float:")
+        hasher.update(struct.pack("<d", value))
+        hasher.update(b";")
+        return
+    if isinstance(value, complex):
+        hasher.update(b"complex:")
+        hasher.update(struct.pack("<dd", value.real, value.imag))
+        hasher.update(b";")
+        return
+    if isinstance(value, str):
+        enc = value.encode("utf-8")
+        hasher.update(f"str:{len(enc)}:".encode())
+        hasher.update(enc)
+        hasher.update(b";")
+        return
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        raw = bytes(value)
+        hasher.update(f"bytes:{len(raw)}:".encode())
+        hasher.update(raw)
+        hasher.update(b";")
+        return
+    if isinstance(value, Mapping):
+        hasher.update(f"map:{len(value)}{{".encode())
+        keyed = sorted(
+            ((_canonical_digest(k, where=f"{where}.key"), k, v) for k, v in value.items()),
+            key=lambda item: item[0],
+        )
+        for _, k, v in keyed:
+            _update_canonical_hash(hasher, k, where=f"{where}.key")
+            _update_canonical_hash(hasher, v, where=f"{where}[{k!r}]")
+        hasher.update(b"};")
+        return
+    if isinstance(value, tuple) and hasattr(value, "_fields"):
+        mod, qual = _type_tag(value)
+        hasher.update(f"nt:{len(mod)}:{mod}:{len(qual)}:{qual}:{len(value._fields)}(".encode())
+        for fname in value._fields:
+            _update_canonical_hash(hasher, fname, where=f"{where}.{fname}")
+            _update_canonical_hash(hasher, getattr(value, fname), where=f"{where}.{fname}")
+        hasher.update(b");")
+        return
+    if is_dataclass(value) and not isinstance(value, type):
+        mod, qual = _type_tag(value)
+        dc_fields = fields(value)
+        hasher.update(f"dc:{len(mod)}:{mod}:{len(qual)}:{qual}:{len(dc_fields)}(".encode())
+        for f in dc_fields:
+            _update_canonical_hash(hasher, f.name, where=f"{where}.{f.name}")
+            _update_canonical_hash(hasher, getattr(value, f.name), where=f"{where}.{f.name}")
+        hasher.update(b");")
+        return
+    if isinstance(value, tuple):
+        hasher.update(f"tuple:{len(value)}(".encode())
+        for idx, item in enumerate(value):
+            _update_canonical_hash(hasher, item, where=f"{where}[{idx}]")
+        hasher.update(b");")
+        return
+    if isinstance(value, list):
+        hasher.update(f"list:{len(value)}[".encode())
+        for idx, item in enumerate(value):
+            _update_canonical_hash(hasher, item, where=f"{where}[{idx}]")
+        hasher.update(b"];")
+        return
+    if isinstance(value, (set, frozenset)):
+        digests = sorted(_canonical_digest(item, where=f"{where}.item") for item in value)
+        hasher.update(f"set:{len(digests)}{{".encode())
+        for d in digests:
+            hasher.update(d.encode("ascii"))
+            hasher.update(b",")
+        hasher.update(b"};")
+        return
+    if isinstance(value, (np.ndarray, np.generic)) or hasattr(value, "__array__"):
+        arr = np.ascontiguousarray(np.asarray(value))
+        if arr.dtype == np.dtype("O"):
+            raise EndpointParityError(
+                f"Unsupported object-dtype array in {where} of type {type(value).__name__}"
+            )
+        dt_str = arr.dtype.str.encode("ascii")
+        shape_str = repr(arr.shape).encode("ascii")
+        hasher.update(b"arr:")
+        hasher.update(dt_str)
+        hasher.update(b":")
+        hasher.update(shape_str)
+        hasher.update(b":")
+        hasher.update(arr.reshape(-1).view(np.uint8))
+        hasher.update(b";")
+        return
+    to_dict_fn = getattr(value, "to_dict", None)
+    if callable(to_dict_fn):
+        mod, qual = _type_tag(value)
+        hasher.update(f"dictable:{len(mod)}:{mod}:{len(qual)}:{qual}:".encode())
+        _update_canonical_hash(hasher, to_dict_fn(), where=f"{where}.to_dict()")
+        hasher.update(b";")
+        return
+    raise EndpointParityError(
+        f"Unsupported non-canonical identity value in {where} of type {type(value).__name__}"
+    )
+
+
+def _canonical_digest(value: Any, *, where: str) -> str:
+    hasher = hashlib.sha256()
+    _update_canonical_hash(hasher, value, where=where)
+    return hasher.hexdigest()
+
+
+def _canonical_identity_value(value: Any, *, where: str) -> Any:
+    if value is None:
+        return None
+    if isinstance(value, (bool, np.bool_)):
+        return ("bool", bool(value))
+    if isinstance(value, (int, np.integer)):
+        return ("int", int(value))
+    if isinstance(value, str):
+        return ("str", value)
+    return ("digest", _canonical_digest(value, where=where))
+
+
+def _first_attr(objs: Sequence[Any], names: Sequence[str]) -> Any:
+    for target in objs:
+        if target is None:
+            continue
+        for attr in names:
+            if hasattr(target, attr):
+                val = getattr(target, attr)
+                if val is not None:
+                    return val
+    return None
+
+
+def _extract_endpoint_identity(obj: Any, ckpt: Any | None) -> tuple[tuple[str, Any], ...]:
+    """Capture canonical model/spec/layout identity so differing models never compare equal."""
+    targets = (obj, ckpt) if ckpt is not None and ckpt is not obj else (obj,)
+
+    spec_obj = _first_attr(targets, ("spec",))
+    explicit_spec_fp = _first_attr(targets, ("spec_fingerprint",))
+    if explicit_spec_fp is not None:
+        spec_fp = _canonical_identity_value(explicit_spec_fp, where="spec_fingerprint")
+    elif spec_obj is not None:
+        if is_parsed_spec(spec_obj):
+            spec_fp = _canonical_identity_value(
+                digest(spec_obj.to_dict()), where="spec.fingerprint"
+            )
+        elif hasattr(spec_obj, "fingerprint"):
+            raw_fp = (
+                spec_obj.fingerprint() if callable(spec_obj.fingerprint) else spec_obj.fingerprint
+            )
+            spec_fp = _canonical_identity_value(raw_fp, where="spec.fingerprint")
+        else:
+            spec_fp = ("digest", _canonical_digest(spec_obj, where="spec"))
+    else:
+        spec_fp = None
+
+    explicit_model_id = _first_attr(targets, ("model_id", "MODEL_ID"))
+    if explicit_model_id is not None:
+        model_id = _canonical_identity_value(explicit_model_id, where="model_id")
+    elif spec_obj is not None and hasattr(spec_obj, "model"):
+        spec_model = spec_obj.model
+        if spec_model is None:
+            model_id = None
+        elif isinstance(spec_model, (str, int, np.integer, bool, np.bool_)):
+            model_id = _canonical_identity_value(spec_model, where="spec.model")
+        else:
+            mid = getattr(spec_model, "id", None) or getattr(spec_model, "MODEL_ID", None)
+            model_id = (
+                _canonical_identity_value(mid, where="spec.model.id")
+                if mid is not None
+                else _type_tag(spec_model)
+            )
+    else:
+        model_id = None
+
+    explicit_model_fp = _first_attr(targets, ("model_fingerprint",))
+    model_fp = _canonical_identity_value(explicit_model_fp, where="model_fingerprint")
+
+    explicit_layout_fp = _first_attr(targets, ("layout_fingerprint",))
+    explicit_layout_fp_val = _canonical_identity_value(
+        explicit_layout_fp, where="layout_fingerprint"
+    )
+
+    layout_targets = (ckpt, obj) if ckpt is not None and ckpt is not obj else (obj,)
+    layout_obj = _first_attr(layout_targets, ("layout",))
+    layout_fp: Any = (
+        ("digest", _canonical_digest(layout_obj, where="layout"))
+        if layout_obj is not None
+        else None
+    )
+    state_layout_obj = _first_attr(layout_targets, ("state_layout",))
+    state_layout_fp: Any = (
+        ("digest", _canonical_digest(state_layout_obj, where="state_layout"))
+        if state_layout_obj is not None
+        else None
+    )
+
+    return (
+        ("model_id", model_id),
+        ("model_fingerprint", model_fp),
+        ("spec_fingerprint", spec_fp),
+        ("explicit_layout_fingerprint", explicit_layout_fp_val),
+        ("layout_fingerprint", layout_fp),
+        ("state_layout_fingerprint", state_layout_fp),
+    )
 
 
 def _extract_checkpoint_meta(obj: Any) -> tuple[int, float, int | None] | None:
@@ -999,29 +1229,33 @@ def _snapshot_tree(obj: Any, prefix: str = "") -> tuple[Any, list[tuple[str, np.
 
 
 def _snapshot_endpoint(obj: Any) -> _EndpointSnapshot:
-    """Create an independent immutable snapshot of an endpoint (wrapper, metadata, schema, data)."""
+    """Create an independent immutable snapshot of an endpoint (wrapper, identity, meta, data)."""
     if isinstance(obj, _EndpointSnapshot):
         return obj
     if hasattr(obj, "final") and hasattr(obj.final, "state"):
-        ckpt = obj.final
+        ckpt: Any = obj.final
         wrapper_kind: tuple[Any, ...] = ("windowed_result", _type_tag(obj), _type_tag(ckpt))
         kind_label = f"{type(obj).__name__}({type(ckpt).__name__})"
         meta = _extract_checkpoint_meta(ckpt)
         inner = ckpt.state
     elif hasattr(obj, "state") and hasattr(obj, "step_index") and hasattr(obj, "time"):
+        ckpt = obj
         wrapper_kind = ("checkpoint", _type_tag(obj))
         kind_label = type(obj).__name__
         meta = _extract_checkpoint_meta(obj)
         inner = obj.state
     else:
+        ckpt = None
         wrapper_kind = ("raw",)
         kind_label = type(obj).__name__
         meta = None
         inner = obj
+    identity = _extract_endpoint_identity(obj, ckpt)
     structure, leaves = _snapshot_tree(inner)
     return _EndpointSnapshot(
         wrapper_kind=wrapper_kind,
         kind_label=kind_label,
+        identity=identity,
         meta=meta,
         structure=structure,
         leaves=tuple(leaves),
@@ -1114,6 +1348,16 @@ def verify_endpoint_parity(
             raise EndpointParityError(
                 f"Hero world {wid!r} endpoint structure/type mismatch between Pass 1 "
                 f"({snap1.kind_label}) and Pass 2 ({snap2.kind_label})"
+            )
+        if snap1.identity != snap2.identity:
+            diff_keys = [
+                key
+                for (key, v1), (_, v2) in zip(snap1.identity, snap2.identity, strict=True)
+                if v1 != v2
+            ]
+            raise EndpointParityError(
+                f"Hero world {wid!r} model/layout identity mismatch between Pass 1 and Pass 2 "
+                f"(differing: {', '.join(diff_keys)})"
             )
         if snap1.meta != snap2.meta:
             raise EndpointParityError(
