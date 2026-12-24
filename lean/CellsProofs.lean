@@ -16,6 +16,7 @@ import CellsProofs.Chemistry.ReactionCycles
 import CellsProofs.Chemistry.ReactionDivision
 import CellsProofs.Chemistry.ReactionSpectralBound
 import CellsProofs.Chemistry.SaturableReaction
+import CellsProofs.Chemistry.ReactionModifiers
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
@@ -90,6 +91,7 @@ import CellsProofs.Tissue.RegionalSampling
 import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.TriangulatedMembrane
+import CellsProofs.Tissue.CoupledMembrane
 import CellsProofs.Tissue.VolumeSurfaceExchange
 import CellsProofs.Tissue.WallWash
 import CellsProofs.Tissue.WashUptake
