@@ -52,7 +52,7 @@ const LIT = {
 const GEL = {
   ...LIT,
   light: { light: { sky: 0.4, sun: 3.9, back: 0.6, studio: 0.5 }, dark: { sky: 0.22, sun: 3.6, back: 0.9, studio: 0.42 } },
-  shade: 0.6, gel: { thick: 0.075, fall: 0.2, hold: 0.6 }, heads: 0.12, wall: 0.65, through: 1.1, soak: 0.12,
+  shade: 0.6, gel: { thick: 0.075, fall: 0.2, hold: 0.8 }, heads: 0.12, wall: 0.4, through: 1.1, soak: 0.12,
 };
 export const CELL_LEVELS = { high: { look: LIT, ground: WATER.ground, back: 0.8 }, film: { look: GEL, ground: WATER.ground, back: 0.8 } };
 
@@ -61,6 +61,8 @@ const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), KEY_COLOUR = 0xfff6
 /** The weak light from behind and the right, which sets off the edges the key light leaves dark. */
 const BEHIND = [80, 18, -60];
 const COPY = new THREE.Matrix4();
+/** three.js's last step without its rule that a surface solid when its shader was made is solid for good. */
+const ANY_OPACITY = THREE.ShaderChunk.opaque_fragment.replace("#ifdef OPAQUE", "#if 0");
 
 /** What each kind of surface is like. The picture's choice, for the eye alone: no source is read for a gloss, and none is claimed. */
 export const WEAR = {
@@ -248,6 +250,8 @@ export class CellFinery {
     const { shade, gel } = this, wall = kind === "wall", rich = readThrough(wornOver(plain, WEAR[kind]), plain);
     rich.emissive = plain.emissive;
     rich.envMap = wet;
+    // A solid part that steps back while another is chosen is drawn by the shader it has: none is made anew for it, for which the picture would stand still.
+    if (plain.userData.base > 0.9) rich.forceSinglePass = true;
     Object.assign(rich.defines, shade.defines);
     // A thin thread takes no contact shade: at a few pixels wide it is only scratched by it.
     if (kind === "thread") rich.userData = Object.assign(Object.create(plain.userData), { noContact: true });
@@ -256,6 +260,7 @@ export class CellFinery {
       gel?.part(shader, wall);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${KEY_SHADE_HEAD}`)
+        .replace("#include <opaque_fragment>", ANY_OPACITY)
         .replace("#include <lights_fragment_begin>", `float keyShade = dot(normal, directionalLights[0].direction) > 0.0 ? keyLit(-vViewPosition, nonPerturbedNormal) : 1.0;\n${lightsWithKeyShade()}`);
     });
   }
@@ -341,8 +346,10 @@ export class CellFinery {
    * its body it is the pale one of a liquid, on which their thin outlines are read, as it is where the look is off.
    */
   ground() {
-    const { row, lens, level } = this, name = (!this.dry && (row ?? level)?.ground) || null;
-    lens.stage.setGround?.(name, row && this.zone ? lens.reachOf(this.zone) : 1);
+    const { row, lens, level } = this, { rig } = lens.stage, name = (!this.dry && (row ?? level)?.ground) || null;
+    // One stage giving way to another is one journey: its ground is that of the place it goes to, whatever lies on the way.
+    const distance = lens.change && rig.flight ? rig.flight.to.distance : rig.distance;
+    lens.stage.setGround?.(name, row && this.zone ? lens.reachOf(this.zone, distance) : 1);
   }
 
   /** Before each picture. */

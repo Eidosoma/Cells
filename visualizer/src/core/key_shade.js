@@ -26,15 +26,15 @@ float keyLit(vec3 view, vec3 facing) {
   float lit = 0.0;
   for (int k = 0; k < KEY_LAMPS; k++) {
     vec2 seen = at.xy + (at.z - uKeyEdge.w) * uKeyLamps[k].zw;
-    // Three places round it, turned a little further for each lamp: each is the card's own mean of four.
+    // Two places, one on each side of it, turned a little further for each lamp: each is the card's own mean of four.
     float turn = float(k) * 2.399963;
-    for (int j = 0; j < 3; j++) {
+    for (int j = 0; j < 2; j++) {
       vec2 off = uKeyEdge.x * vec2(cos(turn), sin(turn));
       lit += texture(uKeyMap, vec3((uKeyLamps[k].xy + clamp(seen + off, 0.002, 0.998)) * uKeyTile, at.z));
-      turn += 2.094395;
+      turn += PI;
     }
   }
-  return 1.0 - uKeyEdge.z * (1.0 - lit / float(3 * KEY_LAMPS));
+  return 1.0 - uKeyEdge.z * (1.0 - lit / float(2 * KEY_LAMPS));
 }
 `;
 

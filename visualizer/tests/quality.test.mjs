@@ -426,6 +426,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
         plain.onBeforeCompile(own);
         assert.equal(shader.vertexShader, own.vertexShader);
         assert.equal(/keyLit\(-vViewPosition/.test(shader.fragmentShader) && /directLight\.color \*= keyShade/.test(shader.fragmentShader), Boolean(plain.isMeshStandardMaterial));
+        if (plain.isMeshStandardMaterial) assert.ok(/#if 0\s+diffuseColor\.a = 1\.0;/.test(shader.fragmentShader) && (worn.forceSinglePass || !(plain.userData.base > 0.9)), "a solid part steps back by the shader it has");
         assert.equal(/gelAt\((-vViewPosition|gelEye\(\))/.test(shader.fragmentShader), film);
         assert.doesNotMatch(shader.fragmentShader, /\$\{|sin\(dot\(p, vec3\(127\.1/, "whole numbers for the texture's lattice, so that it leaves no lines on a surface that shines");
         assert.equal(/if \(inner\)/.test(shader.fragmentShader), film && Boolean(plain.userData.look?.shimmer), "the far side of the cell's wall has no shine of its own");
@@ -450,6 +451,10 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       rig.distance *= 30;
       finery.ground();
       assert.deepEqual(grounds.at(-1), ["deep", lens.levels.tissue ? 0 : 1], id);
+      [lens.change, rig.flight] = [{}, { to: { distance } }];
+      finery.ground();
+      assert.deepEqual(grounds.at(-1), ["deep", 1], "a stage giving way to another: the ground of the cell it goes to, not of the tissue passed on the way");
+      [lens.change, rig.flight] = [null, null];
       rig.distance = distance;
       // And its outlines, a pixel wide, have as much more ink as the level's pixels are finer.
       stage.finerBy = 1.5;

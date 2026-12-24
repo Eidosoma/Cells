@@ -597,7 +597,7 @@ are built and taken off whole.
 **At Film, besides:**
 
 - **The cell's inside is a clear gel** (`src/lenses/cell_gel.js`), from its membrane up to the cut. What lies deeper is seen through more of
-  it, takes its tint and lies in less light. A part keeps three fifths of its own hue in it, so that a mitochondrion under the cut is still told by the
+  it, takes its tint and lies in less light. A part keeps four fifths of its own hue in it, so that a mitochondrion under the cut is still told by the
   legend's colour. Before each picture the gel's near and far side are drawn as the camera sees them, and each surface reads from that how much gel lies before it.
 - **Light through what is thin**, and a membrane that shows a trace of the heads of its lipids, as large as those along its cut edge, and is less clear where it is seen aslant.
   Its inner face lies against the gel and has no shine of its own.
