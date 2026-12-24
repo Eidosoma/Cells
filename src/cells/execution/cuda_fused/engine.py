@@ -657,19 +657,38 @@ def _unpack_precomputed_tapes(
 def _slice_precomputed_tapes(
     precomputed_tapes: PrecomputedTapeInput | None,
     indices: np.ndarray,
-) -> PrecomputedTapes | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
-    """Slice precomputed event tapes cleanly along an arbitrary index array."""
+) -> (
+    PrecomputedTapes
+    | dict[str, Any]
+    | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray]
+    | None
+):
+    """Slice precomputed event tapes cleanly along an arbitrary index array.
+
+    Preserves exact tag-key presence on ``Mapping`` inputs (never dropping or
+    fabricating ``bound_rate_s`` / ``exit_bound_rate_s``).
+    """
     if precomputed_tapes is None:
         return None
+    if isinstance(precomputed_tapes, PrecomputedTapes):
+        return precomputed_tapes.select(indices)
     h_all, m_all, k_all, n_all, bound, ex_bound = _unpack_precomputed_tapes(precomputed_tapes)
     h_sub = np.ascontiguousarray(np.asarray(h_all, dtype=np.float64)[indices], dtype=np.float64)
     m_sub = [m_all[int(i)] for i in indices]
     k_sub = np.ascontiguousarray(np.asarray(k_all, dtype=np.float64)[indices], dtype=np.float64)
     n_sub = np.ascontiguousarray(np.asarray(n_all, dtype=np.float64)[indices], dtype=np.float64)
-    if bound is not None:
-        return PrecomputedTapes(
-            h_sub, m_sub, k_sub, n_sub, bound_rate_s=bound, exit_bound_rate_s=ex_bound
-        )
+    if isinstance(precomputed_tapes, Mapping):
+        out: dict[str, Any] = {
+            "headings": h_sub,
+            "marks": m_sub,
+            "kicks": k_sub,
+            "noise": n_sub,
+        }
+        if "bound_rate_s" in precomputed_tapes:
+            out["bound_rate_s"] = bound
+        if "exit_bound_rate_s" in precomputed_tapes:
+            out["exit_bound_rate_s"] = ex_bound
+        return out
     return h_sub, m_sub, k_sub, n_sub
 
 
@@ -771,21 +790,28 @@ def _unpack_direction_tape(
 def _slice_direction_tapes(
     direction_tape: DirectionTapeInput | None,
     indices: np.ndarray,
-) -> DirectionTapeBundle | list[np.ndarray] | None:
-    """Slice per-cell direction tapes cleanly along an arbitrary index array."""
+) -> DirectionTapeBundle | dict[str, Any] | list[np.ndarray] | None:
+    """Slice per-cell direction tapes cleanly along an arbitrary index array.
+
+    Preserves exact tag-key presence on ``Mapping`` inputs (never dropping
+    ``exit_bound_rate_s``, never fabricating ``exit_bound_rate_s=None``, and
+    never hardcoding ``n_shafts``).
+    """
     if direction_tape is None:
         return None
     if isinstance(direction_tape, DirectionTapeBundle):
         return direction_tape.select(indices)
     tapes_list, bound, has_exit, ex, n_shafts = _unpack_direction_tape(direction_tape)
     sub = [tapes_list[int(i)] for i in indices]
-    if bound is not None:
-        return DirectionTapeBundle(
-            tapes=tuple(sub),
-            bound_rate_s=bound,
-            exit_bound_rate_s=ex if has_exit else None,
-            n_shafts=5 if n_shafts is None else n_shafts,
-        )
+    if isinstance(direction_tape, Mapping):
+        out: dict[str, Any] = {"tapes": sub}
+        if "bound_rate_s" in direction_tape:
+            out["bound_rate_s"] = bound
+        if has_exit:
+            out["exit_bound_rate_s"] = ex
+        if "n_shafts" in direction_tape:
+            out["n_shafts"] = n_shafts
+        return out
     return sub
 
 
@@ -2498,6 +2524,62 @@ class FusedCudaEngine:
             )
         return init_tan_arr
 
+    def _validate_hook_run_options(
+        self,
+        pol_arr: np.ndarray,
+        *,
+        max_jump_log: int = 0,
+        record_direction_tape: bool = False,
+        max_thinned_log: int = 0,
+    ) -> tuple[int, bool, int]:
+        """Upfront fail-closed validation of Hook C/D run options before uploads or shards."""
+        if isinstance(max_jump_log, (bool, np.bool_)) or not isinstance(
+            max_jump_log, (int, np.integer)
+        ):
+            raise ValueError(f"max_jump_log must be a non-negative integer, got {max_jump_log!r}")
+        eff_max_jump_log = int(max_jump_log)
+        if eff_max_jump_log < 0:
+            raise ValueError(f"max_jump_log must be >= 0, got {eff_max_jump_log!r}")
+        if eff_max_jump_log > 0 and self.ir.discrete_jumps is None:
+            raise ValueError(
+                "max_jump_log > 0 requires FusedGraphIR.discrete_jumps to be enabled"
+            )
+
+        if not isinstance(record_direction_tape, (bool, np.bool_)):
+            raise ValueError(
+                f"record_direction_tape must be a bool, got {record_direction_tape!r}"
+            )
+        eff_record_dir_tape = bool(record_direction_tape)
+        if eff_record_dir_tape:
+            if self.ir.switch_rings is None:
+                raise ValueError(
+                    "record_direction_tape=True requires FusedGraphIR.switch_rings to be enabled"
+                )
+            ring_pol_mask = (pol_arr == int(PolicyMode.REVERSIBLE_MARK_SWITCH)) | (
+                pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)
+            )
+            if not bool(np.all(ring_pol_mask)):
+                raise ValueError(
+                    "record_direction_tape=True requires every cell policy to be "
+                    "PolicyMode.REVERSIBLE_MARK_SWITCH or PolicyMode.IMPOSED_DIRECTION_TAPE"
+                )
+
+        if isinstance(max_thinned_log, (bool, np.bool_)) or not isinstance(
+            max_thinned_log, (int, np.integer)
+        ):
+            raise ValueError(
+                f"max_thinned_log must be a non-negative integer, got {max_thinned_log!r}"
+            )
+        eff_max_thinned_log = int(max_thinned_log)
+        if eff_max_thinned_log < 0:
+            raise ValueError(f"max_thinned_log must be >= 0, got {eff_max_thinned_log!r}")
+        if eff_max_thinned_log > 0 and self.ir.switch_rings is None:
+            raise ValueError(
+                "max_thinned_log > 0 requires FusedGraphIR.switch_rings to be enabled"
+            )
+
+        return eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log
+
     def run_trajectories(
         self,
         *,
@@ -2661,37 +2743,14 @@ class FusedCudaEngine:
         init_tan_arr = self._validate_initial_tangents(
             initial_tangents, B, keys_arr, precomputed_tapes
         )
-
-        if isinstance(max_jump_log, (bool, np.bool_)) or not isinstance(
-            max_jump_log, (int, np.integer)
-        ):
-            raise ValueError(f"max_jump_log must be a non-negative integer, got {max_jump_log!r}")
-        eff_max_jump_log = int(max_jump_log)
-        if eff_max_jump_log < 0:
-            raise ValueError(f"max_jump_log must be >= 0, got {eff_max_jump_log!r}")
-        if eff_max_jump_log > 0 and self.ir.discrete_jumps is None:
-            raise ValueError(
-                "max_jump_log > 0 requires FusedGraphIR.discrete_jumps to be enabled"
+        eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log = (
+            self._validate_hook_run_options(
+                pol_arr,
+                max_jump_log=max_jump_log,
+                record_direction_tape=record_direction_tape,
+                max_thinned_log=max_thinned_log,
             )
-
-        eff_record_dir_tape = bool(record_direction_tape)
-        if eff_record_dir_tape and self.ir.switch_rings is None:
-            raise ValueError(
-                "record_direction_tape=True requires FusedGraphIR.switch_rings to be enabled"
-            )
-        if isinstance(max_thinned_log, (bool, np.bool_)) or not isinstance(
-            max_thinned_log, (int, np.integer)
-        ):
-            raise ValueError(
-                f"max_thinned_log must be a non-negative integer, got {max_thinned_log!r}"
-            )
-        eff_max_thinned_log = int(max_thinned_log)
-        if eff_max_thinned_log < 0:
-            raise ValueError(f"max_thinned_log must be >= 0, got {eff_max_thinned_log!r}")
-        if eff_max_thinned_log > 0 and self.ir.switch_rings is None:
-            raise ValueError(
-                "max_thinned_log > 0 requires FusedGraphIR.switch_rings to be enabled"
-            )
+        )
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
         dev = self.device_id if device_id is None else int(device_id)
@@ -3672,6 +3731,7 @@ class MultiGpuFusedEngine:
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
         max_thinned_log: int = 0,
+        max_jump_log: int = 0,
         record_command_schedules: bool | None = None,
         initial_tangents: np.ndarray | None = None,
         **kwargs,
@@ -3712,6 +3772,7 @@ class MultiGpuFusedEngine:
                 direction_tape=direction_tape,
                 record_direction_tape=record_direction_tape,
                 max_thinned_log=max_thinned_log,
+                max_jump_log=max_jump_log,
                 record_command_schedules=record_command_schedules,
                 initial_tangents=initial_tangents,
                 device_id=self.devices[0],
@@ -3731,6 +3792,14 @@ class MultiGpuFusedEngine:
             raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
         init_tan_arr = self.primary._validate_initial_tangents(
             initial_tangents, B, keys_arr, precomputed_tapes
+        )
+        eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log = (
+            self.primary._validate_hook_run_options(
+                pol_arr,
+                max_jump_log=max_jump_log,
+                record_direction_tape=record_direction_tape,
+                max_thinned_log=max_thinned_log,
+            )
         )
 
         # Validate global shapes, clocks, world/bath, & proposal/exit bounds once up front
@@ -3787,8 +3856,9 @@ class MultiGpuFusedEngine:
                 proposal_bound_rate_s=proposal_bound_rate_s,
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=sub_dir_tape,
-                record_direction_tape=record_direction_tape,
-                max_thinned_log=max_thinned_log,
+                record_direction_tape=eff_record_dir_tape,
+                max_thinned_log=eff_max_thinned_log,
+                max_jump_log=eff_max_jump_log,
                 record_command_schedules=record_command_schedules,
                 initial_tangents=init_tan_arr[idx] if init_tan_arr is not None else None,
                 device_id=dev_id,

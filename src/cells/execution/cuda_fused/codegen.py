@@ -238,6 +238,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         sw_errs = sw.verify(
             ir.n_shafts,
             n_jump_channels=(dj.n_jump_channels if dj is not None else 0),
+            jump_prng_channel_offset=(dj.prng_channel_offset if dj is not None else 0),
         )
         if sw_errs:
             raise ValueError(f"Codegen refused invalid Hook D switch_rings: {sw_errs}")

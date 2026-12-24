@@ -1759,17 +1759,22 @@ __global__ void k_init_cells(
     }
 
     if constexpr (HAS_SWITCH_RINGS != 0) {
+        const bool is_ring_pol =
+            (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH) ||
+            (aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE);
         int init_cw = 0;
         #pragma unroll
         for (int j = 0; j < N_SHAFTS; ++j) {
             const int st = static_cast<int>(c_init_ring_states[j]);
             aux.set_ring_state(j, st);
-            if (st != 0) {
+            if (is_ring_pol && st != 0) {
                 aux.m.active[j] = 1;
                 init_cw += 1;
             }
         }
-        aux.m.cw = init_cw;
+        if (is_ring_pol) {
+            aux.m.cw = init_cw;
+        }
         if (db.thinned_log_counts) db.thinned_log_counts[b] = 0u;
         if (db.thinned_log_overflow) db.thinned_log_overflow[b] = 0;
         if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {

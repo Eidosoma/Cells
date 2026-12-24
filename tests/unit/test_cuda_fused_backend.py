@@ -99,6 +99,7 @@ from cells.execution.cuda_fused.engine import (
     _build_cache_header_bytes,
     _partition_indices,
     _slice_direction_tapes,
+    _slice_precomputed_tapes,
     _slice_tables_for_indices,
 )
 from cells.execution.cuda_fused.graph_ir import philox_initial_headings
@@ -2261,9 +2262,22 @@ def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
         replace(sr_ok, tables_sha256="0" * 64),
     ):
         assert not replace(base, switch_rings=bad_spec).verify().ok
-    # Overlapping Hook C + Hook D PRNG channel range fails closed
+    # Overlapping Hook C + Hook D PRNG channel range fails closed (both offset=0 & offset>0)
     bad_prng_overlap = _make_hook_d_ir(ir_abc, max_ring_sites=16, prng_base=0)
     assert not bad_prng_overlap.verify().ok
+    ir_abc_off100 = replace(
+        ir_abc,
+        discrete_jumps=replace(ir_abc.discrete_jumps, prng_channel_offset=100),
+    )._rehash()
+    bad_prng_off = _make_hook_d_ir(ir_abc_off100, max_ring_sites=16, prng_base=100)
+    rep_off = bad_prng_off.verify()
+    assert not rep_off.ok and any("PRNG" in err for err in rep_off.errors)
+    ok_prng_off = _make_hook_d_ir(
+        ir_abc_off100,
+        max_ring_sites=16,
+        prng_base=100 + ir_abc_off100.discrete_jumps.n_jump_channels,  # type: ignore[union-attr]
+    )
+    assert ok_prng_off.verify().ok
 
     # JSON + .npy sidecar round-trip for combined A+B+C+D and tamper refusal
     jpath = tmp_path / "hook_abcd.json"
@@ -2440,6 +2454,183 @@ def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
         sx, sd, fv, sd[None, :], sx[None, :], None, mode="quick", view_row=VIEW_ROW
     )
     assert unmeas_sw.passed and "switch_ring_heat_pJ" in unmeas_sw.unmeasured_checks
+
+    # B2/B4/B5: Partial Mapping slicing across chunked & MultiGpuFusedEngine, baseline
+    # record_direction_tape refusal, and upfront Multi-GPU hook-option refusals (0 uploads/runs)
+    import cells.execution.cuda_fused.engine as _eng_mod
+
+    k4 = [11, 22, 33, 44]
+    t4_rev = generate_tapes_philox_cpu(
+        k4, 0.0125, spec=PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=5.5, n_shafts=5)
+    )
+    z_tapes = [np.zeros(len(m), dtype=np.int32) for m in t4_rev.marks]
+    idx2 = np.array([1, 3], dtype=np.int64)
+
+    # Exact Mapping key preservation in _slice_direction_tapes & _slice_precomputed_tapes
+    dt_map_ex = {"tapes": z_tapes, "exit_bound_rate_s": 5.5}
+    dt_map_ex_sub = _slice_direction_tapes(dt_map_ex, idx2)
+    assert isinstance(dt_map_ex_sub, dict)
+    assert set(dt_map_ex_sub.keys()) == {"tapes", "exit_bound_rate_s"}
+    assert dt_map_ex_sub["exit_bound_rate_s"] == 5.5
+
+    dt_map_en = {"tapes": z_tapes, "bound_rate_s": 6.0}
+    dt_map_en_sub = _slice_direction_tapes(dt_map_en, idx2)
+    assert isinstance(dt_map_en_sub, dict)
+    assert set(dt_map_en_sub.keys()) == {"tapes", "bound_rate_s"}
+    assert dt_map_en_sub["bound_rate_s"] == 6.0
+
+    pt_map_en = {
+        "headings": t4_rev.headings,
+        "marks": t4_rev.marks,
+        "kicks": t4_rev.kicks,
+        "noise": t4_rev.noise,
+        "bound_rate_s": 6.0,
+    }
+    pt_map_en_sub = _slice_precomputed_tapes(pt_map_en, idx2)
+    assert isinstance(pt_map_en_sub, dict)
+    assert "exit_bound_rate_s" not in pt_map_en_sub and pt_map_en_sub["bound_rate_s"] == 6.0
+
+    class _MockFnD:
+        def __init__(self, fn) -> None:
+            self._fn = fn
+            self.argtypes: list[object] = []
+            self.restype: object = None
+
+        def __call__(self, *args):
+            return self._fn(*args)
+
+    d_uploads: list[int] = []
+    d_launches: list[tuple[int, int, float, float]] = []
+
+    class _MockDllD:
+        def __init__(self) -> None:
+            def _info(_dev, sm_maj, sm_min, sm_cnt, l2_b, mem_b, optin_b) -> int:
+                sm_maj._obj.value, sm_min._obj.value, sm_cnt._obj.value = 8, 9, 16
+                l2_b._obj.value, mem_b._obj.value, optin_b._obj.value = 6 << 20, 8 << 30, 101376
+                return 0
+
+            def _up(dev, _p, _n, out_p) -> int:
+                d_uploads.append(int(dev))
+                out_p._obj.value = 0x4000 + len(d_uploads)
+                return 0
+
+            def _run(dev, b_sz, *rest) -> int:
+                # proposal_bound_rate_s at index 37 of rest (arg 39), exit_bound at -14
+                prop_b = float(rest[37])
+                exit_b = float(rest[-14])
+                d_launches.append((int(dev), int(b_sz), prop_b, exit_b))
+                err_ptr = rest[-24]
+                ct.memset(err_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
+                return 0
+
+            self.cells_cf_get_device_count = _MockFnD(lambda: 2)
+            self.cells_cf_get_device_info = _MockFnD(_info)
+            self.cells_cf_generate_tapes = _MockFnD(lambda *a: 0)
+            self.cells_cf_upload_readonly_f64 = _MockFnD(_up)
+            self.cells_cf_free_readonly = _MockFnD(lambda *a: 0)
+            self.cells_cf_probe_coupled_lut = _MockFnD(lambda *a: 0)
+            self.cells_cf_probe_stokes_pivot = _MockFnD(lambda *a: 0)
+            self.cells_cf_probe_refresh_queue = _MockFnD(lambda *a: 0)
+            self.cells_cf_probe_switch_rings = _MockFnD(lambda *a: 0)
+            self.cells_cf_eval_rhs_batch = _MockFnD(lambda *a: 0)
+            self.cells_cf_run_trajectories_batch = _MockFnD(_run)
+
+    fake_tc_d = type("_FakeTcD", (), {"arch_profile": arch_profile_for("sm_89")})()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            FusedCudaEngine,
+            "_build",
+            lambda self: (Path("fake.so"), 0.0, "fakeid", PtxasDiagnostics("", ())),
+        )
+        mp.setattr(_eng_mod.ct, "CDLL", lambda path: _MockDllD())
+
+        eng_d_mock = FusedCudaEngine(ir_d, toolchain=fake_tc_d)
+        multi_d_mock = MultiGpuFusedEngine(ir_d, devices=(0, 1), toolchain=fake_tc_d)
+
+        # B2: Partial Mapping forms succeed with exact (6.0, 5.5) across chunked & Multi-GPU
+        for extra_kw in (
+            {"direction_tape": dt_map_ex, "proposal_bound_rate_s": 6.0},
+            {"direction_tape": dt_map_en, "exit_bound_rate_s": 5.5},
+            {
+                "precomputed_tapes": pt_map_en,
+                "direction_tape": dt_map_en,
+                "exit_bound_rate_s": 5.5,
+            },
+        ):
+            d_launches.clear()
+            r_chk = eng_d_mock.run_trajectories(
+                keys=k4,
+                signs=[0] * 4,
+                policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                seconds=0.0125,
+                tier="endpoint",
+                record_events=False,
+                max_batch_chunk=2,
+                **extra_kw,
+            )
+            assert r_chk.metadata["proposal_bound_rate_s"] == 6.0
+            assert r_chk.metadata["exit_bound_rate_s"] == 5.5
+            assert len(d_launches) == 2
+            assert all(pb == 6.0 and xb == 5.5 for _, _, pb, xb in d_launches)
+
+            d_launches.clear()
+            r_mg = multi_d_mock.run_trajectories(
+                keys=k4,
+                signs=[0] * 4,
+                policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                seconds=0.0125,
+                tier="endpoint",
+                record_events=False,
+                **extra_kw,
+            )
+            assert r_mg.metadata["proposal_bound_rate_s"] == 6.0
+            assert r_mg.metadata["exit_bound_rate_s"] == 5.5
+            assert len(d_launches) == 2
+            assert all(pb == 6.0 and xb == 5.5 for _, _, pb, xb in d_launches)
+
+        # B4: record_direction_tape=True on baseline policy fails closed upfront (single & multi)
+        d_launches.clear()
+        for runner in (eng_d_mock, multi_d_mock):
+            with pytest.raises(ValueError, match="record_direction_tape"):
+                runner.run_trajectories(
+                    keys=k4,
+                    signs=[0] * 4,
+                    policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    seconds=0.0125,
+                    tier="endpoint",
+                    record_direction_tape=True,
+                )
+        assert d_launches == []
+
+        eng_d_mock.close()
+        multi_d_mock.close()
+
+        # B5: MultiGpuFusedEngine refuses invalid record_direction_tape / max_thinned_log /
+        # max_jump_log upfront with 0 table uploads and 0 worker launches!
+        multi_base_mock = MultiGpuFusedEngine(base, devices=(0, 1), toolchain=fake_tc_d)
+        d_uploads.clear()
+        d_launches.clear()
+        for bad_kw in (
+            {"record_direction_tape": True},
+            {"record_direction_tape": 1},
+            {"max_thinned_log": 4},
+            {"max_thinned_log": -1},
+            {"max_thinned_log": True},
+            {"max_jump_log": 4},
+            {"max_jump_log": -1},
+            {"max_jump_log": True},
+        ):
+            with pytest.raises(ValueError):
+                multi_base_mock.run_trajectories(
+                    keys=k4,
+                    signs=[0] * 4,
+                    policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    seconds=0.0125,
+                    tier="endpoint",
+                    **bad_kw,
+                )
+        assert d_uploads == [] and d_launches == []
+        multi_base_mock.close()
 
 
 def test_hook_d_cpu_reference_primitives() -> None:

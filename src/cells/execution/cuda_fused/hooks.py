@@ -3318,7 +3318,13 @@ class SwitchRingSpec:
     def total_refresh_streams(self) -> int:
         return int(self.n_shafts) * int(self.refresh_streams_per_shaft)
 
-    def verify(self, n_shafts: int, n_jump_channels: int = 0) -> tuple[str, ...]:
+    def verify(
+        self,
+        n_shafts: int,
+        n_jump_channels: int = 0,
+        *,
+        jump_prng_channel_offset: int = 0,
+    ) -> tuple[str, ...]:
         """Statically validate Hook D switch-ring tables, ceilings, refresh queue, and PRNG base."""
         errors: list[str] = []
 
@@ -3505,11 +3511,24 @@ class SwitchRingSpec:
         else:
             ch_base = int(self.refresh_prng_channel_base)
             if _is_strict_int(n_jump_channels) and int(n_jump_channels) > 0:
-                if ch_base < int(n_jump_channels):
+                if (
+                    not _is_strict_int(jump_prng_channel_offset)
+                    or int(jump_prng_channel_offset) < 0
+                ):
                     errors.append(
-                        f"SwitchRingSpec.refresh_prng_channel_base={ch_base} must be >= "
-                        f"Hook C n_jump_channels={int(n_jump_channels)} to avoid PRNG collision"
+                        f"Hook C jump_prng_channel_offset must be a non-negative integer, "
+                        f"got {jump_prng_channel_offset!r}"
                     )
+                else:
+                    j_off = int(jump_prng_channel_offset)
+                    j_end = j_off + int(n_jump_channels)
+                    if ch_base < j_end:
+                        errors.append(
+                            f"SwitchRingSpec.refresh_prng_channel_base={ch_base} must be >= "
+                            f"Hook C jump channel upper bound {j_end} "
+                            f"(prng_channel_offset={j_off} + "
+                            f"n_jump_channels={int(n_jump_channels)}) to avoid PRNG collision"
+                        )
             if ns_ok and mref_ok and ch_base + 2 * total_streams > 0x100000000:
                 errors.append(
                     "SwitchRingSpec.refresh_prng_channel_base + 2 * total_refresh_streams "

@@ -3251,7 +3251,18 @@ class FusedGraphIR:
                     if isinstance(self.discrete_jumps, DiscreteJumpSpec)
                     else 0
                 )
-                errors.extend(self.switch_rings.verify(self.n_shafts, n_jump_channels=n_jch))
+                j_off = (
+                    self.discrete_jumps.prng_channel_offset
+                    if isinstance(self.discrete_jumps, DiscreteJumpSpec)
+                    else 0
+                )
+                errors.extend(
+                    self.switch_rings.verify(
+                        self.n_shafts,
+                        n_jump_channels=n_jch,
+                        jump_prng_channel_offset=j_off,
+                    )
+                )
                 notes.append(
                     f"Hook D switch_rings enabled: max_sites={self.switch_rings.max_ring_sites}, "
                     f"refresh_streams={self.switch_rings.total_refresh_streams}, "
