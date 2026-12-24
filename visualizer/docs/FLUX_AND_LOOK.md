@@ -472,11 +472,12 @@ looked at and frames timed ("What a frame takes", below).
 - **A level above it changes surfaces, light and shadow, never what is said**: what stands where, how large it is, how
   many there are, how clear a clear part is and what a colour stands for are the same at every level.
 - The levels are the Rich look's. With the look at Plain a view is drawn at Standard.
-- **The switch has two forms** (`graphicsFolds`, `src/ui/viewer.js`). In a window of 1600 by 900 or more with no panel open, its four words
+- **The switch has two forms** (`graphicsPlace`, `src/ui/viewer.js`). In a window of 1600 by 900 or more with no panel open, its four words
   stand side by side over the scale bar. In a smaller window, or beside a panel, it is one button under the bar in the Scale's own style
   ("Graphics, Auto · High"), beside the Scale's where that one is folded too: four words at the picture's foot stood over names there, and a name that
-  must keep clear of a card is let go. Its list holds the four words and the page's note on the level; a dot on the button marks a note
-  that says more than the level's name. A phone shows neither.
+  must keep clear of a card is let go. Under 1240 pixels of width it says the choice alone, and from 960 to there it stands beside the look's
+  switch in the Cell view with no panel. Its list holds the four words and the page's note on the level; a dot on the button marks a note
+  that says more than the level's name. Neither is shown on a phone, nor beside a panel in a window under 1100 pixels.
 - `src/core/quality.js` holds what every view shares (the picture's pixels, the shadow map's size, contact shade's
   samples), the rules by which a level is found, and every threshold in one table, `RULES`; each view's own part
   stands in a table beside it (`src/lenses/machines_levels.js`).

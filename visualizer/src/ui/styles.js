@@ -234,28 +234,34 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .rail .rail-title { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 2px; }
 .has-panel .rail { display: none; }
 /* On a wide window the page's folded choices stand under the bar at the right, clear of the picture's names, or beside the panel where one
-   is open, at the right of the row the Scale's, then the Graphics' (viewer.js, graphicsFolds); where the two do not fit between the
+   is open, at the right of the row the Scale's, then the Graphics' (viewer.js, graphicsPlace); where the two do not fit between the
    cards on the left and the panel, the second stands under the first. A view whose rail marks what is chosen (the Machines
    view's scale) folds it, while a panel is open, behind the page's own button. */
 .picks { display: contents; }
 .graphics-pick { position: relative; pointer-events: auto; }
 @media (min-width: 761px) {
   .picks { display: flex; flex-flow: row-reverse wrap; gap: 8px; position: absolute; z-index: 2; top: max(68px, calc(var(--bar-height, 0px) + 6px)); right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
-  .has-panel .picks { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); max-width: calc(100% - 392px - 268px); }
+  .has-panel .picks { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); max-width: calc(100% - 392px - 292px); }
   .frame.rail-beside-panel.has-panel .rail-toggle, .graphics-toggle { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
   .frame.rail-beside-panel.has-panel .rail-toggle .chevron, .graphics-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
   .frame.rail-beside-panel.has-panel .rail-toggle.is-open .chevron, .graphics-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
   .frame.rail-beside-panel.has-panel.rail-open .rail { display: grid; top: 118px; transform: none; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); z-index: 2; }
 }
-/* In a window with less room than a laptop's the button is lower, stands where the cards beside it begin, and says the choice alone. */
-@media (min-width: 761px) and (max-width: 1239px) {
-  .graphics-toggle { min-height: 32px; padding: 0 11px; gap: 9px; }
-  .graphics-more { display: none; }
-  .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
-}
 /* What the page has to say of the level (a picture that moves slowly) is read in the list and as the button's title; a dot marks that there is something. */
 .graphics-toggle.is-noted .graphics-now::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+/* In a window with less room than a laptop's the button is lower, says the choice alone and bears the dot on its corner. In the Cell view, with
+   no panel, it may stand beside the look's switch (graphicsPlace), its list opening upward; in the narrowest, beside a panel, there is no room for it. */
+.look-row { position: relative; }
+.look-row .graphics-pick { position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); } /* the scale bar's box keeps its width */
+@media (min-width: 761px) and (max-width: 1239px) {
+  .graphics-toggle { position: relative; min-height: 32px; padding: 0 9px; gap: 7px; }
+  .graphics-more { display: none; }
+  .graphics-toggle.is-noted .graphics-now::after { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; }
+  .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
+}
+@media (min-width: 761px) and (max-width: 1099px) { .has-panel .graphics-pick { display: none; } }
 .graphics-list { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; min-width: 100%; max-width: 230px; display: grid; gap: 2px; padding: 6px; }
+.look-row .graphics-list { top: auto; bottom: calc(100% + 6px); }
 .graphics-list[hidden] { display: none; }
 .graphics-list .graphics-note { padding: 6px 8px 3px; margin-top: 2px; border-top: 1px solid var(--line); text-align: left; }
 /* On a phone the rail folds behind one button that names the level shown (viewer.js); a wide window has no need of it. */

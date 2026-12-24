@@ -835,6 +835,15 @@ try {
       await shot(`quality-720-${query ? "cell" : "loupe"}`);
     }
     check("at 1280 by 720 with a panel open, the loupe held and in the Cell view: every name and control in sight without the switch is in sight with it", sights[0].loupe && sights.every((sight) => sight.shown && sight.count > 10 && !sight.gone.length && !sight.more.length), JSON.stringify(sights));
+    // In a window as small as this scenario's own the Cell view's names reach up to the bar: there it stands beside the look's switch.
+    await room(1040, 640);
+    await open("lens=cell&quality=high");
+    await levelled();
+    const small = await inSight(), beside = await evaluate(`Boolean(${V}.shadowRoot.querySelector(".look-row .graphics-toggle")?.getClientRects().length)`);
+    await pressLevel("Standard");
+    q = await levelled();
+    await shot("quality-640-cell");
+    check("at 1040 by 640 in the Cell view it stands beside the look's switch, no name or control gives way to it, and it is pressed there", beside && small.shown && small.count > 10 && !small.gone.length && !small.more.length && q.level === "standard" && q.folded, JSON.stringify([beside, small, q.level]));
     // Its other form: four words side by side, in a wide window with no panel; and the folded one by the keyboard, with its name.
     await open("lens=machines&quality=high");
     const forms = [];

@@ -559,7 +559,7 @@ test("the switch stands beside the look's, on a view with levels, and says what 
   assert.match(viewer, /this\.stage\.quality\.open\(query\.get\("quality"\)\)/);
   assert.match(viewer, /this\.segmented\("Graphics", CHOICES, quality\.choice, \(word\) => this\.setQuality\(word\)\)/);
   assert.deepEqual(CHOICES.map(([, name]) => name), ["Auto", "Standard", "High", "Film"]);
-  // Folded (graphicsFolds), its list offers the same four through the same call; the button is named and says what it opens.
+  // Folded (graphicsPlace), its list offers the same four through the same call; the button is named and says what it opens.
   assert.match(viewer, /CHOICES\.map\(\(\[word, name\]\) => h\("button", \{[^\n]*this\.setQuality\(word\)\)/);
   assert.match(viewer, /class: "graphics-toggle card"[^\n]*"aria-expanded": "false", "aria-controls": "cells-graphics"/);
   assert.match(viewer, /this\.graphicsToggle\.setAttribute\("aria-label", `Graphics: /);
