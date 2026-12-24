@@ -1,8 +1,8 @@
 # Declared Runnable Molecular Machines (O2): Design Note
 
-Date: 2026-12-23 (UTC)
-Status: **Landed on main (D538 `a4d36358a`, Lean review fixes D539 `032b84836`, Lean proofs D541 `4679e4c79`, Viz head 23 `64fe36755`); 2nd declared machine (`cells.machine.bacterial_flagellar_motor@1`) empirically verifying 0-infra-edit scaling; no pre-registered biological comparison yet**
-Engine models exercised: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (CPU float64, zero traced JAX kernel edits).
+Date: 2026-12-24 (UTC)
+Status: **Landed on main (O2 infra & `cells.machine.atp_synthase@1`: D538 `a4d36358a`, Lean review fixes D539 `032b84836`, Lean proofs D541 `4679e4c79`, Viz head 23 `64fe36755`; 2nd declared machine `cells.machine.bacterial_flagellar_motor@1`, ATP synthase default pH unification, hardened manifest validation & atomic publish: D547 `f3d118f22`, Viz head 26 `a8b5d6087`; deterministic GPU FP64 admission of bound rotary/buffered pieces under `--xla_gpu_deterministic_ops=true`: D550 `8e56b0419`); no pre-registered biological comparison yet**
+Engine models exercised: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` (default vesicle builders emit `backend="cpu"` FP64; bound rotary/buffered pieces of `cells.machine.bacterial_flagellar_motor@1` also admit `backend="gpu"` FP64 under unambiguous `XLA_FLAGS="--xla_gpu_deterministic_ops=true"` per D550; zero traced JAX kernel edits in O2).
 
 ---
 
@@ -144,16 +144,24 @@ verbatim into machine library pages and `docs/library/README.md`.
   - `cells.kind.transporter@1` (`membrane_cycle_host`, required)
   - `cells.binding.rapid_binding@1` (`proton_and_ligand_speciation_read`, optional)
   - `cells.kind.rapid_proton_buffer@1` (`proton_buffer_composition`, optional)
-- **Verified capabilities on CPU:** runnable conserved single-vesicle worlds on both
-  `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` across both
-  `H+` (unbuffered and buffered via `rapid_binding@1` / `rapid_proton_buffer@1`) and `Na+` driving,
-  4 `stoichiometry_only` biological reference preparations (*Salmonella enterica* C34 `H+`,
-  *Campylobacter jejuni* C38 `H+`, *Vibrio alginolyticus* C34 `Na+`, *Escherichia coli* single-stator
-  26-step `Na+` chimera), scheduled rotational sense (`direction` in `{+1, -1}`), exact analytical
-  `thermodynamic_stall_torque_pN_nm` and `thermodynamic_stall_potential_V` inverses, forward driving,
-  exact stall (`J = 0`, `omega = 0`, `tau_u = -tau_ext`), mechanical-work-driven reverse ion pumping
-  against the gradient, FR-50 one-way records, FR-72 trapezoid heat, `row_checks="device"`, and
-  bitwise checkpoint restart parity.
+- **Verified capabilities on CPU & deterministic GPU (D547, D550):** runnable conserved
+  single-vesicle worlds on both `cells.model.resolved_pump_tissue@3` and
+  `cells.model.resolved_pump_composite@1` across both `H+` (unbuffered and buffered via
+  `rapid_binding@1` / `rapid_proton_buffer@1`) and `Na+` driving, 4 `stoichiometry_only` biological
+  reference preparations (*Salmonella enterica* C34 `H+`, *Campylobacter jejuni* C38 `H+`,
+  *Vibrio alginolyticus* C34 `Na+`, *Escherichia coli* single-stator 26-step `Na+` chimera),
+  scheduled rotational sense (`direction` in `{+1, -1}`), exact analytical
+  `thermodynamic_stall_torque_pN_nm` and `thermodynamic_stall_potential_V` inverses, forward
+  driving, exact stall (`J = 0`, `omega = 0`, `tau_u = -tau_ext`), mechanical-work-driven reverse
+  ion pumping against the gradient, FR-50 one-way records, FR-72 trapezoid heat,
+  `row_checks="device"`, and bitwise checkpoint restart parity on CPU (D547; the convenience
+  builder `build_motor_vesicle_definition` emits `"backend": "cpu"` by default). Under D550
+  (`8e56b0419`), its bound rotary laws (`ion_rotary_step@1`, `ion_rotary_serial@1`),
+  `transporter@1` rotor extensions (coupled rotors, scheduled direction/drag/resistance controls,
+  `serial_loaded`, and buffered proton rows), and rapid proton buffer closures also admit
+  `backend="gpu"` FP64 strictly when `XLA_FLAGS` unambiguously sets
+  `--xla_gpu_deterministic_ops=true` (refused without the flag and beside `execution.projective`;
+  verified `< 1e-12` vs CPU FP64 on live NVIDIA L4 GPU).
 - **Explicit omissions:** rotor inertia, uncoupled ion slip, stochastic single-stator stepping,
   angle-dependent torque ripple, load-dependent stator recruitment/remodeling, chemotaxis CheY-P
   switching kinetics, 3D flagellar filament hydrodynamics, and subunit assembly from polypeptides.
