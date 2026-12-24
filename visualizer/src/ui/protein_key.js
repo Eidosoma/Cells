@@ -181,7 +181,7 @@ export const PROTEIN_KEY_CSS = `
   .protein-toggle { position: absolute; top: var(--key-top, 120px); right: max(16px, env(safe-area-inset-right, 0px)); }
   .protein-body { position: absolute; top: max(68px, calc(var(--bar-height, 0px) + 8px)); left: max(16px, env(safe-area-inset-left, 0px)); width: 228px; z-index: 3; }
   .protein-body .protein-words { display: none; }
-  .protein-more { min-height: 44px; margin: 0; }
+  .protein-body .protein-more { min-height: 44px; margin: 0; align-items: center; }
   .has-proteins.proteins-open .view { visibility: hidden; }
 }
 `;
