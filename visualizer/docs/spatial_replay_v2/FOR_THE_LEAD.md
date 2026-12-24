@@ -3635,8 +3635,6 @@ Everything is under `visualizer/`; no file the gate watches changes.
 - **What that showed is mended** (`5ea5b7218`, tools and a row only): the runner had counted the eight as passed, "0 of 0". A scenario that checks
   nothing is counted apart now, and what one passed over is printed under it. Whoever runs the set needs that archive's `viewer` folders of
   `dense-01`, `sheet-01`, `dev-06` and `fixture-02` unpacked, named by `EVIDENCE` and `GAP_FIXTURE`, and `CELLS_MEDIUM_256` for the 256 bodies.
-- **The page's own date** (`30b96b894`, after both sets): "As of 16 December" had stood through three refreshes beside a newer main. It is
-  23 December now, and a row holds it no earlier than the map's newest part. The three files that read it were run again: 45 of 45.
 - **Fifteen scenarios that read what changed**, first, on the graphics card: 431 of 431 checks. The new parts were looked at wide and on a
   phone; no text is smaller than it was.
 
