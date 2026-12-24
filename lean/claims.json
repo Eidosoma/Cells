@@ -1468,6 +1468,405 @@
       "driver": "lean/checks/cav12_availability.py",
       "record": "lean/PROGRESS.md#cav12-test-current"
     },
+    "d556-pressure": {
+      "kind": "engine",
+      "models": [
+        "cells.model.coupled_membrane_transport@1"
+      ],
+      "engine_revision": "14952fb602e7e59139ac38e10836a6ed0965f6f5",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [],
+      "sources": {
+        "Pressure potential": "src/cells/laws/mechanics/membrane_surface.py#L332",
+        "Right-continuous controls": "src/cells/definitions/coupled_membrane_spec.py#L876",
+        "Control work before motion": "src/cells/models/coupled_membrane_transport.py#L416",
+        "Active observation parameters": "src/cells/models/coupled_membrane_transport.py#L1273",
+        "Energy difference at the observation": "src/cells/models/coupled_membrane_transport.py#L1371",
+        "Force and cumulative work": "src/cells/models/coupled_membrane_transport.py#L1410",
+        "Checkpoint continuation": "src/cells/execution/runner.py#L487",
+        "Closed model fixture": "validation/membrane/coupled_membrane_benchmarks.py#L51",
+        "Pressure schedule and disk restart": "tests/unit/test_coupled_membrane_transport.py#L904"
+      },
+      "record_inputs": {
+        "Pressure jump and full history proofs": "lean/CellsProofs/Tissue/MembranePressure.lean"
+      },
+      "driver": "lean/checks/membrane_pressure.py",
+      "record": "lean/PROGRESS.md#d556-pressure"
+    },
+    "d556-coupled-membrane": {
+      "kind": "engine",
+      "models": [
+        "cells.model.coupled_membrane_transport@1"
+      ],
+      "engine_revision": "14952fb602e7e59139ac38e10836a6ed0965f6f5",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [],
+      "sources": {
+        "Full chemical energy": "src/cells/laws/mechanics/coupled_membrane_surface.py#L449",
+        "Geometric energy change": "src/cells/laws/mechanics/coupled_membrane_surface.py#L512",
+        "Coupled force": "src/cells/laws/mechanics/coupled_membrane_surface.py#L570",
+        "Volume and dual areas": "src/cells/laws/mechanics/membrane_surface.py#L132",
+        "Amounts held fixed in the position step": "src/cells/models/coupled_membrane_transport.py#L477",
+        "Model definition fixture": "validation/membrane/coupled_membrane_benchmarks.py#L51",
+        "Mesh fixture": "validation/membrane/helfrich_benchmarks.py#L39",
+        "Variational force control": "tests/unit/test_coupled_membrane_transport.py#L252",
+        "Canonical moiety order": "src/cells/definitions/coupled_membrane_spec.py#L239",
+        "Checkpoint ledger checks": "src/cells/models/coupled_membrane_transport.py#L833",
+        "Snapshot reload": "tests/unit/test_coupled_membrane_transport.py#L815",
+        "Planted ledger faults": "tests/unit/test_coupled_membrane_transport.py#L1519",
+        "Periodic display seam control": "tests/unit/test_coupled_membrane_transport.py#L1757"
+      },
+      "record_inputs": {
+        "Chemical dilation and force moment": "lean/CellsProofs/Tissue/CoupledMembrane.lean"
+      },
+      "driver": "lean/checks/coupled_membrane.py",
+      "record": "lean/PROGRESS.md#d556-pressure"
+    },
+    "d556-reaction-modifiers": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "14952fb602e7e59139ac38e10836a6ed0965f6f5",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "Modifier evaluation": "src/cells/operators/species_reactions.py#L5278",
+        "Binding, motor and precursor factors": "src/cells/operators/species_reactions.py#L5418",
+        "Composition and gate closure": "src/cells/operators/species_reactions.py#L5476",
+        "Rate prefactor": "src/cells/operators/species_reactions.py#L5594",
+        "Gross and signed turnovers": "src/cells/operators/species_reactions.py#L5657",
+        "All six modifier types": "tests/unit/test_species_reactions_halfstep.py#L2074",
+        "Molecularity and cycle controls": "tests/unit/test_species_reactions_refusals.py#L3189",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Species world": "validation/tissue/species_reactions_fixtures.py#L50",
+        "Modifier finiteness": "src/cells/operators/species_reactions.py#L5486",
+        "Observation": "src/cells/operators/species_reactions.py#L7107",
+        "Reload and key permutations": "tests/unit/test_species_reactions.py#L2448",
+        "Extreme modifier controls": "tests/unit/test_species_reactions.py#L2662"
+      },
+      "record_inputs": {
+        "Common-factor identities": "lean/CellsProofs/Chemistry/ReactionModifiers.lean",
+        "Reaction and evaluation helpers": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/reaction_modifiers.py",
+      "record": "lean/PROGRESS.md#d556-pressure"
+    },
+    "d556-reaction-parity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "14952fb602e7e59139ac38e10836a6ed0965f6f5",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "Signed net from complete turnovers": "src/cells/operators/species_reactions.py#L5671",
+        "Step-scaled spectrum": "src/cells/operators/species_reactions.py#L5833",
+        "Mixed-node share and stage fallback": "src/cells/operators/species_reactions.py#L6196",
+        "Four-species counterexample": "tests/unit/test_species_reactions_halfstep.py#L1466",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Species world": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Haldane and mixed heat proofs": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+        "Equilibrium spectrum proof": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Cases and publications": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction.py",
+      "record": "lean/PROGRESS.md#d556-pressure"
+    },
+    "d552-coupled-membrane": {
+      "kind": "engine",
+      "models": [
+        "cells.model.coupled_membrane_transport@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [],
+      "sources": {
+        "Full chemical energy": "src/cells/laws/mechanics/coupled_membrane_surface.py#L449",
+        "Geometric energy change": "src/cells/laws/mechanics/coupled_membrane_surface.py#L512",
+        "Coupled force": "src/cells/laws/mechanics/coupled_membrane_surface.py#L570",
+        "Volume and dual areas": "src/cells/laws/mechanics/membrane_surface.py#L132",
+        "Amounts held fixed in the position step": "src/cells/models/coupled_membrane_transport.py#L475",
+        "Model definition fixture": "validation/membrane/coupled_membrane_benchmarks.py#L51",
+        "Mesh fixture": "validation/membrane/helfrich_benchmarks.py#L39",
+        "Variational force control": "tests/unit/test_coupled_membrane_transport.py#L252"
+      },
+      "record_inputs": {
+        "Chemical dilation and force moment": "lean/CellsProofs/Tissue/CoupledMembrane.lean"
+      },
+      "driver": "lean/checks/coupled_membrane.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-reaction-modifiers": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "Modifier evaluation": "src/cells/operators/species_reactions.py#L5259",
+        "Binding, motor and precursor factors": "src/cells/operators/species_reactions.py#L5399",
+        "Composition and gate closure": "src/cells/operators/species_reactions.py#L5456",
+        "Rate prefactor": "src/cells/operators/species_reactions.py#L5560",
+        "Gross and signed turnovers": "src/cells/operators/species_reactions.py#L5623",
+        "All six modifier types": "tests/unit/test_species_reactions_halfstep.py#L2074",
+        "Molecularity and cycle controls": "tests/unit/test_species_reactions_refusals.py#L3189",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Species world": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Common-factor identities": "lean/CellsProofs/Chemistry/ReactionModifiers.lean",
+        "Reaction and evaluation helpers": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/reaction_modifiers.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-reaction-parity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "Signed net from complete turnovers": "src/cells/operators/species_reactions.py#L5637",
+        "Step-scaled spectrum": "src/cells/operators/species_reactions.py#L5799",
+        "Mixed-node share and stage fallback": "src/cells/operators/species_reactions.py#L6154",
+        "Four-species counterexample": "tests/unit/test_species_reactions_halfstep.py#L1466",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Species world": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Haldane and mixed heat proofs": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+        "Equilibrium spectrum proof": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Cases and publications": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-reaction-range": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "One-way rates": "src/cells/operators/species_reactions.py#L5623",
+        "Step-scaled rate per stock": "src/cells/operators/species_reactions.py#L5731",
+        "Admission": "src/cells/operators/species_reactions.py#L5828",
+        "Integrated extent and heat": "src/cells/operators/species_reactions.py#L5944",
+        "Gross amounts": "src/cells/operators/species_reactions.py#L6418",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Species world": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Equilibrium bound and signed extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Rate and layout helpers": "lean/checks/saturable_reaction.py",
+        "Rate cases": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction_range.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-box-contact": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Merge repeated voxel indices": "src/cells/numerics/continuum_grid.py#L1988",
+        "Box intersections": "src/cells/numerics/continuum_grid.py#L2013",
+        "Allocation": "src/cells/numerics/continuum_grid.py#L2606",
+        "Total return": "src/cells/numerics/continuum_grid.py#L2657",
+        "Increment return": "src/cells/numerics/continuum_grid.py#L7064",
+        "Field event with total storage": "src/cells/operators/continuum_field_exchange.py#L3141",
+        "Field event with increment storage": "src/cells/operators/continuum_field_exchange.py#L6650",
+        "Two-port fixture": "tests/unit/test_species_exchange.py#L5824",
+        "Stencil and refusal controls": "tests/unit/test_species_exchange.py#L5961",
+        "Competing boxes": "tests/unit/test_species_exchange.py#L6634",
+        "Translation and mesh controls": "tests/unit/test_species_exchange.py#L6927"
+      },
+      "record_inputs": {
+        "Physical volume and lower-face proofs": "lean/CellsProofs/Tissue/BoxContact.lean",
+        "Shared allocation and material balance": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+      },
+      "driver": "lean/checks/box_contact.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-field-clock": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Scheduler tolerance": "src/cells/execution/grid.py#L54",
+        "Tick duration": "src/cells/operators/continuum_field_exchange.py#L2828",
+        "Substep check": "src/cells/operators/continuum_field_exchange.py#L2844",
+        "Total storage": "src/cells/operators/continuum_field_exchange.py#L3336",
+        "Increment storage": "src/cells/operators/continuum_field_exchange.py#L7221",
+        "Per-port debit residual": "src/cells/operators/continuum_field_exchange.py#L7816",
+        "Two-word addition": "src/cells/numerics/compensated_sum.py#L126",
+        "Host fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Field clock and debit proofs": "lean/CellsProofs/Tissue/FieldClock.lean",
+        "Original two-port fixture": "lean/checks/moving_port_inventory.py#L53"
+      },
+      "driver": "lean/checks/field_clock.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-shared-depletion": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Simultaneous allocation": "src/cells/numerics/continuum_grid.py#L2606",
+        "Shared return": "src/cells/numerics/continuum_grid.py#L2657",
+        "Public overlap step": "src/cells/operators/continuum_field_exchange.py#L3366",
+        "Moving field fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Exact shared-voxel return and positivity": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+      },
+      "driver": "lean/checks/overlapping_field_exchange.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-buffered-return": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Buffer equilibrium": "src/cells/numerics/continuum_grid.py#L3069",
+        "Speciation divergence": "src/cells/numerics/continuum_grid.py#L3138",
+        "Buffered return": "src/cells/numerics/continuum_grid.py#L3822",
+        "Buffered operator": "src/cells/operators/continuum_field_exchange.py#L4927",
+        "Buffered fixture": "tests/unit/test_species_exchange.py#L2726"
+      },
+      "record_inputs": {
+        "Equilibrated mixing proof": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+        "Declared synthetic cases and measurements": "lean/checks/data/buffered_field_mixing.json"
+      },
+      "driver": "lean/checks/buffered_field_mixing.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-single-depletion": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Endpoint energy": "src/cells/numerics/continuum_grid.py#L189",
+        "Single-port return": "src/cells/numerics/continuum_grid.py#L2269",
+        "Public half-step": "src/cells/operators/continuum_field_exchange.py#L3118",
+        "Host fixture": "tests/unit/test_species_exchange.py#L300"
+      },
+      "record_inputs": {
+        "Finite-port identity": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+      },
+      "driver": "lean/checks/continuum_field_exchange.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
+    "d552-atp-machine": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "engine_revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+      "record_revision": "3c31973640dae56484174f1e5ad42d8a2721885a",
+      "laws": [
+        "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+        "cells.cycle.proton_coupled_multi_atp_synthase@1",
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "sources": {
+        "Shared pH defaults": "src/cells/machines/atp_synthase.py#L51",
+        "Stall pH difference": "src/cells/machines/atp_synthase.py#L436",
+        "Vesicle builder": "src/cells/machines/atp_synthase.py#L676",
+        "Machine registry": "src/cells/registry/machines.py#L492",
+        "Standard chemical potentials": "src/cells/registry/species_registry.py#L1679",
+        "Implicit-water cycle": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py#L106",
+        "Explicit-water cycle": "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py#L114",
+        "Rapid binding": "src/cells/laws/reactions/rapid_binding.py#L672",
+        "Buffered free concentrations": "src/cells/kinds/proton_buffer.py#L383",
+        "Composed stage read": "src/cells/models/surface_pump_v3.py#L2159",
+        "ATP row and cycle rates": "src/cells/kinds/transporter.py#L4773",
+        "Default pH and stall control": "tests/unit/test_atp_synthase_machine.py#L350"
+      },
+      "record_inputs": {
+        "Stall and water identities": "lean/CellsProofs/Chemistry/ATPSynthaseMachine.lean",
+        "Active cycle and affinity": "lean/CellsProofs/Chemistry/ATPSynthase.lean"
+      },
+      "driver": "lean/checks/atp_synthase_machine.py",
+      "record": "lean/PROGRESS.md#d552-replay"
+    },
     "d540-field-clock": {
       "kind": "engine",
       "models": [
@@ -7306,6 +7705,87 @@
       }
     },
     {
+      "id": "coupled-membrane-pressure",
+      "category": "tissue-and-conservation",
+      "title": "Pressure work at a membrane switch and after restart",
+      "statement": "A pressure change from p to q at volume V contributes −(q − p)V to both energy and control work. For a pulse starting at volume V₁ and ending at V₂, the net control work is (q − p)(V₂ − V₁). Over a history, the energy changes from motion and pressure switches sum to the change in −pV.",
+      "assumptions": [
+        "Use the closed surface in `cells.model.coupled_membrane_transport@1`. The pressure difference is positive for higher internal pressure. Pressures are in pJ/µm³, volumes in µm³ and work in pJ.",
+        "Pressure is held during each motion interval. At the event, evaluate both pressure energies at the volume just reached, with all other parameters and amounts fixed. Include every switch, even the last observation.",
+        "The proof concerns the pressure term alone. A checkpoint may store the preceding pressure. An observation uses the new pressure and includes the work once. Whether the runner and its restart satisfy that convention is checked numerically."
+      ],
+      "uses": [],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.MembranePressure.event_balance": "lean/CellsProofs/Tissue/MembranePressure.lean",
+          "CellsProofs.Tissue.MembranePressure.same_geometry": "lean/CellsProofs/Tissue/MembranePressure.lean",
+          "CellsProofs.Tissue.MembranePressure.return_work": "lean/CellsProofs/Tissue/MembranePressure.lean",
+          "CellsProofs.Tissue.MembranePressure.pressure_history": "lean/CellsProofs/Tissue/MembranePressure.lean"
+        },
+        "sources": {
+          "Imported Mathlib Finset.sum_range_sub specialized to −pV": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L861",
+          "Cells pressure potential and work convention, proved locally": "https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/docs/TRIANGULATED_MEMBRANE_MECHANICS_DESIGN.md#L54"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d556-pressure"
+        ],
+        "result": "All seven D556 observations matched an independent determinant and volume-gradient calculation using the recorded tetrahedron positions. Four pressure changes left +0.0008143852 pJ of work. The largest work discrepancy was below 1.67 × 10⁻¹⁶ pJ. Adding the same work twice at any of the four switches failed the comparison. Restarting at the first return to zero reproduced the four remaining rows exactly. The separate disk checkpoint regression also passed."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the applied pressure and enclosed volume at each switch on one closed vesicle, with independent work measurements and controls for other changes in membrane energy.",
+        "unit": "pJ/µm³, µm³ and pJ",
+        "evidence": []
+      }
+    },
+    {
+      "id": "coupled-membrane-dilation",
+      "category": "tissue-and-conservation",
+      "title": "Chemical work during uniform membrane expansion",
+      "statement": "Scale the lengths of a closed membrane by r while keeping the amounts fixed. With bulk amount B and total surface amount S, the ideal chemical free energy changes by −RT (3B + 2S) ln r. The sum of each vertex position dotted with its chemical force is RT (3B + 2S).",
+      "assumptions": [
+        "Use the position step of `cells.model.coupled_membrane_transport@1`. The mesh is closed and consistently oriented with positive volume and positive active vertex areas. Under a uniform length scale r > 0 and translation, each dual area must scale by r². The mesh volume theorem gives the r³ factor.",
+        "Each species amount in the bulk and at each vertex is fixed and nonnegative. Empty sites contribute zero. Reference densities are 1 fmol/µm³ in the bulk and 1 fmol/µm² on the surface. Temperature and standard potentials stay constant.",
+        "For the force identity, the work along the dilation equals the negative derivative of the chemical energy. Exclude bending, elastic penalties and applied pressure."
+      ],
+      "uses": [
+        "triangulated-membrane-geometry"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.CoupledMembrane.resize": "lean/CellsProofs/Tissue/CoupledMembrane.lean",
+          "CellsProofs.Tissue.CoupledMembrane.dilation": "lean/CellsProofs/Tissue/CoupledMembrane.lean",
+          "CellsProofs.Tissue.CoupledMembrane.closed_mesh": "lean/CellsProofs/Tissue/CoupledMembrane.lean",
+          "CellsProofs.Tissue.CoupledMembrane.dilation_derivative": "lean/CellsProofs/Tissue/CoupledMembrane.lean",
+          "CellsProofs.Tissue.CoupledMembrane.force_moment": "lean/CellsProofs/Tissue/CoupledMembrane.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.log_pow specialized to area and volume": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L270",
+          "Imported Mathlib Real.hasDerivAt_log specialized at unit scale": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Deriv.lean#L47",
+          "Imported Cells volume_similarity for the closed mesh": "https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/lean/CellsProofs/Tissue/TriangulatedMembrane.lean#L107"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d556-coupled-membrane",
+          "d552-coupled-membrane"
+        ],
+        "result": "The D556 replay produced identical output to D552 for all 32 cases. [Scheduled pressure work](coupled-membrane-pressure.md) has its own check at fixed geometry during a switch.\n\nAll 32 cases on two translated and scaled meshes passed on D552. NumPy and compiled CPU JAX agreed with the energy change within 3.56 × 10⁻¹⁵ pJ. The compiled force minus the force on the empty control gave the predicted moment within 7.11 × 10⁻¹⁵ pJ. A bulk-only formula missed all 16 cases with surface material. Transport between steps was outside this check."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure reversible expansion work and both bulk and surface inventories for the same closed vesicle. Separate the mechanical work and check for loss or redistribution of solute during dilation.",
+        "unit": "pJ, fmol and the dimensionless length ratio",
+        "evidence": []
+      }
+    },
+    {
       "id": "triangulated-membrane-curvature",
       "category": "tissue-and-conservation",
       "title": "Total angle deficit and the bending term on closed meshes",
@@ -7827,10 +8307,11 @@
       "id": "saturable-reaction-balance",
       "category": "reactions-and-binding",
       "title": "A saturable passive reaction keeps its Haldane equilibrium and flux direction",
-      "statement": "With a positive rate prefactor, both denominators and positive allosteric factors preserve the zero at zero affinity and give forward flux at negative forward free energy. The complete one-way turnovers have ratio exp(−ΔG/RT), and instantaneous dissipation is nonnegative.",
+      "statement": "For either denominator, an enabled reaction runs forward when ΔG is negative and stalls exactly at zero affinity. Its forward and reverse turnovers have ratio exp(−ΔG/RT). A common positive multiplier preserves this ratio. Any nonnegative multiplier preserves nonnegative dissipation, including a zero multiplier that shuts off both directions.",
       "assumptions": [
-        "Use positive concentrations, saturation constants, effective catalyst and route multiplier, and one common concentration standard. Disabled routes have zero flux even away from equilibrium.",
-        "The permitted positive integer share is 1 through 8. Each positive Hill factor has a basal fraction from zero up to one, exclusive. The denominator products are at least one."
+        "Use positive reactant and product concentrations, saturation constants, effective catalyst and base route multiplier, and one common concentration standard. The additional gating factors may vanish.",
+        "The permitted positive integer share is 1 through 8. Each positive Hill factor has a basal fraction from zero up to one, exclusive. The denominator products are at least one.",
+        "For the modifier result, evaluate a finite family of nonnegative factors at the same state and multiply both directions by their product. The gross ratio requires every factor to be positive. A closed gate can stop both directions at nonzero affinity."
       ],
       "uses": [
         "passive-reaction-cycles"
@@ -7850,22 +8331,34 @@
           "CellsProofs.Chemistry.SaturableReaction.stall_quotient": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
           "CellsProofs.Chemistry.SaturableReaction.dissipation": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
           "CellsProofs.Chemistry.SaturableReaction.gross_fluxes": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
-          "CellsProofs.Chemistry.SaturableReaction.equilibrium_derivative": "lean/CellsProofs/Chemistry/SaturableReaction.lean"
+          "CellsProofs.Chemistry.SaturableReaction.equilibrium_derivative": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+          "CellsProofs.Chemistry.ReactionModifiers.log_scale": "lean/CellsProofs/Chemistry/ReactionModifiers.lean",
+          "CellsProofs.Chemistry.ReactionModifiers.gross_ratio": "lean/CellsProofs/Chemistry/ReactionModifiers.lean",
+          "CellsProofs.Chemistry.ReactionModifiers.gated_zero": "lean/CellsProofs/Chemistry/ReactionModifiers.lean",
+          "CellsProofs.Chemistry.ReactionModifiers.gated_heat": "lean/CellsProofs/Chemistry/ReactionModifiers.lean"
         },
         "sources": {
           "Imported Mathlib derivative of a real exponential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
           "Imported Cells finite geometric sum for complete turnovers": "lean/CellsProofs/Chemistry/MitochondrialStall.lean",
-          "Modular rate laws in Liebermeister et al., mathematical context for the locally proved denominators": "https://doi.org/10.1093/bioinformatics/btq141"
+          "Modular rate laws in Liebermeister et al., mathematical context for the locally proved denominators": "https://doi.org/10.1093/bioinformatics/btq141",
+          "Imported Mathlib Real.log_prod for positive modifiers": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L369",
+          "Imported Mathlib Finset.prod_eq_zero_iff for closed gates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/GroupWithZero/Finset.lean#L46",
+          "Imported Cells gross_fluxes specialized to a common rate factor": "https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/lean/CellsProofs/Chemistry/SaturableReaction.lean#L68"
         }
       },
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d556-reaction-modifiers",
+          "d556-reaction-parity",
+          "d552-reaction-modifiers",
+          "d552-reaction-parity",
+          "d552-reaction-range",
           "fr89-repaired-reaction-parity",
           "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "After D499, all 768 active and 128 disabled observations passed. NumPy and compiled CPU JAX matched the signed and one-way rates at both capacities for B = 3.96, 4.00 and 4.04 mM. At 10³⁰⁸ mM/s the previous +∞, NaN and −∞ became finite forward flux, exact zero and finite reverse flux. The equilibrium derivative test passed for shares 1 through 8."
+        "result": "All 576 modifier cases and the baseline rate grid reproduced the D552 output on D556. The separate engine controls passed for all six permutations of cancelling weights, snapshot reload and refusal of nonfinite modifier observations.\n\nOn D552 all 576 cases with three simultaneous modifiers passed. Both CPU backends recovered the gross ratio in all 192 enabled cases. Of the 384 disabled cases, 256 had nonzero affinity. Both turnovers still vanished. The earlier rate grid and all six extreme-rate probes also passed.\n\nAfter D499, all 768 active and 128 disabled observations passed. NumPy and compiled CPU JAX matched the signed and one-way rates at both capacities for B = 3.96, 4.00 and 4.04 mM. At 10³⁰⁸ mM/s the previous +∞, NaN and −∞ became finite forward flux, exact zero and finite reverse flux. The equilibrium derivative test passed for shares 1 through 8."
       },
       "biology": {
         "status": "open",
@@ -8034,11 +8527,14 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d556-reaction-parity",
+          "d552-reaction-parity",
+          "d552-reaction-range",
           "fr89-repaired-reaction-parity",
           "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "The five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
+        "result": "On D556 the equilibrium spectrum and admission at hρ = 0.2 matched the D552 baseline. The five-mode range check remains pinned to D552.\n\nOn D552 the dense Jacobian, step-scaled spectrum and all seven admission and six transfer cases passed. The range driver covered five CPU execution modes. The complete composite runs below were last checked on D499.\n\nThe five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
       },
       "biology": {
         "status": "open",
@@ -8077,10 +8573,12 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d556-reaction-parity",
+          "d552-reaction-parity",
           "fr89-repaired-reaction-parity",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "In the four-species example the sampled signs agreed. The passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
+        "result": "D552 and D556 reproduced the four-species result below on NumPy and compiled CPU JAX.\n\nIn the four-species example the sampled signs agreed. The passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
       },
       "biology": {
         "status": "open",
@@ -8229,9 +8727,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d552-buffered-return",
           "buffered-field-speciation-heat"
         ],
-        "result": "All 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim."
+        "result": "The D552 replay passed all eight heat cases. Four controls at the smallest positive target refused and rolled back. The four larger controls returned the expected amount.\n\nAll 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim."
       },
       "biology": {
         "status": "not_assessable",
@@ -8952,10 +9451,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d552-atp-machine",
           "atp-synthase-load-stall",
           "atp-synthase-machine-d539"
         ],
-        "result": "All 36 compiled ATP-row zeros for 12 gears and three chemical conditions agreed within 6.7 × 10⁻¹³ mV. The material rows, moved charge, flux signs on each side and forward/reverse rate ratios agreed. Four engine thermodynamics and compiled-world controls passed. Two within-study changes in stall were also replayed at both gear ratios. On D539 the assembled machine passed all 30 initial-stage configurations and 22 controls, including the implicit and explicit water checks. Both focused engine tests passed."
+        "result": "On D552 all 30 configurations and 22 water and limit controls passed again. A separate yeast control at −180 mV verified that the helper and vesicle builder now share the N-side pH default of 7.4. The initial net flux magnitude was at most 10⁻¹² times the forward turnover.\n\nAll 36 compiled ATP-row zeros for 12 gears and three chemical conditions agreed within 6.7 × 10⁻¹³ mV. The material rows, moved charge, flux signs on each side and forward/reverse rate ratios agreed. Four engine thermodynamics and compiled-world controls passed. Two within-study changes in stall were also replayed at both gear ratios. On D539 the assembled machine passed all 30 initial-stage configurations and 22 controls, including the implicit and explicit water checks. Both focused engine tests passed."
       },
       "biology": {
         "status": "mixed",
@@ -9223,10 +9723,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d552-field-clock",
           "d540-field-clock",
           "fr84-moving-port-ledger"
         ],
-        "result": "On D542 all 60 field dates matched with split and unsplit steps at fixed net transfers. Erasing both corrections during contact produced opposite per-port debit errors of 2⁻⁵⁶ fmol with zero total error. The separate compiled live motor reversal and restart passed. On six prescribed transfer steps the published neutral operator closed exactly in NumPy and compiled CPU JAX. Adding pending uptake with the wrong sign gave errors of +0.25 and −0.125 fmol. In separate kernel calls with zero transfer, the physical grid stayed at 4 fmol when a second disjoint port was sampled. Counting the copies increased the apparent total from 6 to 8 fmol. The integrated division event remains untested."
+        "result": "D552 reproduced all 60 split-step comparisons on CPU. Discarding the saved low words still exposed opposite errors of 2⁻⁵⁶ fmol per port.\n\nOn D542 all 60 field dates matched with split and unsplit steps at fixed net transfers. Erasing both corrections during contact produced opposite per-port debit errors of 2⁻⁵⁶ fmol with zero total error. The separate compiled live motor reversal and restart passed. On six prescribed transfer steps the published neutral operator closed exactly in NumPy and compiled CPU JAX. Adding pending uptake with the wrong sign gave errors of +0.25 and −0.125 fmol. In separate kernel calls with zero transfer, the physical grid stayed at 4 fmol when a second disjoint port was sampled. Counting the copies increased the apparent total from 6 to 8 fmol. The integrated division event remains untested."
       },
       "biology": {
         "status": "open",
@@ -9559,12 +10060,15 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d552-box-contact",
+          "d552-shared-depletion",
+          "d552-buffered-return",
           "d540-box-contact",
           "landed-shared-voxel-return",
           "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "On D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
+        "result": "The exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",
@@ -9656,10 +10160,11 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d552-single-depletion",
           "finite-continuum-port-exchange",
           "finite-continuum-depletion-rounding"
         ],
-        "result": "Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open."
+        "result": "Only three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.\n\nSeven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open."
       },
       "biology": {
         "status": "not_assessable",

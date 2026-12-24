@@ -35,7 +35,17 @@ Proof sources [Mathlib klFun and its convexity, imported for the secretion contr
 
 ## Numerical comparison
 
-**Failed.** Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open.
+**Failed.** Only three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.
+
+Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Endpoint energy](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/numerics/continuum_grid.py#L189) · [Single-port return](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/numerics/continuum_grid.py#L2269) · [Public half-step](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/operators/continuum_field_exchange.py#L3118) · [Host fixture](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/tests/unit/test_species_exchange.py#L300) · [Finite-port identity](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/checks/continuum_field_exchange.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/PROGRESS.md#d552-replay)
+
+[Tested engine a50fe008606d](https://github.com/Eidosoma/Cells/commit/a50fe008606de940dd27d6e7720cee2426a789fb) · [Evidence checkpoint 3c31973640da](https://github.com/Eidosoma/Cells/commit/3c31973640dae56484174f1e5ad42d8a2721885a)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
 
