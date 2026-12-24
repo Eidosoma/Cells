@@ -126,6 +126,29 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     n_pairs = ir.n_pairs
     n_classes = ir.n_classes
     total_sites = ir.total_sites
+    if n_pairs == 0 and (total_sites > 0 or sr.site_first >= 0):
+        raise ValueError(
+            f"Codegen refused n_pairs == 0 with total_sites={total_sites}, "
+            f"site_first={sr.site_first}"
+        )
+    if sig.power_binding_enabled:
+        if isinstance(sig.binding_exponent, bool) or sig.binding_exponent not in (1, 2):
+            raise ValueError(
+                f"Codegen refused unsupported binding_exponent={sig.binding_exponent!r} "
+                "(must be 1 or 2)"
+            )
+        if not (0 <= sr.binding_regulator_idx < ir.n_internal):
+            raise ValueError(
+                f"Codegen refused power_binding_enabled=True with "
+                f"binding_regulator_idx={sr.binding_regulator_idx}"
+            )
+    if sig.renewal_enabled:
+        for pnm in ("energy_port_idx", "reductant_port_idx", "carbon_port_idx"):
+            pidx = int(getattr(sr, pnm))
+            if not (ir.n_internal <= pidx < ir.n_species_total):
+                raise ValueError(
+                    f"Codegen refused renewal_enabled=True with {pnm}={pidx}"
+                )
     max_class_sites = max(sig.class_site_counts) if sig.class_site_counts else 0
     n_gates = 4 + 2 * ir.n_shafts
     safe_name = _sanitize_comment_token(ir.name)
@@ -393,15 +416,62 @@ def render_graph_header(ir: FusedGraphIR) -> str:
             j = 2 * p
             rx_write = ir.reactions[sr.write_first + j]
             rx_erase = ir.reactions[sr.write_first + j + 1]
-            pair_lo[p] = rx_write.reactants[0]
-            pair_hi[p] = rx_write.products[0]
-            pair_cls[p] = int(sig.writing_class[j])
+            cls_w = int(sig.writing_class[j])
+            cls_e = int(sig.writing_class[j + 1])
+            if cls_w != cls_e or not (0 <= cls_w < n_classes) or cls_site_cnt[cls_w] <= 0:
+                raise ValueError(
+                    f"Codegen refused inconsistent pair {p} class ({cls_w}, {cls_e}) "
+                    f"for class_site_counts={cls_site_cnt}"
+                )
+            if (
+                rx_write.modifier.kind != "site_write_erase"
+                or rx_write.modifier.direction != 0
+                or rx_write.modifier.team_class != cls_w
+                or rx_erase.modifier.kind != "site_write_erase"
+                or rx_erase.modifier.direction != 1
+                or rx_erase.modifier.team_class != cls_w
+            ):
+                raise ValueError(
+                    f"Codegen refused inconsistent pair {p} modifier metadata "
+                    f"(write={rx_write.modifier}, erase={rx_erase.modifier}, cls={cls_w})"
+                )
+            if len(rx_write.reactants) != 2 or len(rx_write.products) != 2:
+                raise ValueError(f"Codegen refused pair {p} write stoichiometry: {rx_write}")
+            lo_sp = int(rx_write.reactants[0])
+            hi_sp = int(rx_write.products[0])
+            if (
+                rx_write.reactants != (lo_sp, sr.donor_idx)
+                or rx_write.products != (hi_sp, sr.byproduct_idx)
+                or rx_erase.reactants != (hi_sp, sr.erase_cosubstrate_idx)
+                or rx_erase.products != (lo_sp, sr.erase_product_idx)
+                or lo_sp == hi_sp
+            ):
+                raise ValueError(
+                    f"Codegen refused pair {p} write/erase endpoint or cofactor mismatch: "
+                    f"write={rx_write.reactants}->{rx_write.products}, "
+                    f"erase={rx_erase.reactants}->{rx_erase.products}"
+                )
+            cls_lo = sr.site_first + cls_site_off[cls_w]
+            cls_hi = cls_lo + cls_site_cnt[cls_w]
+            if not (cls_lo <= lo_sp < cls_hi and cls_lo <= hi_sp < cls_hi):
+                raise ValueError(
+                    f"Codegen refused pair {p} out-of-class endpoints ({lo_sp}, {hi_sp}) "
+                    f"for class {cls_w} slice [{cls_lo}, {cls_hi})"
+                )
+            pair_lo[p] = lo_sp
+            pair_hi[p] = hi_sp
+            pair_cls[p] = cls_w
             pair_acc_w[p] = float(sig.site_access[j])
             pair_acc_e[p] = float(sig.site_access[j + 1])
             pair_wf[p] = float(rx_write.k_fwd)
             pair_wr[p] = float(rx_write.k_rev)
             pair_ef[p] = float(rx_erase.k_fwd)
             pair_er[p] = float(rx_erase.k_rev)
+
+        if n_pairs > 1 and np.any(np.diff(pair_cls) < 0):
+            raise ValueError(
+                f"Codegen refused non-monotonic pair_cls ordering: {pair_cls.tolist()}"
+            )
 
         pair_cls_off = [0]
         for c_id in range(n_classes):
@@ -421,6 +491,13 @@ def render_graph_header(ir: FusedGraphIR) -> str:
             ],
             dtype=np.int32,
         )
+        for p in range(n_pairs):
+            cnt_p = cls_site_cnt[int(pair_cls[p])]
+            if not (0 <= int(pair_lo_rel[p]) < cnt_p and 0 <= int(pair_hi_rel[p]) < cnt_p):
+                raise ValueError(
+                    f"Codegen refused out-of-bounds class-local pair indices "
+                    f"({int(pair_lo_rel[p])}, {int(pair_hi_rel[p])}) for class size {cnt_p}"
+                )
         pair_aw_wf = pair_acc_w * pair_wf
         pair_aw_wr = pair_acc_w * pair_wr
         pair_ae_ef = pair_acc_e * pair_ef
@@ -455,6 +532,11 @@ def render_graph_header(ir: FusedGraphIR) -> str:
                 pat_pair[s_idx, m] = p_id
                 pat_sign[s_idx, m] = sgn
     else:
+        if n_pairs > 1 and np.any(np.diff(pair_cls) < 0):
+            raise ValueError(
+                f"Codegen refused non-monotonic pair_cls ordering: {pair_cls.tolist()}"
+            )
+
         pair_cls_off = [0] * (max(n_classes, 1) + 1)
         max_pat_deg = 1
         pair_lo = np.zeros(1, dtype=np.int32)

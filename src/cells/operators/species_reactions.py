@@ -1,4 +1,5 @@
-"""Operator cells.operator.local_species_reactions@1: reactions on the shared species inventory (D152, version 1).
+"""Operator cells.operator.local_species_reactions@1: reactions on the shared species inventory
+(D152, version 1).
 
 docs/SHARED_INVENTORY_REACTIONS_DESIGN.md (accepted 14 November 2026; rulings in §9). One reaction
 network per composition, a split part (Strang halves) around @3's step. Every reaction is local: it
@@ -27,9 +28,10 @@ Laws (§2.2), with c = n/V at the declared volume V and m the scheduled multipli
   null and `max_rate_mM_per_s` V_max >= 0 (the other case's key is refused, with the reason);
   `saturation_mM` K_M > 0; reactants exactly {S: 1}, so no other species is consumed without
   appearing in the rate;
-* `cells.species_reaction.ideal_detailed_balance_mass_action@1` (passive): J = m V c0 k_f [prod a^alpha -
-  exp(sum nu mu°/RT) prod a^beta], a = c/c0, `forward_rate_per_s` k_f > 0; closed, no factors,
-  each side of molecularity <= 3; through laws/reactions/mass_action.reversible_flux, unchanged;
+* `cells.species_reaction.ideal_detailed_balance_mass_action@1` (passive):
+  J = m V c0 k_f [prod a^alpha - exp(sum nu mu°/RT) prod a^beta], a = c/c0,
+  `forward_rate_per_s` k_f > 0; closed, no factors, each side of molecularity <= 3; through
+  laws/reactions/mass_action.reversible_flux, unchanged;
 * factors on driven laws (they multiply): `hill_activation` x^n/(K^n + x^n) and `hill_inhibition`
   K^n/(K^n + x^n), `half_saturation_mM` K > 0 and `hill_coefficient` n > 0, the species x read.
 Mass action consumes only its reactants (nu < 0 implies alpha >= 1), Michaelis-Menten only S, and
@@ -104,7 +106,8 @@ its reaction's.
 Refusals at the definition (§2.5): the cases above; a held-bath site; more than 1,024 species per
 world (D150's cap: FR-43 / D315, 16 by FR-9 / D165); an identity that differs from a D150
 operator's; a turnover route on a (species, node) a reaction writes (one local-kinetics writer per
-row, §1.1); a cell route on a slot that cells.operator.scheduled_cell_replacement@1 replaces (§2.1); RK4 (§4.6);
+row, §1.1); a cell route on a slot that cells.operator.scheduled_cell_replacement@1 replaces
+(§2.1); RK4 (§4.6);
 every provider or closer of the outside masks and anchors (CONFLICTS_VIEW: insertion@1 and @2,
 and the lumens); the bridge (cells.operator.cytoplasmic_bridge_closure@1) and out-of-scope
 features beside cells.operator.isopotential_partition@1 (check_partition_composition: only
@@ -165,6 +168,7 @@ import numpy as np
 from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
+from cells.execution.errors import NumericalError
 from cells.laws.electrochemistry import R
 from cells.laws.reactions import rapid_proton_buffer
 from cells.models import pump_composite_adapter as adapter
@@ -804,6 +808,7 @@ def _witness_side(raw, allowed, name, step_id, which):
                 f"positive integer counts ({which} {sp!r}: {count!r})"
             )
         out.append((sp, count))
+    out.sort(key=lambda item: item[0])
     return tuple(out)
 
 
@@ -930,7 +935,7 @@ def _parse_lumped_witness(raw, listed, mu_by_name, reactants, products, name):
             f"{dict(sorted(witness_net.items()))} does not match the lumped reaction's net "
             f"stoichiometry {dict(sorted(lumped_net.items()))}"
         )
-    lumped_dg = math.fsum(float(v) * mu_by_name[sp] for sp, v in lumped_net.items())
+    lumped_dg = math.fsum(float(v) * mu_by_name[sp] for sp, v in sorted(lumped_net.items()))
     witness_dg = math.fsum(step_dgs)
     tol = WITNESS_THERMO_RT_TOL * max(1.0, abs(lumped_dg))
     if abs(witness_dg - lumped_dg) > tol:
@@ -948,8 +953,8 @@ def _witness_to_dict(witness):
     for st in witness.steps:
         entry = {
             "id": st.id,
-            "reactants": dict(st.reactants),
-            "products": dict(st.products),
+            "reactants": dict(sorted(st.reactants, key=lambda item: item[0])),
+            "products": dict(sorted(st.products, key=lambda item: item[0])),
         }
         if st.standard_delta_g_RT is not None:
             entry["standard_delta_g_RT"] = st.standard_delta_g_RT
@@ -1194,6 +1199,7 @@ def _parse_team_ensemble(
                     f"{LAW_ID}: team {tid!r}'s species_weights names unknown species {sp!r}"
                 )
             sw_pairs.append((sp, _number(w_val, f"team {tid!r}'s weight for {sp!r}")))
+        sw_pairs.sort(key=lambda item: item[0])
         shifts_raw = t_raw.get("shifts", [])
         if type(shifts_raw) is not list:
             raise ConfigError(f"{LAW_ID}: team {tid!r}'s shifts must be a list")
@@ -1284,7 +1290,7 @@ def _ensemble_to_dict(ens):
                 "site_logit": t.site_logit,
                 "setpoint": t.setpoint,
                 "total_scale_mM": t.total_scale_mM,
-                "species_weights": dict(t.species_weights),
+                "species_weights": dict(sorted(t.species_weights, key=lambda item: item[0])),
                 **({"shifts": [_team_shift_to_dict(s) for s in t.shifts]} if t.shifts else {}),
             }
             for t in ens.teams
@@ -1445,6 +1451,7 @@ def _parse_modifiers(
                     w_pairs.append(
                         (ch_id, _number(w_val, f"reaction {name}'s team weight {ch_id!r}", low=0))
                     )
+                w_pairs.sort(key=lambda item: item[0])
                 if math.fsum(w for _, w in w_pairs) <= 0.0:
                     raise ConfigError(
                         f"{LAW_ID}: reaction {name}'s {MOD_COLLECTIVE_TEAM} weights must sum to > 0"
@@ -1579,6 +1586,11 @@ def _parse_modifiers(
                     f"{LAW_ID}: reaction {name}'s {MOD_POWER_BINDING} exponent must be a positive "
                     f"integer >= 1 (got {exp_m!r})"
                 )
+            if exp_m > (1 << 63) - 1:
+                raise ConfigError(
+                    f"{LAW_ID}: reaction {name}'s {MOD_POWER_BINDING} exponent exceeds int64 range "
+                    f"(got {exp_m!r})"
+                )
             out.append(
                 ConstitutiveModifier(kind=kind, species=sp, reference_mM=x_ref, exponent=exp_m)
             )
@@ -1688,7 +1700,7 @@ def _modifier_to_dict(mod):
     if mod.kind == MOD_COLLECTIVE_TEAM:
         out = {"kind": mod.kind, "mode": mod.mode}
         if mod.mode == "weighted":
-            out["weights"] = dict(mod.weights)
+            out["weights"] = dict(sorted(mod.weights, key=lambda item: item[0]))
         else:
             out["channel"] = mod.channel
         if mod.inline_ensemble is not None:
@@ -1866,6 +1878,8 @@ def _reaction(
                 f"{LAW_ID}: passive reaction {name} has side molecularity above "
                 f"{EXTENDED_MAX_MOLECULARITY} (reactants={alpha}, products={beta})"
             )
+        reactants = tuple(sorted(reactants, key=lambda item: item[0]))
+        products = tuple(sorted(products, key=lambda item: item[0]))
         catalyst = raw["catalyst"]
         if catalyst is not None:
             if type(catalyst) is not str or catalyst not in listed:
@@ -1908,6 +1922,7 @@ def _reaction(
             sat_pairs.append(
                 (sp, _number(km_val, f"{name}'s saturation_mM[{sp!r}]", low=0, strict=True))
             )
+        sat_pairs.sort(key=lambda item: item[0])
         saturation_map = tuple(sat_pairs)
         if "lumped_elementary_witness" in raw and raw["lumped_elementary_witness"] is not None:
             witness = _parse_lumped_witness(
@@ -2131,7 +2146,7 @@ def reactions_to_dict(declaration):
                 {
                     "catalyst": r.catalyst,
                     key: r.rate_constant,
-                    "saturation_mM": dict(r.saturation_map),
+                    "saturation_mM": dict(sorted(r.saturation_map, key=lambda item: item[0])),
                     "denominator": r.denominator,
                     "affinity_share": r.affinity_share,
                 }
@@ -2191,7 +2206,7 @@ def parameters(reaction):
         key = CATALYTIC_RATE if reaction.catalyst is not None else MAX_RATE
         values = {
             key: reaction.rate_constant,
-            "saturation_mM": dict(reaction.saturation_map),
+            "saturation_mM": dict(sorted(reaction.saturation_map, key=lambda item: item[0])),
             "denominator": reaction.denominator,
             "affinity_share": reaction.affinity_share,
         }
@@ -2505,7 +2520,9 @@ def _volume_read_nodes(spec, declaration):
             target.update(index[pt.outside_node] for pt in decl.ports if pt.outside_node in index)
     if not (cfe_neutral_ports or cfe_buffered_ports):
         return common.finite_nodes(spec)
-    routed_out = {index[r.node] for r in declaration.routes if r.kind == "outside" and r.node in index}
+    routed_out = {
+        index[r.node] for r in declaration.routes if r.kind == "outside" and r.node in index
+    }
     buf_decl = dict(getattr(spec.model, "kinds", ())).get("cells.kind.rapid_proton_buffer@1")
     buf_out = set()
     if buf_decl is not None:
@@ -2518,7 +2535,9 @@ def _volume_read_nodes(spec, declaration):
             buf_out = {index[n] for n in buf_nodes if n in index}
         elif hasattr(buf_decl, "closure_rows"):
             buf_out = {index[n] for _, n in buf_decl.closure_rows if n in index}
-    return tuple(sorted((((finite - cfe_neutral_ports) | buf_out) - cfe_buffered_ports) | routed_out))
+    return tuple(
+        sorted((((finite - cfe_neutral_ports) | buf_out) - cfe_buffered_ports) | routed_out)
+    )
 
 
 def check_partition_composition(spec, declaration):
@@ -4529,7 +4548,7 @@ def _bind_constitutive_modifiers(declaration):
             ens.team_gain,
         )
         team_ens_abund[info["team_ens_idx"][t_idx], t_idx] = team.abundance
-        for k_w, (sp, w_v) in enumerate(team.species_weights):
+        for k_w, (sp, w_v) in enumerate(sorted(team.species_weights, key=lambda item: item[0])):
             tw_sp[t_idx, k_w] = row[sp]
             tw_val[t_idx, k_w] = float(w_v)
             tw_valid[t_idx, k_w] = True
@@ -4586,7 +4605,7 @@ def _bind_constitutive_modifiers(declaration):
     n_wt = len(wt_list)
     wt_weights = np.zeros((n_wt, n_teams), dtype=np.float64)
     for wi, pairs in enumerate(wt_list):
-        for ch_id, w_v in pairs:
+        for ch_id, w_v in sorted(pairs, key=lambda item: item[0]):
             wt_weights[wi, info["team_index"][ch_id]] = float(w_v)
 
     # Workload competition tables.
@@ -5402,11 +5421,12 @@ def evaluate_constitutive_modifiers(
     pb_pos = pos_a[safe_pb_sp, mod_node]
     pb_nn = nonneg_a[safe_pb_sp, mod_node]
     pb_zero = is_pb & pb_nn & ~pb_pos
-    pb_ok = xp.all(xp.where(is_pb & mod_node_active, pb_nn, True))
     safe_pb_f0 = xp.where(is_pb, f0, 1.0)
     safe_pb_log_c = xp.where(is_pb & pb_pos, log_c[safe_pb_sp, mod_node], 0.0)
     pb_exp = xp.where(is_pb, int1.astype(xp.float64), 0.0)
     pb_log = pb_exp * (safe_pb_log_c - xp.log(safe_pb_f0))
+    pb_finite = (~pb_pos) | (xp.isfinite(pb_log) & (pb_log <= LOG_EXP_MAX))
+    pb_ok = xp.all(xp.where(is_pb & mod_node_active, pb_nn & pb_finite, True))
     mod_log = xp.where(is_pb & pb_pos, pb_log, mod_log)
     mod_zero = mod_zero | pb_zero
 
@@ -5463,6 +5483,20 @@ def evaluate_constitutive_modifiers(
     route_log_mod = xp.where(
         route_mod_active, species_sum(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
     )
+    mod_finite = xp.all(
+        xp.where(
+            mod_node_active & ~mod_zero,
+            xp.isfinite(mod_log) & (mod_log <= LOG_EXP_MAX),
+            True,
+        )
+    )
+    route_mod_finite = xp.all(
+        xp.where(
+            route_mod_active & active_node[net.node],
+            xp.isfinite(route_log_mod) & (route_log_mod <= LOG_EXP_MAX),
+            True,
+        )
+    )
     mod_valid = (
         vol_valid
         & team_valid
@@ -5470,9 +5504,8 @@ def evaluate_constitutive_modifiers(
         & pb_ok
         & cw_valid
         & pr_ok
-        & xp.all(
-            xp.where(route_mod_active & active_node[net.node], xp.isfinite(route_log_mod), True)
-        )
+        & mod_finite
+        & route_mod_finite
     )
     return route_log_mod, route_mod_active, mod_valid
 
@@ -5553,7 +5586,8 @@ def _extended_route_rates(
     log_f = _placed(log_f_slot, slots, kind.shape, xp=xp)
     log_phi_all = entity_sum(log_f, axis=1, xp=xp)
 
-    # FR-89 passive saturable detailed-balance branch (log-space ratios, common_modular / independent).
+    # FR-89 passive saturable detailed-balance branch (log-space ratios;
+    # common_modular / independent).
     is_ps = net.passive_saturable
     has_mods = _has_constitutive_modifiers(p)
     if has_mods:
@@ -5821,7 +5855,8 @@ def _h_spectral_bound(net, forward, reverse, safe_denom, h, *, xp):
 
 
 def _spectral_bound(net, forward, reverse, safe_denom, *, xp):
-    """O(entries) equilibrium spectral upper bound rho_bound [node] = min(sum_r Lambda_r, max_s G_s)."""
+    """O(entries) equilibrium spectral upper bound rho_bound [node] =
+    min(sum_r Lambda_r, max_s G_s)."""
     return _h_spectral_bound(net, forward, reverse, safe_denom, 1.0, xp=xp)
 
 
@@ -5915,7 +5950,8 @@ def _extended_stage_rates_buffered(
 
 
 class ExtendedStep(NamedTuple):
-    """One FR-89 extended half-step with spectral contraction diagnostic and exact per-route heat."""
+    """One FR-89 extended half-step with spectral contraction diagnostic and exact per-route
+    heat."""
 
     dn: object
     extent: object
@@ -6092,7 +6128,9 @@ def _extended_half_step_terms(
         safe_dn_h = xp.where(big_dn, dn_h, 1.0)
         mu_h_corr = xp.where(
             buf.buffered,
-            xp.where(big_dn, binding_change / safe_dn_h, net.RT * (xp.log(safe_h0) - xp.log(safe_H0))),
+            xp.where(
+                big_dn, binding_change / safe_dn_h, net.RT * (xp.log(safe_h0) - xp.log(safe_H0))
+            ),
             0.0,
         )
         potential = potential + xp.where(buf.has_proton_row[:, None], mu_h_corr[None, :], 0.0)
@@ -6536,7 +6574,7 @@ def _modifier_signature_part(declaration):
             tuple(
                 (
                     t.id,
-                    tuple(sp for sp, _ in t.species_weights),
+                    tuple(sorted(sp for sp, _ in t.species_weights)),
                     tuple(shift_sig(s) for s in t.shifts),
                 )
                 for t in ens.teams
@@ -6551,7 +6589,7 @@ def _modifier_signature_part(declaration):
                 m.kind,
                 m.mode,
                 m.channel,
-                tuple(ch for ch, _ in m.weights),
+                tuple(sorted(ch for ch, _ in m.weights)),
                 None if m.inline_ensemble is None else ens_sig(m.inline_ensemble),
             )
         if m.kind == MOD_WORKLOAD_COMPETITION:
@@ -6611,7 +6649,7 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
             "index": i,
             "id": s.identity.id,
             "standard_mu_RT": float(s.standard_mu_RT),
-            "moieties": dict(moiety_counts(s)),
+            "moieties": dict(sorted(moiety_counts(s).items())),
             "counter_ion": bool(s.counter_ion),
             "valence": int(valence[s.identity.id]) if valence is not None else None,
         }
@@ -6656,7 +6694,7 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
                         "total_scale_mM": float(t.total_scale_mM),
                         "species_weights": [
                             {"species": sp, "species_index": row[sp], "weight": float(w)}
-                            for sp, w in t.species_weights
+                            for sp, w in sorted(t.species_weights, key=lambda item: item[0])
                         ],
                         "shifts": [_export_shift(sh, "local") for sh in t.shifts],
                     }
@@ -6740,7 +6778,10 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
             if m.kind == MOD_COLLECTIVE_TEAM:
                 if m.mode == "weighted":
                     md["weighted_index"] = info["wt_map"][(r.id, m_pos)]
-                    md["team_indices"] = {ch: info["team_index"][ch] for ch, _ in m.weights}
+                    md["team_indices"] = {
+                        ch: info["team_index"][ch]
+                        for ch, _ in sorted(m.weights, key=lambda item: item[0])
+                    }
                 else:
                     md["channel_index"] = info["channel_index"][m.channel]
             elif m.kind == MOD_WORKLOAD_COMPETITION:
@@ -6785,7 +6826,7 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
                                 "species_index": row.get(sp),
                                 "count": int(c),
                             }
-                            for sp, c in st.reactants
+                            for sp, c in sorted(st.reactants, key=lambda item: item[0])
                         ],
                         "products": [
                             {
@@ -6793,7 +6834,7 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
                                 "species_index": row.get(sp),
                                 "count": int(c),
                             }
-                            for sp, c in st.products
+                            for sp, c in sorted(st.products, key=lambda item: item[0])
                         ],
                         "standard_delta_g_RT": st_dg,
                         "equilibrium_constant": (
@@ -6820,11 +6861,11 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
                 "sites": {k: v if v == "all" else list(v) for k, v in r.sites},
                 "reactants": [
                     {"species": sp, "species_index": row[sp], "count": int(c)}
-                    for sp, c in r.reactants
+                    for sp, c in sorted(r.reactants, key=lambda item: item[0])
                 ],
                 "products": [
                     {"species": sp, "species_index": row[sp], "count": int(c)}
-                    for sp, c in r.products
+                    for sp, c in sorted(r.products, key=lambda item: item[0])
                 ],
                 "net_stoichiometry": net_stoich,
                 "reactant_molecularity": int(alpha),
@@ -6843,7 +6884,10 @@ def export_extended_reaction_graph(declaration_or_spec, spec=None):
                     "catalyst": r.catalyst,
                     "catalyst_index": row[r.catalyst] if r.catalyst is not None else None,
                     "saturation_mM": (
-                        {sp: float(v) for sp, v in r.saturation_map}
+                        {
+                            sp: float(v)
+                            for sp, v in sorted(r.saturation_map, key=lambda item: item[0])
+                        }
                         if r.law == PASSIVE_SATURABLE_LAW
                         else r.saturation_mM
                     ),
@@ -7092,7 +7136,7 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
         has_mods = _has_constitutive_modifiers(p)
         mod_kw = _constitutive_modifier_kwargs(p, motor_cw, external_signals)
         if has_mods:
-            rates, _, mod_valid = _extended_route_rates(
+            rates, gross, mod_valid = _extended_route_rates(
                 n, net, p, xp=np, include_consumption=False, return_mod_valid=True, **mod_kw
             )
             if not bool(mod_valid):
@@ -7101,23 +7145,40 @@ class ExtendedLocalSpeciesReactions(LocalSpeciesReactions):
                     "modifier evaluation in observe"
                 )
         else:
-            rates, _ = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
+            rates, gross = _extended_route_rates(n, net, p, xp=np, include_consumption=False)
         rate = np.asarray(rates.rate)
+        forward, reverse = np.asarray(gross[0]), np.asarray(gross[1])
         passive_mask = (
             net.passive
             if (active is None and outside_active is None)
             else (net.passive & net.mask[net.node])
         )
         affinity = np.where(passive_mask, np.asarray(rates.affinity), 0.0)
+        if not (
+            np.all(np.isfinite(rate))
+            and np.all(np.isfinite(forward))
+            and np.all(np.isfinite(reverse))
+            and np.all(np.isfinite(affinity))
+        ):
+            raise NumericalError(
+                f"{LAW_ID}: non-finite reaction rate, unidirectional flux, or affinity in observe"
+            )
         columns["reaction_rate_fmol_per_s"] = rate
         columns["reaction_affinity_RT"] = affinity
-        big_r = np.abs(rate) > 1e290
+        active_passive = net.passive & net.on
         diss = np.where(
-            big_r,
-            np.where(big_r, rate, 0.0) * (net.RT * np.where(big_r, affinity, 0.0)),
-            net.RT * np.where(big_r, 0.0, rate) * affinity,
+            active_passive,
+            _safe_scale_product(
+                np.broadcast_to(net.RT, rate.shape),
+                np.where(active_passive, rate, 0.0),
+                np.where(active_passive, affinity, 0.0),
+                xp=np,
+            ),
+            0.0,
         )
-        columns["reaction_dissipation_rate_pJ_per_s"] = np.where(net.passive & net.on, diss, 0.0)
+        if not np.all(np.isfinite(diss)):
+            raise NumericalError(f"{LAW_ID}: non-finite reaction dissipation rate in observe")
+        columns["reaction_dissipation_rate_pJ_per_s"] = diss
         return columns
 
 

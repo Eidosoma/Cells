@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from time import perf_counter
 from types import MappingProxyType
 from typing import Any, Literal, NamedTuple
@@ -906,40 +906,134 @@ class EndpointParityError(NumericalError):
         self.report = report
 
 
-def _iter_named_leaves(obj: Any, prefix: str = "") -> list[tuple[str, np.ndarray]]:
-    """Flatten Checkpoint / NamedTuple / dict / array endpoint into ``(name, ndarray)`` pairs."""
-    if hasattr(obj, "final") and hasattr(obj.final, "state"):
-        obj = obj.final
-    if hasattr(obj, "state") and hasattr(obj, "step_index") and hasattr(obj, "time"):
-        obj = obj.state
-    if isinstance(obj, Mapping):
-        out: list[tuple[str, np.ndarray]] = []
-        for k, v in obj.items():
-            sub = f"{prefix}.{k}" if prefix else str(k)
-            out.extend(_iter_named_leaves(v, sub))
-        return out
-    if hasattr(obj, "_fields"):
-        out = []
-        for field_name in obj._fields:
-            sub = f"{prefix}.{field_name}" if prefix else field_name
-            out.extend(_iter_named_leaves(getattr(obj, field_name), sub))
-        return out
-    if isinstance(obj, (tuple, list)):
-        out = []
-        for idx, item in enumerate(obj):
-            sub = f"{prefix}[{idx}]" if prefix else f"[{idx}]"
-            out.extend(_iter_named_leaves(item, sub))
-        return out
-    arr = np.asarray(obj)
-    return [(prefix or "value", arr)]
+@dataclass(frozen=True)
+class _EndpointSnapshot:
+    """Immutable, independent deep snapshot of one world's endpoint wrapper, schema, and leaves."""
+
+    wrapper_kind: tuple[Any, ...]
+    kind_label: str
+    meta: tuple[int, float, int | None] | None
+    structure: Any
+    leaves: tuple[tuple[str, np.ndarray], ...]
 
 
-def _extract_checkpoint_meta(obj: Any) -> tuple[int, float, int] | None:
+def _type_tag(obj: Any) -> tuple[str, str]:
+    cls = type(obj)
+    return (cls.__module__, cls.__qualname__)
+
+
+def _extract_checkpoint_meta(obj: Any) -> tuple[int, float, int | None] | None:
     if hasattr(obj, "final") and hasattr(obj.final, "step_index"):
         obj = obj.final
-    if hasattr(obj, "step_index") and hasattr(obj, "time") and hasattr(obj, "event_index"):
-        return int(obj.step_index), float(obj.time), int(obj.event_index)
+    if hasattr(obj, "step_index") and hasattr(obj, "time"):
+        t_val = float(obj.time)
+        if not math.isfinite(t_val):
+            raise EndpointParityError(f"Endpoint checkpoint metadata has non-finite time {t_val!r}")
+        raw_ev = getattr(obj, "event_index", None)
+        ev_idx = None if raw_ev is None else int(raw_ev)
+        return int(obj.step_index), t_val, ev_idx
     return None
+
+
+def _snapshot_tree(obj: Any, prefix: str = "") -> tuple[Any, list[tuple[str, np.ndarray]]]:
+    """Capture structural type/container schema and independent immutable array leaf copies."""
+    if isinstance(obj, Mapping):
+        leaves: list[tuple[str, np.ndarray]] = []
+        items_struct: list[tuple[Any, Any]] = []
+        for k, v in obj.items():
+            sub = f"{prefix}.{k}" if prefix else str(k)
+            s, sub_leaves = _snapshot_tree(v, sub)
+            items_struct.append((k, s))
+            leaves.extend(sub_leaves)
+        return ("mapping", tuple(items_struct)), leaves
+    if isinstance(obj, tuple) and hasattr(obj, "_fields"):
+        leaves = []
+        field_structs: list[Any] = []
+        for field_name in obj._fields:
+            sub = f"{prefix}.{field_name}" if prefix else field_name
+            s, sub_leaves = _snapshot_tree(getattr(obj, field_name), sub)
+            field_structs.append(s)
+            leaves.extend(sub_leaves)
+        return ("namedtuple", _type_tag(obj), tuple(obj._fields), tuple(field_structs)), leaves
+    if is_dataclass(obj) and not isinstance(obj, type):
+        leaves = []
+        dc_fields = tuple(f.name for f in fields(obj))
+        field_structs = []
+        for field_name in dc_fields:
+            sub = f"{prefix}.{field_name}" if prefix else field_name
+            s, sub_leaves = _snapshot_tree(getattr(obj, field_name), sub)
+            field_structs.append(s)
+            leaves.extend(sub_leaves)
+        return ("dataclass", _type_tag(obj), dc_fields, tuple(field_structs)), leaves
+    if isinstance(obj, tuple):
+        leaves = []
+        item_structs: list[Any] = []
+        for idx, item in enumerate(obj):
+            sub = f"{prefix}[{idx}]" if prefix else f"[{idx}]"
+            s, sub_leaves = _snapshot_tree(item, sub)
+            item_structs.append(s)
+            leaves.extend(sub_leaves)
+        return ("tuple", tuple(item_structs)), leaves
+    if isinstance(obj, list):
+        leaves = []
+        item_structs = []
+        for idx, item in enumerate(obj):
+            sub = f"{prefix}[{idx}]" if prefix else f"[{idx}]"
+            s, sub_leaves = _snapshot_tree(item, sub)
+            item_structs.append(s)
+            leaves.extend(sub_leaves)
+        return ("list", tuple(item_structs)), leaves
+    if isinstance(obj, (str, bytes)) or obj is None:
+        raise EndpointParityError(
+            f"Unsupported non-numeric endpoint leaf {prefix or 'value'!r} of type "
+            f"{type(obj).__name__}"
+        )
+    arr = np.array(obj, copy=True, order="C")
+    if arr.dtype == np.dtype("O"):
+        raise EndpointParityError(
+            f"Unsupported object-dtype endpoint leaf {prefix or 'value'!r} of type "
+            f"{type(obj).__name__}"
+        )
+    arr.setflags(write=False)
+    return "leaf", [(prefix or "value", arr)]
+
+
+def _snapshot_endpoint(obj: Any) -> _EndpointSnapshot:
+    """Create an independent immutable snapshot of an endpoint (wrapper, metadata, schema, data)."""
+    if isinstance(obj, _EndpointSnapshot):
+        return obj
+    if hasattr(obj, "final") and hasattr(obj.final, "state"):
+        ckpt = obj.final
+        wrapper_kind: tuple[Any, ...] = ("windowed_result", _type_tag(obj), _type_tag(ckpt))
+        kind_label = f"{type(obj).__name__}({type(ckpt).__name__})"
+        meta = _extract_checkpoint_meta(ckpt)
+        inner = ckpt.state
+    elif hasattr(obj, "state") and hasattr(obj, "step_index") and hasattr(obj, "time"):
+        wrapper_kind = ("checkpoint", _type_tag(obj))
+        kind_label = type(obj).__name__
+        meta = _extract_checkpoint_meta(obj)
+        inner = obj.state
+    else:
+        wrapper_kind = ("raw",)
+        kind_label = type(obj).__name__
+        meta = None
+        inner = obj
+    structure, leaves = _snapshot_tree(inner)
+    return _EndpointSnapshot(
+        wrapper_kind=wrapper_kind,
+        kind_label=kind_label,
+        meta=meta,
+        structure=structure,
+        leaves=tuple(leaves),
+    )
+
+
+def _iter_named_leaves(obj: Any, prefix: str = "") -> list[tuple[str, np.ndarray]]:
+    """Flatten Checkpoint / NamedTuple / dict / array endpoint into ``(name, ndarray)`` pairs."""
+    if not prefix:
+        return list(_snapshot_endpoint(obj).leaves)
+    _, leaves = _snapshot_tree(obj, prefix)
+    return leaves
 
 
 def _endpoints_mapping(result: Any) -> Mapping[int, Any]:
@@ -981,6 +1075,8 @@ def verify_endpoint_parity(
     m2 = _endpoints_mapping(pass2_endpoints)
     if expected_worlds is not None:
         expected_tuple = tuple(expected_worlds)
+        if not expected_tuple:
+            raise ConfigError("expected_worlds cannot be empty")
         expected_set = set(expected_tuple)
         actual_set = set(m2.keys())
         missing = [wid for wid in expected_tuple if wid not in actual_set]
@@ -1012,14 +1108,24 @@ def verify_endpoint_parity(
                 f"Hero world {wid!r} present in Pass 2 is missing from Pass 1 endpoints"
             )
         e1, e2 = m1[wid], m2[wid]
-        meta1, meta2 = _extract_checkpoint_meta(e1), _extract_checkpoint_meta(e2)
-        if meta1 is not None and meta2 is not None and meta1 != meta2:
+        snap1 = _snapshot_endpoint(e1)
+        snap2 = _snapshot_endpoint(e2)
+        if snap1.wrapper_kind != snap2.wrapper_kind:
             raise EndpointParityError(
-                f"Hero world {wid!r} checkpoint metadata drifted between Pass 1 {meta1} "
-                f"and Pass 2 {meta2}"
+                f"Hero world {wid!r} endpoint structure/type mismatch between Pass 1 "
+                f"({snap1.kind_label}) and Pass 2 ({snap2.kind_label})"
             )
-        leaves1 = _iter_named_leaves(e1)
-        leaves2 = _iter_named_leaves(e2)
+        if snap1.meta != snap2.meta:
+            raise EndpointParityError(
+                f"Hero world {wid!r} checkpoint metadata drifted between Pass 1 {snap1.meta} "
+                f"and Pass 2 {snap2.meta}"
+            )
+        if snap1.structure != snap2.structure:
+            raise EndpointParityError(
+                f"Hero world {wid!r} endpoint field structure changed between Pass 1 and Pass 2"
+            )
+        leaves1 = snap1.leaves
+        leaves2 = snap2.leaves
         if [k for k, _ in leaves1] != [k for k, _ in leaves2]:
             raise EndpointParityError(
                 f"Hero world {wid!r} endpoint field structure changed between Pass 1 and Pass 2"
@@ -1031,14 +1137,15 @@ def verify_endpoint_parity(
                     f"Hero world {wid!r} field {fname!r} shape/dtype mismatch: "
                     f"Pass 1 {(a1.shape, str(a1.dtype))} vs Pass 2 {(a2.shape, str(a2.dtype))}"
                 )
-            if np.issubdtype(a1.dtype, np.floating) and not (
-                np.all(np.isfinite(a1)) and np.all(np.isfinite(a2))
-            ):
+            is_float_or_complex = np.issubdtype(a1.dtype, np.floating) or np.issubdtype(
+                a1.dtype, np.complexfloating
+            )
+            if is_float_or_complex and not (np.all(np.isfinite(a1)) and np.all(np.isfinite(a2))):
                 raise EndpointParityError(
                     f"Hero world {wid!r} field {fname!r} contains non-finite values"
                 )
             exact = np.array_equal(a1, a2)
-            if exact and np.issubdtype(a1.dtype, np.floating):
+            if exact and is_float_or_complex:
                 # Check bit pattern too when strict bitwise equality is requested
                 exact = bool(
                     np.array_equal(
@@ -1052,9 +1159,14 @@ def verify_endpoint_parity(
                 diff = 0.0
                 rel = 0.0
             else:
-                abs_arr = np.abs(a1.astype(np.float64) - a2.astype(np.float64))
+                calc_dtype = (
+                    np.complex128 if np.issubdtype(a1.dtype, np.complexfloating) else np.float64
+                )
+                a1_c = a1.astype(calc_dtype)
+                a2_c = a2.astype(calc_dtype)
+                abs_arr = np.abs(a1_c - a2_c)
                 diff = float(np.max(abs_arr))
-                denom = np.maximum(np.abs(a1.astype(np.float64)), np.abs(a2.astype(np.float64)))
+                denom = np.maximum(np.abs(a1_c), np.abs(a2_c))
                 safe_denom = np.where(denom > 0.0, denom, 1.0)
                 rel = float(np.max(np.where(denom > 0.0, abs_arr / safe_denom, abs_arr)))
             world_max = max(world_max, diff)
@@ -1136,12 +1248,28 @@ def _default_subset_batch(spec: Any, selected: tuple[int, ...]) -> Any:
     )
 
 
-def _subset_checkpoints(checkpoints: Any, selected: tuple[int, ...]) -> Any:
+def _subset_checkpoints(
+    checkpoints: Any, selected: tuple[int, ...], *, ensemble: Any = None
+) -> Any:
     if checkpoints is None:
         return None
     if isinstance(checkpoints, Mapping):
-        return {wid: checkpoints[wid] for wid in selected if wid in checkpoints}
+        missing = [wid for wid in selected if wid not in checkpoints]
+        if missing:
+            raise ConfigError(f"Selected hero world ID(s) {missing!r} missing from checkpoints")
+        return {wid: checkpoints[wid] for wid in selected}
     if isinstance(checkpoints, (list, tuple)):
+        if isinstance(ensemble, Mapping) or (
+            ensemble is not None and type(ensemble).__name__ == "BatchSpec"
+        ):
+            raise ConfigError(
+                "Sequence checkpoints cannot be indexed by world IDs for a "
+                f"{type(ensemble).__name__} ensemble; pass a Mapping keyed by world ID"
+            )
+        n = len(checkpoints)
+        bad = [idx for idx in selected if idx < 0 or idx >= n]
+        if bad:
+            raise ConfigError(f"Selected hero checkpoint indices {bad!r} out of range [0, {n})")
         chosen = [checkpoints[idx] for idx in selected]
         return tuple(chosen) if isinstance(checkpoints, tuple) else chosen
     return checkpoints
@@ -1267,21 +1395,45 @@ def replay_selected_worlds(
     # Resolve selected hero world IDs
     sel_start = perf_counter()
     if hero_indices is not None:
+        if isinstance(hero_indices, (str, bytes)) or not isinstance(hero_indices, Sequence):
+            raise ConfigError("hero_indices must be a non-empty sequence of integers")
         raw_indices = list(hero_indices)
         if not raw_indices or any(type(i) is not int for i in raw_indices):
             raise ConfigError("hero_indices must be a non-empty sequence of integers")
+        if len(set(raw_indices)) != len(raw_indices):
+            raise ConfigError(f"hero_indices contain duplicates: {raw_indices!r}")
         if isinstance(spec_or_ensemble, BatchSpec):
             n = len(spec_or_ensemble.worlds)
             if any(i < 0 or i >= n for i in raw_indices):
                 raise ConfigError(f"hero_indices {raw_indices!r} out of range [0, {n})")
             chosen = tuple(spec_or_ensemble.worlds[i].world_id for i in raw_indices)
-        else:
+        elif isinstance(spec_or_ensemble, Mapping):
+            ordered_keys = list(spec_or_ensemble.keys())
+            n = len(ordered_keys)
+            if any(i < 0 or i >= n for i in raw_indices):
+                raise ConfigError(f"hero_indices {raw_indices!r} out of range [0, {n})")
+            chosen = tuple(ordered_keys[i] for i in raw_indices)
+        elif isinstance(spec_or_ensemble, (list, tuple)):
+            n = len(spec_or_ensemble)
+            if any(i < 0 or i >= n for i in raw_indices):
+                raise ConfigError(f"hero_indices {raw_indices!r} out of range [0, {n})")
             chosen = tuple(raw_indices)
+        else:
+            raise ConfigError(
+                f"hero_indices positional selection requires BatchSpec, Mapping, or list/tuple "
+                f"ensemble, got {type(spec_or_ensemble).__name__}; use selected_worlds or "
+                "select_heroes for custom ensemble containers"
+            )
     elif selected_worlds is not None:
+        if isinstance(selected_worlds, (str, bytes)) or not isinstance(selected_worlds, Sequence):
+            raise ConfigError("selected_worlds must be a non-empty sequence of integer world IDs")
         chosen = tuple(selected_worlds)
     else:
         assert select_heroes is not None
-        chosen = tuple(select_heroes(pass1))
+        raw_selected = select_heroes(pass1)
+        if isinstance(raw_selected, (str, bytes)) or not isinstance(raw_selected, Sequence):
+            raise ConfigError("select_heroes must return a non-empty sequence of integer world IDs")
+        chosen = tuple(raw_selected)
 
     if not chosen:
         raise ConfigError("Hero world selection cannot be empty")
@@ -1291,13 +1443,28 @@ def replay_selected_worlds(
         raise ConfigError(f"Selected hero worlds contain duplicates: {chosen!r}")
     select_seconds = perf_counter() - sel_start
 
+    # Snapshot ONLY the selected Pass 1 endpoints into independent immutable copies BEFORE
+    # subsetting or running Pass 2 so aliased/reused buffers mutated in Pass 2 fail closed.
+    raw_ep1 = extract_endpoints(pass1) if extract_endpoints is not None else pass1
+    m1 = _endpoints_mapping(raw_ep1)
+    pass1_world_count = len(m1)
+    pass1_snapshots: dict[int, _EndpointSnapshot] = {
+        wid: _snapshot_endpoint(m1[wid]) for wid in chosen if wid in m1
+    }
+
     # Subset ensemble & initial checkpoints for Pass 2
     sub_ensemble = (
         subset_fn(spec_or_ensemble, chosen)
         if subset_fn is not None
         else _default_subset_batch(spec_or_ensemble, chosen)
     )
-    sub_checkpoints = _subset_checkpoints(checkpoints, chosen)
+    sub_checkpoints = _subset_checkpoints(checkpoints, chosen, ensemble=spec_or_ensemble)
+
+    missing_p1 = [wid for wid in chosen if wid not in pass1_snapshots]
+    if missing_p1:
+        raise EndpointParityError(
+            f"Selected hero world(s) {missing_p1!r} missing from Pass 1 endpoints"
+        )
 
     # Pass 2: deterministic hero replay under viz / forensic recording
     p2_start = perf_counter()
@@ -1320,10 +1487,14 @@ def replay_selected_worlds(
 
     # Strict fail-closed endpoint parity check BEFORE returning
     ver_start = perf_counter()
-    ep1 = extract_endpoints(pass1) if extract_endpoints is not None else pass1
     ep2 = extract_endpoints(pass2) if extract_endpoints is not None else pass2
     parity = verify_endpoint_parity(
-        ep1, ep2, rtol=rtol, atol=atol, expected_worlds=chosen
+        pass1_snapshots,
+        ep2,
+        rtol=rtol,
+        atol=atol,
+        pass1_world_count=pass1_world_count,
+        expected_worlds=chosen,
     )
     verify_seconds = perf_counter() - ver_start
 

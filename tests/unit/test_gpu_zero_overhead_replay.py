@@ -27,7 +27,9 @@ import json
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NamedTuple
 
 import jax
@@ -58,6 +60,7 @@ from cells.execution.hero_replay import (
     verify_endpoint_parity,
 )
 from cells.execution.row_checks import has_gpu_deterministic_ops_flag
+from cells.execution.state import Checkpoint
 from cells.execution.vector_windows import (
     WorldCheckError,
     _compiled_vector_window,
@@ -663,22 +666,23 @@ def test_viz_refusals_world_and_heterogeneous_clocks(monkeypatch):
     assert vt_dt.step_indices[:, 1].tolist() == [0, 5, 10]
 
 
+def _toggle_every_step(state, control, params, active):
+    per_step = jnp.sum(jnp.abs(params.pump_capacity * control.pump * 1e-3)) * 0.0001
+    step_num = jnp.round(jnp.sum(state.pump_dissipated_energy_pJ) / per_step).astype(jnp.int32)
+    return jnp.array([step_num & 1], dtype=jnp.int32)
+
+
 def test_forensic_discrete_events_preserved_and_viz_overflow_exposed(monkeypatch):
     """M2 regressions: forensic preserves discrete_events & VizTrajectory exposes overflow."""
     _patch_fast_surface_pump_step(monkeypatch)
     spec = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.001, dt=0.0001)
     wpol = WindowPolicy(10, "checkpoints")
 
-    def toggle_every_step(state, control, params, active):
-        per_step = jnp.sum(jnp.abs(params.pump_capacity * control.pump * 1e-3)) * 0.0001
-        step_num = jnp.round(jnp.sum(state.pump_dissipated_energy_pJ) / per_step).astype(jnp.int32)
-        return jnp.array([step_num & 1], dtype=jnp.int32)
-
     res_forensic = run_vector_windowed(
         spec,
         wpol,
         recording_policy=RecordingPolicy(tier="forensic", max_discrete_events_per_window=3),
-        discrete_extractor=toggle_every_step,
+        discrete_extractor=_toggle_every_step,
     )
     assert "discrete_events" in res_forensic.resources
     assert len(res_forensic.resources["discrete_events"]) == 6  # 3 cap x 2 worlds
@@ -693,7 +697,7 @@ def test_forensic_discrete_events_preserved_and_viz_overflow_exposed(monkeypatch
             viz_channels=("pump_dissipated_energy_pJ",),
             max_discrete_events_per_window=3,
         ),
-        discrete_extractor=toggle_every_step,
+        discrete_extractor=_toggle_every_step,
     )
     vt = res_viz.resources["viz_telemetry"]
     assert len(vt.discrete_events) == 6
@@ -933,6 +937,176 @@ def test_two_pass_hero_replay_and_planted_nondeterminism_refusal(monkeypatch):
             recording="viz",
             viz_stride=4,
         )
+
+    # Finding 5c Repro 1: aliased mutable buffer mutated 1 -> 2 in Pass 2 MUST fail closed
+    shared_buf = np.array([0.0], dtype=np.float64)
+    alias_calls = {"n": 0}
+
+    def aliasing_runner(sub, policy, checkpoints=None):
+        alias_calls["n"] += 1
+        shared_buf[:] = float(alias_calls["n"])
+        return {k: shared_buf for k in sub}
+
+    with pytest.raises(EndpointParityError, match="drifted between Pass 1 and Pass 2") as caught_a:
+        replay_hero(
+            {0: np.array([0.0])},
+            selected_worlds=[0],
+            runner=aliasing_runner,
+            recording="viz",
+            viz_stride=1,
+        )
+    assert caught_a.value.report is not None
+    assert caught_a.value.report.bitwise_equal is False
+    assert caught_a.value.report.max_abs_diff == pytest.approx(1.0)
+
+    # Also fail closed if Pass 2 mutates the Pass 1 returned mapping in-place
+    shared_map: dict[int, np.ndarray] = {}
+    map_calls = {"n": 0}
+
+    def mutating_map_runner(sub, policy, checkpoints=None):
+        map_calls["n"] += 1
+        for k in sub:
+            shared_map[k] = np.array([float(map_calls["n"])], dtype=np.float64)
+        return shared_map
+
+    with pytest.raises(EndpointParityError, match="drifted between Pass 1 and Pass 2"):
+        replay_hero(
+            {0: np.array([0.0])},
+            selected_worlds=[0],
+            runner=mutating_map_runner,
+            recording="viz",
+            viz_stride=1,
+        )
+
+    # Finding 5c Repro 2: Checkpoint vs raw state (and container/type swaps) MUST fail closed
+    raw_arr = np.array([1.0, 2.0], dtype=np.float64)
+    raw_dict = {"x": raw_arr}
+    raw_nt = _ToyState(x=raw_arr, v=np.array([3.0], dtype=np.float64))
+    ckpt_dict = Checkpoint(state=raw_dict, layout=None, time=0.5, step_index=5, event_index=0)
+    ckpt_arr = Checkpoint(state=raw_arr, layout=None, time=0.5, step_index=5, event_index=0)
+    ckpt_nt = Checkpoint(state=raw_nt, layout=None, time=0.5, step_index=5, event_index=0)
+
+    with pytest.raises(EndpointParityError, match="structure/type mismatch"):
+        verify_endpoint_parity({1: ckpt_dict}, {1: raw_dict})
+    with pytest.raises(EndpointParityError, match="structure/type mismatch"):
+        verify_endpoint_parity({1: ckpt_arr}, {1: raw_arr})
+    with pytest.raises(EndpointParityError, match="structure/type mismatch"):
+        verify_endpoint_parity({1: ckpt_nt}, {1: raw_nt})
+    with pytest.raises(EndpointParityError, match="structure/type mismatch"):
+        verify_endpoint_parity({1: raw_dict}, {1: ckpt_dict})
+    with pytest.raises(EndpointParityError, match="field structure changed"):
+        verify_endpoint_parity({1: raw_nt}, {1: {"x": raw_arr, "v": np.array([3.0])}})
+    with pytest.raises(EndpointParityError, match="field structure changed"):
+        verify_endpoint_parity({1: {"value": raw_arr}}, {1: raw_arr})
+    with pytest.raises(EndpointParityError, match="field structure changed"):
+        verify_endpoint_parity({1: {"a.b": raw_arr}}, {1: {"a": {"b": raw_arr}}})
+    with pytest.raises(EndpointParityError, match="field structure changed"):
+        verify_endpoint_parity({1: [raw_arr]}, {1: (raw_arr,)})
+
+    swap_calls = {"n": 0}
+
+    def ckpt_swap_runner(sub, policy, checkpoints=None):
+        swap_calls["n"] += 1
+        if swap_calls["n"] == 1:
+            return {
+                k: Checkpoint(
+                    state={"x": v.copy()}, layout=None, time=0.5, step_index=5, event_index=0
+                )
+                for k, v in sub.items()
+            }
+        return {k: {"x": v.copy()} for k, v in sub.items()}
+
+    with pytest.raises(EndpointParityError, match="structure/type mismatch"):
+        replay_hero(
+            {1: raw_arr},
+            selected_worlds=[1],
+            runner=ckpt_swap_runner,
+            recording="viz",
+            viz_stride=1,
+        )
+
+    # Finding 5c Repro 3: positional hero_indices on ordered mapping {7: ..., 0: ...}
+    ordered_ens = {7: np.array([70.0]), 0: np.array([10.0])}
+    seen_p2_keys: list[list[int]] = []
+
+    def tracking_runner(sub, policy, checkpoints=None):
+        if policy.tier == "viz":
+            seen_p2_keys.append(list(sub.keys()))
+        return {k: v * 2.0 for k, v in sub.items()}
+
+    res_pos0 = replay_hero(
+        ordered_ens,
+        hero_indices=[0],
+        runner=tracking_runner,
+        recording="viz",
+        viz_stride=1,
+    )
+    assert res_pos0.selected_worlds == (7,)
+    assert res_pos0.parity.checked_worlds == (7,)
+    assert res_pos0.parity.bitwise_equal is True
+    assert seen_p2_keys[-1] == [7]
+
+    res_pos1 = replay_hero(
+        ordered_ens,
+        hero_indices=[1],
+        runner=tracking_runner,
+        recording="viz",
+        viz_stride=1,
+    )
+    assert res_pos1.selected_worlds == (0,)
+    assert seen_p2_keys[-1] == [0]
+
+    res_by_id0 = replay_hero(
+        ordered_ens,
+        selected_worlds=[0],
+        runner=tracking_runner,
+        recording="viz",
+        viz_stride=1,
+    )
+    assert res_by_id0.selected_worlds == (0,)
+    assert seen_p2_keys[-1] == [0]
+
+    for bad_idx in ([-1], [2], [0, 0]):
+        with pytest.raises(ConfigError):
+            replay_hero(
+                ordered_ens,
+                hero_indices=bad_idx,
+                runner=tracking_runner,
+                recording="viz",
+                viz_stride=1,
+            )
+    with pytest.raises(ConfigError, match="hero_indices positional selection requires"):
+        replay_hero(
+            object(),
+            hero_indices=[0],
+            runner=lambda s, p, checkpoints=None: {0: np.array([1.0])},
+            subset_fn=lambda s, c: s,
+            recording="viz",
+            viz_stride=1,
+        )
+
+    # 5c-NB1/NB2/NB3: event_index=None, complex leaf parity without ComplexWarning, empty expected
+    ckpt_no_ev1 = SimpleNamespace(state={"x": raw_arr}, time=0.5, step_index=5, event_index=None)
+    ckpt_no_ev2 = SimpleNamespace(
+        state={"x": raw_arr.copy()}, time=0.5, step_index=5, event_index=None
+    )
+    assert verify_endpoint_parity({1: ckpt_no_ev1}, {1: ckpt_no_ev2}).bitwise_equal is True
+
+    z1 = np.array([1.0 + 2.0j, -3.0 + 0.5j], dtype=np.complex128)
+    z2 = np.array([1.0 + 3.0j, -3.0 + 0.5j], dtype=np.complex128)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert verify_endpoint_parity({1: z1}, {1: z1.copy()}).bitwise_equal is True
+        with pytest.raises(EndpointParityError, match="drifted") as caught_z:
+            verify_endpoint_parity({1: z1}, {1: z2})
+        assert caught_z.value.report is not None
+        assert caught_z.value.report.max_abs_diff == pytest.approx(1.0)
+        with pytest.raises(EndpointParityError, match="non-finite"):
+            verify_endpoint_parity(
+                {1: np.array([1.0 + np.nan * 1j])}, {1: np.array([1.0 + np.nan * 1j])}
+            )
+    with pytest.raises(ConfigError, match="expected_worlds cannot be empty"):
+        verify_endpoint_parity({1: raw_arr}, {}, expected_worlds=[])
 
 
 # ------------------------------------------------------------------ 7. Pure-host zero-JAX guard
@@ -1384,6 +1558,548 @@ def test_viz_telemetry_bridge_from_vector_windows(monkeypatch, tmp_path):
                 subjects=[{"id": "sub-tissue", "label": "Tissue world"}],
             ),
         )
+
+
+def test_population_export_masks_refused_worlds_and_preserves_events_and_overflow(
+    monkeypatch, tmp_path
+):
+    """Findings 5a & 5b regressions: refused-world validity masks on ALL population tracks
+    (position + quantity) and full population event preservation + overflow diagnostics."""
+    fast_step = _patch_fast_surface_pump_step(monkeypatch)
+    wpol = WindowPolicy(10, "checkpoints")
+    pop_schema = PopulationSchema(
+        domain_id="worlds",
+        context_entity_id="worlds-all",
+        shape_kind="sphere",
+        shape_dimensions={"radius": 0.5},
+    )
+    schema = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=(
+            VizChannelSpec(
+                name="pump_dissipated_energy_pJ",
+                meaning="Total cumulative pump dissipated energy across membranes",
+                unit="pJ",
+                role="cumulative",
+                state_field="pump_dissipated_energy_pJ",
+                reduction="sum",
+            ),
+        ),
+        population=pop_schema,
+        piece_id="cells.model.resolved_pump_tissue@1",
+    )
+    meta = gsr.GpuReplayPackageMetadata(
+        experiment={
+            "id": "refusal-events-regression",
+            "title": "Population refusal masking and event preservation check",
+            "description": "Verifies @3 validity masks on refused worlds and population events.",
+            "question": "Are refused samples masked and recorded events preserved in @3?",
+            "summary": "Regression test for Findings 5a and 5b.",
+            "status": "Development test package.",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": "sub-tissue", "label": "Tissue world"}],
+    )
+    pack_tool = str(ROOT / "visualizer/tools/pack_replay.py")
+    check_tool = str(ROOT / "visualizer/tools/check_replay_package.py")
+
+    def _read_mask_array(pkg_dir: Path, run_id: str, array_id: str) -> np.ndarray:
+        idx_doc = json.loads((pkg_dir / "runs" / run_id / "source_arrays.json").read_bytes())
+        desc = idx_doc["arrays"][array_id]
+        chunk = desc["chunks"][0]
+        raw_bin = (pkg_dir / "runs" / run_id / chunk["source"]["resource"]).read_bytes()
+        off = chunk["source"]["byte_offset"]
+        length = chunk["source"]["byte_length"]
+        return np.frombuffer(raw_bin[off : off + length], dtype=np.uint8).reshape(desc["shape"])
+
+    # --- Finding 5a: world 0 (world_id=1) refuses on step 1 -> [1, 0, 0, 0, 0] vs [1, 1, 1, 1, 1]
+    monkeypatch.setattr(surface_pump, "checked_step", _fast_surface_pump_step_refuse_high_cap)
+    spec_ref = _pump_cohort([2.0, 1.0], arm="clamped", end_time=0.002, dt=0.0001)
+    res_ref = run_vector_windowed(
+        spec_ref,
+        wpol,
+        refusals="world",
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+        schema=schema,
+    )
+    vt_ref = res_ref.resources["viz_telemetry"]
+    assert vt_ref.valid[:, 0].tolist() == [1, 0, 0, 0, 0]
+    assert vt_ref.valid[:, 1].tolist() == [1, 1, 1, 1, 1]
+
+    run_5a = gsr.gpu_run_input_from_viz_telemetry(
+        vt_ref,
+        run_id="refused-pop",
+        case_id="refused-pop",
+        label="Refused world population masking check",
+        schema=schema,
+        recording_metadata=res_ref.resources["recording"],
+    )
+    pkg_5a = tmp_path / "pkg-5a"
+    rep_5a = gsr.export_gpu_spatial_replay(pkg_5a, runs=[run_5a], metadata=meta)
+    assert [rep_5a["readable"], rep_5a["problems"], rep_5a["notes"]] == [True, [], []]
+
+    view_5a = json.loads((pkg_5a / "runs/refused-pop/view.json").read_bytes())
+    evid_5a = json.loads((pkg_5a / "runs/refused-pop/evidence.json").read_bytes())
+    tracks_5a = {t["track_id"]: t for t in view_5a["tracks"]}
+    for tid in ("worlds-position", "worlds-pump_dissipated_energy_pJ"):
+        arrays_map = tracks_5a[tid]["segments"][0]["arrays"]
+        assert "validity" in arrays_map, f"Missing validity mask on {tid}"
+        mask = _read_mask_array(pkg_5a, "refused-pop", arrays_map["validity"])
+        assert mask.shape == (5, 2)
+        assert mask[:, 0].tolist() == [1, 0, 0, 0, 0]
+        assert mask[:, 1].tolist() == [1, 1, 1, 1, 1]
+    assert view_5a["completion"]["status"] == "partial"
+    assert "masked" in view_5a["completion"]["reason"]
+    assert any(
+        r["id"] == "masked-invalid-samples"
+        for r in view_5a["detail"]["recording_reduction"]
+    )
+    assert evid_5a["validity_summary"]["population"]["masked_sample_count"] == 4
+    assert evid_5a["validity_summary"]["population"]["invalid_member_ids"] == ["worlds:1"]
+
+    play_5a = tmp_path / "play-5a"
+    p5a = subprocess.run(
+        [sys.executable, "-I", pack_tool, str(pkg_5a), str(play_5a), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert p5a.returncode == 0, p5a.stderr + p5a.stdout
+    c5a = subprocess.run(
+        [sys.executable, "-I", check_tool, str(play_5a), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert c5a.returncode == 0, c5a.stderr + c5a.stdout
+    assert [json.loads(c5a.stdout)[k] for k in ("readable", "problems", "notes")] == [True, [], []]
+
+    # --- Finding 5b: 12 kept / 28 overflow events in population-only export
+    monkeypatch.setattr(surface_pump, "checked_step", fast_step)
+    spec_ev = _pump_cohort([1.0, 1.1], arm="clamped", end_time=0.002, dt=0.0001)
+
+    res_ev = run_vector_windowed(
+        spec_ev,
+        wpol,
+        recording_policy=RecordingPolicy(
+            tier="viz",
+            viz_stride=5,
+            viz_channels=("pump_dissipated_energy_pJ",),
+            max_discrete_events_per_window=3,
+        ),
+        discrete_extractor=_toggle_every_step,
+        schema=schema,
+    )
+    vt_ev = res_ev.resources["viz_telemetry"]
+    assert len(vt_ev.discrete_events) == 12
+    assert vt_ev.discrete_event_overflow == 28
+
+    run_5b = gsr.gpu_run_input_from_viz_telemetry(
+        vt_ev,
+        run_id="pop-events",
+        case_id="pop-events",
+        label="Population events and overflow export",
+        schema=schema,
+        recording_metadata=res_ev.resources["recording"],
+    )
+    pkg_5b = tmp_path / "pkg-5b"
+    rep_5b = gsr.export_gpu_spatial_replay(pkg_5b, runs=[run_5b], metadata=meta)
+    assert [rep_5b["readable"], rep_5b["problems"], rep_5b["notes"]] == [True, [], []]
+
+    view_5b = json.loads((pkg_5b / "runs/pop-events/view.json").read_bytes())
+    evid_5b = json.loads((pkg_5b / "runs/pop-events/evidence.json").read_bytes())
+    events_5b = json.loads((pkg_5b / "runs/pop-events/events.json").read_bytes())
+    assert view_5b["events"] == "events.json"
+    assert "events@1" in view_5b["required_capabilities"]
+    assert len(events_5b["events"]) == 12
+    assert {e["entity_ids"][0] for e in events_5b["events"]} == {"worlds:1", "worlds:2"}
+    assert any(
+        r["id"] == "discrete-event-overflow" and "overflow=28" in r.get("selection", "")
+        for r in view_5b["detail"]["recording_reduction"]
+    )
+    assert evid_5b["discrete_events"] == {
+        "recorded_count": 12,
+        "exported_count": 12,
+        "discarded_count": 0,
+        "overflow_count": 28,
+        "truncated": True,
+    }
+    assert evid_5b["recording"]["discrete_event_overflow"] == 28
+
+    play_5b = tmp_path / "play-5b"
+    p5b = subprocess.run(
+        [sys.executable, "-I", pack_tool, str(pkg_5b), str(play_5b), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert p5b.returncode == 0, p5b.stderr + p5b.stdout
+    c5b = subprocess.run(
+        [sys.executable, "-I", check_tool, str(play_5b), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert c5b.returncode == 0, c5b.stderr + c5b.stdout
+    assert [json.loads(c5b.stdout)[k] for k in ("readable", "problems", "notes")] == [True, [], []]
+
+    # Also check HeroBodyPayload validity masking propagates to pose & quantity tracks
+    hero_only_schema = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=schema.viz_channels,
+        population=None,
+    )
+    run_5a_hero = gsr.gpu_run_input_from_viz_telemetry(
+        vt_ref,
+        run_id="refused-hero",
+        case_id="refused-hero",
+        label="Refused world hero masking check",
+        schema=hero_only_schema,
+        hero_world_ids=[1],
+    )
+    pkg_5a_hero = tmp_path / "pkg-5a-hero"
+    rep_5a_h = gsr.export_gpu_spatial_replay(pkg_5a_hero, runs=[run_5a_hero], metadata=meta)
+    assert [rep_5a_h["readable"], rep_5a_h["problems"], rep_5a_h["notes"]] == [True, [], []]
+    view_5a_h = json.loads((pkg_5a_hero / "runs/refused-hero/view.json").read_bytes())
+    tracks_5a_h = {t["track_id"]: t for t in view_5a_h["tracks"]}
+    for tid in ("world-1-pose", "world-1-pump_dissipated_energy_pJ"):
+        arr_map = tracks_5a_h[tid]["segments"][0]["arrays"]
+        assert "validity" in arr_map
+        hmask = _read_mask_array(pkg_5a_hero, "refused-hero", arr_map["validity"])
+        assert hmask[:, 0].tolist() == [1, 0, 0, 0, 0]
+
+    # Fail closed if recorded events would be silently dropped (hero subset without population)
+    with pytest.raises(sr_mod.RecordingRefused, match="Refusing to silently discard 6"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            vt_ev,
+            run_id="drop-refuse",
+            case_id="drop-refuse",
+            label="Unselected world event discard refusal",
+            schema=hero_only_schema,
+            hero_world_ids=[1],
+        )
+    # Explicit opt-in allow_discard_events=True succeeds and records discarded_count explicitly
+    run_5b_opt = gsr.gpu_run_input_from_viz_telemetry(
+        vt_ev,
+        run_id="drop-optin",
+        case_id="drop-optin",
+        label="Explicit event discard opt-in",
+        schema=hero_only_schema,
+        hero_world_ids=[1],
+        allow_discard_events=True,
+    )
+    pkg_5b_opt = tmp_path / "pkg-5b-opt"
+    rep_5b_opt = gsr.export_gpu_spatial_replay(pkg_5b_opt, runs=[run_5b_opt], metadata=meta)
+    assert [rep_5b_opt["readable"], rep_5b_opt["problems"], rep_5b_opt["notes"]] == [True, [], []]
+    evid_opt = json.loads((pkg_5b_opt / "runs/drop-optin/evidence.json").read_bytes())
+    assert evid_opt["discrete_events"]["exported_count"] == 6
+    assert evid_opt["discrete_events"]["discarded_count"] == 6
+    assert evid_opt["discrete_events"]["discarded_explicitly"] is True
+
+    # Direct GpuReplayRunInput claiming recorded events while supplying 0 or partial fails closed
+    for partial_evs in ((), run_5b.events[:1]):
+        with pytest.raises(sr_mod.RecordingRefused, match="reports 12 discrete event"):
+            gsr.export_gpu_spatial_replay(
+                tmp_path / f"pkg-5b-inc-{len(partial_evs)}",
+                runs=[
+                    gsr.GpuReplayRunInput(
+                        run_id="inconsistent-ev",
+                        case_id="inconsistent-ev",
+                        label="Metadata claims events with partial/zero exported",
+                        population=run_5b.population,
+                        events=partial_evs,
+                        recording_metadata={
+                            "discrete_event_count": 12,
+                            "discrete_event_overflow": 28,
+                        },
+                    )
+                ],
+                metadata=meta,
+            )
+
+    # 5b-B1: gpu_run_input_from_viz_telemetry MUST NOT clobber claimed count before checking
+    for raw_subset, rec_meta_in in (
+        ((), {"discrete_event_count": 12, "discrete_event_overflow": 28}),
+        ((), {"discrete_event_count": 12, "discrete_event_overflow": 0}),
+        (vt_ev.discrete_events[:2], {"discrete_event_count": 12}),
+    ):
+        vt_trunc = dataclasses.replace(vt_ev, discrete_events=raw_subset)
+        with pytest.raises(sr_mod.RecordingRefused, match="reports 12 discrete event"):
+            gsr.gpu_run_input_from_viz_telemetry(
+                vt_trunc,
+                run_id="trunc-refuse",
+                case_id="trunc-refuse",
+                label="Truncated viz telemetry events refusal",
+                schema=schema,
+                recording_metadata=rec_meta_in,
+            )
+    vt_trunc2 = dataclasses.replace(vt_ev, discrete_events=vt_ev.discrete_events[:2])
+    run_trunc_ok = gsr.gpu_run_input_from_viz_telemetry(
+        vt_trunc2,
+        run_id="trunc-optin",
+        case_id="trunc-optin",
+        label="Explicit partial event discard opt-in",
+        schema=schema,
+        recording_metadata={"discrete_event_count": 12, "discrete_event_overflow": 28},
+        allow_discard_events=True,
+    )
+    pkg_trunc_ok = tmp_path / "pkg-5b-trunc-opt"
+    rep_tok = gsr.export_gpu_spatial_replay(pkg_trunc_ok, runs=[run_trunc_ok], metadata=meta)
+    assert [rep_tok["readable"], rep_tok["problems"], rep_tok["notes"]] == [True, [], []]
+    evid_tok = json.loads((pkg_trunc_ok / "runs/trunc-optin/evidence.json").read_bytes())
+    assert evid_tok["discrete_events"] == {
+        "recorded_count": 12,
+        "exported_count": 2,
+        "discarded_count": 10,
+        "overflow_count": 28,
+        "truncated": True,
+        "discarded_explicitly": True,
+    }
+    assert evid_tok["recording"]["discrete_event_count"] == 12
+
+    # 5a-B1 & 5a-NB1/2/3: masked (validity == 0) NaNs/sentinels sanitize cleanly; unmasked fail
+    nan_t = np.linspace(0.0, 0.4, 5, dtype=np.float64)
+    nan_valid = np.array([[1, 1], [0, 1], [0, 1], [0, 1], [0, 1]], dtype=np.uint8)
+    nan_pos = np.ones((5, 2, 3), dtype=np.float64)
+    nan_pos[1:, 0, :] = np.nan
+    nan_ori = np.broadcast_to(np.array([0.0, 0.0, 0.0, 1.0]), (5, 2, 4)).copy()
+    nan_ori[1:, 0, :] = np.nan
+    nan_dir = np.broadcast_to(np.array([1.0, 0.0, 0.0]), (5, 2, 3)).copy()
+    nan_dir[1:, 0, :] = np.nan
+    nan_qty3 = np.ones((5, 2, 3), dtype=np.float64)
+    nan_qty3[1:, 0, :] = np.inf
+    nan_cat = np.array([[0, 1], [-1, 1], [-1, 0], [-1, 1], [-1, 0]], dtype=np.int32)
+    nan_roll = np.zeros((5, 2), dtype=np.float64)
+    nan_roll[1:, 0] = np.nan
+    nan_rphase = np.zeros((5, 2, 2), dtype=np.float64)
+    nan_rphase[1:, 0, :] = np.nan
+    nan_romega = np.ones((5, 2, 2), dtype=np.float64) * 5.0
+    nan_romega[1:, 0, :] = np.nan
+    nan_mstate = np.zeros((5, 2, 2), dtype=np.int32)
+    nan_mstate[1:, 0, :] = -1
+
+    nan_bm = BodyModelBinding(
+        rotors=(
+            RotorMountSpec("m0", "Motor 0", (-0.8, 0.3, 0.0), (0.0, 1.0, 0.0)),
+            RotorMountSpec("m1", "Motor 1", (-0.8, -0.3, 0.0), (0.0, -1.0, 0.0)),
+        )
+    )
+    nan_schema = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=(
+            VizChannelSpec(
+                name="energy", meaning="Energy", unit="pJ", role="cumulative", reduction="sum"
+            ),
+            VizChannelSpec(
+                name="mode",
+                meaning="Discrete mode",
+                unit="1",
+                role="categorical",
+                categories={"0": "off", "1": "on"},
+            ),
+        ),
+        population=pop_schema,
+        body_model=nan_bm,
+    )
+    vt_nan_pose = SimpleNamespace(
+        world_ids=(1, 2),
+        times=nan_t,
+        valid=nan_valid,
+        channels={
+            "position": nan_pos,
+            "orientation": nan_ori,
+            "energy": nan_qty3,
+            "mode": nan_cat,
+            "rotor_omega_rad_s": nan_romega,
+            "motor_state": nan_mstate,
+        },
+        rotor_phases_rad=nan_rphase,
+        body_roll_rad=nan_roll,
+        rotor_phase_origin="simulated",
+        discrete_events=(),
+        discrete_event_overflow=0,
+    )
+    run_nan_pose = gsr.gpu_run_input_from_viz_telemetry(
+        vt_nan_pose,
+        run_id="nan-pose",
+        case_id="nan-pose",
+        label="Masked NaN pose + hero + categorical sentinel",
+        schema=nan_schema,
+        hero_world_ids=[1],
+    )
+    pkg_nan_pose = tmp_path / "pkg-5a-nan-pose"
+    rep_np = gsr.export_gpu_spatial_replay(pkg_nan_pose, runs=[run_nan_pose], metadata=meta)
+    assert [rep_np["readable"], rep_np["problems"], rep_np["notes"]] == [True, [], []]
+    play_np = tmp_path / "play-5a-nan-pose"
+    p_np = subprocess.run(
+        [sys.executable, "-I", pack_tool, str(pkg_nan_pose), str(play_np), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert p_np.returncode == 0, p_np.stderr + p_np.stdout
+    c_np = subprocess.run(
+        [sys.executable, "-I", check_tool, str(play_np), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert c_np.returncode == 0, c_np.stderr + c_np.stdout
+    assert [json.loads(c_np.stdout)[k] for k in ("readable", "problems", "notes")] == [True, [], []]
+
+    # Masked NaN heading/direction + reconstructed rotor phases (from masked-NaN omega)
+    dir_pop_schema = PopulationSchema(
+        domain_id="worlds",
+        context_entity_id="worlds-all",
+        shape_kind="capsule",
+        shape_dimensions={"axis": [1.0, 0.0, 0.0], "length": 2.0, "radius": 0.5},
+    )
+    nan_dir_schema = dataclasses.replace(nan_schema, population=dir_pop_schema)
+    vt_nan_dir = SimpleNamespace(
+        world_ids=(1, 2),
+        times=nan_t,
+        valid=nan_valid,
+        channels={
+            "position": nan_pos,
+            "heading": nan_dir,
+            "energy": nan_qty3,
+            "rotor_omega_rad_s": nan_romega,
+        },
+        rotor_phases_rad=None,
+        body_roll_rad=nan_roll,
+        discrete_events=(),
+        discrete_event_overflow=0,
+    )
+    run_nan_dir = gsr.gpu_run_input_from_viz_telemetry(
+        vt_nan_dir,
+        run_id="nan-dir",
+        case_id="nan-dir",
+        label="Masked NaN heading + reconstructed rotors",
+        schema=nan_dir_schema,
+        hero_world_ids=[1],
+    )
+    rep_nd = gsr.export_gpu_spatial_replay(
+        tmp_path / "pkg-5a-nan-dir", runs=[run_nan_dir], metadata=meta
+    )
+    assert [rep_nd["readable"], rep_nd["problems"], rep_nd["notes"]] == [True, [], []]
+
+    # Unmasked NaN (validity == 1) and unmasked negative categorical code MUST still fail closed
+    bad_pos = nan_pos.copy()
+    bad_pos[0, 0, 0] = np.nan
+    with pytest.raises(sr_mod.RecordingRefused, match="non-finite"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "pkg-unmasked-pos",
+            runs=[
+                gsr.GpuReplayRunInput(
+                    run_id="bad-pos",
+                    case_id="bad-pos",
+                    label="Unmasked NaN position",
+                    population=gsr.PopulationPayload(
+                        schema=pop_schema, times=nan_t, positions=bad_pos, validity=nan_valid
+                    ),
+                )
+            ],
+            metadata=meta,
+        )
+    bad_ori = nan_ori.copy()
+    bad_ori[0, 1, 0] = np.nan
+    with pytest.raises(sr_mod.RecordingRefused, match="non-finite"):
+        gsr.build_body_pose_quaternions_with_counter_roll(orientations=bad_ori, validity=nan_valid)
+    bad_cat = nan_cat.copy()
+    bad_cat[0, 0] = -1
+    with pytest.raises(sr_mod.RecordingRefused, match="negative code"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "pkg-unmasked-cat",
+            runs=[
+                gsr.GpuReplayRunInput(
+                    run_id="bad-cat",
+                    case_id="bad-cat",
+                    label="Unmasked negative categorical",
+                    population=gsr.PopulationPayload(
+                        schema=pop_schema,
+                        times=nan_t,
+                        positions=np.ones((5, 2, 3)),
+                        validity=nan_valid,
+                        quantities={
+                            "mode": {
+                                "values": bad_cat,
+                                "meaning": "Mode",
+                                "role": "categorical",
+                                "categories": {"0": "off", "1": "on"},
+                            }
+                        },
+                    ),
+                )
+            ],
+            metadata=meta,
+        )
+
+    # 5a-NB1: wrong hero.motor_states shape with hero.validity raises RecordingRefused
+    with pytest.raises(sr_mod.RecordingRefused, match="motor_states must have shape"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "pkg-nb1",
+            runs=[
+                gsr.GpuReplayRunInput(
+                    run_id="bad-mshape",
+                    case_id="bad-mshape",
+                    label="Wrong motor_states shape",
+                    heroes=(
+                        gsr.HeroBodyPayload(
+                            entity_id="h0",
+                            label="Hero 0",
+                            times=nan_t,
+                            positions=np.ones((5, 3)),
+                            body_model=nan_bm,
+                            rotor_phases_rad=np.zeros((5, 2)),
+                            motor_states=np.zeros((3, 1), dtype=np.uint8),
+                            validity=nan_valid[:, 0],
+                        ),
+                    ),
+                )
+            ],
+            metadata=meta,
+        )
+
+    # 5a-NB2: track-only validity (pop.validity=None) still emits masked-invalid-samples reduction
+    pkg_nb2 = tmp_path / "pkg-nb2"
+    rep_nb2 = gsr.export_gpu_spatial_replay(
+        pkg_nb2,
+        runs=[
+            gsr.GpuReplayRunInput(
+                run_id="track-only-mask",
+                case_id="track-only-mask",
+                label="Track-only validity mask",
+                population=gsr.PopulationPayload(
+                    schema=pop_schema,
+                    times=nan_t,
+                    positions=np.ones((5, 2, 3)),
+                    quantities={
+                        "q": {
+                            "values": np.ones((5, 2)),
+                            "meaning": "Track-masked scalar",
+                            "validity": nan_valid,
+                        }
+                    },
+                ),
+            )
+        ],
+        metadata=meta,
+    )
+    assert [rep_nb2["readable"], rep_nb2["problems"], rep_nb2["notes"]] == [True, [], []]
+    view_nb2 = json.loads((pkg_nb2 / "runs/track-only-mask/view.json").read_bytes())
+    evid_nb2 = json.loads((pkg_nb2 / "runs/track-only-mask/evidence.json").read_bytes())
+    assert any(
+        r["id"] == "masked-invalid-samples" for r in view_nb2["detail"]["recording_reduction"]
+    )
+    assert evid_nb2["validity_summary"]["tracks"]["worlds-q"]["masked_sample_count"] == 4
 
 
 # ------------------------------------------------------------------ 9. Real L4 GPU integration test

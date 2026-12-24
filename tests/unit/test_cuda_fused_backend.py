@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import math
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +26,7 @@ from cells.execution.cuda_fused import (
     PhiloxTapeSpec,
     PolicyMode,
     RecordingPolicy,
+    WorldFieldMode,
     WorldFieldParams,
     arch_profile_for,
     barycentric_weights,
@@ -42,8 +45,10 @@ from cells.execution.cuda_fused import (
     plan_l2_batch_chunk,
     render_graph_header,
     resolve_kernel_mode,
+    resolve_proposal_bound_rate,
     resolve_recording_policy,
     resolve_viz_channel_layout,
+    resolve_world_and_bath,
     validate_clocks,
 )
 from cells.execution.cuda_fused.engine import (
@@ -231,19 +236,219 @@ def test_graph_ir_refuses_invalid_models_and_codegen_injection() -> None:
     with pytest.raises(ValueError):
         ir.with_workload_budget_scale(0.0)
 
+    # 14. Finding 4 Repro 1: mutating erase reaction 14 endpoints to match reaction 16 via JSON
+    ir_dict = ir.to_dict()
+    d_erase_mismatch = copy.deepcopy(ir_dict)
+    d_erase_mismatch["reactions"][14]["reactants"] = list(ir_dict["reactions"][16]["reactants"])
+    d_erase_mismatch["reactions"][14]["products"] = list(ir_dict["reactions"][16]["products"])
+    ir_erase_mismatch = FusedGraphIR.from_dict(d_erase_mismatch)
+    rep_em = ir_erase_mismatch.verify()
+    assert not rep_em.ok
+    assert any("erase rxn 14" in err for err in rep_em.errors)
+    with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+        render_graph_header(ir_erase_mismatch)
+
+    # 15. Finding 4 Repro 2: changing pair 2's declared class from 0 -> 1 via JSON
+    #     (even updating writing_class and modifier.team_class, endpoints lie outside class 1)
+    d_cls_mismatch = copy.deepcopy(ir_dict)
+    d_cls_mismatch["signaling"]["writing_class"][4] = 1
+    d_cls_mismatch["signaling"]["writing_class"][5] = 1
+    d_cls_mismatch["reactions"][17]["modifier"]["team_class"] = 1
+    d_cls_mismatch["reactions"][18]["modifier"]["team_class"] = 1
+    ir_cls_mismatch = FusedGraphIR.from_dict(d_cls_mismatch)
+    rep_cm = ir_cls_mismatch.verify()
+    assert not rep_cm.ok
+    assert any("outside declared class 1" in err for err in rep_cm.errors)
+    with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+        render_graph_header(ir_cls_mismatch)
+
+    # 16. Additional pair/custom-graph consistency refusals
+    # 16a. Split writing_class between write and erase of same pair
+    d_split_cls = copy.deepcopy(ir_dict)
+    d_split_cls["signaling"]["writing_class"][5] = 1
+    assert not FusedGraphIR.from_dict(d_split_cls).verify().ok
+    # 16b. Mismatched modifier.site_access vs lowered site_access array
+    d_acc = copy.deepcopy(ir_dict)
+    d_acc["signaling"]["site_access"][0] = 2.0
+    assert not FusedGraphIR.from_dict(d_acc).verify().ok
+    # 16c. site_write_erase reaction placed outside [write_first, write_end)
+    d_oob_mod = copy.deepcopy(ir_dict)
+    d_oob_mod["reactions"][0]["modifier"]["kind"] = "site_write_erase"
+    assert not FusedGraphIR.from_dict(d_oob_mod).verify().ok
+    # 16d. Cofactor species overlapping site hypercube block
+    d_cof = copy.deepcopy(ir_dict)
+    d_cof["signal_roles"]["donor_idx"] = ir.signal_roles.site_first
+    assert not FusedGraphIR.from_dict(d_cof).verify().ok
+    # 16e. B1: n_pairs == 0 with non-empty site block (total_sites > 0 / site_first >= 0) refused
+    d_zero_pairs = copy.deepcopy(ir_dict)
+    wf = d_zero_pairs["signal_roles"]["write_first"]
+    we = d_zero_pairs["signal_roles"]["write_end"]
+    kept_rxns = d_zero_pairs["reactions"][:wf] + d_zero_pairs["reactions"][we:]
+    for new_i, rxn_d in enumerate(kept_rxns):
+        rxn_d["id"] = new_i
+    d_zero_pairs["reactions"] = kept_rxns
+    d_zero_pairs["signal_roles"]["write_end"] = wf
+    d_zero_pairs["signaling"]["writing_class"] = []
+    d_zero_pairs["signaling"]["site_access"] = []
+    ir_zero_pairs = FusedGraphIR.from_dict(d_zero_pairs)
+    assert not ir_zero_pairs.verify().ok
+    with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+        render_graph_header(ir_zero_pairs)
+    # 16f. B2: power_binding with unsupported exponent (3, 0, -1) or unset binding_regulator_idx
+    for bad_exp in (3, 0, -1):
+        d_exp = copy.deepcopy(ir_dict)
+        d_exp["signaling"]["binding_exponent"] = bad_exp
+        d_exp["reactions"][1]["modifier"]["exponent"] = bad_exp
+        ir_bad_exp = FusedGraphIR.from_dict(d_exp)
+        assert not ir_bad_exp.verify().ok
+        with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+            render_graph_header(ir_bad_exp)
+    d_breg = copy.deepcopy(ir_dict)
+    d_breg["signal_roles"]["binding_regulator_idx"] = -1
+    assert not FusedGraphIR.from_dict(d_breg).verify().ok
+    # 16g. NB1: malformed rxn id / negative reactant / wrong inventory_matrix shape return ok=False
+    d_bad_id = copy.deepcopy(ir_dict)
+    d_bad_id["reactions"][14]["id"] = 999
+    assert not FusedGraphIR.from_dict(d_bad_id).verify().ok
+    d_neg_sp = copy.deepcopy(ir_dict)
+    d_neg_sp["reactions"][0]["reactants"] = (-999, *d_neg_sp["reactions"][0]["reactants"][1:])
+    assert not FusedGraphIR.from_dict(d_neg_sp).verify().ok
+    d_bad_inv = copy.deepcopy(ir_dict)
+    d_bad_inv["arrays"]["inventory_matrix"] = [[1.0, 2.0]]
+    assert not FusedGraphIR.from_dict(d_bad_inv).verify().ok
+    # 16h. NB3.4: renewal_enabled=True with unset reductant/carbon ports refused
+    d_ren = copy.deepcopy(ir_dict)
+    d_ren["signaling"]["renewal_enabled"] = True
+    assert not FusedGraphIR.from_dict(d_ren).verify().ok
+
 
 def test_world_field_params_and_policy_modes() -> None:
+    # Constant bath has explicit CONSTANT mode (NOT slope) and returns exact level across signs
+    bath7 = WorldFieldParams.constant_bath(7.0)
+    assert bath7.field_mode == WorldFieldMode.CONSTANT and not bath7.is_slope
+    arr_c = bath7.to_c_array()
+    assert arr_c.shape == (10,) and arr_c.dtype == np.float64 and arr_c[0] == 2.0
+    for sgn in (-1, 0, 1):
+        assert bath7.eval_field_uM(64.0, 1.0, 20.0, 0.01, 1.0, sgn) == 7.0
+        assert bath7.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, sgn) == 7.0
+    with pytest.raises(ValueError):
+        WorldFieldParams.constant_bath(0.0)
+    with pytest.raises(ValueError):
+        WorldFieldParams.constant_bath(-3.0)
+    with pytest.raises(ValueError):
+        WorldFieldParams.constant_bath(math.nan)
+    with pytest.raises(ValueError):
+        WorldFieldParams(
+            name="bad_const",
+            origin=0,
+            is_slope=True,
+            offset=0.0,
+            scale=1.0,
+            velocity=0.0,
+            diff=0.0,
+            sigma=1.0,
+            c0=0.0,
+            floor=7.0,
+            amp=0.0,
+            base=7.0,
+            field_mode=WorldFieldMode.CONSTANT,
+        )
+
     slope = WorldFieldParams.logistic_slope(offset=10.0, scale=2.0, base=18.5)
     arr = slope.to_c_array()
     assert arr.shape == (10,) and arr.dtype == np.float64 and arr[0] == 1.0
+    assert slope.field_mode == WorldFieldMode.LOGISTIC_SLOPE
     assert slope.eval_field_uM(0.0, 1.0, 20.0, 0.01, 1.0, 0) == 18.5
     v_pos = slope.eval_field_uM(50.0, 1.0, 20.0, 0.01, 1.0, 1)
     v_neg = slope.eval_field_uM(50.0, 1.0, 20.0, 0.01, 1.0, -1)
     assert v_pos > 18.5 > v_neg
 
     plume = WorldFieldParams.gaussian_plume(sigma=64.0, diff=4.0, velocity=2.0, c0=10.0, amp=1200.0)
+    assert plume.field_mode == WorldFieldMode.GAUSSIAN_PLUME
     assert plume.to_c_array()[0] == 0.0
     assert plume.eval_field_uM(10.0, 1.0, 0.0, 0.01, 0.0, 1) > plume.floor
+
+    # Authoritative host world + bath resolution fails closed on contradictory overrides
+    signs3 = np.array([-1, 0, 1], dtype=np.int32)
+    w_res, b_res = resolve_world_and_bath(
+        batch_size=3,
+        world=bath7,
+        default_world=WorldFieldParams.constant_bath(18.5),
+        bath_uM=None,
+        signs=signs3,
+    )
+    assert w_res == bath7 and np.array_equal(b_res, np.array([7.0, 7.0, 7.0]))
+    with pytest.raises(ValueError, match="Contradictory bath_uM"):
+        resolve_world_and_bath(
+            batch_size=3,
+            world=bath7,
+            default_world=WorldFieldParams.constant_bath(18.5),
+            bath_uM=18.5,
+            signs=signs3,
+        )
+    with pytest.raises(ValueError, match="Contradictory bath_uM"):
+        resolve_world_and_bath(
+            batch_size=3,
+            world=None,
+            default_world=bath7,
+            bath_uM=18.5,
+            signs=signs3,
+            has_explicit_default_world=True,
+        )
+    slope64 = WorldFieldParams.logistic_slope(offset=64.0, scale=1.0, base=18.5)
+    _, b_slope64 = resolve_world_and_bath(
+        batch_size=3,
+        world=slope64,
+        default_world=WorldFieldParams.constant_bath(18.5),
+        bath_uM=None,
+        signs=signs3,
+    )
+    expected_64 = 5.0 + 27.0 / (1.0 + math.exp(-1.0))
+    assert np.allclose(b_slope64, [expected_64, 18.5, expected_64], rtol=0.0, atol=1e-14)
+    # Per-cell bath sweep allowed for signs==0 without explicit world, refused for nonzero signs
+    _, b_cal = resolve_world_and_bath(
+        batch_size=2,
+        world=None,
+        default_world=WorldFieldParams.constant_bath(18.5),
+        bath_uM=np.array([5.0, 25.0]),
+        signs=np.array([0, 0], dtype=np.int32),
+    )
+    assert np.array_equal(b_cal, np.array([5.0, 25.0]))
+    with pytest.raises(ValueError, match="signs == 0"):
+        resolve_world_and_bath(
+            batch_size=2,
+            world=None,
+            default_world=WorldFieldParams.constant_bath(18.5),
+            bath_uM=np.array([5.0, 25.0]),
+            signs=np.array([1, 1], dtype=np.int32),
+        )
+
+    # Authoritative motor proposal-rate bound validation
+    ir = build_minimal_swimmer_ir()
+    pol_cl = np.array([int(PolicyMode.CLOSED_LOOP)], dtype=np.int32)
+    pol_imp = np.array([int(PolicyMode.IMPOSED_SCHEDULE)], dtype=np.int32)
+    assert resolve_proposal_bound_rate(ir, pol_cl) == pytest.approx(12.0)
+    assert resolve_proposal_bound_rate(
+        ir, pol_cl, tape_spec=PhiloxTapeSpec(bound_rate_s=24.0)
+    ) == pytest.approx(24.0)
+    with pytest.raises(ValueError, match="below the graph motor command ceiling"):
+        resolve_proposal_bound_rate(ir, pol_cl, tape_spec=PhiloxTapeSpec(bound_rate_s=6.0))
+    with pytest.raises(ValueError, match="strictly positive"):
+        resolve_proposal_bound_rate(ir, pol_imp, proposal_bound_rate_s=0.0)
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bound_rate(
+            ir,
+            pol_cl,
+            tape_spec=PhiloxTapeSpec(bound_rate_s=24.0),
+            proposal_bound_rate_s=12.0,
+        )
+    with pytest.raises(ValueError, match="exceeds proposal_bound_rate_s"):
+        resolve_proposal_bound_rate(
+            ir,
+            pol_imp,
+            proposal_bound_rate_s=12.0,
+            imposed_arr=np.full((1, 5, 5), 15.0, dtype=np.float64),
+        )
 
     assert parse_policy_mode("closed_loop") == PolicyMode.CLOSED_LOOP
     assert parse_policy_mode("fixed_baseline") == PolicyMode.FIXED_BASELINE
@@ -432,6 +637,102 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
     )
     assert plan_l4_big.chunk_size % (58 * 64) == 0 and plan_l4_big.n_chunks >= 2
 
+    # Other #3: Duration + RecordingPolicy-aware VRAM chunking
+    # 1) 25 s endpoint/study on 24 GiB L4 keeps B = 11,136 at 1 balanced launch (no regression)
+    plan_ep_25s = plan_l2_batch_chunk(
+        136, 13, 23, 15, 438, 5, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="endpoint"),
+    )
+    plan_st_25s = plan_l2_batch_chunk(
+        136, 13, 23, 15, 438, 5, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="study"),
+    )
+    assert plan_ep_25s.n_chunks == 1 and plan_ep_25s.chunk_size == 11136
+    assert plan_st_25s.n_chunks == 1 and plan_st_25s.chunk_size == 11136
+    # Optional command schedules save 2 * 2001 * 5 * 8 = 160,080 B/cell (1.66 GiB at B=11,136)
+    plan_ep_with_cmd = plan_l2_batch_chunk(
+        136, 13, 23, 15, 438, 5, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="endpoint"),
+        record_command_schedules=True,
+    )
+    cmd_delta = plan_ep_with_cmd.vram_bytes_per_cell - plan_ep_25s.vram_bytes_per_cell
+    assert cmd_delta == 2 * 2001 * 5 * 8
+
+    # 2) 25 s forensic on 24 GiB MUST split B = 11,136 into multiple chunks within VRAM budget!
+    ir_min = build_minimal_swimmer_ir()
+    plan_for_min = plan_l2_batch_chunk(
+        ir_min.n_internal, ir_min.n_ports, ir_min.n_pools, ir_min.n_cycles,
+        ir_min.n_reactions, ir_min.n_shafts, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="forensic"),
+    )
+    assert plan_for_min.n_chunks >= 5 and plan_for_min.chunk_size < 3712
+    assert plan_for_min.vram_budget_bytes is not None
+    assert plan_for_min.estimated_chunk_vram_bytes <= plan_for_min.vram_budget_bytes
+
+    # NB2: fixed_vram_bytes preserves estimated_chunk_vram_bytes <= vram_budget_bytes
+    plan_for_fixed = plan_l2_batch_chunk(
+        ir_min.n_internal, ir_min.n_ports, ir_min.n_pools, ir_min.n_cycles,
+        ir_min.n_reactions, ir_min.n_shafts, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="forensic"),
+        fixed_vram_bytes=2 * 1024**3,
+    )
+    assert plan_for_fixed.vram_budget_bytes == int(0.45 * 24 * 1024**3)
+    assert plan_for_fixed.estimated_chunk_vram_bytes <= plan_for_fixed.vram_budget_bytes
+    assert plan_for_fixed.chunk_size < plan_for_min.chunk_size
+
+    plan_for_full = plan_l2_batch_chunk(
+        136, 13, 23, 15, 438, 5, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="forensic"),
+    )
+    assert plan_for_full.n_chunks >= 20
+    assert plan_for_full.vram_budget_bytes is not None
+    assert plan_for_full.estimated_chunk_vram_bytes <= plan_for_full.vram_budget_bytes
+
+    # 3) Viz tier respects viz_stride & channel count in VRAM estimation
+    plan_viz_20hz = plan_l2_batch_chunk(
+        ir_min.n_internal, ir_min.n_ports, ir_min.n_pools, ir_min.n_cycles,
+        ir_min.n_reactions, ir_min.n_shafts, 11136,
+        sm_count=58, threads_per_block=64, total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0, recording_policy=RecordingPolicy(tier="viz", viz_hz=20.0),
+    )
+    plan_viz_160hz = plan_l2_batch_chunk(
+        ir_min.n_internal, ir_min.n_ports, ir_min.n_pools, ir_min.n_cycles,
+        ir_min.n_reactions, ir_min.n_shafts, 11136,
+        sm_count=58, threads_per_block=64, total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0, recording_policy=RecordingPolicy(tier="viz", viz_hz=160.0),
+    )
+    assert plan_viz_160hz.vram_bytes_per_cell > plan_viz_20hz.vram_bytes_per_cell
+
     # 4x GH200 shard partitioning covers [0, B) cleanly with zero overlap/gaps
     shards = plan_device_shards(1001, (0, 1, 2, 3))
     assert len(shards) == 4
@@ -466,6 +767,19 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
 
 
 def test_codegen_emits_valid_fused_header_both_with_and_without_sites(tmp_path: Path) -> None:
+    def _parse_int_arr(src: str, name: str) -> list[int]:
+        m = re.search(rf"\b{re.escape(name)}(?:\[[^\]]+\])+\s*=\s*(\{{.*?\}});", src)
+        assert m is not None, f"Missing array {name}"
+        return [int(tok) for tok in re.findall(r"-?\d+", m.group(1))]
+
+    def _parse_double_arr(src: str, name: str) -> list[float]:
+        m = re.search(rf"\b{re.escape(name)}(?:\[[^\]]+\])+\s*=\s*(\{{.*?\}});", src)
+        assert m is not None, f"Missing array {name}"
+        vals: list[float] = []
+        for tok in re.findall(r"-?0x[0-9a-fA-FpP.+-]+|-?\d+\.\d+(?:[eE][+-]?\d+)?", m.group(1)):
+            vals.append(float.fromhex(tok) if tok.startswith(("0x", "-0x")) else float(tok))
+        return vals
+
     for include_sites in (True, False):
         ir = build_minimal_swimmer_ir(
             name=f"minimal_sites_{int(include_sites)}",
@@ -480,6 +794,102 @@ def test_codegen_emits_valid_fused_header_both_with_and_without_sites(tmp_path: 
         assert "compiled_eval_nonsite_one" in src
         assert "c_site_wf_sum" in src
         assert "c_pat_pair" in src
+
+        # Finding 4: verify emitted CUDA pair + non-site tables reconstruct the exact
+        # full declared stoichiometric matrix [n_species_total, n_reactions] for every class.
+        full_stoich = np.vstack([ir.stoichiometry_internal(), ir.stoichiometry_ports()])
+        recon_thread = np.zeros_like(full_stoich)
+        recon_warp = np.zeros_like(full_stoich)
+
+        sr = ir.signal_roles
+        pre_range = (
+            list(range(0, sr.write_first)) if ir.n_pairs > 0 else list(range(ir.n_reactions))
+        )
+        post_range = list(range(sr.write_end, ir.n_reactions)) if ir.n_pairs > 0 else []
+        ns_rxns = pre_range + post_range
+
+        ns_sp_id = _parse_int_arr(src, "c_ns_sp_id")
+        ns_sp_off = _parse_int_arr(src, "c_ns_sp_off")
+        ns_sp_slot = _parse_int_arr(src, "c_ns_sp_slot")
+        ns_sp_stoich = _parse_double_arr(src, "c_ns_sp_stoich")
+        for s_pos, sp in enumerate(ns_sp_id):
+            for idx in range(ns_sp_off[s_pos], ns_sp_off[s_pos + 1]):
+                rxn_id = ns_rxns[ns_sp_slot[idx]]
+                recon_warp[sp, rxn_id] += ns_sp_stoich[idx]
+                recon_thread[sp, rxn_id] += ns_sp_stoich[idx]
+
+        if ir.n_pairs > 0:
+            cls_off = _parse_int_arr(src, "CLS_SITE_OFF")
+            cls_cnt = _parse_int_arr(src, "CLS_SITE_CNT")
+            pair_cls_off = _parse_int_arr(src, "PAIR_CLS_OFF")
+            pair_lo = _parse_int_arr(src, "c_pair_lo")
+            pair_hi = _parse_int_arr(src, "c_pair_hi")
+            pair_lo_rel = _parse_int_arr(src, "c_pair_lo_rel")
+            pair_hi_rel = _parse_int_arr(src, "c_pair_hi_rel")
+            pair_cls = _parse_int_arr(src, "c_pair_cls")
+            pat_deg = _parse_int_arr(src, "c_pat_deg")
+            pat_pair_flat = _parse_int_arr(src, "c_pat_pair")
+            pat_sign_flat = _parse_int_arr(src, "c_pat_sign")
+            m_deg = re.search(r"constexpr int MAX_PAT_DEG = (\d+);", src)
+            assert m_deg is not None
+            max_deg = int(m_deg.group(1))
+
+            for cls in range(ir.n_classes):
+                sbase = sr.site_first + cls_off[cls]
+                for p in range(pair_cls_off[cls], pair_cls_off[cls + 1]):
+                    assert pair_cls[p] == cls
+                    assert 0 <= pair_lo_rel[p] < cls_cnt[cls]
+                    assert 0 <= pair_hi_rel[p] < cls_cnt[cls]
+                    assert sbase + pair_lo_rel[p] == pair_lo[p]
+                    assert sbase + pair_hi_rel[p] == pair_hi[p]
+                    w_id = sr.write_first + 2 * p
+                    e_id = w_id + 1
+                    # Thread kernel equations: d[lo] -= (W - E), d[hi] += (W - E) + cofactors
+                    recon_thread[sbase + pair_lo_rel[p], w_id] -= 1.0
+                    recon_thread[sbase + pair_hi_rel[p], w_id] += 1.0
+                    recon_thread[sr.donor_idx, w_id] -= 1.0
+                    recon_thread[sr.byproduct_idx, w_id] += 1.0
+                    recon_thread[sbase + pair_hi_rel[p], e_id] -= 1.0
+                    recon_thread[sbase + pair_lo_rel[p], e_id] += 1.0
+                    recon_thread[sr.erase_cosubstrate_idx, e_id] -= 1.0
+                    recon_thread[sr.erase_product_idx, e_id] += 1.0
+                    # Warp kernel cofactor scatter
+                    recon_warp[sr.donor_idx, w_id] -= 1.0
+                    recon_warp[sr.byproduct_idx, w_id] += 1.0
+                    recon_warp[sr.erase_cosubstrate_idx, e_id] -= 1.0
+                    recon_warp[sr.erase_product_idx, e_id] += 1.0
+
+            # Warp kernel pattern gather table
+            for s_idx in range(ir.total_sites):
+                for m_i in range(pat_deg[s_idx]):
+                    p_id = pat_pair_flat[s_idx * max_deg + m_i]
+                    sgn = pat_sign_flat[s_idx * max_deg + m_i]
+                    w_id = sr.write_first + 2 * p_id
+                    e_id = w_id + 1
+                    recon_warp[sr.site_first + s_idx, w_id] += float(sgn)
+                    recon_warp[sr.site_first + s_idx, e_id] -= float(sgn)
+
+            # Verify pre-aggregated site cofactor rate sums match pair tables
+            aw_wf = _parse_double_arr(src, "c_pair_aw_wf")
+            aw_wr = _parse_double_arr(src, "c_pair_aw_wr")
+            ae_ef = _parse_double_arr(src, "c_pair_ae_ef")
+            ae_er = _parse_double_arr(src, "c_pair_ae_er")
+            exp_wf = np.zeros(ir.total_sites, dtype=np.float64)
+            exp_wr = np.zeros(ir.total_sites, dtype=np.float64)
+            exp_ef = np.zeros(ir.total_sites, dtype=np.float64)
+            exp_er = np.zeros(ir.total_sites, dtype=np.float64)
+            for p in range(ir.n_pairs):
+                exp_wf[pair_lo[p] - sr.site_first] += aw_wf[p]
+                exp_wr[pair_hi[p] - sr.site_first] += aw_wr[p]
+                exp_ef[pair_hi[p] - sr.site_first] += ae_ef[p]
+                exp_er[pair_lo[p] - sr.site_first] += ae_er[p]
+            assert np.allclose(_parse_double_arr(src, "c_site_wf_sum"), exp_wf, rtol=0, atol=1e-15)
+            assert np.allclose(_parse_double_arr(src, "c_site_wr_sum"), exp_wr, rtol=0, atol=1e-15)
+            assert np.allclose(_parse_double_arr(src, "c_site_ef_sum"), exp_ef, rtol=0, atol=1e-15)
+            assert np.allclose(_parse_double_arr(src, "c_site_er_sum"), exp_er, rtol=0, atol=1e-15)
+
+        assert np.array_equal(recon_thread, full_stoich)
+        assert np.array_equal(recon_warp, full_stoich)
 
 
 def test_cpu_independent_audit_study_quick_and_cancelling_fault() -> None:
@@ -548,6 +958,91 @@ def test_cpu_independent_audit_study_quick_and_cancelling_fault() -> None:
     )
     assert not fault_res.passed
     assert fault_res.max_inventory_uM >= 1e-6 - 1e-15
+
+    # Finding 1 Repro 1: 2-cell batch with 1 pJ fault in cell 2; dropping row 2 of final_view
+    # (or any sibling array) MUST fail closed with ValueError, never broadcast row 0 to pass!
+    fv2 = np.repeat(final_view, 2, axis=0)
+    fv2[1, VIEW_ROW["body_heat_pJ"]] = 1.0
+    fx2 = np.repeat(seed_x[None, :], 2, axis=0)
+    fd2 = np.repeat(seed_delta[None, :], 2, axis=0)
+    ext2 = np.zeros((2, ir.n_reactions), dtype=np.float64)
+    cyc2 = np.zeros((2, ir.n_cycles), dtype=np.float64)
+
+    res_full2 = ir.audit_batch(
+        seed_x, seed_delta, fv2, fd2, fx2, ext2, final_cycles=cyc2, mode="study", view_row=VIEW_ROW
+    )
+    assert not res_full2.passed and res_full2.max_world_pJ == pytest.approx(1.0)
+
+    with pytest.raises(ValueError, match="final_view"):
+        ir.audit_batch(
+            seed_x, seed_delta, fv2[:1], fd2, fx2, ext2, final_cycles=cyc2,
+            mode="study", view_row=VIEW_ROW,
+        )
+    with pytest.raises(ValueError, match="final_delta"):
+        ir.audit_batch(
+            seed_x, seed_delta, fv2, fd2[:1], fx2, ext2, final_cycles=cyc2,
+            mode="study", view_row=VIEW_ROW,
+        )
+    with pytest.raises(ValueError, match="final_extents"):
+        ir.audit_batch(
+            seed_x, seed_delta, fv2, fd2, fx2, ext2[:1], final_cycles=cyc2,
+            mode="study", view_row=VIEW_ROW,
+        )
+    with pytest.raises(ValueError, match="final_cycles"):
+        ir.audit_batch(
+            seed_x, seed_delta, fv2, fd2, fx2, ext2, final_cycles=cyc2[:1],
+            mode="study", view_row=VIEW_ROW,
+        )
+    with pytest.raises(ValueError, match="out of bounds"):
+        ir.audit_batch(
+            seed_x, seed_delta, fv2[:, :5], fd2, fx2, ext2, final_cycles=cyc2,
+            mode="study", view_row=VIEW_ROW,
+        )
+    with pytest.raises(ValueError, match="final_x"):
+        ir.audit_batch(
+            seed_x, seed_delta, fv2[:0], fd2[:0], fx2[:0], ext2[:0], final_cycles=cyc2[:0],
+            mode="study", view_row=VIEW_ROW,
+        )
+    with pytest.raises(ValueError, match="final_view"):
+        ir.verify_planted_fault(
+            seed_x, seed_delta, fv2[:1], fd2, fx2, ext2, final_cycles=cyc2, view_row=VIEW_ROW
+        )
+
+    # Finding 1 Repro 2: nonfinite minimum_energy_ratio (NaN/+inf) and negative/zero minima
+    # MUST fail closed directly inside passed!
+    for bad_er in (math.nan, math.inf, -math.inf, 0.0, -1.0):
+        fv_bad_er = np.repeat(final_view, 2, axis=0)
+        fv_bad_er[1, VIEW_ROW["minimum_energy_ratio"]] = bad_er
+        r_er = ir.audit_batch(
+            seed_x, seed_delta, fv_bad_er, fd2, fx2, ext2, final_cycles=cyc2,
+            mode="study", view_row=VIEW_ROW,
+        )
+        assert not r_er.passed
+
+    for bad_bio in (-0.5, 0.0, math.nan, math.inf):
+        fv_bad_bio = final_view.copy()
+        fv_bad_bio[0, VIEW_ROW["minimum_biochemical_uM"]] = bad_bio
+        r_bio = ir.audit_batch(
+            seed_x, seed_delta, fv_bad_bio, seed_delta[None, :], seed_x[None, :],
+            extents, final_cycles=cycles, mode="study", view_row=VIEW_ROW,
+        )
+        assert not r_bio.passed
+
+    fv_bad_pool = final_view.copy()
+    fv_bad_pool[0, VIEW_ROW["minimum_pool_mM"]] = -0.1
+    assert not ir.audit_batch(
+        seed_x, seed_delta, fv_bad_pool, seed_delta[None, :], seed_x[None, :],
+        extents, final_cycles=cycles, mode="study", view_row=VIEW_ROW,
+    ).passed
+
+    # NB3.5: +inf in final_x returns passed=False cleanly without RuntimeWarning
+    fx_inf = seed_x[None, :].copy()
+    fx_inf[0, 0] = math.inf
+    r_inf = ir.audit_batch(
+        seed_x, seed_delta, final_view, seed_delta[None, :], fx_inf,
+        extents, final_cycles=cycles, mode="study", view_row=VIEW_ROW,
+    )
+    assert not r_inf.passed
 
 
 # ============================================================================
@@ -756,16 +1251,23 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
             assert np.array_equal(r_other.final_view, r_st.final_view)
             assert np.array_equal(r_other.final_cycles, r_st.final_cycles)
 
-        # Tier storage/metadata invariants
+        # Tier storage/metadata invariants (Other #3: command schedules skipped outside forensic!)
         assert r_ep.final_extents is None and r_ep.frames_view is None and r_ep.frames_low is None
+        assert r_ep.proposed is None and r_ep.applied is None
+        assert r_ep.metadata["record_command_schedules"] is False
         assert "final_extents" in r_ep.metadata["unmeasured_fields"]
         assert (
             r_st.final_extents is not None
             and r_st.frames_view is None
             and r_st.frames_low is None
+            and r_st.proposed is None
+            and r_st.applied is None
         )
         assert r_st.metadata["unmeasured_fields"] == ()
         assert r_vz.viz_frames is not None and r_vz.viz_times_s is not None
+        assert r_vz.proposed is None and r_vz.applied is None
+        assert r_fr.proposed is not None and r_fr.applied is not None
+        assert r_fr.proposed.shape == (4, 41, 5) and r_fr.applied.shape == (4, 41, 5)
         assert r_vz.final_rotor_phases is not None and r_vz.final_rotor_phases.shape == (4, 6)
         assert np.all(np.isfinite(r_vz.final_rotor_phases))
         assert np.max(np.abs(r_vz.final_rotor_phases)) > 0.0
@@ -875,8 +1377,85 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     assert np.array_equal(res_chunked8.final_view, ref_single8.final_view)
     assert res_chunked8.timings_ms["wall_ms"] >= res_chunked8.timings_ms["kernel_ms"]
 
-    # 8. GPU Fail-closed refusal checks
-    # 8a. GPU Chebyshev OOB query fails closed with error code 21
+    # 8. Finding 3 GPU regression checks: constant bath exposure & motor proposal-rate invariance
+    # 8a-env: Constant bath 7.0 uM runs at EXACT 7.0 uM at launch and every exchange across signs
+    w_const7 = WorldFieldParams.constant_bath(7.0)
+    for kmode in ("thread", "warp"):
+        r_c7 = eng_fma.run_trajectories(
+            keys=keys[:3],
+            signs=[-1, 0, 1],
+            policies=[PolicyMode.CLOSED_LOOP] * 3,
+            world=w_const7,
+            seconds=0.5,
+            tier="forensic",
+            kernel_mode=kmode,
+        )
+        assert r_c7.frames_view is not None
+        assert np.allclose(r_c7.frames_view[:, :, VIEW_ROW["held_uM"]], 7.0, rtol=0.0, atol=1e-14)
+        assert np.allclose(r_c7.final_view[:, VIEW_ROW["held_uM"]], 7.0, rtol=0.0, atol=1e-14)
+        assert np.allclose(
+            r_c7.final_view[:, VIEW_ROW["exposure_uM_s"]] / 0.5, 7.0, rtol=0.0, atol=1e-12
+        )
+    # Contradictory bath override on constant_bath(7.0) fails closed
+    with pytest.raises(ValueError, match="Contradictory bath_uM"):
+        eng_fma.run_trajectories(
+            keys=keys[:2],
+            signs=[0, 1],
+            policies=[PolicyMode.CLOSED_LOOP] * 2,
+            world=w_const7,
+            bath_uM=18.5,
+            seconds=0.5,
+        )
+
+    # 8b-motor: Free-shaft switching entry rate invariant across 12/s vs 24/s proposal bounds
+    keys_m = list(range(2000, 2032))
+    sec_m = 2.0
+    n_iss_m = int(round(sec_m / 0.0125))
+    imp_m = np.full((len(keys_m), n_iss_m + 1, 5), 1.2, dtype=np.float64)
+    implied_rates: dict[float, float] = {}
+    acc_fracs: dict[float, float] = {}
+    for br in (12.0, 24.0):
+        rm = eng_fma.run_trajectories(
+            keys=keys_m,
+            signs=[0] * len(keys_m),
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=sec_m,
+            imposed=imp_m,
+            tape_spec=PhiloxTapeSpec(bound_rate_s=br),
+            record_events=True,
+            kernel_mode="thread",
+        )
+        assert rm.events is not None
+        assert rm.metadata["proposal_bound_rate_s"] == pytest.approx(br)
+        free_props = 0
+        free_accepts = 0
+        for ev in rm.events:
+            pos = ev[:, EVENT_COL["token"]] > 0
+            if np.any(pos):
+                assert np.allclose(
+                    ev[pos, EVENT_COL["threshold"]],
+                    ev[pos, EVENT_COL["draw"]] * br,
+                    rtol=0.0,
+                    atol=1e-14,
+                )
+            pos_free = pos & (ev[:, EVENT_COL["free"]] == 1.0)
+            if np.any(pos_free):
+                exp_sw = ev[pos_free, EVENT_COL["draw"]] < (ev[pos_free, EVENT_COL["applied"]] / br)
+                assert np.array_equal(ev[pos_free, EVENT_COL["switch"]] == 1.0, exp_sw)
+            free_props += int(np.sum(pos_free))
+            free_accepts += int(np.sum(pos_free & (ev[:, EVENT_COL["switch"]] == 1.0)))
+        acc_fracs[br] = free_accepts / free_props
+        implied_rates[br] = br * acc_fracs[br]
+    # Acceptance fraction halves (10% -> 5%) while implied entry rate remains ~1.2/s!
+    assert abs(acc_fracs[12.0] - 0.10) < 0.02
+    assert abs(acc_fracs[24.0] - 0.05) < 0.015
+    assert abs(implied_rates[12.0] - 1.2) < 0.2
+    assert abs(implied_rates[24.0] - 1.2) < 0.2
+    assert abs(implied_rates[24.0] - implied_rates[12.0]) < 0.25
+
+    # 9. GPU Fail-closed refusal checks
+    # 9a. GPU Chebyshev OOB query fails closed with error code 21
     with pytest.raises(CudaExecutionError, match="21"):
         eng_fma.run_trajectories(
             keys=keys[:2],
@@ -890,7 +1469,7 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
             record_events=False,
             kernel_mode="thread",
         )
-    # 8b. GPU Philox max_marks_per_shaft overflow fails closed (both tape gen & direct run)
+    # 9b. GPU Philox max_marks_per_shaft overflow fails closed (both tape gen & direct run)
     tiny_spec = PhiloxTapeSpec(bound_rate_s=50.0, max_marks_per_shaft=5)
     with pytest.raises(ValueError, match="max_marks_per_shaft"):
         eng_fma.generate_tapes_gpu(keys[:1], seconds=5.0, tape_spec=tiny_spec)
@@ -899,7 +1478,7 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
             keys=keys[:1], signs=[0], policies=[PolicyMode.CLOSED_LOOP],
             seconds=5.0, tape_spec=tiny_spec, record_events=False,
         )
-    # 8c. Pre-launch shape & clock & spec validation refusals
+    # 9c. Pre-launch shape & clock & spec validation refusals
     with pytest.raises(ValueError):
         eng_fma.run_trajectories(keys=keys, signs=signs, policies=pols, physics=1, bath=8)
     with pytest.raises(ValueError):
@@ -941,6 +1520,11 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
         eng_fma.run_trajectories(
             keys=keys[:1], signs=[0], policies=[PolicyMode.CLOSED_LOOP],
             seconds=0.5, tape_spec=PhiloxTapeSpec(issue_dt_s=0.02),
+        )
+    with pytest.raises(ValueError, match="below the graph motor command ceiling"):
+        eng_fma.run_trajectories(
+            keys=keys[:1], signs=[0], policies=[PolicyMode.CLOSED_LOOP],
+            seconds=0.5, tape_spec=PhiloxTapeSpec(bound_rate_s=6.0),
         )
     with pytest.raises(CudaExecutionError):
         MultiGpuFusedEngine(ir, devices=(99,), cache_dir=cache)

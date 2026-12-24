@@ -232,25 +232,25 @@ def _parse_moieties(raw, species_name: str):
                 f"species {species_name!r} moiety {moiety!r} count must be a positive int"
             )
         out.append((identifier(moiety), count))
+    out.sort(key=lambda item: item[0])
     return tuple(out)
 
 
 def moiety_table(model: CoupledMembraneModel) -> tuple[tuple[str, ...], np.ndarray]:
-    """Return ``(moiety_ids, matrix [S, M])`` of declared species moieties in order."""
-    moiety_ids: list[str] = []
+    """Return ``(moiety_ids, matrix [S, M])`` of declared species moieties in sorted order."""
+    moiety_set: set[str] = set()
     per_species: list[dict[str, int]] = []
     for sp in model.species:
         counts = {sp.id: 1} if sp.moieties is None else dict(sp.moieties)
         per_species.append(counts)
-        for mid in counts:
-            if mid not in moiety_ids:
-                moiety_ids.append(mid)
+        moiety_set.update(counts)
+    moiety_ids = tuple(sorted(moiety_set))
     mat = np.zeros((len(model.species), len(moiety_ids)), dtype=np.float64)
     idx_by_id = {mid: j for j, mid in enumerate(moiety_ids)}
     for i, counts in enumerate(per_species):
         for mid, cnt in counts.items():
             mat[i, idx_by_id[mid]] = float(cnt)
-    return tuple(moiety_ids), mat
+    return moiety_ids, mat
 
 
 def extract_edges_with_opposites(model: CoupledMembraneModel):
@@ -398,7 +398,7 @@ def to_dict(spec):
             "initial_bulk_amount_fmol": sp.initial_bulk_amount_fmol,
         }
         if sp.explicit_moieties or sp.moieties is not None:
-            row["moieties"] = None if sp.moieties is None else dict(sp.moieties)
+            row["moieties"] = None if sp.moieties is None else dict(sorted(sp.moieties))
         species_out.append(row)
 
     vertices_out = []
@@ -410,7 +410,7 @@ def to_dict(spec):
             "bending_modulus": v.bending_modulus,
             "gaussian_modulus": v.gaussian_modulus,
             "spontaneous_curvature": v.spontaneous_curvature,
-            "initial_surface_amounts_fmol": dict(v.initial_surface_amounts_fmol),
+            "initial_surface_amounts_fmol": dict(sorted(v.initial_surface_amounts_fmol)),
         }
         if v.explicit_binding_scale:
             row["binding_scale"] = v.binding_scale
@@ -427,7 +427,7 @@ def to_dict(spec):
     for p in e.changes:
         row = {"time": p.time}
         for kind in VERTEX_PARAMETER_KINDS:
-            row[kind] = dict(getattr(p, kind))
+            row[kind] = dict(sorted(getattr(p, kind)))
         for kind in GLOBAL_PARAMETER_KINDS:
             val = getattr(p, kind)
             if val is not None:
@@ -878,6 +878,17 @@ def control_values(spec: SimulationSpec, times):
     from cells.models.coupled_membrane_transport import Control
 
     changes = spec.experiment.changes
-    held = [held_parameters(spec, c) for c in changes]
-    indices = np.searchsorted([c.time for c in changes], np.asarray(times), side="right") - 1
-    return Control(*(np.stack([h[kind] for h in held])[indices] for kind in PARAMETER_KINDS))
+    times_arr = np.asarray(times, dtype=np.float64)
+    indices = np.searchsorted([c.time for c in changes], times_arr, side="right") - 1
+    if len(indices) == 0:
+        held0 = held_parameters(spec, changes[0])
+        return Control(
+            *(np.zeros((0, *held0[kind].shape), dtype=np.float64) for kind in PARAMETER_KINDS)
+        )
+    uniq = sorted(set(indices.tolist()))
+    pos_by_rec = {rec_i: pos for pos, rec_i in enumerate(uniq)}
+    local = np.fromiter(
+        (pos_by_rec[i] for i in indices.tolist()), dtype=np.intp, count=len(indices)
+    )
+    held = [held_parameters(spec, changes[i]) for i in uniq]
+    return Control(*(np.stack([h[kind] for h in held])[local] for kind in PARAMETER_KINDS))

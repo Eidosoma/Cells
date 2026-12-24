@@ -131,6 +131,10 @@ __device__ __noinline__ void eval_teams_and_access(
         }
     }
 
+    static_assert(
+        !POWER_BINDING_ENABLED || BINDING_EXPONENT == 1 || BINDING_EXPONENT == 2,
+        "Unsupported BINDING_EXPONENT (must be 1 or 2 when POWER_BINDING_ENABLED)"
+    );
     if constexpr (POWER_BINDING_ENABLED && IDX_BINDING_REG >= 0) {
         const double u = x[IDX_BINDING_REG] * INV_BINDING_REF;
         ta.binding = (BINDING_EXPONENT == 1) ? u : (u * u);
@@ -173,7 +177,7 @@ __device__ __noinline__ bool eval_derivative_thread(
 ) {
     (void)x_ref; (void)log_ref;
     // Validate positivity and zero non-site entries of d (site entries are written once below)
-    if constexpr (TOTAL_SITES > 0 && SITE_FIRST >= 0) {
+    if constexpr (N_PAIRS > 0 && TOTAL_SITES > 0 && SITE_FIRST >= 0) {
         for (int i = 0; i < SITE_FIRST; ++i) {
             const double v = x[i];
             if (!(v > 0.0 && isfinite(v))) return false;
