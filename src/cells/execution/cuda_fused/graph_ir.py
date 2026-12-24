@@ -26,6 +26,7 @@ import time
 from bisect import bisect_left
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, fields, replace
+from decimal import Decimal
 from enum import IntEnum
 from pathlib import Path
 from types import MappingProxyType
@@ -145,6 +146,28 @@ def _check_positive_float(value: Any, name: str) -> float:
     if not math.isfinite(out) or out <= 0.0:
         raise ValueError(f"{name} must be a finite positive number, got {value!r}")
     return out
+
+
+def _stable_logistic(z: float) -> float:
+    """Overflow-safe IEEE-754 sigmoid matching CUDA ``logistic`` in ``common.cuh``."""
+    if z >= 0.0:
+        return 1.0 / (1.0 + math.exp(-z))
+    ez = math.exp(z)
+    return ez / (1.0 + ez)
+
+
+def default_motor_bound_rate(base_entry: float, bias: float) -> float:
+    """Compute the exact default motor proposal thinning bound (s^-1) from ``base_entry / bias``.
+
+    Prevents 1-ULP IEEE-754 binary division shortfall on exact decimal ratios such as
+    ``1.2 / 0.1 = 11.999999999999998 < 12.0`` while staying ``>= float(base_entry / bias)``
+    so model proposals never exceed the thinning bound on host or device.
+    """
+    be = _check_positive_float(base_entry, "base_entry")
+    bi = _check_positive_float(bias, "bias")
+    raw = float(be / bi)
+    exact_dec = float(Decimal(str(be)) / Decimal(str(bi)))
+    return max(raw, exact_dec)
 
 
 @dataclass(frozen=True)
@@ -619,7 +642,7 @@ class WorldFieldParams:
         dist = self.offset + sign * loc
         if self.field_mode == WorldFieldMode.LOGISTIC_SLOPE:
             span = 2.0 * (self.base - self.floor)
-            return self.floor + span / (1.0 + math.exp(-dist / (64.0 * self.scale)))
+            return self.floor + span * _stable_logistic(dist / (64.0 * self.scale))
         tm = edge_s + 0.5 * exchange_dt
         width = math.sqrt(self.sigma * self.sigma + 2.0 * self.diff * tm)
         dq = (dist - (self.c0 + self.velocity * tm)) / width
@@ -982,8 +1005,12 @@ class ChebyshevPolicyTable:
             return self.data[a + int(np.argmin(np.abs(delta))), j].copy()
         w = self.weights / delta
         y = (w / np.sum(w)) @ self.values[a : a + self.degree + 1, j]
-        # Numerically stable logistic
-        sig = np.where(y >= 0.0, 1.0 / (1.0 + np.exp(-y)), np.exp(y) / (1.0 + np.exp(y)))
+        # Overflow-safe logistic (avoids exp overflow warnings on extreme negative logits)
+        sig = np.empty_like(y, dtype=np.float64)
+        pos = y >= 0.0
+        sig[pos] = 1.0 / (1.0 + np.exp(-y[pos]))
+        ez = np.exp(y[~pos])
+        sig[~pos] = ez / (1.0 + ez)
         out = np.where(self.same[j].astype(bool), self.data[0, j], self.upper * sig)
         return np.ascontiguousarray(out, dtype=np.float64)
 
@@ -1067,11 +1094,156 @@ def philox_u01(u0: int, u1: int) -> float:
     return (float(bits53) + 0.5) * (2.0**-53)
 
 
+class PrecomputedTapes(tuple):
+    """Tagged precomputed Philox motor-event tapes carrying their exact ``bound_rate_s``.
+
+    Supports both legacy tuple unpacking (4-tuple from CPU Philox or 5-tuple with
+    ``kernel_ms`` from GPU Philox) and dict-style access (``tapes["bound_rate_s"]``,
+    ``tapes["headings"]``, ``tapes["marks"]``, ``tapes["kicks"]``, ``tapes["noise"]``,
+    ``"bound_rate_s" in tapes``, ``dict(tapes)``).
+    """
+
+    bound_rate_s: float
+    kernel_ms: float | None
+
+    def __new__(
+        cls,
+        headings: np.ndarray,
+        marks: list[np.ndarray],
+        kicks: np.ndarray,
+        noise: np.ndarray,
+        *,
+        bound_rate_s: float,
+        kernel_ms: float | None = None,
+    ) -> PrecomputedTapes:
+        if isinstance(bound_rate_s, (bool, np.bool_)) or not isinstance(
+            bound_rate_s, (int, float, np.integer, np.floating)
+        ):
+            raise ValueError(
+                f"PrecomputedTapes bound_rate_s must be a finite non-negative float, "
+                f"got {bound_rate_s!r}"
+            )
+        br = float(bound_rate_s)
+        if not (math.isfinite(br) and br >= 0.0):
+            raise ValueError(
+                f"PrecomputedTapes bound_rate_s must be finite and non-negative, "
+                f"got {bound_rate_s!r}"
+            )
+        items: tuple[Any, ...]
+        if kernel_ms is not None:
+            kms: float | None = float(kernel_ms)
+            items = (headings, marks, kicks, noise, kms)
+        else:
+            kms = None
+            items = (headings, marks, kicks, noise)
+        obj = super().__new__(cls, items)
+        obj.bound_rate_s = br
+        obj.kernel_ms = kms
+        return obj
+
+    def __getnewargs_ex__(self) -> tuple[tuple[Any, ...], dict[str, Any]]:
+        return (
+            (self.headings, self.marks, self.kicks, self.noise),
+            {"bound_rate_s": self.bound_rate_s, "kernel_ms": self.kernel_ms},
+        )
+
+    @property
+    def headings(self) -> np.ndarray:
+        return super().__getitem__(0)
+
+    @property
+    def marks(self) -> list[np.ndarray]:
+        return super().__getitem__(1)
+
+    @property
+    def kicks(self) -> np.ndarray:
+        return super().__getitem__(2)
+
+    @property
+    def noise(self) -> np.ndarray:
+        return super().__getitem__(3)
+
+    def _key_map(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "headings": self.headings,
+            "marks": self.marks,
+            "kicks": self.kicks,
+            "noise": self.noise,
+            "bound_rate_s": self.bound_rate_s,
+        }
+        if self.kernel_ms is not None:
+            out["kernel_ms"] = self.kernel_ms
+        return out
+
+    def keys(self) -> tuple[str, ...]:
+        if self.kernel_ms is not None:
+            return ("headings", "marks", "kicks", "noise", "bound_rate_s", "kernel_ms")
+        return ("headings", "marks", "kicks", "noise", "bound_rate_s")
+
+    def values(self) -> tuple[Any, ...]:
+        m = self._key_map()
+        return tuple(m[k] for k in self.keys())
+
+    def items(self) -> tuple[tuple[str, Any], ...]:
+        m = self._key_map()
+        return tuple((k, m[k]) for k in self.keys())
+
+    def to_dict(self) -> dict[str, Any]:
+        return self._key_map()
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._key_map().get(key, default)
+
+    def __contains__(self, item: object) -> bool:
+        if isinstance(item, str):
+            return item in self.keys()
+        return super().__contains__(item)
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, str):
+            m = self._key_map()
+            if key in m:
+                return m[key]
+            raise KeyError(key)
+        return super().__getitem__(key)
+
+    def select(self, indices: Sequence[int] | np.ndarray) -> PrecomputedTapes:
+        """Return a new tagged ``PrecomputedTapes`` sliced along batch ``indices``."""
+        idx = np.asarray(indices, dtype=np.int64)
+        return PrecomputedTapes(
+            np.ascontiguousarray(self.headings[idx], dtype=np.float64),
+            [self.marks[int(i)] for i in idx],
+            np.ascontiguousarray(self.kicks[idx], dtype=np.float64),
+            np.ascontiguousarray(self.noise[idx], dtype=np.float64),
+            bound_rate_s=self.bound_rate_s,
+        )
+
+    @classmethod
+    def concat(cls, bundles: Sequence[PrecomputedTapes]) -> PrecomputedTapes:
+        """Concatenate tagged ``PrecomputedTapes`` bundles requiring identical ``bound_rate_s``."""
+        if not bundles:
+            raise ValueError("PrecomputedTapes.concat requires at least one bundle")
+        br = float(bundles[0].bound_rate_s)
+        for idx, b in enumerate(bundles[1:], start=1):
+            if float(b.bound_rate_s) != br:
+                raise ValueError(
+                    f"Contradictory bound_rate_s across concatenated tapes: "
+                    f"bundles[0]={br!r} vs bundles[{idx}]={b.bound_rate_s!r}"
+                )
+        return cls(
+            np.ascontiguousarray(np.concatenate([b.headings for b in bundles], axis=0)),
+            [m for b in bundles for m in b.marks],
+            np.ascontiguousarray(np.concatenate([b.kicks for b in bundles], axis=0)),
+            np.ascontiguousarray(np.concatenate([b.noise for b in bundles], axis=0)),
+            bound_rate_s=br,
+        )
+
+
 def generate_tapes_philox_cpu(
     keys: Sequence[int] | np.ndarray,
     seconds: float,
     spec: PhiloxTapeSpec | None = None,
-) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray]:
+) -> PrecomputedTapes:
     """Reference CPU Philox-4x32-10 tape generator matching GPU ``cells_cf_generate_tapes``."""
     if spec is None:
         spec = PhiloxTapeSpec()
@@ -1186,7 +1358,13 @@ def generate_tapes_philox_cpu(
         else:
             marks_list.append(np.zeros((0, 7), dtype=np.float64))
 
-    return headings, marks_list, kicks, noise
+    return PrecomputedTapes(
+        headings,
+        marks_list,
+        kicks,
+        noise,
+        bound_rate_s=float(spec.bound_rate_s),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2497,9 +2675,76 @@ class FusedGraphIR:
             errors.append(
                 f"outside_nu shape {self.outside_nu.shape} != ({self.n_cycles}, {self.n_pools})"
             )
+        km_rank_ok = self.km.ndim == 2 and self.km.shape[0] == self.n_cycles
+        if not km_rank_ok:
+            errors.append(
+                f"km must be rank-2 with shape ({self.n_cycles}, nk), got shape {self.km.shape}"
+            )
+        sat_dtype_ok = bool(np.issubdtype(self.sat_index.dtype, np.integer))
+        if not sat_dtype_ok:
+            errors.append(
+                f"sat_index must have an integer dtype, got {self.sat_index.dtype}"
+            )
+        sat_rank_ok = self.sat_index.ndim == 2 and self.sat_index.shape[0] == self.n_cycles
+        if not sat_rank_ok:
+            errors.append(
+                f"sat_index must be rank-2 with shape ({self.n_cycles}, nk), "
+                f"got shape {self.sat_index.shape}"
+            )
+        elif km_rank_ok and self.sat_index.shape != self.km.shape:
+            errors.append(
+                f"sat_index shape {self.sat_index.shape} != km shape {self.km.shape}"
+            )
+        km_sat_shapes_ok = (
+            km_rank_ok and sat_rank_ok and sat_dtype_ok and self.sat_index.shape == self.km.shape
+        )
         for k, c in enumerate(self.cycles):
             if c.id != k:
                 errors.append(f"cycles[{k}] ({c.name}) has non-contiguous id={c.id}")
+            declared_sat: list[tuple[int, float]] = []
+            declared_sat_valid = True
+            for sat_entry in c.saturation:
+                if len(sat_entry) != 2:
+                    errors.append(
+                        f"Cycle {k} ({c.name}) malformed saturation entry {sat_entry!r}"
+                    )
+                    declared_sat_valid = False
+                    continue
+                spec_sid, spec_km = sat_entry
+                if isinstance(spec_sid, (bool, np.bool_)) or not isinstance(
+                    spec_sid, (int, np.integer)
+                ):
+                    errors.append(
+                        f"Cycle {k} ({c.name}) declared saturation index must be int, "
+                        f"got {spec_sid!r}"
+                    )
+                    declared_sat_valid = False
+                    continue
+                if isinstance(spec_km, (bool, np.bool_)) or not isinstance(
+                    spec_km, (int, float, np.integer, np.floating)
+                ):
+                    errors.append(
+                        f"Cycle {k} ({c.name}) declared saturation Km={spec_km!r} "
+                        "must be a finite positive number"
+                    )
+                    declared_sat_valid = False
+                    continue
+                spec_sid_i = int(spec_sid)
+                spec_km_f = float(spec_km)
+                if not (0 <= spec_sid_i < 2 * self.n_pools):
+                    errors.append(
+                        f"Cycle {k} ({c.name}) declared saturation index {spec_sid_i} "
+                        f"out of range [0, {2 * self.n_pools})"
+                    )
+                    declared_sat_valid = False
+                if not (math.isfinite(spec_km_f) and spec_km_f > 0.0):
+                    errors.append(
+                        f"Cycle {k} ({c.name}) declared saturation Km={spec_km!r} "
+                        "must be finite and strictly positive"
+                    )
+                    declared_sat_valid = False
+                declared_sat.append((spec_sid_i, spec_km_f))
+
             if k < self.n_cycles:
                 cap_arr = float(self.capacity[k])
                 sh_arr = float(self.share[k])
@@ -2550,18 +2795,47 @@ class FusedGraphIR:
                         errors.append(
                             f"Cycle {k} ({c.name}) outside_nu disagrees with lowered array"
                         )
-                if self.km.ndim == 2 and self.km.shape[0] == self.n_cycles:
+                if km_sat_shapes_ok:
+                    table_sat: list[tuple[int, float]] = []
                     for m in range(self.nk):
                         km_v = float(self.km[k, m])
-                        if km_v < 0.0:
-                            errors.append(f"Cycle {k} ({c.name}) negative km[{k},{m}]={km_v}")
+                        sid = int(self.sat_index[k, m])
+                        if not math.isfinite(km_v) or km_v < 0.0:
+                            errors.append(
+                                f"Cycle {k} ({c.name}) invalid km[{k},{m}]={km_v!r} "
+                                "(must be finite and non-negative)"
+                            )
                         elif km_v > 0.0:
-                            sid = int(self.sat_index[k, m])
                             if not (0 <= sid < 2 * self.n_pools):
                                 errors.append(
                                     f"Cycle {k} ({c.name}) sat_index[{k},{m}]={sid} "
                                     f"out of range [0, {2 * self.n_pools})"
                                 )
+                            table_sat.append((sid, km_v))
+                        elif sid != -1 and not (0 <= sid < 2 * self.n_pools):
+                            errors.append(
+                                f"Cycle {k} ({c.name}) inactive sat_index[{k},{m}]={sid} "
+                                f"must be -1 or in [0, {2 * self.n_pools})"
+                            )
+                    if declared_sat_valid:
+                        if len(declared_sat) != len(table_sat):
+                            errors.append(
+                                f"Cycle {k} ({c.name}) declared {len(declared_sat)} saturation "
+                                f"terms {declared_sat!r} but km/sat_index table has "
+                                f"{len(table_sat)} active terms {table_sat!r}"
+                            )
+                        else:
+                            for t_idx, ((sp_sid, sp_km), (tb_sid, tb_km)) in enumerate(
+                                zip(declared_sat, table_sat, strict=True)
+                            ):
+                                if sp_sid != tb_sid or not math.isclose(
+                                    sp_km, tb_km, rel_tol=1.0e-12, abs_tol=0.0
+                                ):
+                                    errors.append(
+                                        f"Cycle {k} ({c.name}) saturation term {t_idx} mismatch: "
+                                        f"declared ({sp_sid}, {sp_km!r}) != "
+                                        f"table ({tb_sid}, {tb_km!r})"
+                                    )
                 if (c.active or cap_arr != 0.0) and not (sh_arr > 0.0 and c.share > 0.0):
                     errors.append(
                         f"Active cycle {k} ({c.name}) requires positive share, "

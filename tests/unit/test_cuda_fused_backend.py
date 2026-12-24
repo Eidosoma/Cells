@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
 import re
 from dataclasses import replace
@@ -25,6 +26,7 @@ from cells.execution.cuda_fused import (
     MultiGpuFusedEngine,
     PhiloxTapeSpec,
     PolicyMode,
+    PrecomputedTapes,
     RecordingPolicy,
     WorldFieldMode,
     WorldFieldParams,
@@ -32,6 +34,7 @@ from cells.execution.cuda_fused import (
     barycentric_weights,
     build_chebyshev_grid,
     build_minimal_swimmer_ir,
+    default_motor_bound_rate,
     discover_cuda_candidates,
     emit_graph_header,
     generate_tapes_philox_cpu,
@@ -321,6 +324,82 @@ def test_graph_ir_refuses_invalid_models_and_codegen_injection() -> None:
     d_ren["signaling"]["renewal_enabled"] = True
     assert not FusedGraphIR.from_dict(d_ren).verify().ok
 
+    # 17. Finding 3 Repro 1: flattened 1-D km table (3x2 -> 6,) via JSON must fail closed
+    d_flat_km = copy.deepcopy(ir_dict)
+    d_flat_km["arrays"]["km"] = [x for row in d_flat_km["arrays"]["km"] for x in row]
+    ir_flat_km = FusedGraphIR.from_dict(json.loads(json.dumps(d_flat_km)))
+    rep_flat_km = ir_flat_km.verify()
+    assert not rep_flat_km.ok
+    assert any("km must be rank-2" in err for err in rep_flat_km.errors)
+    with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+        render_graph_header(ir_flat_km)
+
+    # Also refuse both km & sat_index flattened, mismatched sat_index shape, or bad sentinels
+    d_flat_both = copy.deepcopy(d_flat_km)
+    d_flat_both["arrays"]["sat_index"] = [
+        x for row in d_flat_both["arrays"]["sat_index"] for x in row
+    ]
+    assert not FusedGraphIR.from_dict(d_flat_both).verify().ok
+
+    d_sat_shape = copy.deepcopy(ir_dict)
+    d_sat_shape["arrays"]["sat_index"] = [[row[0]] for row in d_sat_shape["arrays"]["sat_index"]]
+    assert not FusedGraphIR.from_dict(d_sat_shape).verify().ok
+
+    d_bad_active_sent = copy.deepcopy(ir_dict)
+    d_bad_active_sent["arrays"]["sat_index"][2][0] = -1
+    assert not FusedGraphIR.from_dict(d_bad_active_sent).verify().ok
+
+    d_bad_pad_sent = copy.deepcopy(ir_dict)
+    d_bad_pad_sent["arrays"]["sat_index"][1][1] = -2
+    assert not FusedGraphIR.from_dict(d_bad_pad_sent).verify().ok
+
+    # Valid exact sentinel -1 on inactive padding slots (km == 0.0) is accepted
+    d_ok_pad_sent = copy.deepcopy(ir_dict)
+    d_ok_pad_sent["arrays"]["sat_index"][1][1] = -1
+    d_ok_pad_sent["arrays"]["sat_index"][2][1] = -1
+    assert FusedGraphIR.from_dict(d_ok_pad_sent).verify().ok
+
+    # 18. Finding 3 Repro 2: cycle declared saturation 0.01 -> 1.0 mismatching km table must fail
+    d_sat_mis = copy.deepcopy(ir_dict)
+    d_sat_mis["cycles"][2]["saturation"] = [[12, 1.0]]
+    ir_sat_mis = FusedGraphIR.from_dict(json.loads(json.dumps(d_sat_mis)))
+    rep_sat_mis = ir_sat_mis.verify()
+    assert not rep_sat_mis.ok
+    assert any("saturation term 0 mismatch" in err for err in rep_sat_mis.errors)
+    with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+        render_graph_header(ir_sat_mis)
+
+    # Also refuse declared saturation index mismatch and term count mismatch
+    d_sat_idx = copy.deepcopy(ir_dict)
+    d_sat_idx["cycles"][2]["saturation"] = [[11, 0.01]]
+    assert not FusedGraphIR.from_dict(d_sat_idx).verify().ok
+
+    d_sat_cnt = copy.deepcopy(ir_dict)
+    d_sat_cnt["cycles"][2]["saturation"] = []
+    assert not FusedGraphIR.from_dict(d_sat_cnt).verify().ok
+
+    # Updating BOTH declared saturation and compiled km table to 1.0 passes and updates codegen
+    d_sat_both = copy.deepcopy(ir_dict)
+    d_sat_both["cycles"][2]["saturation"] = [[12, 1.0]]
+    d_sat_both["arrays"]["km"][2][0] = 1.0
+    ir_sat_1 = FusedGraphIR.from_dict(d_sat_both)
+    assert ir_sat_1.verify().ok
+    hdr_km_001 = render_graph_header(ir)
+    hdr_km_100 = render_graph_header(ir_sat_1)
+    assert f"((g_mM) + ({float(0.01).hex()}))" in hdr_km_001
+    assert f"((g_mM) + ({float(1.0).hex()}))" in hdr_km_100
+    assert "const double sat = 1.0;" not in hdr_km_001
+    assert "const double sat = 1.0;" not in hdr_km_100
+
+    # Defensive codegen check also refuses flattened km / saturation mismatch even if verify skipped
+    ok_rep = ir.verify()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(FusedGraphIR, "verify", lambda self: ok_rep)
+        with pytest.raises(ValueError, match="Codegen refused malformed saturation"):
+            render_graph_header(ir_flat_km)
+        with pytest.raises(ValueError, match="Codegen refused cycle 2"):
+            render_graph_header(ir_sat_mis)
+
 
 def test_world_field_params_and_policy_modes() -> None:
     # Constant bath has explicit CONSTANT mode (NOT slope) and returns exact level across signs
@@ -368,8 +447,44 @@ def test_world_field_params_and_policy_modes() -> None:
     assert plume.to_c_array()[0] == 0.0
     assert plume.eval_field_uM(10.0, 1.0, 0.0, 0.01, 0.0, 1) > plume.floor
 
+    # Numerical limit #3: steep logistic gradient must not overflow on host (exact finite floor/top)
+    steep_neg = WorldFieldParams.logistic_slope(offset=-64.0, scale=0.001, base=18.5, floor=5.0)
+    steep_pos = WorldFieldParams.logistic_slope(offset=64.0, scale=0.001, base=18.5, floor=5.0)
+    assert steep_neg.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, 1) == 5.0
+    assert steep_neg.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, -1) == 5.0
+    assert steep_neg.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, 0) == 18.5
+    assert steep_pos.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, 1) == 32.0
+    assert steep_pos.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, -1) == 32.0
+    for extreme_scale in (1.0e-6, 1.0e-12):
+        s_lo = WorldFieldParams.logistic_slope(
+            offset=-64.0, scale=extreme_scale, base=18.5, floor=5.0
+        )
+        s_hi = WorldFieldParams.logistic_slope(
+            offset=64.0, scale=extreme_scale, base=18.5, floor=5.0
+        )
+        v_lo = s_lo.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, 1)
+        v_hi = s_hi.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, 1)
+        assert math.isfinite(v_lo) and v_lo == 5.0
+        assert math.isfinite(v_hi) and v_hi == 32.0
+
     # Authoritative host world + bath resolution fails closed on contradictory overrides
     signs3 = np.array([-1, 0, 1], dtype=np.int32)
+    _, b_steep_neg = resolve_world_and_bath(
+        batch_size=3,
+        world=steep_neg,
+        default_world=WorldFieldParams.constant_bath(18.5),
+        bath_uM=None,
+        signs=signs3,
+    )
+    assert np.array_equal(b_steep_neg, np.array([5.0, 18.5, 5.0]))
+    _, b_steep_pos = resolve_world_and_bath(
+        batch_size=3,
+        world=steep_pos,
+        default_world=WorldFieldParams.constant_bath(18.5),
+        bath_uM=None,
+        signs=signs3,
+    )
+    assert np.array_equal(b_steep_pos, np.array([32.0, 18.5, 32.0]))
     w_res, b_res = resolve_world_and_bath(
         batch_size=3,
         world=bath7,
@@ -423,14 +538,75 @@ def test_world_field_params_and_policy_modes() -> None:
             signs=np.array([1, 1], dtype=np.int32),
         )
 
-    # Authoritative motor proposal-rate bound validation
+    # Authoritative motor proposal-rate bound validation (Finding 4)
     ir = build_minimal_swimmer_ir()
     pol_cl = np.array([int(PolicyMode.CLOSED_LOOP)], dtype=np.int32)
     pol_imp = np.array([int(PolicyMode.IMPOSED_SCHEDULE)], dtype=np.int32)
-    assert resolve_proposal_bound_rate(ir, pol_cl) == pytest.approx(12.0)
+    assert default_motor_bound_rate(ir.motor.base_entry, ir.motor.bias) == 12.0
+    assert resolve_proposal_bound_rate(ir, pol_cl) == 12.0
+    assert (
+        resolve_proposal_bound_rate(
+            ir,
+            pol_imp,
+            imposed_arr=np.full((1, 5, 5), 12.0, dtype=np.float64),
+        )
+        == 12.0
+    )
+    # Exact boundary parity: 1 ULP above 12.0 is refused on host matching strict device check
+    with pytest.raises(ValueError, match="exceeds proposal_bound_rate_s"):
+        resolve_proposal_bound_rate(
+            ir,
+            pol_imp,
+            imposed_arr=np.full((1, 5, 5), np.nextafter(12.0, math.inf), dtype=np.float64),
+        )
+    # Explicit raw base_entry/bias (11.999999999999998) accepts CLOSED_LOOP, refuses imposed=12.0
+    raw_div = ir.motor.base_entry / ir.motor.bias
+    assert resolve_proposal_bound_rate(ir, pol_cl, proposal_bound_rate_s=raw_div) == raw_div
+    with pytest.raises(ValueError, match="exceeds proposal_bound_rate_s"):
+        resolve_proposal_bound_rate(
+            ir,
+            pol_imp,
+            proposal_bound_rate_s=raw_div,
+            imposed_arr=np.full((1, 5, 5), 12.0, dtype=np.float64),
+        )
     assert resolve_proposal_bound_rate(
         ir, pol_cl, tape_spec=PhiloxTapeSpec(bound_rate_s=24.0)
     ) == pytest.approx(24.0)
+    # Tagged precomputed tapes carry bound_rate_s; untagged precomputed tapes fail closed
+    cpu_tapes_24 = generate_tapes_philox_cpu(
+        [101], seconds=0.05, spec=PhiloxTapeSpec(bound_rate_s=24.0)
+    )
+    assert resolve_proposal_bound_rate(ir, pol_cl, precomputed_tapes=cpu_tapes_24) == 24.0
+    assert resolve_proposal_bound_rate(ir, pol_cl, precomputed_tapes=dict(cpu_tapes_24)) == 24.0
+    assert (
+        resolve_proposal_bound_rate(
+            ir, pol_cl, precomputed_tapes=cpu_tapes_24, proposal_bound_rate_s=24.0
+        )
+        == 24.0
+    )
+    raw_untagged_tuple = tuple(cpu_tapes_24)
+    raw_untagged_dict = {k: v for k, v in dict(cpu_tapes_24).items() if k != "bound_rate_s"}
+    with pytest.raises(ValueError, match="untagged precomputed"):
+        resolve_proposal_bound_rate(ir, pol_cl, precomputed_tapes=raw_untagged_tuple)
+    with pytest.raises(ValueError, match="untagged precomputed"):
+        resolve_proposal_bound_rate(ir, pol_cl, precomputed_tapes=raw_untagged_dict)
+    assert (
+        resolve_proposal_bound_rate(
+            ir, pol_cl, precomputed_tapes=raw_untagged_tuple, proposal_bound_rate_s=24.0
+        )
+        == 24.0
+    )
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bound_rate(
+            ir, pol_cl, precomputed_tapes=cpu_tapes_24, proposal_bound_rate_s=12.0
+        )
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bound_rate(
+            ir,
+            pol_cl,
+            precomputed_tapes=cpu_tapes_24,
+            tape_spec=PhiloxTapeSpec(bound_rate_s=12.0),
+        )
     with pytest.raises(ValueError, match="below the graph motor command ceiling"):
         resolve_proposal_bound_rate(ir, pol_cl, tape_spec=PhiloxTapeSpec(bound_rate_s=6.0))
     with pytest.raises(ValueError, match="strictly positive"):
@@ -582,8 +758,15 @@ def test_philox4x32_10_cpu_determinism_and_overflow_refusal() -> None:
     assert 0.0 < u < 1.0
 
     spec = PhiloxTapeSpec(bound_rate_s=12.0, noise_sigma=0.05, noise_tau_s=0.1)
-    h1, m1, k1, n1 = generate_tapes_philox_cpu([101, 202, 303], seconds=1.0, spec=spec)
-    h2, m2, k2, n2 = generate_tapes_philox_cpu([101, 202, 303], seconds=1.0, spec=spec)
+    tapes1 = generate_tapes_philox_cpu([101, 202, 303], seconds=1.0, spec=spec)
+    tapes2 = generate_tapes_philox_cpu([101, 202, 303], seconds=1.0, spec=spec)
+    assert isinstance(tapes1, PrecomputedTapes)
+    assert "bound_rate_s" in tapes1 and tapes1["bound_rate_s"] == 12.0
+    assert tapes1.bound_rate_s == 12.0 and dict(tapes1)["bound_rate_s"] == 12.0
+    sub_tapes = tapes1.select([0, 2])
+    assert sub_tapes["bound_rate_s"] == 12.0 and sub_tapes.headings.shape == (2, 3)
+    h1, m1, k1, n1 = tapes1
+    h2, m2, k2, n2 = tapes2
     assert np.array_equal(h1, h2)
     assert np.array_equal(k1, k2)
     assert np.array_equal(n1, n2)
@@ -1099,13 +1282,65 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     assert np.max(np.abs(rt - rw)) < 1e-13
     assert np.max(np.abs(et - ew)) < 1e-13
 
+    # Finding 3 GPU rate check: cycle saturation responds accurately at low vs high substrate
+    g_sat_uM = np.array([1.0, 100.0], dtype=np.float64)
+    x_sat = np.repeat(ir.signal0[None, :], 2, axis=0)
+    d_sat = np.zeros((2, ir.n_pools), dtype=np.float64)
+    dir_sat = np.zeros((2, 5), dtype=np.float64)
+    noise_sat = np.zeros(2, dtype=np.float64)
+    for kmode in ("thread", "warp"):
+        _, rates_sat, _, st_sat, _ = eng_nofma.eval_rhs(
+            x_sat, d_sat, g_sat_uM, dir_sat, noise_sat, kernel_mode=kmode
+        )
+        assert np.all(st_sat == 0)
+        cyc_rates = rates_sat[:, ir.n_reactions :]
+        for row_i, guM in enumerate(g_sat_uM):
+            g_mM = float(guM) * 0.001
+            lg = math.log(g_mM / float(ir.outside[ir.pool_roles.field_pool]))
+            for k_c in range(ir.n_cycles):
+                aff = float(ir.drive0[k_c]) + float(
+                    ir.outside_nu[k_c, ir.pool_roles.field_pool]
+                ) * lg
+                sat_expected = 1.0
+                for sid, km_v in ir.cycles[k_c].saturation:
+                    if sid < ir.n_pools:
+                        c_val = float(ir.free_kinetic0[sid])
+                    elif sid == ir.pool_roles.field_pool + ir.n_pools:
+                        c_val = g_mM
+                    else:
+                        c_val = float(ir.outside[sid - ir.n_pools])
+                    sat_expected *= c_val / (c_val + km_v)
+                r_expected = (
+                    -float(ir.capacity[k_c])
+                    * float(ir.outside_activity[k_c])
+                    * sat_expected
+                    * math.expm1(aff / float(ir.share[k_c]))
+                )
+                assert abs(float(cyc_rates[row_i, k_c]) - r_expected) < 1e-13
+        # Cycle 2 (substrate_import, Km=0.01 mM): ratio of (rate / unsaturated_rate) is ~10x
+        # between 1 uM (sat=1/11) and 100 uM (sat=10/11), proving saturation is active on GPU!
+        lg_lo = math.log(0.001 / float(ir.outside[ir.pool_roles.field_pool]))
+        lg_hi = math.log(0.100 / float(ir.outside[ir.pool_roles.field_pool]))
+        nosat_lo = -float(ir.capacity[2]) * math.expm1(
+            (float(ir.drive0[2]) + float(ir.outside_nu[2, ir.pool_roles.field_pool]) * lg_lo)
+            / float(ir.share[2])
+        )
+        nosat_hi = -float(ir.capacity[2]) * math.expm1(
+            (float(ir.drive0[2]) + float(ir.outside_nu[2, ir.pool_roles.field_pool]) * lg_hi)
+            / float(ir.share[2])
+        )
+        assert cyc_rates[0, 2] / nosat_lo == pytest.approx(0.001 / 0.011, rel=1e-12)
+        assert cyc_rates[1, 2] / nosat_hi == pytest.approx(0.100 / 0.110, rel=1e-12)
+
     # 2. On-GPU Philox-4x32-10 tape parity against pure CPU Philox reference
     tape_spec = PhiloxTapeSpec(bound_rate_s=12.0, noise_sigma=0.04, noise_tau_s=0.1)
     keys = [1001, 2002, 3003, 4004]
-    h_cpu, m_cpu, k_cpu, n_cpu = generate_tapes_philox_cpu(keys, seconds=0.5, spec=tape_spec)
-    h_gpu, m_gpu, k_gpu, n_gpu, _ = eng_fma.generate_tapes_gpu(
-        keys, seconds=0.5, tape_spec=tape_spec
-    )
+    cpu_tapes4 = generate_tapes_philox_cpu(keys, seconds=0.5, spec=tape_spec)
+    gpu_tapes4 = eng_fma.generate_tapes_gpu(keys, seconds=0.5, tape_spec=tape_spec)
+    assert isinstance(cpu_tapes4, PrecomputedTapes) and cpu_tapes4["bound_rate_s"] == 12.0
+    assert isinstance(gpu_tapes4, PrecomputedTapes) and gpu_tapes4["bound_rate_s"] == 12.0
+    h_cpu, m_cpu, k_cpu, n_cpu = cpu_tapes4
+    h_gpu, m_gpu, k_gpu, n_gpu, _ = gpu_tapes4
     assert np.max(np.abs(h_gpu - h_cpu)) < 1e-14
     assert np.max(np.abs(k_gpu - k_cpu)) < 1e-14
     assert np.max(np.abs(n_gpu - n_cpu)) < 1e-14
@@ -1137,7 +1372,7 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     #    fmad=True vs fmad=False, CUDA Graph multi-node vs direct stream
     world_slope = WorldFieldParams.logistic_slope(offset=0.0, scale=1.0, base=18.5)
     world_plume = WorldFieldParams.gaussian_plume(sigma=64.0, diff=2.0, velocity=5.0, amp=1200.0)
-    tapes4 = (h_gpu, m_gpu, k_gpu, n_gpu)
+    tapes4 = gpu_tapes4
     imposed = np.full((4, 41, 5), 1.2, dtype=np.float64)
     signs = [1, -1, 1, 1]
     pols = [
@@ -1298,12 +1533,7 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
         imposed=imposed[hero_idx],
         chebyshev_tables=tables,
         table_ids=[tids[i] for i in hero_idx],
-        precomputed_tapes=(
-            tapes4[0][hero_idx],
-            [tapes4[1][i] for i in hero_idx],
-            tapes4[2][hero_idx],
-            tapes4[3][hero_idx],
-        ),
+        precomputed_tapes=tapes4.select(hero_idx),
         tier="viz",
         viz_hz=20.0,
         accumulate_rotor_phases=True,
@@ -1346,12 +1576,7 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     pols8 = pols + pols
     tids8 = [0, 1, 0, 1, 1, 0, 1, 0]
     imposed8 = np.concatenate([imposed, imposed], axis=0)
-    tapes8 = (
-        np.concatenate([tapes4[0], tapes4[0]], axis=0),
-        tapes4[1] + tapes4[1],
-        np.concatenate([tapes4[2], tapes4[2]], axis=0),
-        np.concatenate([tapes4[3], tapes4[3]], axis=0),
-    )
+    tapes8 = PrecomputedTapes.concat([tapes4, tapes4])
     ref_single8 = eng_fma.run_trajectories(
         keys=keys8, signs=signs8, policies=pols8, world=world_slope, seconds=0.5,
         imposed=imposed8, chebyshev_tables=tables, table_ids=tids8,
@@ -1453,6 +1678,201 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     assert abs(implied_rates[12.0] - 1.2) < 0.2
     assert abs(implied_rates[24.0] - 1.2) < 0.2
     assert abs(implied_rates[24.0] - implied_rates[12.0]) < 0.25
+
+    # 8c-finding4: Tagged 24/s precomputed tapes replay bit-for-bit WITHOUT repeating tape_spec;
+    # untagged replay and contradictory bounds both fail closed!
+    spec24 = PhiloxTapeSpec(bound_rate_s=24.0)
+    ref_direct24 = eng_fma.run_trajectories(
+        keys=keys_m,
+        signs=[0] * len(keys_m),
+        policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+        world=WorldFieldParams.constant_bath(18.5),
+        seconds=sec_m,
+        imposed=imp_m,
+        tape_spec=spec24,
+        record_events=True,
+        kernel_mode="thread",
+    )
+    tapes24_gpu = eng_fma.generate_tapes_gpu(keys_m, seconds=sec_m, tape_spec=spec24)
+    assert tapes24_gpu["bound_rate_s"] == 24.0
+    for tagged_input in (tapes24_gpu, dict(tapes24_gpu)):
+        rep24 = eng_fma.run_trajectories(
+            keys=keys_m,
+            signs=[0] * len(keys_m),
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=sec_m,
+            imposed=imp_m,
+            precomputed_tapes=tagged_input,
+            record_events=True,
+            kernel_mode="thread",
+        )
+        assert rep24.metadata["proposal_bound_rate_s"] == 24.0
+        assert np.array_equal(rep24.final_view, ref_direct24.final_view)
+        assert np.array_equal(rep24.final_x, ref_direct24.final_x)
+        assert rep24.events is not None and ref_direct24.events is not None
+        for ev_r, ev_d in zip(rep24.events, ref_direct24.events, strict=True):
+            assert np.array_equal(ev_r[:, EVENT_COL["switch"]], ev_d[:, EVENT_COL["switch"]])
+            assert np.array_equal(ev_r[:, EVENT_COL["threshold"]], ev_d[:, EVENT_COL["threshold"]])
+    rep24_multi = multi4.run_trajectories(
+        keys=keys_m,
+        signs=[0] * len(keys_m),
+        policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+        world=WorldFieldParams.constant_bath(18.5),
+        seconds=sec_m,
+        imposed=imp_m,
+        precomputed_tapes=tapes24_gpu,
+        record_events=True,
+        kernel_mode="thread",
+    )
+    assert rep24_multi.metadata["proposal_bound_rate_s"] == 24.0
+    assert np.array_equal(rep24_multi.final_view, ref_direct24.final_view)
+    assert rep24_multi.events is not None and ref_direct24.events is not None
+    for ev_r, ev_d in zip(rep24_multi.events, ref_direct24.events, strict=True):
+        assert np.array_equal(ev_r[:, EVENT_COL["switch"]], ev_d[:, EVENT_COL["switch"]])
+
+    # Untagged precomputed tapes without explicit proposal_bound_rate_s / tape_spec fail closed
+    untagged24_tuple = (
+        tapes24_gpu[0],
+        tapes24_gpu[1],
+        tapes24_gpu[2],
+        tapes24_gpu[3],
+    )
+    untagged24_dict = {
+        "headings": tapes24_gpu[0],
+        "marks": tapes24_gpu[1],
+        "kicks": tapes24_gpu[2],
+        "noise": tapes24_gpu[3],
+    }
+    for bad_untagged in (untagged24_tuple, untagged24_dict):
+        with pytest.raises(ValueError, match="untagged precomputed"):
+            eng_fma.run_trajectories(
+                keys=keys_m,
+                signs=[0] * len(keys_m),
+                policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+                world=WorldFieldParams.constant_bath(18.5),
+                seconds=sec_m,
+                imposed=imp_m,
+                precomputed_tapes=bad_untagged,
+                record_events=True,
+            )
+    with pytest.raises(ValueError, match="untagged precomputed"):
+        multi4.run_trajectories(
+            keys=keys_m,
+            signs=[0] * len(keys_m),
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=sec_m,
+            imposed=imp_m,
+            precomputed_tapes=untagged24_tuple,
+            record_events=True,
+        )
+    # Contradictory tagged bound_rate_s=24.0 vs proposal_bound_rate_s=12.0 fails closed
+    with pytest.raises(ValueError, match="Contradictory"):
+        eng_fma.run_trajectories(
+            keys=keys_m,
+            signs=[0] * len(keys_m),
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=sec_m,
+            imposed=imp_m,
+            precomputed_tapes=tapes24_gpu,
+            proposal_bound_rate_s=12.0,
+        )
+    with pytest.raises(ValueError, match="Contradictory"):
+        multi4.run_trajectories(
+            keys=keys_m,
+            signs=[0] * len(keys_m),
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * len(keys_m),
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=sec_m,
+            imposed=imp_m,
+            precomputed_tapes=tapes24_gpu,
+            proposal_bound_rate_s=12.0,
+        )
+
+    # 8d-boundary: exact command == 12.0 against default base_entry/bias succeeds with 0 error-22
+    imp_exact12 = np.full((4, 41, 5), 12.0, dtype=np.float64)
+    for kmode in ("thread", "warp"):
+        r_b12 = eng_fma.run_trajectories(
+            keys=keys,
+            signs=[0] * 4,
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * 4,
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=0.5,
+            imposed=imp_exact12,
+            record_events=True,
+            kernel_mode=kmode,
+        )
+        assert np.all(r_b12.err_codes == 0)
+        assert r_b12.metadata["proposal_bound_rate_s"] == 12.0
+        assert r_b12.events is not None
+        pos_free_cnt = 0
+        for ev in r_b12.events:
+            pf = (ev[:, EVENT_COL["token"]] > 0) & (ev[:, EVENT_COL["free"]] == 1.0)
+            pos_free_cnt += int(np.sum(pf))
+            assert np.all(ev[pf, EVENT_COL["switch"]] == 1.0)
+        assert pos_free_cnt > 0
+    # 1 ULP above 12.0 fails on host; device guard still returns error 22 on command > bound
+    with pytest.raises(ValueError, match="exceeds proposal_bound_rate_s"):
+        eng_fma.run_trajectories(
+            keys=keys,
+            signs=[0] * 4,
+            policies=[PolicyMode.IMPOSED_SCHEDULE] * 4,
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=0.5,
+            imposed=np.full((4, 41, 5), np.nextafter(12.0, math.inf), dtype=np.float64),
+            record_events=True,
+        )
+    import cells.execution.cuda_fused.engine as _cuda_engine_mod
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            _cuda_engine_mod,
+            "resolve_proposal_bound_rate",
+            lambda *args, **kwargs: ir.motor.base_entry / ir.motor.bias,
+        )
+        for kmode in ("thread", "warp"):
+            with pytest.raises(CudaExecutionError, match="22"):
+                eng_fma.run_trajectories(
+                    keys=keys,
+                    signs=[0] * 4,
+                    policies=[PolicyMode.IMPOSED_SCHEDULE] * 4,
+                    world=WorldFieldParams.constant_bath(18.5),
+                    seconds=0.5,
+                    imposed=imp_exact12,
+                    record_events=False,
+                    kernel_mode=kmode,
+                )
+
+    # 8e-numlim3: steep logistic gradient (offset=-64/+64, scale=0.001) runs cleanly on host + GPU
+    for off_v, exp_edge in ((-64.0, 5.0), (64.0, 32.0)):
+        w_steep = WorldFieldParams.logistic_slope(offset=off_v, scale=0.001, base=18.5, floor=5.0)
+        for kmode in ("thread", "warp"):
+            r_st = eng_fma.run_trajectories(
+                keys=keys[:3],
+                signs=[-1, 0, 1],
+                policies=[PolicyMode.CLOSED_LOOP] * 3,
+                world=w_steep,
+                seconds=0.125,
+                tier="forensic",
+                kernel_mode=kmode,
+            )
+            assert np.all(r_st.err_codes == 0)
+            assert r_st.frames_view is not None
+            assert np.all(np.isfinite(r_st.frames_view))
+            assert np.allclose(
+                r_st.frames_view[:, 0, VIEW_ROW["held_uM"]],
+                [exp_edge, 18.5, exp_edge],
+                rtol=0.0,
+                atol=1e-14,
+            )
+            assert np.allclose(
+                r_st.final_view[:, VIEW_ROW["held_uM"]],
+                [exp_edge, 18.5, exp_edge],
+                rtol=0.0,
+                atol=1e-14,
+            )
 
     # 9. GPU Fail-closed refusal checks
     # 9a. GPU Chebyshev OOB query fails closed with error code 21

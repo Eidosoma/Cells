@@ -48,10 +48,12 @@ from .graph_ir import (
     FusedGraphIR,
     PhiloxTapeSpec,
     PolicyMode,
+    PrecomputedTapes,
     RecordingPolicy,
     WorldFieldMode,
     WorldFieldParams,
     build_chebyshev_grid,
+    default_motor_bound_rate,
     parse_policy_mode,
     plan_device_shards,
     plan_l2_batch_chunk,
@@ -390,20 +392,99 @@ def _slice_tables_for_indices(
     return sub_tables, local_tids
 
 
+PrecomputedTapeInput = (
+    PrecomputedTapes
+    | Mapping[str, Any]
+    | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray]
+)
+
+
+def _validate_optional_bound_value(value: Any, label: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise ValueError(f"{label} must be a finite positive float, got {value!r}")
+    out = float(value)
+    if not (math.isfinite(out) and out > 0.0):
+        raise ValueError(f"{label} must be finite and strictly positive, got {value!r}")
+    return out
+
+
+def _extract_tape_bound_rate(precomputed_tapes: Any) -> float | None:
+    """Extract an optional ``bound_rate_s`` tag from precomputed motor-event tapes."""
+    if isinstance(precomputed_tapes, PrecomputedTapes):
+        return _validate_optional_bound_value(
+            precomputed_tapes.bound_rate_s, "precomputed_tapes['bound_rate_s']"
+        )
+    if isinstance(precomputed_tapes, Mapping):
+        if "bound_rate_s" not in precomputed_tapes or precomputed_tapes["bound_rate_s"] is None:
+            return None
+        return _validate_optional_bound_value(
+            precomputed_tapes["bound_rate_s"], "precomputed_tapes['bound_rate_s']"
+        )
+    return None
+
+
+def _unpack_precomputed_tapes(
+    precomputed_tapes: Any,
+) -> tuple[Any, Any, Any, Any, float | None]:
+    """Unpack ``PrecomputedTapes``, mapping dict, or raw 4-tuple into arrays + optional bound."""
+    if isinstance(precomputed_tapes, PrecomputedTapes):
+        bound = _validate_optional_bound_value(
+            precomputed_tapes.bound_rate_s, "precomputed_tapes['bound_rate_s']"
+        )
+        return (
+            precomputed_tapes.headings,
+            precomputed_tapes.marks,
+            precomputed_tapes.kicks,
+            precomputed_tapes.noise,
+            bound,
+        )
+    if isinstance(precomputed_tapes, Mapping):
+        required = ("headings", "marks", "kicks", "noise")
+        missing = [k for k in required if k not in precomputed_tapes]
+        if missing:
+            raise ValueError(
+                f"precomputed_tapes mapping missing required keys {missing!r}; "
+                f"expected {required!r} (plus 'bound_rate_s')"
+            )
+        bound = _extract_tape_bound_rate(precomputed_tapes)
+        return (
+            precomputed_tapes["headings"],
+            precomputed_tapes["marks"],
+            precomputed_tapes["kicks"],
+            precomputed_tapes["noise"],
+            bound,
+        )
+    if (
+        isinstance(precomputed_tapes, Sequence)
+        and not isinstance(precomputed_tapes, (str, bytes))
+        and len(precomputed_tapes) == 4
+    ):
+        h_in, m_in, k_in, n_in = precomputed_tapes
+        return h_in, m_in, k_in, n_in, None
+    raise ValueError(
+        "precomputed_tapes must be a PrecomputedTapes bundle, a mapping with keys "
+        "('headings', 'marks', 'kicks', 'noise', optional 'bound_rate_s'), or a 4-tuple "
+        "(headings, marks, kicks, noise)"
+    )
+
+
 def _slice_precomputed_tapes(
-    precomputed_tapes: tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None,
+    precomputed_tapes: PrecomputedTapeInput | None,
     indices: np.ndarray,
-) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
+) -> PrecomputedTapes | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
     """Slice precomputed event tapes cleanly along an arbitrary index array."""
     if precomputed_tapes is None:
         return None
-    h_all, m_all, k_all, n_all = precomputed_tapes
-    return (
-        np.ascontiguousarray(h_all[indices], dtype=np.float64),
-        [m_all[int(i)] for i in indices],
-        np.ascontiguousarray(k_all[indices], dtype=np.float64),
-        np.ascontiguousarray(n_all[indices], dtype=np.float64),
-    )
+    h_all, m_all, k_all, n_all, bound = _unpack_precomputed_tapes(precomputed_tapes)
+    h_sub = np.ascontiguousarray(np.asarray(h_all, dtype=np.float64)[indices], dtype=np.float64)
+    m_sub = [m_all[int(i)] for i in indices]
+    k_sub = np.ascontiguousarray(np.asarray(k_all, dtype=np.float64)[indices], dtype=np.float64)
+    n_sub = np.ascontiguousarray(np.asarray(n_all, dtype=np.float64)[indices], dtype=np.float64)
+    if bound is not None:
+        return PrecomputedTapes(h_sub, m_sub, k_sub, n_sub, bound_rate_s=bound)
+    return h_sub, m_sub, k_sub, n_sub
 
 
 def _partition_indices(
@@ -633,45 +714,48 @@ def resolve_proposal_bound_rate(
     *,
     tape_spec: PhiloxTapeSpec | None = None,
     proposal_bound_rate_s: float | None = None,
+    precomputed_tapes: Any | None = None,
     imposed_arr: np.ndarray | None = None,
     chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
 ) -> float:
     """Resolve and validate the single authoritative motor proposal-rate thinning bound (s^-1).
 
-    Ensures proposal generation, switch acceptance denominator, and event diagnostics
-    always share one validated positive bound that dominates all active motor commands.
+    Ensures proposal generation, precomputed tape replay, host dominance checks, and
+    device switch acceptance (``command <= bound``) all share one exact positive bound
+    with zero host/device boundary discrepancy and no silent fallback on untagged tapes.
     """
-    graph_bound = float(ir.motor.base_entry / ir.motor.bias)
-    if tape_spec is not None and proposal_bound_rate_s is not None:
-        if isinstance(proposal_bound_rate_s, (bool, np.bool_)):
+    model_ceiling = float(ir.motor.base_entry / ir.motor.bias)
+    default_bound = default_motor_bound_rate(ir.motor.base_entry, ir.motor.bias)
+
+    sources: list[tuple[str, float]] = []
+    if precomputed_tapes is not None:
+        tape_bound = _extract_tape_bound_rate(precomputed_tapes)
+        if tape_bound is not None:
+            sources.append(("precomputed_tapes['bound_rate_s']", tape_bound))
+    if tape_spec is not None:
+        spec_bound = _validate_optional_bound_value(
+            tape_spec.bound_rate_s, "tape_spec.bound_rate_s"
+        )
+        sources.append(("tape_spec.bound_rate_s", spec_bound))
+    if proposal_bound_rate_s is not None:
+        pbr = _validate_optional_bound_value(proposal_bound_rate_s, "proposal_bound_rate_s")
+        sources.append(("proposal_bound_rate_s", pbr))
+
+    if not sources:
+        if precomputed_tapes is not None:
             raise ValueError(
-                "proposal_bound_rate_s must be a finite positive float, "
-                f"got {proposal_bound_rate_s!r}"
+                "Refusing untagged precomputed motor-event tapes without 'bound_rate_s': "
+                "pass tagged tapes carrying 'bound_rate_s' or provide an explicit "
+                "proposal_bound_rate_s / tape_spec"
             )
-        pbr = float(proposal_bound_rate_s)
-        if not math.isfinite(pbr) or pbr <= 0.0:
-            raise ValueError(
-                f"proposal_bound_rate_s must be finite and positive, got {proposal_bound_rate_s!r}"
-            )
-        if not math.isclose(
-            float(tape_spec.bound_rate_s), pbr, rel_tol=1.0e-12, abs_tol=1.0e-12
-        ):
-            raise ValueError(
-                f"Contradictory tape_spec.bound_rate_s={tape_spec.bound_rate_s!r} and "
-                f"proposal_bound_rate_s={proposal_bound_rate_s!r}"
-            )
-        eff_bound = pbr
-    elif proposal_bound_rate_s is not None:
-        if isinstance(proposal_bound_rate_s, (bool, np.bool_)):
-            raise ValueError(
-                "proposal_bound_rate_s must be a finite positive float, "
-                f"got {proposal_bound_rate_s!r}"
-            )
-        eff_bound = float(proposal_bound_rate_s)
-    elif tape_spec is not None:
-        eff_bound = float(tape_spec.bound_rate_s)
+        eff_bound = default_bound
     else:
-        eff_bound = graph_bound
+        first_name, eff_bound = sources[0]
+        for other_name, other_val in sources[1:]:
+            if other_val != eff_bound:
+                raise ValueError(
+                    f"Contradictory {first_name}={eff_bound!r} and {other_name}={other_val!r}"
+                )
 
     if not (math.isfinite(eff_bound) and eff_bound > 0.0):
         raise ValueError(
@@ -684,24 +768,29 @@ def resolve_proposal_bound_rate(
             | (pol_arr == int(PolicyMode.FIXED_BASELINE))
         )
     )
-    if uses_model_cmd and eff_bound < graph_bound - 1.0e-12:
+    if uses_model_cmd and eff_bound < model_ceiling:
         raise ValueError(
             f"Motor proposal_bound_rate_s={eff_bound!r} s^-1 is below the graph motor "
-            f"command ceiling base_entry/bias={graph_bound!r} s^-1"
+            f"command ceiling base_entry/bias={model_ceiling!r} s^-1"
         )
     if imposed_arr is not None and np.any(pol_arr == int(PolicyMode.IMPOSED_SCHEDULE)):
         imp_rows = imposed_arr[pol_arr == int(PolicyMode.IMPOSED_SCHEDULE)]
         max_imp = float(np.max(imp_rows)) if imp_rows.size > 0 else 0.0
-        if max_imp > eff_bound + 1.0e-12:
+        if max_imp > eff_bound:
             raise ValueError(
                 f"Imposed motor command rate {max_imp!r} s^-1 exceeds "
                 f"proposal_bound_rate_s={eff_bound!r} s^-1"
             )
     if chebyshev_tables and np.any(pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP)):
         for idx, tbl in enumerate(chebyshev_tables):
-            if float(tbl.upper) > eff_bound + 1.0e-12:
+            if float(tbl.upper) > eff_bound:
                 raise ValueError(
                     f"chebyshev_tables[{idx}].upper={float(tbl.upper)!r} s^-1 exceeds "
+                    f"proposal_bound_rate_s={eff_bound!r} s^-1"
+                )
+            if tbl.data.size > 0 and float(np.max(tbl.data)) > eff_bound:
+                raise ValueError(
+                    f"chebyshev_tables[{idx}].data max={float(np.max(tbl.data))!r} s^-1 exceeds "
                     f"proposal_bound_rate_s={eff_bound!r} s^-1"
                 )
     return eff_bound
@@ -1020,7 +1109,7 @@ class FusedCudaEngine:
         levels: np.ndarray | None,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None,
         table_ids: Sequence[int] | np.ndarray | None,
-        precomputed_tapes: tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None,
+        precomputed_tapes: PrecomputedTapeInput | None,
         tape_spec: PhiloxTapeSpec | None,
         proposal_bound_rate_s: float | None = None,
         allow_per_cell_bath_override: bool = False,
@@ -1150,11 +1239,7 @@ class FusedCudaEngine:
         if tape_spec is not None:
             self._validate_tape_spec(tape_spec)
         if precomputed_tapes is not None:
-            if len(precomputed_tapes) != 4:
-                raise ValueError(
-                    "precomputed_tapes must be a 4-tuple (headings, marks, kicks, noise)"
-                )
-            h_in, m_in, k_in, n_in = precomputed_tapes
+            h_in, m_in, k_in, n_in, _ = _unpack_precomputed_tapes(precomputed_tapes)
             h_arr = np.asarray(h_in, dtype=np.float64)
             k_arr = np.asarray(k_in, dtype=np.float64)
             n_arr = np.asarray(n_in, dtype=np.float64)
@@ -1186,6 +1271,7 @@ class FusedCudaEngine:
             pol_arr,
             tape_spec=tape_spec,
             proposal_bound_rate_s=proposal_bound_rate_s,
+            precomputed_tapes=precomputed_tapes,
             imposed_arr=imposed_arr,
             chebyshev_tables=chebyshev_tables,
         )
@@ -1250,11 +1336,16 @@ class FusedCudaEngine:
         tape_spec: PhiloxTapeSpec | None = None,
         *,
         device_id: int | None = None,
-    ) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray, float]:
-        """Generate deterministic Philox-4x32-10 headings, marks, kicks, and noise on GPU."""
+    ) -> PrecomputedTapes:
+        """Generate deterministic Philox-4x32-10 headings, marks, kicks, and noise on GPU.
+
+        Returns a tagged ``PrecomputedTapes`` bundle carrying ``bound_rate_s`` that supports
+        both legacy 5-tuple unpacking ``(headings, marks, kicks, noise, kernel_ms)`` and
+        mapping access ``tapes["bound_rate_s"]``.
+        """
         if tape_spec is None:
             tape_spec = PhiloxTapeSpec(
-                bound_rate_s=self.ir.motor.base_entry / self.ir.motor.bias,
+                bound_rate_s=default_motor_bound_rate(self.ir.motor.base_entry, self.ir.motor.bias),
                 n_shafts=self.ir.n_shafts,
             )
         self._validate_tape_spec(tape_spec)
@@ -1338,7 +1429,14 @@ class FusedCudaEngine:
             marks_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
             for b in range(B)
         ]
-        return headings, marks_list, kicks, noise, float(ms1.value + ms2.value)
+        return PrecomputedTapes(
+            headings,
+            marks_list,
+            kicks,
+            noise,
+            bound_rate_s=float(tape_spec.bound_rate_s),
+            kernel_ms=float(ms1.value + ms2.value),
+        )
 
     def run_trajectories(
         self,
@@ -1358,9 +1456,7 @@ class FusedCudaEngine:
         levels: np.ndarray | None = None,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
         table_ids: Sequence[int] | np.ndarray | None = None,
-        precomputed_tapes: (
-            tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None
-        ) = None,
+        precomputed_tapes: PrecomputedTapeInput | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
         proposal_bound_rate_s: float | None = None,
         record_events: bool | None = None,
@@ -1501,7 +1597,8 @@ class FusedCudaEngine:
         l2_bytes = dev_info.l2_cache_bytes or self.tc.arch_profile.l2_cache_bytes
         est_marks_per_cell: int | None = None
         if precomputed_tapes is not None:
-            tot_pre = sum(len(m) for m in precomputed_tapes[1])
+            _, marks_in, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
+            tot_pre = sum(len(m) for m in marks_in)
             est_marks_per_cell = int(math.ceil(1.1 * tot_pre / max(B, 1)))
         fixed_vram_bytes = 0
         if chebyshev_tables and np.any(pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP)):
@@ -1612,7 +1709,7 @@ class FusedCudaEngine:
         total_marks = 0
 
         if precomputed_tapes is not None:
-            headings, marks_list, kicks, noise = precomputed_tapes
+            headings, marks_list, kicks, noise, _ = _unpack_precomputed_tapes(precomputed_tapes)
             headings = np.ascontiguousarray(headings, dtype=np.float64)
             kicks = np.ascontiguousarray(kicks, dtype=np.float64)
             noise = np.ascontiguousarray(noise, dtype=np.float64)
@@ -1939,9 +2036,7 @@ class FusedCudaEngine:
         seed_delta: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
         proposal_bound_rate_s: float | None = None,
-        precomputed_key_tapes: (
-            dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
-        ) = None,
+        precomputed_key_tapes: Mapping[int, Any] | None = None,
         flat_donors: Mapping[int, np.ndarray] | None = None,
         extra_levels_per_key: Sequence[float] = (),
         kernel_mode: int | str = "auto",
@@ -1984,21 +2079,48 @@ class FusedCudaEngine:
 
 def _assemble_key_tapes(
     flat_keys: list[int],
-    precomputed_key_tapes: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None,
-) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
+    precomputed_key_tapes: Mapping[int, Any] | None,
+) -> PrecomputedTapes | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
     if precomputed_key_tapes is None:
         return None
     headings = np.empty((len(flat_keys), 3), dtype=np.float64)
     marks_list: list[np.ndarray] = []
-    first = next(iter(precomputed_key_tapes.values()))
-    kicks = np.empty((len(flat_keys), first[2].shape[0]), dtype=np.float64)
-    noise = np.empty((len(flat_keys), first[3].shape[0]), dtype=np.float64)
+    first_h, _, first_az, first_ns, _ = _unpack_precomputed_tapes(
+        next(iter(precomputed_key_tapes.values()))
+    )
+    _ = first_h
+    kicks = np.empty((len(flat_keys), np.asarray(first_az).shape[0]), dtype=np.float64)
+    noise = np.empty((len(flat_keys), np.asarray(first_ns).shape[0]), dtype=np.float64)
+    common_bound: float | None = None
+    saw_untagged = False
     for idx, k in enumerate(flat_keys):
-        h_k, m_k, az_k, ns_k = precomputed_key_tapes[k]
+        h_k, m_k, az_k, ns_k, b_k = _unpack_precomputed_tapes(precomputed_key_tapes[k])
+        if b_k is None:
+            saw_untagged = True
+            if common_bound is not None:
+                raise ValueError(
+                    f"precomputed_key_tapes[{k!r}] is missing 'bound_rate_s' while another key "
+                    f"declares bound_rate_s={common_bound!r}"
+                )
+        else:
+            if saw_untagged:
+                raise ValueError(
+                    f"precomputed_key_tapes[{k!r}] declares bound_rate_s={b_k!r} while another "
+                    "key is untagged"
+                )
+            if common_bound is None:
+                common_bound = b_k
+            elif b_k != common_bound:
+                raise ValueError(
+                    f"Contradictory bound_rate_s across precomputed_key_tapes: "
+                    f"{common_bound!r} vs key {k!r}={b_k!r}"
+                )
         headings[idx] = h_k
         marks_list.append(m_k)
         kicks[idx] = az_k
         noise[idx] = ns_k
+    if common_bound is not None:
+        return PrecomputedTapes(headings, marks_list, kicks, noise, bound_rate_s=common_bound)
     return headings, marks_list, kicks, noise
 
 
@@ -2015,9 +2137,7 @@ def _calibrate_chebyshev_fixed_donor(
     seed_delta: np.ndarray | None,
     tape_spec: PhiloxTapeSpec | None,
     proposal_bound_rate_s: float | None,
-    precomputed_key_tapes: (
-        dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
-    ),
+    precomputed_key_tapes: Mapping[int, Any] | None,
     flat_donors: Mapping[int, np.ndarray] | None,
     extra_levels_per_key: Sequence[float],
     kernel_mode: int | str,
@@ -2129,7 +2249,11 @@ def _calibrate_chebyshev_fixed_donor(
     )
     assert res_branches.proposed is not None
 
-    bound = (ir.motor.base_entry / ir.motor.bias) if upper is None else float(upper)
+    bound = (
+        default_motor_bound_rate(ir.motor.base_entry, ir.motor.bias)
+        if upper is None
+        else float(upper)
+    )
     tables: list[ChebyshevPolicyTable] = []
     extra_proposed: dict[int, dict[float, np.ndarray]] = {}
     for ki, k in enumerate(keys_list):
@@ -2212,9 +2336,7 @@ class MultiGpuFusedEngine:
         levels: np.ndarray | None = None,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
         table_ids: Sequence[int] | np.ndarray | None = None,
-        precomputed_tapes: (
-            tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None
-        ) = None,
+        precomputed_tapes: PrecomputedTapeInput | None = None,
         proposal_bound_rate_s: float | None = None,
         record_command_schedules: bool | None = None,
         **kwargs,
@@ -2339,9 +2461,7 @@ class MultiGpuFusedEngine:
         seed_delta: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
         proposal_bound_rate_s: float | None = None,
-        precomputed_key_tapes: (
-            dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
-        ) = None,
+        precomputed_key_tapes: Mapping[int, Any] | None = None,
         flat_donors: Mapping[int, np.ndarray] | None = None,
         extra_levels_per_key: Sequence[float] = (),
         kernel_mode: int | str = "auto",

@@ -25,6 +25,7 @@ compile stalls and preserving L1/L2 cache residency.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import threading
@@ -643,6 +644,77 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     w("")
 
     # 2. Compiled sparse active bioenergetic cycles
+    # Defensively cross-verify rank-2 (km, sat_index) tables against every cycle's
+    # declared saturation spec before lowering so saturation can never be stripped or skewed.
+    if (
+        ir.km.ndim != 2
+        or ir.sat_index.ndim != 2
+        or not np.issubdtype(ir.sat_index.dtype, np.integer)
+        or ir.km.shape[0] != ir.n_cycles
+        or ir.sat_index.shape != ir.km.shape
+    ):
+        raise ValueError(
+            f"Codegen refused malformed saturation tables: km shape={ir.km.shape}, "
+            f"sat_index shape={ir.sat_index.shape}, dtype={ir.sat_index.dtype}, "
+            f"n_cycles={ir.n_cycles}"
+        )
+    if len(ir.cycles) != ir.n_cycles:
+        raise ValueError(
+            f"Codegen refused cycles length {len(ir.cycles)} != n_cycles {ir.n_cycles}"
+        )
+    verified_cycle_sat: list[list[tuple[int, float]]] = []
+    for k in range(ir.n_cycles):
+        cyc_spec = ir.cycles[k]
+        tbl_sat: list[tuple[int, float]] = []
+        for m in range(ir.nk):
+            km_v = float(ir.km[k, m])
+            sid = int(ir.sat_index[k, m])
+            if not math.isfinite(km_v) or km_v < 0.0:
+                raise ValueError(f"Codegen refused invalid km[{k},{m}]={km_v!r}")
+            if km_v > 0.0:
+                if not (0 <= sid < 2 * ir.n_pools):
+                    raise ValueError(
+                        f"Codegen refused out-of-range sat_index[{k},{m}]={sid} "
+                        f"for n_pools={ir.n_pools}"
+                    )
+                tbl_sat.append((sid, km_v))
+            elif sid != -1 and not (0 <= sid < 2 * ir.n_pools):
+                raise ValueError(
+                    f"Codegen refused invalid inactive sat_index[{k},{m}]={sid} "
+                    f"(must be -1 or in [0, {2 * ir.n_pools}))"
+                )
+        decl_sat: list[tuple[int, float]] = []
+        for s_raw, v_raw in cyc_spec.saturation:
+            if (
+                isinstance(s_raw, (bool, np.bool_))
+                or not isinstance(s_raw, (int, np.integer))
+                or isinstance(v_raw, (bool, np.bool_))
+                or not isinstance(v_raw, (int, float, np.integer, np.floating))
+            ):
+                raise ValueError(
+                    f"Codegen refused cycle {k} ({cyc_spec.name}) non-numeric saturation entry "
+                    f"({s_raw!r}, {v_raw!r})"
+                )
+            decl_sat.append((int(s_raw), float(v_raw)))
+        if len(decl_sat) != len(tbl_sat):
+            raise ValueError(
+                f"Codegen refused cycle {k} ({cyc_spec.name}) saturation count mismatch: "
+                f"declared={decl_sat!r} vs table={tbl_sat!r}"
+            )
+        for t_idx, ((sp_sid, sp_km), (tb_sid, tb_km)) in enumerate(
+            zip(decl_sat, tbl_sat, strict=True)
+        ):
+            if (
+                sp_sid != tb_sid
+                or not (math.isfinite(sp_km) and sp_km > 0.0)
+                or not math.isclose(sp_km, tb_km, rel_tol=1.0e-12, abs_tol=0.0)
+            ):
+                raise ValueError(
+                    f"Codegen refused cycle {k} ({cyc_spec.name}) saturation term {t_idx} "
+                    f"mismatch: declared=({sp_sid}, {sp_km!r}) vs table=({tb_sid}, {tb_km!r})"
+                )
+        verified_cycle_sat.append(tbl_sat)
+
     def emit_cycle_body(
         k: int, indent: str, rate_var: str = "r", emit_scatter: bool = True
     ) -> None:
@@ -659,11 +731,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         if cz != 0.0:
             w(f"{indent}aff += ({_hex(cz)}) * v_rel;")
         sat_terms: list[tuple[str, float]] = []
-        for m in range(ir.nk):
-            km_v = float(ir.km[k, m])
-            if km_v == 0.0:
-                continue
-            sid = int(ir.sat_index[k, m])
+        for sid, km_v in verified_cycle_sat[k]:
             if sid < ir.n_pools:
                 c_expr = f"free_c[{sid}]"
             elif sid == pr.field_pool + ir.n_pools:

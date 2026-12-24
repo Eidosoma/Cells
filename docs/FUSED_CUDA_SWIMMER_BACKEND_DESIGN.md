@@ -87,12 +87,18 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
    launch as kernel arguments. Initial bath concentration vs world field base is
    resolved once on host (`resolve_world_and_bath`, failing closed on
    contradictory overrides) and evaluated consistently at launch and every
-   exchange across all signs (`-1, 0, +1`).
-4. **Authoritative motor proposal-rate thinning bound:** One validated positive
-   `proposal_bound_rate_s` (`resolve_proposal_bound_rate`, dominating all active
-   policies) is threaded consistently across Philox mark generation, device
-   switch acceptance (`SwimmerBody::switch_shaft`), and event threshold
-   diagnostics.
+   exchange across all signs (`-1, 0, +1`), using an overflow-safe sigmoid on
+   both host and device for arbitrarily steep logistic slopes.
+4. **Authoritative motor proposal-rate thinning bound & tagged precomputed tapes:**
+   One validated positive `proposal_bound_rate_s` (`resolve_proposal_bound_rate`,
+   defaulting via exact `default_motor_bound_rate(base_entry, bias)` so
+   `command <= bound` matches identically on host and device) is threaded
+   consistently across Philox mark generation, device switch acceptance
+   (`SwimmerBody::switch_shaft`), and event threshold diagnostics. Precomputed
+   motor-event tapes (`PrecomputedTapes` from `generate_tapes_gpu` /
+   `generate_tapes_philox_cpu` or dict inputs) carry `"bound_rate_s"`, and
+   untagged precomputed replay without an explicit bound or `tape_spec` fails
+   closed (`ValueError`).
 
 ## Eliminating Host Bottlenecks at Multi-GPU Scale
 
@@ -128,8 +134,9 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
   imbalance, negative rates, non-contiguous IDs, inverted `[write_first, write_end)`,
   missing or in-site cofactors, mismatched write/erase endpoints or cofactors,
   out-of-class site endpoints / negative class-local indices, OOB modifier
-  `shaft`/`gate_id`, `n_classes == 0`, or lowered-array mismatches) are refused
-  statically by `FusedGraphIR.verify()` and defensively by `codegen.py`.
+  `shaft`/`gate_id`, `n_classes == 0`, malformed/non-rank-2 `km`/`sat_index`
+  saturation tables or cycle saturation mismatches, or lowered-array mismatches)
+  are refused statically by `FusedGraphIR.verify()` and defensively by `codegen.py`.
 - Invalid refinement clocks (`(4 * physics) % bath != 0`), contradictory `world`
   vs `bath_uM` overrides, non-positive or undersized `proposal_bound_rate_s`,
   mismatched array shapes (`bath_uM`, `imposed`, `levels`, `table_ids`,
