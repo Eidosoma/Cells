@@ -551,6 +551,16 @@ clock (1,430 to 2,030 MHz), in a window of 1600 × 1000 while the view turned; t
 
 A picture for which the shadows are drawn anew, when a part is chosen or the Sizes change, takes some 10 ms more, once.
 
+Syn3A drawn to scale, a slice of it filled with 2,106 proteins and 71 ribosomes, draws 5.1 to 5.4 million triangles at High and Film with their finer shape, where
+the plain one gave 1.1 to 1.4. The card near its full clock (1,440 to 2,040 MHz but in two runs, kept there by
+other work between the frames), a window of 1600 × 900, the middle of 80 frames, twice, in milliseconds:
+
+| To scale | High | Film | One redrawing of the shadows, more |
+| --- | --- | --- | --- |
+| Syn3A at its cell's stop, plain shape, then finer | 0.8, 1.2 | 1.5, 2.0 | 0.5 to 1.3, then 1.0 to 2.3 |
+| Syn3A in the close-up, plain shape, then finer | 1.3, 1.5 | 2.9, 3.1 | 0.2 to 0.8, then 0.9 to 1.3 |
+| *E. coli* at its cell's stop, for comparison | 1.5 to 2.1 | 2.9 | 0 to 0.5 |
+
 ### The Machines shelves above Standard
 
 - **Planks and floor a tone darker**, slate by day and by night, so that the things on them and their shadows stand out. They are the
@@ -604,6 +614,10 @@ are built and taken off whole.
 - **Wet surfaces**, by what each part is (`WEAR`), under the studio the shelves' organelles mirror. The gloss is the picture's: no source is read for it.
   The inner face of the cell's own wall has none: the lamps mirrored in it showed as white streaks on the cell's far side.
 - **Smoother round shapes**, made as the shelves' are; a small one has fewer segments than a large one, as many as it needs to look round, and what stands in the close-up as many as it needs there.
+- **A cell filled with its own proteins** (Syn3A, drawn to scale) has finer shapes that their builder makes (`src/lenses/parts/proteins.js`): 980 triangles
+  for a protein's 180 and 2,880 for a ribosome's subunit's 720, with the same lumps, volume and reach, at the same places. Their colours say a job, so how bright
+  they are made follows the light the cell wears and how near one is (`LIFT`, `src/lenses/cell_dress.js`): as drawn, at Standard, High and Film, at the cell's stop and in the
+  close-up, every two jobs stand as far apart as the palette asks, by any sight. A change of these lights asks for those numbers anew; `tools/check_look.mjs` "quality" reads the colours from the picture.
 - **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night. It gives way to the liquid's pale one as the
   cell itself does, on the way out to its tissue, its organ and its body, whose thin outlines are read on that. Every word that stands on it without a card has a plate.
 

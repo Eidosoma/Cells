@@ -192,12 +192,16 @@ export class Part {
 }
 
 /**
- * How bright the proteins' own colour is made in each light the cell is seen by (cell_levels.js), so that what is drawn is the key's colour:
- * the plain light and the gel's add a little to a ball's lit side, and in the light from one side its fellows' shadows take more.
- * Read from the picture: a change of those lights asks for them anew.
+ * How bright the proteins' own colour is made in each light the cell is seen by (cell_levels.js), at the cell's stop and in the close-up, so
+ * that what is drawn is the key's colour: light adds a little to a ball's lit side, the more the nearer one is, and in the light from
+ * one side its fellows' shadows take more at the cell's stop. Read from the picture: a change of those lights asks for them anew.
  */
-const LIFT = { plain: 0.84, oneSided: 1.42, gel: 0.84 };
-const litBy = ({ finery }) => (!finery?.row ? "plain" : finery.gel ? "gel" : "oneSided");
+const LIFT = { plain: [0.84, 0.8], oneSided: [1.42, 0.95], gel: [0.84, 0.76] };
+function liftOf(lens) {
+  const { finery, stage, currentStops } = lens, [far, near] = LIFT[!finery?.row ? "plain" : finery.gel ? "gel" : "oneSided"];
+  const [cell, close] = ["cell", "molecule"].map((id) => Math.log(lens.stopView(currentStops.find((stop) => stop.id === id)).distance));
+  return THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(Math.log(stage.rig.distance), close, cell), close, cell, near, far);
+}
 
 /**
  * A cell's own proteins by kind (parts/proteins.js): no part of the map, so none has a status, and none is ever lit as one. Each
@@ -225,8 +229,7 @@ export class ProteinsPart extends Part {
     this.palette = palette;
     this.jobs = jobsShow(this.lens);
     const plain = new THREE.Color(palette.ghost).lerp(WHITE, palette.dark ? 0.1 : 0.32), tones = new Map();
-    this.lit = litBy(this.lens);
-    if (this.jobs) this.worn.color.setScalar(LIFT[this.lit]);
+    if (this.jobs) this.worn.color.setScalar(liftOf(this.lens));
     else this.worn.color.copy(plain);
     this.worn.userData.tint = this.worn.color.clone();
     this.worn.userData.rim?.uRimColor.value.copy(plain).lerp(WHITE, palette.dark ? 0.35 : 0.65);
@@ -247,7 +250,8 @@ export class ProteinsPart extends Part {
   /** Follow what the page shows now: whether colour says the jobs, and whether they are in the picture at all. Returns whether the key to them comes or goes. */
   follow() {
     if (!this.palette) return false;
-    if (jobsShow(this.lens) !== this.jobs || litBy(this.lens) !== this.lit) this.colour(this.palette);
+    if (jobsShow(this.lens) !== this.jobs) this.colour(this.palette);
+    else if (this.jobs) this.worn.userData.tint.copy(this.worn.color.setScalar(liftOf(this.lens)));
     this.seen = this.zone.fade > 0.05; // not from so far away that the cell has given way to its sheet
     const told = this.jobs && this.seen && !this.dim, changed = told !== this.told;
     this.told = told;
