@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-24 UTC (post-D557).
+Last updated: 2026-12-24 UTC (post-D558).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D557; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D558; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-24 (D557)
+## Active tracks as of 2026-12-24 (D558)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,11 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 24 December 2026
+
+- **24 Dec afternoon external review remediation Wave 2 — hybrid audit enforcement/cancellation/crash-safe x64 workers (`48483d582` → `f1cc7d189`) & M2 coupled membrane overflow refusals/surface-track wording (`212344a17` → `94e294260`), closing all `11/11` afternoon review findings, landed as 2-head stack (D558):**
+  - **Head 1 (`review6-hybrid-audit-x64-20261224` `48483d582` → `f1cc7d189`, `3` files, `+0` IDs; Review Findings 1, 2 & Cancellation/Double-Raise):** enforces `AuditFailedError` when `evaluate_trajectory_audit` (or any custom audit returning `passed=False`) fails across inline, thread, and process modes (`0` packages written); adds atomic `cancel()`-vs-promotion, 2/3-hop cascading cancellation without poisoning `has_failed`, per-generation cross-process cancel sentinels checked pre-exec & pre-commit, single-raise `wait(h_pack) + drain()`, and `_SPAWN_ENV_LOCK` parent-env `JAX_ENABLE_X64=1` propagation with crash-safe filesystem marker handshake (`0.24–0.36 s` fail-fast on partial init crash / `os._exit`) and worker float64 round-trip admission check. 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review6-branchA2-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, quiet `taskset -c 20` `12.36 s`, privacy `0/0/0/0`).
+  - **Head 2 (`review6-m2-overflow-label-20261224` `212344a17` → `94e294260`, `4` files, `+0` IDs; Review Membrane Overflow & Replay Label Findings):** fails closed with `NumericalError` on non-finite coupled membrane energy, control work, force, overdamped dissipation rate (`||F||^2 / eta`), and non-finite/non-positive vertex friction (`0` warnings) across all scheduled control events (`changes[0:]`), final rows, `check_values(steps=None)`, `observe_history`, checkpoints, and snapshot/run writers with exact `32 == 32` XLA compiles (`+0`) and `136/136` bitwise finite parity (`0` byte-diffs), and removes `"conserved"` wording from surface-only `@3` replay tracks. 3-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review6-branchD2-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, `pure-host zero-JAX`, `ruff 0`, privacy `0/0/0/0`).
+  - **[Full Lane B `src/` 2-head stack gate](/mnt/workspaces/Cells/stack-review6-wave2-ad-docs-20261224/out/restack/gate/gate.log) PASS (`done = 0`, `29.6 min` under lock, exact trees `cc2564f0f099`, `b84b8060e186`):** `preflight 0`, `ruff 0` (`5` `.py`), IDs `12,501 → 12,501` (`+0`), pre-lock `9/9` (`246 s`), `crossrev` **`11/11` identical** (`270 s`), full Tiers 1+2 **`535/535` `0 changed`** (`1,339 s`), warm G1 **`113/113` equal** (`166 s`), cold `0`, privacy `0/0/0/0`.
 
 - **24 Dec afternoon external review remediation Wave 1 + dynamic SM-aware CUDA warp threshold — fused CUDA saturation/tagged tapes/sigmoid & `auto_warp_max_batch` (`dada8326c` + `8fea7597a` → `147eb9b81`), replay unsorted world IDs/non-aligned horizon tail/canonical fingerprints (`ae33962b3` → `09ddaff36`), and FR-89 compensated weights & broadcast-denominator barriers (`6f44d3cfe` → `cea968786`) landed as 3-head stack (D557):**
   - **Head 1 (`cuda-hooks-wave0-warp-batch-20261224` `8fea7597a`, descending from `review6-cuda-sat-tapes-sigmoid-20261224` `dada8326c`, → `147eb9b81`, `8` files, `+0` IDs; Review Findings 3, 4 & Other #1 + Wave 0 tuning):** requires rank-2 `(n_cycles, nk)` `km`/`sat_index` cross-verified against `ActiveCycleSpec.saturation` in `verify()` and `codegen.py`; upgrades `PrecomputedTapes` with `bound_rate_s` tag refusing untagged/mismatched replays and restores exact host/device upper-bound parity (`default_motor_bound_rate(1.2, 0.1) == 12.0`); adds overflow-safe logistic sigmoid on host and CUDA device; raises dynamic SM-aware `auto_warp_max_batch` to `min(1024, 16 * sm_count)` (`928` on 58-SM L4, `1024` on GH200, `896` fallback) with per-device cached `CudaDeviceInfo` (`max_optin_smem_bytes`) and heterogeneous `MultiGpuFusedEngine` dispatch. Both commits independently audited ([B2 REVIEW.md](/mnt/workspaces/Cells/review6-branchB2-audit-20261224/REVIEW.md), [Wave 0 REVIEW.md](/mnt/workspaces/Cells/cuda-hooks-wave0-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, `29/29` saturation attacks refused, `nvcc 13.4` 0 warnings, cold CPU `1.13 s`, privacy `0/0/0/0`).
