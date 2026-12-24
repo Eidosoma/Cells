@@ -51,7 +51,6 @@ from collections import deque
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
@@ -212,9 +211,33 @@ class CoreAllocation:
     worker_cores: tuple[int, ...]
 
     def __post_init__(self) -> None:
+        for field_name in (
+            "available_cores",
+            "reserved_gpu_cores",
+            "reserved_async_cores",
+            "worker_cores",
+        ):
+            raw = getattr(self, field_name)
+            vals = tuple(_require_strict_int(c, f"{field_name} element", minimum=0) for c in raw)
+            if len(set(vals)) != len(vals):
+                raise ConfigError(f"{field_name} contains duplicate core IDs: {list(vals)}")
+
+        avail_set = set(self.available_cores)
         gpu_set = set(self.reserved_gpu_cores)
         async_set = set(self.reserved_async_cores)
         worker_set = set(self.worker_cores)
+        if avail_set:
+            for field_name, cset in (
+                ("reserved_gpu_cores", gpu_set),
+                ("reserved_async_cores", async_set),
+                ("worker_cores", worker_set),
+            ):
+                outside = sorted(cset - avail_set)
+                if outside:
+                    raise ConfigError(
+                        f"{field_name} {outside} lie outside available_cores "
+                        f"{list(self.available_cores)}"
+                    )
         if not worker_set.isdisjoint(gpu_set):
             raise ConfigError(
                 f"worker_cores {list(self.worker_cores)} overlap reserved_gpu_cores "
@@ -737,35 +760,146 @@ class LocalTableSlice:
     global_table_indices: np.ndarray
 
 
+def _is_jax_array(value: Any) -> bool:
+    """Return True for a ``jax.Array`` without eagerly importing ``jax``."""
+    if isinstance(value, np.ndarray):
+        return False
+    jax_mod = sys.modules.get("jax")
+    if jax_mod is not None:
+        jax_array_cls = getattr(jax_mod, "Array", None)
+        if jax_array_cls is not None and isinstance(value, jax_array_cls):
+            return True
+    mod = type(value).__module__
+    return (
+        mod.startswith(("jax.", "jaxlib."))
+        and isinstance(getattr(value, "ndim", None), int)
+        and isinstance(getattr(value, "shape", None), tuple)
+        and hasattr(value, "dtype")
+    )
+
+
+def _is_plain_numpy_ndarray(value: Any) -> bool:
+    """Return True for a standard NumPy ``ndarray`` (excluding masked/matrix subclasses)."""
+    return isinstance(value, np.ndarray) and not isinstance(value, (np.ma.MaskedArray, np.matrix))
+
+
+def _is_ambiguous_array_or_sequence(value: Any) -> bool:
+    """Return True for array-like or sequence-like objects not explicitly sliceable."""
+    if isinstance(value, (np.ma.MaskedArray, np.matrix)):
+        return True
+    if (
+        isinstance(value, (np.ndarray, list, tuple, str, bytes, bytearray, np.generic))
+        or _is_jax_array(value)
+    ):
+        return False
+    if isinstance(value, (Sequence, deque, memoryview, set, frozenset)):
+        return True
+    if any(
+        hasattr(value, attr)
+        for attr in (
+            "__array__",
+            "__jax_array__",
+            "__dlpack__",
+            "__array_interface__",
+            "__cuda_array_interface__",
+        )
+    ):
+        return True
+    return isinstance(getattr(value, "shape", None), tuple) and isinstance(
+        getattr(value, "ndim", None), int
+    )
+
+
+def _as_bool_array_1d(
+    values: Any,
+    name: str,
+    *,
+    expected_len: int | None = None,
+) -> np.ndarray:
+    if isinstance(values, (str, bytes, bytearray)) or _is_ambiguous_array_or_sequence(values):
+        raise ConfigError(
+            f"{name} must be a 1D boolean ndarray, jax.Array, list, or tuple, "
+            f"got {type(values).__name__}"
+        )
+    if not (
+        _is_plain_numpy_ndarray(values)
+        or _is_jax_array(values)
+        or isinstance(values, (list, tuple))
+    ):
+        raise ConfigError(
+            f"{name} must be a 1D boolean ndarray, jax.Array, list, or tuple, "
+            f"got {type(values).__name__}"
+        )
+    arr = np.asarray(values)
+    if arr.ndim != 1:
+        raise ConfigError(f"{name} must be 1D, got shape {arr.shape}")
+    if expected_len is not None and arr.shape[0] != expected_len:
+        raise ConfigError(f"{name} must have shape ({expected_len},), got {arr.shape}")
+    if arr.size == 0:
+        return np.empty(0, dtype=np.bool_)
+    if arr.dtype != np.bool_:
+        raise ConfigError(f"{name} must have bool dtype, got {arr.dtype}")
+    return np.ascontiguousarray(arr, dtype=np.bool_)
+
+
+def _slice_row_dependent_value(
+    value: Any,
+    row_idx: np.ndarray,
+    row_idx_list: list[int],
+    *,
+    name: str,
+) -> Any:
+    """Apply one canonical row permutation/slice to a supported row-dependent container."""
+    if _is_plain_numpy_ndarray(value) and value.ndim >= 1:
+        return np.ascontiguousarray(value[row_idx])
+    if _is_jax_array(value) and value.ndim >= 1:
+        return value[row_idx]
+    if isinstance(value, list):
+        return [value[i] for i in row_idx_list]
+    if isinstance(value, tuple):
+        return tuple(value[i] for i in row_idx_list)
+    raise ConfigError(
+        f"Row-dependent input {name!r} has unsupported type {type(value).__name__}"
+    )
+
+
 def _validate_table_bounds(
     tables: Any,
     table_ids: Sequence[int] | np.ndarray,
     *,
     active_mask: Sequence[bool] | np.ndarray | None = None,
-) -> tuple[np.ndarray, bool, int, np.ndarray | None]:
+) -> tuple[np.ndarray, Literal["numpy", "jax", "sequence"], int, np.ndarray | None]:
     """Validate table container shape and global active ``table_ids`` without copying tables."""
+    if _is_ambiguous_array_or_sequence(table_ids):
+        raise ConfigError(
+            f"table_ids must be a 1D integer ndarray, jax.Array, list, or tuple, "
+            f"got {type(table_ids).__name__}"
+        )
     tids_all = _as_int_array_1d(table_ids, "table_ids")
     n_total = len(tids_all)
 
-    is_ndarray = isinstance(tables, np.ndarray)
-    if is_ndarray:
+    table_kind: Literal["numpy", "jax", "sequence"]
+    if _is_plain_numpy_ndarray(tables):
         if tables.ndim < 1:
             raise ConfigError("tables ndarray must have at least 1 dimension (n_tables, ...)")
         n_tables = int(tables.shape[0])
-    elif isinstance(tables, Sequence) and not isinstance(tables, (str, bytes)):
+        table_kind = "numpy"
+    elif _is_jax_array(tables):
+        if tables.ndim < 1:
+            raise ConfigError("tables jax.Array must have at least 1 dimension (n_tables, ...)")
+        n_tables = int(tables.shape[0])
+        table_kind = "jax"
+    elif isinstance(tables, Sequence) and not isinstance(tables, (str, bytes, bytearray)):
         n_tables = len(tables)
+        table_kind = "sequence"
     else:
-        raise ConfigError(f"tables must be an ndarray or sequence, got {type(tables).__name__}")
+        raise ConfigError(
+            f"tables must be an ndarray, jax.Array, or sequence, got {type(tables).__name__}"
+        )
 
     mask_arr: np.ndarray | None = None
     if active_mask is not None:
-        mask_arr = np.asarray(active_mask)
-        if mask_arr.ndim != 1 or mask_arr.shape[0] != n_total:
-            raise ConfigError(
-                f"active_mask must have shape ({n_total},), got {mask_arr.shape}"
-            )
-        if mask_arr.dtype != np.bool_:
-            raise ConfigError(f"active_mask must have bool dtype, got {mask_arr.dtype}")
+        mask_arr = _as_bool_array_1d(active_mask, "active_mask", expected_len=n_total)
         global_active_tids = tids_all[mask_arr]
     else:
         global_active_tids = tids_all
@@ -778,7 +912,7 @@ def _validate_table_bounds(
                 f"table_ids out of bounds for n_tables={n_tables}: min={min_tid}, max={max_tid}"
             )
 
-    return tids_all, is_ndarray, n_tables, mask_arr
+    return tids_all, table_kind, n_tables, mask_arr
 
 
 def remap_local_tables(
@@ -795,7 +929,7 @@ def remap_local_tables(
     invalid ``row_indices``, or shape mismatches before any dispatch.
     """
     fill_val = _require_strict_int(inactive_fill, "inactive_fill", minimum=None)
-    tids_all, is_ndarray, _n_tables, mask_arr = _validate_table_bounds(
+    tids_all, table_kind, _n_tables, mask_arr = _validate_table_bounds(
         tables, table_ids, active_mask=active_mask
     )
     n_total = len(tids_all)
@@ -814,7 +948,12 @@ def remap_local_tables(
     if active_slice_tids.size == 0:
         global_unique = np.empty(0, dtype=np.int64)
         local_tids = np.full(len(row_idx), fill_val, dtype=np.int64)
-        sub_tables = tables[:0].copy() if is_ndarray else ()
+        if table_kind == "numpy":
+            sub_tables: Any = tables[:0].copy()
+        elif table_kind == "jax":
+            sub_tables = tables[:0]
+        else:
+            sub_tables = ()
         return LocalTableSlice(
             tables=sub_tables,
             local_table_ids=local_tids,
@@ -825,8 +964,10 @@ def remap_local_tables(
     local_tids = np.full(len(row_idx), fill_val, dtype=np.int64)
     local_tids[slice_mask] = np.searchsorted(global_unique, active_slice_tids).astype(np.int64)
 
-    if is_ndarray:
+    if table_kind == "numpy":
         sub_tables = np.ascontiguousarray(tables[global_unique])
+    elif table_kind == "jax":
+        sub_tables = tables[global_unique]
     else:
         sub_tables = tuple(tables[int(g)] for g in global_unique.tolist())
 
@@ -843,26 +984,102 @@ def _infer_batch_size(
     batch_size: int | None,
     table_id_key: str | None,
     table_key: str | None,
+    table_active_mask_key: str | None = None,
     shared_keys: set[str],
     per_item_keys: set[str] | None,
 ) -> int:
     if batch_size is not None:
         return _require_strict_int(batch_size, "batch_size", minimum=0)
     if table_id_key is not None and table_id_key in inputs and inputs[table_id_key] is not None:
+        if _is_ambiguous_array_or_sequence(inputs[table_id_key]):
+            raise ConfigError(
+                f"Input {table_id_key!r} has unsupported/ambiguous type "
+                f"{type(inputs[table_id_key]).__name__}"
+            )
         return len(_as_int_array_1d(inputs[table_id_key], table_id_key))
+    if (
+        table_active_mask_key is not None
+        and table_active_mask_key in inputs
+        and inputs[table_active_mask_key] is not None
+    ):
+        return len(_as_bool_array_1d(inputs[table_active_mask_key], table_active_mask_key))
     candidates = per_item_keys if per_item_keys is not None else set(inputs.keys())
     for k in sorted(candidates):
         if k in shared_keys or k == table_key or k not in inputs:
             continue
         v = inputs[k]
-        if isinstance(v, np.ndarray) and v.ndim >= 1:
+        if _is_plain_numpy_ndarray(v) and v.ndim >= 1:
+            return int(v.shape[0])
+        if _is_jax_array(v) and v.ndim >= 1:
             return int(v.shape[0])
         if isinstance(v, (list, tuple)):
             return len(v)
+        if _is_ambiguous_array_or_sequence(v):
+            raise ConfigError(
+                f"Unsupported or ambiguous array/sequence type {type(v).__name__} for input "
+                f"{k!r}; convert to numpy.ndarray, jax.Array, list, or tuple, or declare {k!r} "
+                "in shared_keys if batch-invariant"
+            )
     raise ConfigError(
         "Unable to infer batch_size from inputs; pass batch_size explicitly or include a "
         "per-item array/sequence"
     )
+
+
+def _validate_key_declarations(
+    inputs: Mapping[str, Any],
+    *,
+    table_id_key: str | None,
+    table_key: str | None,
+    table_active_mask_key: str | None,
+    shared_keys: set[str],
+    per_item_keys: set[str] | None,
+) -> None:
+    if (table_id_key is None) != (table_key is None):
+        raise ConfigError("table_id_key and table_key must either both be provided or both be None")
+    if table_key is not None and table_key == table_id_key:
+        raise ConfigError(f"table_key and table_id_key must be distinct, got {table_key!r}")
+    if table_id_key is not None and table_id_key in shared_keys:
+        raise ConfigError(
+            f"Conflicting declaration: table_id_key {table_id_key!r} is row-dependent and "
+            "cannot appear in shared_keys"
+        )
+    if table_key is not None and table_key in shared_keys:
+        raise ConfigError(
+            f"Conflicting declaration: table_key {table_key!r} is remapped per chunk and "
+            "cannot appear in shared_keys"
+        )
+    if table_active_mask_key is not None:
+        if table_active_mask_key not in inputs:
+            raise ConfigError(
+                f"table_active_mask_key {table_active_mask_key!r} not found in inputs"
+            )
+        if table_active_mask_key in (table_key, table_id_key):
+            raise ConfigError(
+                f"table_active_mask_key {table_active_mask_key!r} must be distinct from "
+                "table_key and table_id_key"
+            )
+        if table_active_mask_key in shared_keys:
+            raise ConfigError(
+                f"Conflicting declaration: table_active_mask_key {table_active_mask_key!r} is "
+                "row-dependent and cannot appear in shared_keys"
+            )
+
+    if per_item_keys is not None:
+        missing = sorted(k for k in per_item_keys if k not in inputs)
+        if missing:
+            raise ConfigError(f"per_item_keys missing from inputs: {missing}")
+        conflict = sorted(shared_keys & per_item_keys)
+        if conflict:
+            raise ConfigError(
+                f"Conflicting declaration: keys present in both shared_keys and per_item_keys: "
+                f"{conflict}"
+            )
+        if table_key is not None and table_key in per_item_keys:
+            raise ConfigError(
+                f"Conflicting declaration: table_key {table_key!r} is indexed by table_ids and "
+                "cannot appear in per_item_keys"
+            )
 
 
 def _validate_batch_inputs_layout(
@@ -875,31 +1092,39 @@ def _validate_batch_inputs_layout(
     shared_keys: set[str],
     per_item_keys: set[str] | None,
 ) -> None:
-    if (table_id_key is None) != (table_key is None):
-        raise ConfigError("table_id_key and table_key must either both be provided or both be None")
-    if table_active_mask_key is not None and table_active_mask_key not in inputs:
-        raise ConfigError(f"table_active_mask_key {table_active_mask_key!r} not found in inputs")
-
-    if per_item_keys is not None:
-        missing = sorted(k for k in per_item_keys if k not in inputs)
-        if missing:
-            raise ConfigError(f"per_item_keys missing from inputs: {missing}")
+    _validate_key_declarations(
+        inputs,
+        table_id_key=table_id_key,
+        table_key=table_key,
+        table_active_mask_key=table_active_mask_key,
+        shared_keys=shared_keys,
+        per_item_keys=per_item_keys,
+    )
 
     for k, v in inputs.items():
-        if k in shared_keys or k == table_key:
+        if k == table_key:
             continue
         if k == table_id_key:
             if v is not None:
+                if _is_ambiguous_array_or_sequence(v):
+                    raise ConfigError(
+                        f"Input {k!r} has unsupported/ambiguous type {type(v).__name__}"
+                    )
                 arr = _as_int_array_1d(v, k)
                 if len(arr) != batch_size:
                     raise ConfigError(
                         f"Input {k!r} has length {len(arr)} != batch_size {batch_size}"
                     )
             continue
+        if k == table_active_mask_key:
+            _as_bool_array_1d(v, k, expected_len=batch_size)
+            continue
+        if k in shared_keys:
+            continue
         if per_item_keys is not None:
             if k not in per_item_keys:
                 continue
-            if isinstance(v, np.ndarray):
+            if _is_plain_numpy_ndarray(v) or _is_jax_array(v):
                 if v.ndim < 1 or v.shape[0] != batch_size:
                     raise ConfigError(
                         f"Per-item array {k!r} has shape {v.shape}, expected leading axis "
@@ -912,11 +1137,12 @@ def _validate_batch_inputs_layout(
                     )
             else:
                 raise ConfigError(
-                    f"Per-item key {k!r} must be an ndarray, list, or tuple, got {type(v).__name__}"
+                    f"Per-item key {k!r} must be a numpy.ndarray, jax.Array, list, or tuple, "
+                    f"got {type(v).__name__}"
                 )
         else:
-            if isinstance(v, np.ndarray) and v.ndim >= 1:
-                if v.shape[0] != batch_size:
+            if _is_plain_numpy_ndarray(v) or _is_jax_array(v):
+                if v.ndim >= 1 and v.shape[0] != batch_size:
                     raise ConfigError(
                         f"Array input {k!r} has leading dimension {v.shape[0]} != batch_size "
                         f"{batch_size}; include it in shared_keys if it is batch-invariant"
@@ -927,6 +1153,12 @@ def _validate_batch_inputs_layout(
                         f"Sequence input {k!r} has length {len(v)} != batch_size {batch_size}; "
                         "include it in shared_keys if it is batch-invariant"
                     )
+            elif _is_ambiguous_array_or_sequence(v):
+                raise ConfigError(
+                    f"Unsupported or ambiguous array/sequence type {type(v).__name__} for input "
+                    f"{k!r}; convert to numpy.ndarray, jax.Array, list, or tuple, or declare "
+                    f"{k!r} in shared_keys if batch-invariant"
+                )
 
     if table_key is not None and table_id_key is not None:
         tables_val = inputs.get(table_key)
@@ -961,11 +1193,21 @@ def slice_batch_inputs(
         raise ConfigError(f"inputs must be a Mapping, got {type(inputs).__name__}")
     shared_set = set(shared_keys)
     per_item_set = set(per_item_keys) if per_item_keys is not None else None
+    if not _validated:
+        _validate_key_declarations(
+            inputs,
+            table_id_key=table_id_key,
+            table_key=table_key,
+            table_active_mask_key=table_active_mask_key,
+            shared_keys=shared_set,
+            per_item_keys=per_item_set,
+        )
     n_total = _infer_batch_size(
         inputs,
         batch_size=batch_size,
         table_id_key=table_id_key,
         table_key=table_key,
+        table_active_mask_key=table_active_mask_key,
         shared_keys=shared_set,
         per_item_keys=per_item_set,
     )
@@ -1014,21 +1256,29 @@ def slice_batch_inputs(
                 out[k] = remapped_tables.local_table_ids
             elif v is None:
                 out[k] = None
+            elif _is_jax_array(v):
+                out[k] = v[row_idx]
             else:
                 out[k] = _as_int_array_1d(v, k)[row_idx]
+            continue
+        if k == table_active_mask_key:
+            out[k] = _slice_row_dependent_value(v, row_idx, row_idx_list, name=k)
             continue
         if k in shared_set or k == table_key:
             out[k] = v
             continue
-        if per_item_set is not None and k not in per_item_set:
-            out[k] = v
+        if per_item_set is not None:
+            if k not in per_item_set:
+                out[k] = v
+            else:
+                out[k] = _slice_row_dependent_value(v, row_idx, row_idx_list, name=k)
             continue
-        if isinstance(v, np.ndarray) and v.ndim >= 1:
-            out[k] = np.ascontiguousarray(v[row_idx])
-        elif isinstance(v, list):
-            out[k] = [v[i] for i in row_idx_list]
-        elif isinstance(v, tuple):
-            out[k] = tuple(v[i] for i in row_idx_list)
+        if (
+            (_is_plain_numpy_ndarray(v) and v.ndim >= 1)
+            or (_is_jax_array(v) and v.ndim >= 1)
+            or isinstance(v, (list, tuple))
+        ):
+            out[k] = _slice_row_dependent_value(v, row_idx, row_idx_list, name=k)
         else:
             out[k] = v
     return out
@@ -1081,14 +1331,14 @@ def _reassemble_payload(chunks: list[tuple[np.ndarray, Any]], n_total: int) -> A
             raise ConfigError("Inconsistent None vs non-None chunk outputs during reassembly")
         return None
 
-    if isinstance(first, np.ndarray):
+    if _is_plain_numpy_ndarray(first):
         if first.ndim < 1:
             raise ConfigError("Per-chunk ndarray output must have ndim >= 1")
         tail_shape = first.shape[1:]
         dtype = first.dtype
         out = np.empty((n_total, *tail_shape), dtype=dtype)
         for idx, arr in chunks:
-            if not isinstance(arr, np.ndarray):
+            if not _is_plain_numpy_ndarray(arr):
                 raise ConfigError(
                     f"Inconsistent chunk output type: expected ndarray, got {type(arr).__name__}"
                 )
@@ -1102,6 +1352,32 @@ def _reassemble_payload(chunks: list[tuple[np.ndarray, Any]], n_total: int) -> A
                     f"Inconsistent chunk array dtype: expected {dtype}, got {arr.dtype}"
                 )
             out[idx] = arr
+        return out
+
+    if _is_jax_array(first):
+        if first.ndim < 1:
+            raise ConfigError("Per-chunk jax.Array output must have ndim >= 1")
+        tail_shape = first.shape[1:]
+        dtype = np.dtype(first.dtype)
+        out = np.empty((n_total, *tail_shape), dtype=dtype)
+        for idx, arr in chunks:
+            if not _is_jax_array(arr):
+                raise ConfigError(
+                    f"Inconsistent chunk output type: expected jax.Array, got {type(arr).__name__}"
+                )
+            if arr.shape != (len(idx), *tail_shape):
+                raise ConfigError(
+                    f"Inconsistent chunk array shape: expected {(len(idx), *tail_shape)}, "
+                    f"got {arr.shape}"
+                )
+            if np.dtype(arr.dtype) != dtype:
+                raise ConfigError(
+                    f"Inconsistent chunk array dtype: expected {dtype}, got {arr.dtype}"
+                )
+            out[idx] = np.asarray(arr)
+        jax_mod = sys.modules.get("jax")
+        if jax_mod is not None and hasattr(jax_mod, "numpy"):
+            return jax_mod.numpy.asarray(out)
         return out
 
     if isinstance(first, Mapping):
@@ -1155,6 +1431,23 @@ def _run_timed_task(
     return res, (time.perf_counter() - t0) * 1000.0
 
 
+def _run_timed_task_guarded(
+    fn: Callable[..., Any],
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    failed_event: threading.Event,
+    error_getter: Callable[[], BaseException | None],
+) -> tuple[Any, float]:
+    if failed_event.is_set():
+        err = error_getter()
+        if err is not None:
+            raise err
+        raise concurrent.futures.CancelledError("AsyncPipelineOverlap aborted")
+    t0 = time.perf_counter()
+    res = fn(*args, **kwargs)
+    return res, (time.perf_counter() - t0) * 1000.0
+
+
 def _spatial_replay_write_task(directory: Any, kwargs: dict[str, Any]) -> Any:
     """Lazy passive wrapper around ``cells.records.spatial_replay.write`` (``@3``)."""
     from cells.records import spatial_replay
@@ -1178,6 +1471,17 @@ class AsyncTaskHandle:
     _state: _AsyncHandleState = dataclasses.field(
         default_factory=_AsyncHandleState, compare=False, repr=False
     )
+
+
+@dataclass
+class _StagedPackTask:
+    handle: AsyncTaskHandle
+    gate_future: Future[tuple[Any, float]]
+    fn: Callable[..., Any]
+    args: tuple[Any, ...]
+    kwargs: dict[str, Any]
+    remaining_deps: set[int]
+    slot_held: bool = True
 
 
 @dataclass(frozen=True)
@@ -1210,8 +1514,10 @@ class AsyncPipelineOverlap:
     Supports either lightweight bounded host threads (``backend="thread"``, optionally pinned
     per thread to reserved async cores on Linux) or a dedicated spawned :class:`CpuPoolBackend`
     (``backend="process"``) pinned 1-to-1 on reserved async cores. Enforces atomic bounded
-    backpressure (``max_in_flight``) across concurrent submitters and fails closed on
-    :meth:`wait` or :meth:`drain` if any background task or thread pinning raises.
+    backpressure (``max_in_flight``) across concurrent submitters, signals background failures
+    immediately so subsequent submissions fail fast, stages packaging behind pending audits so
+    packaging never publishes unverified or post-failure chunks, and surfaces any unobserved
+    background exception on :meth:`wait`, :meth:`drain`, :meth:`close`, or ``__exit__``.
     """
 
     def __init__(
@@ -1233,6 +1539,17 @@ class AsyncPipelineOverlap:
             avail = _process_available_cores()
             self.cpu_ids: tuple[int, ...] = _validate_explicit_cores(cpu_ids, "cpu_ids", avail)
             self.max_workers = len(self.cpu_ids)
+        elif backend == "process":
+            proc_alloc = allocate_cpu_cores(
+                self.max_workers,
+                reserved_per_gpu=0,
+                n_gpus=0,
+                strict_affinity=False,
+            )
+            if not proc_alloc.worker_cores:
+                raise ConfigError("AsyncPipelineOverlap(backend='process') requires >= 1 CPU core")
+            self.cpu_ids = proc_alloc.worker_cores
+            self.max_workers = len(self.cpu_ids)
         else:
             self.cpu_ids = ()
         self._worker_init = worker_init
@@ -1240,9 +1557,16 @@ class AsyncPipelineOverlap:
         self._thread_pool: ThreadPoolExecutor | None = None
         self._process_pool: CpuPoolBackend | None = None
         self._init_errors: list[BaseException] = []
+        self._init_error_observed: bool = False
         self._slots = threading.BoundedSemaphore(self.max_in_flight)
         self._lock = threading.Lock()
+        self._failed_event = threading.Event()
         self._handles: dict[int, AsyncTaskHandle] = {}
+        self._pool_futures: dict[int, Future[Any]] = {}
+        self._active_audits: dict[int, AsyncTaskHandle] = {}
+        self._staged_packs: dict[int, _StagedPackTask] = {}
+        self._error_callbacks: list[Callable[[BaseException], None]] = []
+        self._closing: bool = False
         self._next_seq = 0
         self._audit_ms = 0.0
         self._prep_ms = 0.0
@@ -1251,12 +1575,207 @@ class AsyncPipelineOverlap:
         self._drain_wait_ms = 0.0
         self._submit_wait_ms = 0.0
         self._first_error: BaseException | None = None
+        self._error_observed: bool = False
+
+    @property
+    def has_failed(self) -> bool:
+        """Return True if any background task or worker initialization has failed."""
+        return self._failed_event.is_set() or bool(self._init_errors)
+
+    def _add_error_callback(self, callback: Callable[[BaseException], None]) -> None:
+        with self._lock:
+            self._error_callbacks.append(callback)
+
+    def _remove_error_callback(self, callback: Callable[[BaseException], None]) -> None:
+        with self._lock:
+            try:
+                self._error_callbacks.remove(callback)
+            except ValueError:
+                pass
+
+    def _get_first_error(self) -> BaseException | None:
+        with self._lock:
+            if self._first_error is not None:
+                return self._first_error
+            if self._init_errors:
+                return self._init_errors[0]
+            return None
+
+    def _check_completed_failures_locked(self) -> BaseException | None:
+        if self._first_error is not None:
+            return self._first_error
+        for fut in list(self._pool_futures.values()):
+            if fut.done() and not fut.cancelled():
+                exc = fut.exception()
+                if exc is not None:
+                    self._first_error = exc
+                    self._error_observed = False
+                    self._failed_event.set()
+                    return exc
+        if self._init_errors:
+            return self._init_errors[0]
+        return None
+
+    def _raise_if_failed(self) -> None:
+        err: BaseException | None = None
+        with self._lock:
+            self._check_completed_failures_locked()
+            if self._first_error is not None:
+                err = self._first_error
+                self._error_observed = True
+            elif self._init_errors:
+                err = self._init_errors[0]
+                self._init_error_observed = True
+        if err is not None:
+            raise err
+
+    def _abort_staged_tasks(
+        self,
+        staged_list: list[_StagedPackTask],
+        exc: BaseException,
+    ) -> None:
+        for staged in staged_list:
+            staged.handle._state.error_reported = True
+            if not staged.gate_future.done():
+                staged.gate_future.set_exception(exc)
+            if staged.slot_held:
+                staged.slot_held = False
+                self._slots.release()
+
+    def _record_failure(self, exc: BaseException) -> None:
+        with self._lock:
+            if self._first_error is None:
+                self._first_error = exc
+                self._error_observed = False
+            self._failed_event.set()
+            queued_futs = list(self._pool_futures.values())
+            staged_list = list(self._staged_packs.values())
+            self._staged_packs.clear()
+            callbacks = list(self._error_callbacks)
+        for qfut in queued_futs:
+            qfut.cancel()
+        self._abort_staged_tasks(staged_list, exc)
+        for cb in callbacks:
+            try:
+                cb(exc)
+            except Exception:
+                pass
+
+    def _submit_to_pool_locked(
+        self,
+        fn: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> Future[tuple[Any, float]]:
+        if self.backend == "thread":
+            assert self._thread_pool is not None
+            return self._thread_pool.submit(
+                _run_timed_task_guarded,
+                fn,
+                args,
+                kwargs,
+                self._failed_event,
+                self._get_first_error,
+            )
+        assert self._process_pool is not None
+        return self._process_pool.submit(_run_timed_task, fn, args, kwargs)
+
+    def _promote_ready_packs(self, completed_seq: int) -> None:
+        promoted: list[tuple[_StagedPackTask, Future[tuple[Any, float]]]] = []
+        failed_promotions: list[tuple[_StagedPackTask, BaseException]] = []
+        with self._lock:
+            if self._failed_event.is_set() or self._closing:
+                return
+            ready_keys: list[int] = []
+            for seq, staged in self._staged_packs.items():
+                staged.remaining_deps.discard(completed_seq)
+                if not staged.remaining_deps:
+                    ready_keys.append(seq)
+            for seq in sorted(ready_keys):
+                staged = self._staged_packs.pop(seq)
+                try:
+                    real_fut = self._submit_to_pool_locked(staged.fn, staged.args, staged.kwargs)
+                except BaseException as exc:
+                    failed_promotions.append((staged, exc))
+                else:
+                    self._pool_futures[seq] = real_fut
+                    promoted.append((staged, real_fut))
+
+        for staged, exc in failed_promotions:
+            self._record_failure(exc)
+            self._abort_staged_tasks([staged], exc)
+
+        for staged, real_fut in promoted:
+            real_fut.add_done_callback(self._make_staged_done_callback(staged))
+
+    def _make_staged_done_callback(
+        self,
+        staged: _StagedPackTask,
+    ) -> Callable[[Future[tuple[Any, float]]], None]:
+        seq = staged.handle.sequence_id
+
+        def _on_staged_done(real_fut: Future[tuple[Any, float]]) -> None:
+            try:
+                if real_fut.cancelled():
+                    abort_err = self._get_first_error() or concurrent.futures.CancelledError(
+                        "AsyncPipelineOverlap pack task cancelled"
+                    )
+                    staged.handle._state.error_reported = True
+                    if not staged.gate_future.done():
+                        staged.gate_future.set_exception(abort_err)
+                else:
+                    exc = real_fut.exception()
+                    if exc is not None:
+                        self._record_failure(exc)
+                        if not staged.gate_future.done():
+                            staged.gate_future.set_exception(exc)
+                    else:
+                        res = real_fut.result()
+                        if not staged.gate_future.done():
+                            staged.gate_future.set_result(res)
+                with self._lock:
+                    self._pool_futures.pop(seq, None)
+                if not real_fut.cancelled() and real_fut.exception() is None:
+                    self._promote_ready_packs(seq)
+            finally:
+                if staged.slot_held:
+                    staged.slot_held = False
+                    self._slots.release()
+
+        return _on_staged_done
+
+    def _make_done_callback(
+        self,
+        handle: AsyncTaskHandle,
+    ) -> Callable[[Future[tuple[Any, float]]], None]:
+        seq = handle.sequence_id
+
+        def _on_done(fut: Future[tuple[Any, float]]) -> None:
+            try:
+                exc: BaseException | None = None
+                cancelled = fut.cancelled()
+                if not cancelled:
+                    exc = fut.exception()
+                if exc is not None:
+                    self._record_failure(exc)
+                with self._lock:
+                    self._pool_futures.pop(seq, None)
+                    self._active_audits.pop(seq, None)
+                if not cancelled and exc is None:
+                    self._promote_ready_packs(seq)
+            finally:
+                self._slots.release()
+
+        return _on_done
 
     def _ensure_executor(self) -> None:
         with self._lock:
+            if self._closing:
+                raise ConfigError("AsyncPipelineOverlap is closed")
             if self.backend == "thread":
                 if self._thread_pool is None:
                     self._init_errors = []
+                    self._init_error_observed = False
                     if self.cpu_ids:
                         import queue as std_queue
 
@@ -1286,9 +1805,6 @@ class AsyncPipelineOverlap:
                     )
                     self._process_pool.start()
 
-    def _release_slot(self, _fut: Future[Any]) -> None:
-        self._slots.release()
-
     def _account_result_locked(self, handle: AsyncTaskHandle, elapsed_ms: float) -> None:
         if not handle._state.accounted:
             handle._state.accounted = True
@@ -1300,19 +1816,37 @@ class AsyncPipelineOverlap:
                 self._pack_ms += elapsed_ms
             self._tasks_completed += 1
 
-    def submit(
+    def _submit_internal(
         self,
         category: Literal["audit", "prep", "pack"],
         fn: Callable[..., Any],
-        /,
-        *args: Any,
-        **kwargs: Any,
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        *,
+        depends_on: AsyncTaskHandle | None = None,
     ) -> AsyncTaskHandle:
-        """Schedule a categorized background task with atomic ``max_in_flight`` backpressure."""
         if category not in ("audit", "prep", "pack"):
             raise ConfigError(f"category must be 'audit', 'prep', or 'pack', got {category!r}")
         if not callable(fn):
             raise ConfigError("Task fn must be callable")
+        if depends_on is not None and not isinstance(depends_on, AsyncTaskHandle):
+            raise ConfigError(
+                f"depends_on must be an AsyncTaskHandle, got {type(depends_on).__name__}"
+            )
+
+        self._raise_if_failed()
+        if depends_on is not None and depends_on.future.done():
+            if depends_on.future.cancelled():
+                raise self._get_first_error() or concurrent.futures.CancelledError(
+                    "Prerequisite task was cancelled"
+                )
+            dep_exc = depends_on.future.exception()
+            if dep_exc is not None:
+                self._record_failure(dep_exc)
+                with self._lock:
+                    self._error_observed = True
+                raise dep_exc
+
         self._ensure_executor()
 
         if not self._slots.acquire(blocking=False):
@@ -1323,37 +1857,115 @@ class AsyncPipelineOverlap:
                 self._submit_wait_ms += wait_ms
 
         try:
-            if self.backend == "thread":
-                assert self._thread_pool is not None
-                fut = self._thread_pool.submit(_run_timed_task, fn, args, kwargs)
-            else:
-                assert self._process_pool is not None
-                fut = self._process_pool.submit(_run_timed_task, fn, args, kwargs)
+            self._raise_if_failed()
+            with self._lock:
+                if self._closing:
+                    raise ConfigError("AsyncPipelineOverlap is closed")
+                if self._failed_event.is_set():
+                    err = self._first_error
+                    self._error_observed = True
+                    if err is not None:
+                        raise err
+                    raise concurrent.futures.CancelledError("AsyncPipelineOverlap aborted")
+
+                pending_deps: set[int] = set()
+                if category == "pack":
+                    for a_seq, a_handle in list(self._active_audits.items()):
+                        if a_handle.future.done():
+                            if a_handle.future.cancelled():
+                                raise self._first_error or concurrent.futures.CancelledError(
+                                    "Prerequisite audit task was cancelled"
+                                )
+                            a_exc = a_handle.future.exception()
+                            if a_exc is not None:
+                                if self._first_error is None:
+                                    self._first_error = a_exc
+                                self._error_observed = True
+                                self._failed_event.set()
+                                raise a_exc
+                        else:
+                            pending_deps.add(a_seq)
+                if depends_on is not None:
+                    if depends_on.future.done():
+                        if depends_on.future.cancelled():
+                            raise self._first_error or concurrent.futures.CancelledError(
+                                "Prerequisite task was cancelled"
+                            )
+                        dep_exc = depends_on.future.exception()
+                        if dep_exc is not None:
+                            self._first_error = self._first_error or dep_exc
+                            self._error_observed = True
+                            self._failed_event.set()
+                            raise dep_exc
+                    else:
+                        pending_deps.add(depends_on.sequence_id)
+
+                seq = self._next_seq
+                self._next_seq += 1
+
+                if pending_deps:
+                    gate_fut: Future[tuple[Any, float]] = Future()
+                    handle = AsyncTaskHandle(category=category, sequence_id=seq, future=gate_fut)
+                    self._handles[seq] = handle
+                    self._staged_packs[seq] = _StagedPackTask(
+                        handle=handle,
+                        gate_future=gate_fut,
+                        fn=fn,
+                        args=args,
+                        kwargs=kwargs,
+                        remaining_deps=pending_deps,
+                    )
+                    return handle
+
+                fut = self._submit_to_pool_locked(fn, args, kwargs)
+                handle = AsyncTaskHandle(category=category, sequence_id=seq, future=fut)
+                self._handles[seq] = handle
+                self._pool_futures[seq] = fut
+                if category == "audit":
+                    self._active_audits[seq] = handle
         except BaseException:
             self._slots.release()
             raise
 
-        with self._lock:
-            seq = self._next_seq
-            self._next_seq += 1
-            handle = AsyncTaskHandle(category=category, sequence_id=seq, future=fut)
-            self._handles[seq] = handle
-
-        fut.add_done_callback(self._release_slot)
+        fut.add_done_callback(self._make_done_callback(handle))
         return handle
 
+    def submit(
+        self,
+        category: Literal["audit", "prep", "pack"],
+        fn: Callable[..., Any],
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> AsyncTaskHandle:
+        """Schedule a categorized background task with atomic ``max_in_flight`` backpressure."""
+        return self._submit_internal(category, fn, args, kwargs)
+
     def submit_audit(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> AsyncTaskHandle:
-        return self.submit("audit", fn, *args, **kwargs)
+        return self._submit_internal("audit", fn, args, kwargs)
 
     def submit_prep(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> AsyncTaskHandle:
-        return self.submit("prep", fn, *args, **kwargs)
+        return self._submit_internal("prep", fn, args, kwargs)
 
     def submit_pack(self, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> AsyncTaskHandle:
-        return self.submit("pack", fn, *args, **kwargs)
+        return self._submit_internal("pack", fn, args, kwargs)
+
+    def submit_gated_pack(
+        self,
+        audit_handle: AsyncTaskHandle,
+        fn: Callable[..., Any],
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> AsyncTaskHandle:
+        """Schedule a packaging task strictly gated on ``audit_handle`` (and all active audits)."""
+        return self._submit_internal("pack", fn, args, kwargs, depends_on=audit_handle)
 
     def submit_spatial_replay_write(self, directory: Any, **write_kwargs: Any) -> AsyncTaskHandle:
         """Schedule passive ``cells.records.spatial_replay.write`` (``@3``) packaging."""
-        return self.submit("pack", _spatial_replay_write_task, directory, dict(write_kwargs))
+        return self._submit_internal(
+            "pack", _spatial_replay_write_task, (directory, dict(write_kwargs)), {}
+        )
 
     def wait(self, handle: AsyncTaskHandle) -> Any:
         """Wait for one handle idempotently (metrics counted once), re-raising any failure."""
@@ -1368,48 +1980,79 @@ class AsyncPipelineOverlap:
                 self._handles.pop(handle.sequence_id, None)
                 handle._state.error_reported = True
                 if self._first_error is exc:
-                    self._first_error = None
+                    self._error_observed = True
+                if self._init_errors and isinstance(exc, concurrent.futures.BrokenExecutor):
+                    self._init_error_observed = True
             raise
         wait_ms = 0.0 if already_done else (time.perf_counter() - t0) * 1000.0
         with self._lock:
             self._drain_wait_ms += wait_ms
             self._handles.pop(handle.sequence_id, None)
             self._account_result_locked(handle, elapsed_ms)
-        if self._init_errors:
-            raise self._init_errors[0]
+            init_err = self._init_errors[0] if self._init_errors else None
+            if init_err is not None:
+                self._init_error_observed = True
+        if init_err is not None:
+            raise init_err
         return res
 
     def drain(self) -> AsyncPipelineMetrics:
         """Wait for every pending task to finish and fail closed if any task raised."""
         t0 = time.perf_counter()
-        with self._lock:
-            handles = list(self._handles.values())
-            self._handles.clear()
         any_waited = False
-        for handle in handles:
-            if not handle.future.done():
-                any_waited = True
-            try:
-                _, elapsed_ms = handle.future.result()
-            except BaseException as exc:
-                with self._lock:
-                    if not handle._state.error_reported:
-                        handle._state.error_reported = True
-                        if self._first_error is None:
-                            self._first_error = exc
-            else:
-                with self._lock:
-                    self._account_result_locked(handle, elapsed_ms)
+        unreported_err: BaseException | None = None
+        while True:
+            with self._lock:
+                handles = sorted(self._handles.values(), key=lambda h: h.sequence_id)
+                self._handles.clear()
+            if not handles:
+                break
+            for handle in handles:
+                if not handle.future.done():
+                    any_waited = True
+                try:
+                    _, elapsed_ms = handle.future.result()
+                except BaseException as exc:
+                    with self._lock:
+                        if not handle._state.error_reported:
+                            handle._state.error_reported = True
+                            if unreported_err is None:
+                                unreported_err = exc
+                            if self._first_error is None:
+                                self._first_error = exc
+                                self._error_observed = False
+                else:
+                    with self._lock:
+                        self._account_result_locked(handle, elapsed_ms)
+
         wait_ms = (time.perf_counter() - t0) * 1000.0 if any_waited else 0.0
         with self._lock:
             self._drain_wait_ms += wait_ms
-            first_err = self._first_error
-            if first_err is None and self._init_errors:
-                first_err = self._init_errors[0]
-            self._first_error = None
+            err_to_raise: BaseException | None = None
+            if self._first_error is not None and not self._error_observed:
+                err_to_raise = self._first_error
+                self._error_observed = True
+                if self._init_errors and isinstance(
+                    err_to_raise, concurrent.futures.BrokenExecutor
+                ):
+                    self._init_error_observed = True
+            elif unreported_err is not None:
+                err_to_raise = unreported_err
+                if self._init_errors and isinstance(
+                    err_to_raise, concurrent.futures.BrokenExecutor
+                ):
+                    self._init_error_observed = True
+            elif self._init_errors and not self._init_error_observed:
+                err_to_raise = self._init_errors[0]
+                self._init_error_observed = True
+
+            if not self._handles and not self._staged_packs and not self._init_errors:
+                self._first_error = None
+                self._error_observed = False
+                self._failed_event.clear()
             metrics = self._snapshot_metrics_locked()
-        if first_err is not None:
-            raise first_err
+        if err_to_raise is not None:
+            raise err_to_raise
         return metrics
 
     def _snapshot_metrics_locked(self) -> AsyncPipelineMetrics:
@@ -1440,25 +2083,94 @@ class AsyncPipelineOverlap:
             self._drain_wait_ms = 0.0
             self._submit_wait_ms = 0.0
 
-    def close(self, *, cancel_futures: bool = False) -> None:
-        """Shut down the underlying thread or spawned process pool cleanly."""
+    def close(self, *, cancel_futures: bool = False, _raise_unobserved: bool = True) -> None:
+        """Shut down pools cleanly and raise any unobserved background exception."""
         with self._lock:
+            abort = bool(cancel_futures or self._failed_event.is_set())
+            staged_to_abort: list[_StagedPackTask] = []
+            queued_to_cancel: list[Future[Any]] = []
+            if abort:
+                self._closing = True
+                staged_to_abort = list(self._staged_packs.values())
+                self._staged_packs.clear()
+                queued_to_cancel = list(self._pool_futures.values())
+            pending_handles = sorted(self._handles.values(), key=lambda h: h.sequence_id)
+
+        if abort:
+            for qfut in queued_to_cancel:
+                qfut.cancel()
+            abort_err = self._get_first_error() or concurrent.futures.CancelledError(
+                "AsyncPipelineOverlap closed"
+            )
+            self._abort_staged_tasks(staged_to_abort, abort_err)
+        elif pending_handles:
+            # Wait for pending tasks (including staged packs promoted as audits pass) to settle.
+            for handle in pending_handles:
+                try:
+                    _, elapsed_ms = handle.future.result()
+                except BaseException as exc:
+                    self._record_failure(exc)
+                else:
+                    with self._lock:
+                        self._account_result_locked(handle, elapsed_ms)
+
+        with self._lock:
+            self._closing = True
+            leftover_staged = list(self._staged_packs.values())
+            self._staged_packs.clear()
+            all_handles = list(self._handles.values())
+            self._handles.clear()
+            self._active_audits.clear()
+            self._pool_futures.clear()
             tpool = self._thread_pool
             ppool = self._process_pool
             self._thread_pool = None
             self._process_pool = None
-            self._handles.clear()
+
+        if leftover_staged:
+            abort_err = self._get_first_error() or concurrent.futures.CancelledError(
+                "AsyncPipelineOverlap closed"
+            )
+            self._abort_staged_tasks(leftover_staged, abort_err)
+
+        shutdown_cancel = bool(cancel_futures or self._failed_event.is_set())
         if tpool is not None:
-            tpool.shutdown(wait=True, cancel_futures=cancel_futures)
+            tpool.shutdown(wait=True, cancel_futures=shutdown_cancel)
         if ppool is not None:
-            ppool.close(cancel_futures=cancel_futures)
+            ppool.close(cancel_futures=shutdown_cancel)
+
+        err_to_raise: BaseException | None = None
+        seen_handles = {h.sequence_id: h for h in pending_handles}
+        for h in all_handles:
+            seen_handles[h.sequence_id] = h
+        with self._lock:
+            for handle in sorted(seen_handles.values(), key=lambda h: h.sequence_id):
+                if handle.future.done() and not handle.future.cancelled():
+                    exc = handle.future.exception()
+                    if exc is not None and not handle._state.error_reported:
+                        handle._state.error_reported = True
+                        if self._first_error is None:
+                            self._first_error = exc
+                            self._error_observed = False
+                        elif self._first_error is not exc and self._error_observed:
+                            self._first_error = exc
+                            self._error_observed = False
+            if _raise_unobserved:
+                if self._first_error is not None and not self._error_observed:
+                    err_to_raise = self._first_error
+                    self._error_observed = True
+                elif self._init_errors and not self._init_error_observed:
+                    err_to_raise = self._init_errors[0]
+                    self._init_error_observed = True
+        if err_to_raise is not None:
+            raise err_to_raise
 
     def __enter__(self) -> AsyncPipelineOverlap:
         self._ensure_executor()
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-        self.close(cancel_futures=exc_type is not None)
+        self.close(cancel_futures=exc_type is not None, _raise_unobserved=exc_type is None)
 
 
 # ---------------------------------------------------------------------------
@@ -1484,19 +2196,19 @@ def partition_logical_units(
     if group_ids is None:
         return tuple(LogicalUnit(i, i, (i,)) for i in range(n_total))
 
-    if isinstance(group_ids, np.ndarray):
+    if _is_plain_numpy_ndarray(group_ids) or _is_jax_array(group_ids):
         if group_ids.ndim != 1 or group_ids.shape[0] != n_total:
             raise ConfigError(
                 f"group_ids must have shape ({n_total},), got {group_ids.shape}"
             )
-        gid_list = group_ids.tolist()
-    elif isinstance(group_ids, Sequence) and not isinstance(group_ids, (str, bytes)):
+        gid_list = np.asarray(group_ids).tolist()
+    elif isinstance(group_ids, Sequence) and not isinstance(group_ids, (str, bytes, bytearray)):
         if len(group_ids) != n_total:
             raise ConfigError(f"group_ids length {len(group_ids)} != batch_size {n_total}")
         gid_list = list(group_ids)
     else:
         raise ConfigError(
-            f"group_ids must be a 1D sequence/ndarray, got {type(group_ids).__name__}"
+            f"group_ids must be a 1D sequence/ndarray/jax.Array, got {type(group_ids).__name__}"
         )
 
     grouped: dict[Any, list[int]] = {}
@@ -1633,6 +2345,63 @@ def _pop_right_units_guarded(
     return taken, rem_rows
 
 
+def _validate_external_cpu_pool(cpu_pool: CpuPoolBackend) -> CoreAllocation:
+    """Validate an external ``CpuPoolBackend`` and verify its core sets are strictly disjoint."""
+    if not isinstance(cpu_pool, CpuPoolBackend):
+        raise ConfigError(f"cpu_pool must be a CpuPoolBackend, got {type(cpu_pool).__name__}")
+    raw_alloc = cpu_pool.allocation
+    if not isinstance(raw_alloc, CoreAllocation):
+        raise ConfigError(
+            f"cpu_pool.allocation must be a CoreAllocation, got {type(raw_alloc).__name__}"
+        )
+    verified = CoreAllocation(
+        available_cores=tuple(raw_alloc.available_cores),
+        reserved_gpu_cores=tuple(raw_alloc.reserved_gpu_cores),
+        reserved_async_cores=tuple(raw_alloc.reserved_async_cores),
+        worker_cores=tuple(raw_alloc.worker_cores),
+    )
+    pool_workers = tuple(
+        _require_strict_int(c, "cpu_pool.worker_cores element", minimum=0)
+        for c in cpu_pool.worker_cores
+    )
+    if pool_workers != verified.worker_cores:
+        raise ConfigError(
+            f"External cpu_pool.worker_cores {list(pool_workers)} does not match "
+            f"cpu_pool.allocation.worker_cores {list(verified.worker_cores)}"
+        )
+    return verified
+
+
+def _extract_pipeline_cores(pipe: AsyncPipelineOverlap) -> tuple[int, ...]:
+    """Validate an external ``AsyncPipelineOverlap`` and return its actual pinned CPU cores."""
+    if not isinstance(pipe, AsyncPipelineOverlap):
+        raise ConfigError(
+            f"async_pipeline must be an AsyncPipelineOverlap, got {type(pipe).__name__}"
+        )
+    cores = tuple(
+        _require_strict_int(c, "async_pipeline.cpu_ids element", minimum=0) for c in pipe.cpu_ids
+    )
+    if len(set(cores)) != len(cores):
+        raise ConfigError(f"async_pipeline.cpu_ids contains duplicate cores: {list(cores)}")
+    proc_pool = getattr(pipe, "_process_pool", None)
+    if proc_pool is not None:
+        proc_cores = tuple(
+            _require_strict_int(c, "async_pipeline process worker core", minimum=0)
+            for c in proc_pool.worker_cores
+        )
+        if len(set(proc_cores)) != len(proc_cores):
+            raise ConfigError(
+                f"async_pipeline process pool contains duplicate cores: {list(proc_cores)}"
+            )
+        if cores and set(proc_cores) != set(cores):
+            raise ConfigError(
+                f"async_pipeline.cpu_ids {list(cores)} does not match active process pool "
+                f"worker_cores {list(proc_cores)}"
+            )
+        cores = proc_cores
+    return cores
+
+
 class HybridExecutor:
     """Heterogeneous GPU + pinned multi-CPU executor with dynamic deque work-stealing.
 
@@ -1715,13 +2484,53 @@ class HybridExecutor:
         self.cpu_fn = cpu_fn
 
         res_async = _require_strict_int(reserved_for_async, "reserved_for_async", minimum=0)
-        if async_pipeline is not None and async_cpu_ids is not None:
-            raise ConfigError("Pass either async_pipeline or async_cpu_ids, not both")
+        n_cpu_workers = _require_strict_int(n_cpu_workers, "n_cpu_workers", minimum=0)
+        if async_pipeline is not None and (async_cpu_ids is not None or res_async > 0):
+            raise ConfigError(
+                "Pass either async_pipeline or async_cpu_ids/reserved_for_async, not both"
+            )
+        if cpu_pool is not None and (cpu_ids is not None or n_cpu_workers > 0):
+            raise ConfigError("Pass either cpu_pool or cpu_ids/n_cpu_workers, not both")
+
+        ext_async_cores: tuple[int, ...] = (
+            _extract_pipeline_cores(async_pipeline) if async_pipeline is not None else ()
+        )
+
         self._owns_cpu_pool = False
         if cpu_pool is not None:
+            ext_alloc = _validate_external_cpu_pool(cpu_pool)
             self.cpu_pool: CpuPoolBackend | None = cpu_pool
-            ext_alloc = cpu_pool.allocation
-            if async_cpu_ids is not None:
+            if async_pipeline is not None:
+                if ext_async_cores:
+                    overlap_workers = sorted(set(ext_async_cores) & set(ext_alloc.worker_cores))
+                    if overlap_workers:
+                        raise ConfigError(
+                            f"External async_pipeline cpu_ids {list(ext_async_cores)} overlap "
+                            f"external cpu_pool worker_cores {list(ext_alloc.worker_cores)}: "
+                            f"{overlap_workers}"
+                        )
+                    overlap_gpu = sorted(set(ext_async_cores) & set(ext_alloc.reserved_gpu_cores))
+                    if overlap_gpu:
+                        raise ConfigError(
+                            f"External async_pipeline cpu_ids {list(ext_async_cores)} overlap "
+                            f"external cpu_pool reserved_gpu_cores "
+                            f"{list(ext_alloc.reserved_gpu_cores)}: {overlap_gpu}"
+                        )
+                    merged_async = tuple(
+                        dict.fromkeys(ext_alloc.reserved_async_cores + ext_async_cores)
+                    )
+                    merged_avail = tuple(
+                        sorted(set(ext_alloc.available_cores) | set(merged_async))
+                    )
+                    self.allocation = CoreAllocation(
+                        available_cores=merged_avail,
+                        reserved_gpu_cores=ext_alloc.reserved_gpu_cores,
+                        reserved_async_cores=merged_async,
+                        worker_cores=ext_alloc.worker_cores,
+                    )
+                else:
+                    self.allocation = ext_alloc
+            elif async_cpu_ids is not None:
                 avail_now = _process_available_cores()
                 explicit_async = _validate_explicit_cores(
                     async_cpu_ids, "async_cpu_ids", avail_now
@@ -1743,8 +2552,9 @@ class HybridExecutor:
                         f"async_cpu_ids {list(explicit_async)} overlap external cpu_pool "
                         f"reserved_gpu_cores {list(ext_alloc.reserved_gpu_cores)}: {overlap_gpu}"
                     )
+                merged_avail = tuple(sorted(set(ext_alloc.available_cores) | set(explicit_async)))
                 self.allocation = CoreAllocation(
-                    available_cores=ext_alloc.available_cores,
+                    available_cores=merged_avail,
                     reserved_gpu_cores=ext_alloc.reserved_gpu_cores,
                     reserved_async_cores=explicit_async,
                     worker_cores=ext_alloc.worker_cores,
@@ -1767,8 +2577,9 @@ class HybridExecutor:
                             "cores available)"
                         )
                     chosen_async = ext_alloc.reserved_async_cores + tuple(unused[:needed_extra])
+                merged_avail = tuple(sorted(set(ext_alloc.available_cores) | set(chosen_async)))
                 self.allocation = CoreAllocation(
-                    available_cores=ext_alloc.available_cores,
+                    available_cores=merged_avail,
                     reserved_gpu_cores=ext_alloc.reserved_gpu_cores,
                     reserved_async_cores=chosen_async,
                     worker_cores=ext_alloc.worker_cores,
@@ -1776,30 +2587,48 @@ class HybridExecutor:
             else:
                 self.allocation = ext_alloc
         elif n_cpu_workers > 0 or cpu_ids is not None:
+            eff_async_ids = ext_async_cores if ext_async_cores else async_cpu_ids
+            eff_res_async = len(ext_async_cores) if ext_async_cores else res_async
             self.cpu_pool = CpuPoolBackend(
                 n_workers=n_cpu_workers if n_cpu_workers > 0 else None,
                 reserved_per_gpu=reserved_per_gpu,
                 n_gpus=self.n_gpus,
-                reserved_for_async=res_async,
+                reserved_for_async=eff_res_async,
                 cpu_ids=cpu_ids,
-                async_cpu_ids=async_cpu_ids,
+                async_cpu_ids=eff_async_ids,
                 worker_init=worker_init,
                 worker_initargs=worker_initargs,
             )
             self.allocation = self.cpu_pool.allocation
             self._owns_cpu_pool = True
         else:
+            eff_async_ids = ext_async_cores if ext_async_cores else async_cpu_ids
+            eff_res_async = len(ext_async_cores) if ext_async_cores else res_async
             self.cpu_pool = None
             self.allocation = allocate_cpu_cores(
                 0,
                 reserved_per_gpu=reserved_per_gpu,
                 n_gpus=self.n_gpus,
-                reserved_for_async=res_async,
-                async_cpu_ids=async_cpu_ids,
+                reserved_for_async=eff_res_async,
+                async_cpu_ids=eff_async_ids,
             )
 
         self._owns_async_pipeline = False
         if async_pipeline is not None:
+            if ext_async_cores:
+                overlap_w = sorted(set(ext_async_cores) & set(self.allocation.worker_cores))
+                if overlap_w:
+                    raise ConfigError(
+                        f"External async_pipeline cpu_ids {list(ext_async_cores)} overlap "
+                        f"worker_cores {list(self.allocation.worker_cores)}: {overlap_w}"
+                    )
+                overlap_g = sorted(set(ext_async_cores) & set(self.allocation.reserved_gpu_cores))
+                if overlap_g:
+                    raise ConfigError(
+                        f"External async_pipeline cpu_ids {list(ext_async_cores)} overlap "
+                        f"reserved_gpu_cores {list(self.allocation.reserved_gpu_cores)}: "
+                        f"{overlap_g}"
+                    )
             self.async_pipeline: AsyncPipelineOverlap | None = async_pipeline
         elif res_async > 0 or async_cpu_ids is not None:
             async_cores = self.allocation.reserved_async_cores
@@ -1840,17 +2669,25 @@ class HybridExecutor:
             self.cpu_pool.start()
         return self
 
-    def close(self, *, cancel_futures: bool = False) -> None:
+    def close(self, *, cancel_futures: bool = False, _raise_unobserved: bool = True) -> None:
+        pipe_err: BaseException | None = None
         if self._owns_async_pipeline and self.async_pipeline is not None:
-            self.async_pipeline.close(cancel_futures=cancel_futures)
+            try:
+                self.async_pipeline.close(
+                    cancel_futures=cancel_futures, _raise_unobserved=_raise_unobserved
+                )
+            except BaseException as exc:
+                pipe_err = exc
         if self._owns_cpu_pool and self.cpu_pool is not None:
             self.cpu_pool.close(cancel_futures=cancel_futures)
+        if pipe_err is not None:
+            raise pipe_err
 
     def __enter__(self) -> HybridExecutor:
         return self.start()
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
-        self.close(cancel_futures=exc_type is not None)
+        self.close(cancel_futures=exc_type is not None, _raise_unobserved=exc_type is None)
 
     def execute(
         self,
@@ -1901,11 +2738,20 @@ class HybridExecutor:
 
         shared_set = set(shared_keys)
         per_item_set = set(per_item_keys) if per_item_keys is not None else None
+        _validate_key_declarations(
+            inputs,
+            table_id_key=table_id_key,
+            table_key=table_key,
+            table_active_mask_key=table_active_mask_key,
+            shared_keys=shared_set,
+            per_item_keys=per_item_set,
+        )
         n_total = _infer_batch_size(
             inputs,
             batch_size=batch_size,
             table_id_key=table_id_key,
             table_key=table_key,
+            table_active_mask_key=table_active_mask_key,
             shared_keys=shared_set,
             per_item_keys=per_item_set,
         )
@@ -1983,11 +2829,14 @@ class HybridExecutor:
 
         def _schedule_post(order_key: int, chunk_in: Any, chunk_out: Any) -> None:
             nonlocal inline_audit_ms, inline_pack_ms
+            if cancel_event.is_set():
+                return
+            audit_handle: AsyncTaskHandle | None = None
             if audit_fn is not None:
                 if pipe is not None:
-                    h = pipe.submit_audit(audit_fn, chunk_in, chunk_out)
+                    audit_handle = pipe.submit_audit(audit_fn, chunk_in, chunk_out)
                     with state_lock:
-                        audit_handles.append((order_key, h))
+                        audit_handles.append((order_key, audit_handle))
                 else:
                     ta0 = time.perf_counter()
                     a_res = audit_fn(chunk_in, chunk_out)
@@ -1995,9 +2844,12 @@ class HybridExecutor:
                     with state_lock:
                         inline_audit_ms += dt_a
                         inline_audit_results.append((order_key, a_res))
-            if pack_fn is not None:
+            if pack_fn is not None and not cancel_event.is_set():
                 if pipe is not None:
-                    h = pipe.submit_pack(pack_fn, chunk_in, chunk_out)
+                    if audit_handle is not None:
+                        h = pipe.submit_gated_pack(audit_handle, pack_fn, chunk_in, chunk_out)
+                    else:
+                        h = pipe.submit_pack(pack_fn, chunk_in, chunk_out)
                     with state_lock:
                         pack_handles.append((order_key, h))
                 else:
@@ -2163,10 +3015,22 @@ class HybridExecutor:
             t_cpu = threading.Thread(target=_cpu_coordinator, name="cells-hybrid-cpu")
             threads.append(t_cpu)
 
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
+        pipe_error_cb: Callable[[BaseException], None] | None = None
+        if pipe is not None and (audit_fn is not None or pack_fn is not None):
+            def _on_pipe_error(exc: BaseException) -> None:
+                _record_error(exc, work_deque)
+
+            pipe_error_cb = _on_pipe_error
+            pipe._add_error_callback(pipe_error_cb)
+
+        try:
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        finally:
+            if pipe is not None and pipe_error_cb is not None:
+                pipe._remove_error_callback(pipe_error_cb)
 
         # Always wait for every audit/pack task submitted by this execute() call so none outlive it.
         pipe_error: BaseException | None = None
@@ -2895,19 +3759,56 @@ class CancellingFaultSelfCheckReport:
     reserve_failed_checks: tuple[str, ...]
 
 
-def _as_float_1d(arr: Any, name: str, expected_len: int | None = None) -> np.ndarray:
-    out = np.asarray(arr, dtype=np.float64)
+def _as_real_float_array(arr: Any, name: str) -> np.ndarray:
+    if isinstance(arr, (str, bytes, bytearray)) or _is_ambiguous_array_or_sequence(arr):
+        raise ConfigError(
+            f"{name} must be a real numeric ndarray, jax.Array, list, or tuple, "
+            f"got {type(arr).__name__}"
+        )
+    raw = np.asarray(arr)
+    if raw.dtype == np.bool_ or not (
+        np.issubdtype(raw.dtype, np.number) and not np.issubdtype(raw.dtype, np.complexfloating)
+    ):
+        raise ConfigError(
+            f"{name} must have a real numeric dtype (not bool/complex/object), got {raw.dtype}"
+        )
+    return np.asarray(raw, dtype=np.float64)
+
+
+def _as_float_1d(
+    arr: Any,
+    name: str,
+    expected_len: int | None = None,
+    *,
+    min_len: int = 0,
+) -> np.ndarray:
+    out = _as_real_float_array(arr, name)
     if out.ndim != 1:
         raise ConfigError(f"{name} must be 1D, got shape {out.shape}")
+    if out.shape[0] < min_len:
+        raise ConfigError(f"{name} must have length >= {min_len}, got shape {out.shape}")
     if expected_len is not None and out.shape[0] != expected_len:
         raise ConfigError(f"{name} length {out.shape[0]} != expected {expected_len}")
     return out
 
 
-def _as_float_2d(arr: Any, name: str, expected_rows: int) -> np.ndarray:
-    out = np.asarray(arr, dtype=np.float64)
-    if out.ndim != 2 or out.shape[0] != expected_rows:
-        raise ConfigError(f"{name} must have shape ({expected_rows}, *), got {out.shape}")
+def _as_float_2d(
+    arr: Any,
+    name: str,
+    expected_rows: int,
+    *,
+    expected_cols: int | None = None,
+    min_cols: int = 1,
+) -> np.ndarray:
+    out = _as_real_float_array(arr, name)
+    if out.ndim != 2 or out.shape[0] != expected_rows or out.shape[1] < min_cols:
+        raise ConfigError(
+            f"{name} must have shape ({expected_rows}, >={min_cols}), got {out.shape}"
+        )
+    if expected_cols is not None and out.shape[1] != expected_cols:
+        raise ConfigError(
+            f"{name} width {out.shape[1]} != expected {expected_cols} (shape {out.shape})"
+        )
     return out
 
 
@@ -2922,11 +3823,17 @@ def _audit_one_class(
     min_reserve_threshold: float,
     reconstruct_bath_work_fn: Callable[[np.ndarray], np.ndarray] | None,
     require_conservation: bool,
+    expected_n_trajectories: int | None = None,
 ) -> ClassAuditReport:
     heat = _as_float_1d(data.reported_heat, f"{class_name}.reported_heat")
     n_traj = int(heat.shape[0])
     if n_traj == 0:
         raise ConfigError(f"Trajectory class {class_name!r} must contain at least 1 trajectory")
+    if expected_n_trajectories is not None and n_traj != expected_n_trajectories:
+        raise ConfigError(
+            f"Trajectory class {class_name!r} has {n_traj} trajectories != expected "
+            f"{expected_n_trajectories}"
+        )
     bath_work = _as_float_1d(
         data.reported_bath_work, f"{class_name}.reported_bath_work", expected_len=n_traj
     )
@@ -2934,11 +3841,95 @@ def _audit_one_class(
         data.delta_internal_energy, f"{class_name}.delta_internal_energy", expected_len=n_traj
     )
 
+    # Pre-validate ALL provided optional arrays strictly before any arithmetic (never broadcast,
+    # never silently drop mismatched or partial inputs in either study or quick mode).
+    has_extents = data.reaction_extents is not None
+    has_weights = data.cycle_work_weights is not None
+    has_recon = reconstruct_bath_work_fn is not None or has_weights
+    extents_arr: np.ndarray | None = None
+    weights_arr: np.ndarray | None = None
+    if has_extents:
+        extents_arr = _as_float_2d(
+            data.reaction_extents,
+            f"{class_name}.reaction_extents",
+            expected_rows=n_traj,
+            min_cols=1,
+        )
+    if has_weights:
+        weights_arr = _as_float_1d(
+            data.cycle_work_weights,
+            f"{class_name}.cycle_work_weights",
+            expected_len=extents_arr.shape[1] if extents_arr is not None else None,
+            min_len=1,
+        )
+    if has_extents and not has_recon:
+        raise ConfigError(
+            f"Audit for class {class_name!r} received reaction_extents without "
+            "cycle_work_weights or reconstruct_bath_work_fn"
+        )
+    if has_weights and not has_extents:
+        raise ConfigError(
+            f"Audit for class {class_name!r} received cycle_work_weights without reaction_extents"
+        )
+
+    has_c_mat = data.conservation_matrix is not None
+    has_d_species = data.delta_species_amounts is not None
+    has_ext_exch = data.external_exchange_amounts is not None
+    c_mat_arr: np.ndarray | None = None
+    d_species_arr: np.ndarray | None = None
+    ext_exch_arr: np.ndarray | None = None
+    if has_c_mat != has_d_species:
+        raise ConfigError(
+            f"Audit for class {class_name!r} requires both conservation_matrix and "
+            "delta_species_amounts together (received only one)"
+        )
+    if has_ext_exch and not has_d_species:
+        raise ConfigError(
+            f"Audit for class {class_name!r} received external_exchange_amounts without "
+            "conservation_matrix and delta_species_amounts"
+        )
+    if has_c_mat and has_d_species:
+        raw_c_mat = _as_real_float_array(
+            data.conservation_matrix, f"{class_name}.conservation_matrix"
+        )
+        if raw_c_mat.ndim != 2 or raw_c_mat.shape[0] < 1 or raw_c_mat.shape[1] < 1:
+            raise ConfigError(
+                f"{class_name}.conservation_matrix must be 2D with non-empty shape (C>=1, S>=1), "
+                f"got shape {raw_c_mat.shape}"
+            )
+        c_mat_arr = raw_c_mat
+        d_species_arr = _as_float_2d(
+            data.delta_species_amounts,
+            f"{class_name}.delta_species_amounts",
+            expected_rows=n_traj,
+            expected_cols=c_mat_arr.shape[1],
+            min_cols=1,
+        )
+        if has_ext_exch:
+            ext_exch_arr = _as_float_2d(
+                data.external_exchange_amounts,
+                f"{class_name}.external_exchange_amounts",
+                expected_rows=n_traj,
+                expected_cols=c_mat_arr.shape[1],
+                min_cols=1,
+            )
+
+    reserves_arr: np.ndarray | None = None
+    if data.min_reserve_ratio is not None:
+        reserves_arr = _as_float_1d(
+            data.min_reserve_ratio, f"{class_name}.min_reserve_ratio", expected_len=n_traj
+        )
+
     checks: dict[str, AuditCheckResult] = {}
 
     # 1. Reported energy balance: bath_work - (delta_u + heat).
+    base_inputs_finite = bool(
+        np.all(np.isfinite(heat))
+        and np.all(np.isfinite(bath_work))
+        and np.all(np.isfinite(delta_u))
+    )
     rep_residual_vec = bath_work - (delta_u + heat)
-    if not np.all(np.isfinite(rep_residual_vec)):
+    if not (base_inputs_finite and np.all(np.isfinite(rep_residual_vec))):
         max_rep_energy = float("nan")
         checks["reported_energy_balance"] = AuditCheckResult(
             name="reported_energy_balance",
@@ -2959,29 +3950,28 @@ def _audit_one_class(
     # 2. Independent boundary-work reconstruction from integrated reaction/cycle extents.
     max_bath_mismatch: float | None = None
     max_recon_energy: float | None = None
-    has_extents = data.reaction_extents is not None
-    has_recon = reconstruct_bath_work_fn is not None or data.cycle_work_weights is not None
-    if has_extents and has_recon:
-        extents = _as_float_2d(
-            data.reaction_extents, f"{class_name}.reaction_extents", expected_rows=n_traj
-        )
+    if extents_arr is not None and has_recon:
+        extents_finite = bool(np.all(np.isfinite(extents_arr)))
         if reconstruct_bath_work_fn is not None:
             recon_bath = _as_float_1d(
-                reconstruct_bath_work_fn(extents),
+                reconstruct_bath_work_fn(extents_arr),
                 f"{class_name}.reconstructed_bath_work",
                 expected_len=n_traj,
             )
+            weights_finite = True
         else:
-            assert data.cycle_work_weights is not None
-            weights = _as_float_1d(
-                data.cycle_work_weights,
-                f"{class_name}.cycle_work_weights",
-                expected_len=extents.shape[1],
-            )
-            recon_bath = extents @ weights
+            assert weights_arr is not None
+            weights_finite = bool(np.all(np.isfinite(weights_arr)))
+            recon_bath = extents_arr @ weights_arr
 
         mismatch_vec = bath_work - recon_bath
-        if not np.all(np.isfinite(mismatch_vec)):
+        if not (
+            extents_finite
+            and weights_finite
+            and np.all(np.isfinite(bath_work))
+            and np.all(np.isfinite(recon_bath))
+            and np.all(np.isfinite(mismatch_vec))
+        ):
             max_bath_mismatch = float("nan")
             checks["independent_bath_work"] = AuditCheckResult(
                 name="independent_bath_work",
@@ -3000,7 +3990,13 @@ def _audit_one_class(
             )
 
         recon_energy_vec = recon_bath - (delta_u + heat)
-        if not np.all(np.isfinite(recon_energy_vec)):
+        if not (
+            extents_finite
+            and weights_finite
+            and base_inputs_finite
+            and np.all(np.isfinite(recon_bath))
+            and np.all(np.isfinite(recon_energy_vec))
+        ):
             max_recon_energy = float("nan")
             checks["reconstructed_energy_balance"] = AuditCheckResult(
                 name="reconstructed_energy_balance",
@@ -3040,42 +4036,15 @@ def _audit_one_class(
 
     # 3. Conservation checks (mass / moieties / charge via projection matrix).
     max_conservation: float | None = None
-    has_cons = (
-        data.conservation_matrix is not None and data.delta_species_amounts is not None
-    )
-    if has_cons:
-        assert data.conservation_matrix is not None and data.delta_species_amounts is not None
-        c_mat = np.asarray(data.conservation_matrix, dtype=np.float64)
-        if c_mat.ndim != 2 or c_mat.shape[0] < 1 or c_mat.shape[1] < 1:
-            raise ConfigError(
-                f"{class_name}.conservation_matrix must be 2D with non-empty shape (C>=1, S>=1), "
-                f"got shape {c_mat.shape}"
-            )
-        d_species = _as_float_2d(
-            data.delta_species_amounts, f"{class_name}.delta_species_amounts", expected_rows=n_traj
+    if c_mat_arr is not None and d_species_arr is not None:
+        cons_inputs_finite = bool(
+            np.all(np.isfinite(c_mat_arr))
+            and np.all(np.isfinite(d_species_arr))
+            and (ext_exch_arr is None or np.all(np.isfinite(ext_exch_arr)))
         )
-        if d_species.shape[1] != c_mat.shape[1]:
-            raise ConfigError(
-                f"{class_name}.delta_species_amounts width {d_species.shape[1]} != "
-                f"conservation_matrix width {c_mat.shape[1]}"
-            )
-        if data.external_exchange_amounts is not None:
-            ext_exch = _as_float_2d(
-                data.external_exchange_amounts,
-                f"{class_name}.external_exchange_amounts",
-                expected_rows=n_traj,
-            )
-            if ext_exch.shape != d_species.shape:
-                raise ConfigError(
-                    f"{class_name}.external_exchange_amounts shape {ext_exch.shape} != "
-                    f"delta_species_amounts shape {d_species.shape}"
-                )
-            net_change = d_species - ext_exch
-        else:
-            net_change = d_species
-
-        cons_res = net_change @ c_mat.T
-        if not np.all(np.isfinite(cons_res)):
+        net_change = d_species_arr - ext_exch_arr if ext_exch_arr is not None else d_species_arr
+        cons_res = net_change @ c_mat_arr.T
+        if not (cons_inputs_finite and np.all(np.isfinite(cons_res))):
             max_conservation = float("nan")
             checks["conservation"] = AuditCheckResult(
                 name="conservation",
@@ -3108,11 +4077,8 @@ def _audit_one_class(
 
     # 4. Physiological reserve threshold check.
     min_reserve_val: float | None = None
-    if data.min_reserve_ratio is not None:
-        reserves = _as_float_1d(
-            data.min_reserve_ratio, f"{class_name}.min_reserve_ratio", expected_len=n_traj
-        )
-        if not np.all(np.isfinite(reserves)):
+    if reserves_arr is not None:
+        if not np.all(np.isfinite(reserves_arr)):
             min_reserve_val = float("nan")
             checks["reserve_threshold"] = AuditCheckResult(
                 name="reserve_threshold",
@@ -3122,12 +4088,18 @@ def _audit_one_class(
                 detail="Non-finite reserve ratio",
             )
         else:
-            min_reserve_val = float(np.min(reserves))
+            min_reserve_val = float(np.min(reserves_arr))
+            reserve_ok = (
+                math.isfinite(min_reserve_val)
+                and min_reserve_val >= 0.0
+                and min_reserve_val >= min_reserve_threshold
+            )
             checks["reserve_threshold"] = AuditCheckResult(
                 name="reserve_threshold",
-                status="passed" if min_reserve_val >= min_reserve_threshold else "failed",
+                status="passed" if reserve_ok else "failed",
                 value=min_reserve_val,
                 threshold=min_reserve_threshold,
+                detail="Negative reserve ratio" if min_reserve_val < 0.0 else "",
             )
     else:
         if mode == "study":
@@ -3142,13 +4114,16 @@ def _audit_one_class(
             detail="Omitted in quick mode",
         )
 
-    class_passed = all(c.status != "failed" for c in checks.values())
+    class_passed = all(c.status != "failed" for c in checks.values()) and (
+        not (mode == "study" and require_conservation)
+        or all(c.status == "passed" for c in checks.values())
+    )
     return ClassAuditReport(
         class_name=class_name,
         mode=mode,
         n_trajectories=n_traj,
         passed=class_passed,
-        checks=MappingProxyType(checks),
+        checks=dict(checks),
         max_reported_energy_residual=max_rep_energy,
         max_bath_work_mismatch=max_bath_mismatch,
         max_reconstructed_energy_residual=max_recon_energy,
@@ -3162,6 +4137,7 @@ def evaluate_trajectory_audit(
     *,
     mode: Literal["study", "quick"] = "study",
     expected_classes: Sequence[str] | None = None,
+    expected_trajectories: int | Mapping[str, int] | None = None,
     energy_tol: float = 1e-9,
     bath_work_tol: float = 1e-9,
     conservation_tol: float = 1e-11,
@@ -3185,6 +4161,19 @@ def evaluate_trajectory_audit(
     b_tol = _require_finite_float(bath_work_tol, "bath_work_tol", minimum=0.0)
     c_tol = _require_finite_float(conservation_tol, "conservation_tol", minimum=0.0)
     r_thr = _require_finite_float(min_reserve_threshold, "min_reserve_threshold", minimum=0.0)
+
+    exp_traj_uniform: int | None = None
+    exp_traj_by_class: dict[str, int] | None = None
+    if expected_trajectories is not None:
+        if isinstance(expected_trajectories, Mapping):
+            exp_traj_by_class = {
+                str(k): _require_strict_int(v, f"expected_trajectories[{k!r}]", minimum=1)
+                for k, v in expected_trajectories.items()
+            }
+        else:
+            exp_traj_uniform = _require_strict_int(
+                expected_trajectories, "expected_trajectories", minimum=1
+            )
 
     if expected_classes is not None:
         if isinstance(expected_classes, (str, bytes)) or not isinstance(
@@ -3211,8 +4200,14 @@ def evaluate_trajectory_audit(
                 f"Class {cname!r} payload must be a TrajectoryAuditInput, "
                 f"got {type(payload).__name__}"
             )
+        cname_str = str(cname)
+        exp_n = (
+            exp_traj_by_class.get(cname_str)
+            if exp_traj_by_class is not None
+            else exp_traj_uniform
+        )
         rep = _audit_one_class(
-            str(cname),
+            cname_str,
             payload,
             mode=mode,
             energy_tol=e_tol,
@@ -3221,8 +4216,9 @@ def evaluate_trajectory_audit(
             min_reserve_threshold=r_thr,
             reconstruct_bath_work_fn=reconstruct_bath_work_fn,
             require_conservation=require_conservation,
+            expected_n_trajectories=exp_n,
         )
-        reports[str(cname)] = rep
+        reports[cname_str] = rep
         for chk_name, chk in rep.checks.items():
             if chk.status == "failed":
                 failed_checks.append(f"{cname}:{chk_name}")
@@ -3236,7 +4232,7 @@ def evaluate_trajectory_audit(
         expected_classes=exp_tuple,
         audited_classes=tuple(reports.keys()),
         missing_classes=missing,
-        class_reports=MappingProxyType(reports),
+        class_reports=dict(reports),
         failed_checks=tuple(failed_checks),
         unmeasured_checks=tuple(unmeasured_checks),
     )
