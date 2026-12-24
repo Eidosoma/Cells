@@ -1,98 +1,356 @@
 // The Cell view above Standard (src/core/quality.js; docs/FLUX_AND_LOOK.md, "Quality levels"): the picture's finer
-// pixels and contact shade, which every view with a table gets, and the feeling of being in a liquid (src/core/liquid.js).
+// pixels and contact shade, which every view with a table gets, and the cell in another dress. At High that is light from
+// one side with soft shadows inside the cell, wet surfaces and a deeper ground; at Film the cell's inside is a clear gel
+// as well (cell_gel.js). `CellFinery` puts it on and takes it off whole.
 //
-// Which of the view's materials take the haze, and which never do:
-//   take it      the parts and the scenery of the cell in its own colours: solid and glassy parts, dots, thin lines
-//                (three.js's standard, point, line and plain materials, as cell_dress.js makes them; the look's own
-//                changes to them, core/materials.js, leave three.js's haze as it is);
-//   left out     the sheet of cells, the outlines of organ and body, the marks in the page's ink, a machine's closer view;
-//   cannot take  the streams of the flux layer (layers/marks/flow.js), which are shaders of our own and have none.
-// The rest of the flux layer's marks could take it, so there is no haze at all while any flux shows: their colours say
-// how much flows. Nor is there any with "Colour: Status", nor while a saved run plays on the strip.
+// It is laid over the cell as it is built: the same parts at the same places and sizes, in the colours the legend names
+// them by, with other surfaces and other light. Nothing here takes a number from the streams of chance that place things,
+// and at Standard none of it runs. The light, the shadows and the gel are the picture's and stand for nothing; the words
+// beside the look's switch say so (`lookChrome`, cell.js).
+//
+// It is worn only while every colour in the picture says the kind of part and nothing else (`quiet`): not with "Colour:
+// Status", not while any flux shows, nor while a saved run plays on the strip, nor in a machine's closer view. There the
+// level keeps its pixels and its contact shade, on the pale ground of a liquid.
 
 import * as THREE from "../three.js";
-import { Liquid, WATER, liquidOf, shareAt } from "../core/liquid.js";
+import { WATER } from "../core/liquid.js";
+import { keepSun } from "../core/shadow.js";
+import { KeyShade, KEY_SHADE_HEAD, lightsWithKeyShade } from "../core/key_shade.js";
+import { evenNoise } from "../core/materials.js";
+import { wornOver, readThrough, FADING } from "../core/worn.js";
+import { finer, finerTimes, rounder } from "../core/finer.js";
+import { makeWetStudio } from "../core/environment.js";
+import { Gel } from "./cell_gel.js";
+import { CUT } from "./cell_layout.js";
 
 /**
  * What the view has at each level above Standard, over its look (LOOK, cell.js):
- *   liquid   on     whether the view wears it unless the address says otherwise (`liquid=`);
- *            most   how far toward the tint the cell's far side goes, seen from anywhere: 0 is not at all, 1 is all the way
- *                   (`dark` has its own, and begins a little later: a fifth of the way to a dark tint is hardly seen on a dark ground);
- *            threads  and the end of its longest thread, which may stand many times farther off;
- *            from   where the haze begins, as a share of the way from the camera to what it looks at and past it;
- *            back   what is left of the light from behind and below, which a liquid takes some of;
- *            and the liquid's colours, the same for every view (WATER).
+ *   look     what the cell wears while its colours say the kind of part (`CellFinery`):
+ *            light     per theme, how much falls from the sky, from the key light (`sun`), from the weak light behind (`back`), and
+ *                      from the studio the surfaces mirror (`studio`);
+ *            shadow    the key light's shadows (core/key_shade.js): how much of it one takes, how wide its edge is as a share of the cell,
+ *                      of how many lamps the light is made and how far each stands from their middle, and the side of each one's picture;
+ *            shade, reach  how dark contact shade is, and how much farther it reaches than at Standard;
+ *            exposure  how much light filmic light lets in;
+ *            ground    the ground behind the picture (page.css, --ground-deep): it gives way as the cell does, on the way out to its tissue;
+ *            finer     the most triangles one mesh may be drawn with when its round shapes are made smoother (core/finer.js); `round`, the
+ *                      most segments round one that is a unit of the cell's frame in radius (a smaller one has fewer, by the square root of its
+ *                      size: as far from round on the screen); and `joined`, the most triangles of a part that is several shapes joined into one;
+ *            gel       the clear gel of the cell's inside: how much a unit of the cell's frame hides (`thick`), how fast light dies with depth
+ *                      under the cut (`fall`), how much of its own hue a part keeps in it (`hold`);
+ *            heads, wall   how far a membrane shows the heads of its lipids, and how much of itself its outer face keeps, seen straight on:
+ *                      the less, the better the colour of what lies behind it is told;
+ *            through, soak   how much light comes through what is thin, and soaks a little way past the edge of its lit side;
+ *   ground, back   where the look is off: the ground behind the picture, and what is left of the light from behind and below.
+ * The address's `liquid=off` takes the feeling of a liquid from both: the gel and the grounds. The light stays.
  */
-const LIQUID = { on: true, most: 0.2, dark: { most: 0.36, from: 0.9 }, threads: 0.45, from: 0.85, back: 0.8, ...WATER };
-export const CELL_LEVELS = { high: { liquid: LIQUID }, film: { liquid: LIQUID } };
+const LIT = {
+  light: { light: { sky: 0.42, sun: 3.4, back: 0.55, studio: 0.5 }, dark: { sky: 0.24, sun: 3.2, back: 0.8, studio: 0.42 } },
+  shadow: { strength: 0.85, soft: 0.004, lamps: 7, apart: 0.09, map: 1024 },
+  shade: 0.85, reach: 1.5, exposure: 1.12, ground: "deep", finer: 120_000, round: 56, joined: 60_000,
+};
+const GEL = {
+  ...LIT,
+  light: { light: { sky: 0.4, sun: 3.9, back: 0.6, studio: 0.5 }, dark: { sky: 0.22, sun: 3.6, back: 0.9, studio: 0.42 } },
+  shade: 0.6, gel: { thick: 0.075, fall: 0.2, hold: 0.6 }, heads: 0.12, wall: 0.65, through: 1.1, soak: 0.12,
+};
+export const CELL_LEVELS = { high: { look: LIT, ground: WATER.ground, back: 0.8 }, film: { look: GEL, ground: WATER.ground, back: 0.8 } };
 
-/** The zones of the cell itself (cell.js, build): the haze is theirs alone. */
-const HAZED = ["cell", "studs", "molecules"];
+/** The key light: from the left, above, and a little behind the cell as its stop sees it, so that shadows fall toward the eye. */
+const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), KEY_COLOUR = 0xfff6ea;
+/** The weak light from behind and the right, which sets off the edges the key light leaves dark. */
+const BEHIND = [80, 18, -60];
+const COPY = new THREE.Matrix4();
 
-/** The liquid over the Cell view: put on with a level, kept on what is built anew, taken off whole. Nothing of it runs at Standard. */
-export class CellLiquid {
+/** What each kind of surface is like. The picture's choice, for the eye alone: no source is read for a gloss, and none is claimed. */
+export const WEAR = {
+  wall: { roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0 },
+  bead: { roughness: 0.38, clearcoat: 0.9, clearcoatRoughness: 0.12, sheen: 0.15, sheenRoughness: 0.4 },
+  membrane: { roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.14, sheen: 0.25, sheenRoughness: 0.45 },
+  inside: { roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.35, sheen: 0.3, sheenRoughness: 0.55 },
+  thread: { roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.25, sheen: 0.4, sheenRoughness: 0.5 },
+  protein: { roughness: 0.52, clearcoat: 0.3, clearcoatRoughness: 0.3, sheen: 0.25, sheenRoughness: 0.5 },
+};
+
+/** Which of WEAR a part's mesh wears: by the hue the legend gives it, and within a hue by what its builder made of it (many small bodies, or a darker inside). */
+function wearOf(object, material) {
+  const { hue, shade = 0, look } = material.userData;
+  if (look?.shimmer) return "wall";
+  if (hue === "bioMembrane") return "bead";
+  if (["bioProtein", "bioPump", "bioMachine"].includes(hue)) return "protein";
+  if (hue === "bioNucleus" && shade === 0 && !object.isInstancedMesh && material.side === THREE.FrontSide) return "thread";
+  if (shade <= -0.4 || object.isInstancedMesh) return "inside";
+  return hue ? "membrane" : "protein";
+}
+
+/** The zones of the cell itself (cell.js, build): the look dresses these alone. */
+const DRESSED = ["cell", "studs", "molecules"];
+
+/** Whether every colour in the picture says the kind of part and nothing else. */
+export const quiet = (lens) => lens.colourBy === "biology" && !lens.flux.flowing && !lens.machine?.open && !lens.stagePlayer?.playing;
+
+/** The cell's dress above Standard: put on, kept on what is built anew, and taken off whole. Nothing of it runs at Standard. */
+export class CellFinery {
   constructor(lens) {
     this.lens = lens;
-    this.liquid = new Liquid(lens.stage, () => this.where());
-    this.forward = new THREE.Vector3();
+    this.row = null; // the look worn (a level's `look`), or null
+    this.held = null; // the look whose surfaces are kept, though a colour that says something has it off for now
+    this.had = new Map(); // a mesh, and what it is without the look: its surface and its geometry
+    this.worn = new Map(); // a plain surface and the one over it
+    this.smooth = new Map(); // a geometry and the smoother one of it (null where none can be)
+    this.spent = []; // what is let go once the next picture stands: its shaders are then shared by what was built in its place
+    this.place = () => this.follow();
   }
 
-  /** The liquid of the level the view is drawn at, or null. */
-  get row() {
-    const { stage } = this.lens;
-    return liquidOf(CELL_LEVELS[stage.level], stage.liquidAsked);
+  /** What the level the view is drawn at has over its look, or null. */
+  get level() {
+    return CELL_LEVELS[this.lens.stage.level] ?? null;
   }
 
-  get worn() {
-    return Boolean(this.liquid.row);
+  /** Whether the address leaves the feeling of a liquid out. */
+  get dry() {
+    return this.lens.stage.liquidAsked === "off";
   }
 
-  /** Put on, or taken off, as the level now has it; and put on what was built since. */
+  /** The look the level has, where the colours let it be worn, else null. */
+  get wanted() {
+    return this.lens.active && quiet(this.lens) ? (this.level?.look ?? null) : null;
+  }
+
+  /** Whether the look is not as the level and the colours now ask. */
+  get due() {
+    return this.lens.active && this.wanted !== this.row;
+  }
+
+  /** Put on or taken off as the level and the colours have it, and put on what was built since. */
   dress() {
-    const { stage, root, zones } = this.lens, { row } = this;
-    const takes = new Set();
-    if (row) {
-      for (const zone of zones) {
-        if (!HAZED.includes(zone.name)) continue;
-        for (const part of zone.parts) for (const material of part.materials) takes.add(material);
-        for (const material of zone.neutrals) if (!material.isSpriteMaterial) takes.add(material);
-      }
+    const { lens } = this, { stage } = lens, row = this.wanted;
+    if (row !== this.row) this.off();
+    if (this.held && this.held !== this.level?.look) this.letGo(); // the level itself has changed
+    if (row && !this.row) {
+      this.row = this.held = row;
+      this.shade ??= new KeyShade(stage.renderer, row.shadow);
+      if (row.gel && !this.dry && Gel.possible(stage.renderer)) this.gel ??= new Gel(stage);
+      this.giveBack = keepSun(stage.sun);
+      this.behind = lens.fill.position.clone();
+      stage.beforeDraw.add(this.place);
     }
-    const had = this.worn;
-    this.liquid.wear(row, root, takes);
-    if (row || had) stage.setGround?.(row?.ground ?? null);
+    if (row) {
+      this.wear();
+      this.stand();
+      this.casts();
+    }
+    this.ground();
   }
 
+  /** Taken off: the plain surfaces, the shapes and the light as they were. What was made is kept, so that putting it on again asks for nothing anew. */
   off() {
-    if (!this.worn) return;
-    this.liquid.off();
+    if (!this.row) return;
+    const { lens } = this, { stage } = lens;
+    this.row = null;
+    this.undress();
+    this.gel?.empty();
+    this.mode = this.wall = null;
+    stage.beforeDraw.delete(this.place);
+    this.giveBack();
+    stage.sun.color.set(0xffffff);
+    lens.fill.position.copy(this.behind);
+  }
+
+  /** What was made over the plain surfaces and shapes, let go: at once, or once the next picture stands (`later`). */
+  letGo(later = false) {
+    const all = [...this.worn.values(), ...this.smooth.values()].filter(Boolean);
+    this.worn.clear();
+    this.smooth.clear();
+    this.shade?.cast([]);
+    if (later) this.spent.push(...all);
+    else for (const made of all) made.dispose();
+    if (later) return;
+    this.shade?.dispose();
+    this.shade = this.gel = this.held = null;
+  }
+
+  /** The view is left, or closed. */
+  strip() {
+    this.off();
+    this.letGo();
+    this.sweep();
     this.lens.stage.setGround?.(null);
   }
 
-  /** The haze's colour, by the theme. */
-  tint() {
-    this.liquid.tint();
+  /** All that the lens drew is about to be taken down (a species, a cell type or a stage changed). */
+  clear() {
+    this.undress();
+    this.gel?.empty();
+    this.mode = this.wall = this.casting = null;
+    this.letGo(true);
+    if (!this.row) this.sweep();
   }
 
-  /** What is left of the light from behind (`light`, cell.js). */
-  get back() {
-    return this.row?.back ?? 1;
+  sweep() {
+    for (const made of this.spent) made.dispose();
+    this.spent = [];
   }
 
-  /** Where the haze lies for the camera as it stands, and how strong: none while a colour in the picture says anything but the kind of part. */
-  where() {
-    const { lens } = this, { rig, camera } = lens.stage;
-    const zone = lens.zones.find((item) => item.name === "cell" && lens.shows(item));
-    const quiet = lens.colourBy !== "biology" || lens.flux.flowing || lens.machine?.open || lens.stagePlayer?.playing;
-    const strength = quiet || !zone ? 0 : Math.max(0, Math.min(1, zone.fade));
-    if (!strength) return { strength: 0 };
-    // The cell stands round the scene's middle: the depth of its middle, and of its far side.
-    const { frame, reach = 0 } = lens.cells[lens.sizeMode];
-    const body = Math.hypot(frame.long / 2, frame.top) * lens.u, threads = Math.max(body, reach * lens.u);
-    const middle = -camera.position.dot(camera.getWorldDirection(this.forward));
-    const { most, threads: least, from: begins } = this.liquid.now, from = begins * rig.distance, far = middle + body;
-    if (!(far > from)) return { strength: 0 };
-    // A thread that goes on far behind the cell would be lost in a haze that is `most` at the cell's far side: the haze is thinned until it is not.
-    return { from, to: Math.max(far, from + ((middle + threads - from) * shareAt(most)) / shareAt(least)), strength };
+  /** The cell's own zones, in both size modes. */
+  get zones() {
+    return this.lens.zones.filter((zone) => DRESSED.includes(zone.name));
+  }
+
+  /**
+   * How much more ink the outlines of what lies past the cell take, its tissue, its organ and its body. A line is one of the picture's
+   * own pixels wide, and above Standard those are finer: with as much more ink as it is thinner, it reads as it does there.
+   */
+  inkOf(zone) {
+    return DRESSED.includes(zone.name) ? 1 : (this.lens.stage.finerBy ?? 1);
+  }
+
+  /** Every surface of the cell in a richer one over it, and its round shapes smoother. */
+  wear() {
+    const { lens, row } = this, wet = makeWetStudio(lens.stage.renderer);
+    for (const zone of this.zones) {
+      const own = new Set(zone.parts.flatMap((part) => part.materials));
+      zone.root.traverse((object) => {
+        const plain = object.material;
+        if (!plain || this.had.has(object) || Array.isArray(plain) || object.isSprite || object.parent === this.gel?.body || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
+        const lit = object.isMesh && plain.isMeshStandardMaterial;
+        if (!lit && !this.gel) return;
+        this.had.set(object, { material: plain, geometry: object.geometry });
+        if (!this.worn.has(plain)) this.worn.set(plain, lit ? this.surface(plain, own.has(plain) ? wearOf(object, plain) : "protein", wet) : this.seen(plain));
+        object.material = this.worn.get(plain);
+        if (!lit) return;
+        const { geometry } = object;
+        if (!this.smooth.has(geometry)) this.smooth.set(geometry, this.smoother(object, row));
+        object.geometry = this.smooth.get(geometry) ?? geometry;
+      });
+    }
+  }
+
+  /** The plain surfaces and shapes back on all that wears another. */
+  undress() {
+    for (const [object, { material, geometry }] of this.had) {
+      if (object.material === this.worn.get(material)) object.material = material;
+      object.geometry = geometry;
+    }
+    this.had.clear();
+  }
+
+  /** A round shape drawn with more faces, as many as its size asks for and the level lets one mesh have; and one that is several joined, rounder. */
+  smoother(object, { finer: most, round, joined }) {
+    const { geometry, isInstancedMesh: many } = object, own = object.matrix.getMaxScaleOnAxis() * (many && object.count ? (object.getMatrixAt(0, COPY), COPY.getMaxScaleOnAxis()) : 1);
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    const times = finerTimes(geometry, many ? object.count : 1, most, round * Math.sqrt(geometry.boundingSphere.radius * own));
+    return (times ? finer(geometry, times) : null) ?? (many ? null : rounder(geometry, joined));
+  }
+
+  /** A lit part's richer surface: its fade, its colour and its shader's own additions are the plain one's. */
+  surface(plain, kind, wet) {
+    const { shade, gel } = this, wall = kind === "wall", rich = readThrough(wornOver(plain, WEAR[kind]), plain);
+    rich.emissive = plain.emissive;
+    rich.envMap = wet;
+    Object.assign(rich.defines, shade.defines);
+    // A thin thread takes no contact shade: at a few pixels wide it is only scratched by it.
+    if (kind === "thread") rich.userData = Object.assign(Object.create(plain.userData), { noContact: true });
+    return this.shaded(rich, plain, `${gel ? "gel" : "lit"}-${wall ? "wall" : "part"}`, (shader) => {
+      Object.assign(shader.uniforms, shade.uniforms);
+      gel?.part(shader, wall);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>\n${KEY_SHADE_HEAD}`)
+        .replace("#include <lights_fragment_begin>", `float keyShade = dot(normal, directionalLights[0].direction) > 0.0 ? keyLit(-vViewPosition, nonPerturbedNormal) : 1.0;\n${lightsWithKeyShade()}`);
+    });
+  }
+
+  /** Dots, lines and plain surfaces, which take no light: the same again, seen through the gel. */
+  seen(plain) {
+    const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size"]);
+    made.color = plain.color;
+    made.userData = plain.userData;
+    return this.shaded(made, plain, "gel", (shader) => this.gel.through(shader));
+  }
+
+  /** `made` with the plain surface's own additions to its shader, and `more` after them. */
+  shaded(made, plain, key, more) {
+    made.onBeforeCompile = (shader, renderer) => {
+      plain.onBeforeCompile.call(plain, shader, renderer);
+      evenNoise(shader);
+      more(shader);
+    };
+    const own = plain.customProgramCacheKey.call(plain);
+    made.customProgramCacheKey = () => `${own}|${key}`;
+    return made;
+  }
+
+  /** The cell as its size mode has it: the gel filled into its wall, and the light's shadows fitted to it. */
+  stand() {
+    const { lens, row } = this, { u, sizeMode } = lens;
+    if (this.mode === sizeMode) return;
+    this.mode = sizeMode;
+    this.gel?.empty();
+    this.zone = lens.zones.find((zone) => zone.name === "cell" && lens.shows(zone));
+    this.wall = null;
+    this.zone.root.traverse((object) => (this.wall ??= object.isMesh && object.material.userData?.look?.shimmer ? object : null));
+    if (!this.wall) return;
+    if (this.gel) this.gel.fill(this.wall, { zone: this.zone, frame: lens.cells[sizeMode].frame, unit: u, row });
+    this.wall.geometry.boundingBox ?? this.wall.geometry.computeBoundingBox();
+    const room = this.wall.geometry.boundingBox.clone();
+    room.max.y = CUT + 3.4; // what stands on the cut
+    room.min.multiplyScalar(u), room.max.multiplyScalar(u);
+    this.shade.fit(room, KEY);
+    this.casting = null;
+  }
+
+  /**
+   * What throws a shadow in the cell: its solid parts, as they stand. Not a crowd that jostles (it is drawn off its place), nor
+   * what the picture moves, nor scenery, nor what is seen through; a part that steps back while another is chosen throws
+   * none either. The shadows are drawn again only when that list has changed.
+   */
+  casts() {
+    if (!this.row || !this.zone) return;
+    const { lens } = this, cell = lens.cells[lens.sizeMode], moving = new Set([...cell.streams.flatMap((stream) => stream.drops), ...cell.signals]);
+    const solid = new Set(this.zone.parts.filter((part) => !part.dim).flatMap((part) => part.materials.filter((plain) => plain.isMeshStandardMaterial && plain.userData.solidDepth && plain.userData.base > 0.9 && !plain.userData.jostle)));
+    const list = [];
+    this.zone.root.traverse((object) => object.isMesh && object.visible && !moving.has(object) && solid.has(this.had.get(object)?.material) && list.push(object));
+    if (this.casting && this.casting.length === list.length && this.casting.every((object, index) => object === list[index])) return;
+    this.casting = list;
+    this.zone.root.updateMatrixWorld(true);
+    this.shade.cast(list);
+  }
+
+  /** The look's own light, over the one the view set (`light`, cell.js); and with the look off, what the level leaves of the light from behind. */
+  light() {
+    const { lens, row } = this, { stage } = lens;
+    if (!row) {
+      if (this.level && !this.dry) lens.fill.intensity *= this.level.back;
+      return;
+    }
+    const { palette, sun } = stage, own = row.light[palette.dark ? "dark" : "light"];
+    stage.sky.intensity = own.sky;
+    stage.scene.environmentIntensity = own.studio;
+    lens.fill.position.set(...BEHIND);
+    lens.fill.intensity = own.back;
+    sun.intensity = own.sun;
+    sun.color.set(KEY_COLOUR);
+    sun.position.copy(KEY).multiplyScalar(100);
+    sun.target.position.set(0, 0, 0);
+    for (const made of this.worn.values()) if (made.isMeshPhysicalMaterial) made.envMapIntensity = own.studio;
+    if (this.gel?.sides) this.gel.tint(palette, row);
+  }
+
+  /**
+   * The ground behind the picture. The look's own is deep as far as the cell itself is what is seen: out at its tissue, its organ and
+   * its body it is the pale one of a liquid, on which their thin outlines are read, as it is where the look is off.
+   */
+  ground() {
+    const { row, lens, level } = this, name = (!this.dry && (row ?? level)?.ground) || null;
+    lens.stage.setGround?.(name, row && this.zone ? lens.reachOf(this.zone) : 1);
+  }
+
+  /** Before each picture. */
+  follow() {
+    const { camera } = this.lens.stage;
+    if (!this.wall) return;
+    this.shade.follow(camera);
+    this.gel?.follow();
+    if (this.spent.length) this.lens.stage.afterRender.add((this.swept ??= () => (this.lens.stage.afterRender.delete(this.swept), this.sweep())));
   }
 }

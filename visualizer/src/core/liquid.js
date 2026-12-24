@@ -79,12 +79,7 @@ export class Liquid {
   follow() {
     if (!this.row) return;
     const { from, to, strength = 1 } = this.where() || {};
-    Object.assign(this.fog, hazeBetween(from, to, this.now.most * strength));
-  }
-
-  /** The liquid worn, by the theme: what a row says under `dark` holds in the dark one, over the rest of it. */
-  get now() {
-    return this.stage.palette?.dark && this.row.dark ? { ...this.row, ...this.row.dark } : this.row;
+    Object.assign(this.fog, hazeBetween(from, to, this.row.most * strength));
   }
 
   off() {

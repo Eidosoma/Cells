@@ -263,11 +263,11 @@ export function colourZone(zone, palette, colourBy) {
   }
 }
 
-/** A zone's fade on what it holds: its parts' look, and its scenery's opacity. `dustFade` is the host's, for what is drawn as dots. */
-export function showZone(zone, fade, dustFade = 1) {
+/** A zone's fade on what it holds: its parts' look, and its scenery's opacity. `dustFade` is the host's, for what is drawn as dots, and `ink` for its lines (`inkOf`, cell_levels.js). */
+export function showZone(zone, fade, dustFade = 1, ink = 1) {
   for (const part of zone.parts) part.look(fade, part.dim, part.hot);
   for (const material of zone.neutrals) {
-    material.opacity = material.userData.base * fade * (material.userData.dust ? dustFade : 1);
+    material.opacity = (material.isLineBasicMaterial ? Math.min(1, material.userData.base * ink) : material.userData.base) * fade * (material.userData.dust ? dustFade : 1);
     material.transparent = true;
   }
 }
