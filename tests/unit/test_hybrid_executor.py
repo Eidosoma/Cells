@@ -18,11 +18,13 @@ Covers:
 
 from __future__ import annotations
 
+import concurrent.futures
 import dataclasses
 import os
 import pickle
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import warnings
@@ -30,6 +32,7 @@ from collections import deque
 from collections.abc import Sequence
 from concurrent.futures.thread import BrokenThreadPool
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -38,12 +41,18 @@ import pytest
 from cells.definitions.specs import ConfigError
 from cells.execution.hybrid import (
     AsyncPipelineOverlap,
+    AuditFailedError,
+    AuditReport,
     BenchmarkBreakdown,
+    ClassAuditReport,
     CoreAllocation,
     CpuPoolBackend,
     HybridExecutor,
     SeedProvenance,
     TrajectoryAuditInput,
+    _enforce_worker_jax_x64_if_loaded,
+    _resolve_worker_expect_x64,
+    _spatial_replay_write_impl,
     allocate_cpu_cores,
     compute_compiler_fingerprint,
     current_peak_rss_mib,
@@ -164,6 +173,58 @@ def _read_worker_jax_env(_: int) -> tuple[str | None, str | None, str | None, bo
 
 def _roundtrip_jax_array_worker(arr: Any) -> tuple[str, np.ndarray]:
     return str(arr.dtype), np.asarray(arr)
+
+
+def _failing_study_audit_payload() -> dict[str, TrajectoryAuditInput]:
+    weights = np.array([10.0, -4.0], dtype=np.float64)
+    c_mat = np.array([[1.0, 1.0]], dtype=np.float64)
+    extents = np.array([[1.0, 0.5]], dtype=np.float64)
+    bw = extents @ weights
+    du = np.array([0.5], dtype=np.float64)
+    heat_bad = bw - du + np.array([1.0], dtype=np.float64)
+    ds = np.array([[0.1, -0.1]], dtype=np.float64)
+    reserves = np.array([0.95], dtype=np.float64)
+    return {
+        "scored": TrajectoryAuditInput(
+            reported_heat=heat_bad,
+            reported_bath_work=bw,
+            delta_internal_energy=du,
+            reaction_extents=extents,
+            cycle_work_weights=weights,
+            conservation_matrix=c_mat,
+            delta_species_amounts=ds,
+            min_reserve_ratio=reserves,
+        )
+    }
+
+
+def _proc_audit_returns_failed_report(_ci: Any = None, _co: Any = None) -> AuditReport:
+    return evaluate_trajectory_audit(_failing_study_audit_payload(), mode="study")
+
+
+def _proc_pack_touch_marker(marker_path: str) -> str:
+    with open(marker_path, "a", encoding="utf-8") as fh:
+        fh.write("packed\n")
+    return marker_path
+
+
+def _proc_chunk_pack_touch_marker(chunk_in: dict[str, Any], _chunk_out: Any) -> str:
+    return _proc_pack_touch_marker(str(chunk_in["marker_path"]))
+
+
+def _proc_sleep_prep(duration_s: float) -> str:
+    time.sleep(float(duration_s))
+    return "done"
+
+
+def _proc_delayed_fail_prep(duration_s: float) -> None:
+    time.sleep(float(duration_s))
+    raise ValueError("proc_delayed_prep_failure")
+
+
+def _proc_delayed_fail_audit(duration_s: float) -> None:
+    time.sleep(float(duration_s))
+    raise ValueError("proc_delayed_audit_failure")
 
 
 @pytest.fixture(scope="module")
@@ -299,7 +360,9 @@ def _assert_worker_probe_health(rep: Any) -> None:
         assert rep.healthy is False
 
 
-def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeypatch) -> None:
+def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(
+    monkeypatch, tmp_path
+) -> None:
     avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else list(range(8))
     if len(avail) < 3:
         res_gpu = 0
@@ -312,14 +375,16 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeyp
     else:
         res_gpu = 2
         res_async = 2
-        n_workers = min(3, len(avail) - 4)
+        n_workers = min(2, len(avail) - 4)
 
     # Simulate a parent GPU process where JAX_ENABLE_X64 is NOT in os.environ (enabled only
-    # in-process via jax.config.update) while CUDA_VISIBLE_DEVICES/JAX_PLATFORMS target GPU.
+    # in-process via jax.config.update) while CUDA_VISIBLE_DEVICES/JAX_PLATFORMS/JAX_PLATFORM_NAME
+    # target GPU. Parent os.environ must be restored identically after start().
     with monkeypatch.context() as mp_env:
         mp_env.delenv("JAX_ENABLE_X64", raising=False)
         mp_env.setenv("CUDA_VISIBLE_DEVICES", "0")
         mp_env.setenv("JAX_PLATFORMS", "cuda")
+        mp_env.setenv("JAX_PLATFORM_NAME", "gpu")
         pool = CpuPoolBackend(
             n_workers=n_workers,
             reserved_per_gpu=res_gpu,
@@ -329,6 +394,10 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeyp
             worker_initargs=(7.5,),
         )
         pool.start()
+        assert "JAX_ENABLE_X64" not in os.environ
+        assert os.environ.get("CUDA_VISIBLE_DEVICES") == "0"
+        assert os.environ.get("JAX_PLATFORMS") == "cuda"
+        assert os.environ.get("JAX_PLATFORM_NAME") == "gpu"
         # Probe twice to verify barrier reusability across multiple health checks.
         rep1 = pool.probe_workers()
         rep2 = pool.probe_workers()
@@ -344,6 +413,7 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeyp
     try:
         for rep in (rep1, rep2):
             _assert_worker_probe_health(rep)
+            assert rep.all_jax_x64_enabled is None
             assert len(rep.workers) == n_workers
             assert sorted(w.core for w in rep.workers) == sorted(pool.worker_cores)
             assert set(rep.worker_cores).isdisjoint(rep.reserved_gpu_cores)
@@ -356,6 +426,8 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeyp
                 assert w.mkl_threads == "1"
                 assert w.numexpr_threads == "1"
                 assert w.dont_write_bytecode is True
+                assert w.jax_imported is False
+                assert w.jax_x64_enabled is None
                 if hasattr(os, "sched_getaffinity"):
                     assert w.affinity == (w.core,)
 
@@ -378,7 +450,18 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeyp
         assert worker_dtype == "float64"
         assert worker_arr.dtype == np.float64
         assert float(np.max(np.abs(worker_arr - ref_f64))) == 0.0
-        _assert_worker_probe_health(pool.probe_workers())
+
+        rep_post = pool.probe_workers()
+        _assert_worker_probe_health(rep_post)
+        assert any(w.jax_imported and w.jax_x64_enabled is True for w in rep_post.workers)
+        assert rep_post.all_jax_x64_enabled is True
+
+        rep_verified = pool.probe_workers(verify_jax_x64=True)
+        _assert_worker_probe_health(rep_verified)
+        assert all(
+            w.jax_imported is True and w.jax_x64_enabled is True for w in rep_verified.workers
+        )
+        assert rep_verified.all_jax_x64_enabled is True
 
         worker_pids = {w.pid for w in rep1.workers}
     finally:
@@ -389,6 +472,128 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeyp
     for pid in worker_pids:
         with pytest.raises(ProcessLookupError):
             os.kill(pid, 0)
+
+    # Finding 2 regression: fail-closed x64 verification refuses workers that cannot hold float64,
+    # and _resolve_worker_expect_x64 honors explicit JAX_ENABLE_X64=0 opt-out when parent x64 off.
+    fake_disabled_jax = SimpleNamespace(
+        config=SimpleNamespace(
+            update=lambda _k, _v: None,
+            read=lambda _k: False,
+        ),
+        numpy=SimpleNamespace(
+            float64=np.float64,
+            asarray=lambda v, dtype=None: np.asarray(v, dtype=np.float32),
+        ),
+    )
+    fake_trunc_jax = SimpleNamespace(
+        config=SimpleNamespace(
+            update=lambda _k, _v: None,
+            read=lambda _k: True,
+        ),
+        numpy=SimpleNamespace(
+            float64=np.float64,
+            asarray=lambda v, dtype=None: np.asarray(v, dtype=np.float32),
+        ),
+    )
+    with monkeypatch.context() as mp_fake:
+        mp_fake.setitem(sys.modules, "jax", fake_disabled_jax)
+        mp_fake.setenv("JAX_ENABLE_X64", "0")
+        assert _resolve_worker_expect_x64() is False
+        with pytest.raises(RuntimeError, match="failed float64"):
+            _enforce_worker_jax_x64_if_loaded(expect_x64=True)
+        mp_fake.setitem(sys.modules, "jax", fake_trunc_jax)
+        with pytest.raises(RuntimeError, match="expected float64"):
+            _enforce_worker_jax_x64_if_loaded(expect_x64=True)
+
+    # Finding 2 real subprocess regression: top-level `import jax` at module scope +
+    # `jax.config.update("jax_enable_x64", True)` ONLY inside `if __name__ == "__main__":` +
+    # `JAX_ENABLE_X64` UNSET in subprocess env. Both CpuPoolBackend and process-backed
+    # AsyncPipelineOverlap MUST preserve float64 with 0.0 drift (zero 8.74e-8 float32 truncation).
+    repro_script = tmp_path / "top_level_jax_x64_repro.py"
+    repro_script.write_text(
+        textwrap.dedent(
+            """
+            import os
+            import jax
+            import jax.numpy as jnp
+            import numpy as np
+            from cells.execution.hybrid import AsyncPipelineOverlap, CpuPoolBackend
+
+            def worker_roundtrip(arr):
+                return (
+                    str(arr.dtype),
+                    np.asarray(arr),
+                    bool(jax.config.read("jax_enable_x64")),
+                    os.environ.get("JAX_PLATFORMS"),
+                    os.environ.get("CUDA_VISIBLE_DEVICES"),
+                    os.environ.get("JAX_PLATFORM_NAME"),
+                )
+
+            if __name__ == "__main__":
+                jax.config.update("jax_enable_x64", True)
+                assert "JAX_ENABLE_X64" not in os.environ
+                ref = np.array([1.0 + 1e-12, np.pi, -7.123456789012345], dtype=np.float64)
+                arr = jnp.asarray(ref, dtype=jnp.float64)
+                # Simulate GPU-configured parent env vars after JAX initialization.
+                os.environ["JAX_PLATFORM_NAME"] = "gpu"
+                os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+                with CpuPoolBackend(n_workers=1, reserved_per_gpu=0, n_gpus=0) as pool:
+                    assert "JAX_ENABLE_X64" not in os.environ
+                    assert os.environ.get("JAX_PLATFORM_NAME") == "gpu"
+                    assert os.environ.get("CUDA_VISIBLE_DEVICES") == "0"
+                    rep = pool.probe_workers()
+                    assert rep.all_distinct_pids is True
+                    assert rep.all_pinned_one_to_one is True
+                    assert rep.all_single_thread_blas is True
+                    assert all(
+                        w.jax_imported is True and w.jax_x64_enabled is True
+                        for w in rep.workers
+                    )
+                    assert rep.all_jax_x64_enabled is True
+                    dt, out, x64_ok, plat, cuda_vis, legacy_plat = pool.submit(
+                        worker_roundtrip, arr
+                    ).result()
+                drift = float(np.max(np.abs(out.astype(np.float64) - ref)))
+                assert dt == "float64", f"got {dt}"
+                assert out.dtype == np.float64
+                assert x64_ok is True
+                assert plat == "cpu"
+                assert cuda_vis == ""
+                assert legacy_plat is None
+                assert drift == 0.0, f"drift={drift}"
+
+                with AsyncPipelineOverlap(
+                    max_workers=1, max_in_flight=2, backend="process"
+                ) as ppipe:
+                    h = ppipe.submit_prep(worker_roundtrip, arr)
+                    dt_p, out_p, x64_p, plat_p, cuda_p, legacy_p = ppipe.wait(h)
+                    ppipe.drain()
+                drift_p = float(np.max(np.abs(out_p.astype(np.float64) - ref)))
+                assert dt_p == "float64" and out_p.dtype == np.float64
+                assert x64_p is True and plat_p == "cpu" and cuda_p == "" and legacy_p is None
+                assert drift_p == 0.0
+            """
+        ).lstrip(),
+        encoding="utf-8",
+    )
+    sub_env = dict(os.environ)
+    sub_env.pop("JAX_ENABLE_X64", None)
+    sub_env.pop("JAX_PLATFORM_NAME", None)
+    src_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src"))
+    existing_pp = sub_env.get("PYTHONPATH")
+    sub_env["PYTHONPATH"] = f"{src_dir}:{existing_pp}" if existing_pp else src_dir
+    sub_proc = subprocess.run(
+        [sys.executable, str(repro_script)],
+        env=sub_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert sub_proc.returncode == 0, (
+        f"Top-level import jax x64 subprocess failed (rc={sub_proc.returncode}):\n"
+        f"stdout:\n{sub_proc.stdout}\nstderr:\n{sub_proc.stderr}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1134,8 +1339,9 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
     if main_aff_before is not None:
         assert sorted(os.sched_getaffinity(0)) == main_aff_before
 
-    # Process-backed async pipeline on a reserved core + fail-closed drain.
-    with AsyncPipelineOverlap(max_workers=1, max_in_flight=2, backend="process") as p_pipe:
+    # Process-backed async pipeline on a reserved core + fail-closed drain + Finding 1 Repros 1c,
+    # 3, and 4 in process mode (reused cleanly across generations after failures).
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=4, backend="process") as p_pipe:
         # Warm the spawned worker once so steady-state overlap excludes cold process startup.
         h_warm = p_pipe.submit_prep(_async_process_audit, 1.0)
         assert p_pipe.wait(h_warm) == 10.0
@@ -1152,6 +1358,62 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
         p_pipe.submit_audit(_async_process_fail, 1)
         with pytest.raises(RuntimeError, match="planted_async_process_failure"):
             p_pipe.drain()
+
+        # 1c. Process-mode AuditReport(passed=False) in AsyncPipelineOverlap AND HybridExecutor.
+        proc_marker_1 = tmp_path / "proc_passed_false_direct.txt"
+        h_pa = p_pipe.submit_audit(_proc_audit_returns_failed_report)
+        p_pipe.submit_gated_pack(h_pa, _proc_pack_touch_marker, str(proc_marker_1))
+        with pytest.raises(AuditFailedError) as proc_exc1:
+            p_pipe.drain()
+        assert isinstance(proc_exc1.value.report, AuditReport)
+        assert proc_exc1.value.report.passed is False
+        assert not proc_marker_1.exists()
+
+        proc_marker_2 = tmp_path / "proc_passed_false_hyb.txt"
+        proc_hyb = HybridExecutor(
+            gpu_fn=lambda c: np.asarray(c["x"], dtype=np.float64),
+            gpu_devices=(0,),
+            async_pipeline=p_pipe,
+            gpu_chunk_size=2,
+        )
+        with pytest.raises(AuditFailedError) as proc_exc2:
+            proc_hyb.execute(
+                {"x": np.arange(4, dtype=np.float64), "marker_path": str(proc_marker_2)},
+                audit_fn=_proc_audit_returns_failed_report,
+                pack_fn=_proc_chunk_pack_touch_marker,
+            )
+        assert isinstance(proc_exc2.value.report, AuditReport)
+        assert proc_exc2.value.report.passed is False
+        assert not proc_marker_2.exists()
+        p_pipe.drain()
+
+        # Repro 3a: Worker-side failure followed immediately by a queued pack in OS pipe -> 0 packs.
+        proc_marker_3a = tmp_path / "proc_queued_after_worker_fail.txt"
+        h_pf = p_pipe.submit_prep(_proc_delayed_fail_prep, 0.04)
+        p_pipe.submit_pack(_proc_pack_touch_marker, str(proc_marker_3a))
+        with pytest.raises(ValueError, match="proc_delayed_prep_failure"):
+            p_pipe.wait(h_pf)
+        p_pipe.drain()
+        assert not proc_marker_3a.exists()
+
+        # Repro 3b: Parent-side failure while 1 worker is busy -> queued pack aborted before run.
+        proc_marker_3b = tmp_path / "proc_queued_after_parent_fail.txt"
+        p_pipe.submit_prep(_proc_sleep_prep, 0.16)
+        p_pipe.submit_pack(_proc_pack_touch_marker, str(proc_marker_3b))
+        time.sleep(0.03)
+        p_pipe._record_failure(RuntimeError("parent_upstream_abort"), observed=True)
+        p_pipe.drain()
+        assert not proc_marker_3b.exists()
+
+        # Repro 4 (process mode): wait(h_pack) + drain() MUST NOT double-raise.
+        proc_marker_4 = tmp_path / "proc_wait_pack_drain.txt"
+        h_pa4 = p_pipe.submit_audit(_proc_delayed_fail_audit, 0.04)
+        h_pp4 = p_pipe.submit_gated_pack(h_pa4, _proc_pack_touch_marker, str(proc_marker_4))
+        with pytest.raises(ValueError, match="proc_delayed_audit_failure"):
+            p_pipe.wait(h_pp4)
+        p_pipe.drain()
+        assert p_pipe.has_failed is False
+        assert not proc_marker_4.exists()
 
     # HybridExecutor integrated with AsyncPipelineOverlap + audit failure propagation.
     def simple_gpu(chunk: dict[str, Any]) -> np.ndarray:
@@ -1245,7 +1507,179 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
         h_p = p_obs_p.submit_gated_pack(h_a, lambda: observed_packed.append(3))
         with pytest.raises(ValueError, match="inflight_chunk_1_audit_failed"):
             p_obs_p.wait(h_p)
+        # Repro 4 regression: wait(h_pack) + drain() MUST NOT double-raise the same upstream error.
+        p_obs_p.drain()
+        assert p_obs_p.has_failed is False
     assert observed_packed == []
+
+    # Distinct unobserved exception MUST still be surfaced by drain() after wait(h_pack).
+    def _distinct_fail_b() -> None:
+        time.sleep(0.05)
+        raise RuntimeError("distinct_unobserved_err_b")
+
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_distinct:
+        h_a = p_distinct.submit_audit(_inflight_bad_audit)
+        h_b = p_distinct.submit_audit(_distinct_fail_b)
+        h_p = p_distinct.submit_gated_pack(h_a, lambda: observed_packed.append(4))
+        with pytest.raises(ValueError, match="inflight_chunk_1_audit_failed"):
+            p_distinct.wait(h_p)
+        with pytest.raises(RuntimeError, match="distinct_unobserved_err_b"):
+            p_distinct.drain()
+        assert h_b.done()
+    assert observed_packed == []
+
+    # Finding 1 Repro 1 regressions: returned passed=False verdicts (AuditReport, ClassAuditReport,
+    # dict, np.bool_(False), custom object, bare False) MUST raise AuditFailedError and run 0 packs
+    # across inline, thread, AND process modes.
+    bad_audit_inputs = _failing_study_audit_payload()
+    bad_study_report = evaluate_trajectory_audit(bad_audit_inputs, mode="study")
+    assert bad_study_report.passed is False
+    bad_class_report = bad_study_report.class_reports["scored"]
+    assert isinstance(bad_class_report, ClassAuditReport) and bad_class_report.passed is False
+
+    # 1a. Inline HybridExecutor mode (no async_pipeline).
+    inline_packed: list[int] = []
+    inline_hyb = HybridExecutor(
+        gpu_fn=lambda c: np.asarray(c["x"], dtype=np.float64),
+        gpu_devices=(0,),
+        gpu_chunk_size=2,
+    )
+    with pytest.raises(AuditFailedError) as inline_exc:
+        inline_hyb.execute(
+            {"x": np.arange(4, dtype=np.float64)},
+            audit_fn=lambda _ci, _co: evaluate_trajectory_audit(bad_audit_inputs, mode="study"),
+            pack_fn=lambda _ci, co: inline_packed.append(len(co)),
+        )
+    assert isinstance(inline_exc.value.report, AuditReport)
+    assert inline_exc.value.report.passed is False
+    assert inline_packed == []
+
+    # 1b. Thread AsyncPipelineOverlap + HybridExecutor + all failing verdict shapes.
+    thread_packed: list[Any] = []
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_verdict_t:
+        thread_hyb = HybridExecutor(
+            gpu_fn=lambda c: np.asarray(c["x"], dtype=np.float64),
+            gpu_devices=(0,),
+            async_pipeline=p_verdict_t,
+            gpu_chunk_size=2,
+        )
+        with pytest.raises(AuditFailedError) as thread_exc:
+            thread_hyb.execute(
+                {"x": np.arange(4, dtype=np.float64)},
+                audit_fn=lambda _ci, _co: evaluate_trajectory_audit(
+                    bad_audit_inputs, mode="study"
+                ),
+                pack_fn=lambda _ci, co: thread_packed.append(len(co)),
+            )
+        assert isinstance(thread_exc.value.report, AuditReport)
+        assert thread_exc.value.report.passed is False
+        p_verdict_t.drain()
+
+        for bad_verdict in (
+            bad_class_report,
+            {"passed": False, "failed_checks": ["energy"]},
+            {"passed": np.bool_(False)},
+            SimpleNamespace(passed=False),
+            False,
+            np.bool_(False),
+        ):
+            h_bad = p_verdict_t.submit_audit(lambda v=bad_verdict: (time.sleep(0.01), v)[1])
+            p_verdict_t.submit_gated_pack(h_bad, thread_packed.append, "gated")
+            p_verdict_t.submit_pack(thread_packed.append, "pack")
+            with pytest.raises(AuditFailedError) as v_exc:
+                p_verdict_t.drain()
+            assert v_exc.value.report == bad_verdict
+
+        # Passing non-boolean/passing verdicts (0, None, {"passed": True}) still pass cleanly.
+        for ok_verdict in (0, None, {"passed": True}, SimpleNamespace(passed=True)):
+            h_ok_v = p_verdict_t.submit_audit(lambda v=ok_verdict: v)
+            assert p_verdict_t.wait(h_ok_v) == ok_verdict
+        p_verdict_t.drain()
+    assert thread_packed == []
+
+    # Finding 1 Repro 2 regressions: cancel() / future.cancel() vs promotion atomicity.
+    cancel_ran: list[str] = []
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_cancel:
+        # Cancel via handle.cancel() before audit completes -> True, 0 pack calls, clean drain.
+        h_a_c1 = p_cancel.submit_audit(lambda: (time.sleep(0.04), "ok")[1])
+        h_p_c1 = p_cancel.submit_gated_pack(h_a_c1, cancel_ran.append, "via_handle")
+        assert h_p_c1.cancel() is True
+        assert h_p_c1.cancelled() is True
+        with pytest.raises(concurrent.futures.CancelledError):
+            p_cancel.wait(h_p_c1)
+        p_cancel.drain()
+
+        # Cancel via handle.future.cancel() before audit completes -> True, 0 pack calls.
+        h_a_c2 = p_cancel.submit_audit(lambda: (time.sleep(0.04), "ok")[1])
+        h_p_c2 = p_cancel.submit_gated_pack(h_a_c2, cancel_ran.append, "via_future")
+        assert h_p_c2.future.cancel() is True
+        p_cancel.drain()
+        assert cancel_ran == []
+
+        # Once promoted and running, cancel() & future.cancel() return False honestly.
+        started_evt = threading.Event()
+        release_evt = threading.Event()
+
+        def _running_pack() -> str:
+            started_evt.set()
+            release_evt.wait(timeout=5.0)
+            return "ran"
+
+        h_a_c3 = p_cancel.submit_audit(lambda: "ok")
+        h_p_c3 = p_cancel.submit_gated_pack(h_a_c3, _running_pack)
+        assert started_evt.wait(timeout=5.0)
+        assert h_p_c3.cancel() is False
+        assert h_p_c3.future.cancel() is False
+        release_evt.set()
+        assert p_cancel.wait(h_p_c3) == "ran"
+        p_cancel.drain()
+
+        # Tight race boundary stress between cancel() and promotion: zero violations.
+        for idx in range(60):
+            ran_box: list[int] = []
+            h_ra = p_cancel.submit_audit(lambda: "ok")
+            h_rp = p_cancel.submit_gated_pack(h_ra, ran_box.append, idx)
+            if idx % 3 == 0:
+                while not h_ra.done():
+                    pass
+            did_cancel = h_rp.cancel() if (idx % 2 == 0) else h_rp.future.cancel()
+            p_cancel.drain()
+            if did_cancel:
+                assert ran_box == []
+            else:
+                assert ran_box == [idx]
+
+    # Pre-commit abort check in _spatial_replay_write_impl: abort right before publish leaves no
+    # target directory and no leftover staging directory.
+    precommit_target = tmp_path / "precommit_abort_pkg"
+    precommit_calls = [0]
+
+    def _cancel_after_write() -> bool:
+        precommit_calls[0] += 1
+        return precommit_calls[0] >= 2
+
+    def _fake_replay_write(stage_path: Any, **_kw: Any) -> dict[str, Any]:
+        os.makedirs(stage_path, exist_ok=True)
+        with open(os.path.join(stage_path, "dummy.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}")
+        return {"problems": [], "notes": []}
+
+    from cells.records import spatial_replay as _sr_mod
+
+    orig_sr_write = _sr_mod.write
+    _sr_mod.write = _fake_replay_write
+    try:
+        with pytest.raises(concurrent.futures.CancelledError):
+            _spatial_replay_write_impl(
+                precommit_target,
+                {},
+                _cancel_after_write,
+                lambda: concurrent.futures.CancelledError("precommit_aborted"),
+            )
+    finally:
+        _sr_mod.write = orig_sr_write
+    assert not precommit_target.exists()
+    assert not list(tmp_path.glob(".precommit_abort_pkg.hybrid_stage*"))
 
 
 def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_async(
