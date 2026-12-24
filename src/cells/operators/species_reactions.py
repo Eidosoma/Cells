@@ -174,7 +174,7 @@ from cells.laws.reactions import rapid_proton_buffer
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term, add_total_term
-from cells.numerics.species_sums import entity_sum, species_sum
+from cells.numerics.species_sums import SCAN_UNROLL, UNROLLED_TERMS, entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import ConversionStages, Operator, Read, check_declarations, reads_of
 from cells.operators.species_turnover import ROW_BARRIER, set_rows
@@ -5065,6 +5065,90 @@ def _resolve_external_signals(external_signals, p, n_nodes, *, xp):
     return ext_2d, ext_valid
 
 
+def _mod_barrier(value, xp):
+    """``jax.lax.optimization_barrier`` on the device; identity on NumPy."""
+    if xp is np:
+        return value
+    return jax.lax.optimization_barrier(value)
+
+
+def _safe_two_sum(a, b, *, xp):
+    """Overflow/NaN-safe, FMA-immune Knuth ``TwoSum`` returning ``(s, e)`` with
+    ``s + e == a + b`` exactly for finite binary64 operands.
+
+    When ``a``, ``b``, or ``s = a + b`` is non-finite (for example, float64 overflow to ``+-inf``),
+    ``s`` preserves the IEEE-754 non-finite result and ``e`` is masked to ``0.0`` so the error term
+    never generates ``inf - inf = NaN`` or raises ``invalid`` under strict ``np.errstate`` or JAX
+    AD.
+    """
+    s = _mod_barrier(a + b, xp)
+    fin = xp.isfinite(s) & xp.isfinite(a) & xp.isfinite(b)
+    safe_s = xp.where(fin, s, 0.0)
+    safe_a = xp.where(fin, a, 0.0)
+    safe_b = xp.where(fin, b, 0.0)
+    v = _mod_barrier(safe_s - safe_a, xp)
+    a_prime = _mod_barrier(safe_s - v, xp)
+    da = _mod_barrier(safe_a - a_prime, xp)
+    db = _mod_barrier(safe_b - v, xp)
+    e = _mod_barrier(da + db, xp)
+    return s, e
+
+
+def _safe_two_word_add(hi, lo, value, *, xp):
+    """Add ``value`` into a renormalized compensated ``(hi, lo)`` pair via Knuth ``TwoSum``."""
+    s, e = _safe_two_sum(hi, value, xp=xp)
+    c = _mod_barrier(lo + e, xp)
+    return _safe_two_sum(s, c, xp=xp)
+
+
+def _safe_pair_add(a, b, *, xp):
+    """Add two compensated ``(hi, lo)`` pairs into a renormalized compensated ``(hi, lo)`` pair."""
+    hi_a, lo_a = a
+    hi_b, lo_b = b
+    s, e = _safe_two_sum(hi_a, hi_b, xp=xp)
+    c = _mod_barrier(_mod_barrier(lo_a + lo_b, xp) + e, xp)
+    return _safe_two_sum(s, c, xp=xp)
+
+
+def _compensated_fold_pair(values, *, xp):
+    """FMA-immune, overflow/NaN-safe Knuth ``TwoSum`` compensated serial left fold over axis 0.
+
+    Returns a renormalized compensated ``(hi, lo)`` pair representing ``hi + lo == sum_k values[k]``
+    to double-double (~106-bit) precision while staying bit-for-bit identical between NumPy and
+    compiled JAX (unrolled for ``K <= UNROLLED_TERMS`` and ``jax.lax.scan`` above, mirroring
+    ``species_sum``).
+    """
+    n_terms = values.shape[0]
+    if n_terms == 0:
+        z = xp.zeros(values.shape[1:], dtype=xp.float64)
+        return z, z
+    values = _mod_barrier(values, xp)
+    if n_terms == 1:
+        v0 = values[0]
+        return v0, xp.zeros_like(v0)
+    init_pair = (values[0], xp.zeros_like(values[0]))
+    if xp is not np and n_terms > UNROLLED_TERMS:
+        final_pair, _ = jax.lax.scan(
+            lambda carry, term: (_safe_two_word_add(carry[0], carry[1], term, xp=xp), None),
+            init_pair,
+            values[1:],
+            unroll=SCAN_UNROLL,
+        )
+        return final_pair
+    hi, lo = init_pair
+    for idx in range(1, n_terms):
+        hi, lo = _safe_two_word_add(hi, lo, values[idx], xp=xp)
+    return hi, lo
+
+
+def _compensated_fold(values, *, xp):
+    """Collapse ``_compensated_fold_pair(values, xp=xp)`` to binary64."""
+    hi, lo = _compensated_fold_pair(values, xp=xp)
+    if values.shape[0] <= 1:
+        return hi
+    return _mod_barrier(hi + lo, xp)
+
+
 def _weighted_log_activity(weights_mat, log_vals, *, xp):
     """Overflow/underflow-safe and JAX-AD-safe ``log(sum_t w[k, t] * exp(log_vals[t, n]))``
     where every row of ``weights_mat`` [K, N_team] is non-negative with positive row sum."""
@@ -5084,8 +5168,10 @@ def _weighted_log_activity(weights_mat, log_vals, *, xp):
         xp.exp(xp.where(active, log_terms - safe_m[:, None, :], 0.0)),
         0.0,
     )
-    sum_scaled = species_sum(xp.moveaxis(scaled, 1, 0), xp=xp)
-    return xp.where(finite_m, safe_m + xp.log(xp.where(finite_m, sum_scaled, 1.0)), m_max)
+    s_hi, s_lo = _compensated_fold_pair(xp.moveaxis(scaled, 1, 0), xp=xp)
+    d_hi, d_lo = _safe_two_word_add(s_hi, s_lo, xp.asarray(-1.0, dtype=xp.float64), xp=xp)
+    safe_delta = xp.where(finite_m, _mod_barrier(d_hi + d_lo, xp), 0.0)
+    return xp.where(finite_m, safe_m + xp.log1p(safe_delta), m_max)
 
 
 def evaluate_collective_teams(
@@ -5140,9 +5226,10 @@ def evaluate_collective_teams(
         )
         w_active = w_valid & (w_val != 0.0)
         w_terms = xp.where(w_active, w_val * xp.where(w_active, c_safe[w_sp, :], 0.0), 0.0)
-        w_sum = species_sum(xp.moveaxis(w_terms, 1, 0), xp=xp)
+        w_hi, w_lo = _compensated_fold_pair(xp.moveaxis(w_terms, 1, 0), xp=xp)
     else:
-        w_sum = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        w_hi = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        w_lo = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
 
     params = p.reaction_mod_team_params
     rest_logit = params[:, 0:1]
@@ -5151,8 +5238,16 @@ def evaluate_collective_teams(
     total_scale = params[:, 3:4]
     team_gain = params[:, 4:5]
     sl_nz = site_logit != 0.0
-    raw_shift = xp.where(
-        sl_nz, site_logit * xp.where(sl_nz, w_sum / total_scale - setpoint, 0.0), 0.0
+    q_hi = xp.where(sl_nz, _mod_barrier(xp.where(sl_nz, w_hi, 0.0) / total_scale, xp), 0.0)
+    q_lo_mask = sl_nz & xp.isfinite(q_hi)
+    q_lo = xp.where(
+        q_lo_mask, _mod_barrier(xp.where(q_lo_mask, w_lo, 0.0) / total_scale, xp), 0.0
+    )
+    d_hi, d_lo = _safe_two_word_add(q_hi, q_lo, xp.where(sl_nz, -setpoint, 0.0), xp=xp)
+    rs_hi = xp.where(sl_nz, _mod_barrier(site_logit * xp.where(sl_nz, d_hi, 0.0), xp), 0.0)
+    rs_lo_mask = sl_nz & xp.isfinite(rs_hi)
+    rs_lo = xp.where(
+        rs_lo_mask, _mod_barrier(site_logit * xp.where(rs_lo_mask, d_lo, 0.0), xp), 0.0
     )
 
     n_shift = p.reaction_mod_team_shift_kind.shape[0]
@@ -5232,31 +5327,48 @@ def evaluate_collective_teams(
         local_mask = (target & (stage == 0))[:, :, None]
         shared_mask = (target & (stage == 1))[:, :, None]
         logit_mask = (target & (stage == 2))[:, :, None]
-        local_add = species_sum(
+        local_hi, local_lo = _compensated_fold_pair(
             xp.moveaxis(xp.where(local_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
         )
-        shared_add = species_sum(
+        shared_hi, shared_lo = _compensated_fold_pair(
             xp.moveaxis(xp.where(shared_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
         )
-        logit_add = species_sum(
+        logit_hi, logit_lo = _compensated_fold_pair(
             xp.moveaxis(xp.where(logit_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
         )
-        raw_shift = raw_shift + local_add
+        rs_hi, rs_lo = _safe_pair_add((rs_hi, rs_lo), (local_hi, local_lo), xp=xp)
     else:
-        shared_add = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
-        logit_add = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        zeros = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        shared_hi = shared_lo = zeros
+        logit_hi = logit_lo = zeros
 
+    raw_shift = _mod_barrier(rs_hi + rs_lo, xp)
     mix = p.reaction_mod_team_mixture[:, :, None]
     mix_nz = mix != 0.0
-    coupled = species_sum(
-        xp.moveaxis(
-            xp.where(mix_nz, mix * xp.where(mix_nz, raw_shift[None, :, :], 0.0), 0.0), 1, 0
-        ),
-        xp=xp,
+    mix_hi_terms = xp.where(mix_nz, mix * xp.where(mix_nz, rs_hi[None, :, :], 0.0), 0.0)
+    mix_lo_mask = mix_nz & xp.isfinite(mix_hi_terms)
+    mix_lo_terms = xp.where(
+        mix_lo_mask, mix * xp.where(mix_lo_mask, rs_lo[None, :, :], 0.0), 0.0
     )
+    coupled_hi, coupled_lo = _compensated_fold_pair(xp.moveaxis(mix_hi_terms, 1, 0), xp=xp)
+    coupled_lo_hi, coupled_lo_lo = _compensated_fold_pair(xp.moveaxis(mix_lo_terms, 1, 0), xp=xp)
+    coupled_hi, coupled_lo = _safe_pair_add(
+        (coupled_hi, coupled_lo), (coupled_lo_hi, coupled_lo_lo), xp=xp
+    )
+    if n_shift > 0:
+        pre_hi, pre_lo = _safe_pair_add((coupled_hi, coupled_lo), (shared_hi, shared_lo), xp=xp)
+    else:
+        pre_hi, pre_lo = coupled_hi, coupled_lo
     tg_nz = team_gain != 0.0
-    scaled_team = xp.where(tg_nz, team_gain * xp.where(tg_nz, coupled + shared_add, 0.0), 0.0)
-    z = rest_logit + scaled_team + logit_add
+    st_hi = xp.where(tg_nz, _mod_barrier(team_gain * xp.where(tg_nz, pre_hi, 0.0), xp), 0.0)
+    st_lo_mask = tg_nz & xp.isfinite(st_hi)
+    st_lo = xp.where(
+        st_lo_mask, _mod_barrier(team_gain * xp.where(st_lo_mask, pre_lo, 0.0), xp), 0.0
+    )
+    z_hi, z_lo = _safe_two_word_add(st_hi, st_lo, rest_logit, xp=xp)
+    if n_shift > 0:
+        z_hi, z_lo = _safe_pair_add((z_hi, z_lo), (logit_hi, logit_lo), xp=xp)
+    z = _mod_barrier(z_hi + z_lo, xp)
     z_finite = xp.all(xp.where(node_mask[None, :], xp.isfinite(z) & xp.isfinite(raw_shift), True))
     log_a = -xp.logaddexp(0.0, -z)
     log_1ma = -xp.logaddexp(0.0, z)
@@ -5408,8 +5520,13 @@ def evaluate_constitutive_modifiers(
             xp.exp(xp.where(pos_t, log_t - m_max[:, None, :], 0.0)),
             0.0,
         )
-        denom_scaled = exp_half + species_sum(xp.moveaxis(exp_terms, 1, 0), xp=xp)
-        log_wc = xp.log(budget) - (m_max + xp.log(denom_scaled))
+        denom_hi, denom_lo = _compensated_fold_pair(xp.moveaxis(exp_terms, 1, 0), xp=xp)
+        denom_hi, denom_lo = _safe_two_word_add(denom_hi, denom_lo, exp_half, xp=xp)
+        dd_hi, dd_lo = _safe_two_word_add(
+            denom_hi, denom_lo, xp.asarray(-1.0, dtype=xp.float64), xp=xp
+        )
+        safe_dd = xp.where(xp.isfinite(m_max), _mod_barrier(dd_hi + dd_lo, xp), 0.0)
+        log_wc = xp.log(budget) - (m_max + xp.log1p(safe_dd))
         is_wc = kind == 2
         safe_wc = xp.where(is_wc, int0, 0)
         mod_log = xp.where(is_wc, log_wc[safe_wc, mod_node], mod_log)
@@ -5467,13 +5584,13 @@ def evaluate_constitutive_modifiers(
         log_denom_i = xp.where(pr_use_pos, xp.logaddexp(safe_log_c_i, log_k_i), log_k_i)
         n_i = p.reaction_mod_pr_exponent[:, :, None]
         pr_terms = xp.where(valid_pr, n_i * (log_p_i - log_denom_i), 0.0)
-        log_pr = species_sum(xp.moveaxis(pr_terms, 1, 0), xp=xp)
+        log_pr = _compensated_fold(xp.moveaxis(pr_terms, 1, 0), xp=xp)
         is_pr = kind == 6
         safe_pr = xp.where(is_pr, int0, 0)
         mod_log = xp.where(is_pr, log_pr[safe_pr, mod_node], mod_log)
         pr_ok = xp.all(xp.where(is_pr & mod_node_active, pr_nn_2d[safe_pr, mod_node], True))
 
-    # Compose multiple modifiers per route via deterministic serial left-fold (species_sum).
+    # Compose multiple modifiers per route via FMA-immune Knuth TwoSum compensated fold.
     pad_log = xp.concatenate((mod_log, xp.zeros((1,), dtype=xp.float64)), axis=0)
     pad_zero = xp.concatenate((mod_zero, xp.zeros((1,), dtype=bool)), axis=0)
     slots = p.reaction_mod_route_slot
@@ -5481,7 +5598,7 @@ def evaluate_constitutive_modifiers(
     gathered_zero = pad_zero[slots]
     route_mod_active = ~xp.any(gathered_zero, axis=1)
     route_log_mod = xp.where(
-        route_mod_active, species_sum(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
+        route_mod_active, _compensated_fold(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
     )
     mod_finite = xp.all(
         xp.where(
