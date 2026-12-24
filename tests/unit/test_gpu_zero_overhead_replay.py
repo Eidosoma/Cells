@@ -30,7 +30,7 @@ import subprocess
 import sys
 import warnings
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import NamedTuple
 
 import jax
@@ -1202,6 +1202,64 @@ def test_two_pass_hero_replay_and_planted_nondeterminism_refusal(monkeypatch):
         )
         with pytest.raises(EndpointParityError, match="model/layout identity mismatch"):
             verify_endpoint_parity({1: ns1}, {1: ns2})
+
+    # Audit regressions 3a/3b/3c:
+    # (3a) Bare np.ndarray vs jnp.ndarray and dict vs MappingProxyType layouts match cleanly
+    ckpt_arr_np = Checkpoint(
+        state={"x": raw_arr}, layout=np.array([1.0, 2.0]), time=0.5, step_index=5, event_index=0
+    )
+    ckpt_arr_jnp = Checkpoint(
+        state={"x": raw_arr.copy()},
+        layout=jnp.array([1.0, 2.0]),
+        time=0.5,
+        step_index=5,
+        event_index=0,
+    )
+    assert verify_endpoint_parity({1: ckpt_arr_np}, {1: ckpt_arr_jnp}).bitwise_equal is True
+    ckpt_map_d = Checkpoint(
+        state={"x": raw_arr},
+        layout={"a": np.array([1.0])},
+        time=0.5,
+        step_index=5,
+        event_index=0,
+    )
+    ckpt_map_p = Checkpoint(
+        state={"x": raw_arr.copy()},
+        layout=MappingProxyType({"a": jnp.array([1.0])}),
+        time=0.5,
+        step_index=5,
+        event_index=0,
+    )
+    assert verify_endpoint_parity({1: ckpt_map_d}, {1: ckpt_map_p}).bitwise_equal is True
+
+    # (3b) Plain string spec.model differs even if spec.fingerprint matches
+    sp_a = SimpleNamespace(
+        state={"x": raw_arr},
+        time=0.0,
+        step_index=0,
+        event_index=0,
+        spec=SimpleNamespace(model="model_a", fingerprint="same-fp"),
+    )
+    sp_b = SimpleNamespace(
+        state={"x": raw_arr.copy()},
+        time=0.0,
+        step_index=0,
+        event_index=0,
+        spec=SimpleNamespace(model="model_b", fingerprint="same-fp"),
+    )
+    with pytest.raises(EndpointParityError, match="model/layout identity mismatch.*model_id"):
+        verify_endpoint_parity({1: sp_a}, {1: sp_b})
+
+    # (3c) Raw non-Checkpoint endpoint carrying .layout fails closed on mismatch
+    class _LayoutDict(dict):
+        def __init__(self, data, layout):
+            super().__init__(data)
+            self.layout = layout
+
+    ld1 = _LayoutDict({"x": raw_arr}, {"cap": np.array([1.0])})
+    ld2 = _LayoutDict({"x": raw_arr.copy()}, {"cap": np.array([2.0])})
+    with pytest.raises(EndpointParityError, match="model/layout identity mismatch"):
+        verify_endpoint_parity({1: ld1}, {1: ld2})
 
 
 # ------------------------------------------------------------------ 7. Pure-host zero-JAX guard
@@ -2448,6 +2506,97 @@ def test_unsorted_population_world_ids_and_nonaligned_horizon_tail(monkeypatch, 
             case_id="bool-wid",
             label="Bool",
             schema=schema_f1,
+        )
+
+    # Audit regressions 1a/1b/1c/1d:
+    # (1a) bool in hero_world_ids or DiscreteSwitchEvent.world_id MUST fail closed (True != 1)
+    vt_12 = SimpleNamespace(world_ids=(1, 2), times=t1, channels={"position": pos1, "energy": en1})
+    with pytest.raises(sr_mod.RecordingRefused, match="hero_world_id cannot be a bool"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            vt_12,
+            run_id="bool-hero",
+            case_id="bool-hero",
+            label="Bool hero",
+            schema=schema_f1,
+            hero_world_ids=(True,),
+        )
+    vt_bool_ev = SimpleNamespace(
+        world_ids=(1, 2),
+        times=t1,
+        channels={"position": pos1, "energy": en1},
+        discrete_events=(
+            DiscreteSwitchEvent(time_s=0.1, channel="m", prev_code=0, next_code=1, world_id=True),
+        ),
+    )
+    with pytest.raises(sr_mod.RecordingRefused, match="world_id cannot be a bool"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            vt_bool_ev, run_id="bool-ev", case_id="bool-ev", label="Bool ev", schema=schema_f1
+        )
+
+    # (1b) Oversized int (10**20) vs identical decimal string MUST NOT collide
+    vt_big = SimpleNamespace(
+        world_ids=(10**20, "100000000000000000000"),
+        times=t1,
+        channels={"position": pos1, "energy": en1},
+    )
+    run_big = gsr.gpu_run_input_from_viz_telemetry(
+        vt_big, run_id="big-run", case_id="big-case", label="Bigint vs str", schema=schema_f1
+    )
+    pkg_big = tmp_path / "f1-big"
+    gsr.export_gpu_spatial_replay(pkg_big, runs=[run_big], metadata=fixed_meta)
+    assert V.check(pkg_big)["readable"] is True
+    evid_big = json.loads((pkg_big / "runs/big-run/evidence.json").read_bytes())
+    mw_big = evid_big["population_world_mapping"]["member_world_ids"]
+    assert mw_big == [{"int": "100000000000000000000"}, "100000000000000000000"]
+    assert mw_big[0] != mw_big[1]
+
+    # (1c) Malformed 2D FieldExchangeSpec.cell on unsorted uint32 pop raises RecordingRefused
+    bad_fg = gsr.FieldGridSpec(
+        field_id="solute",
+        label="Solute",
+        meaning="Solute",
+        unit="uM",
+        grid={
+            "shape": [2, 2, 2],
+            "low": [0.0, 0.0, 0.0],
+            "spacing": [1.0, 1.0, 1.0],
+            "values_at": "cell",
+        },
+        times=t1,
+        values=np.ones((3, 2, 2, 2), dtype=np.float64),
+        exchange=gsr.FieldExchangeSpec(
+            track_id="bad-ex",
+            label="Bad exchange",
+            times=t1,
+            cell=np.zeros((3, 2), dtype=np.uint32),
+            amount=np.zeros((3, 2, 1), dtype=np.float64),
+            validity=np.ones((3, 2), dtype=np.uint8),
+            amount_meaning="Exchange",
+            amount_unit="fmol",
+            population_id="worlds",
+        ),
+    )
+    with pytest.raises(sr_mod.RecordingRefused, match="FieldExchangeSpec 'bad-ex'"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            vt_a,
+            run_id="bad-ex",
+            case_id="bad-ex",
+            label="Bad exchange",
+            schema=schema_f1,
+            field_grids=(bad_fg,),
+        )
+
+    # (1d) Float world_ids fail closed in hero-only mode (schema.population is None) too
+    hero_only_f1 = dataclasses.replace(schema_f1, population=None)
+    with pytest.raises(sr_mod.RecordingRefused, match="must be an integer, string, or tuple"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            SimpleNamespace(
+                world_ids=(1.5, 2.5), times=t1, channels={"position": pos1, "energy": en1}
+            ),
+            run_id="float-hero",
+            case_id="float-hero",
+            label="Float hero",
+            schema=hero_only_f1,
         )
 
     # --- Finding 2: 23-step simulation (t = 0 .. 2.3 ms, dt = 0.1 ms) with viz_stride = 5

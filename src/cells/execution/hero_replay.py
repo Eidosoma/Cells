@@ -1063,7 +1063,7 @@ def _canonical_identity_value(value: Any, *, where: str) -> Any:
         return ("int", int(value))
     if isinstance(value, str):
         return ("str", value)
-    return (_type_tag(value), _canonical_digest(value, where=where))
+    return ("digest", _canonical_digest(value, where=where))
 
 
 def _first_attr(objs: Sequence[Any], names: Sequence[str]) -> Any:
@@ -1097,7 +1097,7 @@ def _extract_endpoint_identity(obj: Any, ckpt: Any | None) -> tuple[tuple[str, A
             )
             spec_fp = _canonical_identity_value(raw_fp, where="spec.fingerprint")
         else:
-            spec_fp = (_type_tag(spec_obj), _canonical_digest(spec_obj, where="spec"))
+            spec_fp = ("digest", _canonical_digest(spec_obj, where="spec"))
     else:
         spec_fp = None
 
@@ -1106,12 +1106,17 @@ def _extract_endpoint_identity(obj: Any, ckpt: Any | None) -> tuple[tuple[str, A
         model_id = _canonical_identity_value(explicit_model_id, where="model_id")
     elif spec_obj is not None and hasattr(spec_obj, "model"):
         spec_model = spec_obj.model
-        mid = getattr(spec_model, "id", None) or getattr(spec_model, "MODEL_ID", None)
-        model_id = (
-            _canonical_identity_value(mid, where="spec.model.id")
-            if mid is not None
-            else _type_tag(spec_model)
-        )
+        if spec_model is None:
+            model_id = None
+        elif isinstance(spec_model, (str, int, np.integer, bool, np.bool_)):
+            model_id = _canonical_identity_value(spec_model, where="spec.model")
+        else:
+            mid = getattr(spec_model, "id", None) or getattr(spec_model, "MODEL_ID", None)
+            model_id = (
+                _canonical_identity_value(mid, where="spec.model.id")
+                if mid is not None
+                else _type_tag(spec_model)
+            )
     else:
         model_id = None
 
@@ -1123,18 +1128,19 @@ def _extract_endpoint_identity(obj: Any, ckpt: Any | None) -> tuple[tuple[str, A
         explicit_layout_fp, where="layout_fingerprint"
     )
 
-    layout_fp: Any = None
-    state_layout_fp: Any = None
-    if ckpt is not None:
-        layout_obj = _first_attr((ckpt, obj), ("layout",))
-        if layout_obj is not None:
-            layout_fp = (_type_tag(layout_obj), _canonical_digest(layout_obj, where="layout"))
-        state_layout_obj = _first_attr((ckpt, obj), ("state_layout",))
-        if state_layout_obj is not None:
-            state_layout_fp = (
-                _type_tag(state_layout_obj),
-                _canonical_digest(state_layout_obj, where="state_layout"),
-            )
+    layout_targets = (ckpt, obj) if ckpt is not None and ckpt is not obj else (obj,)
+    layout_obj = _first_attr(layout_targets, ("layout",))
+    layout_fp: Any = (
+        ("digest", _canonical_digest(layout_obj, where="layout"))
+        if layout_obj is not None
+        else None
+    )
+    state_layout_obj = _first_attr(layout_targets, ("state_layout",))
+    state_layout_fp: Any = (
+        ("digest", _canonical_digest(state_layout_obj, where="state_layout"))
+        if state_layout_obj is not None
+        else None
+    )
 
     return (
         ("model_id", model_id),

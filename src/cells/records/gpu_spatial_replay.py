@@ -504,12 +504,12 @@ _SAFE_JSON_INT_MAX = (1 << 53) - 1
 
 
 def _serialize_world_id(value: Any, where: str = "world_id") -> Any:
-    """Losslessly serialize a world ID to a JSON-safe scalar/list (never collapses distinct IDs)."""
+    """Losslessly serialize a world ID to a JSON-safe value (never collapses distinct IDs)."""
     if isinstance(value, (bool, np.bool_)):
         raise RecordingRefused(f"{where} cannot be a bool: {value!r}")
     if isinstance(value, (int, np.integer)):
         iv = int(value)
-        return iv if abs(iv) <= _SAFE_JSON_INT_MAX else str(iv)
+        return iv if abs(iv) <= _SAFE_JSON_INT_MAX else {"int": str(iv)}
     if isinstance(value, str):
         return value
     if isinstance(value, tuple):
@@ -2593,20 +2593,17 @@ def gpu_run_input_from_viz_telemetry(
         raise RecordingRefused("viz_telemetry must declare non-empty world_ids")
     norm_wids: list[Any] = []
     seen_wids: set[Any] = set()
+    serialized_wids: list[Any] = []
     for raw_w in raw_all_wids:
         if isinstance(raw_w, (bool, np.bool_)):
             raise RecordingRefused(f"viz_telemetry world_id cannot be a bool: {raw_w!r}")
         w = int(raw_w) if isinstance(raw_w, (int, np.integer)) else raw_w
-        try:
-            dup = w in seen_wids
-        except TypeError as exc:
-            raise RecordingRefused(
-                f"viz_telemetry world_id must be hashable, got {raw_w!r}"
-            ) from exc
-        if dup:
+        ser_w = _serialize_world_id(w, "viz_telemetry.world_ids")
+        if w in seen_wids:
             raise RecordingRefused(f"Duplicate world_id {w!r} in viz_telemetry.world_ids")
         seen_wids.add(w)
         norm_wids.append(w)
+        serialized_wids.append(ser_w)
     all_wids = tuple(norm_wids)
     n_worlds = len(all_wids)
     wid_to_idx = {wid: i for i, wid in enumerate(all_wids)}
@@ -2764,12 +2761,25 @@ def gpu_run_input_from_viz_telemetry(
             if reordered and eff_field_grids:
                 for fg_idx, fg in enumerate(eff_field_grids):
                     ex = fg.exchange
-                    if (
-                        ex is not None
-                        and ex.population_id == schema.population.domain_id
-                        and np.asarray(ex.cell).ndim >= 2
-                        and np.asarray(ex.cell).shape[1] == n_worlds
-                    ):
+                    if ex is not None and ex.population_id == schema.population.domain_id:
+                        ex_cell = np.asarray(ex.cell)
+                        ex_amount = np.asarray(ex.amount)
+                        ex_validity = np.asarray(ex.validity)
+                        if (
+                            ex_cell.ndim != 3
+                            or ex_amount.ndim not in (3, 4)
+                            or ex_validity.ndim != 2
+                            or ex_cell.shape[1] != n_worlds
+                            or ex_amount.shape[1] != n_worlds
+                            or ex_validity.shape[1] != n_worlds
+                        ):
+                            raise RecordingRefused(
+                                f"FieldExchangeSpec {ex.track_id!r} for population "
+                                f"{ex.population_id!r} requires cell [T, {n_worlds}, slots], "
+                                f"amount [T, {n_worlds}, slots(, members)], and validity "
+                                f"[T, {n_worlds}], got cell={ex_cell.shape}, "
+                                f"amount={ex_amount.shape}, validity={ex_validity.shape}"
+                            )
                         eff_field_grids[fg_idx] = FieldGridSpec(
                             field_id=fg.field_id,
                             label=fg.label,
@@ -2789,9 +2799,9 @@ def gpu_run_input_from_viz_telemetry(
                                 track_id=ex.track_id,
                                 label=ex.label,
                                 times=ex.times,
-                                cell=np.ascontiguousarray(np.asarray(ex.cell)[:, perm, :]),
-                                amount=np.ascontiguousarray(np.asarray(ex.amount)[:, perm, :]),
-                                validity=np.ascontiguousarray(np.asarray(ex.validity)[:, perm]),
+                                cell=np.ascontiguousarray(ex_cell[:, perm, :]),
+                                amount=np.ascontiguousarray(ex_amount[:, perm, ...]),
+                                validity=np.ascontiguousarray(ex_validity[:, perm]),
                                 amount_meaning=ex.amount_meaning,
                                 amount_unit=ex.amount_unit,
                                 positive=ex.positive,
@@ -2812,7 +2822,11 @@ def gpu_run_input_from_viz_telemetry(
             wid_to_member_id = {
                 all_wids[i]: C.member_id(schema.population.domain_id, i) for i in range(n_worlds)
             }
-            ser_wids = [_serialize_world_id(w, "viz_telemetry.world_ids") for w in all_wids]
+            ser_wids = serialized_wids
+            if len({C.json_bytes(s) for s in ser_wids}) != n_worlds:
+                raise RecordingRefused(
+                    "Serialized population world IDs collide; supply distinct canonical world_ids"
+                )
             pop_world_mapping = {
                 "domain_id": schema.population.domain_id,
                 "encoding": "indexed_fallback",
@@ -2861,25 +2875,46 @@ def gpu_run_input_from_viz_telemetry(
             validity=pop_valid,
         )
 
-    chosen_heroes = tuple(hero_world_ids) if hero_world_ids else (
-        all_wids if pop_payload is None else ()
-    )
-    for wid in chosen_heroes:
-        if wid not in wid_to_idx:
-            raise RecordingRefused(f"hero_world_id {wid!r} not in viz_telemetry.world_ids")
+    if hero_world_ids:
+        norm_heroes: list[Any] = []
+        seen_heroes: set[Any] = set()
+        for raw_hw in hero_world_ids:
+            if isinstance(raw_hw, (bool, np.bool_)):
+                raise RecordingRefused(f"hero_world_id cannot be a bool: {raw_hw!r}")
+            hw = int(raw_hw) if isinstance(raw_hw, (int, np.integer)) else raw_hw
+            _serialize_world_id(hw, "hero_world_ids")
+            if hw not in wid_to_idx:
+                raise RecordingRefused(
+                    f"hero_world_id {raw_hw!r} not in viz_telemetry.world_ids"
+                )
+            if hw in seen_heroes:
+                raise RecordingRefused(f"Duplicate hero_world_id {hw!r}")
+            seen_heroes.add(hw)
+            norm_heroes.append(hw)
+        chosen_heroes = tuple(norm_heroes)
+    else:
+        chosen_heroes = all_wids if pop_payload is None else ()
     chosen_heroes_set = set(chosen_heroes)
 
     # Route every recorded discrete event without silent loss
-    hero_events_by_wid: dict[int, list[DiscreteSwitchEvent]] = {wid: [] for wid in chosen_heroes}
+    hero_events_by_wid: dict[Any, list[DiscreteSwitchEvent]] = {wid: [] for wid in chosen_heroes}
     run_level_events: list[DiscreteSwitchEvent] = []
     discarded_events: list[DiscreteSwitchEvent] = []
     for ev in raw_events:
         if ev.world_id is not None:
-            if ev.world_id in chosen_heroes_set:
-                hero_events_by_wid[ev.world_id].append(ev)
-            elif pop_payload is not None and ev.world_id in wid_to_member_id:
+            if isinstance(ev.world_id, (bool, np.bool_)):
+                raise RecordingRefused(
+                    f"DiscreteSwitchEvent.world_id cannot be a bool: {ev.world_id!r}"
+                )
+            ev_wid = (
+                int(ev.world_id) if isinstance(ev.world_id, (int, np.integer)) else ev.world_id
+            )
+            _serialize_world_id(ev_wid, "DiscreteSwitchEvent.world_id")
+            if ev_wid in chosen_heroes_set:
+                hero_events_by_wid[ev_wid].append(ev)
+            elif pop_payload is not None and ev_wid in wid_to_member_id:
                 target_eid = (
-                    ev.entity_id if ev.entity_id is not None else wid_to_member_id[ev.world_id]
+                    ev.entity_id if ev.entity_id is not None else wid_to_member_id[ev_wid]
                 )
                 run_level_events.append(
                     DiscreteSwitchEvent(
@@ -2888,7 +2923,7 @@ def gpu_run_input_from_viz_telemetry(
                         prev_code=ev.prev_code,
                         next_code=ev.next_code,
                         entity_id=target_eid,
-                        world_id=ev.world_id,
+                        world_id=ev_wid,
                         step_index=ev.step_index,
                         event_kind=ev.event_kind,
                         label=ev.label,
