@@ -82,9 +82,17 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
    Setting `exact_log=True` disables all log/reciprocal caching and evaluates
    exact IEEE-754 `log()` everywhere for independent audits.
 3. **Zero recompile across runtime field geometries:** Environmental field
-   parameters (`WorldFieldParams`, covering both logistic-slope and
-   advecting/diffusing Gaussian-plume fields) are passed per launch as kernel
-   arguments.
+   parameters (`WorldFieldParams` with explicit `WorldFieldMode`:
+   `GAUSSIAN_PLUME = 0`, `LOGISTIC_SLOPE = 1`, `CONSTANT = 2`) are passed per
+   launch as kernel arguments. Initial bath concentration vs world field base is
+   resolved once on host (`resolve_world_and_bath`, failing closed on
+   contradictory overrides) and evaluated consistently at launch and every
+   exchange across all signs (`-1, 0, +1`).
+4. **Authoritative motor proposal-rate thinning bound:** One validated positive
+   `proposal_bound_rate_s` (`resolve_proposal_bound_rate`, dominating all active
+   policies) is threaded consistently across Philox mark generation, device
+   switch acceptance (`SwimmerBody::switch_shaft`), and event threshold
+   diagnostics.
 
 ## Eliminating Host Bottlenecks at Multi-GPU Scale
 
@@ -100,27 +108,40 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
   sorted Poisson thinning motor marks directly in GPU memory with zero host
   tape preparation, while external precomputed event tapes remain first-class
   across chunking, multi-GPU sharding, and all 4 recording tiers.
-- **SM-wave-aligned chunking & local table remapping:** `plan_l2_batch_chunk`
-  aligns thread-per-cell chunks to full SM-wave multiples (`sm_count * tpb`)
-  bounded by L2/VRAM, avoiding partial-wave regressions. Both chunking and
-  `MultiGpuFusedEngine` preserve key locality, remap `chebyshev_tables` locally
-  per chunk/device (`0..K_sub-1`), reassemble outputs in exact original row
-  order, and report true outer whole-call `wall_ms`.
+- **Duration- & recording-tier-aware SM-wave chunking & optional command schedules:**
+  `plan_l2_batch_chunk` combines L2 working-set alignment (`sm_count * tpb`) with
+  full per-cell VRAM accounting over simulation horizon (`seconds` / `n_issues` /
+  `n_frames`) and `RecordingPolicy` tier (`endpoint`, `study`, `viz`, `forensic`),
+  shrinking chunks safely below one SM wave when forensic frames require it while
+  keeping `endpoint`/`study` batches like `B = 11,136` on 24 GiB L4 at 1 launch.
+  Per-issue command-schedule buffers (`proposed` / `applied`) are allocated only
+  when requested (`record_command_schedules=True`, forensic tier, or Chebyshev
+  calibration). Both chunking and `MultiGpuFusedEngine` preserve key locality,
+  remap `chebyshev_tables` locally per chunk/device (`0..K_sub-1`), reassemble
+  outputs in exact original row order, and report true outer whole-call `wall_ms`.
 
 ## Admission and Refusal Discipline
 
 - No silent CPU fallback: constructing `FusedCudaEngine` without a discoverable
   CUDA toolkit or runtime GPU raises `CudaToolchainError`.
 - Invalid graphs (`NaN`/`inf`, non-positive `outside`/`share`, charge/inventory
-  imbalance, negative rates, inverted `[write_first, write_end)`, missing site
-  cofactors, OOB modifier `shaft`/`gate_id`, `n_classes == 0`, or lowered-array
-  mismatches) are refused statically by `FusedGraphIR.verify()` before codegen.
-- Invalid refinement clocks (`(4 * physics) % bath != 0`), mismatched array
-  shapes (`bath_uM`, `imposed`, `levels`, `table_ids`, `precomputed_tapes`,
-  `chebyshev_tables`, `tape_spec`), GPU Chebyshev out-of-bounds queries
-  (`err_code = 21`), and Philox `max_marks_per_shaft` / `int32` overflows fail
-  closed with explicit errors and zero CUDA resource leaks.
-- Independent CPU accounting (`FusedGraphIR.audit_batch`) reconstructs bulk-pool
-  increments and boundary work from `final_cycles` + `final_extents` under
-  `mode="study"` (catching cancelling `heat + bath` faults), explicitly marks
-  omitted checks under `mode="quick"`, and is timed separately from GPU runs.
+  imbalance, negative rates, non-contiguous IDs, inverted `[write_first, write_end)`,
+  missing or in-site cofactors, mismatched write/erase endpoints or cofactors,
+  out-of-class site endpoints / negative class-local indices, OOB modifier
+  `shaft`/`gate_id`, `n_classes == 0`, or lowered-array mismatches) are refused
+  statically by `FusedGraphIR.verify()` and defensively by `codegen.py`.
+- Invalid refinement clocks (`(4 * physics) % bath != 0`), contradictory `world`
+  vs `bath_uM` overrides, non-positive or undersized `proposal_bound_rate_s`,
+  mismatched array shapes (`bath_uM`, `imposed`, `levels`, `table_ids`,
+  `precomputed_tapes`, `chebyshev_tables`, `tape_spec`), GPU Chebyshev
+  out-of-bounds queries (`err_code = 21`), runtime command rates exceeding the
+  thinning bound (`err_code = 22`), and Philox `max_marks_per_shaft` / `int32`
+  overflows fail closed with explicit errors and zero CUDA resource leaks.
+- Independent CPU accounting (`FusedGraphIR.audit_batch`) strictly validates all
+  array ranks, batch sizes, and column bounds before arithmetic (refusing
+  implicit NumPy broadcasting), requires finite positive minima (`minimum_energy_ratio`,
+  `minimum_biochemical_uM`) and non-negative reserves directly in `passed`,
+  reconstructs bulk-pool increments and boundary work from `final_cycles` +
+  `final_extents` under `mode="study"` (catching cancelling `heat + bath` faults),
+  explicitly marks omitted checks under `mode="quick"`, and is timed separately
+  from GPU runs.

@@ -14,7 +14,9 @@ from .engine import (
     make_event_names,
     make_view_names,
     resolve_kernel_mode,
+    resolve_proposal_bound_rate,
     resolve_viz_channel_layout,
+    resolve_world_and_bath,
     validate_clocks,
 )
 from .graph_ir import (
@@ -49,6 +51,7 @@ from .graph_ir import (
     SignalingArrayParams,
     SignalRoleBindings,
     SpeciesSpec,
+    WorldFieldMode,
     WorldFieldParams,
     barycentric_weights,
     build_chebyshev_grid,
@@ -124,6 +127,7 @@ __all__ = [
     "VALID_SPECIES_KINDS",
     "VIEW_NAMES",
     "VIEW_ROW",
+    "WorldFieldMode",
     "WorldFieldParams",
     "arch_profile_for",
     "barycentric_weights",
@@ -148,7 +152,9 @@ __all__ = [
     "plan_l2_batch_chunk",
     "render_graph_header",
     "resolve_kernel_mode",
+    "resolve_proposal_bound_rate",
     "resolve_recording_policy",
     "resolve_viz_channel_layout",
+    "resolve_world_and_bath",
     "validate_clocks",
 ]

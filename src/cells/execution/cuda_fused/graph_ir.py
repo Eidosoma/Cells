@@ -400,6 +400,14 @@ def resolve_recording_policy(
     )
 
 
+class WorldFieldMode(IntEnum):
+    """Explicit environmental field geometry mode (matches ``common.cuh``)."""
+
+    GAUSSIAN_PLUME = 0
+    LOGISTIC_SLOPE = 1
+    CONSTANT = 2
+
+
 @dataclass(frozen=True)
 class WorldFieldParams:
     """Runtime environmental field parameters (passed as kernel arg — zero recompile)."""
@@ -416,24 +424,86 @@ class WorldFieldParams:
     floor: float
     amp: float
     base: float
+    field_mode: WorldFieldMode | None = None
+
+    def __post_init__(self) -> None:
+        raw_mode = self.field_mode
+        if raw_mode is None:
+            resolved_mode = (
+                WorldFieldMode.LOGISTIC_SLOPE if self.is_slope else WorldFieldMode.GAUSSIAN_PLUME
+            )
+        elif isinstance(raw_mode, WorldFieldMode):
+            resolved_mode = raw_mode
+        elif isinstance(raw_mode, (int, np.integer)) and not isinstance(raw_mode, bool):
+            resolved_mode = WorldFieldMode(int(raw_mode))
+        else:
+            raise ValueError(f"Unsupported WorldFieldMode: {raw_mode!r}")
+
+        if resolved_mode == WorldFieldMode.CONSTANT and self.is_slope:
+            raise ValueError("WorldFieldMode.CONSTANT cannot set is_slope=True")
+        if resolved_mode == WorldFieldMode.LOGISTIC_SLOPE and not self.is_slope:
+            raise ValueError("WorldFieldMode.LOGISTIC_SLOPE requires is_slope=True")
+        if resolved_mode == WorldFieldMode.GAUSSIAN_PLUME and self.is_slope:
+            raise ValueError("WorldFieldMode.GAUSSIAN_PLUME cannot set is_slope=True")
+
+        object.__setattr__(self, "field_mode", resolved_mode)
+
+        for fname in (
+            "offset",
+            "scale",
+            "velocity",
+            "diff",
+            "sigma",
+            "c0",
+            "floor",
+            "amp",
+            "base",
+        ):
+            val = getattr(self, fname)
+            if isinstance(val, (bool, np.bool_)) or not isinstance(
+                val, (int, float, np.integer, np.floating)
+            ):
+                raise ValueError(f"WorldFieldParams.{fname} must be a finite number, got {val!r}")
+            fval = float(val)
+            if not math.isfinite(fval):
+                raise ValueError(f"WorldFieldParams.{fname} must be finite, got {val!r}")
+            object.__setattr__(self, fname, fval)
+
+        if not (self.base > 0.0 and self.floor > 0.0):
+            raise ValueError(
+                f"WorldFieldParams base and floor must be strictly positive, "
+                f"got base={self.base!r}, floor={self.floor!r}"
+            )
+        if resolved_mode == WorldFieldMode.LOGISTIC_SLOPE:
+            if not (self.scale > 0.0 and self.base >= self.floor):
+                raise ValueError(
+                    "logistic_slope requires scale > 0 and base >= floor > 0"
+                )
+        elif resolved_mode == WorldFieldMode.GAUSSIAN_PLUME:
+            if not (self.sigma > 0.0 and self.diff >= 0.0 and self.amp >= 0.0):
+                raise ValueError(
+                    "gaussian_plume requires sigma > 0, diff >= 0, and amp >= 0"
+                )
 
     @classmethod
     def constant_bath(
         cls, level_uM: float = 18.5, *, name: str = "constant_bath"
     ) -> WorldFieldParams:
+        lvl = _check_positive_float(level_uM, "level_uM")
         return cls(
             name=name,
             origin=0,
-            is_slope=True,
+            is_slope=False,
             offset=0.0,
             scale=1.0,
             velocity=0.0,
             diff=0.0,
             sigma=1.0,
             c0=0.0,
-            floor=float(level_uM),
+            floor=lvl,
             amp=0.0,
-            base=float(level_uM),
+            base=lvl,
+            field_mode=WorldFieldMode.CONSTANT,
         )
 
     @classmethod
@@ -447,8 +517,19 @@ class WorldFieldParams:
         origin: int = 0,
         name: str = "logistic_slope",
     ) -> WorldFieldParams:
-        if not (scale > 0.0 and base > 0.0 and floor > 0.0):
-            raise ValueError("slope scale, base, and floor must be positive")
+        if not (
+            math.isfinite(float(offset))
+            and math.isfinite(float(scale))
+            and math.isfinite(float(base))
+            and math.isfinite(float(floor))
+            and float(scale) > 0.0
+            and float(base) > 0.0
+            and float(floor) > 0.0
+            and float(base) >= float(floor)
+        ):
+            raise ValueError(
+                "slope scale, base, and floor must be finite and positive with base >= floor"
+            )
         return cls(
             name=name,
             origin=int(origin),
@@ -462,6 +543,7 @@ class WorldFieldParams:
             floor=float(floor),
             amp=0.0,
             base=float(base),
+            field_mode=WorldFieldMode.LOGISTIC_SLOPE,
         )
 
     @classmethod
@@ -480,8 +562,10 @@ class WorldFieldParams:
         origin: int = 0,
         name: str = "gaussian_plume",
     ) -> WorldFieldParams:
-        if not (sigma > 0.0 and diff >= 0.0 and floor > 0.0 and base > 0.0):
-            raise ValueError("gaussian_plume requires positive sigma/floor/base and diff >= 0")
+        if not (sigma > 0.0 and diff >= 0.0 and floor > 0.0 and base > 0.0 and amp >= 0.0):
+            raise ValueError(
+                "gaussian_plume requires positive sigma/floor/base and non-negative diff/amp"
+            )
         return cls(
             name=name,
             origin=int(origin),
@@ -495,13 +579,15 @@ class WorldFieldParams:
             floor=float(floor),
             amp=float(amp),
             base=float(base),
+            field_mode=WorldFieldMode.GAUSSIAN_PLUME,
         )
 
     def to_c_array(self) -> np.ndarray:
         """Pack into 10 float64s matching ``struct WorldFieldParams`` in ``common.cuh``."""
+        assert self.field_mode is not None
         return np.array(
             [
-                1.0 if self.is_slope else 0.0,
+                float(int(self.field_mode)),
                 self.offset,
                 self.scale,
                 self.velocity,
@@ -525,12 +611,15 @@ class WorldFieldParams:
         sign: int,
     ) -> float:
         """Evaluate field concentration in uM (matches CUDA ``world_field_uM``)."""
+        if self.field_mode == WorldFieldMode.CONSTANT:
+            return float(self.base)
         if sign == 0:
             return float(self.base)
         loc = x0 + 0.5 * exchange_dt * hx0 * speed
         dist = self.offset + sign * loc
-        if self.is_slope:
-            return 5.0 + 27.0 / (1.0 + math.exp(-dist / (64.0 * self.scale)))
+        if self.field_mode == WorldFieldMode.LOGISTIC_SLOPE:
+            span = 2.0 * (self.base - self.floor)
+            return self.floor + span / (1.0 + math.exp(-dist / (64.0 * self.scale)))
         tm = edge_s + 0.5 * exchange_dt
         width = math.sqrt(self.sigma * self.sigma + 2.0 * self.diff * tm)
         dq = (dist - (self.c0 + self.velocity * tm)) / width
@@ -926,6 +1015,22 @@ class PhiloxTapeSpec:
     max_marks_per_shaft: int = 2048
 
     def __post_init__(self) -> None:
+        for fname in (
+            "bound_rate_s",
+            "mean_cw_duration_s",
+            "mean_turn_angle_rad",
+            "turn_angle_spread_rad",
+            "noise_sigma",
+            "noise_tau_s",
+            "issue_dt_s",
+        ):
+            val = getattr(self, fname)
+            if isinstance(val, (bool, np.bool_)) or not isinstance(
+                val, (int, float, np.integer, np.floating)
+            ):
+                raise ValueError(f"PhiloxTapeSpec.{fname} must be a finite number, got {val!r}")
+            if not math.isfinite(float(val)):
+                raise ValueError(f"PhiloxTapeSpec.{fname} must be finite, got {val!r}")
         if not (self.bound_rate_s >= 0.0 and self.mean_cw_duration_s > 0.0):
             raise ValueError("bound_rate_s must be >= 0 and mean_cw_duration_s > 0")
         if not (self.issue_dt_s > 0.0 and self.n_shafts >= 1 and self.max_marks_per_shaft >= 2):
@@ -1091,7 +1196,7 @@ def generate_tapes_philox_cpu(
 
 @dataclass(frozen=True)
 class L2ChunkPlan:
-    """L2-cache-aware batch chunking recommendation for thread-per-cell SoA runs."""
+    """L2-cache- and VRAM-aware batch chunking recommendation for fused CUDA runs."""
 
     total_batch: int
     chunk_size: int
@@ -1099,6 +1204,9 @@ class L2ChunkPlan:
     bytes_per_cell: int
     l2_cache_bytes: int
     estimated_chunk_working_set_bytes: int
+    vram_bytes_per_cell: int = 0
+    estimated_chunk_vram_bytes: int = 0
+    vram_budget_bytes: int | None = None
 
 
 def plan_l2_batch_chunk(
@@ -1118,46 +1226,239 @@ def plan_l2_batch_chunk(
     threads_per_block: int = 64,
     min_sm_waves: int = 4,
     total_global_mem_bytes: int | None = None,
+    vram_target_fraction: float = 0.45,
+    seconds: float | None = None,
+    n_issues: int | None = None,
+    n_frames: int | None = None,
+    recording_policy: RecordingPolicy | None = None,
+    recording_tier: str | None = None,
+    record_frames: bool | None = None,
+    record_events: bool | None = None,
+    record_exposure_frames: bool | None = None,
+    record_command_schedules: bool | None = None,
+    viz_stride: int | None = None,
+    n_viz_channels: int = 0,
+    max_switch_events: int = 0,
+    accumulate_rotor_phases: bool = False,
+    has_imposed: bool = False,
+    has_levels: bool = False,
+    proposal_bound_rate_s: float = 12.0,
+    marks_per_cell: int | None = None,
+    fixed_vram_bytes: int = 0,
+    kernel_mode: int = 0,
 ) -> L2ChunkPlan:
-    """Compute a warp- or SM-wave-aligned batch chunk size for thread-per-cell SoA runs.
+    """Compute an L2- and VRAM-aware batch chunk size accounting for duration and recording tier.
 
-    When ``sm_count`` is supplied, chunks are aligned to full SM-wave multiples
-    (``sm_count * threads_per_block``) and kept at least ``min_sm_waves`` waves
-    wide (bounded by available VRAM) so medium-to-large batches like ``B = 11,136``
-    on 58-SM Ada GPUs execute in a single balanced launch without partial-wave stalls.
+    Hot working-set bytes determine SM-wave / L2 alignment in thread-per-cell mode
+    (``kernel_mode == 0``), while full per-cell VRAM (hot state, final outputs,
+    duration-dependent inputs/marks, optional command schedules, forensic frames,
+    decimated viz frames, and switch buffers) bounds chunk size against
+    ``vram_target_fraction * total_global_mem_bytes`` so long or forensic runs
+    split cleanly instead of exhausting GPU memory.
     """
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
     if l2_cache_bytes <= 0 or not (0.1 <= l2_target_fraction <= 1.0):
         raise ValueError("Invalid L2 cache budget")
+    if not (0.05 <= vram_target_fraction <= 0.95):
+        raise ValueError("Invalid VRAM target fraction")
     if threads_per_block <= 0 or min_sm_waves <= 0:
         raise ValueError("threads_per_block and min_sm_waves must be positive")
+    if fixed_vram_bytes < 0:
+        raise ValueError("fixed_vram_bytes must be non-negative")
+    if not (math.isfinite(proposal_bound_rate_s) and proposal_bound_rate_s >= 0.0):
+        raise ValueError("proposal_bound_rate_s must be finite and non-negative")
+
+    # Resolve simulation horizon (issues / 160 Hz frames)
+    eff_issues = 0
+    eff_frames = 0
+    if seconds is not None:
+        sec = _check_positive_float(seconds, "seconds")
+        eff_issues = int(round(sec / 0.0125))
+        if eff_issues <= 0 or abs(sec - eff_issues * 0.0125) > 1.0e-9:
+            raise ValueError(f"seconds={seconds!r} must be a positive multiple of 0.0125 s")
+        eff_frames = 2 * eff_issues
+        if n_issues is not None and int(n_issues) != eff_issues:
+            raise ValueError(f"Conflicting seconds={seconds!r} and n_issues={n_issues!r}")
+        if n_frames is not None and int(n_frames) != eff_frames:
+            raise ValueError(f"Conflicting seconds={seconds!r} and n_frames={n_frames!r}")
+    elif n_issues is not None:
+        eff_issues = _check_positive_int(int(n_issues), "n_issues")
+        eff_frames = (
+            2 * eff_issues if n_frames is None else _check_positive_int(int(n_frames), "n_frames")
+        )
+    elif n_frames is not None:
+        eff_frames = _check_positive_int(int(n_frames), "n_frames")
+        eff_issues = max(1, eff_frames // 2)
+
+    # Resolve recording tier and per-cell buffer flags
+    pol: RecordingPolicy | None = None
+    if recording_policy is not None:
+        if recording_tier is not None and recording_tier != recording_policy.tier:
+            raise ValueError(
+                f"Conflicting recording_policy.tier={recording_policy.tier!r} "
+                f"and recording_tier={recording_tier!r}"
+            )
+        pol = recording_policy
+    elif recording_tier is not None:
+        pol = RecordingPolicy(tier=recording_tier)  # type: ignore[arg-type]
+
+    if pol is not None:
+        eff_track = bool(track_extents or pol.checks_enabled)
+        eff_rec_frames = (pol.tier == "forensic") if record_frames is None else bool(record_frames)
+        eff_rec_events = (pol.tier == "forensic") if record_events is None else bool(record_events)
+        eff_rec_exp = (
+            (pol.tier == "forensic")
+            if record_exposure_frames is None
+            else bool(record_exposure_frames)
+        )
+        eff_rec_cmd = (
+            (pol.tier == "forensic")
+            if record_command_schedules is None
+            else bool(record_command_schedules)
+        )
+        eff_accum = bool(accumulate_rotor_phases or pol.accumulate_rotor_phases)
+        if pol.tier == "viz":
+            if viz_stride is not None:
+                eff_viz_stride = _check_positive_int(int(viz_stride), "viz_stride")
+            elif pol.viz_stride is not None:
+                eff_viz_stride = int(pol.viz_stride)
+            elif pol.viz_hz is not None:
+                eff_viz_stride = max(1, int(round(160.0 / float(pol.viz_hz))))
+            else:
+                eff_viz_stride = 8
+            if n_viz_channels > 0:
+                eff_n_viz_ch = int(n_viz_channels)
+            elif pol.viz_channels is not None:
+                eff_n_viz_ch = len(pol.viz_channels)
+            elif isinstance(pol.channel_mask, Mapping):
+                eff_n_viz_ch = sum(1 for on in pol.channel_mask.values() if on)
+            elif isinstance(pol.channel_mask, int):
+                eff_n_viz_ch = int(pol.channel_mask).bit_count()
+            else:
+                eff_n_viz_ch = len(DEFAULT_VIZ_CHANNELS) + ((n_shafts + 1) if eff_accum else 0)
+            if max_switch_events > 0:
+                eff_max_sw = int(max_switch_events)
+            elif pol.capture_discrete_events and eff_issues > 0:
+                eff_max_sw = max(
+                    64,
+                    int(math.ceil((eff_issues * 0.0125) * n_shafts * proposal_bound_rate_s)),
+                )
+            else:
+                eff_max_sw = 0
+        else:
+            eff_viz_stride = int(viz_stride or 0)
+            eff_n_viz_ch = int(n_viz_channels)
+            eff_max_sw = int(max_switch_events)
+    else:
+        eff_track = bool(track_extents)
+        eff_rec_frames = bool(record_frames)
+        eff_rec_events = bool(record_events)
+        eff_rec_exp = bool(record_exposure_frames)
+        eff_rec_cmd = bool(record_command_schedules)
+        eff_accum = bool(accumulate_rotor_phases)
+        eff_viz_stride = int(viz_stride or 0)
+        eff_n_viz_ch = int(n_viz_channels)
+        eff_max_sw = int(max_switch_events)
+
     nv = n_internal + n_ports
     view_count = 51 + 3 * n_shafts
+    n_cyc_alloc = max(n_cycles, 1)
     # Hot per-cell SoA state in thread-per-cell mode:
     # x, xc, log_x, inv_x, pred (5*MOL) + d_buf (NV) + delta, dc (2*NS)
-    # + ext, ec (2*NR) + v, err (2*VIEW) + cmd, prop0 (2*N_SHAFTS) + aux (~288 B)
-    doubles_per_cell = (
-        5 * n_internal + nv + 2 * n_pools + 2 * n_cycles + 2 * view_count + 2 * n_shafts
+    # + ext, ec (2*max(NR,1)) + v, err (2*VIEW) + cmd, prop0 (2*N_SHAFTS) + aux (~288 B)
+    hot_doubles_per_cell = (
+        4 * n_internal
+        + (0 if kernel_mode == 1 else (n_internal + nv))
+        + 2 * n_pools
+        + 2 * n_cyc_alloc
+        + 2 * view_count
+        + 2 * n_shafts
     )
-    if track_extents:
-        doubles_per_cell += 2 * n_reactions
-    bytes_per_cell = 8 * doubles_per_cell + 288
+    if eff_track:
+        hot_doubles_per_cell += 2 * n_reactions
+    if eff_accum:
+        hot_doubles_per_cell += 2 * (n_shafts + 1)
+    bytes_per_cell = 8 * hot_doubles_per_cell + 288
+
+    # Full per-cell device VRAM estimate (hot state + outputs + duration/tier buffers)
+    final_out_doubles = (
+        view_count
+        + n_pools
+        + n_internal
+        + n_cyc_alloc
+        + (n_reactions if eff_track else 0)
+        + 4
+        + ((n_shafts + 1) if eff_accum else 0)
+    )
+    vram_bytes_per_cell = bytes_per_cell + 8 * final_out_doubles + 64
+    if eff_issues > 0:
+        eff_sec = eff_issues * 0.0125
+        # Kicks [n_issues] + noise [n_issues + 1]
+        vram_bytes_per_cell += 8 * (2 * eff_issues + 1)
+        if marks_per_cell is not None:
+            est_marks = max(0, int(marks_per_cell))
+        else:
+            # Enter + exit marks per shaft at proposal_bound_rate_s with safety headroom
+            est_marks = int(math.ceil(2.2 * eff_sec * n_shafts * proposal_bound_rate_s))
+        vram_bytes_per_cell += est_marks * 7 * 8
+        if has_imposed:
+            vram_bytes_per_cell += 8 * (eff_issues + 1) * n_shafts
+        if has_levels:
+            vram_bytes_per_cell += 8 * eff_frames
+        if eff_rec_events:
+            event_width = 20 + 2 * n_shafts
+            vram_bytes_per_cell += est_marks * event_width * 8
+        if eff_rec_cmd:
+            vram_bytes_per_cell += 2 * 8 * (eff_issues + 1) * n_shafts
+        if eff_rec_exp:
+            vram_bytes_per_cell += 8 * (eff_frames + 1)
+        if eff_rec_frames:
+            frame_doubles = (
+                view_count
+                + n_pools
+                + n_internal
+                + n_cyc_alloc
+                + (n_reactions if eff_track else 0)
+            )
+            vram_bytes_per_cell += 8 * (eff_frames + 1) * frame_doubles
+        if eff_viz_stride > 0 and eff_n_viz_ch > 0:
+            n_viz_frames = (eff_frames // eff_viz_stride) + 1
+            vram_bytes_per_cell += 8 * n_viz_frames * eff_n_viz_ch
+        if eff_max_sw > 0:
+            vram_bytes_per_cell += eff_max_sw * 4 * 8 + 4
+
     budget = int(l2_cache_bytes * l2_target_fraction)
-    if sm_count is not None:
+    wave: int | None = None
+    if kernel_mode == 1:
+        aligned = batch_size
+    elif sm_count is not None:
         if sm_count <= 0:
             raise ValueError(f"sm_count must be positive, got {sm_count!r}")
         wave = int(sm_count) * int(threads_per_block)
         l2_waves = max(int(min_sm_waves), budget // max(bytes_per_cell * wave, 1))
         aligned = l2_waves * wave
-        if total_global_mem_bytes is not None and total_global_mem_bytes > 0:
-            vram_budget = int(0.45 * total_global_mem_bytes)
-            vram_waves = max(1, vram_budget // max(bytes_per_cell * wave, 1))
-            aligned = min(aligned, vram_waves * wave)
     else:
         raw_chunk = max(warp_align, budget // max(bytes_per_cell, 1))
         aligned = max(warp_align, (raw_chunk // warp_align) * warp_align)
-    chunk_size = min(batch_size, aligned)
+
+    vram_budget: int | None = None
+    if total_global_mem_bytes is not None and total_global_mem_bytes > 0:
+        vram_budget = max(
+            1, int(vram_target_fraction * total_global_mem_bytes) - int(fixed_vram_bytes)
+        )
+        max_cells_vram = max(1, vram_budget // max(vram_bytes_per_cell, 1))
+        if wave is not None and max_cells_vram >= wave:
+            vram_aligned = (max_cells_vram // wave) * wave
+        elif max_cells_vram >= warp_align:
+            vram_aligned = (max_cells_vram // warp_align) * warp_align
+        elif max_cells_vram >= threads_per_block:
+            vram_aligned = (max_cells_vram // threads_per_block) * threads_per_block
+        else:
+            vram_aligned = max_cells_vram
+        aligned = min(aligned, max(1, vram_aligned))
+
+    chunk_size = min(batch_size, max(1, aligned))
     n_chunks = (batch_size + chunk_size - 1) // chunk_size
     return L2ChunkPlan(
         total_batch=batch_size,
@@ -1166,6 +1467,9 @@ def plan_l2_batch_chunk(
         bytes_per_cell=bytes_per_cell,
         l2_cache_bytes=l2_cache_bytes,
         estimated_chunk_working_set_bytes=chunk_size * bytes_per_cell,
+        vram_bytes_per_cell=vram_bytes_per_cell,
+        estimated_chunk_vram_bytes=chunk_size * vram_bytes_per_cell + int(fixed_vram_bytes),
+        vram_budget_bytes=vram_budget,
     )
 
 
@@ -1667,6 +1971,28 @@ class FusedGraphIR:
             errors.append(f"n_classes must be >= 1, got {self.n_classes}")
         else:
             sig = self.signaling
+            if len(sig.class_names) != self.n_classes:
+                errors.append(
+                    f"signaling.class_names length {len(sig.class_names)} != "
+                    f"n_classes ({self.n_classes})"
+                )
+            if any(int(c) < 0 for c in sig.class_site_counts):
+                errors.append(
+                    "signaling.class_site_counts contains negative entries: "
+                    f"{sig.class_site_counts!r}"
+                )
+            if sig.mark_class.shape != (self.total_sites,):
+                errors.append(
+                    f"signaling.mark_class shape {sig.mark_class.shape} != ({self.total_sites},)"
+                )
+            if sig.mark_weight.shape != (self.total_sites,):
+                errors.append(
+                    f"signaling.mark_weight shape {sig.mark_weight.shape} != ({self.total_sites},)"
+                )
+            if sig.demand.shape != (4, self.total_sites):
+                errors.append(
+                    f"signaling.demand shape {sig.demand.shape} != (4, {self.total_sites})"
+                )
             if sig.mixture.shape != (self.n_classes, self.n_classes):
                 errors.append(
                     f"signaling.mixture shape {sig.mixture.shape} != "
@@ -1760,6 +2086,8 @@ class FusedGraphIR:
         # Declarative species/pools vs lowered arrays consistency
         if len(self.species) == self.n_species_total:
             for i, sp in enumerate(self.species):
+                if sp.id != i:
+                    errors.append(f"species[{i}] ({sp.name}) has non-contiguous id={sp.id}")
                 if not (
                     math.isfinite(sp.valence)
                     and math.isfinite(sp.mu0)
@@ -1788,6 +2116,8 @@ class FusedGraphIR:
                         )
         if len(self.pools) == self.n_pools:
             for i, pl in enumerate(self.pools):
+                if pl.id != i:
+                    errors.append(f"pools[{i}] ({pl.name}) has non-contiguous id={pl.id}")
                 if not (
                     math.isfinite(pl.valence)
                     and math.isfinite(pl.mu0)
@@ -1820,8 +2150,14 @@ class FusedGraphIR:
         site_lo = sf if sf >= 0 else -1
         site_hi = (sf + self.total_sites) if sf >= 0 else -1
         n_gates = 4 + 2 * self.n_shafts
+        write_range_valid = (
+            0 <= sr.write_first <= sr.write_end <= self.n_reactions
+            and (sr.write_end - sr.write_first) % 2 == 0
+        )
 
-        for r in self.reactions:
+        for rxn_pos, r in enumerate(self.reactions):
+            if r.id != rxn_pos:
+                errors.append(f"reactions[{rxn_pos}] ({r.name}) has non-contiguous id={r.id}")
             max_lhs = max(max_lhs, len(r.reactants))
             max_rhs = max(max_rhs, len(r.products))
             if r.modifier.kind not in VALID_MODIFIER_KINDS:
@@ -1832,13 +2168,33 @@ class FusedGraphIR:
                     f"rxn {r.id} ({r.name}): modifier.gate_id={r.modifier.gate_id} "
                     f"out of range [0, {n_gates})"
                 )
-            if r.modifier.kind == "rotor_direction_gate" and not (
-                0 <= r.modifier.shaft < self.n_shafts
-            ):
-                errors.append(
-                    f"rxn {r.id} ({r.name}): rotor_direction_gate shaft={r.modifier.shaft} "
-                    f"out of range [0, {self.n_shafts})"
-                )
+            if r.modifier.kind == "rotor_direction_gate":
+                if not (0 <= r.modifier.shaft < self.n_shafts):
+                    errors.append(
+                        f"rxn {r.id} ({r.name}): rotor_direction_gate shaft={r.modifier.shaft} "
+                        f"out of range [0, {self.n_shafts})"
+                    )
+                if r.modifier.gate_id != 0:
+                    errors.append(
+                        f"rxn {r.id} ({r.name}): rotor_direction_gate requires gate_id=0, "
+                        f"got {r.modifier.gate_id}"
+                    )
+            elif r.modifier.kind in ("mass_action", "power_binding", "precursor_renewal"):
+                if r.modifier.gate_id != 0:
+                    errors.append(
+                        f"rxn {r.id} ({r.name}): modifier kind {r.modifier.kind!r} requires "
+                        f"gate_id=0, got {r.modifier.gate_id}"
+                    )
+                if (
+                    r.modifier.kind == "power_binding"
+                    and self.signaling.power_binding_enabled
+                    and r.modifier.exponent != self.signaling.binding_exponent
+                ):
+                    errors.append(
+                        f"rxn {r.id} ({r.name}): power_binding exponent={r.modifier.exponent} "
+                        "disagrees with signaling.binding_exponent="
+                        f"{self.signaling.binding_exponent}"
+                    )
             if not (
                 math.isfinite(r.k_fwd)
                 and math.isfinite(r.k_rev)
@@ -1856,7 +2212,13 @@ class FusedGraphIR:
                 q_lhs = sum(valences[i] for i in r.reactants)
                 q_rhs = sum(valences[i] for i in r.products)
                 max_q_err = max(max_q_err, abs(q_rhs - q_lhs))
-            if site_lo >= 0 and r.modifier.kind != "site_write_erase":
+            in_write_block = write_range_valid and (sr.write_first <= rxn_pos < sr.write_end)
+            if not in_write_block and r.modifier.kind == "site_write_erase":
+                errors.append(
+                    f"rxn {r.id} ({r.name}): site_write_erase reaction lies outside "
+                    f"[write_first={sr.write_first}, write_end={sr.write_end})"
+                )
+            if site_lo >= 0 and self.total_sites > 0 and not in_write_block:
                 if any(site_lo <= idx < site_hi for idx in (*r.reactants, *r.products)):
                     non_site_hits_sites = True
 
@@ -1869,8 +2231,13 @@ class FusedGraphIR:
                 "A non-site reaction touches species inside the covalent site hypercube block"
             )
 
-        # Validate contiguous site classes, cofactors, and pair ordering when site pairs exist
-        if self.n_pairs > 0:
+        # Validate contiguous site classes, cofactors, and exact pair equations
+        if self.n_pairs == 0:
+            if len(self.signaling.writing_class) != 0 or len(self.signaling.site_access) != 0:
+                errors.append(
+                    "n_pairs == 0 requires empty signaling.writing_class and site_access"
+                )
+        elif self.n_pairs > 0:
             if self.n_classes <= 0 or self.total_sites <= 0:
                 errors.append("n_pairs > 0 requires n_classes > 0 and total_sites > 0")
             if sr.site_first < 0 or sr.site_first + self.total_sites > self.n_internal:
@@ -1898,6 +2265,24 @@ class FusedGraphIR:
                     f"n_pairs > 0 requires 0 <= signal_roles.erase_product_idx < "
                     f"{self.n_internal}, got {sr.erase_product_idx}"
                 )
+            if sr.donor_idx == sr.byproduct_idx:
+                errors.append("signal_roles.donor_idx must differ from byproduct_idx")
+            if sr.erase_cosubstrate_idx == sr.erase_product_idx:
+                errors.append(
+                    "signal_roles.erase_cosubstrate_idx must differ from erase_product_idx"
+                )
+            if site_lo >= 0 and self.total_sites > 0:
+                for cname, cidx in (
+                    ("donor_idx", sr.donor_idx),
+                    ("byproduct_idx", sr.byproduct_idx),
+                    ("erase_cosubstrate_idx", sr.erase_cosubstrate_idx),
+                    ("erase_product_idx", sr.erase_product_idx),
+                ):
+                    if site_lo <= cidx < site_hi:
+                        errors.append(
+                            f"signal_roles.{cname}={cidx} must not lie inside site block "
+                            f"[{site_lo}, {site_hi})"
+                        )
             if (
                 len(self.signaling.writing_class) != 2 * self.n_pairs
                 or len(self.signaling.site_access) != 2 * self.n_pairs
@@ -1916,26 +2301,134 @@ class FusedGraphIR:
                     )
                 if int(pair_cls.min()) < 0 or int(pair_cls.max()) >= self.n_classes:
                     errors.append("Site write/erase pair class index out of range")
+                cls_site_off: list[int] = []
+                cls_site_cnt: list[int] = []
                 off = 0
                 for cls_id, cnt in enumerate(self.signaling.class_site_counts):
-                    if not np.all(self.signaling.mark_class[off : off + cnt] == cls_id):
+                    cnt_i = int(cnt)
+                    cls_site_off.append(off)
+                    cls_site_cnt.append(cnt_i)
+                    if (
+                        len(self.signaling.mark_class) == self.total_sites
+                        and cnt_i > 0
+                        and not np.all(self.signaling.mark_class[off : off + cnt_i] == cls_id)
+                    ):
                         errors.append(f"Site mark_class block for class {cls_id} is not contiguous")
-                    off += cnt
-                if 0 <= sr.write_first <= sr.write_end <= self.n_reactions and site_lo >= 0:
+                    off += cnt_i
+                if write_range_valid and site_lo >= 0:
                     for p in range(self.n_pairs):
-                        rw = self.reactions[sr.write_first + 2 * p]
-                        if not rw.reactants or not rw.products:
+                        j = 2 * p
+                        rw = self.reactions[sr.write_first + j]
+                        re = self.reactions[sr.write_first + j + 1]
+                        cls_w = int(self.signaling.writing_class[j])
+                        cls_e = int(self.signaling.writing_class[j + 1])
+                        if cls_w != cls_e:
                             errors.append(
-                                f"Site write reaction {rw.id} has empty reactants/products"
+                                f"Site pair {p}: writing_class[{j}]={cls_w} != "
+                                f"writing_class[{j + 1}]={cls_e}"
                             )
-                        elif not (
-                            site_lo <= rw.reactants[0] < site_hi
-                            and site_lo <= rw.products[0] < site_hi
+                        if rw.modifier.kind != "site_write_erase" or rw.modifier.direction != 0:
+                            errors.append(
+                                f"Site pair {p} write rxn {rw.id} ({rw.name}): expected "
+                                f"modifier kind='site_write_erase', direction=0; got "
+                                f"kind={rw.modifier.kind!r}, direction={rw.modifier.direction}"
+                            )
+                        if re.modifier.kind != "site_write_erase" or re.modifier.direction != 1:
+                            errors.append(
+                                f"Site pair {p} erase rxn {re.id} ({re.name}): expected "
+                                f"modifier kind='site_write_erase', direction=1; got "
+                                f"kind={re.modifier.kind!r}, direction={re.modifier.direction}"
+                            )
+                        if rw.modifier.gate_id != 0 or re.modifier.gate_id != 0:
+                            errors.append(
+                                f"Site pair {p}: write/erase modifiers must have gate_id=0"
+                            )
+                        if rw.modifier.team_class != cls_w or re.modifier.team_class != cls_w:
+                            errors.append(
+                                f"Site pair {p}: reaction team_class "
+                                f"({rw.modifier.team_class}, {re.modifier.team_class}) disagrees "
+                                f"with signaling.writing_class ({cls_w}, {cls_e})"
+                            )
+                        acc_w = float(self.signaling.site_access[j])
+                        acc_e = float(self.signaling.site_access[j + 1])
+                        if not (math.isfinite(acc_w) and acc_w >= 0.0) or not math.isclose(
+                            rw.modifier.site_access, acc_w, rel_tol=0.0, abs_tol=1e-12
                         ):
                             errors.append(
-                                f"Site pair {p} endpoints ({rw.reactants[0]}, {rw.products[0]}) "
+                                f"Site pair {p} write rxn {rw.id}: modifier.site_access="
+                                f"{rw.modifier.site_access} disagrees with site_access[{j}]={acc_w}"
+                            )
+                        if not (math.isfinite(acc_e) and acc_e >= 0.0) or not math.isclose(
+                            re.modifier.site_access, acc_e, rel_tol=0.0, abs_tol=1e-12
+                        ):
+                            errors.append(
+                                f"Site pair {p} erase rxn {re.id}: modifier.site_access="
+                                f"{re.modifier.site_access} disagrees with "
+                                f"site_access[{j + 1}]={acc_e}"
+                            )
+                        if len(rw.reactants) != 2 or len(rw.products) != 2:
+                            errors.append(
+                                f"Site pair {p} write rxn {rw.id} ({rw.name}): must have exact "
+                                f"stoichiometry (lo_site, donor) -> (hi_site, byproduct), got "
+                                f"{rw.reactants} -> {rw.products}"
+                            )
+                            continue
+                        if len(re.reactants) != 2 or len(re.products) != 2:
+                            errors.append(
+                                f"Site pair {p} erase rxn {re.id} ({re.name}): must have exact "
+                                f"stoichiometry (hi_site, erase_cosubstrate) -> "
+                                f"(lo_site, erase_product), got {re.reactants} -> {re.products}"
+                            )
+                            continue
+                        lo_sp = rw.reactants[0]
+                        hi_sp = rw.products[0]
+                        if rw.reactants != (lo_sp, sr.donor_idx) or rw.products != (
+                            hi_sp,
+                            sr.byproduct_idx,
+                        ):
+                            errors.append(
+                                f"Site pair {p} write rxn {rw.id} ({rw.name}): cofactors do not "
+                                f"match (lo, donor={sr.donor_idx}) -> "
+                                f"(hi, byproduct={sr.byproduct_idx}); got "
+                                f"{rw.reactants} -> {rw.products}"
+                            )
+                        if re.reactants != (hi_sp, sr.erase_cosubstrate_idx) or re.products != (
+                            lo_sp,
+                            sr.erase_product_idx,
+                        ):
+                            errors.append(
+                                f"Site pair {p} erase rxn {re.id} ({re.name}): endpoints/cofactors "
+                                f"({re.reactants} -> {re.products}) do not match exact reverse of "
+                                f"write rxn {rw.id} (expected "
+                                f"({hi_sp}, {sr.erase_cosubstrate_idx}) -> "
+                                f"({lo_sp}, {sr.erase_product_idx}))"
+                            )
+                        if lo_sp == hi_sp:
+                            errors.append(
+                                f"Site pair {p} has identical lo and hi site species {lo_sp}"
+                            )
+                        if not (site_lo <= lo_sp < site_hi and site_lo <= hi_sp < site_hi):
+                            errors.append(
+                                f"Site pair {p} endpoints ({lo_sp}, {hi_sp}) "
                                 f"outside site block [{site_lo}, {site_hi})"
                             )
+                        elif 0 <= cls_w < self.n_classes:
+                            cls_lo = sr.site_first + cls_site_off[cls_w]
+                            cls_hi = cls_lo + cls_site_cnt[cls_w]
+                            if not (cls_lo <= lo_sp < cls_hi and cls_lo <= hi_sp < cls_hi):
+                                errors.append(
+                                    f"Site pair {p} endpoints ({lo_sp}, {hi_sp}) lie outside "
+                                    f"declared class {cls_w} site slice [{cls_lo}, {cls_hi}) "
+                                    f"(class-local indices ({lo_sp - cls_lo}, {hi_sp - cls_lo}))"
+                                )
+                            elif len(self.signaling.mark_class) == self.total_sites:
+                                mc_lo = int(self.signaling.mark_class[lo_sp - sr.site_first])
+                                mc_hi = int(self.signaling.mark_class[hi_sp - sr.site_first])
+                                if mc_lo != cls_w or mc_hi != cls_w:
+                                    errors.append(
+                                        f"Site pair {p} endpoints ({lo_sp}, {hi_sp}) mark_class "
+                                        f"({mc_lo}, {mc_hi}) != declared pair class {cls_w}"
+                                    )
 
         # Check stoichiometry vs inventory rows (if supplied)
         max_inv_err = 0.0
@@ -1946,7 +2439,17 @@ class FusedGraphIR:
                 errors.append(f"Moiety/protein inventory imbalance: {max_inv_err:.3e}")
 
         # Check active cycle consistency between declarative specs and lowered arrays
+        if self.inside_nu.shape != (self.n_cycles, self.n_pools):
+            errors.append(
+                f"inside_nu shape {self.inside_nu.shape} != ({self.n_cycles}, {self.n_pools})"
+            )
+        if self.outside_nu.shape != (self.n_cycles, self.n_pools):
+            errors.append(
+                f"outside_nu shape {self.outside_nu.shape} != ({self.n_cycles}, {self.n_pools})"
+            )
         for k, c in enumerate(self.cycles):
+            if c.id != k:
+                errors.append(f"cycles[{k}] ({c.name}) has non-contiguous id={c.id}")
             if k < self.n_cycles:
                 cap_arr = float(self.capacity[k])
                 sh_arr = float(self.share[k])
@@ -1971,6 +2474,44 @@ class FusedGraphIR:
                             f"Cycle {k} ({c.name}) {field_nm}={spec_v} disagrees with "
                             f"lowered array {arr_v}"
                         )
+                if self.inside_nu.shape == (self.n_cycles, self.n_pools):
+                    spec_in = np.zeros(self.n_pools, dtype=np.float64)
+                    for pidx, nu_v in c.inside_nu:
+                        if not (0 <= pidx < self.n_pools and math.isfinite(nu_v)):
+                            errors.append(
+                                f"Cycle {k} ({c.name}) invalid inside_nu entry ({pidx}, {nu_v})"
+                            )
+                        else:
+                            spec_in[pidx] += float(nu_v)
+                    if not np.allclose(spec_in, self.inside_nu[k], rtol=0.0, atol=1e-12):
+                        errors.append(
+                            f"Cycle {k} ({c.name}) inside_nu disagrees with lowered array"
+                        )
+                if self.outside_nu.shape == (self.n_cycles, self.n_pools):
+                    spec_out = np.zeros(self.n_pools, dtype=np.float64)
+                    for pidx, nu_v in c.outside_nu:
+                        if not (0 <= pidx < self.n_pools and math.isfinite(nu_v)):
+                            errors.append(
+                                f"Cycle {k} ({c.name}) invalid outside_nu entry ({pidx}, {nu_v})"
+                            )
+                        else:
+                            spec_out[pidx] += float(nu_v)
+                    if not np.allclose(spec_out, self.outside_nu[k], rtol=0.0, atol=1e-12):
+                        errors.append(
+                            f"Cycle {k} ({c.name}) outside_nu disagrees with lowered array"
+                        )
+                if self.km.ndim == 2 and self.km.shape[0] == self.n_cycles:
+                    for m in range(self.nk):
+                        km_v = float(self.km[k, m])
+                        if km_v < 0.0:
+                            errors.append(f"Cycle {k} ({c.name}) negative km[{k},{m}]={km_v}")
+                        elif km_v > 0.0:
+                            sid = int(self.sat_index[k, m])
+                            if not (0 <= sid < 2 * self.n_pools):
+                                errors.append(
+                                    f"Cycle {k} ({c.name}) sat_index[{k},{m}]={sid} "
+                                    f"out of range [0, {2 * self.n_pools})"
+                                )
                 if (c.active or cap_arr != 0.0) and not (sh_arr > 0.0 and c.share > 0.0):
                     errors.append(
                         f"Active cycle {k} ({c.name}) requires positive share, "
@@ -2134,32 +2675,136 @@ class FusedGraphIR:
             )
             else "quick"
         )
-        B = int(final_x.shape[0])
-        seed_x = np.asarray(seed_x, dtype=np.float64)
-        seed_delta = np.asarray(seed_delta, dtype=np.float64)
+
+        # Strict pre-arithmetic shape & dimension validation (never allow implicit broadcasting)
+        seed_x_arr = np.asarray(seed_x, dtype=np.float64)
+        seed_delta_arr = np.asarray(seed_delta, dtype=np.float64)
+        final_x_arr = np.asarray(final_x, dtype=np.float64)
+        final_delta_arr = np.asarray(final_delta, dtype=np.float64)
+        final_view_arr = np.asarray(final_view, dtype=np.float64)
+
+        if seed_x_arr.ndim != 1 or seed_x_arr.shape != (self.n_internal,):
+            raise ValueError(
+                f"seed_x shape {seed_x_arr.shape} != expected ({self.n_internal},)"
+            )
+        if not (np.all(np.isfinite(seed_x_arr)) and np.all(seed_x_arr > 0.0)):
+            raise ValueError("seed_x must contain finite strictly positive concentrations")
+        if seed_delta_arr.ndim != 1 or seed_delta_arr.shape != (self.n_pools,):
+            raise ValueError(
+                f"seed_delta shape {seed_delta_arr.shape} != expected ({self.n_pools},)"
+            )
+        if not np.all(np.isfinite(seed_delta_arr)):
+            raise ValueError("seed_delta must contain finite values")
+        if not np.all((self.model_initial + seed_delta_arr) > 0.0):
+            raise ValueError("model_initial + seed_delta must be strictly positive")
+
+        if (
+            final_x_arr.ndim != 2
+            or final_x_arr.shape[0] < 1
+            or final_x_arr.shape[1] != self.n_internal
+        ):
+            raise ValueError(
+                f"final_x must have shape (B, {self.n_internal}) with B >= 1, "
+                f"got {final_x_arr.shape}"
+            )
+        B = int(final_x_arr.shape[0])
+
+        if final_delta_arr.ndim != 2 or final_delta_arr.shape != (B, self.n_pools):
+            raise ValueError(
+                f"final_delta shape {final_delta_arr.shape} != expected ({B}, {self.n_pools})"
+            )
+        if final_view_arr.ndim != 2 or final_view_arr.shape[0] != B or final_view_arr.shape[1] < 1:
+            raise ValueError(
+                f"final_view must have shape ({B}, >=1), got {final_view_arr.shape}"
+            )
+
+        extents_arr: np.ndarray | None = None
+        if final_extents is not None:
+            extents_arr = np.asarray(final_extents, dtype=np.float64)
+            if extents_arr.ndim != 2 or extents_arr.shape != (B, self.n_reactions):
+                raise ValueError(
+                    f"final_extents shape {extents_arr.shape} != expected ({B}, {self.n_reactions})"
+                )
+        cycles_arr: np.ndarray | None = None
+        if final_cycles is not None:
+            cycles_arr = np.asarray(final_cycles, dtype=np.float64)
+            if cycles_arr.ndim != 2 or cycles_arr.shape != (B, self.n_cycles):
+                raise ValueError(
+                    f"final_cycles shape {cycles_arr.shape} != expected ({B}, {self.n_cycles})"
+                )
+
+        if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
+            if (
+                self.inventory_matrix.ndim != 2
+                or self.inventory_matrix.shape[1] != self.n_internal
+            ):
+                raise ValueError(
+                    f"inventory_matrix shape {self.inventory_matrix.shape} incompatible with "
+                    f"n_internal={self.n_internal}"
+                )
+
+        required_view_keys = [
+            "voltage_mV",
+            "body_heat_pJ",
+            "reaction_heat_pJ",
+            "shaft_work_pJ",
+            "bath_pJ",
+            "additional_bath_pJ",
+            "minimum_energy_ratio",
+            "minimum_biochemical_uM",
+        ]
+        if extents_arr is not None and cycles_arr is not None:
+            required_view_keys.extend(
+                ("leak_mM", "shaft_mM", "reference_log_substrate", "molecular_log_substrate")
+            )
+        optional_view_keys = (
+            "minimum_pool_mM",
+            "minimum_acceptor_mM",
+            "minimum_step_heat_pJ",
+            "energy_ratio",
+        )
+        n_view_cols = int(final_view_arr.shape[1])
+
+        def _view_col(name: str) -> np.ndarray:
+            if name not in view_row:
+                raise ValueError(f"view_row missing required column {name!r}")
+            idx = view_row[name]
+            if isinstance(idx, (bool, np.bool_)) or not isinstance(idx, (int, np.integer)):
+                raise ValueError(f"view_row[{name!r}] must be an integer index, got {idx!r}")
+            idx_i = int(idx)
+            if not (0 <= idx_i < n_view_cols):
+                raise ValueError(
+                    f"view_row[{name!r}]={idx_i} out of bounds for final_view with "
+                    f"{n_view_cols} columns"
+                )
+            return final_view_arr[:, idx_i]
+
+        required_cols = {k: _view_col(k) for k in required_view_keys}
+        optional_cols = {k: _view_col(k) for k in optional_view_keys if k in view_row}
+
         unmeasured: list[str] = []
 
         # 1. Moiety / protein inventories (if provided)
         inv_err = 0.0
         if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
-            inv_err = float(np.max(np.abs((final_x - seed_x[None, :]) @ self.inventory_matrix.T)))
+            inv_err = float(
+                np.max(np.abs((final_x_arr - seed_x_arr[None, :]) @ self.inventory_matrix.T))
+            )
 
         # 2. Full reaction stoichiometry closure (when extents tracked)
         stoich_err: float | None
-        if final_extents is not None:
-            recon_x = seed_x[None, :] + final_extents @ self.stoichiometry_internal().T
-            stoich_err = float(np.max(np.abs(final_x - recon_x)))
+        if extents_arr is not None:
+            recon_x = seed_x_arr[None, :] + extents_arr @ self.stoichiometry_internal().T
+            stoich_err = float(np.max(np.abs(final_x_arr - recon_x)))
         else:
             stoich_err = None
             unmeasured.append("stoich_uM")
 
         # 3. Membrane charge & voltage relation Q = C * delta_psi
         cap = self.capacitor
-        sig_charge = 0.001 * ((final_x - self.signal0[None, :]) @ self.signal_z)
-        voltage = cap.v0 + cap.voltage_scale * (final_delta @ self.pool_valence + sig_charge)
-        volt_err_mV = float(
-            np.max(np.abs(voltage * 1000.0 - final_view[:, view_row["voltage_mV"]]))
-        )
+        sig_charge = 0.001 * ((final_x_arr - self.signal0[None, :]) @ self.signal_z)
+        voltage = cap.v0 + cap.voltage_scale * (final_delta_arr @ self.pool_valence + sig_charge)
+        volt_err_mV = float(np.max(np.abs(voltage * 1000.0 - required_cols["voltage_mV"])))
 
         # 4. Independent pool & boundary-work reconstruction (when cycles + extents available)
         h_idx = self.pool_roles.proton_pool
@@ -2169,27 +2814,27 @@ class FusedGraphIR:
         cell_work_err: float | None = None
         net_work_err: float | None = None
 
-        if final_extents is not None and final_cycles is not None:
+        if extents_arr is not None and cycles_arr is not None:
             s_ports = self.stoichiometry_ports()
-            port_delta_mM = 0.001 * (final_extents @ s_ports.T)
+            port_delta_mM = 0.001 * (extents_arr @ s_ports.T)
             pool_from_ports = np.zeros((B, self.n_pools), dtype=np.float64)
             for j in range(self.n_ports):
                 if int(self.port_external[j]) == 0:
                     pool_from_ports[:, int(self.port_map[j])] += port_delta_mM[:, j]
-            recon_delta = seed_delta[None, :] + final_cycles @ self.inside_nu + pool_from_ports
-            proton_xch = final_view[:, view_row["leak_mM"]] + final_view[:, view_row["shaft_mM"]]
+            recon_delta = seed_delta_arr[None, :] + cycles_arr @ self.inside_nu + pool_from_ports
+            proton_xch = required_cols["leak_mM"] + required_cols["shaft_mM"]
             recon_delta[:, h_idx] += proton_xch
-            pools_err = float(np.max(np.abs(final_delta - recon_delta)))
+            pools_err = float(np.max(np.abs(final_delta_arr - recon_delta)))
 
-            boundary_mM = -(final_cycles @ self.outside_nu)
+            boundary_mM = -(cycles_arr @ self.outside_nu)
             boundary_mM[:, h_idx] += proton_xch
             mu_eff = self.mu_out.copy()
             mu_eff[f_idx] = self.mu_out[f_idx] - math.log(1000.0 * float(self.outside[f_idx]))
             recon_body_bath = (
-                boundary_mM @ mu_eff + final_view[:, view_row["reference_log_substrate"]]
+                boundary_mM @ mu_eff + required_cols["reference_log_substrate"]
             ) * cap.gibbs_scale
             cell_work_err = float(
-                np.max(np.abs(final_view[:, view_row["bath_pJ"]] - recon_body_bath))
+                np.max(np.abs(required_cols["bath_pJ"] - recon_body_bath))
             )
 
             recon_mol_bath = np.zeros(B, dtype=np.float64)
@@ -2201,7 +2846,7 @@ class FusedGraphIR:
                 if pm == f_idx:
                     recon_mol_bath += (
                         -port_delta_mM[:, j] * mu_p
-                        + final_view[:, view_row["molecular_log_substrate"]]
+                        + required_cols["molecular_log_substrate"]
                     ) * cap.gibbs_scale
                 else:
                     recon_mol_bath += (
@@ -2210,64 +2855,123 @@ class FusedGraphIR:
                         * cap.gibbs_scale
                     )
             net_work_err = float(
-                np.max(np.abs(final_view[:, view_row["additional_bath_pJ"]] - recon_mol_bath))
+                np.max(np.abs(required_cols["additional_bath_pJ"] - recon_mol_bath))
             )
             bath = recon_body_bath + recon_mol_bath
         else:
             unmeasured.extend(("pools_mM", "cell_work_pJ", "network_work_pJ"))
-            bath = (
-                final_view[:, view_row["bath_pJ"]]
-                + final_view[:, view_row["additional_bath_pJ"]]
-            )
+            bath = required_cols["bath_pJ"] + required_cols["additional_bath_pJ"]
 
         # 5. World free-energy closure: dG_fuel + dG_signal + heat + shaft_work - bath = 0
+        x_phys_ok = bool(np.all(np.isfinite(final_x_arr)) and np.all(final_x_arr > 0.0))
         mu_sig = self.signal_mu[: self.n_internal]
         g_sig_seed = (
-            0.001 * cap.gibbs_scale * float(np.sum(seed_x * (mu_sig + np.log(seed_x) - 1.0)))
+            0.001
+            * cap.gibbs_scale
+            * float(np.sum(seed_x_arr * (mu_sig + np.log(seed_x_arr) - 1.0)))
         )
-        g_sig_final = 0.001 * cap.gibbs_scale * np.sum(
-            final_x * (mu_sig[None, :] + np.log(final_x) - 1.0), axis=1
-        )
-        dG_sig = g_sig_final - g_sig_seed
 
         ref = self.gibbs_ref
         log_ref = np.log(ref)
         mu_fuel = self.gibbs_mu
 
-        def fuel_gibbs_batch(d_mat: np.ndarray, x_mat: np.ndarray) -> np.ndarray:
+        def fuel_gibbs_batch(d_mat: np.ndarray, x_mat: np.ndarray) -> tuple[np.ndarray, bool]:
             tot = self.model_initial[None, :] + d_mat
             h_tot = tot[:, h_idx]
             den = cap.kd + cap.buffer_total - h_tot
-            h_free = 2.0 * cap.kd * h_tot / (den + np.sqrt(den * den + 4.0 * cap.kd * h_tot))
-            bound = h_tot - h_free
-            free_mat = tot.copy()
-            free_mat[:, h_idx] = h_free
-            free_mat[:, b_idx] -= bound
-            n_all = np.concatenate([free_mat, bound[:, None]], axis=1)
-            d = n_all - ref[None, :]
-            xlog = np.where(
-                n_all != 0.0,
-                n_all * (np.log(np.maximum(n_all, 1e-300)) - log_ref[None, :]),
-                0.0,
+            with np.errstate(divide="ignore", invalid="ignore"):
+                h_free = 2.0 * cap.kd * h_tot / (den + np.sqrt(den * den + 4.0 * cap.kd * h_tot))
+                bound = h_tot - h_free
+                free_mat = tot.copy()
+                free_mat[:, h_idx] = h_free
+                free_mat[:, b_idx] -= bound
+                phys_ok = bool(
+                    np.all(np.isfinite(d_mat))
+                    and np.all(np.isfinite(tot))
+                    and np.all(tot > 0.0)
+                    and np.all(np.isfinite(free_mat))
+                    and np.all(free_mat > 0.0)
+                    and np.all(np.isfinite(bound))
+                    and np.all(bound >= 0.0)
+                )
+                n_all = np.concatenate([free_mat, bound[:, None]], axis=1)
+                d = n_all - ref[None, :]
+                xlog = np.where(
+                    n_all > 0.0,
+                    n_all * (np.log(np.where(n_all > 0.0, n_all, 1.0)) - log_ref[None, :]),
+                    0.0,
+                )
+                g_chem = cap.gibbs_scale * np.sum(d * mu_fuel[None, :] + xlog - d, axis=1)
+                q_s = 0.001 * ((x_mat - self.signal0[None, :]) @ self.signal_z)
+                v_now = cap.v0 + cap.voltage_scale * (d_mat @ self.pool_valence + q_s)
+                g_tot = g_chem + 0.5 * cap.capacitance * 1e12 * (v_now - cap.v0) * (v_now + cap.v0)
+            return g_tot, phys_ok
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            g_sig_final = 0.001 * cap.gibbs_scale * np.sum(
+                final_x_arr * (mu_sig[None, :] + np.log(final_x_arr) - 1.0), axis=1
             )
-            g_chem = cap.gibbs_scale * np.sum(d * mu_fuel[None, :] + xlog - d, axis=1)
-            q_s = 0.001 * ((x_mat - self.signal0[None, :]) @ self.signal_z)
-            v_now = cap.v0 + cap.voltage_scale * (d_mat @ self.pool_valence + q_s)
-            return g_chem + 0.5 * cap.capacitance * 1e12 * (v_now - cap.v0) * (v_now + cap.v0)
+        dG_sig = g_sig_final - g_sig_seed
 
-        g_fuel_seed = fuel_gibbs_batch(seed_delta[None, :], seed_x[None, :])[0]
-        g_fuel_final = fuel_gibbs_batch(final_delta, final_x)
-        dG_fuel = g_fuel_final - g_fuel_seed
+        g_fuel_seed_arr, seed_phys_ok = fuel_gibbs_batch(
+            seed_delta_arr[None, :], seed_x_arr[None, :]
+        )
+        g_fuel_final, delta_phys_ok = fuel_gibbs_batch(final_delta_arr, final_x_arr)
+        dG_fuel = g_fuel_final - g_fuel_seed_arr[0]
 
-        heat = final_view[:, view_row["body_heat_pJ"]] + final_view[:, view_row["reaction_heat_pJ"]]
-        work = final_view[:, view_row["shaft_work_pJ"]]
+        heat = required_cols["body_heat_pJ"] + required_cols["reaction_heat_pJ"]
+        work = required_cols["shaft_work_pJ"]
         world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
 
-        min_er = float(np.min(final_view[:, view_row["minimum_energy_ratio"]]))
-        min_bio = float(np.min(final_view[:, view_row["minimum_biochemical_uM"]]))
+        # 6. Finiteness & physical limits across ALL cells and recorded minima
+        def _checked_min(col: np.ndarray) -> float:
+            if np.any(np.isnan(col)):
+                return math.nan
+            nonfinite = col[~np.isfinite(col)]
+            if nonfinite.size > 0:
+                return float(nonfinite[0])
+            return float(np.min(col))
+
+        er_col = required_cols["minimum_energy_ratio"]
+        bio_col = required_cols["minimum_biochemical_uM"]
+        min_er = _checked_min(er_col)
+        min_bio = _checked_min(bio_col)
+
+        readings_finite = (
+            all(bool(np.all(np.isfinite(col))) for col in required_cols.values())
+            and all(bool(np.all(np.isfinite(col))) for col in optional_cols.values())
+            and (extents_arr is None or bool(np.all(np.isfinite(extents_arr))))
+            and (cycles_arr is None or bool(np.all(np.isfinite(cycles_arr))))
+        )
+        minima_phys_ok = (
+            bool(np.all(np.isfinite(er_col)) and np.all(er_col > 0.0))
+            and bool(np.all(np.isfinite(bio_col)) and np.all(bio_col > 0.0))
+            and (
+                "minimum_pool_mM" not in optional_cols
+                or bool(np.all(optional_cols["minimum_pool_mM"] >= 0.0))
+            )
+            and (
+                "minimum_acceptor_mM" not in optional_cols
+                or bool(np.all(optional_cols["minimum_acceptor_mM"] >= 0.0))
+            )
+            and (
+                "minimum_step_heat_pJ" not in optional_cols
+                or bool(np.all(optional_cols["minimum_step_heat_pJ"] >= -1.0e-13))
+            )
+            and (
+                "energy_ratio" not in optional_cols
+                or bool(np.all(optional_cols["energy_ratio"] >= 0.0))
+            )
+        )
+
         audit_ms = (time.perf_counter() - t0) * 1000.0
         passed = (
-            math.isfinite(world_err)
+            readings_finite
+            and x_phys_ok
+            and seed_phys_ok
+            and delta_phys_ok
+            and minima_phys_ok
+            and math.isfinite(world_err)
             and world_err < world_tol_pJ
             and math.isfinite(inv_err)
             and inv_err < inv_tol_uM
@@ -2317,13 +3021,38 @@ class FusedGraphIR:
         eps_pJ: float = 1e-6,
     ) -> AuditSummary:
         """Verify independent accounting fails closed on species and cancelling-work faults."""
-        bad_x = final_x[:1].copy()
+        fx = np.asarray(final_x, dtype=np.float64)
+        fd = np.asarray(final_delta, dtype=np.float64)
+        fv = np.asarray(final_view, dtype=np.float64)
+        if fx.ndim != 2 or fx.shape[0] < 1 or fx.shape[1] != self.n_internal:
+            raise ValueError(
+                f"final_x must have shape (B, {self.n_internal}) with B >= 1, got {fx.shape}"
+            )
+        B = int(fx.shape[0])
+        if fd.ndim != 2 or fd.shape != (B, self.n_pools):
+            raise ValueError(f"final_delta shape {fd.shape} != expected ({B}, {self.n_pools})")
+        if fv.ndim != 2 or fv.shape[0] != B:
+            raise ValueError(f"final_view batch size {fv.shape} != expected ({B}, ...)")
+        if final_extents is not None:
+            fe = np.asarray(final_extents, dtype=np.float64)
+            if fe.ndim != 2 or fe.shape != (B, self.n_reactions):
+                raise ValueError(
+                    f"final_extents shape {fe.shape} != expected ({B}, {self.n_reactions})"
+                )
+        if final_cycles is not None:
+            fc = np.asarray(final_cycles, dtype=np.float64)
+            if fc.ndim != 2 or fc.shape != (B, self.n_cycles):
+                raise ValueError(
+                    f"final_cycles shape {fc.shape} != expected ({B}, {self.n_cycles})"
+                )
+
+        bad_x = fx[:1].copy()
         bad_x[0, int(species_index)] += float(eps_uM)
         res = self.audit_batch(
             seed_x,
             seed_delta,
-            final_view[:1],
-            final_delta[:1],
+            fv[:1],
+            fd[:1],
             bad_x,
             final_extents[:1] if final_extents is not None else None,
             final_cycles=final_cycles[:1] if final_cycles is not None else None,
@@ -2334,15 +3063,15 @@ class FusedGraphIR:
                 f"Planted fault ({eps_uM} uM on species {species_index}) was NOT caught: {res}"
             )
         if final_extents is not None and final_cycles is not None:
-            bad_view = final_view[:1].copy()
+            bad_view = fv[:1].copy()
             bad_view[0, view_row["body_heat_pJ"]] += float(eps_pJ)
             bad_view[0, view_row["bath_pJ"]] += float(eps_pJ)
             res_cancel = self.audit_batch(
                 seed_x,
                 seed_delta,
                 bad_view,
-                final_delta[:1],
-                final_x[:1],
+                fd[:1],
+                fx[:1],
                 final_extents[:1],
                 final_cycles=final_cycles[:1],
                 view_row=view_row,
