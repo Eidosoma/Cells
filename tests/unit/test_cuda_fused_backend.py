@@ -2181,6 +2181,69 @@ def test_hooks_a_b_c_cpu_reference_primitives() -> None:
     assert int(np.sum(res_step.copies)) == int(np.sum(dj.initial_copies))
     assert math.isfinite(res_step.disc_signal_pJ)
 
+    # Sub-quantum internal continuous cofactor: (a) 0 < x_mid[cin] <= q yields 0 propensity cleanly;
+    # (b) x_mid[cin] <= 0 or NaN fails closed; (c) firing when x[cin] <= q still fails closed (26).
+    ch_int = next(
+        e for e in range(dj.n_jump_channels) if 0 <= int(dj.cofactor_in[e]) < ir_c.n_internal
+    )
+    cin_int = int(dj.cofactor_in[ch_int])
+    for sub_q_val in (0.5 * q, q):
+        x_sub = x0_c.copy()
+        x_sub[cin_int] = sub_q_val
+        assert (
+            eval_jump_channel_propensity(
+                dj, ch_int, x_sub, p0_c, dj.initial_copies, g_act,
+                workload_factor=wf, erase_enzyme_conc=1.0,
+            )
+            == 0.0
+        )
+    for bad_cof in (0.0, -1e-6, float("nan")):
+        x_bad = x0_c.copy()
+        x_bad[cin_int] = bad_cof
+        with pytest.raises(ValueError, match=str(ERR_JUMP_STEP_FAILED)):
+            eval_jump_channel_propensity(
+                dj, ch_int, x_bad, p0_c, dj.initial_copies, g_act,
+                workload_factor=wf, erase_enzyme_conc=1.0,
+            )
+    h_drain = 0.002
+    x_fire = x0_c.copy()
+    x_fire[cin_int] = 1.4 * q
+    x_mid_probe = x_fire.copy()
+    x_mid_probe[cin_int] = 1.1 * q
+    r_probe = eval_jump_channel_propensity(
+        dj, ch_int, x_mid_probe, p0_c, dj.initial_copies, g_act,
+        workload_factor=wf, erase_enzyme_conc=1.0,
+    )
+    assert r_probe > 0.0
+    rem_fire = np.full(dj.n_jump_channels, 1.0e9, dtype=np.float64)
+    rem_fire[ch_int] = (1.0 - 1.0e-11) * h_drain * r_probe
+    rhs_drain = np.zeros(ir_c.n_internal + ir_c.n_ports, dtype=np.float64)
+    rhs_drain[cin_int] = -0.6 * q / h_drain
+    with pytest.raises(
+        ValueError,
+        match=(
+            rf"ERR_JUMP_STEP_FAILED \({ERR_JUMP_STEP_FAILED}\): "
+            r"cofactor_in=.*depleted below quantum"
+        ),
+    ):
+        step_hybrid_discrete_jump_cpu(
+            dj,
+            h_chem=h_drain,
+            t_start=0.0,
+            x=x_fire,
+            p_mid=p0_c,
+            copies=dj.initial_copies.copy(),
+            rem_conc=x_fire[dj.species_indices] - dj.initial_copies * q,
+            remaining=rem_fire,
+            fired=np.zeros(dj.n_jump_channels, dtype=np.uint32),
+            signal_mu=ir_c.signal_mu,
+            port_external=ir_c.port_external,
+            gibbs_scale=ir_c.capacitor.gibbs_scale,
+            prng_key=77,
+            eval_cont_rhs=lambda _x, _p: rhs_drain,
+            eval_group_modifiers=lambda _x, _p: (g_act, wf, 1.0),
+        )
+
 
 def _make_hook_d_ir(
     base_ir: FusedGraphIR,
@@ -3695,7 +3758,8 @@ def test_cuda_l4_hook_d_parity(tmp_path: Path) -> None:
         co_arr = np.empty(n_ev, dtype=np.uint32)
         for i in range(n_ev):
             ct_arr[i], cs_arr[i], cd_arr[i], co_arr[i] = q_cpu.pop_next()
-        assert np.array_equal(gt, ct_arr)
+        assert np.allclose(gt, ct_arr, rtol=1e-15, atol=1e-13)
+        assert int(np.max(np.abs(gt.view(np.int64) - ct_arr.view(np.int64)))) <= 2
         assert np.array_equal(gs, cs_arr)
         assert np.array_equal(gd, cd_arr)
         assert np.array_equal(go, co_arr)

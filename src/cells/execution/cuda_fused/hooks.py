@@ -2764,13 +2764,17 @@ def eval_jump_channel_propensity(
     """Evaluate exact half-transfer midpoint propensity for directed jump channel ``channel``.
 
     Matches ``kernels/discrete_jump.cuh::eval_jump_channel_propensity``:
-      - Returns ``0.0`` when ``copies[src] == 0``.
+      - Returns ``0.0`` when ``copies[src] == 0`` or when an internal continuous
+        cofactor has ``0 < x_mid[cin] <= q`` (less than one discrete molecule
+        available to consume), while still failing closed on non-positive or
+        non-finite concentrations (``x_mid[cin] <= 0`` or ``NaN``).
       - Multiplies ``rate_const[e]`` by the thermodynamically neutral modifier
         (``(1 - a_g) * wf[cls, 0]`` for write ``direction == 0``;
         ``(a_g * erase_enzyme_conc) * wf[cls, 1]`` for erase ``direction == 1``),
         the discrete-site secant reservoir ``secant_reservoir(x_mid[src_sp], -q)``,
         and the cofactor factor (``secant_reservoir(x_mid[cin], -q)`` for internal
-        species, ``p_mid[cin - n_internal]`` for boundary port, ``1.0`` for ``-1``).
+        species with ``x_mid[cin] > q``, ``p_mid[cin - n_internal]`` for boundary
+        port, ``1.0`` for ``-1``).
     """
     e = int(channel)
     src = int(spec.src_species[e])
@@ -2786,7 +2790,15 @@ def eval_jump_channel_propensity(
     if cin < 0:
         r_cof = 1.0
     elif cin < n_internal:
-        r_cof = secant_reservoir(float(x_mid[cin]), -q)
+        xc_val = float(x_mid[cin])
+        if not (math.isfinite(xc_val) and xc_val > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): non-positive internal cofactor "
+                f"concentration x_mid[{cin}]={xc_val!r}"
+            )
+        if xc_val <= q:
+            return 0.0
+        r_cof = secant_reservoir(xc_val, -q)
     else:
         r_cof = float(p_mid[cin - n_internal])
         if not (math.isfinite(r_cof) and r_cof > 0.0):

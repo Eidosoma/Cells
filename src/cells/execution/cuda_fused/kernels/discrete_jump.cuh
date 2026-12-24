@@ -683,7 +683,16 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
         double r_cof = 1.0;
         if (cin >= 0) {
             if (cin < MOL) {
-                r_cof = secant_reservoir(x_mid[cin], -QUANTUM_UM);
+                const double xc_val = x_mid[cin];
+                if (!(isfinite(xc_val) && xc_val > 0.0)) {
+                    rate_out = JUMP_QUIET_NAN;
+                    return false;
+                }
+                if (xc_val <= QUANTUM_UM) {
+                    rate_out = 0.0;
+                    return true;
+                }
+                r_cof = secant_reservoir(xc_val, -QUANTUM_UM);
             } else {
                 r_cof = p_mid[cin - MOL];
             }
