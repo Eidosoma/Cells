@@ -2475,6 +2475,8 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         witness_step1_reactants=None,
         rest_logit=0.0,
         setpoint=0.0,
+        site_logit=1.0,
+        total_scale_mM=1.0,
     ):
         extra = ("S1", "P0", "P1", "A0", "A1", "A2")
         raw = rfx.species_world(extra, faces=False, dt=0.01, end=0.02)
@@ -2555,9 +2557,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                         "id": "team_0",
                         "abundance": 0.5,
                         "rest_logit": rest_logit,
-                        "site_logit": 1.0,
+                        "site_logit": site_logit,
                         "setpoint": setpoint,
-                        "total_scale_mM": 1.0,
+                        "total_scale_mM": total_scale_mM,
                         "species_weights": team0_weights,
                     },
                     {
@@ -2712,14 +2714,24 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             assert bits(np.float64(act_j)) == jax_act_bits
             assert bits(np.asarray(log_a_j)) == jax_log_a_bits
 
-    # Verify setpoint/rest_logit/1e35 cancellation and exact JAX AD gradient on the worst-case
-    # order {"A0": 1e17, "A1": 2.4, "A2": -1e17} (reusing the same compiled shape / jax.jit).
+    # Verify setpoint/rest_logit/1e35/non-power-of-2 total_scale cancellation (guarding against
+    # XLA broadcast-divide reciprocal hoisting on total_scale in {7, 9, 11, 13, 49}) and exact
+    # JAX AD gradient on {"A0": 1e17, "A1": 2.4, "A2": -1e17} (reusing compiled eval_teams_j).
     for sp_cancel, exp_c_act in (
-        (
-            parse_spec(
-                make_world({"A0": 1e17, "A1": 2.4, "A2": 0.0}, rest_logit=-1.4, setpoint=1e17)
-            ),
-            expected_act,
+        *(
+            (
+                parse_spec(
+                    make_world(
+                        {"A0": 1e17, "A1": 2.4, "A2": 0.0},
+                        rest_logit=-1.4,
+                        setpoint=1e17 / sc,
+                        site_logit=sc,
+                        total_scale_mM=sc,
+                    )
+                ),
+                expected_act,
+            )
+            for sc in (1.0, 7.0, 9.0, 11.0, 13.0, 49.0)
         ),
         (
             parse_spec(
@@ -2750,8 +2762,11 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             jnp.asarray(n_c), type(p_c)(*(jnp.asarray(v) for v in p_c))
         )
         assert bool(ok_c_np) and bool(ok_c_j)
-        assert float(np.exp(log_c_np[0, 0])) == pytest.approx(exp_c_act, rel=1e-14)
-        assert float(np.exp(np.asarray(log_c_j)[0, 0])) == pytest.approx(exp_c_act, rel=1e-14)
+        act_c_np = float(np.exp(log_c_np[0, 0]))
+        act_c_j = float(np.exp(np.asarray(log_c_j)[0, 0]))
+        assert act_c_np == pytest.approx(exp_c_act, rel=1e-14)
+        assert act_c_j == pytest.approx(exp_c_act, rel=1e-14)
+        assert bits(np.float64(act_c_np)) == bits(np.float64(act_c_j))
     # Cancelling TeamShift sequence (+1e17, 2.4, -1e17) on local shifts (NumPy & compiled JAX).
     raw_sh = make_world({"A0": 0.0, "A1": 0.0, "A2": 0.0}, rest_logit=-1.4, setpoint=0.0)
     raw_sh["model"]["operators"][0]["collective_teams"][0]["teams"][0]["shifts"] = [

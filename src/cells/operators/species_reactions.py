@@ -5238,10 +5238,11 @@ def evaluate_collective_teams(
     total_scale = params[:, 3:4]
     team_gain = params[:, 4:5]
     sl_nz = site_logit != 0.0
-    q_hi = xp.where(sl_nz, _mod_barrier(xp.where(sl_nz, w_hi, 0.0) / total_scale, xp), 0.0)
+    scale_2d = _mod_barrier(xp.broadcast_to(total_scale, w_hi.shape), xp)
+    q_hi = xp.where(sl_nz, _mod_barrier(xp.where(sl_nz, w_hi, 0.0) / scale_2d, xp), 0.0)
     q_lo_mask = sl_nz & xp.isfinite(q_hi)
     q_lo = xp.where(
-        q_lo_mask, _mod_barrier(xp.where(q_lo_mask, w_lo, 0.0) / total_scale, xp), 0.0
+        q_lo_mask, _mod_barrier(xp.where(q_lo_mask, w_lo, 0.0) / scale_2d, xp), 0.0
     )
     d_hi, d_lo = _safe_two_word_add(q_hi, q_lo, xp.where(sl_nz, -setpoint, 0.0), xp=xp)
     rs_hi = xp.where(sl_nz, _mod_barrier(site_logit * xp.where(sl_nz, d_hi, 0.0), xp), 0.0)
@@ -5272,10 +5273,15 @@ def evaluate_collective_teams(
             u_ext = xp.where(xp.isfinite(u_ext_raw), u_ext_raw, 0.0)
         else:
             u_ext = xp.zeros((n_shift, n_nodes), dtype=xp.float64)
+        sh_scale_2d = _mod_barrier(xp.broadcast_to(scale, (n_shift, n_nodes)), xp)
         # 1: linear_fraction (exact c == 0 limit; fail closed on negative/non-finite).
         is_sh1 = sh_kind == 1
         sh1_ok = xp.all(xp.where(is_sh1 & node_mask[None, :], nonneg_a[sp0, :], True))
-        val1 = xp.where(is_sh1, gain * (xp.where(is_sh1, c_safe[sp0, :], 0.0) / scale - ref), 0.0)
+        val1 = xp.where(
+            is_sh1,
+            gain * (_mod_barrier(xp.where(is_sh1, c_safe[sp0, :], 0.0) / sh_scale_2d, xp) - ref),
+            0.0,
+        )
         # 2: ratio (exact 0/c = 0 and c/0 = 1 limits; fail closed on 0/0 or negative/non-finite).
         is_sh2 = sh_kind == 2
         pos_num = pos_a[sp0, :]
@@ -5307,7 +5313,7 @@ def evaluate_collective_teams(
             ),
             0.0,
         )
-        pmf_arg = xp.where(is_sh34, (u_ext + sensor_delta - ref) / scale, 0.0)
+        pmf_arg = xp.where(is_sh34, (u_ext + sensor_delta - ref) / sh_scale_2d, 0.0)
         val3 = gain * (xp.exp(-xp.logaddexp(0.0, -pmf_arg)) - 0.5)
         val4 = gain * xp.tanh(pmf_arg)
         # 5: external_signal
@@ -5418,7 +5424,8 @@ def evaluate_constitutive_modifiers(
     pos_a = fin_a & (safe_fin_a > 0.0)
     nonneg_a = fin_a & (safe_fin_a >= 0.0)
     safe_pos_a = xp.where(pos_a, amounts, 1.0)
-    c = xp.where(pos_a, amounts, 0.0) / safe_vol_node[None, :]
+    vol_2d = _mod_barrier(xp.broadcast_to(safe_vol_node[None, :], amounts.shape), xp)
+    c = _mod_barrier(xp.where(pos_a, amounts, 0.0) / vol_2d, xp)
     log_c = xp.log(safe_pos_a) - xp.log(safe_vol_node)[None, :]
     n_nodes = c.shape[1]
 
