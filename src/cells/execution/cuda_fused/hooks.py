@@ -1,0 +1,3174 @@
+"""Neutral hook specifications, serialization helpers, CPU references, and CUDA ABI contracts.
+
+Defines pure-Python + NumPy foundations (zero JAX, zero CUDA runtime requirement)
+for the optional, statically-gated extensions to ``cells.execution.cuda_fused``:
+
+- **Hook A (``kernels/lut_hook.cuh``):** Optional 3D tensor-product polynomial
+  coupled-activity lookup table (L2-resident read-only global buffer accessed via
+  ``__ldg``) with closed-form pair / exact contact-patch fallbacks, plus opposing /
+  split bound-fraction ion readout mode.
+- **Hook B (``kernels/hydro_5x5.cuh``):** Optional 5-shaft rigid/viscoelastic
+  Stokes-pivot hydrodynamics with register-resident 5x5 Cholesky-damped interior
+  Newton solver, ``SO(3)`` Rodrigues kinematics, exact viscoelastic bundle-shear
+  storage/dissipation accounting, and Shepperd ``xyzw`` quaternion extraction.
+- **Hook C (``kernels/discrete_jump.cuh``):** Optional hybrid continuous-ODE +
+  discrete integer-molecule Poisson midpoint stepper with stateless counter-based
+  SplitMix64 hazard channels, exact secant-reservoir detailed balance, warp-parallel
+  deterministic min-index reduction, and exact FMA-immune EFT ledger closure.
+
+===============================================================================
+C++ Device Function ABI Contracts (``namespace cells_cuda_fused``)
+===============================================================================
+
+All three parallel CUDA headers include ``"common.cuh"`` (which includes the
+generated ``"fused_graph.cuh"``) and compile out completely via ``if constexpr``
+when their compile-time feature switches are ``0`` (guaranteeing 0-ULP invariance
+on disabled graphs).
+
+1. Unified Device Error Codes (``common.cuh``)
+----------------------------------------------
+Existing codes ``1..23`` remain unchanged. New hook codes:
+  - ``ERR_LUT_OUT_OF_DOMAIN        = 24`` (Hook A out-of-cube under FAIL_CLOSED)
+  - ``ERR_PIVOT_SOLVE_FAILED       = 25`` (Hook B Cholesky/Newton/balance failure)
+  - ``ERR_JUMP_STEP_FAILED         = 26`` (Hook C refinement/copy/hazard failure)
+  - ``ERR_THINNED_TIME_NONMONOTONIC = 27`` (Hook D non-monotonic thinned proposal)
+  - ``ERR_SUPPORT_BOUND_VIOLATION  = 28`` (Hook D local/reverse support violation)
+  - ``ERR_DIRECTION_TAPE_INVALID   = 29`` (Hook D invalid direction-tape token)
+
+New negative host API return codes (existing ``-1..-11`` unchanged):
+  - ``HOST_ERR_DIRECTION_TAPE_LENGTH = -12``
+  - ``HOST_ERR_SMEM_EXCEEDED         = -13``
+  - ``HOST_ERR_DEVICE_TABLE_MISSING  = -14``
+
+2. Hook A Contract — ``kernels/lut_hook.cuh``
+---------------------------------------------
+Compile-time constants emitted in ``fused_graph.cuh``:
+  - ``constexpr int HAS_COUPLED_LUT`` (0 or 1)
+  - ``constexpr int ION_READOUT_MODE`` (0 = electrical logistic, 1 = split bound fraction)
+  - ``constexpr int LUT_BINS``, ``LUT_DEGREE``, ``LUT_N_TERMS``, ``LUT_FALLBACK_MODE``,
+    ``LUT_PATCH_SIZE``, ``LUT_HAS_COEFFS``, ``LUT_HAS_PATCH_COUPLING``
+  - ``constexpr double LUT_MIN``, ``LUT_STEP``, ``LUT_MAX``, ``LUT_COORD_OFF``,
+    ``LUT_INV_COORD_SCALE``, ``LUT_CORR_RHO``, ``LUT_CORR_G``
+  - ``constexpr double ion_readout_elec_ref``, ``ion_readout_bound_ref``,
+    ``ion_readout_elec_weight``, ``ion_readout_bound_weight``
+  - ``__constant__ double c_lut_class_weights[3]``
+  - ``__constant__ double c_lut_patch_coupling[LUT_PATCH_SIZE > 0 ? LUT_PATCH_SIZE : 1]
+                                              [LUT_PATCH_SIZE > 0 ? LUT_PATCH_SIZE : 1]``
+  - Read-only global buffer layout (indexed flat via ``__ldg``):
+    ``cell_base = (((ix * LUT_BINS + iy) * LUT_BINS + iz) * 3 + cls) * LUT_N_TERMS``
+
+Required device functions:
+  - ``template <int DEGREE>``
+    ``__device__ __forceinline__ double eval_poly3d_horner(``
+    ``    const double* __restrict__ coeffs, double u, double v, double w);``
+    (Monomial order: outer ``i=0..D``, middle ``j=0..D-i``, inner ``k=0..D-i-j`` for
+    ``u^i v^j w^k``; reverse nested Horner scan using ``__ldg(&coeffs[idx])``.)
+  - ``__device__ __noinline__ bool eval_coupled_activity_fallback(``
+    ``    const double p[3], int cls, double &out);``
+  - ``__device__ __forceinline__ bool eval_coupled_activity_one(``
+    ``    const double* __restrict__ d_coupled_lut, const double p[3], int cls, double &out);``
+  - ``__device__ __forceinline__ bool eval_coupled_activity_all(``
+    ``    const double* __restrict__ d_coupled_lut, const double p[3], double out[3]);``
+  - ``__device__ __forceinline__ double eval_split_ion_readout(``
+    ``    double e_ion, double x_bound, double x_free);``
+
+3. Hook B Contract — ``kernels/hydro_5x5.cuh``
+----------------------------------------------
+Compile-time constants & ``__constant__`` tables emitted in ``fused_graph.cuh``:
+  - ``constexpr int HAS_STOKES_PIVOT`` (0 or 1)
+  - ``constexpr int PIVOT_MAX_NEWTON_ITERS``, ``PIVOT_USE_EXACT_HELICAL``
+  - ``constexpr double pivot_visco_tau_s``, ``pivot_visco_stiffness``,
+    ``pivot_newton_tol``, ``pivot_residual_tol``, ``pivot_force_torque_tol``,
+    ``pivot_min_heat_tol``
+  - ``__constant__ double c_pivot_R[32][5][5]``, ``c_pivot_body[32][2][5]``,
+    ``c_pivot_link[32][5]``, ``c_pivot_ratio[32]``, ``c_pivot_axis[5][2]``,
+    ``c_pivot_drag[2]`` (total 10,592 B when enabled; ``[1]`` sentinels when disabled)
+
+Required struct and device functions:
+  - ``struct PivotPoint`` with fields:
+    ``double j[5], speed, spin, rate_perp[2], abs_omega[5], rel_omega[5],``
+    ``shaft_current_mM_s, delivered_work_pJ_s, motor_heat_pJ_s, fluid_viscous_pJ_s,``
+    ``hinge_heat_pJ_s, storage_pJ, shape_target[2], max_residual; int newton_iters;``
+  - ``__device__ __forceinline__ void assemble_stokes_pivot_system(``
+    ``    int mask, const double shape[2], double M[5][5], double bias_work[5]);``
+  - ``__device__ __forceinline__ bool cholesky_solve_5x5(``
+    ``    const double H[5][5], const double rhs[5], double x[5]);``
+  - ``__device__ __noinline__ bool stokes_pivot_solve(``
+    ``    const int active[5], double drv, double h_free_mM, const double shape[2],``
+    ``    PivotPoint &out);``
+  - ``__device__ __forceinline__ void stokes_pivot_travel(``
+    ``    Vec3 &x, Vec3 &h, Vec3 &tangent, double shape[2], const PivotPoint &pt,``
+    ``    double dt, double &delta_storage_pJ, double &hinge_heat_pJ);``
+  - ``__device__ __forceinline__ void stokes_pivot_kick(``
+    ``    Vec3 &h, Vec3 &tangent, double dtheta, double azimuth);``
+
+4. Hook C Contract — ``kernels/discrete_jump.cuh``
+--------------------------------------------------
+Compile-time constants & compact tables emitted in ``fused_graph.cuh``:
+  - ``constexpr int HAS_DISCRETE_JUMPS`` (0 or 1), ``N_JUMP_SPECIES``,
+    ``N_JUMP_CHANNELS``, ``N_ACTIVITY_GROUPS``, ``JUMP_MAX_MIDPOINT_ITERS``,
+    ``JUMP_REPLACES_SITE_PAIRS``
+  - ``constexpr uint32_t JUMP_PRNG_CH_OFFSET``, ``constexpr uint64_t JUMP_PRNG_SALT``
+  - ``constexpr double QUANTUM_UM``, ``JUMP_MIDPOINT_TOL_S``, ``JUMP_HAZARD_OVERSHOOT_TOL``
+  - Compact tables: ``c_jump_sp_idx[N_JUMP_SPECIES]`` (int16_t),
+    ``c_jump_init_copies[N_JUMP_SPECIES]`` (int32_t),
+    ``c_jump_src/dst/cin/cout/prxn/grp[N_JUMP_CHANNELS]`` (int16_t),
+    ``c_jump_cls/dir/rev/psgn[N_JUMP_CHANNELS]`` (int8_t),
+    ``c_jump_rate_const[N_JUMP_CHANNELS]`` (double),
+    ``c_jump_grp_cls[N_ACTIVITY_GROUPS]`` (int8_t),
+    ``c_jump_grp_shift[N_ACTIVITY_GROUPS][N_CLASSES]`` (double)
+
+Required structs and device functions:
+  - ``__device__ __forceinline__ uint64_t splitmix64_step(uint64_t z);``
+  - ``__device__ __forceinline__ double splitmix64_u01(uint64_t key, uint32_t ch, uint32_t ord);``
+  - ``__device__ __forceinline__ double splitmix64_exp_threshold(``
+    ``    uint64_t key, uint32_t ch, uint32_t ord);``
+  - ``__device__ __forceinline__ double secant_reservoir(double z, double delta);``
+  - ``__device__ __forceinline__ void warp_argmin(``
+    ``    double h_val, int ch_val, double &min_h, int &min_ch);``
+  - ``struct WarpJumpSmem`` containing ``remaining[N_JUMP_CHANNELS]``,
+    ``rate[N_JUMP_CHANNELS]``, ``fired[N_JUMP_CHANNELS]``, ``copies[N_JUMP_SPECIES]``,
+    ``rem_conc[N_JUMP_SPECIES]``, ``group_act[N_ACTIVITY_GROUPS]`` (sized to ``[1]``
+    sentinels when ``HAS_DISCRETE_JUMPS == 0``).
+  - ``eval_jump_channel_propensity(...)``, ``jump_fire(...)``, and hybrid midpoint
+    steppers booking internal-species secant heat into ``disc_signal``, external-port
+    bath work into ``disc_exchange`` + ``view_additional_bath_pJ``, and all port
+    molar deltas into ``correction[port]`` (matching ``channel_heat_physical`` with
+    zero double-counting).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import IntEnum
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+# ---------------------------------------------------------------------------
+# Shared error codes, constants, and canonical binary array / sidecar helpers
+# ---------------------------------------------------------------------------
+
+INLINE_TABLE_MAX_FLOATS = 4096
+
+# Unified device error codes matching common.cuh (existing 1..23 unchanged)
+ERR_LUT_OUT_OF_DOMAIN = 24
+ERR_PIVOT_SOLVE_FAILED = 25
+ERR_JUMP_STEP_FAILED = 26
+ERR_THINNED_TIME_NONMONOTONIC = 27
+ERR_SUPPORT_BOUND_VIOLATION = 28
+ERR_DIRECTION_TAPE_INVALID = 29
+
+# Negative host-API return codes (existing -1..-11 unchanged)
+HOST_ERR_DIRECTION_TAPE_LENGTH = -12
+HOST_ERR_SMEM_EXCEEDED = -13
+HOST_ERR_DEVICE_TABLE_MISSING = -14
+
+HOOK_ERROR_MESSAGES: dict[int, str] = {
+    ERR_LUT_OUT_OF_DOMAIN: (
+        "Coupled-activity LUT query fell outside table domain under FAIL_CLOSED policy"
+    ),
+    ERR_PIVOT_SOLVE_FAILED: (
+        "5x5 Stokes-pivot Cholesky/Newton solver failed convergence, SPD, force/torque, "
+        "or entropy/heat closure checks"
+    ),
+    ERR_JUMP_STEP_FAILED: (
+        "Hybrid discrete-jump midpoint stepper failed refinement convergence, "
+        "non-negative molecule copy guard, or hazard-overshoot check"
+    ),
+    ERR_THINNED_TIME_NONMONOTONIC: (
+        "Lewis-Shedler thinned proposal timestamp violated strict monotonicity"
+    ),
+    ERR_SUPPORT_BOUND_VIOLATION: (
+        "Lewis-Shedler thinning local or reverse support-ratio bound exceeded"
+    ),
+    ERR_DIRECTION_TAPE_INVALID: (
+        "Imposed direction-tape token not in {-1, 0, +1} or invalid state transition"
+    ),
+    HOST_ERR_DIRECTION_TAPE_LENGTH: (
+        "Per-cell imposed direction-tape length mismatched generated mark count"
+    ),
+    HOST_ERR_SMEM_EXCEEDED: (
+        "Kernel dynamic shared memory footprint exceeded device sharedMemPerBlockOptin"
+    ),
+    HOST_ERR_DEVICE_TABLE_MISSING: (
+        "Required persistent read-only device lookup table pointer was missing or mismatched"
+    ),
+}
+
+# Physical reference default matching build_minimal_swimmer_ir() at T = 298.15 K
+_DEFAULT_KB_PJ = 1.380649e-23 * 298.15 * 1.0e12
+_DEFAULT_IONS_PER_MM = 6.02214076e23 * 1.0e-3 * 1.0e-15
+
+_MASK64 = 0xFFFFFFFFFFFFFFFF
+_MASK32 = 0xFFFFFFFF
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]*$")
+_HEX64_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def _is_strict_int(val: Any) -> bool:
+    return not isinstance(val, (bool, np.bool_)) and isinstance(val, (int, np.integer))
+
+
+def _is_real_number(val: Any) -> bool:
+    return not isinstance(val, (bool, np.bool_)) and isinstance(
+        val, (int, float, np.integer, np.floating)
+    )
+
+
+def _canonical_le_dtype(dtype: Any) -> tuple[np.dtype[Any], str]:
+    """Normalize a numeric NumPy dtype to little-endian dtype and canonical tag.
+
+    Returns ``(le_dtype, tag)`` where ``tag`` is e.g. ``'<f8'``, ``'<i4'``,
+    ``'<i1'``, ``'<u1'``.
+    """
+    dt = np.dtype(dtype)
+    if dt.kind not in ("f", "i", "u"):
+        raise ValueError(
+            f"Unsupported array dtype {dt!r}; expected numeric float/int/uint dtype"
+        )
+    le_dt = dt.newbyteorder("<")
+    tag = f"<{le_dt.kind}{le_dt.itemsize}"
+    return le_dt, tag
+
+
+def array_sha256(arr: np.ndarray) -> str:
+    """Compute canonical SHA-256 over ``shape + dtype + little-endian contiguous bytes``.
+
+    Supports numeric NumPy arrays (``<f8``, ``<i4``, ``<i1``, ``<u1``, etc.) and
+    produces identical digests across host endianness and memory layouts.
+    """
+    if not isinstance(arr, np.ndarray):
+        raise ValueError(f"array_sha256 requires a numpy.ndarray, got {type(arr).__name__}")
+    le_dt, tag = _canonical_le_dtype(arr.dtype)
+    a = np.ascontiguousarray(arr, dtype=le_dt)
+    h = hashlib.sha256()
+    shape_tuple = tuple(int(d) for d in a.shape)
+    h.update(f"shape={shape_tuple};dtype={tag};".encode("utf-8"))
+    h.update(a.tobytes(order="C"))
+    return h.hexdigest()
+
+
+def _validate_sidecar_filename(name: str, *, allow_subdirs: bool = False) -> str:
+    """Validate a safe relative sidecar filename, refusing path traversal and absolute paths."""
+    if not isinstance(name, str) or not name or "\x00" in name:
+        raise ValueError(f"Invalid sidecar filename: {name!r}")
+    if name.startswith(("/", "\\")) or Path(name).is_absolute():
+        raise ValueError(f"Absolute sidecar path refused: {name!r}")
+    if ":" in name:
+        raise ValueError(f"Drive/scheme prefix refused in sidecar filename: {name!r}")
+    if "\\" in name:
+        raise ValueError(f"Backslash refused in sidecar filename: {name!r}")
+    parts = Path(name).parts
+    if not parts or any(p in ("", ".", "..") for p in parts):
+        raise ValueError(f"Path traversal component refused in sidecar filename: {name!r}")
+    if not allow_subdirs and len(parts) != 1:
+        raise ValueError(f"Sidecar name must be a plain filename without directories: {name!r}")
+    for part in parts:
+        if not _SAFE_NAME_RE.match(part):
+            raise ValueError(f"Unsafe character in sidecar filename component: {part!r}")
+    return name
+
+
+def serialize_table_ref(
+    arr: np.ndarray,
+    *,
+    name: str,
+    sidecar_dir: Path | str | None = None,
+    save_external: bool = True,
+) -> dict[str, Any]:
+    """Serialize a numeric table either inline (``<= 4096`` elements) or to a ``.npy`` sidecar.
+
+    When ``save_external=True`` and ``sidecar_dir`` is provided, writes ``<name>.npy``
+    atomically into ``sidecar_dir`` and returns an external reference dictionary carrying
+    exact shape, canonical dtype, and SHA-256. Larger tables (``> INLINE_TABLE_MAX_FLOATS``)
+    are never serialized as inline JSON float lists.
+    """
+    if not isinstance(arr, np.ndarray):
+        raise ValueError(f"serialize_table_ref requires a numpy.ndarray, got {type(arr).__name__}")
+    le_dt, tag = _canonical_le_dtype(arr.dtype)
+    a = np.ascontiguousarray(arr, dtype=le_dt)
+    digest = array_sha256(a)
+    shape_list = [int(d) for d in a.shape]
+
+    safe_stem = _validate_sidecar_filename(name, allow_subdirs=False)
+    filename = safe_stem if safe_stem.endswith(".npy") else f"{safe_stem}.npy"
+
+    if save_external and sidecar_dir is not None:
+        base_dir = Path(sidecar_dir)
+        base_dir.mkdir(parents=True, exist_ok=True)
+        target = base_dir / filename
+        tmp_path = base_dir / f".{filename}.tmp.{os.getpid()}"
+        try:
+            with open(tmp_path, "wb") as fh:
+                np.save(fh, a, allow_pickle=False)
+            os.replace(tmp_path, target)
+        except Exception:
+            if tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
+            raise
+        return {
+            "storage": "npy_sidecar",
+            "file": filename,
+            "shape": shape_list,
+            "dtype": tag,
+            "sha256": digest,
+        }
+
+    if a.size > INLINE_TABLE_MAX_FLOATS:
+        raise ValueError(
+            f"Table {name!r} has {a.size} elements (> INLINE_TABLE_MAX_FLOATS="
+            f"{INLINE_TABLE_MAX_FLOATS}) and cannot be inlined in JSON; pass "
+            "sidecar_dir with save_external=True"
+        )
+    return {
+        "storage": "inline",
+        "shape": shape_list,
+        "dtype": tag,
+        "sha256": digest,
+        "values": a.tolist(),
+    }
+
+
+def load_table_ref(
+    payload: Mapping[str, Any],
+    *,
+    sidecar_dir: Path | str | None = None,
+    expected_dtype: Any = np.float64,
+) -> np.ndarray:
+    """Load and cryptographically verify an inline or ``.npy`` sidecar table reference.
+
+    Fails closed with ``ValueError`` on missing sidecars, path traversal or absolute
+    filenames, dtype/shape mismatch, corrupt ``.npy`` files, or SHA-256 mismatch.
+    """
+    if not isinstance(payload, Mapping):
+        raise ValueError(f"Table reference payload must be a mapping, got {type(payload).__name__}")
+    for key in ("storage", "shape", "dtype", "sha256"):
+        if key not in payload:
+            raise ValueError(f"Table reference payload missing required key {key!r}")
+
+    exp_dt, exp_tag = _canonical_le_dtype(expected_dtype)
+    rec_dtype = payload["dtype"]
+    if rec_dtype != exp_tag:
+        raise ValueError(f"Table dtype mismatch: payload has {rec_dtype!r}, expected {exp_tag!r}")
+
+    raw_shape = payload["shape"]
+    if not isinstance(raw_shape, (list, tuple)) or any(
+        not _is_strict_int(d) or int(d) < 0 for d in raw_shape
+    ):
+        raise ValueError(f"Invalid table shape in payload: {raw_shape!r}")
+    exp_shape = tuple(int(d) for d in raw_shape)
+
+    rec_sha = payload["sha256"]
+    if not isinstance(rec_sha, str) or not _HEX64_RE.match(rec_sha):
+        raise ValueError(f"Invalid SHA-256 digest in table payload: {rec_sha!r}")
+    rec_sha_l = rec_sha.lower()
+
+    storage = payload["storage"]
+    if storage == "inline":
+        if "values" not in payload:
+            raise ValueError("Inline table payload missing 'values'")
+        if math.prod(exp_shape) > INLINE_TABLE_MAX_FLOATS:
+            raise ValueError(
+                f"Inline table shape {exp_shape} exceeds INLINE_TABLE_MAX_FLOATS="
+                f"{INLINE_TABLE_MAX_FLOATS}"
+            )
+        try:
+            arr = np.ascontiguousarray(payload["values"], dtype=exp_dt)
+        except Exception as exc:
+            raise ValueError(f"Failed to decode inline table values: {exc}") from exc
+        if arr.shape != exp_shape:
+            raise ValueError(
+                f"Inline table shape mismatch: decoded {arr.shape} != declared {exp_shape}"
+            )
+    elif storage == "npy_sidecar":
+        if sidecar_dir is None:
+            raise ValueError("External .npy sidecar table requires sidecar_dir")
+        raw_file = payload.get("file")
+        rel_file = _validate_sidecar_filename(raw_file, allow_subdirs=True)  # type: ignore[arg-type]
+        base_dir = Path(sidecar_dir).resolve()
+        target = (base_dir / rel_file).resolve()
+        if not target.is_relative_to(base_dir):
+            raise ValueError(
+                f"Resolved sidecar path {rel_file!r} escapes sidecar_dir {str(base_dir)!r}"
+            )
+        if not target.is_file():
+            raise ValueError(f"Missing external .npy sidecar file: {rel_file!r}")
+        try:
+            loaded = np.load(target, allow_pickle=False)
+        except Exception as exc:
+            raise ValueError(f"Failed to load .npy sidecar {rel_file!r}: {exc}") from exc
+        if not isinstance(loaded, np.ndarray):
+            raise ValueError(f"Sidecar {rel_file!r} did not contain a single ndarray")
+        if loaded.dtype.kind != exp_dt.kind or loaded.dtype.itemsize != exp_dt.itemsize:
+            raise ValueError(
+                f"Sidecar {rel_file!r} dtype {loaded.dtype!r} does not match expected {exp_dt!r}"
+            )
+        arr = np.ascontiguousarray(loaded, dtype=exp_dt)
+        if arr.shape != exp_shape:
+            raise ValueError(
+                f"Sidecar {rel_file!r} shape {arr.shape} != declared shape {exp_shape}"
+            )
+    else:
+        raise ValueError(f"Unsupported table storage mode: {storage!r}")
+
+    actual_sha = array_sha256(arr)
+    if actual_sha != rec_sha_l:
+        raise ValueError(
+            f"Table SHA-256 verification failed: computed {actual_sha} != recorded {rec_sha_l}"
+        )
+    return arr
+
+
+# ---------------------------------------------------------------------------
+# Hook A: Coupled Activity 3D Polynomial LUT & Split Ion Readout
+# ---------------------------------------------------------------------------
+
+
+class IonReadoutMode(IntEnum):
+    """Neutral membrane-ion sensory readout mode (matches ``ION_READOUT_MODE``)."""
+
+    ELECTRICAL_LOGISTIC = 0
+    SPLIT_BOUND_FRACTION = 1
+
+
+class CoupledActivityFallbackMode(IntEnum):
+    """Out-of-domain / zero-table fallback policy for coupled sensor activity."""
+
+    FAIL_CLOSED = 0
+    CLAMP_BOUNDARY = 1
+    ANALYTIC_PAIR = 2
+    EXACT_CONTACT_PATCH = 3
+
+
+def verify_ion_readout_params(
+    *,
+    ion_readout_mode: Any,
+    elec_ref: Any,
+    bound_ref: Any,
+    elec_weight: Any,
+    bound_weight: Any,
+    proton_bound_idx: int,
+    proton_free_idx: int,
+    pmf_team_class: int,
+    n_internal: int,
+    n_classes: int,
+) -> tuple[str, ...]:
+    """Validate Hook A ion-readout mode, references, weights, and species bindings."""
+    errors: list[str] = []
+    mode_ok = _is_strict_int(ion_readout_mode) and int(ion_readout_mode) in (
+        int(IonReadoutMode.ELECTRICAL_LOGISTIC),
+        int(IonReadoutMode.SPLIT_BOUND_FRACTION),
+    )
+    if not mode_ok:
+        errors.append(
+            f"ion_readout_mode must be 0 or 1 (non-bool int), got {ion_readout_mode!r}"
+        )
+
+    for fname, val in (
+        ("ion_readout_elec_ref", elec_ref),
+        ("ion_readout_bound_ref", bound_ref),
+        ("ion_readout_elec_weight", elec_weight),
+        ("ion_readout_bound_weight", bound_weight),
+    ):
+        if not _is_real_number(val) or not math.isfinite(float(val)):
+            errors.append(f"{fname} must be a finite real number, got {val!r}")
+
+    if mode_ok and int(ion_readout_mode) == int(IonReadoutMode.SPLIT_BOUND_FRACTION):
+        if not (0 <= int(proton_bound_idx) < n_internal):
+            errors.append(
+                f"SPLIT_BOUND_FRACTION requires 0 <= proton_bound_idx < {n_internal}, "
+                f"got {proton_bound_idx}"
+            )
+        if not (0 <= int(proton_free_idx) < n_internal):
+            errors.append(
+                f"SPLIT_BOUND_FRACTION requires 0 <= proton_free_idx < {n_internal}, "
+                f"got {proton_free_idx}"
+            )
+        if int(proton_bound_idx) == int(proton_free_idx):
+            errors.append(
+                "SPLIT_BOUND_FRACTION requires proton_bound_idx != proton_free_idx "
+                f"(both {proton_bound_idx})"
+            )
+        if not (0 <= int(pmf_team_class) < n_classes):
+            errors.append(
+                f"SPLIT_BOUND_FRACTION requires 0 <= pmf_team_class < {n_classes}, "
+                f"got {pmf_team_class}"
+            )
+        if _is_real_number(elec_ref) and math.isfinite(float(elec_ref)):
+            if not (0.0 <= float(elec_ref) <= 1.0):
+                errors.append(
+                    f"SPLIT_BOUND_FRACTION requires elec_ref in [0, 1], got {elec_ref!r}"
+                )
+        if _is_real_number(bound_ref) and math.isfinite(float(bound_ref)):
+            if not (0.0 <= float(bound_ref) <= 1.0):
+                errors.append(
+                    f"SPLIT_BOUND_FRACTION requires bound_ref in [0, 1], got {bound_ref!r}"
+                )
+    return tuple(errors)
+
+
+def eval_split_ion_readout(
+    e_ion: float,
+    x_bound: float,
+    x_free: float,
+    elec_ref: float,
+    bound_ref: float,
+    elec_weight: float,
+    bound_weight: float,
+) -> float:
+    """Evaluate split electrical-logistic + bound-fraction ion readout (matches CUDA).
+
+    Computes ``elec_weight * (e_ion - elec_ref) + bound_weight * (f_ion - bound_ref)``
+    where ``f_ion = x_bound / (x_bound + x_free)``.
+    """
+    xb = float(x_bound)
+    xf = float(x_free)
+    denom = xb + xf
+    if not (math.isfinite(xb) and math.isfinite(xf) and xb > 0.0 and xf > 0.0 and denom > 0.0):
+        raise ValueError(
+            f"eval_split_ion_readout requires finite positive x_bound/x_free, "
+            f"got x_bound={x_bound!r}, x_free={x_free!r}"
+        )
+    f_ion = xb / denom
+    return float(elec_weight) * (float(e_ion) - float(elec_ref)) + float(bound_weight) * (
+        f_ion - float(bound_ref)
+    )
+
+
+@dataclass(frozen=True)
+class CoupledActivityLutSpec:
+    """Optional 3D tensor-product polynomial coupled-activity lookup table."""
+
+    bins: int
+    degree: int
+    domain_min: float
+    bin_step: float
+    coord_offset: float = 0.0
+    coord_scale: float = 1.0
+    coeffs: np.ndarray | None = None
+    coeffs_sha256: str = ""
+    fallback_mode: int = int(CoupledActivityFallbackMode.FAIL_CLOSED)
+    patch_size: int = 0
+    correlation_rho: float = 0.0
+    class_weights: np.ndarray | None = None
+    patch_coupling: np.ndarray | None = None
+
+    def __post_init__(self) -> None:
+        if self.coeffs is not None:
+            if not isinstance(self.coeffs, np.ndarray):
+                arr = np.ascontiguousarray(self.coeffs, dtype=np.float64)
+                object.__setattr__(self, "coeffs", arr)
+            elif self.coeffs.dtype == np.float64 and not self.coeffs.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, "coeffs", np.ascontiguousarray(self.coeffs))
+            if self.coeffs_sha256 == "" and self.coeffs.dtype == np.float64:
+                object.__setattr__(self, "coeffs_sha256", array_sha256(self.coeffs))
+
+        if self.class_weights is not None:
+            if not isinstance(self.class_weights, np.ndarray):
+                object.__setattr__(
+                    self,
+                    "class_weights",
+                    np.ascontiguousarray(self.class_weights, dtype=np.float64),
+                )
+            elif (
+                self.class_weights.dtype == np.float64
+                and not self.class_weights.flags["C_CONTIGUOUS"]
+            ):
+                object.__setattr__(
+                    self, "class_weights", np.ascontiguousarray(self.class_weights)
+                )
+
+        if self.patch_coupling is not None:
+            if not isinstance(self.patch_coupling, np.ndarray):
+                object.__setattr__(
+                    self,
+                    "patch_coupling",
+                    np.ascontiguousarray(self.patch_coupling, dtype=np.float64),
+                )
+            elif (
+                self.patch_coupling.dtype == np.float64
+                and not self.patch_coupling.flags["C_CONTIGUOUS"]
+            ):
+                object.__setattr__(
+                    self, "patch_coupling", np.ascontiguousarray(self.patch_coupling)
+                )
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        bins: int = 0,
+        degree: int = 0,
+        domain_min: float = 0.0,
+        bin_step: float = 0.0,
+        coord_offset: float = 0.0,
+        coord_scale: float = 1.0,
+        coeffs: np.ndarray | Sequence[Any] | None = None,
+        fallback_mode: int | CoupledActivityFallbackMode = CoupledActivityFallbackMode.FAIL_CLOSED,
+        patch_size: int = 0,
+        correlation_rho: float = 0.0,
+        class_weights: np.ndarray | Sequence[float] | None = None,
+        patch_coupling: np.ndarray | Sequence[Sequence[float]] | None = None,
+    ) -> CoupledActivityLutSpec:
+        """Factory normalizing arrays to contiguous float64 and computing ``coeffs_sha256``."""
+        c_arr = None if coeffs is None else np.ascontiguousarray(coeffs, dtype=np.float64)
+        c_sha = "" if c_arr is None else array_sha256(c_arr)
+        cw_arr = (
+            None
+            if class_weights is None
+            else np.ascontiguousarray(class_weights, dtype=np.float64)
+        )
+        pc_arr = (
+            None
+            if patch_coupling is None
+            else np.ascontiguousarray(patch_coupling, dtype=np.float64)
+        )
+        return cls(
+            bins=int(bins),
+            degree=int(degree),
+            domain_min=float(domain_min),
+            bin_step=float(bin_step),
+            coord_offset=float(coord_offset),
+            coord_scale=float(coord_scale),
+            coeffs=c_arr,
+            coeffs_sha256=c_sha,
+            fallback_mode=int(fallback_mode),
+            patch_size=int(patch_size),
+            correlation_rho=float(correlation_rho),
+            class_weights=cw_arr,
+            patch_coupling=pc_arr,
+        )
+
+    @property
+    def n_terms(self) -> int:
+        if self.coeffs is None or not (_is_strict_int(self.degree) and int(self.degree) >= 1):
+            return 0
+        return math.comb(int(self.degree) + 3, 3)
+
+    @property
+    def domain_max(self) -> float:
+        return float(self.domain_min) + float(self.bins) * float(self.bin_step)
+
+    @property
+    def nbytes(self) -> int:
+        return 0 if self.coeffs is None else int(self.coeffs.nbytes)
+
+    def verify(self, n_classes: int) -> tuple[str, ...]:
+        """Statically validate Hook A LUT dimensions, domain, finiteness, SHA-256, and fallback."""
+        errors: list[str] = []
+        if not _is_strict_int(n_classes) or int(n_classes) != 3:
+            errors.append(f"CoupledActivityLutSpec requires n_classes == 3, got {n_classes!r}")
+
+        fb_ok = _is_strict_int(self.fallback_mode) and int(self.fallback_mode) in (0, 1, 2, 3)
+        if not fb_ok:
+            errors.append(
+                f"fallback_mode must be an integer in {{0, 1, 2, 3}}, got {self.fallback_mode!r}"
+            )
+        fb = int(self.fallback_mode) if fb_ok else -1
+
+        if self.coeffs is not None:
+            bins_ok = _is_strict_int(self.bins) and int(self.bins) >= 1
+            if not bins_ok:
+                errors.append(f"LUT bins must be an integer >= 1, got {self.bins!r}")
+            deg_ok = _is_strict_int(self.degree) and 1 <= int(self.degree) <= 12
+            if not deg_ok:
+                errors.append(f"LUT degree must be an integer in [1, 12], got {self.degree!r}")
+
+            dmin_ok = (
+                _is_real_number(self.domain_min)
+                and math.isfinite(float(self.domain_min))
+                and float(self.domain_min) >= 0.0
+            )
+            if not dmin_ok:
+                errors.append(f"LUT domain_min must be finite and >= 0.0, got {self.domain_min!r}")
+            step_ok = (
+                _is_real_number(self.bin_step)
+                and math.isfinite(float(self.bin_step))
+                and float(self.bin_step) > 0.0
+            )
+            if not step_ok:
+                errors.append(f"LUT bin_step must be finite and > 0.0, got {self.bin_step!r}")
+            if bins_ok and dmin_ok and step_ok:
+                dmax = float(self.domain_min) + int(self.bins) * float(self.bin_step)
+                if not (math.isfinite(dmax) and dmax <= 1.0):
+                    errors.append(
+                        f"LUT domain_min + bins * bin_step = {dmax!r} exceeds 1.0"
+                    )
+            if not (
+                _is_real_number(self.coord_scale)
+                and math.isfinite(float(self.coord_scale))
+                and float(self.coord_scale) > 0.0
+            ):
+                errors.append(
+                    f"LUT coord_scale must be finite and > 0.0, got {self.coord_scale!r}"
+                )
+            if not (
+                _is_real_number(self.coord_offset)
+                and math.isfinite(float(self.coord_offset))
+                and float(self.coord_offset) >= 0.0
+                and (not step_ok or float(self.coord_offset) <= float(self.bin_step))
+            ):
+                errors.append(
+                    f"LUT coord_offset must lie in [0.0, bin_step], got {self.coord_offset!r}"
+                )
+
+            if not isinstance(self.coeffs, np.ndarray):
+                errors.append(
+                    f"LUT coeffs must be a numpy.ndarray, got {type(self.coeffs).__name__}"
+                )
+            else:
+                if self.coeffs.dtype != np.float64:
+                    errors.append(f"LUT coeffs dtype must be float64, got {self.coeffs.dtype}")
+                if bins_ok and deg_ok:
+                    n_terms = math.comb(int(self.degree) + 3, 3)
+                    exp_shape = (int(self.bins), int(self.bins), int(self.bins), 3, n_terms)
+                    if self.coeffs.shape != exp_shape:
+                        errors.append(
+                            f"LUT coeffs shape {self.coeffs.shape} != expected {exp_shape}"
+                        )
+                if self.coeffs.size > 0 and not np.all(np.isfinite(self.coeffs)):
+                    errors.append("LUT coeffs contain non-finite (NaN/inf) values")
+                if self.coeffs.dtype == np.float64:
+                    actual_sha = array_sha256(self.coeffs)
+                    if self.coeffs_sha256.lower() != actual_sha:
+                        errors.append(
+                            f"LUT coeffs_sha256 mismatch: recorded {self.coeffs_sha256!r} != "
+                            f"computed {actual_sha!r}"
+                        )
+        else:
+            if fb_ok and fb not in (
+                int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+                int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+            ):
+                errors.append(
+                    "CoupledActivityLutSpec with coeffs=None requires fallback_mode in "
+                    "{ANALYTIC_PAIR (2), EXACT_CONTACT_PATCH (3)}"
+                )
+            if self.coeffs_sha256 != "":
+                errors.append("coeffs_sha256 must be empty when coeffs is None")
+
+        if fb in (
+            int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+            int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+        ):
+            if not (
+                _is_real_number(self.correlation_rho)
+                and math.isfinite(float(self.correlation_rho))
+                and -1.0 < float(self.correlation_rho) < 1.0
+            ):
+                errors.append(
+                    f"Fallback correlation_rho must lie strictly in (-1, 1), "
+                    f"got {self.correlation_rho!r}"
+                )
+            if self.class_weights is None or not isinstance(self.class_weights, np.ndarray):
+                errors.append("Fallback requires class_weights as float64 ndarray of shape (3,)")
+            else:
+                if self.class_weights.dtype != np.float64 or self.class_weights.shape != (3,):
+                    errors.append(
+                        f"Fallback class_weights must be float64 shape (3,), got "
+                        f"dtype={self.class_weights.dtype}, shape={self.class_weights.shape}"
+                    )
+                elif not np.all(np.isfinite(self.class_weights)) or not np.all(
+                    self.class_weights > 0.0
+                ):
+                    errors.append("Fallback class_weights must be strictly positive and finite")
+                elif abs(float(np.sum(self.class_weights)) - 1.0) > 1.0e-12:
+                    errors.append(
+                        f"Fallback class_weights must sum to 1.0 within 1e-12, "
+                        f"got sum={float(np.sum(self.class_weights)):.16g}"
+                    )
+
+            if fb == int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH):
+                ps_ok = _is_strict_int(self.patch_size) and 2 <= int(self.patch_size) <= 6
+                if not ps_ok:
+                    errors.append(
+                        f"EXACT_CONTACT_PATCH requires integer patch_size in [2, 6], "
+                        f"got {self.patch_size!r}"
+                    )
+                if self.patch_coupling is not None:
+                    if not isinstance(self.patch_coupling, np.ndarray):
+                        errors.append("patch_coupling must be a float64 ndarray")
+                    else:
+                        if self.patch_coupling.dtype != np.float64:
+                            errors.append(
+                                f"patch_coupling dtype must be float64, "
+                                f"got {self.patch_coupling.dtype}"
+                            )
+                        if ps_ok and self.patch_coupling.shape != (
+                            int(self.patch_size),
+                            int(self.patch_size),
+                        ):
+                            errors.append(
+                                f"patch_coupling shape {self.patch_coupling.shape} != "
+                                f"({self.patch_size}, {self.patch_size})"
+                            )
+                        elif not np.all(np.isfinite(self.patch_coupling)):
+                            errors.append("patch_coupling contains non-finite values")
+                        elif (
+                            self.patch_coupling.ndim == 2
+                            and self.patch_coupling.shape[0] == self.patch_coupling.shape[1]
+                            and float(
+                                np.max(np.abs(self.patch_coupling - self.patch_coupling.T))
+                            )
+                            > 1.0e-13
+                        ):
+                            errors.append("patch_coupling matrix must be symmetric within 1e-13")
+
+        return tuple(errors)
+
+    def to_dict(
+        self,
+        *,
+        sidecar_dir: Path | str | None = None,
+        save_external: bool = True,
+        table_name: str = "coupled_activity_lut_coeffs",
+    ) -> dict[str, Any]:
+        """Serialize to JSON-compatible dict, writing large ``coeffs`` as a ``.npy`` sidecar."""
+        coeffs_ref: dict[str, Any] | None = None
+        if self.coeffs is not None:
+            coeffs_ref = serialize_table_ref(
+                self.coeffs,
+                name=table_name,
+                sidecar_dir=sidecar_dir,
+                save_external=save_external,
+            )
+        return {
+            "bins": int(self.bins),
+            "degree": int(self.degree),
+            "domain_min": float(self.domain_min),
+            "bin_step": float(self.bin_step),
+            "coord_offset": float(self.coord_offset),
+            "coord_scale": float(self.coord_scale),
+            "coeffs": coeffs_ref,
+            "coeffs_sha256": str(self.coeffs_sha256),
+            "fallback_mode": int(self.fallback_mode),
+            "patch_size": int(self.patch_size),
+            "correlation_rho": float(self.correlation_rho),
+            "class_weights": (
+                None if self.class_weights is None else self.class_weights.tolist()
+            ),
+            "patch_coupling": (
+                None if self.patch_coupling is None else self.patch_coupling.tolist()
+            ),
+        }
+
+    @classmethod
+    def from_dict(
+        cls,
+        payload: Mapping[str, Any],
+        *,
+        sidecar_dir: Path | str | None = None,
+    ) -> CoupledActivityLutSpec:
+        """Deserialize from ``to_dict`` payload and verify ``coeffs`` SHA-256."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("CoupledActivityLutSpec payload must be a mapping")
+        coeffs_payload = payload.get("coeffs")
+        rec_sha = str(payload.get("coeffs_sha256", ""))
+        coeffs_arr: np.ndarray | None = None
+        if coeffs_payload is not None:
+            coeffs_arr = load_table_ref(
+                coeffs_payload,
+                sidecar_dir=sidecar_dir,
+                expected_dtype=np.float64,
+            )
+            loaded_sha = array_sha256(coeffs_arr)
+            if rec_sha and rec_sha.lower() != loaded_sha:
+                raise ValueError(
+                    f"CoupledActivityLutSpec coeffs_sha256 {rec_sha!r} disagrees with "
+                    f"verified table SHA-256 {loaded_sha!r}"
+                )
+            rec_sha = loaded_sha
+        elif rec_sha:
+            raise ValueError("CoupledActivityLutSpec payload has coeffs=None but non-empty sha256")
+
+        cw_raw = payload.get("class_weights")
+        pc_raw = payload.get("patch_coupling")
+        return cls(
+            bins=int(payload["bins"]),
+            degree=int(payload["degree"]),
+            domain_min=float(payload["domain_min"]),
+            bin_step=float(payload["bin_step"]),
+            coord_offset=float(payload.get("coord_offset", 0.0)),
+            coord_scale=float(payload.get("coord_scale", 1.0)),
+            coeffs=coeffs_arr,
+            coeffs_sha256=rec_sha,
+            fallback_mode=int(payload.get("fallback_mode", 0)),
+            patch_size=int(payload.get("patch_size", 0)),
+            correlation_rho=float(payload.get("correlation_rho", 0.0)),
+            class_weights=(
+                None if cw_raw is None else np.ascontiguousarray(cw_raw, dtype=np.float64)
+            ),
+            patch_coupling=(
+                None if pc_raw is None else np.ascontiguousarray(pc_raw, dtype=np.float64)
+            ),
+        )
+
+
+def eval_poly3d_horner(
+    coeffs_1d: np.ndarray | Sequence[float],
+    degree: int,
+    u: float,
+    v: float,
+    w: float,
+) -> float:
+    """Exact nested 3D Horner polynomial evaluation matching ``kernels/lut_hook.cuh``.
+
+    Monomial ordering is outer ``i = 0..D``, middle ``j = 0..(D-i)``, inner
+    ``k = 0..(D-i-j)`` for ``u^i * v^j * w^k`` (``C(D+3, 3)`` total terms).
+    Traverses coefficients backwards in exact nested Horner form (``N_TERMS - 1``
+    multiply-adds, identical operation order on CPU and GPU).
+    """
+    if not _is_strict_int(degree) or int(degree) < 0:
+        raise ValueError(f"Polynomial degree must be a non-negative integer, got {degree!r}")
+    deg = int(degree)
+    n_terms = math.comb(deg + 3, 3)
+    c = np.asarray(coeffs_1d, dtype=np.float64)
+    if c.ndim != 1 or c.shape[0] != n_terms:
+        raise ValueError(
+            f"Expected 1D coefficient vector of length C({deg}+3, 3)={n_terms}, "
+            f"got shape {c.shape}"
+        )
+    uf, vf, wf = float(u), float(v), float(w)
+    idx = n_terms - 1
+    acc_u = 0.0
+    for i in range(deg, -1, -1):
+        rem_i = deg - i
+        acc_v = 0.0
+        for j in range(rem_i, -1, -1):
+            k_max = rem_i - j
+            acc_w = float(c[idx])
+            idx -= 1
+            for _ in range(k_max):
+                acc_w = acc_w * wf + float(c[idx])
+                idx -= 1
+            acc_v = acc_w if j == rem_i else (acc_v * vf + acc_w)
+        acc_u = acc_v if i == deg else (acc_u * uf + acc_v)
+    return acc_u
+
+
+def eval_coupled_activity_fallback(
+    p: np.ndarray | Sequence[float],
+    cls: int,
+    spec: CoupledActivityLutSpec,
+) -> float:
+    """Evaluate closed-form correlated equilibrium fallback for class ``cls in {0, 1, 2}``.
+
+    Both modes derive from the same finite-patch coupled two-state Boltzmann
+    equilibrium with single-site uncoupled weights ``(1 - p_c, p_c)`` and
+    pairwise Ising coupling ``g = atanh(correlation_rho)``:
+
+    - ``ANALYTIC_PAIR`` (mode 2): exact 2-site equilibrium averaged over partner
+      class weights ``w_b``:
+      ``a_c = sum_b w_b * p_c * (1 + rho * (2*p_b - 1)) / (1 + rho * (2*p_c - 1) * (2*p_b - 1))``.
+    - ``EXACT_CONTACT_PATCH`` (mode 3): exact ``3^K`` patch-composition, ``2^K``
+      activity-state equilibrium for ``2 <= K <= 6`` with symmetric coupling matrix
+      ``J`` (defaulting to normalized all-to-all ``J_{ab} = 1/(K-1)`` for ``a != b``).
+      Reduces identically to ``ANALYTIC_PAIR`` at ``K = 2`` with default ``J``, is
+      smooth ($C^\\infty$), bounded in ``[0, 1]``, permutation-symmetric across
+      identical classes, and equals ``p[cls]`` identically when ``correlation_rho == 0``.
+    """
+    if not _is_strict_int(cls) or not (0 <= int(cls) < 3):
+        raise ValueError(f"Class index cls must be in {{0, 1, 2}}, got {cls!r}")
+    c_idx = int(cls)
+    p_arr = np.asarray(p, dtype=np.float64)
+    if p_arr.shape != (3,) or not np.all(np.isfinite(p_arr)):
+        raise ValueError(f"Expected finite 3-vector p, got {p!r}")
+    if np.any((p_arr < 0.0) | (p_arr > 1.0)):
+        raise ValueError(f"Uncoupled activities p must lie in [0, 1]^3, got {p_arr.tolist()}")
+
+    fb = int(spec.fallback_mode)
+    if fb not in (
+        int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+        int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+    ):
+        raise ValueError(
+            f"eval_coupled_activity_fallback requires ANALYTIC_PAIR or EXACT_CONTACT_PATCH, "
+            f"got fallback_mode={fb}"
+        )
+    if spec.class_weights is None or spec.class_weights.shape != (3,):
+        raise ValueError("Fallback requires valid class_weights of shape (3,)")
+    rho = float(spec.correlation_rho)
+    if not (math.isfinite(rho) and -1.0 < rho < 1.0):
+        raise ValueError(f"correlation_rho must lie in (-1, 1), got {rho!r}")
+    w = spec.class_weights
+
+    if fb == int(CoupledActivityFallbackMode.ANALYTIC_PAIR):
+        pc = float(p_arr[c_idx])
+        if rho == 0.0:
+            return pc
+        sc = 2.0 * pc - 1.0
+        total = 0.0
+        w_sum = 0.0
+        for b in range(3):
+            wb = float(w[b])
+            sb = 2.0 * float(p_arr[b]) - 1.0
+            num = pc * (1.0 + rho * sb)
+            den = 1.0 + rho * sc * sb
+            total += wb * (num / den)
+            w_sum += wb
+        return total / w_sum
+
+    # EXACT_CONTACT_PATCH: exact 3^K compositions x 2^K binary activity states
+    k_sites = int(spec.patch_size)
+    if not (2 <= k_sites <= 6):
+        raise ValueError(f"EXACT_CONTACT_PATCH requires 2 <= patch_size <= 6, got {k_sites}")
+    if rho == 0.0:
+        return float(p_arr[c_idx])
+    if spec.patch_coupling is not None:
+        j_mat = spec.patch_coupling
+    else:
+        inv_km1 = 1.0 / float(k_sites - 1)
+        j_mat = np.full((k_sites, k_sites), inv_km1, dtype=np.float64)
+        np.fill_diagonal(j_mat, 0.0)
+
+    g_couple = math.atanh(rho)
+    n_states = 1 << k_sites
+
+    # Precompute shifted Boltzmann interaction factors exp(E(s) - max_E) for all 2^K states
+    energies = np.zeros(n_states, dtype=np.float64)
+    for st in range(n_states):
+        e_val = 0.0
+        for a in range(k_sites):
+            sa = 1.0 if ((st >> a) & 1) else -1.0
+            for b in range(a + 1, k_sites):
+                sb = 1.0 if ((st >> b) & 1) else -1.0
+                e_val += float(j_mat[a, b]) * sa * sb
+        energies[st] = g_couple * e_val
+    max_e = float(np.max(energies))
+    boltz = np.exp(energies - max_e)
+
+    # Enumerate all 3^K patch class compositions deterministically in base-3 order
+    n_comp = 3**k_sites
+    weighted_act_sum = 0.0
+    denom_weight = 0.0
+    comp_classes = [0] * k_sites
+    for code in range(n_comp):
+        rem = code
+        comp_prob = 1.0
+        n_target = 0
+        for site in range(k_sites):
+            cs = rem % 3
+            rem //= 3
+            comp_classes[site] = cs
+            comp_prob *= float(w[cs])
+            if cs == c_idx:
+                n_target += 1
+        if n_target == 0:
+            continue
+
+        z_part = 0.0
+        active_target_sum = 0.0
+        for st in range(n_states):
+            wt = float(boltz[st])
+            target_on = 0
+            for site in range(k_sites):
+                ps = float(p_arr[comp_classes[site]])
+                bit = (st >> site) & 1
+                wt *= ps if bit else (1.0 - ps)
+                if bit and comp_classes[site] == c_idx:
+                    target_on += 1
+            z_part += wt
+            active_target_sum += wt * float(target_on)
+        weighted_act_sum += comp_prob * (active_target_sum / z_part)
+        denom_weight += comp_prob * float(n_target)
+
+    return weighted_act_sum / denom_weight
+
+
+def eval_coupled_activity_lut(
+    p: np.ndarray | Sequence[float],
+    spec: CoupledActivityLutSpec,
+) -> np.ndarray:
+    """Evaluate 3-class coupled sensor activity via Hook A 3D polynomial LUT + fallback.
+
+    Matches ``kernels/lut_hook.cuh::eval_coupled_activity_all`` operation-for-operation.
+    Raises ``ValueError`` on out-of-domain queries under ``FAIL_CLOSED`` (corresponding to
+    device ``ERR_LUT_OUT_OF_DOMAIN = 24``) or on non-finite inputs.
+    """
+    p_arr = np.asarray(p, dtype=np.float64)
+    if p_arr.shape != (3,) or not np.all(np.isfinite(p_arr)):
+        raise ValueError(f"Coupled-activity query p must be a finite 3-vector, got {p!r}")
+
+    fb = int(spec.fallback_mode)
+    if spec.coeffs is None:
+        if fb in (
+            int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+            int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+        ):
+            return np.array(
+                [eval_coupled_activity_fallback(p_arr, c, spec) for c in range(3)],
+                dtype=np.float64,
+            )
+        raise ValueError(
+            f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): LUT has no table and "
+            f"fallback_mode={fb} cannot evaluate"
+        )
+
+    dmin = float(spec.domain_min)
+    step = float(spec.bin_step)
+    bins = int(spec.bins)
+    dmax = dmin + bins * step
+    in_domain = all(dmin <= float(p_arr[d]) <= dmax for d in range(3))
+
+    if not in_domain:
+        if fb == int(CoupledActivityFallbackMode.FAIL_CLOSED):
+            raise ValueError(
+                f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): query {p_arr.tolist()} "
+                f"lies outside LUT cube [{dmin}, {dmax}]^3"
+            )
+        if fb == int(CoupledActivityFallbackMode.CLAMP_BOUNDARY):
+            pq = np.clip(p_arr, dmin, dmax)
+        elif fb in (
+            int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+            int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+        ):
+            return np.array(
+                [eval_coupled_activity_fallback(p_arr, c, spec) for c in range(3)],
+                dtype=np.float64,
+            )
+        else:
+            raise ValueError(f"Unsupported coupled-activity fallback_mode: {fb!r}")
+    else:
+        pq = p_arr
+
+    inv_scale = 1.0 / float(spec.coord_scale)
+    coff = float(spec.coord_offset)
+    idxs = [0, 0, 0]
+    loc = [0.0, 0.0, 0.0]
+    for d in range(3):
+        val = float(pq[d])
+        raw = math.floor((val - dmin) / step)
+        idx_d = min(max(int(raw), 0), bins - 1)
+        idxs[d] = idx_d
+        loc[d] = (val - (dmin + idx_d * step + coff)) * inv_scale
+
+    ix, iy, iz = idxs
+    u, v, w = loc
+    out = np.empty(3, dtype=np.float64)
+    for cls in range(3):
+        out[cls] = eval_poly3d_horner(spec.coeffs[ix, iy, iz, cls], spec.degree, u, v, w)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Hook B: 5x5 Stokes-Pivot Hydrodynamics, Cholesky Newton & SO(3) Kinematics
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class StokesPivotSpec:
+    """5-shaft rigid/viscoelastic Stokes-pivot hydrodynamics and SO(3) kinematics."""
+
+    # Constant tables (total 10,592 B = 10.34 KiB for n_shafts = 5)
+    resistance_matrix: np.ndarray     # float64 [32, 5, 5] symmetric base Schur matrix
+    body_velocity_map: np.ndarray     # float64 [32, 2, 5] row 0: axial speed, row 1: axial spin
+    pivot_link: np.ndarray            # float64 [32, 5] shaft-to-pivot transverse coupling
+    pivot_ratio: np.ndarray           # float64 [32] mask-specific transverse gain/ratio
+    shaft_axes: np.ndarray            # float64 [5, 2] shaft anchor directions in (e1, e2)
+    pivot_drag: np.ndarray            # float64 [2] [transverse_drag, hinge_stiffness_scale]
+    # Viscoelastic bundle shear parameters (tau == 0.0 => rigid, tau > 0.0 => elastic shape[2])
+    viscoelastic_tau_s: float = 0.0
+    viscoelastic_stiffness: float = 0.0
+    # Newton solver & physical closure tolerances
+    max_newton_iters: int = 18
+    newton_tol: float = 2.0e-13
+    residual_tol: float = 2.0e-15
+    force_torque_tol: float = 1.0e-11
+    min_heat_tol: float = -1.0e-16
+    # Kinematics integration convention
+    use_exact_helical_integral: bool = False
+
+    def __post_init__(self) -> None:
+        for fname in (
+            "resistance_matrix",
+            "body_velocity_map",
+            "pivot_link",
+            "pivot_ratio",
+            "shaft_axes",
+            "pivot_drag",
+        ):
+            val = getattr(self, fname)
+            if not isinstance(val, np.ndarray):
+                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.float64))
+            elif val.dtype == np.float64 and not val.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, fname, np.ascontiguousarray(val))
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        resistance_matrix: np.ndarray | Sequence[Any],
+        body_velocity_map: np.ndarray | Sequence[Any],
+        pivot_link: np.ndarray | Sequence[Any],
+        pivot_ratio: np.ndarray | Sequence[Any],
+        shaft_axes: np.ndarray | Sequence[Any],
+        pivot_drag: np.ndarray | Sequence[Any],
+        viscoelastic_tau_s: float = 0.0,
+        viscoelastic_stiffness: float = 0.0,
+        max_newton_iters: int = 18,
+        newton_tol: float = 2.0e-13,
+        residual_tol: float = 2.0e-15,
+        force_torque_tol: float = 1.0e-11,
+        min_heat_tol: float = -1.0e-16,
+        use_exact_helical_integral: bool = False,
+    ) -> StokesPivotSpec:
+        """Factory normalizing all tables to contiguous IEEE-754 float64."""
+        return cls(
+            resistance_matrix=np.ascontiguousarray(resistance_matrix, dtype=np.float64),
+            body_velocity_map=np.ascontiguousarray(body_velocity_map, dtype=np.float64),
+            pivot_link=np.ascontiguousarray(pivot_link, dtype=np.float64),
+            pivot_ratio=np.ascontiguousarray(pivot_ratio, dtype=np.float64),
+            shaft_axes=np.ascontiguousarray(shaft_axes, dtype=np.float64),
+            pivot_drag=np.ascontiguousarray(pivot_drag, dtype=np.float64),
+            viscoelastic_tau_s=float(viscoelastic_tau_s),
+            viscoelastic_stiffness=float(viscoelastic_stiffness),
+            max_newton_iters=int(max_newton_iters),
+            newton_tol=float(newton_tol),
+            residual_tol=float(residual_tol),
+            force_torque_tol=float(force_torque_tol),
+            min_heat_tol=float(min_heat_tol),
+            use_exact_helical_integral=bool(use_exact_helical_integral),
+        )
+
+    def constant_bytes(self) -> int:
+        """Exact device ``__constant__`` byte footprint (10,592 B for 5 shafts)."""
+        return int(
+            self.resistance_matrix.nbytes
+            + self.body_velocity_map.nbytes
+            + self.pivot_link.nbytes
+            + self.pivot_ratio.nbytes
+            + self.shaft_axes.nbytes
+            + self.pivot_drag.nbytes
+        )
+
+    def verify(self, n_shafts: int = 5) -> tuple[str, ...]:
+        """Statically validate Hook B shapes, symmetry, PSD/PD spectra, and tolerances."""
+        errors: list[str] = []
+        if not _is_strict_int(n_shafts) or int(n_shafts) != 5:
+            errors.append(f"StokesPivotSpec requires n_shafts == 5, got {n_shafts!r}")
+
+        expected_arrays = (
+            ("resistance_matrix", (32, 5, 5)),
+            ("body_velocity_map", (32, 2, 5)),
+            ("pivot_link", (32, 5)),
+            ("pivot_ratio", (32,)),
+            ("shaft_axes", (5, 2)),
+            ("pivot_drag", (2,)),
+        )
+        arrays_ok: dict[str, bool] = {}
+        for fname, exp_shape in expected_arrays:
+            arr = getattr(self, fname)
+            ok = True
+            if not isinstance(arr, np.ndarray):
+                errors.append(f"StokesPivotSpec.{fname} must be a numpy.ndarray")
+                ok = False
+            else:
+                if arr.dtype != np.float64:
+                    errors.append(
+                        f"StokesPivotSpec.{fname} must have dtype float64, got {arr.dtype}"
+                    )
+                    ok = False
+                if arr.shape != exp_shape:
+                    errors.append(
+                        f"StokesPivotSpec.{fname} shape {arr.shape} != expected {exp_shape}"
+                    )
+                    ok = False
+                if arr.size > 0 and not np.all(np.isfinite(arr)):
+                    errors.append(f"StokesPivotSpec.{fname} contains non-finite values")
+                    ok = False
+            arrays_ok[fname] = ok
+
+        tau_ok = (
+            _is_real_number(self.viscoelastic_tau_s)
+            and math.isfinite(float(self.viscoelastic_tau_s))
+            and float(self.viscoelastic_tau_s) >= 0.0
+        )
+        if not tau_ok:
+            errors.append(
+                f"viscoelastic_tau_s must be finite and >= 0.0, got {self.viscoelastic_tau_s!r}"
+            )
+        stiff_ok = (
+            _is_real_number(self.viscoelastic_stiffness)
+            and math.isfinite(float(self.viscoelastic_stiffness))
+            and float(self.viscoelastic_stiffness) >= 0.0
+        )
+        if not stiff_ok:
+            errors.append(
+                "viscoelastic_stiffness must be finite and >= 0.0, "
+                f"got {self.viscoelastic_stiffness!r}"
+            )
+        if tau_ok and stiff_ok and float(self.viscoelastic_tau_s) > 0.0:
+            if not (float(self.viscoelastic_stiffness) > 0.0):
+                errors.append("viscoelastic_tau_s > 0.0 requires viscoelastic_stiffness > 0.0")
+
+        if arrays_ok["pivot_drag"]:
+            if not (float(self.pivot_drag[0]) > 0.0):
+                errors.append(
+                    f"pivot_drag[0] (transverse_drag) must be > 0.0, got {self.pivot_drag[0]!r}"
+                )
+            if not (float(self.pivot_drag[1]) >= 0.0):
+                errors.append(
+                    "pivot_drag[1] (hinge_stiffness_scale) must be >= 0.0, "
+                    f"got {self.pivot_drag[1]!r}"
+                )
+
+        if arrays_ok["resistance_matrix"]:
+            require_strict_pd = stiff_ok and float(self.viscoelastic_stiffness) == 0.0
+            for mask in range(32):
+                rmat = self.resistance_matrix[mask]
+                sym_err = float(np.max(np.abs(rmat - rmat.T)))
+                if sym_err > 1.0e-13:
+                    errors.append(
+                        f"resistance_matrix[{mask}] is not symmetric (max |R - R^T|={sym_err:.3e})"
+                    )
+                    continue
+                eigs = np.linalg.eigvalsh(0.5 * (rmat + rmat.T))
+                min_eig = float(eigs[0])
+                if require_strict_pd:
+                    if not (min_eig > 0.0):
+                        errors.append(
+                            f"resistance_matrix[{mask}] must be strictly positive definite "
+                            f"when viscoelastic_stiffness == 0.0 (min_eig={min_eig:.3e})"
+                        )
+                else:
+                    psd_tol = -1.0e-14 * max(1.0, float(eigs[-1]))
+                    if not (min_eig >= psd_tol):
+                        errors.append(
+                            f"resistance_matrix[{mask}] must be positive semidefinite "
+                            f"(min_eig={min_eig:.3e})"
+                        )
+
+        if not _is_strict_int(self.max_newton_iters) or not (1 <= int(self.max_newton_iters) <= 64):
+            errors.append(
+                f"max_newton_iters must be an integer in [1, 64], got {self.max_newton_iters!r}"
+            )
+        for tname in ("newton_tol", "residual_tol", "force_torque_tol"):
+            tval = getattr(self, tname)
+            if not (_is_real_number(tval) and math.isfinite(float(tval)) and float(tval) > 0.0):
+                errors.append(f"{tname} must be finite and > 0.0, got {tval!r}")
+        if not (
+            _is_real_number(self.min_heat_tol)
+            and math.isfinite(float(self.min_heat_tol))
+            and float(self.min_heat_tol) <= 0.0
+        ):
+            errors.append(f"min_heat_tol must be finite and <= 0.0, got {self.min_heat_tol!r}")
+        if type(self.use_exact_helical_integral) is not bool:
+            errors.append(
+                "use_exact_helical_integral must be a bool, "
+                f"got {type(self.use_exact_helical_integral).__name__}"
+            )
+
+        return tuple(errors)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to a JSON-compatible dictionary."""
+        return {
+            "resistance_matrix": self.resistance_matrix.tolist(),
+            "body_velocity_map": self.body_velocity_map.tolist(),
+            "pivot_link": self.pivot_link.tolist(),
+            "pivot_ratio": self.pivot_ratio.tolist(),
+            "shaft_axes": self.shaft_axes.tolist(),
+            "pivot_drag": self.pivot_drag.tolist(),
+            "viscoelastic_tau_s": float(self.viscoelastic_tau_s),
+            "viscoelastic_stiffness": float(self.viscoelastic_stiffness),
+            "max_newton_iters": int(self.max_newton_iters),
+            "newton_tol": float(self.newton_tol),
+            "residual_tol": float(self.residual_tol),
+            "force_torque_tol": float(self.force_torque_tol),
+            "min_heat_tol": float(self.min_heat_tol),
+            "use_exact_helical_integral": bool(self.use_exact_helical_integral),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> StokesPivotSpec:
+        """Deserialize a ``StokesPivotSpec`` from a dictionary produced by ``to_dict``."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("StokesPivotSpec payload must be a mapping")
+        return cls.create(
+            resistance_matrix=payload["resistance_matrix"],
+            body_velocity_map=payload["body_velocity_map"],
+            pivot_link=payload["pivot_link"],
+            pivot_ratio=payload["pivot_ratio"],
+            shaft_axes=payload["shaft_axes"],
+            pivot_drag=payload["pivot_drag"],
+            viscoelastic_tau_s=float(payload.get("viscoelastic_tau_s", 0.0)),
+            viscoelastic_stiffness=float(payload.get("viscoelastic_stiffness", 0.0)),
+            max_newton_iters=int(payload.get("max_newton_iters", 18)),
+            newton_tol=float(payload.get("newton_tol", 2.0e-13)),
+            residual_tol=float(payload.get("residual_tol", 2.0e-15)),
+            force_torque_tol=float(payload.get("force_torque_tol", 1.0e-11)),
+            min_heat_tol=float(payload.get("min_heat_tol", -1.0e-16)),
+            use_exact_helical_integral=bool(payload.get("use_exact_helical_integral", False)),
+        )
+
+
+@dataclass(frozen=True)
+class PivotPoint:
+    """Instantaneous solved operating point for 5-shaft Stokes-pivot hydrodynamics."""
+
+    j: np.ndarray                 # float64 [5] per-shaft proton flux (s^-1)
+    speed: float                  # axial swim speed (um / s)
+    spin: float                   # axial body roll rate (rad / s)
+    rate_perp: np.ndarray         # float64 [2] transverse angular rate in (tangent, h x tangent)
+    abs_omega: np.ndarray         # float64 [5] absolute shaft angular rate (rad / s)
+    rel_omega: np.ndarray         # float64 [5] shaft angular rate relative to body (rad / s)
+    shaft_current_mM_s: float     # total shaft proton current (mM / s)
+    delivered_work_pJ_s: float    # total mechanical power delivered by all 5 motors (pJ / s)
+    motor_heat_pJ_s: float        # total motor internal dissipation (pJ / s)
+    fluid_viscous_pJ_s: float     # axial + transverse fluid viscous dissipation (pJ / s)
+    hinge_heat_pJ_s: float        # viscoelastic hinge dashpot dissipation rate (pJ / s)
+    storage_pJ: float             # instantaneous elastic bundle shear storage (pJ)
+    shape_target: np.ndarray      # float64 [2] viscoelastic equilibrium target shear
+    newton_iters: int             # number of damped Newton iterations executed
+    max_residual: float           # max normalized per-shaft motor equation residual
+    kb_pJ: float = _DEFAULT_KB_PJ
+
+
+def _effective_hinge_stiffness(spec: StokesPivotSpec) -> float:
+    """Effective viscoelastic hinge stiffness ``K_eff`` (in kB*T units).
+
+    Returns ``0.0`` in rigid mode (``viscoelastic_tau_s == 0.0`` or
+    ``viscoelastic_stiffness == 0.0`` or ``pivot_drag[1] == 0.0``), and
+    ``viscoelastic_stiffness * pivot_drag[1]`` when viscoelastic shear is active.
+    """
+    tau = float(spec.viscoelastic_tau_s)
+    stiff = float(spec.viscoelastic_stiffness)
+    scale = float(spec.pivot_drag[1])
+    if tau <= 0.0 or stiff <= 0.0 or scale <= 0.0:
+        return 0.0
+    return stiff * scale
+
+
+def _transverse_coupling_matrix(spec: StokesPivotSpec, mask: int) -> np.ndarray:
+    """Compute the 5x2 shaft-to-transverse-pivot coupling matrix ``C``.
+
+    ``C[i, a] = pivot_ratio[mask] * pivot_link[mask, i] * shaft_axes[i, a]`` for
+    ``i in 0..4`` and ``a in {0, 1}``.
+    """
+    ratio = float(spec.pivot_ratio[mask])
+    link = spec.pivot_link[mask]
+    axes = spec.shaft_axes
+    c_mat = np.empty((5, 2), dtype=np.float64)
+    for i in range(5):
+        gain = ratio * float(link[i])
+        c_mat[i, 0] = gain * float(axes[i, 0])
+        c_mat[i, 1] = gain * float(axes[i, 1])
+    return c_mat
+
+
+def assemble_stokes_pivot_system(
+    spec: StokesPivotSpec,
+    mask: int,
+    shape: np.ndarray | Sequence[float],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Assemble symmetric 5x5 resistance ``M`` and 5-vector ``bias_work`` (matches CUDA).
+
+    Exact physical model (all quantities inside the 5x5 solve are in ``kB*T`` and ``s``):
+      - Base axial/rotational Schur resistance ``R = resistance_matrix[mask]`` (5x5).
+      - Shaft-to-pivot transverse coupling ``C[i, a] = pivot_ratio[mask] *
+        pivot_link[mask, i] * shaft_axes[i, a]`` (5x2), giving transverse generalized
+        drive ``q = C^T j``.
+      - Body transverse Stokes rotation with fluid drag ``D_perp = pivot_drag[0] > 0``:
+        ``D_perp * rate_perp = q  =>  rate_perp = q / D_perp``.
+      - Series Kelvin-Voigt viscoelastic bundle shear hinge with effective stiffness
+        ``K_eff = viscoelastic_stiffness * pivot_drag[1]`` and dashpot
+        ``gamma_h = K_eff * viscoelastic_tau_s`` (rigid limit ``gamma_h -> inf`` when
+        ``viscoelastic_tau_s == 0`` or ``K_eff == 0``):
+        ``gamma_h * d(shape)/dt + K_eff * shape = q``
+        ``=> d(shape)/dt = (shape_target - shape) / tau``, ``shape_target = q / K_eff``.
+      - Combined shaft work vector ``w = M @ j + bias_work`` where:
+          ``inv_trans = (1.0 / D_perp) + (1.0 / gamma_h if elastic else 0.0)``
+          ``M = R + inv_trans * (C @ C^T)``  (symmetric PSD/SPD)
+          ``bias_work = -(1.0 / tau) * (C @ shape)`` if elastic else ``zeros(5)``
+      - Guarantees exact instantaneous mechanical power identity:
+          ``j^T w = (j^T R j + D_perp ||rate_perp||^2) + gamma_h ||dshape/dt||^2
+                    + d/dt(0.5 * K_eff ||shape||^2)``.
+    """
+    if not _is_strict_int(mask) or not (0 <= int(mask) < 32):
+        raise ValueError(f"mask must be an integer in [0, 31], got {mask!r}")
+    m_idx = int(mask)
+    s_arr = np.asarray(shape, dtype=np.float64)
+    if s_arr.shape != (2,) or not np.all(np.isfinite(s_arr)):
+        raise ValueError(f"shape must be a finite 2-vector, got {shape!r}")
+
+    c_mat = _transverse_coupling_matrix(spec, m_idx)
+    d_perp = float(spec.pivot_drag[0])
+    k_eff = _effective_hinge_stiffness(spec)
+    tau = float(spec.viscoelastic_tau_s)
+
+    inv_trans = 1.0 / d_perp
+    bias_work = np.zeros(5, dtype=np.float64)
+    if k_eff > 0.0 and tau > 0.0:
+        gamma_h = k_eff * tau
+        inv_trans += 1.0 / gamma_h
+        inv_tau = 1.0 / tau
+        s0, s1 = float(s_arr[0]), float(s_arr[1])
+        for i in range(5):
+            bias_work[i] = -inv_tau * (c_mat[i, 0] * s0 + c_mat[i, 1] * s1)
+
+    r_base = spec.resistance_matrix[m_idx]
+    m_mat = np.empty((5, 5), dtype=np.float64)
+    for i in range(5):
+        ci0, ci1 = c_mat[i, 0], c_mat[i, 1]
+        for k in range(5):
+            cc = ci0 * c_mat[k, 0] + ci1 * c_mat[k, 1]
+            m_mat[i, k] = 0.5 * (float(r_base[i, k]) + float(r_base[k, i])) + inv_trans * cc
+    return m_mat, bias_work
+
+
+def cholesky_solve_5x5(H: np.ndarray, rhs: np.ndarray) -> np.ndarray | None:
+    """Explicit unrolled-equivalent 5x5 SPD Cholesky solver ``(L L^T) x = rhs``.
+
+    Reads only the lower triangle of ``H`` and returns ``None`` immediately if any
+    Cholesky pivot is non-positive or non-finite. Matches ``kernels/hydro_5x5.cuh``.
+    """
+    h_mat = np.asarray(H, dtype=np.float64)
+    b_vec = np.asarray(rhs, dtype=np.float64)
+    if h_mat.shape != (5, 5) or b_vec.shape != (5,):
+        return None
+
+    l_mat = np.zeros((5, 5), dtype=np.float64)
+    for i in range(5):
+        for j in range(i):
+            s = float(h_mat[i, j])
+            for k in range(j):
+                s -= l_mat[i, k] * l_mat[j, k]
+            val = s / l_mat[j, j]
+            if not math.isfinite(val):
+                return None
+            l_mat[i, j] = val
+        s = float(h_mat[i, i])
+        for k in range(i):
+            s -= l_mat[i, k] * l_mat[i, k]
+        if not (math.isfinite(s) and s > 0.0):
+            return None
+        l_mat[i, i] = math.sqrt(s)
+
+    # Forward substitution L y = rhs
+    y = np.zeros(5, dtype=np.float64)
+    for i in range(5):
+        s = float(b_vec[i])
+        for k in range(i):
+            s -= l_mat[i, k] * y[k]
+        val = s / l_mat[i, i]
+        if not math.isfinite(val):
+            return None
+        y[i] = val
+
+    # Backward substitution L^T x = y
+    x = np.zeros(5, dtype=np.float64)
+    for i in range(4, -1, -1):
+        s = y[i]
+        for k in range(i + 1, 5):
+            s -= l_mat[k, i] * x[k]
+        val = s / l_mat[i, i]
+        if not math.isfinite(val):
+            return None
+        x[i] = val
+    return x
+
+
+def solve_stokes_pivot(
+    spec: StokesPivotSpec,
+    active: Sequence[int] | np.ndarray,
+    cw: int | None,
+    drv: float,
+    motor_gears: np.ndarray | Sequence[float] | None = None,
+    fluid: np.ndarray | Sequence[float] | None = None,
+    shape: np.ndarray | Sequence[float] = (0.0, 0.0),
+    kb_pJ: float = _DEFAULT_KB_PJ,
+    *,
+    h_free_mM: float = 2.5e-5,
+    attempt_s: float = 2200.0,
+    intermediate: float = 4.0,
+    pause_factor: float = 1.0e3,
+    angle: float = 2.0 * math.pi / 26.0,
+    ions: float = _DEFAULT_IONS_PER_MM,
+) -> PivotPoint:
+    """Solve the 5-shaft Stokes-pivot hydrodynamics via Cholesky-damped interior Newton.
+
+    Performs fraction-to-boundary interior Newton over ``j in (lo, hi)^5`` matching
+    ``kernels/hydro_5x5.cuh::stokes_pivot_solve`` operation-for-operation, followed by
+    fail-closed per-shaft residual, transverse/hinge torque balance, mechanical power
+    closure, and per-shaft entropy/heat production checks (raising ``ValueError``
+    corresponding to device ``ERR_PIVOT_SOLVE_FAILED = 25``).
+
+    The ``fluid`` parameter is accepted for API symmetry with the baseline motor
+    interface; viscous dissipation is computed directly from the Schur resistance
+    ``resistance_matrix[mask]`` and ``pivot_drag[0]`` so mechanical power closure
+    ``delivered_work_pJ_s == fluid_viscous_pJ_s + hinge_heat_pJ_s + d(storage_pJ)/dt``
+    holds to machine precision.
+    """
+    _ = fluid  # Retained in signature for caller symmetry; Schur R + pivot_drag govern dissipation.
+    act_arr = np.asarray(active)
+    if act_arr.shape != (5,):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): active must have shape (5,), "
+            f"got {act_arr.shape}"
+        )
+    bits = [1 if int(act_arr[i]) != 0 else 0 for i in range(5)]
+    cw_count = sum(bits)
+    if cw is not None:
+        if not _is_strict_int(cw) or int(cw) != cw_count:
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): cw={cw!r} disagrees "
+                f"with active bit count {cw_count}"
+            )
+    mask = 0
+    for i in range(5):
+        if bits[i]:
+            mask |= 1 << i
+
+    s_arr = np.asarray(shape, dtype=np.float64)
+    if s_arr.shape != (2,) or not np.all(np.isfinite(s_arr)):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): invalid shape {shape!r}"
+        )
+
+    drv_f = float(drv)
+    h_f = float(h_free_mM)
+    att_f = float(attempt_s)
+    inter_f = float(intermediate)
+    pf_f = float(pause_factor)
+    ang_f = float(angle)
+    ions_f = float(ions)
+    kb_f = float(kb_pJ)
+    if not (
+        math.isfinite(drv_f)
+        and math.isfinite(h_f)
+        and h_f >= 0.0
+        and math.isfinite(att_f)
+        and att_f > 0.0
+        and math.isfinite(inter_f)
+        and math.isfinite(pf_f)
+        and pf_f >= 0.0
+        and math.isfinite(ang_f)
+        and ang_f > 0.0
+        and math.isfinite(ions_f)
+        and ions_f > 0.0
+        and math.isfinite(kb_f)
+        and kb_f > 0.0
+    ):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): non-finite or invalid motor scalar"
+        )
+
+    # Resolve per-shaft gear sign (+1 CCW, -1 CW)
+    if motor_gears is None:
+        gears = np.array([1.0 - 2.0 * float(bits[i]) for i in range(5)], dtype=np.float64)
+    else:
+        g_arr = np.asarray(motor_gears, dtype=np.float64)
+        if g_arr.shape == (5,):
+            gears = g_arr.copy()
+        elif g_arr.shape == (6, 5):
+            gears = np.array([1.0 - 2.0 * float(bits[i]) for i in range(5)], dtype=np.float64)
+        else:
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): motor_gears must have "
+                f"shape (5,) or (6, 5), got {g_arr.shape}"
+            )
+
+    m_mat, bias_work = assemble_stokes_pivot_system(spec, mask, s_arr)
+
+    # Exact serial-motor domain bounds matching common.cuh::eval_shafts_warm_impl
+    u = math.exp((drv_f - inter_f) * 0.5)
+    inv_u = 1.0 / u
+    a = u + inv_u + 1.0
+    cap = att_f / (1.0 + h_f * pf_f)
+    lo = -cap * inv_u
+    hi = cap * u / a
+    span = hi - lo
+    if not (math.isfinite(lo) and math.isfinite(hi) and span > 0.0):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): invalid motor flux domain"
+        )
+
+    j_init = 0.0 if (lo < 0.0 < hi) else 0.5 * (lo + hi)
+    j = np.full(5, j_init, dtype=np.float64)
+    inv_095 = 1.0 / 0.95
+    max_iters = int(spec.max_newton_iters)
+    newton_tol = float(spec.newton_tol)
+
+    converged = False
+    iters_done = 0
+    res_vec = np.empty(5, dtype=np.float64)
+    h_mat = np.empty((5, 5), dtype=np.float64)
+
+    for it in range(max_iters):
+        iters_done = it + 1
+        max_abs_r = 0.0
+        for i in range(5):
+            li = j[i] - lo
+            hi_i = hi - j[i]
+            if not (li > 0.0 and hi_i > 0.0):
+                raise ValueError(
+                    f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): j[{i}] left (lo, hi)"
+                )
+            mj = (
+                m_mat[i, 0] * j[0]
+                + m_mat[i, 1] * j[1]
+                + m_mat[i, 2] * j[2]
+                + m_mat[i, 3] * j[3]
+                + m_mat[i, 4] * j[4]
+            )
+            ri = mj + bias_work[i] - (inter_f + math.log(a * hi_i / li))
+            if not math.isfinite(ri):
+                raise ValueError(
+                    f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): non-finite residual"
+                )
+            res_vec[i] = ri
+            abs_ri = abs(ri)
+            if abs_ri > max_abs_r:
+                max_abs_r = abs_ri
+
+        # Assemble symmetric SPD Hessian H = M + diag(span / ((j[i] - lo) * (hi - j[i])))
+        for i in range(5):
+            for k in range(5):
+                h_mat[i, k] = m_mat[i, k]
+            h_mat[i, i] += span / ((j[i] - lo) * (hi - j[i]))
+
+        step = cholesky_solve_5x5(h_mat, res_vec)
+        if step is None:
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+                "5x5 Cholesky factorization encountered non-SPD or non-finite pivot"
+            )
+
+        scale = 1.0
+        for i in range(5):
+            f_lo = step[i] / (j[i] - lo)
+            f_hi = -step[i] / (hi - j[i])
+            scale = max(scale, max(f_lo, f_hi) * inv_095)
+        inv_scale = 1.0 if scale == 1.0 else (1.0 / scale)
+
+        j_next = np.empty(5, dtype=np.float64)
+        fixed = True
+        for i in range(5):
+            nj = j[i] - step[i] * inv_scale
+            if not (math.isfinite(nj) and lo < nj < hi):
+                raise ValueError(
+                    f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+                    "damped Newton iterate escaped (lo, hi)"
+                )
+            if nj != j[i]:
+                fixed = False
+            j_next[i] = nj
+        j = j_next
+
+        # After accepting a polishing step once max_abs_r <= newton_tol, converge cleanly
+        if max_abs_r <= newton_tol or fixed:
+            # Verify post-update residual is within newton_tol
+            post_r = 0.0
+            for i in range(5):
+                mj = float(m_mat[i] @ j)
+                ri = mj + bias_work[i] - (inter_f + math.log(a * (hi - j[i]) / (j[i] - lo)))
+                post_r = max(post_r, abs(ri))
+            if post_r <= newton_tol:
+                converged = True
+                break
+
+    if not converged:
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+            f"Newton solver failed to converge in {max_iters} iterations"
+        )
+
+    # Compute exact mechanical outputs and post-solve physical invariants
+    w_vec = m_mat @ j + bias_work
+    residual_scale = max(1.0, span)
+    max_eq_res = 0.0
+    delivered_kt = 0.0
+    motor_heat_kt = 0.0
+    for i in range(5):
+        rr = math.exp(float(w_vec[i]) - inter_f)
+        j_calc = cap * (u - rr * inv_u) / (a + rr)
+        eq_res = abs(j_calc - float(j[i])) / residual_scale
+        if not (math.isfinite(eq_res) and eq_res < float(spec.residual_tol)):
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): shaft {i} equation "
+                f"residual {eq_res:.3e} >= residual_tol={spec.residual_tol:.3e}"
+            )
+        if eq_res > max_eq_res:
+            max_eq_res = eq_res
+
+        q_i_pJ_s = float(j[i]) * (drv_f - float(w_vec[i])) * kb_f
+        if not (math.isfinite(q_i_pJ_s) and q_i_pJ_s >= float(spec.min_heat_tol)):
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): shaft {i} entropy/heat "
+                f"rate {q_i_pJ_s:.3e} pJ/s < min_heat_tol={spec.min_heat_tol:.3e}"
+            )
+        delivered_kt += float(j[i]) * float(w_vec[i])
+        motor_heat_kt += float(j[i]) * (drv_f - float(w_vec[i]))
+
+    rel_omega = gears * ang_f * j
+    bmap = spec.body_velocity_map[mask]
+    speed = float(bmap[0] @ rel_omega)
+    spin = float(bmap[1] @ rel_omega)
+    abs_omega = spin + rel_omega
+
+    c_mat = _transverse_coupling_matrix(spec, mask)
+    q_perp = c_mat.T @ j
+    d_perp = float(spec.pivot_drag[0])
+    rate_perp = q_perp / d_perp
+
+    r_base = spec.resistance_matrix[mask]
+    axial_visc_kt = float(j @ (r_base @ j))
+    trans_visc_kt = d_perp * float(rate_perp @ rate_perp)
+    fluid_visc_kt = axial_visc_kt + trans_visc_kt
+
+    k_eff = _effective_hinge_stiffness(spec)
+    tau = float(spec.viscoelastic_tau_s)
+    if k_eff > 0.0 and tau > 0.0:
+        gamma_h = k_eff * tau
+        shape_target = q_perp / k_eff
+        dshape_dt = (shape_target - s_arr) / tau
+        hinge_heat_kt = gamma_h * float(dshape_dt @ dshape_dt)
+        storage_kt = 0.5 * k_eff * float(s_arr @ s_arr)
+        dstorage_dt_kt = k_eff * float(s_arr @ dshape_dt)
+        hinge_torque_res = float(
+            np.max(np.abs(q_perp - (k_eff * s_arr + gamma_h * dshape_dt)))
+        )
+    else:
+        shape_target = np.zeros(2, dtype=np.float64)
+        hinge_heat_kt = 0.0
+        storage_kt = 0.0
+        dstorage_dt_kt = 0.0
+        hinge_torque_res = 0.0
+
+    # Force/torque balance and mechanical power closure verification
+    body_torque_res = float(np.max(np.abs(q_perp - d_perp * rate_perp)))
+    power_res_kt = abs(delivered_kt - (fluid_visc_kt + hinge_heat_kt + dstorage_dt_kt))
+    power_scale = max(1.0, abs(delivered_kt))
+    ft_tol = float(spec.force_torque_tol)
+    if not (
+        math.isfinite(body_torque_res)
+        and body_torque_res < ft_tol
+        and math.isfinite(hinge_torque_res)
+        and hinge_torque_res < ft_tol
+        and math.isfinite(power_res_kt)
+        and (power_res_kt / power_scale) < ft_tol
+    ):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): balance check failed "
+            f"(body_torque={body_torque_res:.3e}, hinge_torque={hinge_torque_res:.3e}, "
+            f"power_rel={power_res_kt / power_scale:.3e})"
+        )
+
+    return PivotPoint(
+        j=np.ascontiguousarray(j, dtype=np.float64),
+        speed=speed,
+        spin=spin,
+        rate_perp=np.ascontiguousarray(rate_perp, dtype=np.float64),
+        abs_omega=np.ascontiguousarray(abs_omega, dtype=np.float64),
+        rel_omega=np.ascontiguousarray(rel_omega, dtype=np.float64),
+        shaft_current_mM_s=float(np.sum(j)) / ions_f,
+        delivered_work_pJ_s=delivered_kt * kb_f,
+        motor_heat_pJ_s=motor_heat_kt * kb_f,
+        fluid_viscous_pJ_s=fluid_visc_kt * kb_f,
+        hinge_heat_pJ_s=hinge_heat_kt * kb_f,
+        storage_pJ=storage_kt * kb_f,
+        shape_target=np.ascontiguousarray(shape_target, dtype=np.float64),
+        newton_iters=iters_done,
+        max_residual=max_eq_res,
+        kb_pJ=kb_f,
+    )
+
+
+def _rodrigues_coeffs(theta: float) -> tuple[float, float, float]:
+    """Return ``(sinc(theta), cosc(theta), c2(theta))`` with exact small-angle Taylor series.
+
+    - ``sinc(theta) = sin(theta) / theta``
+    - ``cosc(theta) = (1 - cos(theta)) / theta^2``
+    - ``c2(theta)   = (theta - sin(theta)) / theta^3``
+    """
+    t = float(theta)
+    if t < 1.0e-6:
+        t2 = t * t
+        t4 = t2 * t2
+        sinc = 1.0 - t2 / 6.0 + t4 / 120.0
+        cosc = 0.5 - t2 / 24.0 + t4 / 720.0
+        c2 = (1.0 / 6.0) - t2 / 120.0 + t4 / 5040.0
+        return sinc, cosc, c2
+    inv_t = 1.0 / t
+    inv_t2 = inv_t * inv_t
+    sin_t = math.sin(t)
+    cos_t = math.cos(t)
+    sinc = sin_t * inv_t
+    cosc = (1.0 - cos_t) * inv_t2
+    c2 = (t - sin_t) * inv_t2 * inv_t
+    return sinc, cosc, c2
+
+
+def _rodrigues_rotate(phi: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Rotate 3-vector ``v`` by rotation vector ``phi`` (angle ``theta = ||phi||``)."""
+    theta = math.sqrt(float(phi[0] * phi[0] + phi[1] * phi[1] + phi[2] * phi[2]))
+    sinc, cosc, _ = _rodrigues_coeffs(theta)
+    pxv = np.cross(phi, v)
+    pxpxv = np.cross(phi, pxv)
+    return v + sinc * pxv + cosc * pxpxv
+
+
+def _orthonormalize_frame(
+    h: np.ndarray,
+    tangent: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return right-handed orthonormal triad ``(e0, e1, e2)`` from ``(h, tangent)``."""
+    hn = math.sqrt(float(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]))
+    if not (math.isfinite(hn) and hn > 0.0):
+        raise ValueError(f"Heading vector must have positive finite norm, got {h!r}")
+    e0 = h / hn
+    t_proj = tangent - float(np.dot(tangent, e0)) * e0
+    tn = math.sqrt(float(t_proj[0] * t_proj[0] + t_proj[1] * t_proj[1] + t_proj[2] * t_proj[2]))
+    if not (math.isfinite(tn) and tn > 0.0):
+        raise ValueError(f"Tangent vector must be non-collinear with heading, got {tangent!r}")
+    e1 = t_proj / tn
+    e2 = np.cross(e0, e1)
+    return e0, e1, e2
+
+
+def _perpendicular_vec(h: np.ndarray, azimuth: float) -> np.ndarray:
+    """Unit vector perpendicular to ``h`` at ``azimuth`` matching ``common.cuh::perpendicular``."""
+    axis = (
+        np.array([0.0, 0.0, 1.0], dtype=np.float64)
+        if abs(float(h[2])) < 0.8
+        else np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    )
+    t = np.cross(h, axis)
+    inv_len = 1.0 / math.sqrt(float(np.dot(t, t)))
+    t = t * inv_len
+    b = np.cross(h, t)
+    cs = math.cos(float(azimuth))
+    sn = math.sin(float(azimuth))
+    return cs * t + sn * b
+
+
+def stokes_pivot_travel(
+    x: np.ndarray | Sequence[float],
+    h: np.ndarray | Sequence[float],
+    tangent: np.ndarray | Sequence[float],
+    shape: np.ndarray | Sequence[float],
+    point: PivotPoint,
+    dt: float,
+    spec: StokesPivotSpec,
+    *,
+    kb_pJ: float | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float]:
+    """Advance rigid pose ``(x, h, tangent)`` via SO(3) Rodrigues and viscoelastic ``shape``.
+
+    Returns ``(x_new, h_new, tangent_new, shape_new, delta_storage_pJ, hinge_heat_pJ)``.
+    Matches ``kernels/hydro_5x5.cuh::stokes_pivot_travel`` operation-for-operation:
+      - Exact Taylor ``sinc``/``cosc``/``c2`` for ``theta < 1e-6``.
+      - Midpoint twist translation (``use_exact_helical_integral=False``) or exact
+        analytic helical integral (``use_exact_helical_integral=True``).
+      - Gram-Schmidt orthonormalization of ``(h_new, tangent_new)`` to ``< 1e-15``.
+      - Exact exponential viscoelastic update of ``shape[2]`` with cancellation-free
+        ``delta_storage_pJ`` and ``hinge_heat_pJ`` satisfying
+        ``hinge_heat_pJ + delta_storage_pJ == K_eff * dot(shape_target, shape_new - shape) * kb``.
+    """
+    dt_f = float(dt)
+    if not (math.isfinite(dt_f) and dt_f >= 0.0):
+        raise ValueError(f"dt must be finite and non-negative, got {dt!r}")
+    x_arr = np.asarray(x, dtype=np.float64)
+    h_arr = np.asarray(h, dtype=np.float64)
+    t_arr = np.asarray(tangent, dtype=np.float64)
+    s_arr = np.asarray(shape, dtype=np.float64)
+    if x_arr.shape != (3,) or h_arr.shape != (3,) or t_arr.shape != (3,) or s_arr.shape != (2,):
+        raise ValueError("Expected shapes x:(3,), h:(3,), tangent:(3,), shape:(2,)")
+
+    e0, e1, e2 = _orthonormalize_frame(h_arr, t_arr)
+    omega = (
+        float(point.spin) * e0
+        + float(point.rate_perp[0]) * e1
+        + float(point.rate_perp[1]) * e2
+    )
+    phi = omega * dt_f
+    theta = math.sqrt(float(phi[0] * phi[0] + phi[1] * phi[1] + phi[2] * phi[2]))
+
+    if spec.use_exact_helical_integral:
+        _, cosc, c2 = _rodrigues_coeffs(theta)
+        pxe0 = np.cross(phi, e0)
+        pxpxe0 = np.cross(phi, pxe0)
+        mean_dir = e0 + cosc * pxe0 + c2 * pxpxe0
+    else:
+        mean_dir = _rodrigues_rotate(0.5 * phi, e0)
+
+    x_new = x_arr + (float(point.speed) * dt_f) * mean_dir
+    h_rot = _rodrigues_rotate(phi, e0)
+    t_rot = _rodrigues_rotate(phi, e1)
+    h_new, t_new, _ = _orthonormalize_frame(h_rot, t_rot)
+
+    kb_f = float(point.kb_pJ if kb_pJ is None else kb_pJ)
+    k_eff = _effective_hinge_stiffness(spec)
+    tau = float(spec.viscoelastic_tau_s)
+    if k_eff > 0.0 and tau > 0.0 and dt_f > 0.0:
+        diff = point.shape_target - s_arr
+        phi_exp = -math.expm1(-dt_f / tau)
+        dshape = phi_exp * diff
+        shape_new = s_arr + dshape
+        delta_storage_pJ = 0.5 * k_eff * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
+        phi2_exp = -math.expm1(-2.0 * dt_f / tau)
+        hinge_heat_pJ = 0.5 * k_eff * float(np.dot(diff, diff)) * phi2_exp * kb_f
+    else:
+        shape_new = s_arr.copy()
+        delta_storage_pJ = 0.0
+        hinge_heat_pJ = 0.0
+
+    return (
+        np.ascontiguousarray(x_new, dtype=np.float64),
+        np.ascontiguousarray(h_new, dtype=np.float64),
+        np.ascontiguousarray(t_new, dtype=np.float64),
+        np.ascontiguousarray(shape_new, dtype=np.float64),
+        float(delta_storage_pJ),
+        float(hinge_heat_pJ),
+    )
+
+
+def stokes_pivot_kick(
+    h: np.ndarray | Sequence[float],
+    tangent: np.ndarray | Sequence[float],
+    dtheta: float,
+    azimuth: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Deflect heading ``h`` by angle ``dtheta`` at ``azimuth`` and parallel-transport ``tangent``.
+
+    Matches ``kernels/hydro_5x5.cuh::stokes_pivot_kick`` and preserves exact
+    orthonormality ``|h_next| = |tangent_next| = 1``, ``h_next . tangent_next = 0``.
+    """
+    dt_f = float(dtheta)
+    az_f = float(azimuth)
+    if not (math.isfinite(dt_f) and dt_f >= 0.0 and math.isfinite(az_f)):
+        raise ValueError(
+            f"dtheta must be finite >= 0 and azimuth finite, got dtheta={dtheta!r}, az={azimuth!r}"
+        )
+    h_arr = np.asarray(h, dtype=np.float64)
+    t_arr = np.asarray(tangent, dtype=np.float64)
+    if h_arr.shape != (3,) or t_arr.shape != (3,):
+        raise ValueError("h and tangent must be 3-vectors")
+    e0, e1, _ = _orthonormalize_frame(h_arr, t_arr)
+    if dt_f == 0.0:
+        return (
+            np.ascontiguousarray(e0, dtype=np.float64),
+            np.ascontiguousarray(e1, dtype=np.float64),
+        )
+
+    perp = _perpendicular_vec(e0, az_f)
+    cs = math.cos(dt_f)
+    sn = math.sin(dt_f)
+    one_minus_c = 2.0 * math.sin(0.5 * dt_f) ** 2
+    h_next = cs * e0 + sn * perp
+
+    # Geodesic rotation axis u = e0 x perp (unit vector since e0 _|_ perp)
+    u = np.cross(e0, perp)
+    uxt = np.cross(u, e1)
+    uxuxt = np.cross(u, uxt)
+    t_next = e1 + sn * uxt + one_minus_c * uxuxt
+
+    h_out, t_out, _ = _orthonormalize_frame(h_next, t_next)
+    return (
+        np.ascontiguousarray(h_out, dtype=np.float64),
+        np.ascontiguousarray(t_out, dtype=np.float64),
+    )
+
+
+def _rotmat_to_quat_xyzw(e0: np.ndarray, e1: np.ndarray, e2: np.ndarray) -> np.ndarray:
+    """Shepperd's numerically optimal ``SO(3)`` matrix-to-``xyzw`` quaternion extraction.
+
+    Column basis ``R = [e0, e1, e2]`` maps body ``(1, 0, 0) -> e0``, ``(0, 1, 0) -> e1``,
+    ``(0, 0, 1) -> e2``.
+    """
+    r00, r10, r20 = float(e0[0]), float(e0[1]), float(e0[2])
+    r01, r11, r21 = float(e1[0]), float(e1[1]), float(e1[2])
+    r02, r12, r22 = float(e2[0]), float(e2[1]), float(e2[2])
+    tr = r00 + r11 + r22
+
+    if tr >= r00 and tr >= r11 and tr >= r22:
+        s = 2.0 * math.sqrt(max(0.0, 1.0 + tr))
+        qw = 0.25 * s
+        qx = (r21 - r12) / s
+        qy = (r02 - r20) / s
+        qz = (r10 - r01) / s
+    elif r00 >= r11 and r00 >= r22:
+        s = 2.0 * math.sqrt(max(0.0, 1.0 + r00 - r11 - r22))
+        qw = (r21 - r12) / s
+        qx = 0.25 * s
+        qy = (r01 + r10) / s
+        qz = (r02 + r20) / s
+    elif r11 >= r22:
+        s = 2.0 * math.sqrt(max(0.0, 1.0 + r11 - r00 - r22))
+        qw = (r02 - r20) / s
+        qx = (r01 + r10) / s
+        qy = 0.25 * s
+        qz = (r12 + r21) / s
+    else:
+        s = 2.0 * math.sqrt(max(0.0, 1.0 + r22 - r00 - r11))
+        qw = (r10 - r01) / s
+        qx = (r02 + r20) / s
+        qy = (r12 + r21) / s
+        qz = 0.25 * s
+
+    q = np.array([qx, qy, qz, qw], dtype=np.float64)
+    nrm = math.sqrt(float(np.dot(q, q)))
+    return q / nrm
+
+
+def quaternions_from_heading_tangent(
+    headings: np.ndarray,
+    tangents: np.ndarray,
+) -> np.ndarray:
+    """Convert ``(headings, tangents)`` into continuous unit ``xyzw`` quaternions.
+
+    Supports shapes ``(T, 3) -> (T, 4)`` and ``(B, T, 3) -> (B, T, 4)``. Uses
+    Shepperd's method on the orthonormal triad ``R = [e0, e1, e2]`` and enforces
+    hemisphere continuity ``q[t] . q[t-1] >= 0`` along the time axis.
+    """
+    h_arr = np.asarray(headings, dtype=np.float64)
+    t_arr = np.asarray(tangents, dtype=np.float64)
+    if h_arr.shape != t_arr.shape:
+        raise ValueError(
+            f"headings shape {h_arr.shape} != tangents shape {t_arr.shape}"
+        )
+    if h_arr.ndim not in (2, 3) or h_arr.shape[-1] != 3:
+        raise ValueError(
+            f"Expected shape (T, 3) or (B, T, 3), got {h_arr.shape}"
+        )
+    if not (np.all(np.isfinite(h_arr)) and np.all(np.isfinite(t_arr))):
+        raise ValueError("headings and tangents must contain finite values")
+
+    squeeze_batch = h_arr.ndim == 2
+    if squeeze_batch:
+        h_bat = h_arr[None, :, :]
+        t_bat = t_arr[None, :, :]
+    else:
+        h_bat = h_arr
+        t_bat = t_arr
+
+    bsz, n_t, _ = h_bat.shape
+    out = np.empty((bsz, n_t, 4), dtype=np.float64)
+    for b in range(bsz):
+        for t in range(n_t):
+            e0, e1, e2 = _orthonormalize_frame(h_bat[b, t], t_bat[b, t])
+            q = _rotmat_to_quat_xyzw(e0, e1, e2)
+            if t == 0:
+                if q[3] < 0.0:
+                    q = -q
+            else:
+                if float(np.dot(q, out[b, t - 1])) < 0.0:
+                    q = -q
+            out[b, t] = q
+
+    return np.ascontiguousarray(out[0] if squeeze_batch else out, dtype=np.float64)
+
+
+# ---------------------------------------------------------------------------
+# Hook C: Hybrid ODE + Discrete-Jump Midpoint Stepper & SplitMix64 Reference
+# ---------------------------------------------------------------------------
+
+
+def splitmix64_step(z: int) -> int:
+    """Stateless SplitMix64 mixing step (unsigned 64-bit, exact match to CUDA)."""
+    x = int(z) & _MASK64
+    x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
+    x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & _MASK64
+    return (x ^ (x >> 31)) & _MASK64
+
+
+def splitmix64_u01(key: int, channel: int, ordinal: int, salt: int = 0) -> float:
+    """Counter-addressed SplitMix64 uniform float64 strictly in ``(0, 1)``."""
+    tag = ((int(channel) & _MASK32) << 32) | (int(ordinal) & _MASK32)
+    mixed = splitmix64_step((tag + (int(salt) & _MASK64)) & _MASK64)
+    w = splitmix64_step((int(key) & _MASK64) ^ mixed)
+    return (float(w >> 11) + 0.5) * (2.0**-53)
+
+
+def splitmix64_exp_threshold(key: int, channel: int, ordinal: int, salt: int = 0) -> float:
+    """Counter-addressed SplitMix64 strictly positive ``Exp(1)`` firing threshold."""
+    return -math.log(splitmix64_u01(key, channel, ordinal, salt))
+
+
+def mean_log_scalar(z: float, delta: float) -> float:
+    """Exact secant logarithmic mean matching ``common.cuh::mean_log``.
+
+    Computes ``(1 / delta) * integral_{z}^{z + delta} ln(u) du`` using the degree-5
+    Taylor series for ``|delta / z| < 1e-3`` (covering ``|delta / z| < 1e-4`` with
+    truncation error ``< 2.4e-20 << 2^-53``).
+    """
+    zf = float(z)
+    df = float(delta)
+    if not (math.isfinite(zf) and math.isfinite(df) and zf > 0.0 and (zf + df) > 0.0):
+        raise ValueError(
+            f"mean_log_scalar requires finite z > 0 and z + delta > 0, got z={z!r}, delta={delta!r}"
+        )
+    d = df / zf
+    if abs(d) < 1.0e-3:
+        return math.log(zf) + d * (
+            0.5 + d * ((-1.0 / 6.0) + d * ((1.0 / 12.0) + d * (-0.05 + d * (1.0 / 30.0))))
+        )
+    return math.log(zf) + ((1.0 + d) * math.log1p(d) - d) / d
+
+
+def secant_reservoir(z: float, delta: float) -> float:
+    """Exact discrete-jump secant reservoir factor ``exp(mean_log_scalar(z, delta))``."""
+    return math.exp(mean_log_scalar(z, delta))
+
+
+@dataclass(frozen=True)
+class DiscreteJumpSpec:
+    """Hybrid continuous-ODE + discrete integer-molecule Poisson jump specification."""
+
+    molecule_quantum_uM: float            # 1 molecule in uM (= 1000.0 / capacitor.ions)
+    # Discrete species block
+    species_indices: np.ndarray           # int32 [n_jump_species]
+    initial_copies: np.ndarray            # int32 [n_jump_species] >= 0
+    # Directed elementary jump channels
+    src_species: np.ndarray               # int32 [n_jump_channels] index in 0..n_jump_species-1
+    dst_species: np.ndarray               # int32 [n_jump_channels] index in 0..n_jump_species-1
+    cofactor_in: np.ndarray               # int32 [n_jump_channels] species/port index (< NV) or -1
+    cofactor_out: np.ndarray              # int32 [n_jump_channels] species/port index (< NV) or -1
+    parent_rxn_id: np.ndarray             # int32 [n_jump_channels] in [0, n_reactions)
+    parent_rxn_sign: np.ndarray           # int8  [n_jump_channels] +1 (fwd) or -1 (rev)
+    team_class: np.ndarray                # int32 [n_jump_channels] in [0, n_classes)
+    direction: np.ndarray                 # int8  [n_jump_channels] 0=write, 1=erase
+    is_reverse: np.ndarray                # int8  [n_jump_channels] 0=fwd, 1=rev
+    rate_const: np.ndarray                # float64 [n_jump_channels] pre-folded site_access * k
+    # Midpoint coupled-activity grouping
+    n_activity_groups: int
+    channel_group: np.ndarray             # int32 [n_jump_channels] in [0, n_activity_groups)
+    group_team_class: np.ndarray          # int32 [n_activity_groups]
+    group_shift_delta: np.ndarray         # float64 [n_activity_groups, n_classes]
+    # PRNG & numerical refinement controls
+    prng_channel_offset: int = 0
+    prng_seed_salt: int = 0
+    max_midpoint_iters: int = 8
+    midpoint_tol_s: float = 1.0e-14
+    hazard_overshoot_tol: float = 1.0e-12
+    replaces_continuous_site_pairs: bool = True
+
+    def __post_init__(self) -> None:
+        i32_fields = (
+            "species_indices",
+            "initial_copies",
+            "src_species",
+            "dst_species",
+            "cofactor_in",
+            "cofactor_out",
+            "parent_rxn_id",
+            "team_class",
+            "channel_group",
+            "group_team_class",
+        )
+        i8_fields = ("parent_rxn_sign", "direction", "is_reverse")
+        f64_fields = ("rate_const", "group_shift_delta")
+        for fname in i32_fields:
+            val = getattr(self, fname)
+            if not isinstance(val, np.ndarray):
+                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.int32))
+            elif val.dtype == np.int32 and not val.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, fname, np.ascontiguousarray(val))
+        for fname in i8_fields:
+            val = getattr(self, fname)
+            if not isinstance(val, np.ndarray):
+                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.int8))
+            elif val.dtype == np.int8 and not val.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, fname, np.ascontiguousarray(val))
+        for fname in f64_fields:
+            val = getattr(self, fname)
+            if not isinstance(val, np.ndarray):
+                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.float64))
+            elif val.dtype == np.float64 and not val.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, fname, np.ascontiguousarray(val))
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        molecule_quantum_uM: float,
+        species_indices: np.ndarray | Sequence[int],
+        initial_copies: np.ndarray | Sequence[int],
+        src_species: np.ndarray | Sequence[int],
+        dst_species: np.ndarray | Sequence[int],
+        cofactor_in: np.ndarray | Sequence[int],
+        cofactor_out: np.ndarray | Sequence[int],
+        parent_rxn_id: np.ndarray | Sequence[int],
+        parent_rxn_sign: np.ndarray | Sequence[int],
+        team_class: np.ndarray | Sequence[int],
+        direction: np.ndarray | Sequence[int],
+        is_reverse: np.ndarray | Sequence[int],
+        rate_const: np.ndarray | Sequence[float],
+        n_activity_groups: int,
+        channel_group: np.ndarray | Sequence[int],
+        group_team_class: np.ndarray | Sequence[int],
+        group_shift_delta: np.ndarray | Sequence[Sequence[float]],
+        prng_channel_offset: int = 0,
+        prng_seed_salt: int = 0,
+        max_midpoint_iters: int = 8,
+        midpoint_tol_s: float = 1.0e-14,
+        hazard_overshoot_tol: float = 1.0e-12,
+        replaces_continuous_site_pairs: bool = True,
+    ) -> DiscreteJumpSpec:
+        """Factory normalizing all arrays to contiguous canonical dtypes."""
+        return cls(
+            molecule_quantum_uM=float(molecule_quantum_uM),
+            species_indices=np.ascontiguousarray(species_indices, dtype=np.int32),
+            initial_copies=np.ascontiguousarray(initial_copies, dtype=np.int32),
+            src_species=np.ascontiguousarray(src_species, dtype=np.int32),
+            dst_species=np.ascontiguousarray(dst_species, dtype=np.int32),
+            cofactor_in=np.ascontiguousarray(cofactor_in, dtype=np.int32),
+            cofactor_out=np.ascontiguousarray(cofactor_out, dtype=np.int32),
+            parent_rxn_id=np.ascontiguousarray(parent_rxn_id, dtype=np.int32),
+            parent_rxn_sign=np.ascontiguousarray(parent_rxn_sign, dtype=np.int8),
+            team_class=np.ascontiguousarray(team_class, dtype=np.int32),
+            direction=np.ascontiguousarray(direction, dtype=np.int8),
+            is_reverse=np.ascontiguousarray(is_reverse, dtype=np.int8),
+            rate_const=np.ascontiguousarray(rate_const, dtype=np.float64),
+            n_activity_groups=int(n_activity_groups),
+            channel_group=np.ascontiguousarray(channel_group, dtype=np.int32),
+            group_team_class=np.ascontiguousarray(group_team_class, dtype=np.int32),
+            group_shift_delta=np.ascontiguousarray(group_shift_delta, dtype=np.float64),
+            prng_channel_offset=int(prng_channel_offset),
+            prng_seed_salt=int(prng_seed_salt),
+            max_midpoint_iters=int(max_midpoint_iters),
+            midpoint_tol_s=float(midpoint_tol_s),
+            hazard_overshoot_tol=float(hazard_overshoot_tol),
+            replaces_continuous_site_pairs=bool(replaces_continuous_site_pairs),
+        )
+
+    @property
+    def n_jump_species(self) -> int:
+        return int(self.species_indices.shape[0]) if self.species_indices.ndim == 1 else 0
+
+    @property
+    def n_jump_channels(self) -> int:
+        return int(self.src_species.shape[0]) if self.src_species.ndim == 1 else 0
+
+    def constant_bytes(self) -> int:
+        """Compact device ``__constant__`` byte footprint for Hook C tables.
+
+        Uses ``int16_t`` for index tables (6 per channel + 1 per species), ``int8_t``
+        for class/dir/rev/sign/group_cls tags, ``int32_t`` for ``initial_copies``,
+        and ``double`` for ``rate_const`` and ``group_shift_delta``.
+        """
+        n_sp = self.n_jump_species
+        n_ch = self.n_jump_channels
+        n_grp = max(0, int(self.n_activity_groups)) if _is_strict_int(self.n_activity_groups) else 0
+        n_cls = int(self.group_shift_delta.shape[1]) if self.group_shift_delta.ndim == 2 else 0
+        # Species: int16 sp_idx (2 B) + int32 initial_copies (4 B)
+        sp_bytes = 6 * n_sp
+        # Channels: 6 x int16 (12 B) + 4 x int8 (4 B) + 1 x double (8 B) = 24 B/ch
+        ch_bytes = 24 * n_ch
+        # Groups: int8 group_team_class (1 B) + n_classes x double (8 * n_cls B)
+        grp_bytes = n_grp * (1 + 8 * n_cls)
+        return sp_bytes + ch_bytes + grp_bytes
+
+    def verify(
+        self,
+        n_internal: int,
+        n_species_total: int,
+        n_classes: int,
+        n_reactions: int,
+        reactions: Sequence[Any],
+        signal0: np.ndarray,
+        capacitor_ions: float,
+    ) -> tuple[str, ...]:
+        """Statically validate Hook C quantum, positive remainders, stoichiometry, and bounds."""
+        errors: list[str] = []
+
+        q_ok = (
+            _is_real_number(self.molecule_quantum_uM)
+            and math.isfinite(float(self.molecule_quantum_uM))
+            and float(self.molecule_quantum_uM) > 0.0
+        )
+        ions_ok = (
+            _is_real_number(capacitor_ions)
+            and math.isfinite(float(capacitor_ions))
+            and float(capacitor_ions) > 0.0
+        )
+        if not q_ok:
+            errors.append(
+                f"molecule_quantum_uM must be finite and > 0.0, got {self.molecule_quantum_uM!r}"
+            )
+        if not ions_ok:
+            errors.append(
+                f"capacitor_ions must be finite and > 0.0, got {capacitor_ions!r}"
+            )
+        if q_ok and ions_ok:
+            q_val = float(self.molecule_quantum_uM)
+            q_exp = 1000.0 / float(capacitor_ions)
+            if abs(q_val - q_exp) > 1.0e-12 * q_val:
+                errors.append(
+                    f"molecule_quantum_uM={q_val:.16g} disagrees with 1000.0 / capacitor.ions="
+                    f"{q_exp:.16g}"
+                )
+
+        sig0 = np.asarray(signal0, dtype=np.float64)
+        sig0_ok = sig0.shape == (n_internal,) and bool(np.all(np.isfinite(sig0)))
+        if not sig0_ok:
+            errors.append(f"signal0 must be finite with shape ({n_internal},), got {sig0.shape}")
+
+        # Validate discrete species block
+        sp_ok = True
+        for fname in ("species_indices", "initial_copies"):
+            arr = getattr(self, fname)
+            if not isinstance(arr, np.ndarray) or arr.ndim != 1 or arr.dtype != np.int32:
+                errors.append(f"DiscreteJumpSpec.{fname} must be a 1D int32 ndarray")
+                sp_ok = False
+        n_sp = 0
+        sp_set: set[int] = set()
+        if sp_ok:
+            n_sp = int(self.species_indices.shape[0])
+            if n_sp < 1:
+                errors.append("DiscreteJumpSpec requires at least 1 discrete species")
+                sp_ok = False
+            if self.initial_copies.shape != (n_sp,):
+                errors.append(
+                    f"initial_copies shape {self.initial_copies.shape} != ({n_sp},)"
+                )
+                sp_ok = False
+        if sp_ok:
+            for s in range(n_sp):
+                gidx = int(self.species_indices[s])
+                if not (0 <= gidx < n_internal):
+                    errors.append(
+                        f"species_indices[{s}]={gidx} out of range [0, {n_internal})"
+                    )
+                elif gidx in sp_set:
+                    errors.append(f"Duplicate entry in species_indices: {gidx}")
+                else:
+                    sp_set.add(gidx)
+                cp = int(self.initial_copies[s])
+                if cp < 0:
+                    errors.append(f"initial_copies[{s}]={cp} must be >= 0")
+                elif q_ok and sig0_ok and 0 <= gidx < n_internal:
+                    rem = float(sig0[gidx]) - cp * float(self.molecule_quantum_uM)
+                    if not (math.isfinite(rem) and rem > 0.0):
+                        errors.append(
+                            f"Discrete species {s} (global {gidx}) has non-positive remainder "
+                            f"rem={rem:.6e} (signal0={sig0[gidx]!r}, copies={cp}, "
+                            f"quantum={self.molecule_quantum_uM!r})"
+                        )
+
+        # Validate activity groups
+        grp_ok = _is_strict_int(self.n_activity_groups) and int(self.n_activity_groups) >= 1
+        if not grp_ok:
+            errors.append(
+                f"n_activity_groups must be an integer >= 1, got {self.n_activity_groups!r}"
+            )
+        n_grp = int(self.n_activity_groups) if grp_ok else 0
+        if not (
+            isinstance(self.group_team_class, np.ndarray)
+            and self.group_team_class.dtype == np.int32
+            and self.group_team_class.shape == (n_grp,)
+        ):
+            errors.append(
+                f"group_team_class must be int32 shape ({n_grp},), got "
+                f"{getattr(self.group_team_class, 'dtype', None)}/"
+                f"{getattr(self.group_team_class, 'shape', None)}"
+            )
+            grp_ok = False
+        else:
+            for g in range(n_grp):
+                gc = int(self.group_team_class[g])
+                if not (0 <= gc < n_classes):
+                    errors.append(
+                        f"group_team_class[{g}]={gc} out of range [0, {n_classes})"
+                    )
+        if not (
+            isinstance(self.group_shift_delta, np.ndarray)
+            and self.group_shift_delta.dtype == np.float64
+            and self.group_shift_delta.shape == (n_grp, n_classes)
+        ):
+            errors.append(
+                f"group_shift_delta must be float64 shape ({n_grp}, {n_classes}), got "
+                f"{getattr(self.group_shift_delta, 'dtype', None)}/"
+                f"{getattr(self.group_shift_delta, 'shape', None)}"
+            )
+        elif self.group_shift_delta.size > 0 and not np.all(np.isfinite(self.group_shift_delta)):
+            errors.append("group_shift_delta contains non-finite values")
+
+        # Validate directed channel tables
+        ch_specs = (
+            ("src_species", np.int32),
+            ("dst_species", np.int32),
+            ("cofactor_in", np.int32),
+            ("cofactor_out", np.int32),
+            ("parent_rxn_id", np.int32),
+            ("parent_rxn_sign", np.int8),
+            ("team_class", np.int32),
+            ("direction", np.int8),
+            ("is_reverse", np.int8),
+            ("rate_const", np.float64),
+            ("channel_group", np.int32),
+        )
+        ch_ok = True
+        n_ch = (
+            int(self.src_species.shape[0])
+            if isinstance(self.src_species, np.ndarray) and self.src_species.ndim == 1
+            else 0
+        )
+        if n_ch < 1:
+            errors.append("DiscreteJumpSpec requires at least 1 directed jump channel")
+            ch_ok = False
+        for fname, exp_dt in ch_specs:
+            arr = getattr(self, fname)
+            if (
+                not isinstance(arr, np.ndarray)
+                or arr.dtype != exp_dt
+                or arr.shape != (n_ch,)
+            ):
+                errors.append(
+                    f"DiscreteJumpSpec.{fname} must have dtype {exp_dt} and shape ({n_ch},), "
+                    f"got {getattr(arr, 'dtype', None)}/{getattr(arr, 'shape', None)}"
+                )
+                ch_ok = False
+
+        if ch_ok and sp_ok:
+            rxn_len = len(reactions)
+            if rxn_len != n_reactions:
+                errors.append(f"reactions length {rxn_len} != n_reactions ({n_reactions})")
+            for e in range(n_ch):
+                src = int(self.src_species[e])
+                dst = int(self.dst_species[e])
+                cin = int(self.cofactor_in[e])
+                cout = int(self.cofactor_out[e])
+                prid = int(self.parent_rxn_id[e])
+                psgn = int(self.parent_rxn_sign[e])
+                tcls = int(self.team_class[e])
+                direc = int(self.direction[e])
+                is_rev = int(self.is_reverse[e])
+                rc = float(self.rate_const[e])
+                cgrp = int(self.channel_group[e])
+
+                src_valid = 0 <= src < n_sp
+                dst_valid = 0 <= dst < n_sp
+                if not src_valid:
+                    errors.append(f"Channel {e}: src_species={src} out of [0, {n_sp})")
+                if not dst_valid:
+                    errors.append(f"Channel {e}: dst_species={dst} out of [0, {n_sp})")
+                if src_valid and dst_valid and src == dst:
+                    errors.append(f"Channel {e}: src_species == dst_species == {src}")
+
+                cin_valid = -1 <= cin < n_species_total
+                cout_valid = -1 <= cout < n_species_total
+                if not cin_valid:
+                    errors.append(
+                        f"Channel {e}: cofactor_in={cin} out of [-1, {n_species_total})"
+                    )
+                elif cin in sp_set:
+                    errors.append(
+                        f"Channel {e}: cofactor_in={cin} lies inside discrete species_indices"
+                    )
+                if not cout_valid:
+                    errors.append(
+                        f"Channel {e}: cofactor_out={cout} out of [-1, {n_species_total})"
+                    )
+                elif cout in sp_set:
+                    errors.append(
+                        f"Channel {e}: cofactor_out={cout} lies inside discrete species_indices"
+                    )
+
+                pr_valid = 0 <= prid < rxn_len and 0 <= prid < n_reactions
+                if not pr_valid:
+                    errors.append(
+                        f"Channel {e}: parent_rxn_id={prid} out of [0, {n_reactions})"
+                    )
+                if psgn not in (-1, 1):
+                    errors.append(f"Channel {e}: parent_rxn_sign={psgn} must be -1 or +1")
+                elif pr_valid and src_valid and dst_valid and cin_valid and cout_valid:
+                    rxn = reactions[prid]
+                    src_g = int(self.species_indices[src])
+                    dst_g = int(self.species_indices[dst])
+                    ch_lhs = [src_g] + ([cin] if cin >= 0 else [])
+                    ch_rhs = [dst_g] + ([cout] if cout >= 0 else [])
+                    if psgn == 1:
+                        exp_lhs = sorted(int(x) for x in rxn.reactants)
+                        exp_rhs = sorted(int(x) for x in rxn.products)
+                    else:
+                        exp_lhs = sorted(int(x) for x in rxn.products)
+                        exp_rhs = sorted(int(x) for x in rxn.reactants)
+                    if sorted(ch_lhs) != exp_lhs or sorted(ch_rhs) != exp_rhs:
+                        errors.append(
+                            f"Channel {e}: stoichiometry {tuple(ch_lhs)} -> {tuple(ch_rhs)} "
+                            f"does not match parent reaction {prid} (sign={psgn:+d}) "
+                            f"{tuple(exp_lhs)} -> {tuple(exp_rhs)}"
+                        )
+
+                if not (0 <= tcls < n_classes):
+                    errors.append(f"Channel {e}: team_class={tcls} out of [0, {n_classes})")
+                if direc not in (0, 1):
+                    errors.append(f"Channel {e}: direction={direc} must be 0 or 1")
+                if is_rev not in (0, 1):
+                    errors.append(f"Channel {e}: is_reverse={is_rev} must be 0 or 1")
+                if not (math.isfinite(rc) and rc >= 0.0):
+                    errors.append(f"Channel {e}: rate_const={rc!r} must be finite and >= 0.0")
+                if grp_ok:
+                    if not (0 <= cgrp < n_grp):
+                        errors.append(
+                            f"Channel {e}: channel_group={cgrp} out of [0, {n_grp})"
+                        )
+                    elif int(self.group_team_class[cgrp]) != tcls:
+                        errors.append(
+                            f"Channel {e}: channel_group[{cgrp}] team_class="
+                            f"{int(self.group_team_class[cgrp])} != channel team_class={tcls}"
+                        )
+
+        # PRNG & refinement controls
+        if not _is_strict_int(self.prng_channel_offset) or int(self.prng_channel_offset) < 0:
+            errors.append(
+                "prng_channel_offset must be a non-negative integer, "
+                f"got {self.prng_channel_offset!r}"
+            )
+        elif ch_ok and int(self.prng_channel_offset) + n_ch > 0xFFFFFFFF:
+            errors.append("prng_channel_offset + n_jump_channels exceeds uint32 range")
+
+        if not _is_strict_int(self.prng_seed_salt) or not (
+            0 <= int(self.prng_seed_salt) <= _MASK64
+        ):
+            errors.append(
+                f"prng_seed_salt must be a uint64 integer, got {self.prng_seed_salt!r}"
+            )
+
+        if not _is_strict_int(self.max_midpoint_iters) or not (
+            1 <= int(self.max_midpoint_iters) <= 32
+        ):
+            errors.append(
+                f"max_midpoint_iters must be an integer in [1, 32], got {self.max_midpoint_iters!r}"
+            )
+        if not (
+            _is_real_number(self.midpoint_tol_s)
+            and math.isfinite(float(self.midpoint_tol_s))
+            and float(self.midpoint_tol_s) > 0.0
+        ):
+            errors.append(
+                f"midpoint_tol_s must be finite and > 0.0, got {self.midpoint_tol_s!r}"
+            )
+        if not (
+            _is_real_number(self.hazard_overshoot_tol)
+            and math.isfinite(float(self.hazard_overshoot_tol))
+            and float(self.hazard_overshoot_tol) >= 0.0
+        ):
+            errors.append(
+                f"hazard_overshoot_tol must be finite and >= 0.0, got {self.hazard_overshoot_tol!r}"
+            )
+        if type(self.replaces_continuous_site_pairs) is not bool:
+            errors.append(
+                "replaces_continuous_site_pairs must be a bool, "
+                f"got {type(self.replaces_continuous_site_pairs).__name__}"
+            )
+
+        return tuple(errors)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to a JSON-compatible dictionary."""
+        return {
+            "molecule_quantum_uM": float(self.molecule_quantum_uM),
+            "species_indices": self.species_indices.tolist(),
+            "initial_copies": self.initial_copies.tolist(),
+            "src_species": self.src_species.tolist(),
+            "dst_species": self.dst_species.tolist(),
+            "cofactor_in": self.cofactor_in.tolist(),
+            "cofactor_out": self.cofactor_out.tolist(),
+            "parent_rxn_id": self.parent_rxn_id.tolist(),
+            "parent_rxn_sign": self.parent_rxn_sign.tolist(),
+            "team_class": self.team_class.tolist(),
+            "direction": self.direction.tolist(),
+            "is_reverse": self.is_reverse.tolist(),
+            "rate_const": self.rate_const.tolist(),
+            "n_activity_groups": int(self.n_activity_groups),
+            "channel_group": self.channel_group.tolist(),
+            "group_team_class": self.group_team_class.tolist(),
+            "group_shift_delta": self.group_shift_delta.tolist(),
+            "prng_channel_offset": int(self.prng_channel_offset),
+            "prng_seed_salt": int(self.prng_seed_salt),
+            "max_midpoint_iters": int(self.max_midpoint_iters),
+            "midpoint_tol_s": float(self.midpoint_tol_s),
+            "hazard_overshoot_tol": float(self.hazard_overshoot_tol),
+            "replaces_continuous_site_pairs": bool(self.replaces_continuous_site_pairs),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> DiscreteJumpSpec:
+        """Deserialize a ``DiscreteJumpSpec`` from a dictionary produced by ``to_dict``."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("DiscreteJumpSpec payload must be a mapping")
+        return cls.create(
+            molecule_quantum_uM=float(payload["molecule_quantum_uM"]),
+            species_indices=payload["species_indices"],
+            initial_copies=payload["initial_copies"],
+            src_species=payload["src_species"],
+            dst_species=payload["dst_species"],
+            cofactor_in=payload["cofactor_in"],
+            cofactor_out=payload["cofactor_out"],
+            parent_rxn_id=payload["parent_rxn_id"],
+            parent_rxn_sign=payload["parent_rxn_sign"],
+            team_class=payload["team_class"],
+            direction=payload["direction"],
+            is_reverse=payload["is_reverse"],
+            rate_const=payload["rate_const"],
+            n_activity_groups=int(payload["n_activity_groups"]),
+            channel_group=payload["channel_group"],
+            group_team_class=payload["group_team_class"],
+            group_shift_delta=payload["group_shift_delta"],
+            prng_channel_offset=int(payload.get("prng_channel_offset", 0)),
+            prng_seed_salt=int(payload.get("prng_seed_salt", 0)),
+            max_midpoint_iters=int(payload.get("max_midpoint_iters", 8)),
+            midpoint_tol_s=float(payload.get("midpoint_tol_s", 1.0e-14)),
+            hazard_overshoot_tol=float(payload.get("hazard_overshoot_tol", 1.0e-12)),
+            replaces_continuous_site_pairs=bool(
+                payload.get("replaces_continuous_site_pairs", True)
+            ),
+        )
+
+
+def eval_jump_channel_propensity(
+    spec: DiscreteJumpSpec,
+    channel: int,
+    x_mid: np.ndarray,
+    p_mid: np.ndarray,
+    copies: np.ndarray,
+    group_activity: np.ndarray,
+    *,
+    workload_factor: np.ndarray | None = None,
+    erase_enzyme_conc: float = 1.0,
+) -> float:
+    """Evaluate exact half-transfer midpoint propensity for directed jump channel ``channel``.
+
+    Matches ``kernels/discrete_jump.cuh::eval_jump_channel_propensity``:
+      - Returns ``0.0`` when ``copies[src] == 0``.
+      - Multiplies ``rate_const[e]`` by the thermodynamically neutral modifier
+        (``(1 - a_g) * wf[cls, 0]`` for write ``direction == 0``;
+        ``(a_g * erase_enzyme_conc) * wf[cls, 1]`` for erase ``direction == 1``),
+        the discrete-site secant reservoir ``secant_reservoir(x_mid[src_sp], -q)``,
+        and the cofactor factor (``secant_reservoir(x_mid[cin], -q)`` for internal
+        species, ``p_mid[cin - n_internal]`` for boundary port, ``1.0`` for ``-1``).
+    """
+    e = int(channel)
+    src = int(spec.src_species[e])
+    if int(copies[src]) <= 0:
+        return 0.0
+
+    n_internal = int(x_mid.shape[0])
+    q = float(spec.molecule_quantum_uM)
+    src_sp = int(spec.species_indices[src])
+    r_site = secant_reservoir(float(x_mid[src_sp]), -q)
+
+    cin = int(spec.cofactor_in[e])
+    if cin < 0:
+        r_cof = 1.0
+    elif cin < n_internal:
+        r_cof = secant_reservoir(float(x_mid[cin]), -q)
+    else:
+        r_cof = float(p_mid[cin - n_internal])
+        if not (math.isfinite(r_cof) and r_cof > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): non-positive boundary port "
+                f"concentration p_mid[{cin - n_internal}]={r_cof!r}"
+            )
+
+    grp = int(spec.channel_group[e])
+    a_c = float(group_activity[grp])
+    cls_id = int(spec.team_class[e])
+    direc = int(spec.direction[e])
+    wf = 1.0 if workload_factor is None else float(workload_factor[cls_id, direc])
+    if direc == 0:
+        mod = (1.0 - a_c) * wf
+    else:
+        mod = (a_c * float(erase_enzyme_conc)) * wf
+
+    rate = float(spec.rate_const[e]) * mod * r_site * r_cof
+    if not (math.isfinite(rate) and rate >= 0.0):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid propensity {rate!r} "
+            f"on channel {e}"
+        )
+    return rate
+
+
+@dataclass(frozen=True)
+class DiscreteJumpStepResult:
+    """Outputs and exact EFT/secant ledger increments from one hybrid chemistry stride."""
+
+    x: np.ndarray                         # float64 [n_internal]
+    copies: np.ndarray                    # int32   [n_jump_species]
+    remaining: np.ndarray                 # float64 [n_jump_channels]
+    fired: np.ndarray                     # uint32  [n_jump_channels]
+    port_correction: np.ndarray           # float64 [n_ports] molar mM deltas (0.001 * uM)
+    disc_signal_pJ: float                 # internal-species secant heat (for channel_heat_physical)
+    disc_exchange_pJ: float               # external-port bath work (for channel_heat_physical)
+    jump_heat_total_pJ: float             # total thermodynamic heat of all fired jumps
+    min_jump_heat_pJ: float               # minimum single-jump heat (inf if 0 jumps)
+    total_jumps: int
+    max_sub_iters: int
+    extents: np.ndarray | None
+    jump_log: tuple[tuple[float, int], ...]
+    jump_log_overflow: bool
+
+
+def step_hybrid_discrete_jump_cpu(
+    spec: DiscreteJumpSpec,
+    *,
+    h_chem: float,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    copies: np.ndarray,
+    rem_conc: np.ndarray,
+    remaining: np.ndarray,
+    fired: np.ndarray,
+    prng_key: int,
+    signal_mu: np.ndarray,
+    port_external: np.ndarray,
+    gibbs_scale: float,
+    eval_cont_rhs: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    eval_group_modifiers: Callable[
+        [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
+    ],
+    extents: np.ndarray | None = None,
+    t_start: float = 0.0,
+    max_jump_log: int = 0,
+) -> DiscreteJumpStepResult:
+    """Reference CPU hybrid continuous-ODE + discrete-jump midpoint stepper.
+
+    Implements the exact algorithm from Section 4.4 of the design specification:
+    fixed-point midpoint refinement of next jump horizon ``h <= h_chem - elapsed``,
+    deterministic ascending channel tie-breaking (matching GPU ``warp_argmin``),
+    midpoint continuous ODE advance with exact secant heat, hazard elapse with
+    overshoot guard, exact integer + fixed-remainder jump firing with secant jump
+    heat and extent accumulation, and stateless SplitMix64 Exp(1) threshold renewal.
+
+    Raises ``ValueError`` on refinement non-convergence, negative copy attempt,
+    non-positive concentration, or hazard overshoot (corresponding to device
+    ``ERR_JUMP_STEP_FAILED = 26``).
+    """
+    h_total = float(h_chem)
+    if not (math.isfinite(h_total) and h_total > 0.0):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): h_chem must be > 0, got {h_chem!r}"
+        )
+
+    x_cur = np.ascontiguousarray(x, dtype=np.float64).copy()
+    p_arr = np.ascontiguousarray(p_mid, dtype=np.float64)
+    cp_cur = np.ascontiguousarray(copies, dtype=np.int32).copy()
+    rem_c = np.ascontiguousarray(rem_conc, dtype=np.float64)
+    haz = np.ascontiguousarray(remaining, dtype=np.float64).copy()
+    ord_cur = np.ascontiguousarray(fired, dtype=np.uint32).copy()
+    mu_arr = np.ascontiguousarray(signal_mu, dtype=np.float64)
+    p_ext = np.ascontiguousarray(port_external, dtype=np.int32)
+    ext_cur = None if extents is None else np.ascontiguousarray(extents, dtype=np.float64).copy()
+
+    n_internal = int(x_cur.shape[0])
+    n_ports = int(p_arr.shape[0])
+    n_ch = spec.n_jump_channels
+    q = float(spec.molecule_quantum_uM)
+    chem_scale = 0.001 * float(gibbs_scale)
+    max_iters = int(spec.max_midpoint_iters)
+    tol_s = float(spec.midpoint_tol_s)
+    ov_tol = float(spec.hazard_overshoot_tol)
+    prng_off = int(spec.prng_channel_offset)
+    prng_salt = int(spec.prng_seed_salt)
+    key64 = int(prng_key) & _MASK64
+
+    port_corr = np.zeros(n_ports, dtype=np.float64)
+    disc_signal = 0.0
+    disc_exchange = 0.0
+    jump_heat_tot = 0.0
+    min_jump_heat = math.inf
+    total_jumps = 0
+    max_sub_iters = 0
+    jump_log_list: list[tuple[float, int]] = []
+    jump_log_overflow = False
+
+    elapsed = 0.0
+    rates = np.zeros(n_ch, dtype=np.float64)
+
+    while elapsed < h_total:
+        rem_t = h_total - elapsed
+        d0 = np.asarray(eval_cont_rhs(x_cur, p_arr), dtype=np.float64)
+        if d0.shape != (n_internal + n_ports,) or not np.all(np.isfinite(d0)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous RHS d0"
+            )
+        d0_int = d0[:n_internal]
+
+        # Fixed-point midpoint refinement of sub-step horizon h
+        h = rem_t
+        e_win = -1
+        hit = False
+        converged = False
+        for it in range(max_iters):
+            max_sub_iters = max(max_sub_iters, it + 1)
+            x_mid = x_cur + 0.5 * h * d0_int
+            if not (np.all(np.isfinite(x_mid)) and np.all(x_mid > 0.0)):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    "midpoint concentration became non-positive or non-finite"
+                )
+            grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
+            h_best = math.inf
+            e_best = -1
+            for e in range(n_ch):
+                re_val = eval_jump_channel_propensity(
+                    spec,
+                    e,
+                    x_mid,
+                    p_arr,
+                    cp_cur,
+                    grp_act,
+                    workload_factor=wf,
+                    erase_enzyme_conc=erase_enz,
+                )
+                rates[e] = re_val
+                if re_val > 0.0:
+                    he = float(haz[e]) / re_val
+                    # Strict '<' enforces smallest channel index on exact ties (matches warp_argmin)
+                    if he < h_best:
+                        h_best = he
+                        e_best = e
+
+            if e_best >= 0 and h_best <= rem_t:
+                h_new = h_best
+                e_win = e_best
+                hit = True
+            else:
+                h_new = rem_t
+                e_win = -1
+                hit = False
+
+            if abs(h_new - h) <= tol_s:
+                h = h_new
+                converged = True
+                break
+            h = h_new
+
+        if not converged:
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                f"midpoint horizon refinement failed to converge in {max_iters} iterations"
+            )
+
+        # Re-evaluate midpoint rates & continuous derivative at converged h
+        x_mid = x_cur + 0.5 * h * d0_int
+        if not (np.all(np.isfinite(x_mid)) and np.all(x_mid > 0.0)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                "converged midpoint state non-positive"
+            )
+        grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
+        for e in range(n_ch):
+            rates[e] = eval_jump_channel_propensity(
+                spec,
+                e,
+                x_mid,
+                p_arr,
+                cp_cur,
+                grp_act,
+                workload_factor=wf,
+                erase_enzyme_conc=erase_enz,
+            )
+
+        d_mid = np.asarray(eval_cont_rhs(x_mid, p_arr), dtype=np.float64)
+        if d_mid.shape != (n_internal + n_ports,) or not np.all(np.isfinite(d_mid)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid midpoint RHS d_mid"
+            )
+
+        # Advance continuous ODE over h with exact secant heat (internal species + ports)
+        if h > 0.0:
+            for i in range(n_internal):
+                di = float(d_mid[i])
+                if di != 0.0:
+                    dx_i = h * di
+                    disc_signal += -chem_scale * dx_i * (
+                        float(mu_arr[i]) + mean_log_scalar(float(x_cur[i]), dx_i)
+                    )
+                    x_cur[i] += dx_i
+                    if not (math.isfinite(float(x_cur[i])) and float(x_cur[i]) > 0.0):
+                        raise ValueError(
+                            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                            f"continuous advance drove species {i} non-positive"
+                        )
+            for k in range(n_ports):
+                dk = float(d_mid[n_internal + k])
+                if dk != 0.0:
+                    port_corr[k] += 0.001 * h * dk
+                    if int(p_ext[k]) != 0:
+                        disc_exchange += -chem_scale * (h * dk) * (
+                            float(mu_arr[n_internal + k]) + math.log(float(p_arr[k]))
+                        )
+
+        # Elapse hazards across all channels with overshoot guard
+        for e in range(n_ch):
+            haz[e] -= h * float(rates[e])
+            if not hit or e != e_win:
+                if haz[e] < -ov_tol:
+                    raise ValueError(
+                        f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                        f"channel {e} hazard overshoot {haz[e]:.3e} < -{ov_tol:.3e}"
+                    )
+                if haz[e] < 0.0:
+                    haz[e] = 0.0
+
+        elapsed = (elapsed + h) if hit else h_total
+
+        # Fire winning discrete jump channel
+        if hit:
+            if e_win < 0 or e_win >= n_ch:
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid winner {e_win}"
+                )
+            src = int(spec.src_species[e_win])
+            dst = int(spec.dst_species[e_win])
+            if int(cp_cur[src]) <= 0:
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    f"attempt to fire channel {e_win} with copies[{src}]={int(cp_cur[src])}"
+                )
+            src_sp = int(spec.species_indices[src])
+            dst_sp = int(spec.species_indices[dst])
+            cin = int(spec.cofactor_in[e_win])
+            cout = int(spec.cofactor_out[e_win])
+
+            # Book exact secant jump heat before updating concentrations
+            j_heat_int = 0.0
+            j_heat_ports = 0.0
+            j_exch = 0.0
+
+            j_heat_int += -chem_scale * (-q) * (
+                float(mu_arr[src_sp]) + mean_log_scalar(float(x_cur[src_sp]), -q)
+            )
+            j_heat_int += -chem_scale * (+q) * (
+                float(mu_arr[dst_sp]) + mean_log_scalar(float(x_cur[dst_sp]), +q)
+            )
+
+            if cin >= 0:
+                if cin < n_internal:
+                    if not (float(x_cur[cin]) - q > 0.0):
+                        raise ValueError(
+                            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                            f"cofactor_in={cin} depleted below quantum"
+                        )
+                    j_heat_int += -chem_scale * (-q) * (
+                        float(mu_arr[cin]) + mean_log_scalar(float(x_cur[cin]), -q)
+                    )
+                else:
+                    pk = cin - n_internal
+                    ep = -chem_scale * (-q) * (
+                        float(mu_arr[cin]) + math.log(float(p_arr[pk]))
+                    )
+                    j_heat_ports += ep
+                    port_corr[pk] += 0.001 * (-q)
+                    if int(p_ext[pk]) != 0:
+                        j_exch += ep
+
+            if cout >= 0:
+                if cout < n_internal:
+                    j_heat_int += -chem_scale * (+q) * (
+                        float(mu_arr[cout]) + mean_log_scalar(float(x_cur[cout]), +q)
+                    )
+                else:
+                    pk = cout - n_internal
+                    ep = -chem_scale * (+q) * (
+                        float(mu_arr[cout]) + math.log(float(p_arr[pk]))
+                    )
+                    j_heat_ports += ep
+                    port_corr[pk] += 0.001 * (+q)
+                    if int(p_ext[pk]) != 0:
+                        j_exch += ep
+
+            disc_signal += j_heat_int
+            disc_exchange += j_exch
+            j_heat_total = j_heat_int + j_heat_ports
+            jump_heat_tot += j_heat_total
+            if j_heat_total < min_jump_heat:
+                min_jump_heat = j_heat_total
+
+            # Exact integer copy + fixed-remainder update (eliminates long-horizon drift)
+            cp_cur[src] -= 1
+            cp_cur[dst] += 1
+            x_cur[src_sp] = float(cp_cur[src]) * q + float(rem_c[src])
+            x_cur[dst_sp] = float(cp_cur[dst]) * q + float(rem_c[dst])
+            if 0 <= cin < n_internal:
+                x_cur[cin] -= q
+            if 0 <= cout < n_internal:
+                x_cur[cout] += q
+
+            if ext_cur is not None:
+                prid = int(spec.parent_rxn_id[e_win])
+                psgn = int(spec.parent_rxn_sign[e_win])
+                ext_cur[prid] += float(psgn) * q
+
+            ord_cur[e_win] = np.uint32(int(ord_cur[e_win]) + 1)
+            haz[e_win] = splitmix64_exp_threshold(
+                key64, prng_off + e_win, int(ord_cur[e_win]), prng_salt
+            )
+            total_jumps += 1
+
+            if max_jump_log > 0:
+                if len(jump_log_list) < max_jump_log:
+                    jump_log_list.append((float(t_start) + elapsed, int(e_win)))
+                else:
+                    jump_log_overflow = True
+
+    return DiscreteJumpStepResult(
+        x=x_cur,
+        copies=cp_cur,
+        remaining=haz,
+        fired=ord_cur,
+        port_correction=port_corr,
+        disc_signal_pJ=disc_signal,
+        disc_exchange_pJ=disc_exchange,
+        jump_heat_total_pJ=jump_heat_tot,
+        min_jump_heat_pJ=min_jump_heat,
+        total_jumps=total_jumps,
+        max_sub_iters=max_sub_iters,
+        extents=ext_cur,
+        jump_log=tuple(jump_log_list),
+        jump_log_overflow=jump_log_overflow,
+    )
+
+
+__all__ = [
+    "CoupledActivityFallbackMode",
+    "CoupledActivityLutSpec",
+    "DiscreteJumpSpec",
+    "DiscreteJumpStepResult",
+    "ERR_DIRECTION_TAPE_INVALID",
+    "ERR_JUMP_STEP_FAILED",
+    "ERR_LUT_OUT_OF_DOMAIN",
+    "ERR_PIVOT_SOLVE_FAILED",
+    "ERR_SUPPORT_BOUND_VIOLATION",
+    "ERR_THINNED_TIME_NONMONOTONIC",
+    "HOOK_ERROR_MESSAGES",
+    "HOST_ERR_DEVICE_TABLE_MISSING",
+    "HOST_ERR_DIRECTION_TAPE_LENGTH",
+    "HOST_ERR_SMEM_EXCEEDED",
+    "INLINE_TABLE_MAX_FLOATS",
+    "IonReadoutMode",
+    "PivotPoint",
+    "StokesPivotSpec",
+    "array_sha256",
+    "assemble_stokes_pivot_system",
+    "cholesky_solve_5x5",
+    "eval_coupled_activity_fallback",
+    "eval_coupled_activity_lut",
+    "eval_poly3d_horner",
+    "eval_split_ion_readout",
+    "eval_jump_channel_propensity",
+    "load_table_ref",
+    "mean_log_scalar",
+    "quaternions_from_heading_tangent",
+    "secant_reservoir",
+    "serialize_table_ref",
+    "solve_stokes_pivot",
+    "splitmix64_exp_threshold",
+    "splitmix64_step",
+    "splitmix64_u01",
+    "step_hybrid_discrete_jump_cpu",
+    "stokes_pivot_kick",
+    "stokes_pivot_travel",
+    "verify_ion_readout_params",
+]
