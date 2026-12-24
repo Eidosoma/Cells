@@ -40,6 +40,7 @@ import numpy as np
 
 from cells.definitions.coupled_membrane_spec import (
     MODEL_ID,
+    control_values,
     extract_edges_with_opposites,
     held_parameters,
     moiety_table,
@@ -217,11 +218,12 @@ def initial_values(spec):
         ],
         dtype=np.float64,
     )
+    sp_slot = {s.id: i for i, s in enumerate(m.species)}
     init_bulk = np.asarray([s.initial_bulk_amount_fmol for s in m.species], dtype=np.float64)
     init_surf = np.zeros((S, V), dtype=np.float64)
     for v_i, v in enumerate(m.vertices):
-        for s_i, (_, amt) in enumerate(v.initial_surface_amounts_fmol):
-            init_surf[s_i, v_i] = amt
+        for sid, amt in v.initial_surface_amounts_fmol:
+            init_surf[sp_slot[sid], v_i] = amt
     _, moi_mat = moiety_table(m)
 
     held = held_parameters(spec, spec.experiment.changes[0])
@@ -987,6 +989,103 @@ def check_values(state, spec, steps=None):
     max_mat_res = float(np.max(np.abs(mat_res_all)))
     max_moi_res = float(np.max(np.abs(moi_res_all)))
 
+    # Cumulative transport route checks: no subnormals, strict zero on disabled routes, and
+    # exact bulk-binding + per-vertex surface-route divergence reconciliation.
+    if bool(cms.has_subnormal(state.binding_net, xp=np)) or bool(
+        cms.has_subnormal(state.lateral_net, xp=np)
+    ):
+        raise NumericalError("Subnormal cumulative transport route total; refused without repair")
+
+    bind_enabled = (
+        has_bulk
+        & va[None, :]
+        & (layout.binding_scale[None, :] > 0.0)
+        & (layout.species_kon[:, None] > 0.0)
+        & (layout.species_koff[:, None] > 0.0)
+    )
+    lat_enabled = ea[None, :] & (layout.species_dlat[:, None] > 0.0)
+    any_bind_s = np.any(bind_enabled, axis=1)
+    any_lat_s = np.any(lat_enabled, axis=1)
+    any_transport_s = any_bind_s | any_lat_s
+
+    if np.any(state.binding_net[:, ~bind_enabled] != 0.0):
+        raise NumericalError("Cumulative binding total is non-zero on a disabled binding route")
+    if np.any(state.bulk_increment[:, ~any_bind_s] != 0.0):
+        raise NumericalError("Bulk increment is non-zero for a species with binding disabled")
+    if np.any(state.lateral_net[:, ~lat_enabled] != 0.0):
+        raise NumericalError("Cumulative lateral diffusion total is non-zero on a disabled route")
+    if np.any(state.surface_increment[:, ~any_transport_s, :] != 0.0):
+        raise NumericalError("Surface increment is non-zero for a species with transport disabled")
+    if np.any(state.dissipated_chem[:, ~any_transport_s] != 0.0) or np.any(
+        state.chem_energy_magnitude[:, ~any_transport_s] != 0.0
+    ):
+        raise NumericalError(
+            "Chemical dissipation ledger is non-zero for a species with transport disabled"
+        )
+
+    n_s = layout.initial_bulk_amount.shape[0]
+    nv_cap = va.shape[0]
+    bind_active = np.where(va[None, None, :], state.binding_net, 0.0)
+    bulk_active = np.where(has_bulk, state.bulk_increment, 0.0)
+    init_bulk_act = np.where(has_bulk, layout.initial_bulk_amount, 0.0)
+    init_surf_act = np.where(va[None, :], layout.initial_surface_amount, 0.0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        bind_pair = cms._compensated_axis_pair(bind_active, axis=2, xp=np)
+        bulk_pair = (bulk_active, np.zeros_like(bulk_active))
+        bb_pair = cms._pair_add(bind_pair, bulk_pair, xp=np)
+        bb_res = bb_pair[0] + bb_pair[1]
+        bb_mag = (
+            np.sum(np.abs(bind_active) + np.abs(init_surf_act)[None, :, :], axis=2)
+            + np.abs(bulk_active)
+            + np.abs(init_bulk_act)[None, :]
+        )
+        bb_bound = cms.MATERIAL_FLOOR_FMOL + tol_factor[:, None] * bb_mag
+    if not np.all(
+        np.isfinite(bb_res)
+        & np.isfinite(bb_mag)
+        & np.isfinite(bb_bound)
+        & (np.abs(bb_res) <= bb_bound)
+    ):
+        raise NumericalError(
+            "Cumulative binding total does not reconcile with bulk inventory change"
+        )
+
+    lat_active = np.where(ea[None, None, :], state.lateral_net, 0.0)
+    in_lat = np.zeros((rows, n_s, nv_cap), dtype=np.float64)
+    out_lat = np.zeros((rows, n_s, nv_cap), dtype=np.float64)
+    abs_lat_v = np.zeros((rows, n_s, nv_cap), dtype=np.float64)
+    with np.errstate(over="ignore", invalid="ignore"):
+        if np.any(ea):
+            act_e_idx = np.flatnonzero(ea)
+            ea_act = layout.edges[act_e_idx, 0]
+            eb_act = layout.edges[act_e_idx, 1]
+            lat_e = lat_active[:, :, act_e_idx]
+            abs_lat_e = np.abs(lat_e)
+            np.add.at(in_lat, (slice(None), slice(None), eb_act), lat_e)
+            np.add.at(out_lat, (slice(None), slice(None), ea_act), lat_e)
+            np.add.at(abs_lat_v, (slice(None), slice(None), ea_act), abs_lat_e)
+            np.add.at(abs_lat_v, (slice(None), slice(None), eb_act), abs_lat_e)
+        lat_div = np.where(va[None, None, :], in_lat - out_lat, 0.0)
+        surf_inc_act = np.where(va[None, None, :], state.surface_increment, 0.0)
+        sr_res = surf_inc_act - (bind_active + lat_div)
+        sr_mag = (
+            np.abs(surf_inc_act)
+            + np.abs(init_surf_act)[None, :, :]
+            + np.abs(bind_active)
+            + np.where(va[None, None, :], abs_lat_v, 0.0)
+        )
+        sr_bound = cms.MATERIAL_FLOOR_FMOL + tol_factor[:, None, None] * sr_mag
+    if not np.all(
+        np.isfinite(sr_res)
+        & np.isfinite(sr_mag)
+        & np.isfinite(sr_bound)
+        & (np.abs(sr_res) <= sr_bound)
+    ):
+        raise NumericalError(
+            "Cumulative binding and lateral route totals do not reconcile with surface "
+            "inventory changes"
+        )
+
     if not np.all(valid):
         raise NumericalError(
             "Coupled membrane row outside the domain (edge/angle floor, area, normal conditioning, "
@@ -998,12 +1097,35 @@ def check_values(state, spec, steps=None):
         np.diff(state.dissipated_chem, axis=0) < -2.0 * cms.PASSIVE_HEAT_TOL_PJ
     ):
         raise NumericalError("Chemical dissipation ledger violated passive 2nd-law bound")
+    if np.any(state.chem_energy_magnitude < 0.0) or np.any(
+        np.diff(state.chem_energy_magnitude, axis=0) < 0.0
+    ):
+        raise NumericalError("Chemical energy magnitude ledger negative or decreasing")
+    if np.any(
+        np.abs(state.dissipated_chem)
+        > state.chem_energy_magnitude * (1.0 + tol_factor[:, None]) + cms.PASSIVE_HEAT_TOL_PJ
+    ):
+        raise NumericalError(
+            "Chemical dissipation ledger exceeds cumulative chemical energy magnitude"
+        )
     if np.any(state.energy_allowance < 0.0) or np.any(
         np.diff(state.energy_allowance, axis=0) < 0.0
     ):
         raise NumericalError("Energy allowance negative or decreasing")
 
     diss_mech = state.dissipated_mech.sum(axis=1)
+    step_bound = float(STEP_BOUNDS[len(TABLEAUX[spec.execution.solver])])
+    n_active_v = max(1.0, float(np.count_nonzero(va)))
+    allow_tol = (512.0 + max(STEP_ROUNDING, n_active_v) * count) * EPS
+    allow_floor = np.where(diss_mech > 0.0, 64.0 * cms._NORMAL_MIN, 0.0)
+    with np.errstate(over="ignore"):
+        allow_exceeded = np.any(
+            state.energy_allowance[:, 0] > step_bound * diss_mech * (1.0 + allow_tol) + allow_floor
+        )
+    if allow_exceeded:
+        raise NumericalError(
+            "Energy allowance exceeds solver step-bound ceiling on mechanical dissipation"
+        )
     diss_chem = state.dissipated_chem.sum(axis=1)
     chem_mag_cum = state.chem_energy_magnitude.sum(axis=1)
     work = state.control_work[:, 0]
@@ -1147,6 +1269,8 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
     rows = CoupledMembraneState(*(np.asarray(v)[index] for v in history))
     layout = CoupledMembraneLayout(*(np.asarray(v) for v in layout))
     n_req = len(requested)
+    active_ctrl = control_values(spec, requested)
+    obs_control_work = np.array(rows.control_work, dtype=np.float64, copy=True)
     species_ids = tuple(s.id for s in spec.model.species)
     moiety_ids, _ = moiety_table(spec.model)
     n_s = len(species_ids)
@@ -1197,11 +1321,20 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
         rt_dev = _on_cpu(np.float64(rt))
         for i in range(n_req):
             pos_i = rows.position[i]
-            mech_i = ms.Mechanics(
+            stored_mech_i = ms.Mechanics(
                 *(getattr(rows, k)[i] for k in CoupledMembraneState._fields[8:16])
             )
+            active_mech_i = ms.Mechanics(
+                *(getattr(active_ctrl, k)[i] for k in Control._fields)
+            )
+            ctrl_changed = any(
+                not np.array_equal(a, b)
+                for a, b in zip(stored_mech_i, active_mech_i, strict=True)
+            )
             g_i = ms.geometry(pos_i, ctopo.base, xp=np)
-            b_i, gs_i, a_i, v_i = ms.energy_terms_from_geometry(g_i, ctopo.base, mech_i, xp=np)
+            b_i, gs_i, a_i, v_i = ms.energy_terms_from_geometry(
+                g_i, ctopo.base, active_mech_i, xp=np
+            )
             safe_va = np.where(va & (g_i.vertex_area > 0.0), g_i.vertex_area, 1.0)
             vertex_area[i] = g_i.vertex_area
             mean_curvature[i] = 0.5 * g_i.twice_mean_curvature
@@ -1234,6 +1367,15 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
             e_gauss[i] = float(np.sum(gs_i))
             e_area[i] = float(a_i)
             e_vol[i] = float(v_i)
+            if ctrl_changed:
+                b_old, gs_old, a_old, v_old = ms.energy_terms_from_geometry(
+                    g_i, ctopo.base, stored_mech_i, xp=np
+                )
+                e_mech_old = (
+                    float(np.sum(b_old)) + float(np.sum(gs_old)) + float(a_old) + float(v_old)
+                )
+                e_mech_new = e_bend[i] + e_gauss[i] + e_area[i] + e_vol[i]
+                obs_control_work[i, 0] = float(rows.control_work[i, 0]) + (e_mech_new - e_mech_old)
 
             gc, gb, gs_c, _ = cms.chemical_free_energy_pJ(
                 nb_i,
@@ -1268,7 +1410,7 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
                 _coupled_forces_jit(
                     _on_cpu(pos_i),
                     ctopo_dev,
-                    _on_cpu(mech_i),
+                    _on_cpu(active_mech_i),
                     _on_cpu(np.float64(nb_tot_i)),
                     _on_cpu(n_surf_tot_i),
                     rt_dev,
@@ -1281,7 +1423,7 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
     d_mech = rows.dissipated_mech.sum(axis=1)
     d_chem = rows.dissipated_chem.sum(axis=1)
     d_tot = d_mech + d_chem
-    work = rows.control_work[:, 0]
+    work = obs_control_work[:, 0]
 
     return Observations(
         times=requested,
@@ -1295,15 +1437,15 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
         lateral_net=rows.lateral_net,
         dissipated_chem=rows.dissipated_chem,
         chem_energy_magnitude=rows.chem_energy_magnitude,
-        bending_modulus=rows.bending_modulus,
-        gaussian_modulus=rows.gaussian_modulus,
-        spontaneous_curvature=rows.spontaneous_curvature,
-        area_modulus=rows.area_modulus,
-        preferred_area=rows.preferred_area,
-        volume_modulus=rows.volume_modulus,
-        preferred_volume=rows.preferred_volume,
-        pressure_difference=rows.pressure_difference,
-        control_work=rows.control_work,
+        bending_modulus=active_ctrl.bending_modulus,
+        gaussian_modulus=active_ctrl.gaussian_modulus,
+        spontaneous_curvature=active_ctrl.spontaneous_curvature,
+        area_modulus=active_ctrl.area_modulus,
+        preferred_area=active_ctrl.preferred_area,
+        volume_modulus=active_ctrl.volume_modulus,
+        preferred_volume=active_ctrl.preferred_volume,
+        pressure_difference=active_ctrl.pressure_difference,
+        control_work=obs_control_work,
         energy_allowance=rows.energy_allowance,
         vertex_area=vertex_area,
         mean_curvature=mean_curvature,
