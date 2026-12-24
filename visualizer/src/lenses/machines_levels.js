@@ -9,7 +9,8 @@
 
 import * as THREE from "../three.js";
 import { GRADES } from "../core/quality.js";
-import { fitShadow, keepSun } from "../core/shadow.js";
+import { fitShadow, keepSun, lampsOf } from "../core/shadow.js";
+import { wornOver } from "../core/worn.js";
 import { finer, finerTimes, recoloured, rounder } from "../core/finer.js";
 import { uneven, letGo } from "../core/uneven.js";
 import { Liquid, WATER, liquidOf } from "../core/liquid.js";
@@ -95,8 +96,6 @@ export const SURFACES = {
   protein: { roughness: 0.55, clearcoat: 0.2, clearcoatRoughness: 0.4, sheen: 0.3, sheenRoughness: 0.5 },
   droplet: { roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, sheen: 0, sheenRoughness: 1 },
 };
-/** The rim's soft light: a pale one, the same for all, so that no surface takes another's hue from it. */
-const SHEEN = 0xdfe9f2;
 /** The organelles that are no membrane: threads, and bodies of protein. */
 const OF = { "lipid-droplet": "droplet", nucleoid: "thread", centriole: "protein", filament: "protein", flagellum: "protein", pilus: "protein", rhabdite: "protein" };
 
@@ -111,20 +110,12 @@ export function surfaceOf(kind, object) {
   return shade <= -0.4 ? "inside" : shade >= 0.4 ? "cut" : "membrane";
 }
 
-/** What a richer surface takes over from the plain one as it is: how it is cut, seen through and coloured never changes. */
-const KEPT = ["side", "transparent", "opacity", "depthWrite", "depthTest", "vertexColors", "flatShading", "clippingPlanes", "clipIntersection", "toneMapped", "alphaTest", "blending", "polygonOffset", "polygonOffsetFactor", "polygonOffsetUnits", "visible", "name"];
-
-/**
- * A richer surface over a plain one: its colour is the plain one's own (the same object, so that a change of theme paints
- * both), and so are its marks (`userData`), its opacity and its cuts. A shadow is cut where the part is (`clipShadows`).
- */
+/** A richer surface over a plain one (core/worn.js), of its kind. */
 export function richer(plain, surface) {
-  const rich = new THREE.MeshPhysicalMaterial({ metalness: 0, sheenColor: SHEEN, clipShadows: true, ...SURFACES[surface] });
-  for (const key of KEPT) rich[key] = plain[key];
-  rich.color = plain.color;
+  const rich = wornOver(plain, SURFACES[surface]);
   // The clear face of a cut takes contact shade too, which it is kept out of at Standard (core/passes.js, solid): the corner the nucleus is
   // opened at is then darker where its faces meet and at the foot of what stands in it.
-  rich.userData = surface === "cut" ? { ...plain.userData, solidDepth: true } : plain.userData;
+  if (surface === "cut") rich.userData = { ...plain.userData, solidDepth: true };
   return rich;
 }
 
@@ -139,20 +130,6 @@ export function oneSided({ sun, sky, from, ground = 0.4 }, { sky: left, side }) 
   const way = from.clone().normalize(), given = sky - left;
   const direction = new THREE.Vector3(-side, sun * way.y + given, sun * way.z + given * (0.5 + 0.5 * ground));
   return { direction, sun: direction.length(), sky: left };
-}
-
-/**
- * The sun as several lamps round its middle, as one large lamp is: their light together falls exactly as the one's does on every
- * surface that faces them all (the vectors add up to it), and so on the trays. `apart` is how far each stands from the middle, as a
- * share of the way to it. Returns the vector of each, its length how bright it is.
- */
-export function lampsOf(direction, count, apart) {
-  if (!(count > 1)) return [direction.clone()];
-  // A disc of them, as a sunflower's seeds lie, moved so that their middle is the sun's own.
-  const places = Array.from({ length: count }, (_, index) => [Math.sqrt((index + 0.5) / count), index * Math.PI * (3 - Math.sqrt(5))]).map(([out, turn]) => [out * Math.cos(turn), out * Math.sin(turn)]);
-  const [x, y] = [0, 1].map((axis) => places.reduce((sum, place) => sum + place[axis] / count, 0));
-  const across = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize(), up = new THREE.Vector3().crossVectors(direction, across).normalize(), far = apart * direction.length();
-  return places.map((place) => direction.clone().addScaledVector(across, far * (place[0] - x)).addScaledVector(up, far * (place[1] - y)).divideScalar(count));
 }
 
 /** A share of the way each millisecond: a shadow comes and goes in a quarter of a second. */

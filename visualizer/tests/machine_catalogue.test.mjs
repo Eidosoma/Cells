@@ -19,7 +19,8 @@ import { layoutOf, shapeOf, shelfCeiling, UNIT_NM, CARD, CEILING, TRAY } from ".
 import { SIMPLE, simpleModel, drawnSize, costOf } from "../src/lenses/machines_shelf.js";
 import { SHAPE_PACK_FORMAT } from "../src/lenses/machine_shape.js";
 import { MachinesLens, MARKS, GROUP_HUE, MACHINES_LOOK } from "../src/lenses/machines.js";
-import { MACHINES_LEVELS, oneSided, lampsOf, SURFACES } from "../src/lenses/machines_levels.js";
+import { MACHINES_LEVELS, oneSided, SURFACES } from "../src/lenses/machines_levels.js";
+import { lampsOf } from "../src/core/shadow.js";
 import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
 import { organelles as organellesOfCell } from "../src/lenses/cell_structures.js";
