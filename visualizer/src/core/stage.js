@@ -183,40 +183,46 @@ export class Stage {
     return () => this.listeners.delete(callback);
   }
 
+  /**
+   * One frame, and the next one asked for where there is to be one. An error thrown in it goes on to the browser as it is, and no frame
+   * follows it by itself; but none runs then, and `running` says so, so that the next `invalidate` (a drag, a press, a new size) draws again.
+   */
   frame(time) {
     if (this.disposed) return;
-    // A frame's timestamp can be a little earlier than the clock read when it was asked for.
-    const gap = time - this.last;
-    const { dt, real } = frameTimes(gap);
-    this.last = time;
-    const { level } = this;
-    let animating = this.rig.update(dt);
-    if (document.visibilityState === "visible") {
-      for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
-    }
-    // What moves for decoration only keeps no frame coming by itself: it moves while a view does.
-    if (animating && this.decoration.tick(dt)) this.numbers.time.value = this.decoration.time;
-    if (this.needsRender || animating) {
-      // A frame drawn into a context just lost fails inside three.js; the frames go on, and the restore draws again (core/frame_guard.js).
-      // While a better picture's shaders are made ready the old one stands (changeOver), and nothing is drawn under it.
-      if (!this.warming) drawGuarded(() => (this.timed ? this.timed() : this.draw()), () => this.renderer.getContext().isContextLost());
-      for (const callback of this.afterRender) callback();
-      this.needsRender = false;
-      // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
-      // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
-      // Above Standard the quality level is judged first; only at Standard does the look give up effects of its own.
-      if (animating && this.moving) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
-    }
-    this.moving = animating;
-    animating = this.watchLevel?.(gap) || animating;
-    // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it.
-    if (this.level !== level && !this.warming) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
-    // A frame asked for within this one, after its picture was drawn (a level taken, the old picture let go), is given too: `invalidate`
-    // asks the browser for none while a frame runs, so it would be owed for good.
-    if (!this.disposed && (animating || this.needsRender) && document.visibilityState === "visible") {
-      this.frameRequest = requestAnimationFrame((next) => this.frame(next));
-    } else {
-      this.running = false;
+    let more = false;
+    try {
+      // A frame's timestamp can be a little earlier than the clock read when it was asked for.
+      const gap = time - this.last;
+      const { dt, real } = frameTimes(gap);
+      this.last = time;
+      const { level } = this;
+      let animating = this.rig.update(dt);
+      if (document.visibilityState === "visible") {
+        for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
+      }
+      // What moves for decoration only keeps no frame coming by itself: it moves while a view does.
+      if (animating && this.decoration.tick(dt)) this.numbers.time.value = this.decoration.time;
+      if (this.needsRender || animating) {
+        // A frame drawn into a context just lost fails inside three.js; the frames go on, and the restore draws again (core/frame_guard.js).
+        // While a better picture's shaders are made ready the old one stands (changeOver), and nothing is drawn under it.
+        if (!this.warming) drawGuarded(() => (this.timed ? this.timed() : this.draw()), () => this.renderer.getContext().isContextLost());
+        for (const callback of this.afterRender) callback();
+        this.needsRender = false;
+        // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
+        // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
+        // Above Standard the quality level is judged first; only at Standard does the look give up effects of its own.
+        if (animating && this.moving) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
+      }
+      this.moving = animating;
+      animating = this.watchLevel?.(gap) || animating;
+      // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it.
+      if (this.level !== level && !this.warming) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      // A frame asked for within this one, after its picture was drawn (a level taken, the old picture let go), is given too: `invalidate`
+      // asks the browser for none while a frame runs, so it would be owed for good.
+      more = !this.disposed && (animating || this.needsRender) && document.visibilityState === "visible";
+      if (more) this.frameRequest = requestAnimationFrame((next) => this.frame(next));
+    } finally {
+      if (!more) this.running = false;
     }
   }
 
