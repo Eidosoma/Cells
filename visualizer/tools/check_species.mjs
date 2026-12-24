@@ -746,7 +746,7 @@ try {
     const chips = (s.panel?.chips || "").split(" | ");
     check(`Human: the panel of ${title} states its status with its date${scope ? ", the scope it holds in beside it," : ""} and its record`, s.selected === id && s.panel?.title === title && chips[0] === status && (scope ? chips[1] === scope : !chips.some((chip) => chip.startsWith("In scope"))) && cites.test(s.panel.sources || ""), JSON.stringify([s.selected, s.panel?.title, chips, (s.panel?.sources || "").slice(0, 200)]));
   }
-  check("Human: the rotors' panel says first what the law is and what it is not", /^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's flagellar motor, and the ATP synthase that the engine declares is another piece, an aggregate cycle with no torque or angle of its own\./.test((await evaluate(`${V}.select("cap.rotors"), new Promise((done) => setTimeout(() => done(${V}.shadowRoot.querySelector("cells-panel .panel-plain")?.textContent || ""), 400))`)) || ""));
+  check("Human: the rotors' panel says first what the law is and what it is not", /^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's own flagellar motor, the flagellar motor that the engine declares is a general one that runs on such a law, and the ATP synthase that the engine declares is another piece, an aggregate cycle with no torque or angle of its own\./.test((await evaluate(`${V}.select("cap.rotors"), new Promise((done) => setTimeout(() => done(${V}.shadowRoot.querySelector("cells-panel .panel-plain")?.textContent || ""), 400))`)) || ""));
   await evaluate(`${V}.select(null)`);
   await sleep(200);
 

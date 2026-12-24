@@ -14,7 +14,7 @@
   ],
   "modelled": {
     "state": "none",
-    "text": "Cells has no model of this motor, and E. coli is proposed, not modelled. The engine has two general laws of a rotor that ions turn as they cross a membrane: cells.cycle.ion_rotary_step@1 and cells.cycle.ion_rotary_serial@1. Neither claims a real motor's numbers, and neither is a model of this motor. How each law stands, with its scope and its records, is on its card in the Laws library. What is drawn is an illustration, built from sizes and counts that papers give.",
+    "text": "Cells has no model of this motor, and E. coli is proposed, not modelled. The engine has two general laws of a rotor that ions turn as they cross a membrane: cells.cycle.ion_rotary_step@1 and cells.cycle.ion_rotary_serial@1. Neither claims a real motor's numbers, and neither is a model of this motor. How each law stands, with its scope and its records, is on its card in the Laws library. The engine also declares a flagellar motor in general, cells.machine.bacterial_flagellar_motor@1, an overdamped ion rotary motor that runs on either law: it is no organism's own motor, and so it is not this one. What is drawn is an illustration, built from sizes and counts that papers give.",
     "capability": "cap.machines"
   },
   "at": {

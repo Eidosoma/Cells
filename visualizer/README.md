@@ -106,9 +106,10 @@ Rules the map keeps, so it can be shown outside the team:
   stands in the cell shown: on the folds of the mitochondria, or in a bacterium's membrane, never
   at the foot of a flagellum. Their status is qualified only in one registered protocol's scope
   (the step law, a generic rotor, on CPU), which the panel's chips state; the panel says first
-  that the law is general, with no real motor's numbers, and that Cells has no model of any
-  organism's flagellar motor, and that the ATP synthase the engine declares is another piece, an
-  aggregate cycle with no torque or angle of its own.
+  that the law is general, with no real motor's numbers, that Cells has no model of any organism's
+  own flagellar motor, that the flagellar motor the engine declares is a general one that runs on
+  such a law, and that the ATP synthase the engine declares is another piece, an aggregate cycle
+  with no torque or angle of its own.
 - Where the Golgi stands follows the cell (the user, 17 November 2026, choosing option B
   of the review of "the position and scale of the golgi v. er and nucleaus";
   `docs/CELL_STRUCTURES.md`): in an animal cell beside the nucleus, round a centrosome,

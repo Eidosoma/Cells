@@ -6,8 +6,9 @@ gathered as the proteins were, in a design of its own. Decided 17 November 2026 
 `7538b0cd`): the tab is the first milestone (M0) of the engine's path for machines, a catalogue
 with drawing levels labelled illustration; no machine was in the engine then, and the drawing levels
 are the viewer's, not simulation detail (since then the engine has gained laws of some machines'
-cycles, or of their class, and on 22 December 2026 one declared machine, an ATP synthase as an
-aggregate cycle; their panels name them).
+cycles, or of their class, and two declared machines: on 22 December 2026 an ATP synthase as an
+aggregate cycle, and on 23 December 2026 a bacterial flagellar motor as an overdamped ion rotary
+motor; their panels name them).
 
 The catalogue says, for each machine a species' record names: what it is and does, which group it
 stands in (what it does), what names it, how many a cell has and how big it is where a source says,
@@ -71,7 +72,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
 - **A record line** names a record of `records` (a file of the engine with `path`, `where` with its
   line, and the full `revision` it is read at, or a file of the viewer). It says only what that
   record states: FR-13's status ("No machine model of its own yet (D209)", its row and
-  section read at main `d2118347b`; for a kind of which the engine declares a machine, "No three-layer
+  section read at main `a50fe0086`; for a kind of which the engine declares a machine, "No three-layer
   machine model of its own yet (D209)", the record's `status_declared`), and that it names the machine among those with no model, or that it does
   not name it ("not on the engine's plan"); the map's own status of a part of the Cell view (the
   ribosomes: `cap.ribosomes`, read from the scene at run time). A line of a kind's own gives its
@@ -89,13 +90,14 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   that, by the one resolver (`machineStanding`, `signWords`), and never from a word written here;
   FR-13's line for the kind then says that FR-13's own machine, in three layers with a level of
   detail that changes, is not built, and that the declared machine is not such a machine. Both
-  follow from the record, so a second machine needs a record and a line, and no code. The tool
+  follow from the record, so a second machine needs a record and a line, and no code: the flagellar
+  motor came so, on 23 December 2026. The tool
   refuses a line that gives a `status`, that names a machine the manifest does not list as runnable
   in that file, that does not say its ID and its form, or that says a level the engine states
   neither for the machine nor for a piece it binds (`machine_line_problem`); the page leaves out a
   line whose record has no such copy. `says` tells which of the bound pieces its builders run and
   which they refuse, what the machine leaves out, and that its reference preparations are no bench
-  species' own: no species' synthase is said to be modelled. The bench's own card says, from the same
+  species' own: no species' synthase or flagellar motor is said to be modelled. The bench's own card says, from the same
   records (`engineWords`), that nothing drawn on it is a machine of the engine, and names each
   declared machine with its form, and the panel that tells of it where the bench holds its kind.
 - **A line on laws** (since 16 December 2026) is a kind's where the engine holds the machine's

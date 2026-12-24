@@ -43,6 +43,7 @@
     "cells.model.assembly_lineages@1": { "boxes": ["models.assembly_lineages"] },
     "cells.model.apical_vertex_mechanics@1": { "boxes": ["models.vertex"] },
     "cells.model.triangulated_membrane_mechanics@1": { "boxes": ["models.membrane"] },
+    "cells.model.coupled_membrane_transport@1": { "boxes": ["models.coupled_membrane"] },
     "cells.model.reaction_transport@1": { "boxes": ["models.early"] },
     "cells.model.resolved_pump_tissue@1": { "boxes": ["models.pump_tissue"] },
     "cells.model.resolved_pump_tissue@2": { "boxes": ["models.pump_tissue"] },

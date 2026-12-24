@@ -409,6 +409,26 @@ replay of the declared machine), and the biological part of `vesicle-pore-rate` 
 The Lean inventory's own revision is still `0abc6e761`. Its rename map is the same as the second
 21 December one's.
 
+The 24 December refresh uses clean main revision `a50fe008606de940dd27d6e7720cee2426a789fb`, after D542
+to D552. Its export lists the same 75 laws, six kinds and 40 operators, and 16 active models where it had
+15: `cells.model.coupled_membrane_transport@1` is new (D549). No operator's, law's or kind's declaration
+changed; three pieces' declaration lines moved, and one, `cells.operator.moving_slot_division@1`, cites
+D540 for its level where it cited D534. The standing file states the same 23 pieces, with the same levels,
+and 4 models where it had 3: the new one is `development`, on its design note, so that the models are 2
+qualified, 1 landed and 1 development; 16 of the 27 stated pieces and models have several records. The
+machines manifest lists two machines where it listed one: `cells.machine.bacterial_flagellar_motor@1` is
+new (D547), landed as the first is. Eighteen engine files under `src/` are new and 14 changed. The new model,
+the fused CUDA back end, the hybrid executor and the recording on a GPU have a part of the map each; the
+other new files stand in parts there were. The map has 287 parts and draws 1,354 relations, where it had 283
+and drew 1,324, and a kind of relation of its own for a model that runs two others' physics as one
+(`couples`); the tests' tiers hold 319, 216 and 112 files. The Lean project's claims were made again from
+`lean/` at `1ead1ea9a202a62d7d684b3dc897ddafd1e4d6b8`, the newest commit that changed it: the same 189
+claims, all proved, 184 checked and 5 failed; two of them changed, `moving-port-inventory`, which has a new
+title and ten more theorems, and `overlapping-field-exchange`, which has eleven more and whose check now tells
+of six of eight compiled events that failed on D540, mended in the engine since (D546). The Lean
+inventory's own revision is `2f2c701ac`, the commit that records D540, so its pages still say that it was
+read at another engine than the one shown. Its rename map is the same as the 22 December one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

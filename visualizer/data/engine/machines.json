@@ -133,16 +133,16 @@
    "kernels": {
     "build_transporter": {
      "function": "cells.machines.atp_synthase.build_atp_synthase_transporter",
-     "line": 490,
+     "line": 493,
      "module_path": "src/cells/machines/atp_synthase.py"
     },
     "build_world_definition": {
      "function": "cells.machines.atp_synthase.build_atp_synthase_vesicle_definition",
-     "line": 673,
+     "line": 676,
      "module_path": "src/cells/machines/atp_synthase.py"
     }
    },
-   "line": 997,
+   "line": 1002,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -278,10 +278,348 @@
    },
    "test": "tests/unit/test_atp_synthase_machine.py",
    "version": 1
+  },
+  {
+   "bound_pieces": [
+    {
+     "id": "cells.cycle.ion_rotary_step@1",
+     "piece": "law",
+     "required": true,
+     "role": "primary_rotary_step_law",
+     "summary": "Reversible monomial ion-coupled overdamped rotary step law coupling one ion transfer from P to N to one fixed rotor step with exact local detailed balance (qualified under rotary-load-v3, D463)."
+    },
+    {
+     "id": "cells.cycle.ion_rotary_serial@1",
+     "piece": "law",
+     "required": false,
+     "role": "serial_rotary_motor_law",
+     "summary": "Two-step serial reversible loaded ion-coupled rotary motor law with intermediate-state free energy, N-side non-competitive inhibition, state-dependent effective load/drive shares, and exact local detailed balance (landed D481)."
+    },
+    {
+     "id": "cells.kind.transporter@1",
+     "piece": "kind",
+     "required": true,
+     "role": "membrane_cycle_host",
+     "summary": "Membrane cycle kind hosting rotary transporter populations, overdamped rotor axes, external torque and rotational-sense schedules, one-way records, and conserved material, charge, energy, rotor_energy, and rotor_turns ledgers."
+    },
+    {
+     "id": "cells.binding.rapid_binding@1",
+     "piece": "law",
+     "required": false,
+     "role": "proton_and_ligand_speciation_read",
+     "summary": "General multi-ligand rapid binding stage read resolving free proton concentration and speciation free energy on buffered H+-driven motor compartments."
+    },
+    {
+     "id": "cells.kind.rapid_proton_buffer@1",
+     "piece": "kind",
+     "required": false,
+     "role": "proton_buffer_composition",
+     "summary": "Rapid monoprotic proton buffer host kind maintaining equilibrium free H+ and speciation free energy when proton_buffer is enabled on H+-driven motors."
+    }
+   ],
+   "declared_id": "cells.machine.bacterial_flagellar_motor@1",
+   "doc": null,
+   "host": {
+    "ends": {
+     "N": "cytoplasm",
+     "P": "periplasm_or_extracellular"
+    },
+    "kind": "cells.kind.transporter@1",
+    "location": "membrane_patch"
+   },
+   "id": "cells.machine.bacterial_flagellar_motor@1",
+   "identity": {
+    "canonical_name": "Bacterial flagellar rotary motor (MotAB/PomAB stator + FliG/FliM/FliN C-ring)",
+    "complex_class": "bacterial_flagellar_motor",
+    "ec_number": "none; non-enzymatic motor (TCDB 1.A.30)",
+    "go_complex_id": "GO:0120100",
+    "preparations": [
+     {
+      "c_ring_subunits": 34,
+      "citation": "Johnson S, Deme JC, Furlong EJ, Caesar JJE, Chevance FFV, Hughes KT, Lea SM (2024) Nat Microbiol 9(5):1282-1292 (C34 C-ring PDB:8UOX); basal body PDB:7NVG Johnson S et al. (2021) Nat Microbiol 6(6):712-721",
+      "compartment": "inner_membrane",
+      "doi": "10.1038/s41564-024-01630-z",
+      "notes": "H+-driven enteric flagellar motor with 34-fold FliG/FliM C-ring cryo-EM symmetry (PDB:8UOX, doi:10.1038/s41564-024-01630-z; 34-fold FliF MS-ring PDB:7NVG, doi:10.1038/s41564-021-00895-y; pentameric-dimeric MotA5MotB2 stator architecture resolved in Bacillus subtilis PDB:6YSL, doi:10.1038/s41564-020-0788-8). stoichiometry_only: steps_per_turn=34 sets an effective tight-coupling 1 H+/step symmetry gear, not a measured full-motor ion-per-revolution count; in vivo multiple parallel MotA5MotB2 stator units (up to ~10-12 at high load) scale ions per turn with active stator occupancy, and all kinetic/drag prefactors are user/model inputs.",
+      "organism": "Salmonella enterica",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "salmonella_c34_h_motor",
+      "stoichiometry": {
+       "n_H": 1,
+       "steps_per_turn": 34
+      },
+      "taxon_id": 28901
+     },
+     {
+      "c_ring_subunits": 38,
+      "citation": "Santiveri M, Roa-Eguiara A, Kuhne C, Wadhwa N, Hu H, Berg HC, Erhardt M, Taylor NMI (2020) Cell 183(1):244-257.e16 (MotA5MotB2 stator PDB:6YKM); in situ C38 C-ring cryo-ET Drobnic T et al. (2025) Nat Microbiol 10(7):1723-1740",
+      "compartment": "inner_membrane",
+      "doi": "10.1016/j.cell.2020.08.016",
+      "notes": "H+-driven high-torque epsilon-proteobacterial motor combining the Campylobacter jejuni MotA5MotB2 stator cryo-EM structure (PDB:6YKM, doi:10.1016/j.cell.2020.08.016) with the 38-fold in situ C-ring symmetry resolved by subtomogram cryo-ET (Drobnic T et al. 2025, doi:10.1038/s41564-025-02012-9, accommodating 17 stator complexes). stoichiometry_only: steps_per_turn=38 sets an effective 1 H+/step tight-coupling symmetry gear rather than full multi-stator ion flux per revolution, and all kinetic/drag parameters remain explicit user/model inputs.",
+      "organism": "Campylobacter jejuni",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "campylobacter_c38_h_motor",
+      "stoichiometry": {
+       "n_H": 1,
+       "steps_per_turn": 38
+      },
+      "taxon_id": 197
+     },
+     {
+      "c_ring_subunits": 34,
+      "citation": "Nishikino T, Takekawa N, Kishikawa J, Hirose M, Kojima S, Homma M, Kato T, Imada K (2025) PNAS 122(1):e2415713122 (PomA5PomB2 Na+ stator PDB:8ZYV); C34 C-ring cryo-ET Carroll BL et al. (2020) eLife 9:e61446",
+      "compartment": "inner_membrane",
+      "doi": "10.1073/pnas.2415713122",
+      "notes": "Na+-driven marine polar flagellar motor combining the Vibrio alginolyticus PomA5PomB2 cryo-EM stator structure with NaCl (PDB:8ZYV, doi:10.1073/pnas.2415713122) and 34-fold C-ring symmetry across CCW and CW states (Carroll BL et al. 2020, doi:10.7554/eLife.61446). stoichiometry_only: steps_per_turn=34 sets an effective tight-coupling 1 Na+/step symmetry gear, not a measured multi-stator Na+/rev count, and all kinetic/drag parameters are user/model inputs.",
+      "organism": "Vibrio alginolyticus",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "vibrio_c34_na_motor",
+      "stoichiometry": {
+       "n_Na": 1,
+       "steps_per_turn": 34
+      },
+      "taxon_id": 663
+     },
+     {
+      "c_ring_subunits": null,
+      "citation": "Sowa Y, Rowe AD, Leake MC, Yakushi T, Homma M, Ishijima A, Berry RM (2005) Nature 437(7060):916-919",
+      "compartment": "inner_membrane",
+      "doi": "10.1038/nature04003",
+      "notes": "Functional single-stator stepping benchmark resolving 26 discrete steps per revolution in a chimeric Na+-driven stator (Vibrio alginolyticus-derived PomA/PotB) expressed in Escherichia coli at low sodium motive force (doi:10.1038/nature04003). c_ring_subunits is None because 26 is an observed single-stator stepping periodicity rather than a C-ring subunit count (native enteric C-rings carry ~34 FliG/FliM subunits in cryo-EM such as Salmonella PDB:8UOX and native E. coli motors are H+-driven). stoichiometry_only: steps_per_turn=26 sets an effective tight-coupling 1 Na+/step gear with explicit user/model kinetic and drag parameters.",
+      "organism": "Escherichia coli",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "ecoli_single_stator_step26",
+      "stoichiometry": {
+       "n_Na": 1,
+       "steps_per_turn": 26
+      },
+      "taxon_id": 562
+     }
+    ],
+    "subunit_architecture": {
+     "rotor_switch_complex": "Transmembrane MS-ring (FliF, 34-fold in Salmonella basal body PDB:7NVG) coupled to cytoplasmic C-ring switch complex (FliG/FliM/FliN, 34-fold in Salmonella PDB:8UOX and Vibrio alginolyticus cryo-ET, 38-fold in Campylobacter jejuni cryo-ET; Gram-positive Bacillus subtilis replaces FliN with FliY) driving the axial rod, hook, and flagellar filament",
+     "stator_complex": "Pentameric-dimeric ion-conducting stator units anchored to peptidoglycan (H+-driven MotA_5 MotB_2 in enteric, epsilon-proteobacterial, and Gram-positive bacteria such as Salmonella enterica, Escherichia coli, Campylobacter jejuni [PDB:6YKM], and Bacillus subtilis [PDB:6YSL]; Na+-driven PomA_5 PomB_2 in marine Vibrio alginolyticus [PDB:8ZYV]); multiple stator units (~10-12 in enteric bacteria, 17 in C. jejuni) dynamically engage the C-ring in parallel"
+    }
+   },
+   "kernels": {
+    "build_transporter": {
+     "function": "cells.machines.bacterial_flagellar_motor.build_motor_transporter",
+     "line": 412,
+     "module_path": "src/cells/machines/bacterial_flagellar_motor.py"
+    },
+    "build_world_definition": {
+     "function": "cells.machines.bacterial_flagellar_motor.build_motor_vesicle_definition",
+     "line": 640,
+     "module_path": "src/cells/machines/bacterial_flagellar_motor.py"
+    }
+   },
+   "line": 1027,
+   "models": [
+    "cells.model.resolved_pump_composite@1",
+    "cells.model.resolved_pump_tissue@3"
+   ],
+   "models_explicitly": [
+    "tight_ion_to_step_coupling",
+    "electrogenic_h_or_na_driving",
+    "overdamped_viscous_drag_and_external_load_torque",
+    "exact_local_detailed_balance",
+    "zero_parameter_thermodynamic_stall_torque_and_potential",
+    "reversible_back_driven_ion_pumping",
+    "scheduled_rotational_sense_reversal",
+    "conserved_material_charge_energy_and_rotor_ledgers"
+   ],
+   "module": "cells.machines.bacterial_flagellar_motor",
+   "module_path": "src/cells/machines/bacterial_flagellar_motor.py",
+   "name": "bacterial_flagellar_motor",
+   "namespace": "cells",
+   "omits": [
+    "rotor_inertia",
+    "uncoupled_ion_slip",
+    "stochastic_single_stator_stepping",
+    "angle_dependent_torque_ripple",
+    "load_dependent_stator_recruitment_and_remodeling",
+    "chemotaxis_chey_p_switching_kinetics",
+    "3d_flagellar_filament_hydrodynamics",
+    "subunit_assembly_from_polypeptides"
+   ],
+   "provenance": {
+    "citation": {
+     "departures": [
+      "aggregate population-mean overdamped rotary dynamics without rotor inertia, thermal angle noise, or discrete stochastic single-stator jumps",
+      "effective tight 1-ion-per-step coupling with declared steps_per_turn symmetry gear; real multi-stator motors engage multiple stator units in parallel (scaling effective ions per revolution with active stator occupancy) and may exhibit ion slip",
+      "omits angle-dependent torque ripple, load-dependent stator recruitment/remodeling, CheY-P chemotaxis switching kinetics, and 3D flagellar filament hydrodynamics"
+     ],
+     "licence": "stoichiometry_only: only structural C-ring symmetry or single-stator stepping symmetry (steps_per_turn) and driving-ion identity (H+ or Na+) are taken from cited structural and biophysical studies; all kinetic shares, intermediate energies, inhibition constants, viscous drags, and rate capacities are declared user/model parameters",
+     "place": "docs/O2_DECLARED_MACHINES_DESIGN.md; docs/ROTARY_LOAD_DESIGN.md §3; docs/COUPLED_ROTARY_LOAD_DESIGN.md §3; docs/SCHEDULED_ROTOR_CONTROLS_DESIGN.md §3",
+     "source": "overdamped ion-driven bacterial flagellar rotary motor declaration binding structural C-ring/stepping symmetry and driving-ion identity to reversible local-detailed-balance rotary laws on the transporter rotor axis",
+     "works": [
+      {
+       "authors": [
+        "Johnson S",
+        "Deme JC",
+        "Furlong EJ",
+        "Caesar JJE",
+        "Chevance FFV",
+        "Hughes KT",
+        "Lea SM"
+       ],
+       "doi": "10.1038/s41564-024-01630-z",
+       "title": "Structural basis of directional switching by the bacterial flagellum (PDB:8UOX)",
+       "url": null,
+       "year": 2024
+      },
+      {
+       "authors": [
+        "Johnson S",
+        "Furlong EJ",
+        "Deme JC",
+        "Nord AL",
+        "Caesar JJE",
+        "Chevance FFV",
+        "Berry RM",
+        "Hughes KT",
+        "Lea SM"
+       ],
+       "doi": "10.1038/s41564-021-00895-y",
+       "title": "Molecular structure of the intact bacterial flagellar basal body (PDB:7NVG)",
+       "url": null,
+       "year": 2021
+      },
+      {
+       "authors": [
+        "Deme JC",
+        "Johnson S",
+        "Vickery O",
+        "Aron A",
+        "Monkhouse H",
+        "Griffiths T",
+        "Hennell James R",
+        "Berks BC",
+        "Coulton JW",
+        "Stansfeld PJ",
+        "Lea SM"
+       ],
+       "doi": "10.1038/s41564-020-0788-8",
+       "title": "Structures of the stator complex that drives rotation of the bacterial flagellum (Bacillus subtilis PDB:6YSL)",
+       "url": null,
+       "year": 2020
+      },
+      {
+       "authors": [
+        "Santiveri M",
+        "Roa-Eguiara A",
+        "Kuhne C",
+        "Wadhwa N",
+        "Hu H",
+        "Berg HC",
+        "Erhardt M",
+        "Taylor NMI"
+       ],
+       "doi": "10.1016/j.cell.2020.08.016",
+       "title": "Structure and Function of Stator Units of the Bacterial Flagellar Motor (PDB:6YKM)",
+       "url": null,
+       "year": 2020
+      },
+      {
+       "authors": [
+        "Drobnic T",
+        "Cohen EJ",
+        "Calcraft T",
+        "Alzheimer M",
+        "Froschauer K",
+        "Svensson S",
+        "Hoffmann WH",
+        "Singh N",
+        "Garg SG",
+        "Henderson LD",
+        "Umrekar TR",
+        "Nans A",
+        "Ribardo D",
+        "Pedaci F",
+        "Nord AL",
+        "Hochberg GKA",
+        "Hendrixson DR",
+        "Sharma CM",
+        "Rosenthal PB",
+        "Beeby M"
+       ],
+       "doi": "10.1038/s41564-025-02012-9",
+       "title": "In situ structure of a bacterial flagellar motor at subnanometre resolution reveals adaptations for increased torque",
+       "url": null,
+       "year": 2025
+      },
+      {
+       "authors": [
+        "Nishikino T",
+        "Takekawa N",
+        "Kishikawa J",
+        "Hirose M",
+        "Kojima S",
+        "Homma M",
+        "Kato T",
+        "Imada K"
+       ],
+       "doi": "10.1073/pnas.2415713122",
+       "title": "Structural insight into sodium ion pathway in the bacterial flagellar stator from marine Vibrio (PDB:8ZYV)",
+       "url": null,
+       "year": 2025
+      },
+      {
+       "authors": [
+        "Carroll BL",
+        "Nishikino T",
+        "Guo W",
+        "Zhu S",
+        "Kojima S",
+        "Homma M",
+        "Liu J"
+       ],
+       "doi": "10.7554/eLife.61446",
+       "title": "The flagellar motor of Vibrio alginolyticus undergoes major structural remodeling during rotational switching",
+       "url": null,
+       "year": 2020
+      },
+      {
+       "authors": [
+        "Sowa Y",
+        "Rowe AD",
+        "Leake MC",
+        "Yakushi T",
+        "Homma M",
+        "Ishijima A",
+        "Berry RM"
+       ],
+       "doi": "10.1038/nature04003",
+       "title": "Direct observation of steps in rotation of the bacterial flagellar motor",
+       "url": null,
+       "year": 2005
+      },
+      {
+       "authors": [
+        "Seifert U"
+       ],
+       "doi": "10.1088/0034-4885/75/12/126001",
+       "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+       "url": null,
+       "year": 2012
+      }
+     ]
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "representation": "overdamped_ion_rotary_motor",
+   "runnable": true,
+   "standing": {
+    "scope": "Overdamped ion-driven bacterial flagellar rotary motor machine declaration binding cells.cycle.ion_rotary_step@1 (qualified rotary-load-v3 D463), cells.cycle.ion_rotary_serial@1 (landed D481), and optional rapid proton buffering (cells.binding.rapid_binding@1 / cells.kind.rapid_proton_buffer@1) on cells.model.resolved_pump_tissue@3 and cells.model.resolved_pump_composite@1 via cells.kind.transporter@1 with 4 stoichiometry_only biological reference preparations (Salmonella enterica C34 H+, Campylobacter jejuni C38 H+, Vibrio alginolyticus C34 Na+, Escherichia coli single-stator 26-step Na+ chimera), conserved material/charge/energy/rotor_energy/rotor_turns ledgers, and exact thermodynamic stall torque, stall potential, rotational-sense reversal, and back-driven ion pumping checks on CPU; leaves out rotor inertia, uncoupled ion slip, stochastic single-stator stepping, angle-dependent torque ripple, load-dependent stator recruitment/remodeling, chemotaxis CheY-P switching kinetics, 3D flagellar filament hydrodynamics, and polypeptide assembly; no pre-registered biological comparison yet.",
+    "status": "landed",
+    "status_source": "docs/O2_DECLARED_MACHINES_DESIGN.md#standing-record"
+   },
+   "test": "tests/unit/test_bacterial_flagellar_motor_machine.py",
+   "version": 1
   }
  ],
  "origin": "git checkout",
- "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
+ "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
  "status_vocabulary": {
   "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
   "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",
