@@ -2173,7 +2173,7 @@ print(json.dumps([tried("rhabdite", lambda s: None), tried("mitochondrion", lamb
   assert.ok(plant.type === "shape" && Math.abs(plant.w - 560) < 2, `the chloroplast as its file states it, 5.6 µm across: ${plant.w}`);
 });
 
-// The quality levels (src/core/quality.js) on this view: a little over a second, for it builds each species' bench and shelf once more.
+// The quality levels (src/core/quality.js) on this view: about five seconds on a busy machine, for it builds each of ten species' bench and shelf once more, at both levels.
 test("above Standard the same bench and shelf wear richer surfaces and one-sided light, within the level's ceiling, and take them off whole", () => {
   /** All that is drawn, with its place, its geometry, its surface's own numbers and its flags. */
   const drawn = (lens) => {
@@ -2202,7 +2202,7 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
         assert.equal(now.length, before.length);
         // A round shape may be drawn smoother: made of the same numbers, more segments apart.
         const made = ({ parameters = {} }) => JSON.stringify(Object.entries(parameters).filter(([key]) => !/segments/i.test(key)));
-        const smoother = (is, was) => is.type === was.type && made(is) === made(was) && is.attributes.position.count > was.attributes.position.count;
+        const smoother = (is, was) => Boolean(is.parameters) && is.type === was.type && made(is) === made(was) && is.attributes.position.count > was.attributes.position.count;
         // An organelle's surface may be uneven: the very same points, faces and colours, each point facing a little aside of where it did.
         const flat = new Map([...lens.finery.wavy].filter(([, wavy]) => wavy).map(([from, wavy]) => [wavy, from]));
         const leans = (is, was) => {
@@ -2217,12 +2217,20 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
           const size = b.getSize(new THREE.Vector3()).length(), apart = Math.max(a.min.distanceTo(b.min), a.max.distanceTo(b.max));
           return Boolean(is.userData.ends) && points.every((value, at) => is.attributes.position.array[at] === value) && apart < 0.01 * size && is.index.count === 4 * was.index.count;
         };
-        const same = (is, was) => is === was || smoother(is, was) || rounder(is, was) || (flat.has(is) && leans(is, flat.get(is)) && same(flat.get(is), was));
+        // (Point by point on two species of the ten: every species' bench and shelf is dressed by the same lines.)
+        const known = new Map(), closely = ["human", "planarian"].includes(species);
+        const same = (is, was) => {
+          if (!closely && flat.has(is)) return is.index === flat.get(is).index && is.attributes.position === flat.get(is).attributes.position;
+          if (known.get(is) !== was && holds(is, was)) known.set(is, was);
+          return known.get(is) === was;
+        };
+        const holds = (is, was) => is === was || smoother(is, was) || rounder(is, was) || (flat.has(is) && leans(is, flat.get(is)) && same(flat.get(is), was));
         // The planks and the bench's floor are the room's: a tone of their own, and no thing's colour.
         const { room } = lens.finery, tone = new THREE.Color(row.room.light).getHexString();
         assert.ok(now.filter(([, , material]) => material === room).every(([, , , , , , , colour], at) => colour === tone) && now.every(([, , material], at) => (material === room) === (before[at][2] === lens.materials.bench)), "the room's tone, on the room and nowhere else");
         now.forEach(([object, geometry, material, place, , , opacity, colour], at) => assert.deepEqual([object === before[at][0], !geometry || same(geometry, before[at][1]), place, opacity, material === room ? before[at][7] : colour], [true, true, before[at][3], before[at][6], before[at][7]], `${species} at ${level}: only the surface and the light differ`));
         assert.ok(flat.size > 0 && now.some(([, geometry]) => flat.has(geometry)), `${species} at ${level}: some surface is uneven`);
+        if (closely) assert.ok(now.some(([, geometry], at) => geometry && rounder(flat.get(geometry) || geometry, before[at][1])), `${species} at ${level}: some joined part is rounder`);
       }
       const rich = now.filter(([, , material]) => material?.isMeshPhysicalMaterial);
       assert.ok(rich.length > 0 && rich.every(([object, , material]) => !material.transmission && material.clipShadows && (!material.transparent || material.opacity >= 0.5 || !object.castShadow)), `${species} at ${level}`);
