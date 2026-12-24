@@ -418,6 +418,43 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
   }
 });
 
+test("a change of level comes to rest whenever its shaders are ready, at once in the frame that began it or later: a frame asked for within a frame is given", () => {
+  // The page's own frame loop, with a browser that gives a frame only where one is asked for. Until 24 December 2026 a change whose
+  // shaders all stood already ended within its own frame: the old picture stayed on the new one, with no names, until the next touch.
+  for (const [ready, still] of [[true, false], [false, false], [true, true]]) {
+    const { quality } = made(), asked = [], later = [], table = { high: {} }, drawn = [];
+    let covers = 0, laid = 0, clock = 0, compiled = ready;
+    const surface = () => ({ style: {}, getContext: () => ({ drawImage() {} }), setAttribute() {}, remove: () => (covers -= 1), getBoundingClientRect: () => ({}) });
+    const canvas = { width: 10, height: 10, parentNode: {}, ownerDocument: { createElement: surface }, after: () => (covers += 1) };
+    const globals = { requestAnimationFrame: (callback) => asked.push(callback), document: { visibilityState: "visible" }, window: { devicePixelRatio: 1 }, getComputedStyle: () => ({}), setTimeout: (callback, ms) => (later.push({ callback, at: clock + ms }), later.length), clearTimeout: (id) => id && (later[id - 1].callback = null) };
+    const had = Object.fromEntries(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+    const stage = Object.assign(Object.create(Stage.prototype), {
+      canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
+      scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), rig: { instant: false, pointers: new Map(), update: () => false }, reducedMotion: still, width: 1400, height: 900, fit: {}, finish: null, numbers: lookNumbers(), afterRender: new Set([() => (laid = drawn.length)]),
+      decoration: { tick: () => false }, facts: () => CARD, draw() { drawn.push(this.level); },
+      renderer: { getPixelRatio: () => 1, setPixelRatio() {}, getContext: () => ({ isContextLost: () => false }), compile: () => new Set([{}]), properties: { get: () => ({ currentProgram: { isReady: () => compiled } }) } },
+    });
+    for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    try {
+      quality.onChange(() => stage.applyLook());
+      quality.open("high");
+      stage.dress({ rich: true }, table);
+      quality.meet(null);
+      for (let step = 0; step < 400; step++) {
+        clock += 16;
+        if (clock > 1000) compiled = true;
+        for (const callback of asked.splice(0)) callback(clock);
+        for (const wait of later) if (wait.callback && wait.at <= clock) [wait.callback, wait.done] = [null, wait.callback()];
+      }
+      const said = JSON.stringify({ ready, still });
+      assert.deepEqual([stage.level, stage.settled, covers, stage.running, stage.needsRender], ["high", true, 0, false, false], said);
+      assert.ok(drawn.at(-1) === "high" && laid === drawn.length, `${said}: the names are laid out over the picture that stands`);
+    } finally {
+      for (const [name, was] of Object.entries(had)) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
+    }
+  }
+});
+
 test("a finer round shape is the same shape: made by its own parameters, and never one that was changed after it was made", () => {
   const ball = new THREE.SphereGeometry(0.5, 8, 6);
   assert.deepEqual([finerTimes(ball, 1), finerTimes(ball, 100, 60_000), finerTimes(ball, 5000), finerTimes(new THREE.BoxGeometry(1, 1, 1)), finerTimes(new THREE.SphereGeometry(1, 128, 64))], [4, 2, 0, 0, 0]);

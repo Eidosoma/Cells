@@ -35,5 +35,6 @@ test("the stage draws every frame through the guard, and leaves the renderer's c
   assert.match(stage, /finally \{\s*info\.autoReset = true;/);
   // No other place of the frame loop calls draw unguarded.
   const frame = stage.slice(stage.indexOf("  frame(time) {"), stage.indexOf("  /** One picture:"));
-  assert.equal((frame.match(/this\.draw\(\)/g) || []).length, 1);
+  const draws = frame.split("\n").filter((line) => line.includes("this.draw()"));
+  assert.ok(draws.length > 0 && draws.every((line) => line.includes("drawGuarded(() =>")), draws.join("\n"));
 });

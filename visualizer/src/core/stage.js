@@ -211,7 +211,9 @@ export class Stage {
     animating = this.watchLevel?.(gap) || animating;
     // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it.
     if (this.level !== level && !this.warming) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
-    if (!this.disposed && animating && document.visibilityState === "visible") {
+    // A frame asked for within this one, after its picture was drawn (a level taken, the old picture let go), is given too: `invalidate`
+    // asks the browser for none while a frame runs, so it would be owed for good.
+    if (!this.disposed && (animating || this.needsRender) && document.visibilityState === "visible") {
       this.frameRequest = requestAnimationFrame((next) => this.frame(next));
     } else {
       this.running = false;
