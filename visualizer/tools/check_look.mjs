@@ -685,8 +685,11 @@ try {
     }
   }
 
-  // Written on 23 December 2026 and not run yet: no browser was free. Its two tolerances (a colour's 6 of 255, and the
-  // share of the picture that must differ) are guesses until it has run once.
+  // First run on 24 December 2026, on a graphics card. A tray's colour is read from a picture of its rim alone, twelve times as large: at the
+  // bench's stop a rim is two pixels high, and mixes with the bench's own tone beside it. In
+  // these pictures the trays take no shadow, for on a small tray the shadow of the one machine on it lies over most of the rim; and there is no
+  // contact shade. Forty points are read, of which the quarter that changed least must keep their colour: a machine stands before some.
+  // They came out 0 to 2 of 255 apart, hence the limit of 3; a sun a tenth stronger makes most of them 4.
   if (scenario === "quality") {
     await lessMotion(true); // a change of level then simply stands: nothing here waits for a fade
     const levelled = async () => {
@@ -701,18 +704,34 @@ try {
         };
       })()`);
     };
-    /** The colour of each tray's back rim at its left end, where no shadow falls: a point of its front face, read from the picture. */
+    /** The colour of each tray's back rim: forty points of its front face, each tray looked at closely. */
     const rims = () => evaluate(`(() => {
       const v = ${V}, s = v.stage, lens = v.current, mesh = lens.trayMeshes[1], gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), out = [];
-      const matrix = mesh.matrixWorld.clone(), at = s.camera.position.clone(), pixel = new Uint8Array(4);
-      s.draw();
-      for (let index = 0; index < lens.trayBacks.length; index++) {
-        mesh.getMatrixAt(index, matrix);
-        at.set(-0.45, 0.2, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).project(s.camera);
-        if (Math.abs(at.x) > 0.98 || Math.abs(at.y) > 0.98) { out.push(null); continue; }
-        gl.readPixels(Math.round((at.x + 1) / 2 * s.width * ratio), Math.round((at.y + 1) / 2 * s.height * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-        out.push([...pixel]);
-      }
+      const { camera, width, height } = s, view = camera.view ? { ...camera.view } : null, matrix = mesh.matrixWorld.clone(), at = camera.position.clone(), pixel = new Uint8Array(4), near = 12;
+      const look = (part) => { if (part) camera.setViewOffset(part.fullWidth, part.fullHeight, part.offsetX, part.offsetY, part.width, part.height); else camera.clearViewOffset(); };
+      const spot = (along) => at.set(along, 0.2, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).project(camera);
+      const shade = s.finish?.contact.size || 0;
+      if (shade) s.finish.setContact(0);
+      const shaded = lens.trayMeshes.map((tray) => tray.receiveShadow);
+      for (const tray of lens.trayMeshes) tray.receiveShadow = false;
+      try {
+        for (let index = 0; index < lens.trayBacks.length; index++) {
+          mesh.getMatrixAt(index, matrix);
+          look(view);
+          spot(0);
+          const whole = view?.enabled ? view : { fullWidth: width, fullHeight: height, offsetX: 0, offsetY: 0, width, height };
+          look({ ...whole, offsetX: whole.offsetX + ((at.x + 1) / 2) * whole.width - whole.width / near / 2, offsetY: whole.offsetY + ((1 - at.y) / 2) * whole.height - whole.height / near / 2, width: whole.width / near, height: whole.height / near });
+          s.draw();
+          const along = [];
+          for (let point = 0; point < 40; point++) {
+            spot(-0.45 + (0.9 * point) / 39);
+            if (Math.abs(at.x) > 0.98 || Math.abs(at.y) > 0.98) { along.push(null); continue; }
+            gl.readPixels(Math.round((at.x + 1) / 2 * width * ratio), Math.round((at.y + 1) / 2 * height * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            along.push([...pixel]);
+          }
+          out.push(along);
+        }
+      } finally { look(view?.enabled ? view : null); lens.trayMeshes.forEach((tray, index) => (tray.receiveShadow = shaded[index])); if (shade) s.finish.setContact(shade); s.draw(); }
       return out;
     })()`);
     await open("lens=machines");
@@ -727,8 +746,11 @@ try {
       await press(button("Graphics", name), `${name} by the scale bar`);
       q = await levelled();
       check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.lamps === lamps && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
-      const seen = await rims(), apart = seen.map((colour, at) => (colour && plainRims[at] ? Math.max(...[0, 1, 2].map((channel) => Math.abs(colour[channel] - plainRims[at][channel]))) : null)).filter((value) => value !== null);
-      check(`at ${name} a tray's rim, outside a shadow, keeps the legend's colour`, apart.length > 0 && Math.max(...apart) <= 6, JSON.stringify(apart));
+      const seen = await rims(), apart = seen.map((along, tray) => {
+        const by = along.map((colour, at) => colour && Math.max(...[0, 1, 2].map((channel) => Math.abs(colour[channel] - plainRims[tray][at][channel])))).filter((value) => value !== null).sort((a, b) => a - b);
+        return by[by.length >> 2] ?? Infinity;
+      });
+      check(`at ${name} a tray's rim, outside a shadow, keeps the legend's colour`, apart.length === plainRims.length && Math.max(...apart) <= 3, JSON.stringify(apart));
       await shot(`quality-${word}`);
     }
     // Chosen by hand it holds, whatever the frames take, and says so: where the card is what they wait for, and not where the processor is.
@@ -745,7 +767,7 @@ try {
     check("Standard, pressed: the picture as it was, to the last count in software", q.level === "standard" && !q.sun && q.ground === null && same(plain.light, again.light) && same(plain.cover, again.cover) && sameCount(plain.lit, again.lit), JSON.stringify([q.level, plain, again]));
 
     // The Cell view in its liquid (src/core/liquid.js): on the cell's own colours, gone while a colour says anything else.
-    await open("lens=cell&quality=high");
+    await open("lens=cell&species=human&quality=high");
     q = await levelled();
     const haze = () => evaluate(`(() => { const s = ${S}; s.draw(); const f = s.scene.fog; return { fog: Boolean(f), near: f?.near ?? null, far: f?.far ?? null, distance: s.rig.distance, ground: ${V}.frame.dataset.ground ?? null, notes: [...${V}.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" ") }; })()`);
     let h = await haze();
@@ -756,6 +778,7 @@ try {
     check("with Colour: Status there is no haze at all", h.near > 1e11, JSON.stringify(h));
     await press(button("Colour", "Biology"), "Colour: Biology");
     await evaluate(`${V}.current.setLayer("flux", true)`);
+    for (let tries = 0; tries < 120 && !(await evaluate(`${V}.current.flux.flowing`)); tries++) await sleep(250); // the run's file is fetched first
     h = await haze();
     check("nor while any flux shows", (await evaluate(`${V}.current.flux.flowing`)) && h.near > 1e11, JSON.stringify(h));
     await evaluate(`${V}.current.setLayer("flux", false)`);
@@ -785,6 +808,7 @@ try {
     }
 
     // A visitor's own browser: it is not driven, so that a choice is kept over a visit.
+    await page("Page.enable"); // without it the line below is taken and never run
     const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false })` });
     await open("lens=machines&quality=standard");
     await press(button("Graphics", "High"), "High by the scale bar");
