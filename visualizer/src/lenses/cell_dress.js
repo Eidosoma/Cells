@@ -217,7 +217,8 @@ export class ProteinsPart extends Part {
     this.palette = palette;
     this.jobs = jobsShow(this.lens);
     const plain = new THREE.Color(palette.ghost).lerp(WHITE, palette.dark ? 0.1 : 0.32), tones = new Map();
-    this.worn.color.copy(this.jobs ? WHITE : plain);
+    if (this.jobs) this.worn.color.setScalar(0.84); // what the light adds to a ball's lit side is taken off first, so that its colour is the key's
+    else this.worn.color.copy(plain);
     this.worn.userData.tint = this.worn.color.clone();
     this.worn.userData.rim?.uRimColor.value.copy(plain).lerp(WHITE, palette.dark ? 0.35 : 0.65);
     const toneOf = (token) => tones.get(token) || tones.set(token, new THREE.Color(palette[token.replace(/-(.)/g, (_, letter) => letter.toUpperCase())])).get(token);

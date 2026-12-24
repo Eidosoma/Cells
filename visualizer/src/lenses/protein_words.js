@@ -47,7 +47,7 @@ export function proteinNamed(lens, hit) {
     mark, name,
     job: kinds.jobs.find((item) => item.id === job)?.label, token: part.jobs ? mark.token : null,
     copies: `${copies < 10 ? "Fewer than 10" : `About ${about(copies)}`} in one cell, estimated`,
-    size: `${said(length)} amino acids: a globule ${acrossOf(length).toPrecision(2)} nm across`,
+    size: `${said(length)} amino acids, ${acrossOf(length).toPrecision(2)} nm across`,
     source: whose(lens.species.sources, kinds.sources),
     within: within ? { id: within.id, label: within.label } : null,
   };

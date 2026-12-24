@@ -299,7 +299,7 @@ export class AboutPart {
     const viewer = this.viewer, frame = viewer.frame.getBoundingClientRect();
     const seen = (element) => element && !element.hidden && element.getClientRects().length > 0;
     // (Not the species' dropdown, nor the graphics' list: each opens over everything for a moment, the line under it.)
-    const elements = [viewer.legend, viewer.viewCard, viewer.viewToggle, viewer.backButton, viewer.rail, viewer.railToggle, viewer.graphicsToggle, viewer.panel, viewer.index, viewer.timeline, viewer.sweepCard, viewer.scaleBar, viewer.caveat, viewer.hint, viewer.atlasNav?.trail, viewer.atlasNav?.map, viewer.landingView?.box];
+    const elements = [viewer.legend, viewer.viewCard, viewer.viewToggle, viewer.backButton, viewer.rail, viewer.railToggle, viewer.graphicsToggle, viewer.proteins?.toggle, viewer.proteins?.body, viewer.panel, viewer.index, viewer.timeline, viewer.sweepCard, viewer.scaleBar, viewer.caveat, viewer.hint, viewer.atlasNav?.trail, viewer.atlasNav?.map, viewer.landingView?.box];
     const rects = elements.filter(seen).map((element) => element.getBoundingClientRect());
     // The names on the picture the view shows now: the line yields to them, so that none is hidden for it. It keeps from a
     // name the clearance a name keeps from a card (src/core/labels.js: 6 px across, 2 px up and down).
