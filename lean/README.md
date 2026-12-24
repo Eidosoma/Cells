@@ -24,9 +24,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
+[Pressure changes on D556](PROGRESS.md#d556-pressure) returned a closed membrane to zero applied pressure twice. Its volume changed during each pulse, leaving +0.0008144 pJ of cumulative work. A restart reproduced the row at the first return to zero and the three later rows exactly. [Pressure proof](claims/coupled-membrane-pressure.md) · [CPU replay](#replaying-the-d556-checks)
+
+When a [closed membrane expands uniformly](claims/coupled-membrane-dilation.md) at fixed amounts, the enclosed volume scales with the cube of the length and the surface area with its square. Lean proves how those factors enter the chemical energy and force. All 32 CPU cases matched the prediction for energy and force on D552 and D556. In [reversible reactions](claims/saturable-reaction-balance.md), the same positive multiplier on both directions preserves the equilibrium. Closing the gate stops both directions even under a chemical drive. [Proofs and CPU checks on D552](PROGRESS.md#d552-replay) · [Replay commands](#replaying-the-d552-checks)
+
 [Field timing and port balances](PROGRESS.md#d540-field-clock) agreed at every tick in 60 comparisons of split and unsplit steps with the same net transfers. Removing the saved corrections during contact left opposite errors of 2⁻⁵⁶ fmol on the two ports. A total alone would have missed them. [Lean proof](claims/moving-port-inventory.md#lean-proof) · [CPU replay](#field-clock-replay)
 
-[D540 box contacts](PROGRESS.md#d540-box-contact) passed 80 allocation and return checks with verified voxel weights. When compiled CPU JAX calculated the weights inside the field event, six of eight events accepted incorrect samples. The [exact proof](claims/overlapping-field-exchange.md#lean-proof) starts with the geometric weights supplied.
+[Box contacts on D552](PROGRESS.md#d552-replay) passed all 16 field events and 80 allocation and return checks. Compiled CPU JAX now samples 1 and 2 mM in the two adjacent boxes that both read 2 mM on [D540](PROGRESS.md#d540-box-contact). The [exact proof](claims/overlapping-field-exchange.md#lean-proof) assumes correct voxel weights. Near-total depletion still exposes a separate rounding limit.
 
 Each category opens its detailed claim table on GitHub. The [registry export](registry.json) identifies the engine revision used for the law and operator counts. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Numerical results span several engine revisions. Each applies to the cases and revision in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
@@ -34,7 +38,7 @@ The [ATP synthase machine on D539](PROGRESS.md#d539-atp-synthase) passed 30 conf
 
 On [D534](PROGRESS.md#d534-membrane), all 76 membrane cases pass. The two [power and heat failures on D530](PROGRESS.md#fr69-limits) and the [integer rotor allocation failure on D513](PROGRESS.md#d513-rotor-products) now have passing replays. The [division comparison](PROGRESS.md#d534-division) checks both slots in 16 events and tests 6,607 products in each of five execution modes.
 
-Five [earlier numerical failures](COVERAGE.md#failing-numerical-checks) remain on record. The D534 replay did not revisit binding feasibility, GARD v1, the two field depletion limits or the equilibrium derivative of standalone reaction rates.
+Five claims retain [failed numerical checks](COVERAGE.md#failing-numerical-checks). On D552 the single-port and shared-voxel controls still miss some exact endpoints under extreme depletion. Binding feasibility, GARD v1 and the equilibrium derivative of the standalone reaction helpers retain their earlier results.
 
 All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results.
 
@@ -317,6 +321,21 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D556 checks
+
+Check pressure work and force at each switch, including a restart. Then repeat the membrane expansion and reversible reaction checks. [Results and limits](PROGRESS.md#d556-pressure)
+
+```bash
+"$cells_python" -B checks/membrane_pressure.py
+"$cells_python" -B checks/coupled_membrane.py
+"$cells_python" -B checks/reaction_modifiers.py
+"$cells_python" -B checks/saturable_reaction.py
+```
+
+### Replaying the D552 checks
+
+The last three commands above also run on D552. The [box-contact](#box-contact-replay) and [field-timing](#field-clock-replay) checks cover the field operator. The [D552 record](PROGRESS.md#d552-replay) distinguishes the repaired sampling from the separate depletion controls.
+
 ### Replaying the D534 checks
 
 The [membrane checks](PROGRESS.md#d534-membrane) cover unequal patches, nearly empty and empty receivers, and closed mesh geometry. The [division checks](PROGRESS.md#d534-division) cover split charges and work, rotor quotas and the same cutoff decisions in compiled windows and live sessions. The `windows` and `live` sections each take several minutes. The command stops at the first failed section and returns its exit status. For the earlier D513 arithmetic experiment use its [original driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py). The current `precision` command calls the floor helper introduced in D534.
@@ -399,7 +418,7 @@ The [field clock driver](PROGRESS.md#d540-field-clock) compares one step with th
 
 <a id="box-contact-replay"></a>
 
-The [physical box driver](PROGRESS.md#d540-box-contact) checks NumPy geometry against exact intersections and runs the partition and return on both CPU backends. Use `--events` to check the full field event, including compiled voxel selection. On D540 the first command passes and the second exits 1.
+The [physical box driver](PROGRESS.md#d540-box-contact) checks NumPy geometry against exact intersections and runs the partition and return on both CPU backends. Use `--events` to check the full field event, including compiled voxel selection. Both commands pass on [D552](PROGRESS.md#d552-replay). The second exited 1 on D540.
 
 ```bash
 "$cells_python" -B checks/box_contact.py

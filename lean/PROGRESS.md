@@ -1,4 +1,67 @@
 # Cells proof comparisons
+<a id="d556-pressure"></a>
+
+## 24 December 2026 · Pressure changes at an observation or checkpoint
+
+On [D556](https://github.com/Eidosoma/Cells/commit/14952fb602e7e59139ac38e10836a6ed0965f6f5), a closed tetrahedral membrane completed two pressure pulses. **The final pressure was zero and the accumulated control work was +0.0008143852150313 pJ.** The volume changed between switches. All seven observations matched the pressure schedule, energy, volume, peak force and work references. Restarting at the first return to zero reproduced the four rows from that instant through the final switch exactly.
+
+For pressure difference p and volume V the pressure energy is −pV. While p is held, the contribution from motion is −p ΔV. At a switch from p to q, the work is −(q − p)V at the volume just reached. A pulse returning from q to p therefore contributes (q − p)(V₂ − V₁). The [Lean proof](CellsProofs/Tissue/MembranePressure.lean) sums the two contributions over any finite sequence and shows why a repeated observation at the same pressure adds no work.
+
+| Pulse (pJ/µm³) | Volume at onset (µm³) | Volume at release (µm³) | Net work (pJ) |
+| --- | ---: | ---: | ---: |
+| 0 → +0.25 → 0 | 2.66666667 | 2.66927253 | +0.000651466 |
+| 0 → −0.125 → 0 | 2.66927253 | 2.66796917 | +0.000162919 |
+
+The [CPU driver](https://github.com/Eidosoma/Cells/blob/5d7c316122ad71a1f10492c4e69a1f205c0e758b/lean/checks/membrane_pressure.py) uses the accepted positions and computes volume from a single tetrahedral determinant. Its four analytic volume gradients give the force magnitudes independently of the engine’s mesh geometry and differentiation. There was no solute or elastic energy. With a step of 1/1024 s, the switches occurred at steps 1, 3, 4 and 6. The restart began at step 3. Every deliberately repeated work increment exceeded the allowed error.
+
+The maximum work error was 1.67 × 10⁻¹⁶ pJ or less. The tolerance was 256 binary64 epsilons times cumulative absolute jump work. The other three scalar comparisons used the same relative tolerance and zero absolute tolerance. Peak force errors were zero. The replay took 50.67 s including compilation and restart. This checks the accounting at the recorded positions. It leaves the time evolution of a physical membrane open.
+
+### Other D556 checks
+
+- The [32 expansion cases](checks/coupled_membrane.py), [576 reaction modifier cases](checks/reaction_modifiers.py) and [FR-89 rate, spectrum and mixed heat controls](checks/saturable_reaction.py) produced byte-identical JSON to the [D552 replay](#d552-replay) in 11.56, 6.16 and 16.32 s respectively. The separate five-mode range results remain pinned to D552.
+- All nine selected engine tests passed in 144.14 s. Five [M2 tests](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_coupled_membrane_transport.py) include sorted snapshot reload, pressure changes, checkpoint tampering and seam duplication. The deliberate overflow and refusal test emitted two overflow warnings and an invalid subtraction warning. The four FR-89 tests cover [dictionary order and observation finiteness](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_species_reactions.py#L2448), [modifier composition](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_species_reactions_halfstep.py#L2074) and [cycle closure](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_species_reactions_refusals.py#L3189).
+- The [inventory](registry.json) still contains 75 laws and 40 operators. The continuum field and local species reaction operator source lines moved since the previous published Lean export. The two M2 claims are about a model, so both appear in the global catalog. All four pressure theorems use only Lean’s standard axioms.
+
+The [replays](README.md#replaying-the-d556-checks) use CPU float64 with the compilation cache off. The GPU and hybrid execution paths have separate evidence in the engine project.
+
+<a id="d552-replay"></a>
+
+## 24 December 2026 · Membrane expansion, reaction gates and field sampling on D552
+
+On the [published engine](https://github.com/Eidosoma/Cells/commit/a50fe008606de940dd27d6e7720cee2426a789fb), **all six incorrect box samples from D540 cleared**. Two existing extreme-depletion checks still miss exact endpoints. All comparisons below used the same clean engine snapshot with CPU float64 and the JAX compilation cache off. The [new drivers and proofs](https://github.com/Eidosoma/Cells/commit/c24f6d0ae5017b98949a9e7091f5d8cc81a6fc69) cover the M2 model and the FR-89 modifier path. [Replay commands](README.md#replaying-the-d552-checks)
+
+### Expansion of a closed membrane
+
+Hold the amounts fixed while scaling every length by r > 0. The bulk volume grows by r³ and we assume the area assigned to each active vertex grows by r². In the ideal chemical energy this gives
+
+**ΔG = −RT (3B + 2S) ln r**, where B and S are the bulk and surface totals in fmol. With force equal to the negative position gradient, the sum of position dotted with chemical force over vertices is **RT (3B + 2S)** in pJ. The [five theorems](CellsProofs/Tissue/CoupledMembrane.lean) include the oriented volume scaling and the derivative along this path.
+
+The [M2 driver](checks/coupled_membrane.py) used regular and stretched closed meshes, each with 12 active vertices and two padding slots. At 310 K it translated and scaled the meshes by factors ½, 1, 1⅛ and 2. Each geometry carried either no solute, 1 fmol in the bulk, 1.40625 fmol on the surface or both. The independent reference used only those amounts, the gas constant, temperature and the imposed length ratio. NumPy and compiled CPU JAX evaluated both the change in full chemical energy and the direct geometric change. Subtracting the empty-mesh force isolated the chemical contribution to the compiled gradient.
+
+All 32 cases passed in 10.64 s. Maximum absolute errors were 3.56 × 10⁻¹⁵ pJ for energy and 7.11 × 10⁻¹⁵ pJ for the force moment. The largest net chemical force was 3.25 × 10⁻¹⁵ pJ/µm or less. The allowance was 512 binary64 epsilons times RT(B + S), with the net force multiplied by r µm. Omitting the surface term failed all 16 surface-bearing cases. This checks the position step at frozen amounts. Work measured during vesicle expansion and the full transport trajectory remain separate questions.
+
+### Reversible reactions with a common multiplier
+
+The [modifier proof](CellsProofs/Chemistry/ReactionModifiers.lean) shows that multiplying both turnovers by the same positive factor preserves their ratio. Any nonnegative factor preserves the sign constraint on dissipation. A zero factor stops both turnovers at any affinity, so flux alone cannot identify equilibrium.
+
+The [driver](checks/reaction_modifiers.py) composed power binding, precursor renewal and the motor release gate. At a binding concentration E in mM the reference multiplier was (E/0.5)³ × (3/2)² times either 0 or ½. Each backend evaluated E = 0, 0.25 and 1 mM, product-to-substrate ratios q = ¼, 1 and 4, both gate states, both denominators and shares 1 through 8. All 576 cases passed in 6.17 s. Net flux, gross turnovers and signed affinity matched to relative tolerance 3 × 10⁻¹³ with zero absolute allowance. All 192 enabled cases recovered the ratio 1/q within 2 × 10⁻¹⁴ relative error. In 256 of 384 disabled cases the affinity was nonzero. All four new modifier theorems and the five membrane theorems use only Lean’s standard axioms.
+
+The [original FR-89 replay](checks/saturable_reaction.py) passed 768 active and 128 disabled observations in 14.02 s. The Jacobian agreed with the dense calculation. Both backends used +2.13334 × 10⁻⁵ pJ of stage heat when the endpoint share was −1.56789 × 10⁻⁵ pJ. The [range checks](checks/saturable_reaction_range.py) passed in 366.83 s. All six rate probes remained finite. All seven admission and six transfer cases agreed in NumPy and four CPU JAX compilation modes. The optional full composite runs retain their earlier record.
+
+### Repaired sampling and remaining precision limits
+
+The [same two boxes as on D540](#d540-box-contact) gave 1 and 2 mM with both volume factors equal to one in all 16 [field events](checks/box_contact.py) (71.64 s). This covers NumPy and compiled CPU JAX, two mesh spacings, periodic and reflecting x boundaries, and total and increment storage. The separate 80 allocation and return checks used verified NumPy geometry on both backends (49.51 s). Maximum absolute balance error was below 6.08 × 10⁻¹⁸ fmol. All 60 [split and unsplit tick comparisons](#d540-field-clock) passed in 26.34 s and a separate control caught the planted opposing 2⁻⁵⁶ fmol errors.
+
+| Prescribed depletion | D552 result |
+| --- | --- |
+| [Single port](checks/continuum_field_exchange.py) with `--fp64-boundary` | Exit 0 in 10.53 s. All nine cases matched the rounded debit, admission and energy reference. Three reached the exact target, five refused and one stored twice the target. |
+| [Shared voxel](checks/overlapping_field_exchange.py) | Exit 1 in 18.63 s. The order and allocation checks passed. Both backends and both orders refused 3 × 2⁻⁵⁵ fmol and restored 1 fmol exactly. For mixed transfer CPU JAX returned one ULP above the rounded 0.95 fmol reference. |
+| [Buffered return](checks/buffered_field_mixing.py) | Exit 0 in 24.08 s. Eight heat cases passed. The separate endpoint diagnostics showed the same four refusals at 3 × 2⁻⁵⁵ fmol and four successes at sixteen times that amount. |
+
+The [ATP machine](checks/atp_synthase_machine.py) passed 30 configurations, 11 water checks and 11 limits in 29.27 s. A [separate engine test](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/tests/unit/test_atp_synthase_machine.py#L350) compared the default N-side pH with 7.4 explicitly. The stall pH differences agreed within 10⁻¹⁵. The resulting yeast vesicle had initial dimensionless affinity within 10⁻¹² of zero and absolute net flux at most 10⁻¹² times the forward turnover.
+
+Seven existing engine tests passed in 183.97 s, covering that default, three physical box tests, two modifier tests and one membrane force and transport test. These are targeted CPU checks. GPU execution and recording are outside this replay.
+
 <a id="d540-field-clock"></a>
 
 ## 23 December 2026 · Motor reversals and field accounting
