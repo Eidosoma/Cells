@@ -1355,6 +1355,7 @@ export class CellLens {
       for (const material of materials) material.emissive?.copy(material.color).multiplyScalar(hot ? 0.55 : 0);
     }
     this.flux.refresh(); // a chosen part shows its flux
+    this.cells[this.sizeMode].crowd?.part?.stepBack();
     this.finery.casts(); // a part that steps back throws no shadow
     this.stage.invalidate();
   }
@@ -1450,8 +1451,8 @@ export class CellLens {
     const changed = this.fades() || staging || playing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
-    if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands
     if (this.finery?.due) this.stage.fadeOver(() => this.redress()); // a flux, a run or a machine's closer view began or ended
+    if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the line above, which begins its fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
     if (this.stage.reducedMotion) {

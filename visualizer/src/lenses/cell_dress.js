@@ -192,6 +192,14 @@ export class Part {
 }
 
 /**
+ * How bright the proteins' own colour is made in each light the cell is seen by (cell_levels.js), so that what is drawn is the key's colour:
+ * the plain light and the gel's add a little to a ball's lit side, and in the light from one side its fellows' shadows take more.
+ * Read from the picture: a change of those lights asks for them anew.
+ */
+const LIFT = { plain: 0.84, oneSided: 1.42, gel: 0.84 };
+const litBy = ({ finery }) => (!finery?.row ? "plain" : finery.gel ? "gel" : "oneSided");
+
+/**
  * A cell's own proteins by kind (parts/proteins.js): no part of the map, so none has a status, and none is ever lit as one. Each
  * wears its job's colour while colour may say that (jobsShow), and one plain grey when it says anything else; they step back with
  * every other part when one is chosen. A press on one chooses what it stands in, `within`: the membrane, or the cell's inside.
@@ -217,7 +225,8 @@ export class ProteinsPart extends Part {
     this.palette = palette;
     this.jobs = jobsShow(this.lens);
     const plain = new THREE.Color(palette.ghost).lerp(WHITE, palette.dark ? 0.1 : 0.32), tones = new Map();
-    if (this.jobs) this.worn.color.setScalar(0.84); // what the light adds to a ball's lit side is taken off first, so that its colour is the key's
+    this.lit = litBy(this.lens);
+    if (this.jobs) this.worn.color.setScalar(LIFT[this.lit]);
     else this.worn.color.copy(plain);
     this.worn.userData.tint = this.worn.color.clone();
     this.worn.userData.rim?.uRimColor.value.copy(plain).lerp(WHITE, palette.dark ? 0.35 : 0.65);
@@ -228,16 +237,21 @@ export class ProteinsPart extends Part {
     }
   }
 
-  /** Follow what the page shows now: whether colour says the jobs, whether they step back, and whether they are in the picture at all. Returns whether anything changed. */
+  /** Back with all else while a part, a status or a model group is chosen; what steps back throws no shadow (cell.js, refresh). */
+  stepBack() {
+    const { lens } = this;
+    this.dim = Boolean(lens.isolate || lens.together || (lens.selected && lens.model.get(lens.selected)?.kind === "capability"));
+    this.look(Math.max(0, this.zone.fade), this.dim, false);
+  }
+
+  /** Follow what the page shows now: whether colour says the jobs, and whether they are in the picture at all. Returns whether the key to them comes or goes. */
   follow() {
-    const { lens } = this, jobs = jobsShow(lens), back = Boolean(lens.isolate || lens.together || (lens.selected && lens.model.get(lens.selected)?.kind === "capability"));
-    const seen = this.zone.fade > 0.05; // not from so far away that the cell has given way to its sheet
-    if (!this.palette || (jobs === this.jobs && back === this.dim && seen === this.seen)) return false;
-    this.dim = back;
-    this.seen = seen;
-    if (jobs !== this.jobs) this.colour(this.palette);
-    this.look(Math.max(0, this.zone.fade), back, false);
-    return true;
+    if (!this.palette) return false;
+    if (jobsShow(this.lens) !== this.jobs || litBy(this.lens) !== this.lit) this.colour(this.palette);
+    this.seen = this.zone.fade > 0.05; // not from so far away that the cell has given way to its sheet
+    const told = this.jobs && this.seen && !this.dim, changed = told !== this.told;
+    this.told = told;
+    return changed;
   }
 }
 

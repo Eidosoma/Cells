@@ -37,6 +37,7 @@ import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
+import { distance, leastDeficient, THRESHOLDS } from "./lib/colour_vision.mjs";
 
 const scenarios = (process.argv[2] || "look").split(",");
 const outDir = process.argv[3] ? path.resolve(process.argv[3]) : null;
@@ -847,6 +848,28 @@ try {
     d = await dressed();
     const cellAgain = await atRest();
     check("Standard, pressed in the Cell view: the picture as it was, to the last count in software", !d.row && !d.worn && d.ground === null && same(plainCell.light, cellAgain.light) && same(plainCell.cover, cellAgain.cover) && sameCount(plainCell.lit, cellAgain.lit), JSON.stringify([d, plainCell, cellAgain]));
+    // A cell filled with its own proteins (lenses/parts/proteins.js): the jobs' colours as the levels' lights draw them, at the middle of each protein by the cut.
+    const jobsDrawn = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), wide = gl.drawingBufferWidth, high = gl.drawingBufferHeight, all = new Uint8Array(4 * wide * high), seen = {};
+      s.draw();
+      gl.readPixels(0, 0, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      const { part } = v.current.cells.real.crowd, marks = part.meshes.flatMap((mesh) => mesh.userData.marks.map((mark) => [mesh, mark])).sort((a, b) => b[1].position.y - a[1].position.y);
+      for (const [mesh, mark] of marks.slice(0, marks.length / 2)) {
+        const place = mesh.localToWorld(s.camera.position.clone().copy(mark.position)).project(s.camera), x = Math.round((place.x + 1) / 2 * s.width * ratio), y = Math.round((place.y + 1) / 2 * s.height * ratio);
+        if (x >= 0 && y >= 0 && x < wide && y < high) (seen[mark.token] ??= []).push([...all.subarray(4 * (y * wide + x), 4 * (y * wide + x) + 3)]);
+      }
+      const middle = (list, channel) => list.map((colour) => colour[channel]).sort((a, b) => a - b)[list.length >> 1];
+      return Object.entries(seen).map(([token, list]) => ({ token, key: getComputedStyle(v).getPropertyValue("--" + token).trim(), drawn: "#" + [0, 1, 2].map((channel) => middle(list, channel).toString(16).padStart(2, "0")).join("") }));
+    })()`);
+    for (const level of ["high", "film"]) {
+      await open(`lens=cell&species=syn3a&size=real&quality=${level}`);
+      await levelled();
+      const jobs = await jobsDrawn(), pairs = jobs.flatMap((a, at) => jobs.slice(at + 1).map((b) => [a, b])), least = (apart) => Math.min(...pairs.map(([a, b]) => apart(a.drawn, b.drawn)));
+      const off = Math.max(...jobs.map((job) => distance(job.drawn, job.key))), normal = least(distance), deficient = least(leastDeficient);
+      // The palette's own thresholds, less a tenth: the light adds to some and takes from others.
+      check(`at ${level} the proteins of a cell drawn to scale wear their jobs' colours as the key has them, told apart by any sight as drawn`, jobs.length > 3 && off < 18 && normal > 0.9 * THRESHOLDS.pairNormal && deficient > 0.9 * THRESHOLDS.pairDeficient, JSON.stringify([jobs, [off, normal, deficient].map(Math.round)]));
+      await shot(`quality-proteins-${level}`);
+    }
     await open("lens=cell&species=xenopus&quality=film");
     await levelled();
     check("the frog's egg opens at its cell's stop, dressed", await evaluate(`${V}.current.activeStop === "cell" && Boolean(${V}.current.finery.gel)`), await evaluate(`${V}.current.activeStop`));
