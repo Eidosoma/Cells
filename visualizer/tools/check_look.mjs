@@ -774,30 +774,73 @@ try {
     const again = await atRest();
     check("Standard, pressed: the picture as it was, to the last count in software", q.level === "standard" && !q.sun && q.ground === null && same(plain.light, again.light) && same(plain.cover, again.cover) && sameCount(plain.lit, again.lit), JSON.stringify([q.level, plain, again]));
 
-    // The Cell view in its liquid (src/core/liquid.js): on the cell's own colours, gone while a colour says anything else.
-    await open("lens=cell&species=human&quality=high");
-    q = await levelled();
-    const haze = () => evaluate(`(() => { const s = ${S}; s.draw(); const f = s.scene.fog; return { fog: Boolean(f), near: f?.near ?? null, far: f?.far ?? null, distance: s.rig.distance, ground: ${V}.frame.dataset.ground ?? null, notes: [...${V}.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" ") }; })()`);
-    let h = await haze();
-    check("the Cell view at High: a haze that begins behind what is looked at, the liquid's ground, and the page calls it scenery", q.level === "high" && h.fog && h.near < h.distance && h.near > 0.8 * h.distance && h.far > h.distance && h.ground === "liquid" && /the haze with distance.* scenery/.test(h.notes), JSON.stringify([q.level, h]));
-    await shot("quality-cell-high");
+    // The Cell view in its dress above Standard (lenses/cell_levels.js): put on by a level, off whole while a colour says anything but the kind of
+    // part, and Standard after it the picture it was.
+    await open("lens=cell&species=human&quality=standard");
+    await levelled();
+    const plainCell = await atRest();
+    const dressed = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, { finery } = lens;
+      s.draw();
+      return {
+        level: s.level, row: Boolean(finery.row), gel: Boolean(finery.row && finery.gel), worn: [...finery.had.keys()].filter((mesh) => mesh.isMesh).length, casting: finery.row ? finery.casting.length : 0, sun: s.sun.castShadow, fog: Boolean(s.scene.fog),
+        ground: v.frame.dataset.ground ?? null, depth: v.frame.style.getPropertyValue("--ground-depth"), notes: [...v.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" "), flowing: lens.flux.flowing,
+      };
+    })()`);
+    /** The dress is as the colours now ask, and stands: it goes and comes in the view's next frame. */
+    const redressed = async () => {
+      for (let tries = 0; tries < 120 && (await evaluate(`${V}.current.finery.due`)); tries++) await sleep(250);
+      await levelled();
+    };
+    /** The colour drawn at a place of the cell (in its own frame's units), as hue in degrees and how far from grey it is. */
+    const colourAt = (...at) => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), pixel = new Uint8Array(4 * 25);
+      s.draw();
+      const place = s.camera.position.clone().set(${at.join(", ")}).multiplyScalar(lens.u).project(s.camera);
+      gl.readPixels(Math.round((place.x + 1) / 2 * s.width * ratio) - 2, Math.round((place.y + 1) / 2 * s.height * ratio) - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      const [r, g, b] = [0, 1, 2].map((channel) => Array.from({ length: 25 }, (_, k) => pixel[4 * k + channel]).reduce((sum, value) => sum + value) / 25), most = Math.max(r, g, b), apart = most - Math.min(r, g, b);
+      return { hue: Math.round(60 * (most === r ? ((g - b) / apart + 6) % 6 : most === g ? (b - r) / apart + 2 : (r - g) / apart + 4)), chroma: +(apart / most).toFixed(2), rgb: [r, g, b].map(Math.round) };
+    })()`);
+    let d;
+    for (const [name, gel] of [["High", false], ["Film", true]]) {
+      await pressLevel(name);
+      await levelled();
+      d = await dressed();
+      check(`the Cell view at ${name}: light from one side with shadows inside the cell${gel ? ", its inside a clear gel" : ""}, the deep ground, and the page calls them scenery`, d.level === name.toLowerCase() && d.row && d.gel === gel && d.worn > 60 && d.casting > 20 && !d.sun && !d.fog && d.ground === "deep" && d.depth === "100%" && /the light(,| and) its shadows.* scenery/.test(d.notes) && /the gel/.test(d.notes) === gel, JSON.stringify(d));
+      await shot(`quality-cell-${name.toLowerCase()}`);
+    }
     await press(button("Colour", "Status"), "Colour: Status");
-    h = await haze();
-    check("with Colour: Status there is no haze at all", h.near > 1e11, JSON.stringify(h));
+    await redressed();
+    d = await dressed();
+    check("with Colour: Status it is off, whole", !d.row && !d.worn && d.ground === "liquid" && !/its shadows|gel/.test(d.notes), JSON.stringify(d));
     await press(button("Colour", "Biology"), "Colour: Biology");
+    await redressed();
+    d = await dressed();
+    check("and on again with Biology", d.row && d.gel && d.worn > 60 && d.ground === "deep", JSON.stringify(d));
     await evaluate(`${V}.current.setLayer("flux", true)`);
     for (let tries = 0; tries < 120 && !(await evaluate(`${V}.current.flux.flowing`)); tries++) await sleep(250); // the run's file is fetched first
-    h = await haze();
-    check("nor while any flux shows", (await evaluate(`${V}.current.flux.flowing`)) && h.near > 1e11, JSON.stringify(h));
+    await redressed();
+    d = await dressed();
+    check("nor is it worn while any flux shows", d.flowing && !d.row && !d.worn, JSON.stringify(d));
     await evaluate(`${V}.current.setLayer("flux", false)`);
-    await open("lens=cell&quality=high&liquid=off");
-    q = await levelled();
-    h = await haze();
-    check("liquid=off leaves High without it", q.level === "high" && !h.fog && h.ground === null && !/haze/.test(h.notes), JSON.stringify([q.level, h]));
+    await evaluate(`${V}.current.goToScale("tissue", true)`);
+    await redressed();
+    d = await dressed();
+    check("out at the tissue the deep ground has given way to the pale one, for outlines are thin", d.row && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
+    await evaluate(`${V}.current.goToScale("cell", true)`);
+    await pressLevel("Standard");
+    await levelled();
+    d = await dressed();
+    const cellAgain = await atRest();
+    check("Standard, pressed in the Cell view: the picture as it was, to the last count in software", !d.row && !d.worn && d.ground === null && same(plainCell.light, cellAgain.light) && same(plainCell.cover, cellAgain.cover) && sameCount(plainCell.lit, cellAgain.lit), JSON.stringify([d, plainCell, cellAgain]));
+    await open("lens=cell&quality=film&liquid=off");
+    await levelled();
+    d = await dressed();
+    check("liquid=off leaves the light, without the gel and its ground", d.level === "film" && d.row && !d.gel && d.ground === null && /the light(,| and) its shadows/.test(d.notes) && !/gel/.test(d.notes), JSON.stringify(d));
     await open("lens=machines&quality=high&liquid=on");
     q = await levelled();
     await shot("quality-machines-liquid");
-    check("liquid=on puts it on the shelves, where it is off by itself", q.level === "high" && (await haze()).fog && q.ground === "liquid", JSON.stringify(q));
+    check("liquid=on puts it on the shelves, where it is off by itself", q.level === "high" && (await evaluate(`Boolean(${S}.scene.fog)`)) && q.ground === "liquid", JSON.stringify(q));
 
     // At 1280 by 720 with a panel open (24 December 2026: 312 pixels wide over the scale bar, the switch stood over the loupe, whose own
     // name, with the way to put it back, was let go for it). What is in sight is read with the switch and with it hidden, in one breath: the
