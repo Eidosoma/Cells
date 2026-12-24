@@ -9,7 +9,7 @@ note's claims were checked, and how sure each part is. Numbers are as built on
 
 | | |
 | --- | --- |
-| The species file | `data/species/syn3a.json`, in the form `schema/SPECIES.md` fixes (10 KB) |
+| The species file | `data/species/syn3a.json`, in the form `schema/SPECIES.md` fixes (45 KB, more than half of it the proteins by kind that its cell drawn to scale is filled with: `schema/SPECIES_SHAPES.md`) |
 | Its side of the protein atlas | `data/proteins/atlases/syn3a.json`, in the form `schema/SPECIES_ATLAS.md` fixes (38 KB) |
 | The start of its protein catalogue | `data/proteins/syn3a/proteins.tsv` (455 proteins, 110 KB) and its `README.md` |
 | Where each of those proteins sits | `data/proteins/syn3a/shelves.json`, in the form `schema/SPECIES_PROTEINS.md` fixes (105 KB), added on 15 November 2026 |

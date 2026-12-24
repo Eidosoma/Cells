@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 import re
+import statistics
 import sys
 import time
 import urllib.error
@@ -771,6 +772,8 @@ class Context:
 BREUER, GILBERT, THORNBURG = "europepmc_fulltext_PMC6609329.xml", "europepmc_fulltext_PMC8339304.xml", "ncbi_pmc_9985924.xml"
 LHERNAULT = "europepmc_fulltext_PMC2289639.xml"
 ZHANG, PAULET, CHRISTODOULIDES = (f"open_{OPEN_TEXTS[key]}.xml" for key in ("zhang2023", "paulet2011", "christodoulides2018"))
+# The ribosomes of the small cell in the tomograms, by the paper's two ways of counting (checked below, with what else it says).
+COUNTED = (503, 684)
 # Every statement the files make from a paper is checked here against the saved text of a
 # permissive source. The two texts under non-commercial terms are read for their licence
 # statement alone.
@@ -804,8 +807,8 @@ SAID = [
     (PAULET, r"Creative Commons Attribution License \( ?http://creativecommons\.org/licenses/by/2\.0 ?\)"),
     (CHRISTODOULIDES, r"mycoplasmas usually induce an inflammatory and a humoral response preferentially directed against their membrane-bound, surface-exposed lipoproteins"),
     (CHRISTODOULIDES, r"Creative Commons Attribution License \(CC BY\)"),
-    (GILBERT, r"small cell of radius 201\.26 nm with 503 ribosomes and large cell of radius 247\.42 nm with 820 ribosomes"),
-    (GILBERT, r"small cell of radius 203\.52 nm with 684 ribosomes and large cell of radius 241\.20 nm with 1,095 ribosomes"),
+    (GILBERT, rf"small cell of radius 201\.26 nm with {COUNTED[0]} ribosomes and large cell of radius 247\.42 nm with 820 ribosomes"),
+    (GILBERT, rf"small cell of radius 203\.52 nm with {COUNTED[1]} ribosomes and large cell of radius 241\.20 nm with 1,095 ribosomes"),
     (GILBERT, r"the synthetic cells lack a cell wall"),
     (GILBERT, r"ribosomes appear to be nearly randomly distributed throughout the cell"),
     (GILBERT, r"Creative Commons Attribution License \(CC BY\)"),
@@ -967,7 +970,7 @@ def sources_of_species(c):
     return out
 
 
-def build_species(c, membrane):
+def build_species(c, membrane, kinds):
     count = len(c.proteins)
     seen_kept = sum(c.classes[locus]["Feature type"] == "CDS" for locus in c.abundance)
     seen_added = sorted(c.by_locus[locus].get("gene") or locus for locus in c.abundance if c.classes[locus]["Feature type"] != "CDS")
@@ -1063,7 +1066,7 @@ def build_species(c, membrane):
             # The protein molecules of the cell, for its crowd drawn to scale: the paper's estimate, and the share in the
             # membrane by the side the shelves read for each protein (the shelves' checks.membrane).
             "parts": {"membranes": 1, "wall": False, "nucleus": False, "chromosome_kbp": round(c.length / 1000), "ribosomes": 500, "ribosome": RIBOSOME.part("No structure of Syn3A's own ribosome is among its file's sources: it is drawn at E. coli's measure. Gilbert and others 2021 took a ribosome to be about 20 nm across in their model of the cell, and found the ribosomes in their tomograms with a structure of E. coli's ribosome (the entry 5MDZ) as the template.") | {"sources": [*RIBOSOME.part()["sources"], "gilbert2021"]},
-                      "proteins": {"count": membrane["all_estimated_copies"], "membrane": membrane["estimated_copies"], "membrane_from": "the proteins that the species' own shelves place in or on the membrane", "sources": ["breuer2019"]},
+                      "proteins": {"count": membrane["all_estimated_copies"], "membrane": membrane["estimated_copies"], "membrane_from": "the proteins that the species' own shelves place in or on the membrane", "sources": ["breuer2019"], "kinds": kinds},
                       # What the Machines view's shelf of cell structures holds; the Cell view does not read it.
                       "shelf": ["membrane"]},
             "capabilities": capabilities,
@@ -1071,6 +1074,53 @@ def build_species(c, membrane):
         "capability_sources": capability_sources,
         "sources": sources,
     }
+
+
+# The jobs the cell's proteins are coloured by when it is drawn to scale: the paper's functional classes, by their primary and
+# secondary class, joined into five that a reader can tell apart, and the rest. The first job with a class that a row's begins with takes it.
+RIBOSOMAL = "Genetic Information Processing > Translation > Ribosome"
+JOBS = [
+    ("making", "Making proteins", ["Genetic Information Processing > Translation", "Genetic Information Processing > Folding, Sorting and Degradation"]),
+    ("energy", "Sugar and energy", ["Metabolism > Central Carbon Metabolism", "Metabolism > Energy Metabolism"]),
+    ("building", "Building blocks", ["Metabolism > Biosynthesis", "Metabolism > Other Enzymes"]),
+    ("transport", "Transport", ["Metabolism > Membrane Transport"]),
+    ("genes", "DNA and RNA", ["Genetic Information Processing > DNA Maintenance", "Genetic Information Processing > Transcription"]),
+    ("other", "Other or unknown", ["Cellular Processes", "Human Diseases", "Unclear"]),
+]
+KIND_COLUMNS = ["name", "copies", "length", "job", "side"]
+
+
+def protein_kinds(rows, shelves):
+    """`cell.parts.proteins.kinds` (schema/SPECIES_SHAPES.md): the kinds the cell drawn to scale is filled with, from the catalogue's
+    own rows and the side its shelves read. The ribosome's proteins are left out, since the ribosomes drawn hold them, and so is a kind with no estimate."""
+    column = {name: at for at, name in enumerate(CATALOGUE_COLUMNS)}
+    side = {row[0]: row[4] for row in shelves["proteins"]}
+    kinds, ribosomal, no_estimate = [], [], 0
+    for row in rows:
+        words, copies = row[column["functional_class"]], row[column["copies_per_cell"]]
+        job = next((key for key, _, classes in JOBS if any(words == item or words.startswith(item + " > ") for item in classes)), None)
+        if job is None:
+            raise SystemExit(f"{row[0]}: no job takes the class {words!r}")
+        if words == RIBOSOMAL:
+            ribosomal.append(float(copies) if copies else None)
+        elif copies:
+            kinds.append([row[column["product"]], plain_number(copies), int(row[column["length"]]), job, side[row[0]]])
+        no_estimate += not copies
+    estimated = [copies for copies in ribosomal if copies is not None]
+    return {
+        "jobs": [{"id": key, "label": label} for key, label, _ in JOBS],
+        "columns": KIND_COLUMNS,
+        "rows": kinds,
+        "of": len(rows),
+        "no_estimate": no_estimate,
+        "ribosomal": {"kinds": len(ribosomal), "estimated": len(estimated), "copies": round(sum(estimated)), "median": statistics.median(estimated), "counted": list(COUNTED), "counted_in": "one small cell", "sources": ["breuer2019", "gilbert2021"]},
+        "sources": ["breuer2019"],
+    }
+
+
+def plain_number(text):
+    value = float(text)
+    return int(value) if value == int(value) else value
 
 
 def listed(items):
@@ -1869,13 +1919,27 @@ def build_shelves(c, rows):
     }
 
 
+def dump_rows(data, rows, put, name):
+    """Data as text with its `rows` one to a line, so that a change shows as the lines it touches: `put` gives the data with a mark where they stand."""
+    text = json.dumps(put("@rows@"), indent=1, ensure_ascii=False)
+    if text.count('"@rows@"') != 1:
+        raise SystemExit(f"the {name} cannot be written one row to a line")
+    head, tail = text.split('"@rows@"')
+    pad = " " * (len(head.rsplit("\n", 1)[-1]) - len(head.rsplit("\n", 1)[-1].lstrip()))
+    text = head + "[\n" + ",\n".join(pad + " " + json.dumps(row, ensure_ascii=False, separators=(",", ":")) for row in rows) + "\n" + pad + "]" + tail + "\n"
+    if json.loads(text) != json.loads(json.dumps(data)):
+        raise SystemExit(f"the {name} were not written as they were built")
+    return text
+
+
 def dump_shelves(shelves):
-    """The shelves as text: one protein to a line, so that a change shows as the lines it touches."""
-    head = json.dumps({**shelves, "proteins": "@proteins@"}, indent=1, ensure_ascii=False)
-    lines = ",\n".join("  " + json.dumps(row, ensure_ascii=False, separators=(",", ":")) for row in shelves["proteins"])
-    if head.count('"@proteins@"') != 1:
-        raise SystemExit("the shelves cannot be written one protein to a line")
-    return head.replace('"@proteins@"', "[\n" + lines + "\n ]") + "\n"
+    return dump_rows(shelves, shelves["proteins"], lambda mark: {**shelves, "proteins": mark}, "shelves")
+
+
+def dump_species(species):
+    cell, parts = species["cell"], species["cell"]["parts"]
+    proteins, kinds = parts["proteins"], parts["proteins"]["kinds"]
+    return dump_rows(species, kinds["rows"], lambda mark: {**species, "cell": {**cell, "parts": {**parts, "proteins": {**proteins, "kinds": {**kinds, "rows": mark}}}}}, "species' kinds of protein")
 
 
 def build(evidence_folder, datasets_folder, snapshot):
@@ -1886,9 +1950,10 @@ def build(evidence_folder, datasets_folder, snapshot):
     atlas = build_atlas(context)
     rows = build_catalogue(context)
     shelves = build_shelves(context, rows)
-    species = build_species(context, shelves["checks"]["membrane"])  # after the shelves: the cell's membrane proteins are counted there
+    # After the shelves: the cell's membrane proteins are counted there, and each kind's side is read there.
+    species = build_species(context, shelves["checks"]["membrane"], protein_kinds(rows, shelves))
     files = {
-        "species": json.dumps(species, indent=1, ensure_ascii=False) + "\n",
+        "species": dump_species(species),
         "atlas": json.dumps(atlas, indent=1, ensure_ascii=False) + "\n",
         "catalogue": table(rows),
         "shelves": dump_shelves(shelves),
@@ -1900,8 +1965,6 @@ def build(evidence_folder, datasets_folder, snapshot):
     for name in ("catalogue", "shelves"):
         if len(files[name].encode("utf-8")) > 1_000_000:
             raise SystemExit(f"the {name} has grown past 1 MB")
-    if json.loads(files["shelves"]) != json.loads(json.dumps(shelves)):
-        raise SystemExit("the shelves were not written as they were built")
     return files, species, atlas, rows, shelves, context
 
 
