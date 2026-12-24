@@ -3578,16 +3578,20 @@ What stands on them, and the rule for sizes, are the viewer lane's.
 **How it was checked.**
 
 - **The whole release check at `24843dd14`**, before this note and before main was merged in twice (`238d5e548`, then `a50fe0086`), which
-  changes nothing under `visualizer/`. The browser's release set: all 129 scenarios, 3,709 of 3,709 checks, on the graphics card. The Node release set, run in
-  three parts: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a folder of a real run's output).
+  changes nothing under `visualizer/`. The browser's release set: all 129 scenarios, 3,709 of 3,709 checks, on the graphics card. The
+  Node release set, run in three parts: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a folder of a real run's
+  output).
 - **The rows that read the engine, again after the last merge.** Against the revision the page's data was read at (`d2118347b`): 387 of 388
   passed. Against the merged tree's own engine: 382 passed, none failed, 6 not run; five of those are builds that wait for the refresh.
 - **The Node release set in one run needs more than 8 GB of memory at times**: held to 8 GB it was ended twice on a busy machine, and
   passed in parts. Its largest file, `tests/machine_gather.test.mjs`, takes 3.6 GB alone.
 - **Every new quotation and number was looked up again in its paper's text**, and every new source's licence in Europe PMC's record and in
   the article itself, apart from the builder's own reading. All agreed.
-- **The site's check on a preview of this head**, on the graphics card: 272 of 272 passed, and the release, the store and the site's root
-  were as before it. A first try, on a machine with many other jobs, had 8 rows late; it was stopped and does not count.
+- **The site's check on a preview staged at `2d644e0c8`**, from which this head differs under `visualizer/` in this note alone, on the
+  graphics card: 272 of 272 passed, and the release, the store and the site's root were as before it. A first try, on a machine with
+  many other jobs, had 6 rows late and 2 where a replay had not begun to play; it was stopped and does not count.
+- **Two tabs on that preview** opened the same public replay at once, then another beside it: every data file of both was kept (192, then
+  204), and the records' bytes were the files' bytes each time.
 - **Two tabs in a real browser** for finding 9, before and after: over the bound in some rounds before, within it in every round after.
 
 **What is not level, said plainly.**
