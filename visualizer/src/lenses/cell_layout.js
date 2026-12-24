@@ -204,6 +204,9 @@ export function makeLayout(mode, cell) {
   // How much this mode enlarges the cell's molecules, and its ribosomes where the species' file measures them (RIBOSOME_RULES).
   const enlarge = enlargementOf(mode, frame.u);
   const ribosome = cell.parts.ribosome || null;
+  // Whether the slab under the cut is filled with the cell's own proteins by kind (parts/proteins.js) in place of the crowd's grey marks: to
+  // scale, where its species' file names them and measures the ribosome they stand among.
+  const byKind = Boolean(fine && ribosome && cell.parts.ribosomes && !cell.parts.nucleus && cell.parts.proteins?.kinds);
   const ribosomeRule = cell.ribosomeRule || RIBOSOME_RULE;
   const ribosomeFactor = ribosome ? (real ? 1 : RIBOSOME_RULES[ribosomeRule](enlarge)) : 1;
   // The marks that move or point (drops, signals, a wound, a dashed line) are the picture's choice: a few pixels at the stop.
@@ -298,7 +301,7 @@ export function makeLayout(mode, cell) {
 
   return {
     mode, real, style, cell, has, parts, organelle,
-    nm, pixel, seen, fine, envelope, membraneNm, body, slab: TO_SCALE.slab * nm, enlarge, ribosome, ribosomeFactor,
+    nm, pixel, seen, fine, envelope, membraneNm, body, slab: TO_SCALE.slab * nm, enlarge, ribosome, ribosomeFactor, byKind,
     frame, outline, TOP, BASE, BEVEL, prism,
     random, inCut, inside, vacuole, inCytoplasm, scatter, seat, skinAt, onSkin,
     NUCLEUS, ER_FACING, GOLGI, CENTROSOME,

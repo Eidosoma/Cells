@@ -10,6 +10,7 @@ const TOKENS = [
   "bio-membrane", "bio-cyto", "bio-nucleus", "bio-er", "bio-ribosome", "bio-mito", "bio-protein", "bio-pump",
   "bio-fuel", "bio-water", "bio-signal", "bio-ion", "bio-wound", "bio-cell", "bio-chloroplast", "bio-golgi",
   "atlas-generic",
+  "job-1", "job-2", "job-3", "job-4", "job-5", "job-other",
   "seq-0", "seq-1", "seq-2", "seq-3", "seq-4",
 ];
 

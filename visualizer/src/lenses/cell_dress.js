@@ -18,6 +18,8 @@ import * as THREE from "../three.js";
 import { statusToken } from "../core/theme.js";
 import { glyphSprite, soften, enrich, jostle } from "../core/materials.js";
 import { paintedTexture } from "../core/painted.js";
+import { instanced } from "./parts/geometry.js";
+import { jobsShow } from "./parts/proteins.js";
 
 const WHITE = new THREE.Color(0xffffff), BLACK = new THREE.Color(0x000000);
 
@@ -189,6 +191,69 @@ export class Part {
   }
 }
 
+/**
+ * A cell's own proteins by kind (parts/proteins.js): no part of the map, so none has a status, and none is ever lit as one. Each
+ * wears its job's colour while colour may say that (jobsShow), and one plain grey when it says anything else; they step back with
+ * every other part when one is chosen. A press on one chooses what it stands in, `within`: the membrane, or the cell's inside.
+ */
+export class ProteinsPart extends Part {
+  constructor(lens, zone, shapes, marks, within) {
+    super(lens, null, zone, null);
+    this.within = within;
+    this.group.userData.unpickable = false;
+    this.group.userData.pick = (hit) => within[hit.object.userData.marks[hit.object.userData.met]?.held ? "held" : "loose"] ?? null;
+    this.worn = this.material({ roughness: 0.55, rim: 0.2 });
+    this.meshes = shapes.map((shape, which) => {
+      const own = marks.filter((mark) => mark.shape === which), mesh = instanced(shape, this.worn, own.map(({ position, turn, radius }) => ({ position, turn, scale: radius })));
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(own.length * 3).fill(1), 3);
+      mesh.userData.marks = own;
+      mesh.raycast = (raycaster, hits) => meetsBall(mesh, raycaster, hits);
+      this.add(mesh);
+      return mesh;
+    });
+  }
+
+  colour(palette) {
+    this.palette = palette;
+    this.jobs = jobsShow(this.lens);
+    const plain = new THREE.Color(palette.ghost).lerp(WHITE, palette.dark ? 0.1 : 0.32), tones = new Map();
+    this.worn.color.copy(this.jobs ? WHITE : plain);
+    this.worn.userData.tint = this.worn.color.clone();
+    this.worn.userData.rim?.uRimColor.value.copy(plain).lerp(WHITE, palette.dark ? 0.35 : 0.65);
+    const toneOf = (token) => tones.get(token) || tones.set(token, new THREE.Color(palette[token.replace(/-(.)/g, (_, letter) => letter.toUpperCase())])).get(token);
+    for (const mesh of this.meshes) {
+      mesh.userData.marks.forEach(({ token }, index) => mesh.setColorAt(index, this.jobs ? toneOf(token) : WHITE));
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Follow what the page shows now: whether colour says the jobs, and whether they step back. Returns whether anything changed. */
+  follow() {
+    const { lens } = this, jobs = jobsShow(lens), back = Boolean(lens.isolate || lens.together || (lens.selected && lens.model.get(lens.selected)?.kind === "capability"));
+    if (!this.palette || (jobs === this.jobs && back === this.dim)) return false;
+    this.dim = back;
+    if (jobs !== this.jobs) this.colour(this.palette);
+    this.look(Math.max(0, this.zone.fade), back, false);
+    return true;
+  }
+}
+
+/** The nearest of a mesh's balls that a ray meets, in place of three.js's own test of every triangle of every copy; which one is kept on the mesh. */
+function meetsBall(mesh, raycaster, hits) {
+  const ray = raycaster.ray.clone().applyMatrix4(mesh.matrixWorld.clone().invert()), ball = new THREE.Sphere(), at = new THREE.Vector3(), nearest = new THREE.Vector3();
+  let best = Infinity;
+  mesh.userData.met = null;
+  mesh.userData.marks.forEach(({ position, radius }, index) => {
+    ball.set(position, radius);
+    if (!ray.intersectSphere(ball, at)) return;
+    const far = at.distanceToSquared(ray.origin);
+    if (far < best) (best = far), nearest.copy(at), (mesh.userData.met = index);
+  });
+  if (mesh.userData.met === null) return;
+  const point = nearest.applyMatrix4(mesh.matrixWorld), distance = point.distanceTo(raycaster.ray.origin);
+  if (distance >= raycaster.near && distance <= raycaster.far) hits.push({ distance, point, object: mesh, instanceId: mesh.userData.met });
+}
+
 /** A material of scenery, entered in its zone: neutral glass or the page's own ink, with no status. */
 export function neutralOf(zone, material, { opacity = 0.5, colour = "ghost", natural = null } = {}) {
   // `natural` names the colour a piece of scenery has in life (a chloroplast's green). It wears it
@@ -211,6 +276,11 @@ export function cellContext(host, zone) {
       return host.bind(entity && host.absent.has(entity.id) ? null : entity, zone, anchor, entity ? null : name);
     },
     scale: (id, anchor) => host.bind(host.model.get(id), zone, anchor, id),
+    // The cell's proteins by kind (parts/proteins.js). A press on one chooses the part it stands in, where the cell has it.
+    proteins: (shapes, marks) => {
+      const idOf = (name) => { const id = host.capabilityByPart.get(name)?.id; return id && !host.absent.has(id) ? id : null; };
+      return new ProteinsPart(host, zone, shapes, marks, { loose: idOf("cytoplasm"), held: idOf("membrane") });
+    },
     // Whether the scene has a capability drawn at this part (a scene made before a part was added has none).
     known: (name) => host.capabilityByPart.has(name),
     neutral: (options = {}) => {

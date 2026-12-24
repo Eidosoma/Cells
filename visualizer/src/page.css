@@ -12,6 +12,8 @@
   --bio-signal: #e062a6; --bio-ion: #37b58c; --bio-wound: #e2574c; --bio-cell: #48b9a9; --bio-chloroplast: #7fae35; --bio-golgi: #f2a7b8;
   /* The protein atlas: a generic law, with no protein assigned, is drawn in this grey. */
   --atlas-generic: #8794a2;
+  /* The jobs of a cell's own proteins, drawn to scale by kind (src/lenses/parts/proteins.js): five in the file's order, and the pale rest. */
+  --job-1: #d07d9a; --job-2: #dc793a; --job-3: #a5c373; --job-4: #925737; --job-5: #f9d86b; --job-other: #eceae1;
   /* The species' own proteins (docs/ATLAS_LOOK.md, decided 16 November 2026): the side of each protein's own membrane,
      and the two ramps "Colour" also offers (how the side is known; essentiality). Checked by tests/palette.test.mjs as
      tokens and by tools/check_shelves.mjs "colours" as drawn: lightness keeps them apart under every kind of
@@ -40,6 +42,7 @@
     --bio-mito: #ea7d3f; --bio-protein: #4a90ea; --bio-pump: #7482ee; --bio-fuel: #eeb02a; --bio-water: #58b4ee;
     --bio-signal: #e268ac; --bio-ion: #35ad86; --bio-wound: #e25c52; --bio-cell: #3aa797; --bio-chloroplast: #8dbb45; --bio-golgi: #f4afbf;
     --atlas-generic: #7d8c9c;
+    --job-1: #d07d9a; --job-2: #dc793a; --job-3: #a5c373; --job-4: #925737; --job-5: #f9d86b; --job-other: #eceae1;
   --own-outside: #efb9e4; --own-in: #7c6cf2; --own-inside: #ef6c1a;
   --own-basis-1: #e5cff6; --own-basis-2: #c79ae5; --own-basis-3: #a469c5;
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
@@ -59,6 +62,7 @@
   --bio-mito: #ea7d3f; --bio-protein: #4a90ea; --bio-pump: #7482ee; --bio-fuel: #eeb02a; --bio-water: #58b4ee;
   --bio-signal: #e268ac; --bio-ion: #35ad86; --bio-wound: #e25c52; --bio-cell: #3aa797; --bio-chloroplast: #8dbb45; --bio-golgi: #f4afbf;
   --atlas-generic: #7d8c9c;
+  --job-1: #d07d9a; --job-2: #dc793a; --job-3: #a5c373; --job-4: #925737; --job-5: #f9d86b; --job-other: #eceae1;
   --own-outside: #efb9e4; --own-in: #7c6cf2; --own-inside: #ef6c1a;
   --own-basis-1: #e5cff6; --own-basis-2: #c79ae5; --own-basis-3: #a469c5;
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;

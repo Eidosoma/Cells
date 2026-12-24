@@ -73,6 +73,16 @@ for (const theme of ["light", "dark"]) {
     }
   });
 
+  test(`${theme}: a cell's own proteins wear a colour for each job, told apart by every kind of sight, and none is a status`, () => {
+    const jobs = ["job-1", "job-2", "job-3", "job-4", "job-5", "job-other"];
+    for (const [at, name] of jobs.entries()) {
+      for (const other of jobs.slice(at + 1)) assert.ok(distance(t[name], t[other]) >= T.pairNormal && leastDeficient(t[name], t[other]) >= T.pairDeficient, `${name} / ${other}: ${distance(t[name], t[other]).toFixed(1)}, ${leastDeficient(t[name], t[other]).toFixed(1)} at the least`);
+      for (const status of STATUSES) assert.ok(distance(t[name], t[status]) >= T.status, `${name} from ${status}: ${distance(t[name], t[status]).toFixed(1)}`);
+      // The membrane and the ribosomes, which they stand beside.
+      for (const part of ["bio-membrane", "bio-ribosome"]) assert.ok(distance(t[name], t[part]) >= T.surfaceNormal, `${name} from ${part}: ${distance(t[name], t[part]).toFixed(1)}`);
+    }
+  });
+
   test(`${theme}: the steps of each ramp are told apart under every deficiency`, () => {
     for (const ramp of ["own-basis", "own-mark"]) {
       for (const [a, b] of [[1, 2], [2, 3], [1, 3]]) assert.ok(leastDeficient(t[`${ramp}-${a}`], t[`${ramp}-${b}`]) >= T.step, `${ramp} ${a} / ${b}`);
@@ -83,8 +93,8 @@ for (const theme of ["light", "dark"]) {
 
 test("the dark theme's tokens are the same under the system's setting and under the page's own switch", () => {
   const media = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)\s*\{([^}]*)\}/.exec(css)[1];
-  const fromMedia = Object.fromEntries([...media.matchAll(/--(own-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)].map(([, name, value]) => [name, value.toLowerCase()]));
+  const fromMedia = Object.fromEntries([...media.matchAll(/--((?:own|job)-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)].map(([, name, value]) => [name, value.toLowerCase()]));
   const dark = tokens("dark");
-  assert.ok(Object.keys(fromMedia).length === 9);
+  assert.ok(Object.keys(fromMedia).length === 15);
   for (const [name, value] of Object.entries(fromMedia)) assert.equal(dark[name], value, name);
 });

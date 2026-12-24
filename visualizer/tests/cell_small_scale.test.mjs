@@ -19,6 +19,8 @@ import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
 import { stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
 import { CellLens } from "../src/lenses/cell.js";
+import { acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
+import { proteinKey, proteinNamed } from "../src/lenses/protein_words.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const scene = JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8"));
@@ -42,7 +44,13 @@ function planned(species) {
 function stand(zone, kept) {
   const keep = (object, tag) => object.traverse?.((item) => (item.isMesh || item.isPoints || item.isLine) && kept.push({ zone, tag, item }));
   const part = (name, anchor) => ({ name, anchor: anchor || new THREE.Vector3(), group: new THREE.Group(), material: (options = {}) => Object.assign(new THREE.MeshStandardMaterial(), { userData: { options } }), points: (options = {}) => Object.assign(new THREE.PointsMaterial(), { userData: { options } }), lineMaterial: () => new THREE.LineBasicMaterial(), proxyMaterial: () => new THREE.MeshBasicMaterial(), add: (...objects) => objects.forEach((object) => keep(object, name)) });
-  return { part, scale: part, known: (name) => capabilities.some((entity) => entity.part === name), neutral: (options = {}) => Object.assign(new THREE.MeshStandardMaterial(), { userData: { options, neutral: true } }), neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: (object) => keep(object, "scenery"), scenery: (object, id) => keep(object, id), sprite: () => {} };
+  // The cell's own proteins by kind (cell_dress.js, ProteinsPart): what it was given, and a mesh of each shape to count.
+  const proteins = (shapes, marks) => {
+    const meshes = shapes.map((shape, which) => Object.assign(new THREE.InstancedMesh(shape, new THREE.MeshStandardMaterial(), marks.filter((mark) => mark.shape === which).length), { userData: { marks: marks.filter((mark) => mark.shape === which) } }));
+    meshes.forEach((mesh) => keep(mesh, "proteins"));
+    return { shapes, marks, meshes, jobs: true, dim: 0 };
+  };
+  return { part, proteins, scale: part, known: (name) => capabilities.some((entity) => entity.part === name), neutral: (options = {}) => Object.assign(new THREE.MeshStandardMaterial(), { userData: { options, neutral: true } }), neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: (object) => keep(object, "scenery"), scenery: (object, id) => keep(object, id), sprite: () => {} };
 }
 
 /** One species' cell and close-up in one size mode, built as the lens builds them. */
@@ -53,6 +61,12 @@ function built(id, mode, species = scene.species.find((item) => item.id === id),
   const handles = buildCell(stand("cell", kept), stand("studs", kept), mode, cell);
   handles.molecule = buildMolecules(stand("molecules", kept), mode, handles.frame, lens.draws);
   return { species, handles, kept, lens, nm: 0.001 / handles.frame.u };
+}
+/** A species as its file was before it named its proteins by kind: its cell to scale is then the picture that most cells have. */
+function without(id) {
+  const species = structuredClone(scene.species.find((item) => item.id === id));
+  delete species.cell.parts.proteins?.kinds;
+  return species;
 }
 const of = (kept, tag, zone = null) => kept.filter((entry) => entry.tag === tag && (!zone || entry.zone === zone)).map((entry) => entry.item);
 const triangles = (item) => ((item.geometry.index ? item.geometry.index.count : item.geometry.attributes.position.count) / 3) * (item.isInstancedMesh ? item.count : 1);
@@ -114,7 +128,7 @@ test("E. coli to scale: its envelope at the widths its file gives, from one open
 
 test("each bacterium to scale: shapes at their sizes, the counts its file gives, dots for what is under two pixels", () => {
   for (const id of BACTERIA) {
-    const { species, handles, kept, nm } = built(id, "real");
+    const { species, handles, kept, nm } = built(id, "real", without(id));
     const parts = species.cell.parts;
     assert.ok(handles.scale.fine, id);
     // Ribosomes: as the species' file measures them (each subunit's own size along its own axes), as many as before (those
@@ -170,7 +184,7 @@ test("a bacterium's ribosomes: as measured, each the same, at one stated factor 
   assert.equal(RIBOSOME_RULE, "with the proteins");
   const copy = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), scale = new THREE.Vector3();
   for (const id of BACTERIA) {
-    const species = scene.species.find((item) => item.id === id);
+    const species = without(id);
     const parts = species.cell.parts, kept = Math.round(parts.ribosomes * 0.6);
     for (const [mode, rule] of [["real", undefined], ["schematic", undefined], ["schematic", "at their own size"]]) {
       const { kept: drawnParts, handles, nm } = built(id, mode, species, rule);
@@ -219,7 +233,7 @@ test("a bacterium's ribosomes: as measured, each the same, at one stated factor 
 
 test("the crowd of proteins: in the slab under the cut, at the density the file's numbers give, as scenery that cannot be chosen", () => {
   for (const id of ["syn3a", "mpneumoniae"]) {
-    const { species, handles, kept, nm } = built(id, "real");
+    const { species, handles, kept, nm } = built(id, "real", without(id));
     const { count, membrane = 0 } = species.cell.parts.proteins;
     const crowd = handles.crowd;
     assert.equal(crowd.count, count);
@@ -239,7 +253,77 @@ test("the crowd of proteins: in the slab under the cut, at the density the file'
     }
   }
   // Syn3A's membrane proteins are counted from its shelves; a slab of its cut face holds about 190 of 7,685.
-  assert.ok(Math.abs(built("syn3a", "real").handles.crowd.held - 189) < 5);
+  assert.ok(Math.abs(built("syn3a", "real", without("syn3a")).handles.crowd.held - 189) < 5);
+});
+
+// 0.6 s, two builds: the placement's own promises, which no picture shows, and that no species is named in the code.
+test("a cell whose file names its proteins by kind: each kind by its copies, sized by its length, apart from one another and from the ribosomes the slab touches", () => {
+  // Another species, given kinds that are made up: the same picture, by the same rule.
+  const other = without("mpneumoniae"), made = [["one", 40000, 150, "a", "inside"], ["two", 20000, 600, "b", "inside"], ["three", 6000, 300, "a", "in"], ["four", 1500, 250, "other", "outside"], ["five", 3, 900, "b", "not known"]];
+  other.cell.parts.proteins.kinds = { jobs: ["a", "b", "other"].map((id) => ({ id, label: `Job ${id}` })), columns: ["name", "copies", "length", "job", "side"], rows: made, of: 6, no_estimate: 1, sources: [] };
+  for (const [id, species] of [["syn3a", undefined], ["mpneumoniae", other]]) {
+    const { species: { cell: { parts } }, handles, kept, nm } = built(id, "real", species);
+    const { crowd } = handles, { rows } = parts.proteins.kinds, copies = (list) => list.reduce((sum, row) => sum + row[1], 0);
+    // As many as the slab's share of the cell and of its membrane holds, and every one of them found a place.
+    const held = rows.filter((row) => inMembrane(row[4])), loose = rows.filter((row) => !inMembrane(row[4]));
+    assert.equal(crowd.held, Math.round(copies(held) * crowd.ring), id);
+    assert.equal(crowd.loose, Math.round(copies(loose) * crowd.share), id);
+    assert.equal(crowd.held + crowd.loose, crowd.wanted, `${id}: none dropped for want of room`);
+    assert.ok(crowd.marks.every((mark, index) => inMembrane(mark.kind[4]) === index < crowd.held), `${id}: each on its own side`);
+    // By lot in proportion to the copies: the ten kinds with the most copies are in the slab as chance would have them.
+    for (const row of [...loose].sort((a, b) => b[1] - a[1]).slice(0, 10)) {
+      const due = row[1] * crowd.share, there = crowd.marks.filter((mark) => mark.kind === row).length;
+      assert.ok(Math.abs(there - due) <= 4 * Math.sqrt(due) + 1, `${id}: ${there} of ${row[0]}, where its copies make ${due.toFixed(1)}`);
+    }
+    // The ribosomes the slab touches, as the file measures them, uneven but no larger or smaller.
+    const ribosomes = of(kept, "ribosomes").filter((item) => item.isInstancedMesh), [large] = ribosomes, placed = [], matrix = new THREE.Matrix4();
+    for (let index = 0; index < large.count; index++) {
+      large.getMatrixAt(index, matrix);
+      const position = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
+      matrix.decompose(position, turn, size);
+      placed.push({ position, back: turn.invert() });
+      assert.ok(position.y < CUT + 6 * nm && position.y > CUT - (TO_SCALE.slab + 16) * nm, `${id}: a ribosome the slab touches`);
+    }
+    assert.ok(large.count >= 10 && large.count < parts.ribosomes * 0.3, `${id}: ${large.count} of ${parts.ribosomes}`);
+    assert.equal(large.count, crowd.ribosomes.wanted, `${id}: every ribosome found a place`);
+    const subunits = ["large", "small"].map((name, index) => {
+      const { axes, across_nm: across, centre_nm: centre } = parts.ribosome[name], position = ribosomes[index].geometry.attributes.position, point = new THREE.Vector3();
+      const own = axes.map((axis) => new THREE.Vector3(...axis));
+      own.forEach((axis, k) => {
+        const along = Array.from({ length: position.count }, (_, vertex) => point.fromBufferAttribute(position, vertex).dot(axis) / nm);
+        assert.ok(Math.abs(Math.max(...along) - Math.min(...along) - across[k]) < 0.01, `${id}: the ${name} subunit along its axis ${k}`);
+      });
+      return { own, half: across.map((value) => value / 2), centre: new THREE.Vector3(...centre) };
+    });
+    // Every protein: its size, in the slab, and clear of the others and of the ribosomes.
+    const { marks } = crowd, at = new THREE.Vector3();
+    marks.forEach((mark, index) => {
+      assert.ok(Math.abs(mark.radius / nm - acrossOf(mark.kind[2]) / 2) < 1e-9, `${id}: ${mark.kind[0]} as large as its length makes it`);
+      assert.ok(mark.position.y + mark.radius < CUT && mark.position.y - mark.radius > CUT - TO_SCALE.slab * nm, `${id}: ${mark.kind[0]} in the slab`);
+      for (let next = index + 1; next < marks.length; next++) assert.ok(marks[next].position.distanceTo(mark.position) > marks[next].radius + mark.radius, `${id}: ${mark.kind[0]} and ${marks[next].kind[0]} meet`);
+      for (const { position, back } of placed) for (const { own, half, centre } of subunits) {
+        if (at.copy(mark.position).sub(position).length() > 20 * nm) continue;
+        at.applyQuaternion(back).divideScalar(nm).sub(centre);
+        assert.ok(fromEllipsoid(new THREE.Vector3(...own.map((axis) => at.dot(axis))), half) > mark.radius / nm, `${id}: ${mark.kind[0]} in a ribosome`);
+      }
+    });
+    assert.ok(!of(kept, "scenery").some((item) => item.isInstancedMesh && item.geometry.type === "IcosahedronGeometry"), `${id}: no grey marks beside them`);
+    // What the page says: the key while the picture wears its colours, and a protein's own words.
+    const lens = { species: { ...scene.species.find((item) => item.id === id), cell: { parts } }, cells: { real: handles }, sizeMode: "real", selected: null, model: { get: () => null } };
+    const key = proteinKey(lens), [mesh] = crowd.part.meshes;
+    assert.deepEqual(key.rows.map((row) => row.label), parts.proteins.kinds.jobs.map((job) => job.label), id);
+    assert.equal(new Set(key.rows.map((row) => row.token)).size, key.rows.length, `${id}: a colour each`);
+    assert.equal(key.ribosomes.count, `${parts.ribosomes.toLocaleString("en-US")}, counted`);
+    mesh.userData.met = 3;
+    assert.equal(proteinNamed(lens, { id: null, object: mesh }).name, mesh.userData.marks[3].kind[0], id);
+    assert.equal(proteinKey({ ...lens, selected: "scale.cell" }), null);
+    crowd.part.dim = 1;
+    assert.deepEqual([proteinKey(lens), proteinNamed(lens, { id: null, object: mesh })], [null, null], `${id}: neither while they step back`);
+  }
+  // Colour says one thing at a time.
+  const calm = { colourBy: "biology" };
+  assert.ok(jobsShow(calm));
+  for (const said of [{ colourBy: "status" }, { flux: { flowing: true } }, { machine: { open: "ribosome" } }, { stagePlayer: { playing: true } }]) assert.ok(!jobsShow({ ...calm, ...said }), JSON.stringify(said));
 });
 
 test("the schematic picture of a bacterium stays as it was, but for its ribosomes: enlarged with the proteins, few, and round", () => {
@@ -260,7 +344,8 @@ test("what a frame costs at the cell's stop: draw calls and triangles under a ce
     "ecoli/schematic": { draws: 80, triangles: 850000, points: 0, segments: 1000 },
     "ecoli/real": { draws: 100, triangles: 700000, points: 12000, segments: 12000 },
     "syn3a/schematic": { draws: 70, triangles: 200000, points: 0, segments: 1000 },
-    "syn3a/real": { draws: 90, triangles: 200000, points: 12000, segments: 6000 },
+    // Its proteins by kind, 180 triangles each at Standard, are most of it (379,000), and the ribosomes among them about 100,000.
+    "syn3a/real": { draws: 90, triangles: 620000, points: 12000, segments: 6000 },
     "mpneumoniae/schematic": { draws: 70, triangles: 500000, points: 0, segments: 1000 },
     "mpneumoniae/real": { draws: 90, triangles: 300000, points: 12000, segments: 12000 },
   };
@@ -297,7 +382,9 @@ test("the card says in a short line what each mode draws of a bacterium, its pan
   assert.match(said("ecoli").Schematic, /its ribosomes enlarged as its proteins are, and so fewer/);
   assert.match(said("ecoli")["In a slab under the cut, to scale"], /No crowd of proteins is drawn, since the sources read for its file give no one count\./);
   assert.match(said("syn3a")["To scale"], /its membrane a textbook 4\.5 nm thick, its pumps 8\.4 nm across/);
-  assert.match(said("syn3a")["In a slab under the cut, to scale"], /: of its 77,028 protein molecules, 2,709 stand there\./);
+  assert.match(said("syn3a")["In a slab under the cut, to scale"], /2,106 proteins of 302 kinds stand there: the slice's share of the 60,400 that the estimates of 380 kinds come to/);
+  assert.match(said("syn3a")["Left out"], /^27 of the 455 kinds, which have no estimate\. The ribosome's own 52 kinds too: the ribosomes hold them\. 4 kinds whose side/);
+  assert.match(said("syn3a")["Proteins estimated, ribosomes counted"], /about 280 copies at the median, where 503 or 684 ribosomes were counted in the tomograms of one small cell\. The picture takes the 500 /);
   assert.match(said("mpneumoniae")["In a slab under the cut, to scale"], /: of its 120,700 protein molecules, 7,649 stand there\./);
   const human = { cells: { schematic: built("human", "schematic").handles, real: built("human", "real").handles }, sizeMode: "real" };
   assert.equal(CellLens.prototype.sizeNote.call({ ...human, sizeWords: CellLens.prototype.sizeWords }), null);

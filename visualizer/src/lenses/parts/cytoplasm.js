@@ -14,7 +14,7 @@ export default {
   draws: ["cytoplasm"],
   build(env) {
     const { ctx } = env;
-    const { real, style, parts, frame, outline, random, vacuole, inCytoplasm, scatter, seat, NUCLEUS, fine, nm, slab, body, inside, membraneNm } = env.layout;
+    const { real, style, parts, frame, outline, random, vacuole, inCytoplasm, scatter, seat, NUCLEUS, fine, nm, slab, body, inside, membraneNm, byKind } = env.layout;
     const chemistry = ctx.part("cytoplasm", outline.point(Math.atan2(-7.4, -3.9), -1.45, CUT + 0.15));
     const gelEdge = outline.ring(real ? -0.003 : -style.band * 0.72, real ? CUT - 0.0006 : CUT - 0.02, 16);
     const gel = new THREE.Mesh(
@@ -23,6 +23,8 @@ export default {
       chemistry.material({ hue: "bioCyto", opacity: real ? 0.42 : 0.3, side: THREE.DoubleSide, roughness: 0.12, depthWrite: false, rim: 0 })
     );
     gel.renderOrder = 3;
+    // Filled with the cell's own proteins, the slab stands on the cut face, so that the gel's tint does not lie over their colours.
+    if (byKind) gel.position.y -= slab;
     // Over the nucleus the cut face is the nucleus's own: a click there goes on to what is in it.
     if (parts.nucleus) gel.userData.pickFilter = (hit) => Math.hypot(hit.point.x / frame.u - NUCLEUS.x, hit.point.z / frame.u - NUCLEUS.z) > style.nucleusRadius;
     chemistry.add(gel);
@@ -39,8 +41,9 @@ export default {
     // only in a slab under the cut, as an electron tomogram shows a cell, since drawn whole they would hide it (Syn3A's
     // would cover its cut face more than six times over). In the slab, the share of the count that the slab's share of
     // the cell's volume holds; of the membrane's share, what the slab's ring of membrane holds. Each a mark about 5 nm
-    // across: neutral scenery, which cannot be chosen. Placed from a stream of chance of its own.
-    const crowd = fine && parts.proteins ? proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }) : null;
+    // across: neutral scenery, which cannot be chosen. Placed from a stream of chance of its own. Where the file names the
+    // proteins by kind they stand there as themselves, among the ribosomes (structures.js, proteins.js).
+    const crowd = fine && parts.proteins && !byKind ? proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }) : null;
     // Vesicles: scenery, so neutral glass. They belong to a cell with inner membranes.
     if (parts.nucleus) {
       const bubbles = real

@@ -61,6 +61,7 @@ import path from "node:path";
 import * as THREE from "three";
 import { buildCell, buildMolecules, buildTissue } from "../src/lenses/cell_parts.js";
 import { CellLens } from "../src/lenses/cell.js";
+import { instanced } from "../src/lenses/parts/geometry.js";
 import { cellTypeOf } from "../src/scene/entries.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -166,6 +167,12 @@ class Keeper {
         return standIn(`${zone}:${name}`, name, { kind: "part", bound: Boolean(entity && !lens.absent.has(entity.id)) }, anchor);
       },
       scale: (id, anchor) => standIn(`${zone}:scale:${id}`, `scale:${id}`, { kind: "scale", bound: Boolean(lens.model.get(id)) }, anchor),
+      // A cell's own proteins by kind (cell_dress.js, ProteinsPart): a mesh for each shape, its marks beside it.
+      proteins: (shapes, marks) => {
+        const part = standIn(`${zone}:proteins`, "proteins", { kind: "proteins" }), worn = part.material({ roughness: 0.55, rim: 0.2 });
+        shapes.forEach((shape, which) => part.add(instanced(shape, worn, marks.filter((mark) => mark.shape === which).map(({ position, turn, radius }) => ({ position, turn, scale: radius })))));
+        return part;
+      },
       known: (name) => lens.capabilityByPart.has(name),
       neutral: (options = {}) => keep.tag(new THREE.MeshStandardMaterial(), "neutral", options),
       neutralPoints: (options = {}) => keep.tag(new THREE.PointsMaterial(), "neutralPoints", options),
@@ -353,6 +360,12 @@ function buildSpecies(species, builds) {
       handles.molecule = buildMolecules(keep.context("molecules"), mode, handles.frame, lens.draws);
       first ??= handles;
       builds[`${species.id}/${mode}`] = { order: keep.order, parts: keep.numbers(), handles: handlesOf(handles) };
+      // A cell whose file names its proteins by kind, as it is drawn to scale without them: the picture it had, which no kind may move.
+      if (mode !== "real" || !cell.parts.proteins?.kinds) continue;
+      const bare = new Keeper(lens), { kinds, ...proteins } = cell.parts.proteins;
+      const plainly = buildCell(bare.context("cell"), bare.context("studs"), mode, { ...cell, parts: { ...cell.parts, proteins } });
+      plainly.molecule = buildMolecules(bare.context("molecules"), mode, plainly.frame, lens.draws);
+      builds[`${species.id}/${mode} without kinds`] = { order: bare.order, parts: bare.numbers(), handles: handlesOf(plainly) };
     }
     const tissue = lens.levels.tissue;
     if (tissue) {

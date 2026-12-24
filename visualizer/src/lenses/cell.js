@@ -23,6 +23,7 @@ import { CELL_LEVELS, CellLiquid } from "./cell_levels.js";
 import { R, CUT, buildCell, buildMolecules, buildTissue } from "./cell_parts.js";
 import { Part, cellContext, colourZone, makeZone, neutralOf, showZone } from "./cell_dress.js";
 import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf } from "./cell_layout.js";
+import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_words.js";
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
 import { middle, words } from "./cell_scenery.js";
@@ -750,7 +751,7 @@ export class CellLens {
       const drawn = entity.id === "scale.cell" ? this.sizeWords()?.drawn : null;
       const named = level && (level.label || level.note) ? { label: level.label || entity.label, note: [entity.note, level.note].filter(Boolean).join(" ") } : null;
       if (!named && !drawn) return entity;
-      return { ...entity, ...named, ...(drawn ? { sections: [...(entity.sections || []), { title: "As drawn", items: drawn.map(([label, text]) => ({ label, lines: [text] })) }] } : {}) };
+      return { ...entity, ...named, ...(drawn ? { sections: [...(entity.sections || []), { title: "As drawn", items: drawn.map(([label, text]) => ({ label, lines: [text] })) }, ...(this.cells.real.crowd?.kinds ? [{ title: "Its proteins by job, estimated", items: proteinJobs(this.cells.real.crowd) }] : [])] } : {}) };
     }
     const said = (this.cellType?.capabilities || this.species.cell.capabilities)?.[entity.id];
     // In a cell type of its own file, a capability may carry its word in this cell, beside the map's status (schema/CELL_TYPES.md).
@@ -803,6 +804,7 @@ export class CellLens {
       railNote: LEVELS.every(({ id }) => this.levels[id]) ? null : species.no_further_levels || null,
       together: (this.model.raw.model_groups || []).map((group) => ({ id: group.id, label: group.label, title: group.description })),
       togetherActive: this.together,
+      proteins: proteinKey(this), // the key to its own proteins' colours, while the picture wears them (ui/protein_key.js)
       flux: this.flux.legend(), // the Flux switch and what it shows, for the legend
       view: {
         colour: this.colourBy,
@@ -996,7 +998,7 @@ export class CellLens {
         schematic: cardLine,
         real: `To scale, a cell about ${width} across; small molecules are dots.`,
       },
-      drawn: [["Schematic", enlarged], ["To scale", scale], ["In a slab under the cut, to scale", slab]],
+      drawn: [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts) : [["In a slab under the cut, to scale", slab]])],
     };
   }
 
@@ -1021,6 +1023,11 @@ export class CellLens {
     const span = camera.position.distanceTo(centre) * Math.tan((camera.fov * Math.PI) / 360);
     const screen = this.stage.project(centre, new THREE.Vector3());
     return { x: screen.x, y: screen.y, radius: (R * 1.1 * u * this.stage.height) / (2 * span) };
+  }
+
+  /** The protein of its slice that a press or the pointer met, as its card says it. */
+  proteinAt(hit) {
+    return proteinNamed(this, hit);
   }
 
   get pickRoots() {
@@ -1421,6 +1428,7 @@ export class CellLens {
     const changed = this.fades() || staging || playing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
+    if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
     if (this.stage.reducedMotion) {

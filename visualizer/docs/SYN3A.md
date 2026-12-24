@@ -95,6 +95,20 @@ The drawing's numbers are a sphere 0.4 µm across, one membrane, no wall, no nuc
 chromosome of 543 thousand base pairs and 500 ribosomes. The width and the ribosome count
 are round numbers for the smaller measured cell, and the level's note says so.
 
+**Drawn to scale, a slice of the cell is filled with its own proteins, by kind** (the user, 24
+December 2026; `schema/SPECIES_SHAPES.md` fixes the form, `tools/build_syn3a_atlas.py` makes the
+rows from the tables below). The slice is 10 nm deep under the cut. Of the 455 kinds, 380 have an
+estimate and are none of the ribosome's own: each stands there by its estimated copies (Breuer
+and others 2019), sized from its length and coloured by its job, 2,106 proteins of 302 kinds in
+all, among the 71 ribosomes that the slice touches. Which kinds stand in it, and where, is one
+draw by lot. A protein is a plain globule, alone: the sources read here give neither its shape in
+the cell nor its partners. The 27 kinds with no estimate are left out, and the page says so.
+
+**Its proteins are estimated and its ribosomes counted, and the two do not agree.** The ribosome's
+own proteins are estimated at about 280 copies at the median, where 503 or 684 ribosomes were
+counted in the smaller cell. The picture takes the 500 of the species file, and leaves the
+ribosome's proteins to the ribosomes. The page says so in the cell's panel.
+
 **Two more numbers, cited here only.** The 2022 paper has 93 kinds of membrane protein
 making up roughly 9,000 of the 77,000 protein molecules, and its model takes 187 RNA
 polymerases. The paper is under a non-commercial licence (CC BY-NC-ND 4.0): these
