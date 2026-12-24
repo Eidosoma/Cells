@@ -3601,3 +3601,49 @@ What stands on them, and the rule for sizes, are the viewer lane's.
   Physarum's vacuole is worked out from an area measured in *Dictyostelium*; the membrane on each side of the human's and the mouse's
   reticulum is the viewer's own addition.
 - **On a phone, some names on a crowded plank stand well above their things**, joined to them by a short line.
+
+### The twenty-sixth head: the engine and laws refresh at `a50fe0086`, 24 December 2026
+
+One push over the twenty-fifth head, at the lead's one target commit, `a50fe0086` (D552). It needs a gate and a merge, and no decision.
+Everything is under `visualizer/`; no file the gate watches changes.
+
+**What it holds.**
+
+- **The made files, at that commit** (`data/engine/`, `data/laws/`, the map, the bench, the cards): 75 laws, six kinds and 40 operators as
+  before, 16 models where there were 15; 23 pieces and 4 models stated; two declared machines where there was one. The three exported files
+  are byte for byte the engine's. The Lean project's 189 claims are read from `lean/` at `1ead1ea9a`: all proved, 184 checked, 5 failed; two
+  of them changed, `moving-port-inventory` and `overlapping-field-exchange`.
+- **Four new parts on the map**: the coupled membrane and transport model (D549), the fused CUDA back end and the hybrid CPU and GPU executor
+  (D551), and recording and replay on the GPU (D552). The strict build places every engine file.
+- **The second declared machine**, `cells.machine.bacterial_flagellar_motor@1` (D547), beside the first on the map and on the bench's
+  flagellar motor: its form, the five pieces it runs on, what it leaves out, and that its four preparations give only the driving ion and the
+  steps in a turn. No bench species' own motor is said to be modelled, and the chimera is said not to be *E. coli*'s own. FR-13's machine in
+  three layers is still said not to be built. The bench's card counts the declared machines from the manifest.
+- **What came to run on a GPU** (D550) is said at live motor control, the exchange with the field, the reactions and the transporter, each with
+  its condition: XLA's deterministic flag, and refused without it. The cap of sixteen molecules on a side, the six new factors, the mended box
+  contact (D546, D547) and the history after a division by hand (D548) are said where they belong. No speed from D551 or D552 is shown.
+
+**How it was checked.**
+
+- **The Node release set at `ab4f57e3f`**, in three parts: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a folder of
+  a real run's output). Five of the rows read the runs of 17 November's gap-junction experiment, which were packed into an archive on
+  23 December: they were run on a copy unpacked for them (`EVIDENCE` names it), and without one they are passed over.
+- **The whole browser release set at `ab4f57e3f`**: 129 scenarios, 3,709 of 3,709 checks, all on the graphics card, in two runs. The first went
+  without the packed gap-junction runs and the package of 256 bodies, so that eight scenarios checked nothing, three checked a part, and the
+  set's own account of the spatial rows failed (19 rows lost). Those, and two more of the junctions, were run again with both at hand:
+  286 of 286, no row lost.
+- **What that showed is mended** (`5ea5b7218`, tools and a row only): the runner had counted the eight as passed, "0 of 0". A scenario that checks
+  nothing is counted apart now, and what one passed over is printed under it. Whoever runs the set needs that archive's `viewer` folders of
+  `dense-01`, `sheet-01`, `dev-06` and `fixture-02` unpacked, named by `EVIDENCE` and `GAP_FIXTURE`, and `CELLS_MEDIUM_256` for the 256 bodies.
+- **Fifteen scenarios that read what changed**, first, on the graphics card: 431 of 431 checks. The new parts were looked at wide and on a
+  phone; no text is smaller than it was.
+
+**For the lead, in the engine's own record and documents** (read at `a50fe0086`; none of it is mended in our words):
+
+- **The coupled membrane model is said two ways.** `standing.json` has it at `development`, "pending independent non-builder review and full
+  engine gate"; D549 records an audit that approved it and a gate that passed. The map gives both, each with its source, and makes no verdict.
+- The library's pages of `local_species_reactions@1` (a cap of 12), `continuum_field_exchange@1` and `ion_rotary_serial@1` (a GPU refused) are
+  behind D550. The reactions' design note still refuses a side above 12 (its row R4).
+- The scopes of the flagellar motor and of the field's exchange say "on CPU", where D550 admits a GPU under the flag.
+- `docs/CURRENT_PLAN.md` still lists the coupled membrane as the next milestone; `docs/FEATURE_REQUESTS.md` stands at D542; `AGENTS.md`
+  gives the tiers as 318, 204 and 96 files, where `tests/test_tiers.json` has 319, 216 and 112.
