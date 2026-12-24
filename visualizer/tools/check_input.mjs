@@ -859,6 +859,12 @@ try {
     const again = await kept();
     check(`proteins: with ${what} on they are one plain grey, as many as before, and the key is gone; then as they were`, other.colours === 1 && other.count === rest.count && !other.shown && again.colours === rest.colours && again.shown, JSON.stringify([other.colours, other.count, other.shown, again.colours, again.shown]));
   }
+  // The close-up of the membrane stands among them.
+  await evaluate(`${VIEWER}.current.goToScale("molecule")`);
+  await until(`${VIEWER}.current.activeStop === "molecule"`, 60);
+  await settled();
+  s = await kept();
+  check("proteins: in the close-up of the membrane, which stands among them, the key stands too, over no card, switch or name", s.shown && s.inside && !s.over.length, JSON.stringify([s.form, s.box, s.over]));
   // By touch, on a phone: a tap names one and chooses nothing; its button chooses; a tap elsewhere puts the name away.
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await page("Emulation.setTouchEmulationEnabled", { enabled: true });

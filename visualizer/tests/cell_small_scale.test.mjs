@@ -319,6 +319,8 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     assert.equal(proteinKey({ ...lens, selected: "scale.cell" }), null);
     crowd.part.dim = 1;
     assert.deepEqual([proteinKey(lens), proteinNamed(lens, { id: null, object: mesh })], [null, null], `${id}: neither while they step back`);
+    Object.assign(crowd.part, { dim: 0, seen: false });
+    assert.equal(proteinKey(lens), null, `${id}: no key where none is in sight`);
   }
   // Colour says one thing at a time.
   const calm = { colourBy: "biology" };

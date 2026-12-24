@@ -31,9 +31,13 @@ function make(viewer) {
     if (!on.includes(name)) hide(viewer);
     if (!on.includes(key)) open(viewer, false);
   }, { signal, capture: true });
-  // Escape puts the name away first, wherever the keyboard is; the same protein is not named again until the pointer has left it.
+  // Escape puts the name away first, wherever the keyboard is, then closes the folded key. The same protein is not named again until the pointer has left it.
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || name.hidden) return;
+    if (event.key !== "Escape" || (name.hidden && !key.classList.contains("is-open"))) return;
+    if (name.hidden) {
+      open(viewer, false);
+      toggle.focus({ preventScroll: true });
+    }
     viewer.proteins.away = viewer.proteins.shown;
     hide(viewer);
     event.stopImmediatePropagation();
@@ -61,6 +65,7 @@ function hide(viewer) {
 
 /** Draw the key as the lens's chrome gives it, or put it away (null). */
 export function renderProteinKey(viewer, given) {
+  viewer.frame.classList.toggle("among-proteins", Boolean(viewer.current?.cells?.[viewer.current.sizeMode]?.crowd?.kinds)); // coloured or grey
   if (!viewer.proteins && !given) return;
   const box = (viewer.proteins ??= make(viewer)), same = JSON.stringify(given) === box.given;
   box.key.hidden = !given;
@@ -99,6 +104,7 @@ function fit(viewer) {
   if (narrow) box.key.classList.add("is-folded");
   else for (const step of less) if (top + box.key.offsetHeight + tall + GAP > floor) box.key.classList.add(step);
   if (box.key.classList.contains("is-folded")) box.key.classList.remove("is-short", "is-tight"); // opened, it says all of it
+  else open(viewer, false); // a window made larger: it stands unfolded, and nothing gives way to it
   const under = top + box.key.offsetHeight + GAP;
   frame.style.setProperty("--rail-top", `${Math.max(under, (origin.height - rail.offsetHeight) / 2)}px`);
 }
@@ -163,6 +169,8 @@ export const PROTEIN_KEY_CSS = `
 .protein-name .protein-title { overflow-wrap: anywhere; }
 .protein-job { display: flex; align-items: center; gap: 7px; font-weight: 500; }
 .protein-source { font-size: 12px; color: var(--muted); }
+/* A note written in the picture stands on many colours there: it has the ground that a name has. */
+.among-proteins .label-note { color: var(--fg); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
 .protein-within { pointer-events: auto; justify-self: start; min-height: 44px; margin: 3px 0 -4px; padding: 0 2px; font-weight: 500; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 761px) {
   .has-proteins:not(.has-panel) .rail { top: var(--rail-top, 50%); transform: none; }

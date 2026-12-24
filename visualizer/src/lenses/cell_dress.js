@@ -228,11 +228,13 @@ export class ProteinsPart extends Part {
     }
   }
 
-  /** Follow what the page shows now: whether colour says the jobs, and whether they step back. Returns whether anything changed. */
+  /** Follow what the page shows now: whether colour says the jobs, whether they step back, and whether they are in the picture at all. Returns whether anything changed. */
   follow() {
     const { lens } = this, jobs = jobsShow(lens), back = Boolean(lens.isolate || lens.together || (lens.selected && lens.model.get(lens.selected)?.kind === "capability"));
-    if (!this.palette || (jobs === this.jobs && back === this.dim)) return false;
+    const seen = this.zone.fade > 0.05; // not from so far away that the cell has given way to its sheet
+    if (!this.palette || (jobs === this.jobs && back === this.dim && seen === this.seen)) return false;
     this.dim = back;
+    this.seen = seen;
     if (jobs !== this.jobs) this.colour(this.palette);
     this.look(Math.max(0, this.zone.fade), back, false);
     return true;

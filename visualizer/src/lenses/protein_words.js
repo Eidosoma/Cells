@@ -20,10 +20,10 @@ function jobsOf(kinds) {
   });
 }
 
-/** The key to the colours, while the picture wears them: null where the cell has no proteins by kind, or colour says something else now. */
+/** The key to the colours, while the picture wears them: null where the cell has no proteins by kind or they are out of sight, and while colour says something else. */
 export function proteinKey(lens) {
   const crowd = lens.cells?.[lens.sizeMode]?.crowd, part = crowd?.part;
-  if (!part?.jobs || part.dim || lens.selected) return null;
+  if (!part?.jobs || part.dim || part.seen === false || lens.selected) return null;
   const { kinds } = crowd, given = (lens.cellType?.parts || lens.species.cell.parts).ribosomes, jobs = jobsOf(kinds);
   const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(...jobs.map(({ copies }) => copies)))) - 2); // estimates, all rounded alike: the largest to three digits
   return {
