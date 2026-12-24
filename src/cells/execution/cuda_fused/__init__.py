@@ -2,6 +2,7 @@
 
 from .codegen import emit_graph_header, render_graph_header
 from .engine import (
+    DEFAULT_AUTO_WARP_MAX_BATCH,
     EVENT_COL,
     EVENT_NAMES,
     VIEW_NAMES,
@@ -11,6 +12,7 @@ from .engine import (
     CudaExecutionError,
     FusedCudaEngine,
     MultiGpuFusedEngine,
+    compute_auto_warp_max_batch,
     make_event_names,
     make_view_names,
     resolve_kernel_mode,
@@ -94,6 +96,7 @@ __all__ = [
     "CudaExecutionError",
     "CudaToolchain",
     "CudaToolchainError",
+    "DEFAULT_AUTO_WARP_MAX_BATCH",
     "DEFAULT_CHEBYSHEV_BASE",
     "DEFAULT_CHEBYSHEV_DEGREE",
     "DEFAULT_CHEBYSHEV_HI",
@@ -137,6 +140,7 @@ __all__ = [
     "build_chebyshev_grid",
     "build_minimal_swimmer_ir",
     "chebyshev_lobatto_knots",
+    "compute_auto_warp_max_batch",
     "default_cache_dir",
     "default_motor_bound_rate",
     "detect_arch",

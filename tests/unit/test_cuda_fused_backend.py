@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import ctypes as ct
 import json
 import math
 import re
@@ -13,11 +14,13 @@ import numpy as np
 import pytest
 
 from cells.execution.cuda_fused import (
+    DEFAULT_AUTO_WARP_MAX_BATCH,
     DEFAULT_VIZ_CHANNELS,
     EVENT_COL,
     SCHEMA_VERSION,
     VIEW_ROW,
     ChebyshevPolicyTable,
+    CudaDeviceInfo,
     CudaExecutionError,
     CudaToolchainError,
     FusedCudaEngine,
@@ -27,6 +30,7 @@ from cells.execution.cuda_fused import (
     PhiloxTapeSpec,
     PolicyMode,
     PrecomputedTapes,
+    PtxasDiagnostics,
     RecordingPolicy,
     WorldFieldMode,
     WorldFieldParams,
@@ -34,6 +38,7 @@ from cells.execution.cuda_fused import (
     barycentric_weights,
     build_chebyshev_grid,
     build_minimal_swimmer_ir,
+    compute_auto_warp_max_batch,
     default_motor_bound_rate,
     discover_cuda_candidates,
     emit_graph_header,
@@ -785,13 +790,50 @@ def test_philox4x32_10_cpu_determinism_and_overflow_refusal() -> None:
 
 
 def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
+    # Wave 0: dynamic SM-aware auto_warp_max_batch helper, overrides, & CudaDeviceInfo
+    assert DEFAULT_AUTO_WARP_MAX_BATCH == 896
+    for sm_in, expected in (
+        (None, 896),
+        (16, 256),
+        (58, 928),
+        (64, 1024),
+        (132, 1024),
+        (np.int64(58), 928),
+    ):
+        assert compute_auto_warp_max_batch(sm_in) == expected
+    for bad_sm in (0, -1, -58, True, False, np.bool_(True), "58", 58.0):
+        with pytest.raises(ValueError):
+            compute_auto_warp_max_batch(bad_sm)  # type: ignore[arg-type]
+
     assert resolve_kernel_mode(1, "auto") == 1
     assert resolve_kernel_mode(16, "auto") == 1
     assert resolve_kernel_mode(256, "auto") == 1
-    assert resolve_kernel_mode(512, "auto") == 0
+    assert resolve_kernel_mode(512, "auto") == 1
+    assert resolve_kernel_mode(896, "auto") == 1
+    assert resolve_kernel_mode(897, "auto") == 0
     assert resolve_kernel_mode(11136, "auto") == 0
+    assert resolve_kernel_mode(512, "auto", auto_warp_max_batch=511) == 0
+    assert resolve_kernel_mode(511, "auto", auto_warp_max_batch=511) == 1
+    assert resolve_kernel_mode(1, "auto", auto_warp_max_batch=0) == 0
     assert resolve_kernel_mode(16, "thread") == 0
     assert resolve_kernel_mode(10000, "warp") == 1
+    # SM-aware crossover & explicit override precedence
+    for sm_cnt, thresh in ((16, 256), (58, 928), (132, 1024)):
+        assert resolve_kernel_mode(thresh, "auto", sm_count=sm_cnt) == 1
+        assert resolve_kernel_mode(thresh + 1, "auto", sm_count=sm_cnt) == 0
+    assert resolve_kernel_mode(300, "auto", auto_warp_max_batch=200, sm_count=132) == 0
+    assert resolve_kernel_mode(300, "auto", auto_warp_max_batch=400, sm_count=16) == 1
+    for bad_override in (-1, True, False, np.bool_(False), "512", 512.0):
+        with pytest.raises(ValueError):
+            resolve_kernel_mode(16, "auto", auto_warp_max_batch=bad_override)  # type: ignore[arg-type]
+    for bad_sm in (0, -1, True, "58"):
+        with pytest.raises(ValueError):
+            resolve_kernel_mode(16, "auto", sm_count=bad_sm)  # type: ignore[arg-type]
+
+    info_default = CudaDeviceInfo(0, 8, 9, 58, 48 * 1024 * 1024, 24 * 1024**3)
+    assert info_default.max_optin_smem_bytes == 0
+    info_optin = CudaDeviceInfo(1, 9, 0, 132, 50 * 1024 * 1024, 96 * 1024**3, 232448)
+    assert info_optin.max_optin_smem_bytes == 232448
 
     # Generic L2 chunking (without SM count)
     plan_l4 = plan_l2_batch_chunk(136, 13, 23, 15, 438, 5, 20000, l2_cache_bytes=48 * 1024 * 1024)
@@ -947,6 +989,131 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
     sub_tabs, local_tids = _slice_tables_for_indices(dummy_tables, tids, groups[0])
     assert sub_tabs is not None and local_tids is not None
     assert len(sub_tabs) == 2 and set(local_tids.tolist()) == {0, 1}
+
+    # Mocked heterogeneous MultiGpuFusedEngine & FusedCudaEngine per-device cache/dispatch (CPU)
+    import cells.execution.cuda_fused.engine as _eng_mod
+
+    device_props = {
+        0: (8, 9, 16, 6 * 1024 * 1024, 8 * 1024**3, 101376),
+        1: (9, 0, 58, 48 * 1024 * 1024, 24 * 1024**3, 232448),
+    }
+    info_calls: dict[int, int] = {0: 0, 1: 0}
+    rhs_launches: list[tuple[int, int, int]] = []
+    traj_launches: list[tuple[int, int, int]] = []
+
+    class _FakeFn:
+        def __init__(self, fn) -> None:
+            self._fn = fn
+            self.argtypes: list[object] = []
+            self.restype: object = None
+
+        def __call__(self, *args):
+            return self._fn(*args)
+
+    class _FakeDll:
+        def __init__(self) -> None:
+            def _get_dev_count() -> int:
+                return len(device_props)
+
+            def _get_dev_info(dev, sm_maj, sm_min, sm_cnt, l2_b, mem_b, optin_b) -> int:
+                info_calls[int(dev)] += 1
+                maj, mn, sm, l2, mem, optin = device_props[int(dev)]
+                sm_maj._obj.value = maj
+                sm_min._obj.value = mn
+                sm_cnt._obj.value = sm
+                l2_b._obj.value = l2
+                mem_b._obj.value = mem
+                optin_b._obj.value = optin
+                return 0
+
+            def _eval_rhs(dev, b_sz, km, *rest) -> int:
+                rhs_launches.append((int(dev), int(b_sz), int(km)))
+                status_ptr = rest[-2]
+                ct.memset(status_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
+                return 0
+
+            def _run_traj(dev, b_sz, _world, _ni, _h, _st, _et, _ch, km, *rest) -> int:
+                traj_launches.append((int(dev), int(b_sz), int(km)))
+                err_ptr = rest[-2]
+                ct.memset(err_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
+                return 0
+
+            self.cells_cf_get_device_count = _FakeFn(_get_dev_count)
+            self.cells_cf_get_device_info = _FakeFn(_get_dev_info)
+            self.cells_cf_generate_tapes = _FakeFn(lambda *args: 0)
+            self.cells_cf_eval_rhs_batch = _FakeFn(_eval_rhs)
+            self.cells_cf_run_trajectories_batch = _FakeFn(_run_traj)
+
+    fake_dll = _FakeDll()
+    fake_tc = type("_FakeTc", (), {"arch_profile": arch_profile_for("sm_89")})()
+
+    # Invalid explicit auto_warp_max_batch fails closed before toolchain discovery
+    for bad_ov in (-1, True, "512"):
+        with pytest.raises(ValueError):
+            FusedCudaEngine(ir_min, auto_warp_max_batch=bad_ov)  # type: ignore[arg-type]
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            FusedCudaEngine,
+            "_build",
+            lambda self: (Path("fake.so"), 0.0, "fakeid", PtxasDiagnostics("", ())),
+        )
+        mp.setattr(_eng_mod.ct, "CDLL", lambda path: fake_dll)
+
+        multi_het = MultiGpuFusedEngine(ir_min, devices=(0, 1), toolchain=fake_tc)
+        assert len(fake_dll.cells_cf_get_device_info.argtypes) == 7
+        assert multi_het.primary.auto_warp_max_batch == 256
+        assert multi_het.device_infos[0].max_optin_smem_bytes == 101376
+        assert multi_het.device_infos[1].max_optin_smem_bytes == 232448
+        assert multi_het.auto_warp_max_batch_by_device == {0: 256, 1: 928}
+        assert info_calls == {0: 1, 1: 1}
+
+        # eval_rhs applies target device's SM-aware threshold (B=300: dev0->thread, dev1->warp)
+        x300 = np.repeat(ir_min.signal0[None, :], 300, axis=0)
+        d300 = np.zeros((300, ir_min.n_pools), dtype=np.float64)
+        g300 = np.full(300, 18.5, dtype=np.float64)
+        dir300 = np.zeros((300, ir_min.n_shafts), dtype=np.float64)
+        n300 = np.zeros(300, dtype=np.float64)
+        multi_het.primary.eval_rhs(x300, d300, g300, dir300, n300, device_id=0)
+        multi_het.primary.eval_rhs(x300, d300, g300, dir300, n300, device_id=1)
+        assert rhs_launches == [(0, 300, 0), (1, 300, 1)]
+
+        # Heterogeneous multi-GPU run (B=600 -> 300/shard): dev0 uses thread (0), dev1 uses warp (1)
+        res_het = multi_het.run_trajectories(
+            keys=list(range(600)),
+            signs=[0] * 600,
+            policies=[PolicyMode.CLOSED_LOOP] * 600,
+            seconds=0.0125,
+            tier="endpoint",
+            record_events=False,
+        )
+        assert dict((d, (b, km)) for d, b, km in traj_launches) == {
+            0: (300, 0),
+            1: (300, 1),
+        }
+        assert res_het.metadata["auto_warp_max_batch"] in (256, 928)
+        # Cached device info never re-queries cudaGetDeviceProperties across repeated launches
+        assert info_calls == {0: 1, 1: 1}
+
+        # Explicit auto_warp_max_batch=0 forces thread mode on all devices
+        traj_launches.clear()
+        multi_ov0 = MultiGpuFusedEngine(
+            ir_min, devices=(0, 1), toolchain=fake_tc, auto_warp_max_batch=0
+        )
+        assert multi_ov0.auto_warp_max_batch_by_device == {0: 0, 1: 0}
+        res_ov0 = multi_ov0.run_trajectories(
+            keys=[1, 2, 3, 4],
+            signs=[0] * 4,
+            policies=[PolicyMode.CLOSED_LOOP] * 4,
+            seconds=0.0125,
+            tier="endpoint",
+            record_events=False,
+        )
+        assert dict((d, (b, km)) for d, b, km in traj_launches) == {
+            0: (2, 0),
+            1: (2, 0),
+        }
+        assert res_ov0.metadata["auto_warp_max_batch"] == 0
 
 
 def test_codegen_emits_valid_fused_header_both_with_and_without_sites(tmp_path: Path) -> None:
@@ -1244,6 +1411,8 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     eng_nofma = FusedCudaEngine(ir, fmad=False, cache_dir=cache)
     eng_fma = FusedCudaEngine(ir, fmad=True, cache_dir=cache)
     assert eng_fma.device_count >= 1
+    assert eng_fma.device_info.max_optin_smem_bytes > 0
+    assert eng_fma.auto_warp_max_batch == compute_auto_warp_max_batch(eng_fma.device_info.sm_count)
     assert eng_fma.ptxas_diagnostics.max_registers > 0
 
     # Mutating IR via dataclasses.replace (stale ir.sha256) must NOT collide in cache key
@@ -1499,6 +1668,7 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
             and r_st.applied is None
         )
         assert r_st.metadata["unmeasured_fields"] == ()
+        assert r_st.metadata["auto_warp_max_batch"] == eng_fma.auto_warp_max_batch
         assert r_vz.viz_frames is not None and r_vz.viz_times_s is not None
         assert r_vz.proposed is None and r_vz.applied is None
         assert r_fr.proposed is not None and r_fr.applied is not None

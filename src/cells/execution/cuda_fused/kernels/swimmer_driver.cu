@@ -3,8 +3,8 @@
 //   - On-GPU Philox-4x32-10 event tape generation (headings, kicks, noise, sorted motor marks),
 //   - Full batched multi-step trajectory integration with all 4 neutral command policies
 //     (closed_loop, fixed_baseline, imposed_schedule, 16-knot barycentric Chebyshev lookup),
-//   - Dual dispatch: coalesced SoA thread-per-cell (B >= 512) and SMEM-resident 32-lane
-//     warp-per-cell (B = 1..256, warps_per_block = 1),
+//   - Dual dispatch: coalesced SoA thread-per-cell (B > auto_warp_max_batch) and
+//     SMEM-resident 32-lane warp-per-cell (B <= auto_warp_max_batch, warps_per_block = 1),
 //   - Exact-log audit mode vs zero-division cached-log secant heat,
 //   - CUDA Graph (cudaGraph_t / cudaGraphExec_t) outer window pipeline,
 //   - Multi-GPU device selection via cudaSetDevice(device_id) and separate CUDA-event timings.
@@ -1852,7 +1852,7 @@ void launch_advance(
             db, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv
         );
     } else {
-        // warps_per_blk = 1 spreads small/medium batches (B = 1..256) across all SMs
+        // warps_per_blk = 1 spreads small/medium batches (B <= auto_warp_max_batch) across all SMs
         const int warps_per_blk = 1;
         const size_t smem_bytes = sizeof(WarpSwimSmem) * warps_per_blk;
         const int blocks = (db.B + warps_per_blk - 1) / warps_per_blk;
@@ -1939,7 +1939,8 @@ extern "C" int cells_cf_get_device_info(
     int* sm_minor_out,
     int* sm_count_out,
     int* l2_bytes_out,
-    long long* total_mem_out
+    long long* total_mem_out,
+    long long* max_optin_smem_out
 ) {
     cudaDeviceProp prop{};
     CUDA_CHECK(cudaGetDeviceProperties(&prop, device_id));
@@ -1948,6 +1949,9 @@ extern "C" int cells_cf_get_device_info(
     if (sm_count_out) *sm_count_out = prop.multiProcessorCount;
     if (l2_bytes_out) *l2_bytes_out = prop.l2CacheSize;
     if (total_mem_out) *total_mem_out = static_cast<long long>(prop.totalGlobalMem);
+    if (max_optin_smem_out) {
+        *max_optin_smem_out = static_cast<long long>(prop.sharedMemPerBlockOptin);
+    }
     return 0;
 }
 

@@ -4,8 +4,10 @@ Provides:
 - Content-addressed atomic compiled ``.so`` caching keyed by rendered header
   bytes (eliminating stale-hash collisions), SM arch, FMA mode, register cap,
   NVCC version, and codegen/kernel source hashes,
-- Auto-dispatch between coalesced SoA ``thread-per-cell`` (``B >= 512``) and
-  SMEM-resident 32-lane ``warp-per-cell`` (``B < 512``, e.g. ``B = 1..256``),
+- Dynamic SM-aware auto-dispatch between coalesced SoA ``thread-per-cell``
+  (``B > auto_warp_max_batch``) and SMEM-resident 32-lane ``warp-per-cell``
+  (``B <= auto_warp_max_batch``, with ``min(1024, 16 * sm_count)`` and ``896``
+  fallback when no CUDA runtime ``sm_count`` is supplied),
 - SM-wave-aligned L2/VRAM-aware batch chunking with local Chebyshev table
   remapping and true outer whole-call wall timing,
 - Outer ``cudaGraph_t`` window pipeline capture (thread-local capture mode for
@@ -214,21 +216,60 @@ def validate_clocks(
     return n_issues, 2 * n_issues, step_ticks, exchange_ticks, h_phys
 
 
+DEFAULT_AUTO_WARP_MAX_BATCH = 896  # Fallback when no CUDA runtime sm_count is supplied
+
+
+def compute_auto_warp_max_batch(sm_count: int | None) -> int:
+    """Return ``min(1024, 16 * sm_count)``, or ``896`` when ``sm_count is None``."""
+    if sm_count is None:
+        return DEFAULT_AUTO_WARP_MAX_BATCH
+    if isinstance(sm_count, (bool, np.bool_)) or not isinstance(sm_count, (int, np.integer)):
+        raise ValueError(f"sm_count must be a positive integer or None, got {sm_count!r}")
+    sm = int(sm_count)
+    if sm <= 0:
+        raise ValueError(f"sm_count must be a positive integer, got {sm_count!r}")
+    return min(1024, 16 * sm)
+
+
+def _validate_auto_warp_max_batch(value: int) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(
+            f"auto_warp_max_batch must be a non-negative integer or None, got {value!r}"
+        )
+    out = int(value)
+    if out < 0:
+        raise ValueError(f"auto_warp_max_batch must be a non-negative integer, got {value!r}")
+    return out
+
+
 def resolve_kernel_mode(
     batch_size: int,
     kernel_mode: int | str = "auto",
     *,
-    auto_warp_max_batch: int = 511,
+    auto_warp_max_batch: int | None = None,
+    sm_count: int | None = None,
 ) -> int:
     """Resolve ``kernel_mode`` into ``0`` (thread-per-cell) or ``1`` (warp-per-cell).
 
-    In ``auto`` mode: ``B < 512`` (including ``B = 1..256``) uses 32-lane SMEM
-    warp-per-cell; ``B >= 512`` uses coalesced SoA thread-per-cell.
+    In ``auto`` mode, when ``auto_warp_max_batch`` is ``None``, the crossover is
+    ``compute_auto_warp_max_batch(sm_count)`` (``min(1024, 16 * sm_count)``, or
+    ``896`` when ``sm_count is None``): ``B <= threshold`` uses 32-lane SMEM
+    warp-per-cell (``1``) and ``B > threshold`` uses coalesced SoA thread-per-cell
+    (``0``). An explicit non-negative ``auto_warp_max_batch`` always overrides
+    ``sm_count`` (``0`` forces thread mode for all ``B >= 1``).
     """
+    threshold: int | None = (
+        None
+        if auto_warp_max_batch is None
+        else _validate_auto_warp_max_batch(auto_warp_max_batch)
+    )
     if isinstance(kernel_mode, str):
         key = kernel_mode.strip().lower()
         if key == "auto":
-            return 1 if int(batch_size) <= int(auto_warp_max_batch) else 0
+            eff_threshold = (
+                compute_auto_warp_max_batch(sm_count) if threshold is None else threshold
+            )
+            return 1 if int(batch_size) <= eff_threshold else 0
         if key in ("thread", "thread_per_cell", "soa"):
             return 0
         if key in ("warp", "warp_per_cell", "smem"):
@@ -338,6 +379,7 @@ class CudaDeviceInfo:
     sm_count: int
     l2_cache_bytes: int
     total_global_mem_bytes: int
+    max_optin_smem_bytes: int = 0
 
 
 @dataclass
@@ -928,18 +970,24 @@ class FusedCudaEngine:
         device_id: int = 0,
         toolchain: CudaToolchain | None = None,
         cache_dir: Path | None = None,
-        auto_warp_max_batch: int = 511,
+        auto_warp_max_batch: int | None = None,
     ) -> None:
         report = ir.verify()
         if not report.ok:
             raise ValueError(f"Refusing to build CUDA engine for invalid IR: {report.errors}")
+        self._auto_warp_max_batch_override: int | None = (
+            None
+            if auto_warp_max_batch is None
+            else _validate_auto_warp_max_batch(auto_warp_max_batch)
+        )
         self.ir = ir
         self._has_explicit_default_world = default_world is not None
         self.default_world = default_world or WorldFieldParams.constant_bath(18.5)
         self.fmad = bool(fmad)
         self.maxrregcount = maxrregcount
         self.device_id = int(device_id)
-        self.auto_warp_max_batch = int(auto_warp_max_batch)
+        self._dev_lock = threading.Lock()
+        self._device_info_cache: dict[int, CudaDeviceInfo] = {}
         self.cache_dir = Path(cache_dir) if cache_dir is not None else default_cache_dir()
         self.tc = toolchain or find_toolchain()
 
@@ -956,7 +1004,8 @@ class FusedCudaEngine:
             raise CudaExecutionError(
                 f"Requested CUDA device {self.device_id} out of range [0, {n_dev})"
             )
-        self.device_info = self.get_device_info(self.device_id)
+        self.device_info = self._get_cached_device_info(self.device_id)
+        self.auto_warp_max_batch = self.effective_auto_warp_max_batch(self.device_id)
 
     def _build(self) -> tuple[Path, float, str, PtxasDiagnostics]:
         header_src = render_graph_header(self.ir)
@@ -1016,7 +1065,7 @@ class FusedCudaEngine:
         self.dll.cells_cf_get_device_count.argtypes = []
         self.dll.cells_cf_get_device_count.restype = ct.c_int
 
-        self.dll.cells_cf_get_device_info.argtypes = [ct.c_int, ip, ip, ip, ip, llp]
+        self.dll.cells_cf_get_device_info.argtypes = [ct.c_int, ip, ip, ip, ip, llp, llp]
         self.dll.cells_cf_get_device_info.restype = ct.c_int
 
         self.dll.cells_cf_generate_tapes.argtypes = [
@@ -1064,6 +1113,7 @@ class FusedCudaEngine:
         sm_cnt = ct.c_int(0)
         l2_b = ct.c_int(0)
         mem_b = ct.c_longlong(0)
+        optin_smem_b = ct.c_longlong(0)
         rc = self.dll.cells_cf_get_device_info(
             dev,
             ct.byref(sm_maj),
@@ -1071,6 +1121,7 @@ class FusedCudaEngine:
             ct.byref(sm_cnt),
             ct.byref(l2_b),
             ct.byref(mem_b),
+            ct.byref(optin_smem_b),
         )
         if rc != 0:
             raise CudaExecutionError(f"cells_cf_get_device_info(device={dev}) failed with rc={rc}")
@@ -1081,7 +1132,26 @@ class FusedCudaEngine:
             sm_count=int(sm_cnt.value),
             l2_cache_bytes=int(l2_b.value),
             total_global_mem_bytes=int(mem_b.value),
+            max_optin_smem_bytes=int(optin_smem_b.value),
         )
+
+    def _get_cached_device_info(self, device_id: int | None = None) -> CudaDeviceInfo:
+        dev = self.device_id if device_id is None else int(device_id)
+        with self._dev_lock:
+            cached = self._device_info_cache.get(dev)
+            if cached is not None:
+                return cached
+            info = self.get_device_info(dev)
+            self._device_info_cache[dev] = info
+            return info
+
+    def effective_auto_warp_max_batch(self, device_id: int | None = None) -> int:
+        """Return the effective auto warp-mode batch threshold for ``device_id``."""
+        if self._auto_warp_max_batch_override is not None:
+            return self._auto_warp_max_batch_override
+        dev_info = self._get_cached_device_info(device_id)
+        sm_arg = None if dev_info.sm_count == 0 else dev_info.sm_count
+        return compute_auto_warp_max_batch(sm_arg)
 
     def _validate_tape_spec(self, tape_spec: PhiloxTapeSpec) -> None:
         if tape_spec.n_shafts != self.ir.n_shafts:
@@ -1303,8 +1373,12 @@ class FusedCudaEngine:
         if g_uM.shape != (B,) or directions.shape != (B, self.ir.n_shafts) or noise.shape != (B,):
             raise ValueError("Input g_uM, directions, or noise shape mismatch")
 
-        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=self.auto_warp_max_batch)
         dev = self.device_id if device_id is None else int(device_id)
+        km = resolve_kernel_mode(
+            B,
+            kernel_mode,
+            auto_warp_max_batch=self.effective_auto_warp_max_batch(dev),
+        )
         out_deriv = np.empty((B, self.ir.n_internal + self.ir.n_pools), dtype=np.float64)
         out_rates = np.empty((B, self.ir.n_reactions + self.ir.n_cycles), dtype=np.float64)
         out_extras = np.empty((B, 13), dtype=np.float64)
@@ -1590,8 +1664,9 @@ class FusedCudaEngine:
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
         dev = self.device_id if device_id is None else int(device_id)
-        dev_info = self.device_info if dev == self.device_id else self.get_device_info(dev)
-        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=self.auto_warp_max_batch)
+        dev_info = self._get_cached_device_info(dev)
+        eff_auto_warp = self.effective_auto_warp_max_batch(dev)
+        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=eff_auto_warp)
 
         # Duration- & recording-tier-aware L2/VRAM batch chunking
         l2_bytes = dev_info.l2_cache_bytes or self.tc.arch_profile.l2_cache_bytes
@@ -1985,6 +2060,7 @@ class FusedCudaEngine:
             "viz_hz": (_FRAME_HZ / eff_viz_stride) if eff_viz_stride > 0 else None,
             "switch_events_overflow": sw_overflow,
             "kernel_mode": "thread" if km == 0 else "warp",
+            "auto_warp_max_batch": int(eff_auto_warp),
             "device_id": dev,
             "n_parts": 1,
         }
@@ -2298,6 +2374,7 @@ class MultiGpuFusedEngine:
         maxrregcount: int | None = None,
         toolchain: CudaToolchain | None = None,
         cache_dir: Path | None = None,
+        auto_warp_max_batch: int | None = None,
     ) -> None:
         self.primary = FusedCudaEngine(
             ir,
@@ -2307,6 +2384,7 @@ class MultiGpuFusedEngine:
             device_id=0,
             toolchain=toolchain,
             cache_dir=cache_dir,
+            auto_warp_max_batch=auto_warp_max_batch,
         )
         n_dev = self.primary.device_count
         if devices is None:
@@ -2323,6 +2401,13 @@ class MultiGpuFusedEngine:
                 if not (0 <= d < n_dev):
                     raise CudaExecutionError(f"Requested CUDA device {d} out of range [0, {n_dev})")
             self.devices = dev_t
+        self.device_infos: dict[int, CudaDeviceInfo] = {}
+        self.auto_warp_max_batch_by_device: dict[int, int] = {}
+        for dev_id in dict.fromkeys(self.devices):
+            self.device_infos[dev_id] = self.primary._get_cached_device_info(dev_id)
+            self.auto_warp_max_batch_by_device[dev_id] = (
+                self.primary.effective_auto_warp_max_batch(dev_id)
+            )
 
     def run_trajectories(
         self,
