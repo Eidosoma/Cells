@@ -38,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+import warnings
 from dataclasses import replace
 from pathlib import Path
 
@@ -1787,6 +1788,67 @@ def test_fail_closed_refusals_and_planted_faults(tmp_path):
             [0.0, dt_f],
             spec_f_unobs,
         )
+
+    # (f) E3 regression: changes[0]-only specs with finite energy & valid check_steps but
+    #     overflowing ||F_v|| or ||F_v||^2 / eta_v (dP=1e160 @ dt=1e-170 AND eta=1e-200,
+    #     dP=1e60 @ dt=1e-270) fail closed across check_values (steps=None and steps=...),
+    #     validate_checkpoint, write_snapshot, and zero-step run(sp0, ckpt_end0).
+    for case_tag, friction_val, dp_val, dt0 in (
+        ("dp1e160", 1.0, 1e160, 1e-170),
+        ("eta1e-200-dp1e60", 1e-200, 1e60, 1e-270),
+    ):
+        def_c0 = _padded_def(
+            v,
+            f,
+            species=sp_inert_f,
+            initial_surface_amounts={"A": 0.0, "B": 0.0},
+            kappa=0.0,
+            friction=friction_val,
+            area_modulus=0.0,
+            volume_modulus=0.0,
+            pressure_difference=dp_val,
+            dt=dt0,
+            end_time=dt0,
+            observation_times=[0.0],
+            solver="rk4",
+            jit=True,
+        )
+        sp0 = parse_spec(def_c0)
+        init0 = initialise(sp0)
+        ckpt_end0 = replace(init0, time=dt0, step_index=1, event_index=0)
+        hist0 = cmt.CoupledMembraneState(
+            *(np.repeat(np.asarray(a)[None], 2, axis=0) for a in init0.state)
+        )
+        with pytest.raises(NumericalError, match="force or dissipation"):
+            cmt.check_values(init0.state, sp0)
+        with pytest.raises(NumericalError, match="force or dissipation"):
+            cmt.check_values(hist0, sp0, steps=np.arange(2))
+        with pytest.raises(NumericalError, match="force or dissipation"):
+            validate_checkpoint(sp0, ckpt_end0)
+        c0_snap_dir = tmp_path / f"changes0-ovf-snap-{case_tag}"
+        with pytest.raises(NumericalError, match="force or dissipation"):
+            write_snapshot(c0_snap_dir, sp0, ckpt_end0)
+        assert not c0_snap_dir.exists()
+        with pytest.raises(NumericalError, match="force or dissipation"):
+            run(sp0, ckpt_end0)
+
+    # (g) E4 regression: direct observe_history with invalid (<=0, inf, NaN) active friction fails
+    #     closed with NumericalError and emits zero RuntimeWarnings.
+    for bad_eta_val in (0.0, -1.0, np.inf, np.nan):
+        bad_friction = np.array(res_en.final.layout.friction, copy=True)
+        bad_friction[0] = bad_eta_val
+        bad_layout = res_en.final.layout._replace(friction=bad_friction)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            with pytest.raises(NumericalError, match="vertex friction"):
+                cmt.observe_history(
+                    res_en.times,
+                    res_en.history,
+                    bad_layout,
+                    [0.0],
+                    spec_en,
+                )
+        assert not caught, caught
 
 
 def test_pure_host_spatial_replay_v2_export_and_node_check(tmp_path, _sphere_run):
