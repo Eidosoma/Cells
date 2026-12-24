@@ -929,7 +929,8 @@ def _extract_checkpoint_meta(obj: Any) -> tuple[int, float, int | None] | None:
         t_val = float(obj.time)
         if not math.isfinite(t_val):
             raise EndpointParityError(f"Endpoint checkpoint metadata has non-finite time {t_val!r}")
-        ev_idx = int(obj.event_index) if hasattr(obj, "event_index") else None
+        raw_ev = getattr(obj, "event_index", None)
+        ev_idx = None if raw_ev is None else int(raw_ev)
         return int(obj.step_index), t_val, ev_idx
     return None
 
@@ -1074,6 +1075,8 @@ def verify_endpoint_parity(
     m2 = _endpoints_mapping(pass2_endpoints)
     if expected_worlds is not None:
         expected_tuple = tuple(expected_worlds)
+        if not expected_tuple:
+            raise ConfigError("expected_worlds cannot be empty")
         expected_set = set(expected_tuple)
         actual_set = set(m2.keys())
         missing = [wid for wid in expected_tuple if wid not in actual_set]
@@ -1134,14 +1137,15 @@ def verify_endpoint_parity(
                     f"Hero world {wid!r} field {fname!r} shape/dtype mismatch: "
                     f"Pass 1 {(a1.shape, str(a1.dtype))} vs Pass 2 {(a2.shape, str(a2.dtype))}"
                 )
-            if np.issubdtype(a1.dtype, np.floating) and not (
-                np.all(np.isfinite(a1)) and np.all(np.isfinite(a2))
-            ):
+            is_float_or_complex = np.issubdtype(a1.dtype, np.floating) or np.issubdtype(
+                a1.dtype, np.complexfloating
+            )
+            if is_float_or_complex and not (np.all(np.isfinite(a1)) and np.all(np.isfinite(a2))):
                 raise EndpointParityError(
                     f"Hero world {wid!r} field {fname!r} contains non-finite values"
                 )
             exact = np.array_equal(a1, a2)
-            if exact and np.issubdtype(a1.dtype, np.floating):
+            if exact and is_float_or_complex:
                 # Check bit pattern too when strict bitwise equality is requested
                 exact = bool(
                     np.array_equal(
@@ -1155,9 +1159,14 @@ def verify_endpoint_parity(
                 diff = 0.0
                 rel = 0.0
             else:
-                abs_arr = np.abs(a1.astype(np.float64) - a2.astype(np.float64))
+                calc_dtype = (
+                    np.complex128 if np.issubdtype(a1.dtype, np.complexfloating) else np.float64
+                )
+                a1_c = a1.astype(calc_dtype)
+                a2_c = a2.astype(calc_dtype)
+                abs_arr = np.abs(a1_c - a2_c)
                 diff = float(np.max(abs_arr))
-                denom = np.maximum(np.abs(a1.astype(np.float64)), np.abs(a2.astype(np.float64)))
+                denom = np.maximum(np.abs(a1_c), np.abs(a2_c))
                 safe_denom = np.where(denom > 0.0, denom, 1.0)
                 rel = float(np.max(np.where(denom > 0.0, abs_arr / safe_denom, abs_arr)))
             world_max = max(world_max, diff)

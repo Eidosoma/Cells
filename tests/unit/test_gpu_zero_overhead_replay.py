@@ -27,7 +27,9 @@ import json
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
+from types import SimpleNamespace
 from typing import NamedTuple
 
 import jax
@@ -1083,6 +1085,29 @@ def test_two_pass_hero_replay_and_planted_nondeterminism_refusal(monkeypatch):
             viz_stride=1,
         )
 
+    # 5c-NB1/NB2/NB3: event_index=None, complex leaf parity without ComplexWarning, empty expected
+    ckpt_no_ev1 = SimpleNamespace(state={"x": raw_arr}, time=0.5, step_index=5, event_index=None)
+    ckpt_no_ev2 = SimpleNamespace(
+        state={"x": raw_arr.copy()}, time=0.5, step_index=5, event_index=None
+    )
+    assert verify_endpoint_parity({1: ckpt_no_ev1}, {1: ckpt_no_ev2}).bitwise_equal is True
+
+    z1 = np.array([1.0 + 2.0j, -3.0 + 0.5j], dtype=np.complex128)
+    z2 = np.array([1.0 + 3.0j, -3.0 + 0.5j], dtype=np.complex128)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert verify_endpoint_parity({1: z1}, {1: z1.copy()}).bitwise_equal is True
+        with pytest.raises(EndpointParityError, match="drifted") as caught_z:
+            verify_endpoint_parity({1: z1}, {1: z2})
+        assert caught_z.value.report is not None
+        assert caught_z.value.report.max_abs_diff == pytest.approx(1.0)
+        with pytest.raises(EndpointParityError, match="non-finite"):
+            verify_endpoint_parity(
+                {1: np.array([1.0 + np.nan * 1j])}, {1: np.array([1.0 + np.nan * 1j])}
+            )
+    with pytest.raises(ConfigError, match="expected_worlds cannot be empty"):
+        verify_endpoint_parity({1: raw_arr}, {}, expected_worlds=[])
+
 
 # ------------------------------------------------------------------ 7. Pure-host zero-JAX guard
 
@@ -1777,22 +1802,304 @@ def test_population_export_masks_refused_worlds_and_preserves_events_and_overflo
     assert evid_opt["discrete_events"]["discarded_count"] == 6
     assert evid_opt["discrete_events"]["discarded_explicitly"] is True
 
-    # Direct GpuReplayRunInput claiming recorded events while supplying 0 events fails closed
-    with pytest.raises(sr_mod.RecordingRefused, match="reports 12 discrete event"):
+    # Direct GpuReplayRunInput claiming recorded events while supplying 0 or partial fails closed
+    for partial_evs in ((), run_5b.events[:1]):
+        with pytest.raises(sr_mod.RecordingRefused, match="reports 12 discrete event"):
+            gsr.export_gpu_spatial_replay(
+                tmp_path / f"pkg-5b-inc-{len(partial_evs)}",
+                runs=[
+                    gsr.GpuReplayRunInput(
+                        run_id="inconsistent-ev",
+                        case_id="inconsistent-ev",
+                        label="Metadata claims events with partial/zero exported",
+                        population=run_5b.population,
+                        events=partial_evs,
+                        recording_metadata={
+                            "discrete_event_count": 12,
+                            "discrete_event_overflow": 28,
+                        },
+                    )
+                ],
+                metadata=meta,
+            )
+
+    # 5b-B1: gpu_run_input_from_viz_telemetry MUST NOT clobber claimed count before checking
+    for raw_subset, rec_meta_in in (
+        ((), {"discrete_event_count": 12, "discrete_event_overflow": 28}),
+        ((), {"discrete_event_count": 12, "discrete_event_overflow": 0}),
+        (vt_ev.discrete_events[:2], {"discrete_event_count": 12}),
+    ):
+        vt_trunc = dataclasses.replace(vt_ev, discrete_events=raw_subset)
+        with pytest.raises(sr_mod.RecordingRefused, match="reports 12 discrete event"):
+            gsr.gpu_run_input_from_viz_telemetry(
+                vt_trunc,
+                run_id="trunc-refuse",
+                case_id="trunc-refuse",
+                label="Truncated viz telemetry events refusal",
+                schema=schema,
+                recording_metadata=rec_meta_in,
+            )
+    vt_trunc2 = dataclasses.replace(vt_ev, discrete_events=vt_ev.discrete_events[:2])
+    run_trunc_ok = gsr.gpu_run_input_from_viz_telemetry(
+        vt_trunc2,
+        run_id="trunc-optin",
+        case_id="trunc-optin",
+        label="Explicit partial event discard opt-in",
+        schema=schema,
+        recording_metadata={"discrete_event_count": 12, "discrete_event_overflow": 28},
+        allow_discard_events=True,
+    )
+    pkg_trunc_ok = tmp_path / "pkg-5b-trunc-opt"
+    rep_tok = gsr.export_gpu_spatial_replay(pkg_trunc_ok, runs=[run_trunc_ok], metadata=meta)
+    assert [rep_tok["readable"], rep_tok["problems"], rep_tok["notes"]] == [True, [], []]
+    evid_tok = json.loads((pkg_trunc_ok / "runs/trunc-optin/evidence.json").read_bytes())
+    assert evid_tok["discrete_events"] == {
+        "recorded_count": 12,
+        "exported_count": 2,
+        "discarded_count": 10,
+        "overflow_count": 28,
+        "truncated": True,
+        "discarded_explicitly": True,
+    }
+    assert evid_tok["recording"]["discrete_event_count"] == 12
+
+    # 5a-B1 & 5a-NB1/2/3: masked (validity == 0) NaNs/sentinels sanitize cleanly; unmasked fail
+    nan_t = np.linspace(0.0, 0.4, 5, dtype=np.float64)
+    nan_valid = np.array([[1, 1], [0, 1], [0, 1], [0, 1], [0, 1]], dtype=np.uint8)
+    nan_pos = np.ones((5, 2, 3), dtype=np.float64)
+    nan_pos[1:, 0, :] = np.nan
+    nan_ori = np.broadcast_to(np.array([0.0, 0.0, 0.0, 1.0]), (5, 2, 4)).copy()
+    nan_ori[1:, 0, :] = np.nan
+    nan_dir = np.broadcast_to(np.array([1.0, 0.0, 0.0]), (5, 2, 3)).copy()
+    nan_dir[1:, 0, :] = np.nan
+    nan_qty3 = np.ones((5, 2, 3), dtype=np.float64)
+    nan_qty3[1:, 0, :] = np.inf
+    nan_cat = np.array([[0, 1], [-1, 1], [-1, 0], [-1, 1], [-1, 0]], dtype=np.int32)
+    nan_roll = np.zeros((5, 2), dtype=np.float64)
+    nan_roll[1:, 0] = np.nan
+    nan_rphase = np.zeros((5, 2, 2), dtype=np.float64)
+    nan_rphase[1:, 0, :] = np.nan
+    nan_romega = np.ones((5, 2, 2), dtype=np.float64) * 5.0
+    nan_romega[1:, 0, :] = np.nan
+    nan_mstate = np.zeros((5, 2, 2), dtype=np.int32)
+    nan_mstate[1:, 0, :] = -1
+
+    nan_bm = BodyModelBinding(
+        rotors=(
+            RotorMountSpec("m0", "Motor 0", (-0.8, 0.3, 0.0), (0.0, 1.0, 0.0)),
+            RotorMountSpec("m1", "Motor 1", (-0.8, -0.3, 0.0), (0.0, -1.0, 0.0)),
+        )
+    )
+    nan_schema = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=(
+            VizChannelSpec(
+                name="energy", meaning="Energy", unit="pJ", role="cumulative", reduction="sum"
+            ),
+            VizChannelSpec(
+                name="mode",
+                meaning="Discrete mode",
+                unit="1",
+                role="categorical",
+                categories={"0": "off", "1": "on"},
+            ),
+        ),
+        population=pop_schema,
+        body_model=nan_bm,
+    )
+    vt_nan_pose = SimpleNamespace(
+        world_ids=(1, 2),
+        times=nan_t,
+        valid=nan_valid,
+        channels={
+            "position": nan_pos,
+            "orientation": nan_ori,
+            "energy": nan_qty3,
+            "mode": nan_cat,
+            "rotor_omega_rad_s": nan_romega,
+            "motor_state": nan_mstate,
+        },
+        rotor_phases_rad=nan_rphase,
+        body_roll_rad=nan_roll,
+        rotor_phase_origin="simulated",
+        discrete_events=(),
+        discrete_event_overflow=0,
+    )
+    run_nan_pose = gsr.gpu_run_input_from_viz_telemetry(
+        vt_nan_pose,
+        run_id="nan-pose",
+        case_id="nan-pose",
+        label="Masked NaN pose + hero + categorical sentinel",
+        schema=nan_schema,
+        hero_world_ids=[1],
+    )
+    pkg_nan_pose = tmp_path / "pkg-5a-nan-pose"
+    rep_np = gsr.export_gpu_spatial_replay(pkg_nan_pose, runs=[run_nan_pose], metadata=meta)
+    assert [rep_np["readable"], rep_np["problems"], rep_np["notes"]] == [True, [], []]
+    play_np = tmp_path / "play-5a-nan-pose"
+    p_np = subprocess.run(
+        [sys.executable, "-I", pack_tool, str(pkg_nan_pose), str(play_np), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert p_np.returncode == 0, p_np.stderr + p_np.stdout
+    c_np = subprocess.run(
+        [sys.executable, "-I", check_tool, str(play_np), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert c_np.returncode == 0, c_np.stderr + c_np.stdout
+    assert [json.loads(c_np.stdout)[k] for k in ("readable", "problems", "notes")] == [True, [], []]
+
+    # Masked NaN heading/direction + reconstructed rotor phases (from masked-NaN omega)
+    dir_pop_schema = PopulationSchema(
+        domain_id="worlds",
+        context_entity_id="worlds-all",
+        shape_kind="capsule",
+        shape_dimensions={"axis": [1.0, 0.0, 0.0], "length": 2.0, "radius": 0.5},
+    )
+    nan_dir_schema = dataclasses.replace(nan_schema, population=dir_pop_schema)
+    vt_nan_dir = SimpleNamespace(
+        world_ids=(1, 2),
+        times=nan_t,
+        valid=nan_valid,
+        channels={
+            "position": nan_pos,
+            "heading": nan_dir,
+            "energy": nan_qty3,
+            "rotor_omega_rad_s": nan_romega,
+        },
+        rotor_phases_rad=None,
+        body_roll_rad=nan_roll,
+        discrete_events=(),
+        discrete_event_overflow=0,
+    )
+    run_nan_dir = gsr.gpu_run_input_from_viz_telemetry(
+        vt_nan_dir,
+        run_id="nan-dir",
+        case_id="nan-dir",
+        label="Masked NaN heading + reconstructed rotors",
+        schema=nan_dir_schema,
+        hero_world_ids=[1],
+    )
+    rep_nd = gsr.export_gpu_spatial_replay(
+        tmp_path / "pkg-5a-nan-dir", runs=[run_nan_dir], metadata=meta
+    )
+    assert [rep_nd["readable"], rep_nd["problems"], rep_nd["notes"]] == [True, [], []]
+
+    # Unmasked NaN (validity == 1) and unmasked negative categorical code MUST still fail closed
+    bad_pos = nan_pos.copy()
+    bad_pos[0, 0, 0] = np.nan
+    with pytest.raises(sr_mod.RecordingRefused, match="non-finite"):
         gsr.export_gpu_spatial_replay(
-            tmp_path / "pkg-5b-inconsistent",
+            tmp_path / "pkg-unmasked-pos",
             runs=[
                 gsr.GpuReplayRunInput(
-                    run_id="inconsistent-ev",
-                    case_id="inconsistent-ev",
-                    label="Metadata claims events with zero exported",
-                    population=run_5b.population,
-                    events=(),
-                    recording_metadata={"discrete_event_count": 12, "discrete_event_overflow": 28},
+                    run_id="bad-pos",
+                    case_id="bad-pos",
+                    label="Unmasked NaN position",
+                    population=gsr.PopulationPayload(
+                        schema=pop_schema, times=nan_t, positions=bad_pos, validity=nan_valid
+                    ),
                 )
             ],
             metadata=meta,
         )
+    bad_ori = nan_ori.copy()
+    bad_ori[0, 1, 0] = np.nan
+    with pytest.raises(sr_mod.RecordingRefused, match="non-finite"):
+        gsr.build_body_pose_quaternions_with_counter_roll(orientations=bad_ori, validity=nan_valid)
+    bad_cat = nan_cat.copy()
+    bad_cat[0, 0] = -1
+    with pytest.raises(sr_mod.RecordingRefused, match="negative code"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "pkg-unmasked-cat",
+            runs=[
+                gsr.GpuReplayRunInput(
+                    run_id="bad-cat",
+                    case_id="bad-cat",
+                    label="Unmasked negative categorical",
+                    population=gsr.PopulationPayload(
+                        schema=pop_schema,
+                        times=nan_t,
+                        positions=np.ones((5, 2, 3)),
+                        validity=nan_valid,
+                        quantities={
+                            "mode": {
+                                "values": bad_cat,
+                                "meaning": "Mode",
+                                "role": "categorical",
+                                "categories": {"0": "off", "1": "on"},
+                            }
+                        },
+                    ),
+                )
+            ],
+            metadata=meta,
+        )
+
+    # 5a-NB1: wrong hero.motor_states shape with hero.validity raises RecordingRefused
+    with pytest.raises(sr_mod.RecordingRefused, match="motor_states must have shape"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "pkg-nb1",
+            runs=[
+                gsr.GpuReplayRunInput(
+                    run_id="bad-mshape",
+                    case_id="bad-mshape",
+                    label="Wrong motor_states shape",
+                    heroes=(
+                        gsr.HeroBodyPayload(
+                            entity_id="h0",
+                            label="Hero 0",
+                            times=nan_t,
+                            positions=np.ones((5, 3)),
+                            body_model=nan_bm,
+                            rotor_phases_rad=np.zeros((5, 2)),
+                            motor_states=np.zeros((3, 1), dtype=np.uint8),
+                            validity=nan_valid[:, 0],
+                        ),
+                    ),
+                )
+            ],
+            metadata=meta,
+        )
+
+    # 5a-NB2: track-only validity (pop.validity=None) still emits masked-invalid-samples reduction
+    pkg_nb2 = tmp_path / "pkg-nb2"
+    rep_nb2 = gsr.export_gpu_spatial_replay(
+        pkg_nb2,
+        runs=[
+            gsr.GpuReplayRunInput(
+                run_id="track-only-mask",
+                case_id="track-only-mask",
+                label="Track-only validity mask",
+                population=gsr.PopulationPayload(
+                    schema=pop_schema,
+                    times=nan_t,
+                    positions=np.ones((5, 2, 3)),
+                    quantities={
+                        "q": {
+                            "values": np.ones((5, 2)),
+                            "meaning": "Track-masked scalar",
+                            "validity": nan_valid,
+                        }
+                    },
+                ),
+            )
+        ],
+        metadata=meta,
+    )
+    assert [rep_nb2["readable"], rep_nb2["problems"], rep_nb2["notes"]] == [True, [], []]
+    view_nb2 = json.loads((pkg_nb2 / "runs/track-only-mask/view.json").read_bytes())
+    evid_nb2 = json.loads((pkg_nb2 / "runs/track-only-mask/evidence.json").read_bytes())
+    assert any(
+        r["id"] == "masked-invalid-samples" for r in view_nb2["detail"]["recording_reduction"]
+    )
+    assert evid_nb2["validity_summary"]["tracks"]["worlds-q"]["masked_sample_count"] == 4
 
 
 # ------------------------------------------------------------------ 9. Real L4 GPU integration test

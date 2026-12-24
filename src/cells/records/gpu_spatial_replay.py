@@ -491,6 +491,44 @@ def _from_to_quaternion(src: Sequence[float], dst: Sequence[float]) -> np.ndarra
     return _norm_zero(q)
 
 
+def _check_nonneg_int(value: Any, where: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise RecordingRefused(f"{where} must be a non-negative integer, got {value!r}")
+    out = int(value)
+    if out < 0:
+        raise RecordingRefused(f"{where} must be a non-negative integer, got {value!r}")
+    return out
+
+
+def _sanitize_finite_with_validity(
+    arr: np.ndarray,
+    validity: np.ndarray | None,
+    *,
+    where: str,
+    fill: float | np.ndarray = 0.0,
+) -> np.ndarray:
+    """Enforce strict finiteness on all unmasked entries; sanitize masked (validity == 0) entries.
+
+    When ``validity is None``, every entry must be finite (fails closed with ``RecordingRefused``).
+    When ``validity`` (0/1 mask over leading axes matching ``arr.shape[:validity.ndim]``) is given,
+    every entry where ``validity == 1`` must be finite, and any non-finite entry where
+    ``validity == 0`` is replaced with ``fill``.
+    """
+    if validity is None:
+        if not bool(np.all(np.isfinite(arr))):
+            raise RecordingRefused(f"{where} contains non-finite values")
+        return arr
+    v_bool = np.asarray(validity, dtype=bool)
+    v_exp = v_bool.reshape(v_bool.shape + (1,) * (arr.ndim - v_bool.ndim))
+    finite = np.isfinite(arr)
+    if bool(np.any(~finite & v_exp)):
+        raise RecordingRefused(f"{where} contains non-finite values at valid (unmasked) sample(s)")
+    if bool(np.all(finite)):
+        return arr
+    fill_arr = np.asarray(fill, dtype=arr.dtype)
+    return np.where(v_exp, arr, fill_arr)
+
+
 def build_body_pose_quaternions_with_counter_roll(
     *,
     orientations: np.ndarray | None = None,
@@ -503,20 +541,24 @@ def build_body_pose_quaternions_with_counter_roll(
 
     Guarantees unit norm within ``1e-12`` and continuous hemisphere sign
     (``dot(q_t, q_{t-1}) >= 0``) along axis 0 so SLERP never takes the long arc.
-    When ``validity`` (0/1 mask over leading axes) is supplied, masked rows with zero norm are
-    stored as the identity quaternion ``[0, 0, 0, 1]`` while unmasked rows still fail closed.
+    When ``validity`` (0/1 mask over leading axes) is supplied, masked rows (including zero-norm
+    or non-finite masked entries) are stored as the identity quaternion ``[0, 0, 0, 1]`` while
+    unmasked rows still fail closed.
     """
     axis = np.asarray(_check_unit_vec3(capsule_axis, "capsule_axis"), dtype=np.float64)
     if (orientations is None) == (headings is None):
         raise RecordingRefused("Provide exactly one of orientations or headings")
     if orientations is not None:
         q = np.asarray(orientations, dtype=np.float64).copy()
-        if q.ndim < 2 or q.shape[-1] != 4 or not np.all(np.isfinite(q)):
+        if q.ndim < 2 or q.shape[-1] != 4:
             raise RecordingRefused(f"orientations must be finite [..., 4] xyzw, got {q.shape}")
         valid_mask = (
             _normalize_validity(validity, q.shape[:-1], "orientations validity").astype(bool)
             if validity is not None
             else None
+        )
+        q = _sanitize_finite_with_validity(
+            q, valid_mask, where="orientations", fill=_IDENTITY_QUAT
         )
         norms = np.linalg.norm(q, axis=-1, keepdims=True)
         zero_norm = norms[..., 0] <= 0.0
@@ -530,13 +572,14 @@ def build_body_pose_quaternions_with_counter_roll(
         q = q / norms
     else:
         h = np.asarray(headings, dtype=np.float64)
-        if h.ndim < 2 or h.shape[-1] != 3 or not np.all(np.isfinite(h)):
+        if h.ndim < 2 or h.shape[-1] != 3:
             raise RecordingRefused(f"headings must be finite [..., 3], got {h.shape}")
         valid_mask = (
             _normalize_validity(validity, h.shape[:-1], "headings validity").astype(bool)
             if validity is not None
             else None
         )
+        h = _sanitize_finite_with_validity(h, valid_mask, where="headings", fill=0.0)
         flat_h = h.reshape(-1, 3)
         flat_v = valid_mask.reshape(-1) if valid_mask is not None else None
         flat_q = np.empty((flat_h.shape[0], 4), dtype=np.float64)
@@ -553,16 +596,19 @@ def build_body_pose_quaternions_with_counter_roll(
 
     if body_roll_rad is not None:
         phi = np.asarray(body_roll_rad, dtype=np.float64)
-        if phi.shape != q.shape[:-1] or not np.all(np.isfinite(phi)):
+        if phi.shape != q.shape[:-1]:
             raise RecordingRefused(
                 f"body_roll_rad must be finite with shape {q.shape[:-1]}, got {phi.shape}"
             )
+        phi = _sanitize_finite_with_validity(phi, valid_mask, where="body_roll_rad", fill=0.0)
         half = 0.5 * phi
         s = np.sin(half)[..., None] * axis
         c = np.cos(half)[..., None]
         q_roll = np.concatenate([s, c], axis=-1)
         q = _quat_mul(q, q_roll)
         q = q / np.linalg.norm(q, axis=-1, keepdims=True)
+        if valid_mask is not None:
+            q = np.where((~valid_mask)[..., None], _IDENTITY_QUAT, q)
 
     # Enforce hemisphere continuity along time axis 0
     for t_idx in range(1, q.shape[0]):
@@ -575,14 +621,22 @@ def reconstruct_rotor_phases_trapezoidal(
     times: np.ndarray,
     rotor_omega_rad_s: np.ndarray,
     initial_phases_rad: np.ndarray | None = None,
+    *,
+    validity: np.ndarray | None = None,
 ) -> np.ndarray:
     """Pure-NumPy host trapezoidal quadrature for unwrapped rotor phases (``reconstructed``)."""
     t = rec.stream_times(times, "rotor phase reconstruction")
     omega = np.asarray(rotor_omega_rad_s, dtype=np.float64)
-    if omega.ndim != 2 or omega.shape[0] != t.size or not np.all(np.isfinite(omega)):
+    if omega.ndim != 2 or omega.shape[0] != t.size:
         raise RecordingRefused(
             f"rotor_omega_rad_s must be finite [T, n_rotors], got {omega.shape}"
         )
+    v_norm: np.ndarray | None = None
+    if validity is not None:
+        raw_v = np.asarray(validity)
+        exp_shape = (t.size,) if raw_v.ndim == 1 else omega.shape
+        v_norm = _normalize_validity(raw_v, exp_shape, "rotor phase reconstruction validity")
+    omega = _sanitize_finite_with_validity(omega, v_norm, where="rotor_omega_rad_s", fill=0.0)
     out = np.zeros_like(omega, dtype=np.float64)
     if initial_phases_rad is not None:
         init = np.asarray(initial_phases_rad, dtype=np.float64)
@@ -595,6 +649,10 @@ def reconstruct_rotor_phases_trapezoidal(
         dt = np.diff(t)[:, None]
         increments = 0.5 * (omega[:-1] + omega[1:]) * dt
         out[1:] = out[0:1] + np.cumsum(increments, axis=0)
+    if v_norm is not None:
+        v_bool = v_norm.astype(bool)
+        v_exp = v_bool.reshape(v_bool.shape + (1,) * (out.ndim - v_bool.ndim))
+        out = np.where(v_exp, out, 0.0)
     return _norm_zero(np.ascontiguousarray(out, dtype=np.float64))
 
 
@@ -688,14 +746,28 @@ def _prepare_categorical(
         )
     if arr.size == 0:
         raise RecordingRefused(f"categorical track {track_id!r} values cannot be empty")
-    min_v, max_v = int(np.min(arr)), int(np.max(arr))
-    if min_v < 0:
-        raise RecordingRefused(f"categorical track {track_id!r} has negative code {min_v}")
-    known = {int(k) for k in categories}
-    checked = arr if validity is None else arr[np.asarray(validity, dtype=bool)]
-    stray = sorted({int(v) for v in np.unique(checked)} - known) if checked.size > 0 else []
-    if stray:
-        raise RecordingRefused(f"categorical track {track_id!r} has unknown code(s) {stray}")
+    if validity is not None:
+        v_bool = np.asarray(validity, dtype=bool)
+        if v_bool.shape != arr.shape:
+            raise RecordingRefused(
+                f"categorical track {track_id!r} validity shape {v_bool.shape} != "
+                f"values shape {arr.shape}"
+            )
+        checked = arr[v_bool]
+    else:
+        v_bool = None
+        checked = arr
+    if checked.size > 0:
+        min_v = int(np.min(checked))
+        if min_v < 0:
+            raise RecordingRefused(f"categorical track {track_id!r} has negative code {min_v}")
+        known = {int(k) for k in categories}
+        stray = sorted({int(v) for v in np.unique(checked)} - known)
+        if stray:
+            raise RecordingRefused(f"categorical track {track_id!r} has unknown code(s) {stray}")
+    if v_bool is not None and not bool(np.all(v_bool)):
+        arr = np.where(v_bool, arr, 0)
+    max_v = int(np.max(arr))
     if arr.dtype.name in _CATEGORICAL_DTYPES:
         return np.ascontiguousarray(arr)
     if max_v <= 255:
@@ -797,12 +869,12 @@ def _make_quantity_track(
                 f"quantity track {track_id!r} requires numeric array, got {raw_vals.dtype}"
             )
         target_dt = np.float32 if raw_vals.dtype == np.float32 else np.float64
-        vals = _norm_zero(np.ascontiguousarray(raw_vals, dtype=target_dt))
-        if not np.all(np.isfinite(vals)):
-            raise RecordingRefused(
-                f"quantity track {track_id!r} must be finite with shape [{n_times}, entities], "
-                f"got {vals.shape}"
+        vals = np.ascontiguousarray(raw_vals, dtype=target_dt)
+        vals = _norm_zero(
+            _sanitize_finite_with_validity(
+                vals, eff_valid, where=f"quantity track {track_id!r}", fill=0.0
             )
+        )
         policy = str(spec.get("interpolation", "linear" if n_times > 1 else "hold"))
         interp = {
             "value": policy,
@@ -981,10 +1053,22 @@ def _build_run(
             raise RecordingRefused(
                 f"population member_count {n_members} must be in [1, {C.POPULATION_LIMIT}]"
             )
+        pop_valid = (
+            _normalize_validity(
+                pop.validity, (int(pt.size), n_members), f"{run_in.run_id}.population.validity"
+            )
+            if pop.validity is not None
+            else None
+        )
         pos_scaled = pos_raw.astype(np.float64) * l_scale
-        pos_arr = _norm_zero(np.ascontiguousarray(pos_scaled, dtype=np.float64))
-        if not np.all(np.isfinite(pos_arr)):
-            raise RecordingRefused("population.positions contains non-finite values")
+        pos_arr = _norm_zero(
+            np.ascontiguousarray(
+                _sanitize_finite_with_validity(
+                    pos_scaled, pop_valid, where="population.positions", fill=0.0
+                ),
+                dtype=np.float64,
+            )
+        )
 
         ensure_context_entity(ps.context_entity_id, ps.context_label, "gpu_replay.population")
         numbers = (
@@ -993,13 +1077,6 @@ def _build_run(
             else np.ascontiguousarray(pop.numbers, dtype=np.uint32)
         )
         population_member_numbers[ps.domain_id] = {int(n) for n in numbers.tolist()}
-        pop_valid = (
-            _normalize_validity(
-                pop.validity, (int(pt.size), n_members), f"{run_in.run_id}.population.validity"
-            )
-            if pop.validity is not None
-            else None
-        )
         if pop_valid is not None:
             pop_masked = int(np.count_nonzero(pop_valid == 0))
             masked_samples_total += pop_masked
@@ -1136,10 +1213,13 @@ def _build_run(
             shape_placement = {"position_track_id": pos_tid}
             if pop.directions is not None:
                 dir_raw = np.asarray(pop.directions, dtype=np.float64)
-                if dir_raw.shape != pos_arr.shape or not np.all(np.isfinite(dir_raw)):
+                if dir_raw.shape != pos_arr.shape:
                     raise RecordingRefused(
                         f"population.directions must be finite with shape {pos_arr.shape}"
                     )
+                dir_raw = _sanitize_finite_with_validity(
+                    dir_raw, pop_valid, where="population.directions", fill=0.0
+                )
                 dn = np.linalg.norm(dir_raw, axis=-1, keepdims=True)
                 if pop_valid is not None:
                     unmasked_zero = (dn[..., 0] <= 0.0) & (pop_valid == 1)
@@ -1198,19 +1278,38 @@ def _build_run(
         )
 
         for q_name, q_spec in pop.quantities.items():
-            tracks.append(
-                _make_quantity_track(
-                    f"{ps.domain_id}-{q_name}",
-                    q_spec,
-                    stream_id=pop_stream_id,
-                    n_times=int(pt.size),
-                    max_gap=pop_gap,
-                    population_id=ps.domain_id,
-                    population_epoch="p0",
-                    default_origin=pop_origin,
-                    inherited_validity=pop_valid,
-                )
+            q_tid = f"{ps.domain_id}-{q_name}"
+            q_track = _make_quantity_track(
+                q_tid,
+                q_spec,
+                stream_id=pop_stream_id,
+                n_times=int(pt.size),
+                max_gap=pop_gap,
+                population_id=ps.domain_id,
+                population_epoch="p0",
+                default_origin=pop_origin,
+                inherited_validity=pop_valid,
             )
+            tracks.append(q_track)
+            q_val_mask = q_track.values.get("validity", {}).get("p0")
+            if q_val_mask is not None:
+                if pop_valid is None:
+                    t_masked = int(np.count_nonzero(q_val_mask == 0))
+                    if t_masked > 0:
+                        masked_samples_total += t_masked
+                        checked_samples_total += int(q_val_mask.size)
+                        validity_summary.setdefault("tracks", {})[q_tid] = {
+                            "masked_sample_count": t_masked,
+                            "total_sample_count": int(q_val_mask.size),
+                        }
+                elif q_spec.get("validity") is not None:
+                    extra = int(np.count_nonzero((pop_valid == 1) & (q_val_mask == 0)))
+                    if extra > 0:
+                        masked_samples_total += extra
+                        validity_summary.setdefault("tracks", {})[q_tid] = {
+                            "masked_sample_count": int(np.count_nonzero(q_val_mask == 0)),
+                            "total_sample_count": int(q_val_mask.size),
+                        }
 
     # 2. Individual hero bodies (with optional body_model@1 rod_bacterium + simulated rotor phases)
     event_seq_by_time: dict[float, int] = {}
@@ -1246,11 +1345,18 @@ def _build_run(
                     "masked_sample_count": h_masked,
                 }
         pos_raw = np.asarray(hero.positions, dtype=np.float64)
-        if pos_raw.shape != (ht.size, 3) or not np.all(np.isfinite(pos_raw)):
+        if pos_raw.shape != (ht.size, 3):
             raise RecordingRefused(
                 f"hero {eid!r} positions must be finite [{ht.size}, 3], got {pos_raw.shape}"
             )
-        pos_arr = _norm_zero(np.ascontiguousarray(pos_raw * l_scale, dtype=np.float64))
+        pos_arr = _norm_zero(
+            np.ascontiguousarray(
+                _sanitize_finite_with_validity(
+                    pos_raw * l_scale, hero_valid, where=f"hero {eid!r} positions", fill=0.0
+                ),
+                dtype=np.float64,
+            )
+        )
 
         bm = hero.body_model
         capsule_axis = bm.capsule_axis if bm is not None else (1.0, 0.0, 0.0)
@@ -1381,11 +1487,16 @@ def _build_run(
 
         # Optional explicit body counter-roll scalar track
         if hero.body_roll_rad is not None:
-            roll_arr = _norm_zero(np.asarray(hero.body_roll_rad, dtype=np.float64))
-            if roll_arr.shape != (ht.size,) or not np.all(np.isfinite(roll_arr)):
+            roll_arr = np.asarray(hero.body_roll_rad, dtype=np.float64)
+            if roll_arr.shape != (ht.size,):
                 raise RecordingRefused(
                     f"hero {eid!r} body_roll_rad must be finite [{ht.size}], got {roll_arr.shape}"
                 )
+            roll_arr = _norm_zero(
+                _sanitize_finite_with_validity(
+                    roll_arr, hero_valid, where=f"hero {eid!r} body_roll_rad", fill=0.0
+                )
+            )
             roll_vals: dict[str, Any] = {"value": roll_arr[:, None]}
             if hero_valid_col is not None:
                 roll_vals["validity"] = hero_valid_col
@@ -1431,18 +1542,36 @@ def _build_run(
         for q_name, q_spec in hero.quantities.items():
             tid = f"{eid}-{q_name}"
             hero_quantity_track_ids[q_name] = tid
-            tracks.append(
-                _make_quantity_track(
-                    tid,
-                    q_spec,
-                    stream_id=hero_stream_id,
-                    n_times=int(ht.size),
-                    max_gap=hero_gap,
-                    entity_ids=[eid],
-                    default_origin=hero_origin,
-                    inherited_validity=hero_valid_col,
-                )
+            hq_track = _make_quantity_track(
+                tid,
+                q_spec,
+                stream_id=hero_stream_id,
+                n_times=int(ht.size),
+                max_gap=hero_gap,
+                entity_ids=[eid],
+                default_origin=hero_origin,
+                inherited_validity=hero_valid_col,
             )
+            tracks.append(hq_track)
+            hq_mask = hq_track.values.get("validity")
+            if hq_mask is not None:
+                if hero_valid_col is None:
+                    t_masked = int(np.count_nonzero(hq_mask == 0))
+                    if t_masked > 0:
+                        masked_samples_total += t_masked
+                        checked_samples_total += int(hq_mask.size)
+                        validity_summary.setdefault("tracks", {})[tid] = {
+                            "masked_sample_count": t_masked,
+                            "total_sample_count": int(hq_mask.size),
+                        }
+                elif q_spec.get("validity") is not None:
+                    extra = int(np.count_nonzero((hero_valid_col == 1) & (hq_mask == 0)))
+                    if extra > 0:
+                        masked_samples_total += extra
+                        validity_summary.setdefault("tracks", {})[tid] = {
+                            "masked_sample_count": int(np.count_nonzero(hq_mask == 0)),
+                            "total_sample_count": int(hq_mask.size),
+                        }
 
         # Rotors, phase_attachment@1, motor states, and body_model@1
         rotor_entity_ids: list[str] = []
@@ -1453,15 +1582,22 @@ def _build_run(
         if bm is not None and bm.rotors:
             n_rotors = len(bm.rotors)
             if hero.rotor_phases_rad is not None:
-                phases_arr = _norm_zero(np.asarray(hero.rotor_phases_rad, dtype=np.float64))
-                if phases_arr.shape != (ht.size, n_rotors) or not np.all(np.isfinite(phases_arr)):
+                phases_arr = np.asarray(hero.rotor_phases_rad, dtype=np.float64)
+                if phases_arr.shape != (ht.size, n_rotors):
                     raise RecordingRefused(
                         f"hero {eid!r} rotor_phases_rad must be finite [{ht.size}, {n_rotors}], "
                         f"got {phases_arr.shape}"
                     )
+                phases_arr = _norm_zero(
+                    _sanitize_finite_with_validity(
+                        phases_arr, hero_valid, where=f"hero {eid!r} rotor_phases_rad", fill=0.0
+                    )
+                )
                 phase_origin_kind = hero.rotor_phase_origin
             elif hero.rotor_omega_rad_s is not None:
-                phases_arr = reconstruct_rotor_phases_trapezoidal(ht, hero.rotor_omega_rad_s)
+                phases_arr = reconstruct_rotor_phases_trapezoidal(
+                    ht, hero.rotor_omega_rad_s, validity=hero_valid
+                )
                 if phases_arr.shape != (ht.size, n_rotors):
                     raise RecordingRefused(
                         f"hero {eid!r} rotor_omega_rad_s width {phases_arr.shape[1]} != "
@@ -1590,26 +1726,17 @@ def _build_run(
                     hero.motor_state_categories or _DEFAULT_MOTOR_CATEGORIES,
                     f"{eid}-motor-state",
                 )
-                rotor_valid_mat = (
-                    np.ascontiguousarray(
-                        np.broadcast_to(hero_valid_col, (int(ht.size), n_rotors)), dtype=np.uint8
-                    )
-                    if (hero_valid_col is not None and hero.motor_state_times is None)
-                    else None
-                )
-                m_vals = _prepare_categorical(
-                    hero.motor_states, f"{eid}-motor-state", m_cats, validity=rotor_valid_mat
-                )
-                if m_vals.ndim != 2 or m_vals.shape[1] != n_rotors:
+                m_raw = np.asarray(hero.motor_states)
+                if m_raw.ndim != 2 or m_raw.shape[1] != n_rotors:
                     raise RecordingRefused(
                         f"hero {eid!r} motor_states must have shape [T, {n_rotors}], "
-                        f"got {m_vals.shape}"
+                        f"got {m_raw.shape}"
                     )
                 if hero.motor_state_times is not None:
                     sw_t = rec.stream_times(hero.motor_state_times, f"{eid}.motor_state_times")
-                    if m_vals.shape[0] != sw_t.size:
+                    if m_raw.shape[0] != sw_t.size:
                         raise RecordingRefused(
-                            f"hero {eid!r} motor_states rows {m_vals.shape[0]} != "
+                            f"hero {eid!r} motor_states rows {m_raw.shape[0]} != "
                             f"len(motor_state_times) {sw_t.size}"
                         )
                     sw_stream_id = f"{eid}-switches"
@@ -1617,13 +1744,25 @@ def _build_run(
                         rec.Stream(sw_stream_id, f"{hero.label} discrete motor switches", sw_t)
                     )
                     m_stream_id = sw_stream_id
+                    rotor_valid_mat = None
                 else:
-                    if m_vals.shape[0] != ht.size:
+                    if m_raw.shape[0] != ht.size:
                         raise RecordingRefused(
-                            f"hero {eid!r} motor_states rows {m_vals.shape[0]} != len(times) "
+                            f"hero {eid!r} motor_states rows {m_raw.shape[0]} != len(times) "
                             f"{ht.size}"
                         )
                     m_stream_id = hero_stream_id
+                    rotor_valid_mat = (
+                        np.ascontiguousarray(
+                            np.broadcast_to(hero_valid_col, (int(ht.size), n_rotors)),
+                            dtype=np.uint8,
+                        )
+                        if hero_valid_col is not None
+                        else None
+                    )
+                m_vals = _prepare_categorical(
+                    m_raw, f"{eid}-motor-state", m_cats, validity=rotor_valid_mat
+                )
                 motor_state_tid = f"{eid}-motor-state"
                 m_track_vals: dict[str, Any] = {"value": m_vals}
                 if rotor_valid_mat is not None:
@@ -1654,11 +1793,16 @@ def _build_run(
 
             # Optional signed shaft angular velocity rate track (for motor beads display)
             if hero.rotor_omega_rad_s is not None:
-                om_arr = _norm_zero(np.asarray(hero.rotor_omega_rad_s, dtype=np.float64))
-                if om_arr.shape != (ht.size, n_rotors) or not np.all(np.isfinite(om_arr)):
+                om_arr = np.asarray(hero.rotor_omega_rad_s, dtype=np.float64)
+                if om_arr.shape != (ht.size, n_rotors):
                     raise RecordingRefused(
                         f"hero {eid!r} rotor_omega_rad_s must be finite [{ht.size}, {n_rotors}]"
                     )
+                om_arr = _norm_zero(
+                    _sanitize_finite_with_validity(
+                        om_arr, hero_valid, where=f"hero {eid!r} rotor_omega_rad_s", fill=0.0
+                    )
+                )
                 motor_rate_tid = f"{eid}-motor-omega"
                 om_vals: dict[str, Any] = {"value": om_arr}
                 if hero_valid_col is not None:
@@ -1942,18 +2086,23 @@ def _build_run(
     rmeta = dict(run_in.recording_metadata)
     ev_meta_in = run_in.evidence.get("discrete_events")
     ev_meta_dict = dict(ev_meta_in) if isinstance(ev_meta_in, Mapping) else {}
-    claimed_events = rmeta.get("discrete_event_count")
+    raw_claimed_events = rmeta.get("discrete_event_count")
+    claimed_events = (
+        _check_nonneg_int(
+            raw_claimed_events, f"Run {run_in.run_id!r} recording_metadata['discrete_event_count']"
+        )
+        if raw_claimed_events is not None
+        else None
+    )
     if (
-        isinstance(claimed_events, int)
-        and not isinstance(claimed_events, bool)
-        and claimed_events > 0
-        and len(events_out) == 0
+        claimed_events is not None
+        and len(events_out) < claimed_events
         and not bool(ev_meta_dict.get("discarded_explicitly"))
     ):
         raise RecordingRefused(
             f"Run {run_in.run_id!r} recording_metadata reports {claimed_events} discrete event(s) "
-            "but zero events were supplied to the package; attach the events to population or hero "
-            "streams or explicitly opt in to discarding them"
+            f"but only {len(events_out)} event(s) were supplied to the package; attach all "
+            "recorded events to population or hero streams or explicitly opt in to discarding them"
         )
 
     # 6. Detail declarations (physical_approximation + recording_reduction)
@@ -2102,7 +2251,9 @@ def _build_run(
         evidence["validity_summary"] = validity_summary
     if events_out or eff_overflow > 0 or ev_meta_dict:
         ev_summary = {
-            "recorded_count": int(ev_meta_dict.get("recorded_count", len(events_out))),
+            "recorded_count": int(
+                ev_meta_dict.get("recorded_count", max(len(events_out), claimed_events or 0))
+            ),
             "exported_count": len(events_out),
             "discarded_count": discarded_count,
             "overflow_count": eff_overflow,
@@ -2214,16 +2365,24 @@ def _reduce_telemetry_channel(
     n_worlds: int,
     cs: VizChannelSpec | None,
     channel_reducers: Mapping[str, Any] | None,
+    *,
+    validity: np.ndarray | None = None,
 ) -> np.ndarray:
     """Validate shape and reduce a ``[T, B, ...]`` telemetry channel to scalar ``[T, B]``.
 
     Fails closed with ``RecordingRefused`` when a higher-rank channel lacks an explicit reduction
     in ``channel_reducers`` or ``VizChannelSpec.reduction`` (never silently drops telemetry).
+    When ``validity`` is provided on a floating channel, unmasked non-finite entries fail closed
+    while masked (``validity == 0``) entries are sanitized to ``0.0`` before reduction.
     """
     if arr.ndim < 2 or arr.shape[:2] != (n_times, n_worlds):
         raise RecordingRefused(
             f"Telemetry channel {cname!r} has shape {arr.shape}, expected leading "
             f"({n_times}, {n_worlds}, ...)"
+        )
+    if validity is not None and np.issubdtype(arr.dtype, np.floating):
+        arr = _sanitize_finite_with_validity(
+            arr, validity, where=f"Telemetry channel {cname!r}", fill=0.0
         )
     if arr.ndim == 2:
         return arr
@@ -2365,14 +2524,25 @@ def gpu_run_input_from_viz_telemetry(
 
     rmeta = dict(recording_metadata)
     raw_meta_ov = rmeta.get("discrete_event_overflow", 0)
-    if isinstance(raw_meta_ov, bool) or not isinstance(raw_meta_ov, (int, np.integer)) or int(
-        raw_meta_ov
-    ) < 0:
+    eff_overflow = max(
+        vt_overflow_int,
+        _check_nonneg_int(raw_meta_ov, "recording_metadata['discrete_event_overflow']"),
+    )
+    raw_claimed = rmeta.get("discrete_event_count")
+    claimed_events = (
+        _check_nonneg_int(raw_claimed, "recording_metadata['discrete_event_count']")
+        if raw_claimed is not None
+        else None
+    )
+    missing_from_telemetry = (
+        max(0, claimed_events - len(raw_events)) if claimed_events is not None else 0
+    )
+    if missing_from_telemetry > 0 and not allow_discard_events:
         raise RecordingRefused(
-            f"recording_metadata['discrete_event_overflow'] must be a non-negative integer, "
-            f"got {raw_meta_ov!r}"
+            f"recording_metadata reports {claimed_events} discrete event(s) but viz_telemetry "
+            f"supplied only {len(raw_events)}; pass complete viz_telemetry.discrete_events or "
+            "pass allow_discard_events=True to drop missing events explicitly"
         )
-    eff_overflow = max(vt_overflow_int, int(raw_meta_ov))
 
     reserved = {"position", "orientation", "heading", "rotor_omega_rad_s", "motor_state"}
     scalar_channels: dict[str, tuple[np.ndarray, VizChannelSpec | None]] = {}
@@ -2381,7 +2551,13 @@ def gpu_run_input_from_viz_telemetry(
             continue
         cs = ch_specs.get(cname)
         reduced = _reduce_telemetry_channel(
-            cname, np.asarray(cvals), times.size, n_worlds, cs, channel_reducers
+            cname,
+            np.asarray(cvals),
+            times.size,
+            n_worlds,
+            cs,
+            channel_reducers,
+            validity=valid_arr,
         )
         scalar_channels[cname] = (reduced, cs)
 
@@ -2557,17 +2733,25 @@ def gpu_run_input_from_viz_telemetry(
 
     evidence_extra: dict[str, Any] = {}
     exported_event_count = sum(len(v) for v in hero_events_by_wid.values()) + len(run_level_events)
-    if raw_events or eff_overflow > 0 or "discrete_event_overflow" in rmeta:
-        rmeta["discrete_event_count"] = exported_event_count
+    total_recorded_events = max(len(raw_events), claimed_events or 0)
+    total_discarded_events = len(discarded_events) + missing_from_telemetry
+    if (
+        raw_events
+        or total_recorded_events > 0
+        or eff_overflow > 0
+        or "discrete_event_overflow" in rmeta
+        or "discrete_event_count" in rmeta
+    ):
+        rmeta["discrete_event_count"] = total_recorded_events
         rmeta["discrete_event_overflow"] = eff_overflow
         rmeta["has_discrete_event_overflow"] = eff_overflow > 0
         evidence_extra["discrete_events"] = {
-            "recorded_count": len(raw_events),
+            "recorded_count": total_recorded_events,
             "exported_count": exported_event_count,
-            "discarded_count": len(discarded_events),
+            "discarded_count": total_discarded_events,
             "overflow_count": eff_overflow,
             "truncated": eff_overflow > 0,
-            "discarded_explicitly": bool(discarded_events and allow_discard_events),
+            "discarded_explicitly": bool(total_discarded_events > 0 and allow_discard_events),
         }
 
     eff_completion_status: Literal["complete", "partial", "failed"] = (
