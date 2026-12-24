@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-24 UTC (post-D553).
+Last updated: 2026-12-24 UTC (post-D554).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D553; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D554; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-24 (D553)
+## Active tracks as of 2026-12-24 (D554)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,12 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 24 December 2026
+
+- **24 Dec external review remediation Wave 1 — hybrid audit/grouping/pipeline (`25b51c4fd` → `8c260a905`), replay refusal/event/hero parity (`a2d1a1f94` → `018bf6b2a`), and M2 coupled membrane fixes (`a37528a91` → `f8024f04c`) landed as 3-head stack (D554):**
+  - **Head 1 (`review5-hybrid-audit-dispatch-20261224` `25b51c4fd` → `8c260a905`, `3` files, `+0` IDs; Review Finding 2 + hybrid audit hardening + Other #1 & #2):** unifies canonical permutation/slicing across NumPy, JAX, masks, and `per_item_keys` (failing closed on ambiguous array-likes and conflicting declarations), hardens `evaluate_trajectory_audit` against broadcasting/missing-class/nested-bool/nonfinite/negative-reserve loopholes, adds immediate fail-fast cancellation, audit-gated staged packaging, preemption race fixes (`0/1,400` live preemption hits), and `close()`/`__exit__()` error surfacing in `AsyncPipelineOverlap`, replaces `MappingProxyType` with pickle-serializable dicts on `AuditReport`/`ClassAuditReport`, and enforces pairwise CPU affinity disjointness across external pools/pipelines. 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review5-branchA-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, live L4 GPU `16/16` in `9.20 s`, `nice -n 10 taskset -c 23` `4.67 s`).
+  - **Head 2 (`review5-replay-refusal-hero-20261224` `a2d1a1f94` → `018bf6b2a`, `5` files, `+1` ID in `tests/unit/test_gpu_zero_overhead_replay.py`; Review Finding 5):** propagates per-world/per-frame refusal validity masks and masked (`validity == 0`) non-finite sanitization into all dependent `@3` population and hero tracks (unmasked non-finite fails closed), preserves population discrete events (`<domain_id>:<number>`) and overflow diagnostics while failing closed on silent event discard/clobbering unless explicitly opted in, and hardens two-pass hero replay with immutable Pass-1 deep-copy snapshots, strict structural/wrapper parity, and input-iteration-order positional indexing (`tests/unit/test_ensemble_reexpression.py` `61/61`, `spatial_replay_validate` + `pack_replay.py` + `check_replay_package.py` PASS, pure-host zero-JAX). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review5-branchC-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, cold 1-CPU `25.91 s`).
+  - **Head 3 (`review5-m2-membrane-fixes-20261224` `a37528a91` → `f8024f04c`, `5` files, `+0` IDs; Review Findings 6a, 7 + Other #4 & #5):** canonicalizes sorted moiety/dict ordering in `coupled_membrane_spec.py` / `coupled_membrane_transport.py` for bitwise unsorted snapshot reload, evaluates right-continuous scheduled controls (`pressure`, energy, control work, `max_force`) consistently at event observation times without double-counting across continuation/checkpoints, reconciles disabled and enabled cumulative checkpoint route totals (`18/18` tampers refused), and emits `source_vertex_id` categorical track + unique physical `total_surface_amount_<sid>` in periodic seam `@3` replay (Python + Node `package.js` PASS, pure-host zero-JAX). Independent audit ([REVIEW.md](/mnt/workspaces/Cells/review5-branchD-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, cold 1-CPU `74.16 s`).
+  - **[Full Lane B `src/` 3-head stack gate](/mnt/workspaces/Cells/stack-review5-wave1-acd-20261224/out/gate/gate.log) PASS (`done = 0`, `24.1 min` under lock, exact trees `ba2b3e5925ea`, `e70730819b0b`, `bc12d072fc5c`):** `preflight 0`, `ruff 0` (`10` `.py`), IDs `12,497 → 12,498` (`+1`), pre-lock `10/10` (`181 s`), `crossrev` **`11/11` identical** (`159 s`), full Tiers 1+2 **`535/535` `0 changed`** (`1,125 s`), warm G1 **`113/113` equal** (`164 s`), cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` head 25 (`1d5c5e0f7` → `46dd94032`, organelle & bacterial structure shelves plus 23 Dec external review Findings 9, 10, and 11 fixes) landed (D553):**
   - `48` strictly `visualizer/`-only files (`0` watched files, `0` `src/`, `+0` IDs): converts `16/18` flat shelf cards into 3D shapes at sourced scales, adds bacterial structure shelves, enforces species-first sizing provenance across benches and shelves, fixes cross-tab replay cache accounting under a single Web Lock (Finding 9), borrowed-size species ordering across all benches/shelves (Finding 10), and stale retry error clearing (Finding 11) — closing all `11/11` findings from the 23 December external review (browser `129/129` `3,709/3,709`, Node `1,240/1,240`, L4 preview site check `272/272`, engine-reading Node rows `387/388` against `d2118347b` and `382` pass / `0` fail / `6` skipped against `a50fe0086`).
