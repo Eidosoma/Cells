@@ -19,6 +19,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HELPER = "src/core/painted.js";
 // The one lens that keeps its canvas: it paints its names again when the context comes back.
 const REPAINTS = "src/lenses/laws_marks.js";
+// The old picture, copied and laid over the new one while a quality level fades in: an element of the page for a third of a second, never a texture.
+const COVERS = "src/core/cover.js";
 
 async function* scripts(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
@@ -36,7 +38,7 @@ test("no file of the page makes a texture from a 2D canvas but the helper and th
     if (/getContext\(\s*["']2d["']/.test(text)) canvases.push(name);
     if (/\bCanvasTexture\b/.test(text.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""))) textures.push(name);
   }
-  assert.deepEqual(canvases.sort(), [HELPER, REPAINTS].sort(), "a 2D canvas is opened only by the helper, and by the lens that paints its own again");
+  assert.deepEqual(canvases.sort(), [HELPER, REPAINTS, COVERS].sort(), "a 2D canvas is opened only by the helper, by the lens that paints its own again, and for the fade between two levels");
   assert.deepEqual(textures, [REPAINTS], "a texture is made from a canvas only where the canvas is painted again when the context comes back");
 });
 

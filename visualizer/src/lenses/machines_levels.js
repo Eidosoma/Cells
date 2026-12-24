@@ -41,7 +41,7 @@ import { Liquid, WATER, liquidOf } from "../core/liquid.js";
  *                  camera looks at. The organelles alone take it: a tray's colour is the legend's, and a machine's is its parts';
  *   ceiling        the most a frame may draw, as `cost` counts it (tests/quality.test.mjs holds it to the level's budget).
  */
-const ROOM = { light: "#8795a3", dark: "#33475a", studio: 0.2 };
+const ROOM = { light: "#9fabb7", dark: "#33475a", studio: 0.2 };
 export const MACHINES_LEVELS = {
   high: {
     reachOnScreen: 0.025,

@@ -555,7 +555,8 @@ apart), and a dozing card's own time says little alone. Hence the two conditions
   note says so; a droplet of fat is left smooth.
 - **Smoother round shapes**: spheres, rods, rings and turned profiles made again from the same numbers with two to four times
   the segments, as many as the level lets one mesh have (`src/core/finer.js`). A shape turned or stretched after it was
-  made is left as it is.
+  made is left as it is. An organelle joined of several parts cannot be made again so: its own points stay, and a new one is
+  put on each edge between two of them, lifted as the ways they face say the surface curves (`rounder`).
 - **Finer machine shapes**, where the page has them: a chosen machine drawn at Shape takes a copy of the same surfaces
   on a finer grid once it has come (`schema/MACHINE_SHAPES.md`, "Drawn finer"). Only a release of the site can carry them,
   and none does yet.
@@ -571,7 +572,8 @@ direction. It is one entry, `liquid`, in a view's table (`src/lenses/cell_levels
 switched off alone, and is built from three.js's own parts with no shader code of ours (`src/core/liquid.js`):
 
 - **A faint haze with distance**, in the liquid's tint. It begins behind what the camera looks at, follows the camera, and on
-  the cell's far side is a fifth of the way to its tint and no more, from anywhere.
+  the cell's far side is a fifth of the way to its tint and no more, from anywhere. In the dark theme it begins a little farther off
+  and goes just over a third of the way: a fifth of the way to a dark tint, on a dark ground, was hardly to be seen.
 - **Light lost on the way**: the tint is a step darker than the ground, and the light from behind is a fifth weaker.
 - **A ground that is lighter above and darker below**, at rest.
 
