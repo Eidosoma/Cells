@@ -500,6 +500,62 @@ def _check_nonneg_int(value: Any, where: str) -> int:
     return out
 
 
+_SAFE_JSON_INT_MAX = (1 << 53) - 1
+
+
+def _serialize_world_id(value: Any, where: str = "world_id") -> Any:
+    """Losslessly serialize a world ID to a JSON-safe scalar/list (never collapses distinct IDs)."""
+    if isinstance(value, (bool, np.bool_)):
+        raise RecordingRefused(f"{where} cannot be a bool: {value!r}")
+    if isinstance(value, (int, np.integer)):
+        iv = int(value)
+        return iv if abs(iv) <= _SAFE_JSON_INT_MAX else str(iv)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, tuple):
+        return [_serialize_world_id(item, where) for item in value]
+    raise RecordingRefused(
+        f"{where} must be an integer, string, or tuple thereof, got {value!r}"
+    )
+
+
+def _check_finite_time(value: Any, where: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise RecordingRefused(f"{where} must be a finite number, got {value!r}")
+    out = float(value)
+    if not math.isfinite(out):
+        raise RecordingRefused(f"{where} must be a finite number, got {value!r}")
+    return out
+
+
+def _resolve_declared_horizon(
+    rmeta: Mapping[str, Any], viz_telemetry: Any = None
+) -> float | None:
+    """Extract and cross-check declared simulation horizon time (seconds) if provided."""
+    found: list[tuple[str, float]] = []
+    for key in ("simulation_end_time_s", "horizon_time_s"):
+        raw = rmeta.get(key)
+        if raw is not None:
+            found.append((f"recording_metadata[{key!r}]", _check_finite_time(raw, key)))
+    if viz_telemetry is not None:
+        for attr in ("simulation_end_time_s", "horizon_time_s"):
+            raw = getattr(viz_telemetry, attr, None)
+            if raw is not None:
+                found.append((f"viz_telemetry.{attr}", _check_finite_time(raw, attr)))
+    if not found:
+        return None
+    ref_val = found[0][1]
+    for src_name, val in found[1:]:
+        if val != ref_val:
+            raise RecordingRefused(
+                f"Conflicting declared horizon times: {found[0][0]}={ref_val!r} vs "
+                f"{src_name}={val!r}"
+            )
+    return ref_val
+
+
 def _sanitize_finite_with_validity(
     arr: np.ndarray,
     validity: np.ndarray | None,
@@ -1919,7 +1975,9 @@ def _build_run(
             if ev.step_index is not None:
                 ev_doc["state_change"]["step_index"] = int(ev.step_index)
             if ev.world_id is not None:
-                ev_doc["state_change"]["world_id"] = int(ev.world_id)
+                ev_doc["state_change"]["world_id"] = _serialize_world_id(
+                    ev.world_id, "event.world_id"
+                )
             if ev.label:
                 ev_doc["label"] = ev.label
             if motor_state_tid is not None and tv in sw_time_set:
@@ -2077,13 +2135,23 @@ def _build_run(
         if ev.step_index is not None:
             ev_doc["state_change"]["step_index"] = int(ev.step_index)
         if ev.world_id is not None:
-            ev_doc["state_change"]["world_id"] = int(ev.world_id)
+            ev_doc["state_change"]["world_id"] = _serialize_world_id(
+                ev.world_id, "event.world_id"
+            )
         if ev.label:
             ev_doc["label"] = ev.label
         events_out.append(ev_doc)
 
     # Guard against silent event drop when recording_metadata claims recorded events
     rmeta = dict(run_in.recording_metadata)
+    declared_horizon_s = _resolve_declared_horizon(rmeta)
+    if declared_horizon_s is not None and declared_horizon_s < start_s:
+        raise RecordingRefused(
+            f"Run {run_in.run_id!r} declared horizon {declared_horizon_s!r} s precedes "
+            f"start_s {start_s!r} s"
+        )
+    uncovered_tail = declared_horizon_s is not None and end_s < declared_horizon_s
+    view_end_s = declared_horizon_s if uncovered_tail else end_s
     ev_meta_in = run_in.evidence.get("discrete_events")
     ev_meta_dict = dict(ev_meta_in) if isinstance(ev_meta_in, Mapping) else {}
     raw_claimed_events = rmeta.get("discrete_event_count")
@@ -2206,16 +2274,50 @@ def _build_run(
                 "selection": f"exported={len(events_out)}, discarded={discarded_count}",
             }
         )
+    if uncovered_tail and not any(r.get("id") == "uncovered-horizon-tail" for r in red_list):
+        assert declared_horizon_s is not None
+        red_list.append(
+            {
+                "id": "uncovered-horizon-tail",
+                "applies_to": "run",
+                "stage": "source",
+                "says": (
+                    f"Recorded telemetry stops at {end_s:g} s before declared simulation horizon "
+                    f"{declared_horizon_s:g} s; tail ({end_s:g}, {declared_horizon_s:g}] s is "
+                    "unrecorded."
+                ),
+                "sampling": f"recorded_end_s={end_s:g}, horizon_s={declared_horizon_s:g}",
+            }
+        )
 
+    eff_status: Literal["complete", "partial", "failed"] = (
+        "partial"
+        if (uncovered_tail and run_in.completion_status == "complete")
+        else run_in.completion_status
+    )
     completion: dict[str, Any] = {
-        "status": run_in.completion_status,
+        "status": eff_status,
         "valid_intervals": [{"start_s": start_s, "end_s": end_s}],
     }
-    if run_in.completion_status != "complete":
-        completion["reason"] = run_in.completion_reason or "Run ended before declared horizon."
+    if eff_status != "complete":
+        if uncovered_tail:
+            assert declared_horizon_s is not None
+            tail_note = (
+                f"Recorded telemetry ends at {end_s:g} s before declared simulation horizon "
+                f"{declared_horizon_s:g} s (uncovered tail ({end_s:g}, {declared_horizon_s:g}] s)."
+            )
+            if run_in.completion_reason:
+                if "uncovered tail" in run_in.completion_reason:
+                    completion["reason"] = run_in.completion_reason
+                else:
+                    completion["reason"] = f"{run_in.completion_reason} {tail_note}"
+            else:
+                completion["reason"] = tail_note
+        else:
+            completion["reason"] = run_in.completion_reason or "Run ended before declared horizon."
 
     view: dict[str, Any] = {
-        "time": {"origin": run_in.time_origin, "start_s": start_s, "end_s": end_s},
+        "time": {"origin": run_in.time_origin, "start_s": start_s, "end_s": view_end_s},
         "completion": completion,
         "coordinates": {
             "handedness": "right",
@@ -2247,6 +2349,13 @@ def _build_run(
         evidence["git_clean"] = git_clean
     if rmeta:
         evidence["recording"] = rmeta
+    if declared_horizon_s is not None:
+        evidence["horizon_coverage"] = {
+            "recorded_end_s": end_s,
+            "declared_horizon_s": declared_horizon_s,
+            "uncovered_tail_s": max(0.0, declared_horizon_s - end_s),
+            "covers_horizon": not uncovered_tail,
+        }
     if validity_summary:
         evidence["validity_summary"] = validity_summary
     if events_out or eff_overflow > 0 or ev_meta_dict:
@@ -2263,7 +2372,14 @@ def _build_run(
             ev_summary["discarded_explicitly"] = True
         evidence["discrete_events"] = ev_summary
     for k, v in run_in.evidence.items():
-        if k not in ("run_id", "recorder", "source", "discrete_events", "validity_summary"):
+        if k not in (
+            "run_id",
+            "recorder",
+            "source",
+            "discrete_events",
+            "validity_summary",
+            "horizon_coverage",
+        ):
             evidence[k] = v
 
     return rec.Run(
@@ -2470,11 +2586,28 @@ def gpu_run_input_from_viz_telemetry(
         raise RecordingRefused("allow_discard_events must be a bool")
     times = rec.stream_times(viz_telemetry.times, "viz_telemetry.times")
     channels = getattr(viz_telemetry, "channels", {})
-    all_wids = tuple(
+    raw_all_wids = tuple(
         world_ids if world_ids is not None else getattr(viz_telemetry, "world_ids", ())
     )
-    if not all_wids:
+    if not raw_all_wids:
         raise RecordingRefused("viz_telemetry must declare non-empty world_ids")
+    norm_wids: list[Any] = []
+    seen_wids: set[Any] = set()
+    for raw_w in raw_all_wids:
+        if isinstance(raw_w, (bool, np.bool_)):
+            raise RecordingRefused(f"viz_telemetry world_id cannot be a bool: {raw_w!r}")
+        w = int(raw_w) if isinstance(raw_w, (int, np.integer)) else raw_w
+        try:
+            dup = w in seen_wids
+        except TypeError as exc:
+            raise RecordingRefused(
+                f"viz_telemetry world_id must be hashable, got {raw_w!r}"
+            ) from exc
+        if dup:
+            raise RecordingRefused(f"Duplicate world_id {w!r} in viz_telemetry.world_ids")
+        seen_wids.add(w)
+        norm_wids.append(w)
+    all_wids = tuple(norm_wids)
     n_worlds = len(all_wids)
     wid_to_idx = {wid: i for i, wid in enumerate(all_wids)}
     ch_specs = schema.channel_map()
@@ -2523,6 +2656,17 @@ def gpu_run_input_from_viz_telemetry(
     vt_overflow_int = int(vt_overflow)
 
     rmeta = dict(recording_metadata)
+    declared_horizon_s = _resolve_declared_horizon(rmeta, viz_telemetry)
+    if declared_horizon_s is not None:
+        if declared_horizon_s < float(times[0]):
+            raise RecordingRefused(
+                f"Declared horizon {declared_horizon_s!r} s precedes first frame time "
+                f"{float(times[0])!r} s"
+            )
+        rmeta["simulation_end_time_s"] = declared_horizon_s
+    raw_hsteps = getattr(viz_telemetry, "horizon_steps", None)
+    if raw_hsteps is not None and "horizon_steps" not in rmeta:
+        rmeta["horizon_steps"] = _check_nonneg_int(raw_hsteps, "viz_telemetry.horizon_steps")
     raw_meta_ov = rmeta.get("discrete_event_overflow", 0)
     eff_overflow = max(
         vt_overflow_int,
@@ -2562,33 +2706,140 @@ def gpu_run_input_from_viz_telemetry(
         scalar_channels[cname] = (reduced, cs)
 
     pop_payload: PopulationPayload | None = None
-    wid_to_member_id: dict[int, str] = {}
+    wid_to_member_id: dict[Any, str] = {}
+    pop_world_mapping: dict[str, Any] | None = None
+    eff_field_grids = list(field_grids)
     if schema.population is not None:
-        can_use_wids = all(
+        all_uint32 = all(
             not isinstance(w, (bool, np.bool_))
             and isinstance(w, (int, np.integer))
             and 0 <= int(w) <= C.MEMBER_NUMBER_LIMIT
             for w in all_wids
-        ) and all(int(all_wids[i]) < int(all_wids[i + 1]) for i in range(n_worlds - 1))
-        pop_numbers = (
-            np.asarray([int(w) for w in all_wids], dtype=np.uint32)
-            if can_use_wids
-            else np.arange(n_worlds, dtype=np.uint32)
         )
-        wid_to_member_id = {
-            wid: C.member_id(schema.population.domain_id, int(pop_numbers[i]))
-            for i, wid in enumerate(all_wids)
-        }
+        if all_uint32:
+            pop_order = sorted(range(n_worlds), key=lambda i: int(all_wids[i]))
+            reordered = pop_order != list(range(n_worlds))
+            perm = np.asarray(pop_order, dtype=np.intp)
+            pop_numbers = np.asarray([int(all_wids[i]) for i in pop_order], dtype=np.uint32)
+            pop_positions = (
+                np.ascontiguousarray(positions[:, perm, :]) if reordered else positions
+            )
+            pop_orientations = (
+                None
+                if orientations is None
+                else (np.ascontiguousarray(orientations[:, perm, :]) if reordered else orientations)
+            )
+            pop_directions = (
+                None
+                if (headings is None or orientations is not None)
+                else (np.ascontiguousarray(headings[:, perm, :]) if reordered else headings)
+            )
+            pop_valid = (
+                None
+                if valid_arr is None
+                else (np.ascontiguousarray(valid_arr[:, perm]) if reordered else valid_arr)
+            )
+            wid_to_member_id = {
+                all_wids[src_idx]: C.member_id(
+                    schema.population.domain_id, int(pop_numbers[col])
+                )
+                for col, src_idx in enumerate(pop_order)
+            }
+            pop_world_mapping = {
+                "domain_id": schema.population.domain_id,
+                "encoding": "direct_uint32",
+                "reordered": reordered,
+                "member_count": n_worlds,
+            }
+            if n_worlds <= 65536:
+                pop_world_mapping["member_world_ids"] = [int(all_wids[i]) for i in pop_order]
+                pop_world_mapping["source_world_order"] = [int(w) for w in all_wids]
+            if n_worlds <= 16384:
+                pop_world_mapping["member_to_world_id"] = {
+                    C.member_id(schema.population.domain_id, int(pop_numbers[col])): int(
+                        all_wids[src_idx]
+                    )
+                    for col, src_idx in enumerate(pop_order)
+                }
+            if reordered and eff_field_grids:
+                for fg_idx, fg in enumerate(eff_field_grids):
+                    ex = fg.exchange
+                    if (
+                        ex is not None
+                        and ex.population_id == schema.population.domain_id
+                        and np.asarray(ex.cell).ndim >= 2
+                        and np.asarray(ex.cell).shape[1] == n_worlds
+                    ):
+                        eff_field_grids[fg_idx] = FieldGridSpec(
+                            field_id=fg.field_id,
+                            label=fg.label,
+                            meaning=fg.meaning,
+                            unit=fg.unit,
+                            grid=fg.grid,
+                            times=fg.times,
+                            values=fg.values,
+                            entity_id=fg.entity_id,
+                            frame_id=fg.frame_id,
+                            role=fg.role,
+                            validity=fg.validity,
+                            present=fg.present,
+                            policy=fg.policy,
+                            origin=fg.origin,
+                            exchange=FieldExchangeSpec(
+                                track_id=ex.track_id,
+                                label=ex.label,
+                                times=ex.times,
+                                cell=np.ascontiguousarray(np.asarray(ex.cell)[:, perm, :]),
+                                amount=np.ascontiguousarray(np.asarray(ex.amount)[:, perm, :]),
+                                validity=np.ascontiguousarray(np.asarray(ex.validity)[:, perm]),
+                                amount_meaning=ex.amount_meaning,
+                                amount_unit=ex.amount_unit,
+                                positive=ex.positive,
+                                entity_ids=ex.entity_ids,
+                                population_id=ex.population_id,
+                                origin=ex.origin,
+                            ),
+                        )
+        else:
+            pop_order = list(range(n_worlds))
+            reordered = False
+            perm = None
+            pop_numbers = np.arange(n_worlds, dtype=np.uint32)
+            pop_positions = positions
+            pop_orientations = orientations
+            pop_directions = headings if orientations is None else None
+            pop_valid = valid_arr
+            wid_to_member_id = {
+                all_wids[i]: C.member_id(schema.population.domain_id, i) for i in range(n_worlds)
+            }
+            ser_wids = [_serialize_world_id(w, "viz_telemetry.world_ids") for w in all_wids]
+            pop_world_mapping = {
+                "domain_id": schema.population.domain_id,
+                "encoding": "indexed_fallback",
+                "reordered": False,
+                "member_count": n_worlds,
+                "member_world_ids": ser_wids,
+                "source_world_order": ser_wids,
+                "member_to_world_id": {
+                    C.member_id(schema.population.domain_id, i): ser_wids[i]
+                    for i in range(n_worlds)
+                },
+            }
+            if len(C.json_bytes(pop_world_mapping)) > C.JSON_LIMIT // 2:
+                raise RecordingRefused(
+                    "Non-uint32 population world ID lookup table exceeds JSON size budget"
+                )
         pop_quants: dict[str, dict[str, Any]] = {}
         for cname, (arr, cs) in scalar_channels.items():
+            q_vals = np.ascontiguousarray(arr[:, perm]) if (reordered and perm is not None) else arr
             q_entry: dict[str, Any] = {
-                "values": arr,
+                "values": q_vals,
                 "meaning": (cs.meaning if cs and cs.meaning else f"Simulated {cname}"),
                 "unit": cs.unit if cs else "1",
                 "role": cs.role if cs else "state",
             }
-            if valid_arr is not None:
-                q_entry["validity"] = valid_arr
+            if pop_valid is not None:
+                q_entry["validity"] = pop_valid
             if cs is not None:
                 if cs.label:
                     q_entry["label"] = cs.label
@@ -2602,12 +2853,12 @@ def gpu_run_input_from_viz_telemetry(
         pop_payload = PopulationPayload(
             schema=schema.population,
             times=times,
-            positions=positions,
-            orientations=orientations,
-            directions=headings if orientations is None else None,
+            positions=pop_positions,
+            orientations=pop_orientations,
+            directions=pop_directions,
             numbers=pop_numbers,
             quantities=pop_quants,
-            validity=valid_arr,
+            validity=pop_valid,
         )
 
     chosen_heroes = tuple(hero_world_ids) if hero_world_ids else (
@@ -2672,7 +2923,9 @@ def gpu_run_input_from_viz_telemetry(
                 run_level_events.append(ev)
 
     if discarded_events and not allow_discard_events:
-        dropped_wids = sorted({ev.world_id for ev in discarded_events if ev.world_id is not None})
+        dropped_wids = sorted(
+            {ev.world_id for ev in discarded_events if ev.world_id is not None}, key=repr
+        )
         raise RecordingRefused(
             f"Refusing to silently discard {len(discarded_events)} recorded discrete event(s) "
             f"(world_ids={dropped_wids!r}) that do not match any exported hero or population "
@@ -2732,6 +2985,8 @@ def gpu_run_input_from_viz_telemetry(
         )
 
     evidence_extra: dict[str, Any] = {}
+    if pop_world_mapping is not None:
+        evidence_extra["population_world_mapping"] = pop_world_mapping
     exported_event_count = sum(len(v) for v in hero_events_by_wid.values()) + len(run_level_events)
     total_recorded_events = max(len(raw_events), claimed_events or 0)
     total_discarded_events = len(discarded_events) + missing_from_telemetry
@@ -2760,7 +3015,9 @@ def gpu_run_input_from_viz_telemetry(
     eff_completion_reason = completion_reason
     if valid_arr is not None and not bool(np.all(valid_arr == 1)):
         invalid_wids = [
-            int(all_wids[i]) for i in range(n_worlds) if not bool(np.all(valid_arr[:, i] == 1))
+            _serialize_world_id(all_wids[i], "viz_telemetry.world_ids")
+            for i in range(n_worlds)
+            if not bool(np.all(valid_arr[:, i] == 1))
         ]
         masked_samples = int(np.count_nonzero(valid_arr == 0))
         total_samples = int(valid_arr.size)
@@ -2785,6 +3042,18 @@ def gpu_run_input_from_viz_telemetry(
                     "are masked with validity=0."
                 )
 
+    if declared_horizon_s is not None and float(times[-1]) < declared_horizon_s:
+        if eff_completion_status == "complete":
+            eff_completion_status = "partial"
+        tail_note = (
+            f"Recorded telemetry ends at {float(times[-1]):g} s before declared simulation "
+            f"horizon {declared_horizon_s:g} s (uncovered tail "
+            f"({float(times[-1]):g}, {declared_horizon_s:g}] s)."
+        )
+        eff_completion_reason = (
+            f"{eff_completion_reason} {tail_note}" if eff_completion_reason else tail_note
+        )
+
     return GpuReplayRunInput(
         run_id=run_id,
         case_id=case_id,
@@ -2795,7 +3064,7 @@ def gpu_run_input_from_viz_telemetry(
         population=pop_payload,
         heroes=tuple(heroes_list),
         field_rules=tuple(field_rules),
-        field_grids=tuple(field_grids),
+        field_grids=tuple(eff_field_grids),
         events=tuple(run_level_events),
         parameters=dict(parameters),
         replicate=replicate,

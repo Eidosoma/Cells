@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
 import json
 import os
 import subprocess
@@ -60,7 +61,7 @@ from cells.execution.hero_replay import (
     verify_endpoint_parity,
 )
 from cells.execution.row_checks import has_gpu_deterministic_ops_flag
-from cells.execution.state import Checkpoint
+from cells.execution.state import Checkpoint, initialise
 from cells.execution.vector_windows import (
     WorldCheckError,
     _compiled_vector_window,
@@ -73,7 +74,7 @@ from cells.execution.vector_windows import (
     window_arguments,
     window_key,
 )
-from cells.execution.windows import WindowPolicy, run_windowed
+from cells.execution.windows import WindowedResult, WindowPolicy, run_windowed
 from cells.models import surface_pump
 from cells.numerics import surface_imex as imex
 from cells.records import gpu_spatial_replay as gsr
@@ -630,8 +631,12 @@ def test_viz_refusals_world_and_heterogeneous_clocks(monkeypatch):
     assert vt_h.times.ndim == 2 and vt_h.times.shape == (5, 2)
     w1_mask = vt_h.valid[:, 0].astype(bool)
     w2_mask = vt_h.valid[:, 1].astype(bool)
-    assert vt_h.step_indices[w1_mask, 0].tolist() == [0, 5]
-    np.testing.assert_allclose(vt_h.times[w1_mask, 0], [0.0, 0.0005], atol=1e-15)
+    assert vt_h.step_indices[w1_mask, 0].tolist() == [0, 5, 7]
+    np.testing.assert_allclose(vt_h.times[w1_mask, 0], [0.0, 0.0005, 0.0007], atol=1e-15)
+    np.testing.assert_array_equal(
+        vt_h.channels["pump_dissipated_energy_pJ"][w1_mask, 0][-1],
+        np.asarray(res_het_h.worlds[1].final.state.pump_dissipated_energy_pJ),
+    )
     assert vt_h.step_indices[w2_mask, 1].tolist() == [0, 5, 10, 15, 20]
     np.testing.assert_allclose(
         vt_h.times[w2_mask, 1], [0.0, 0.0005, 0.001, 0.0015, 0.002], atol=1e-15
@@ -1107,6 +1112,96 @@ def test_two_pass_hero_replay_and_planted_nondeterminism_refusal(monkeypatch):
             )
     with pytest.raises(ConfigError, match="expected_worlds cannot be empty"):
         verify_endpoint_parity({1: raw_arr}, {}, expected_worlds=[])
+
+    # Replay Finding 3: checkpoints/results from differing models or layouts MUST fail closed
+    # even when their numeric state arrays are bitwise identical.
+    spec_1x = _pump_spec(scale=1.0, end_time=0.001, dt=0.0001)
+    spec_2x = _pump_spec(scale=2.0, end_time=0.001, dt=0.0001)
+    ckpt_1x = initialise(spec_1x)
+    ckpt_2x = initialise(spec_2x)
+    # Numeric initial states are bitwise equal, while layout.pump_capacity is doubled
+    for a, b in zip(ckpt_1x.state, ckpt_2x.state, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+    with pytest.raises(
+        EndpointParityError, match="model/layout identity mismatch.*layout_fingerprint"
+    ):
+        verify_endpoint_parity({1: ckpt_1x}, {1: ckpt_2x})
+    with pytest.raises(EndpointParityError, match="model/layout identity mismatch"):
+        verify_endpoint_parity({1: ckpt_1x}, {1: ckpt_2x}, rtol=1.0, atol=1.0)
+    # Identical checkpoint (including JAX device vs host NumPy layout copy) passes cleanly
+    host_layout_1x = type(ckpt_1x.layout)(*(np.asarray(v) for v in ckpt_1x.layout))
+    ckpt_1x_host = dataclasses.replace(ckpt_1x, layout=host_layout_1x)
+    assert verify_endpoint_parity({1: ckpt_1x}, {1: ckpt_1x_host}).bitwise_equal is True
+
+    # Two-pass replay_hero MUST reject model substitution between Pass 1 and Pass 2
+    model_sub_calls = {"n": 0}
+
+    def model_sub_runner(sub, policy, checkpoints=None):
+        model_sub_calls["n"] += 1
+        chosen_ckpt = ckpt_1x if model_sub_calls["n"] == 1 else ckpt_2x
+        return {wid: chosen_ckpt for wid in sub}
+
+    with pytest.raises(EndpointParityError, match="model/layout identity mismatch"):
+        replay_hero(
+            {1: np.array([0.0])},
+            selected_worlds=[1],
+            runner=model_sub_runner,
+            recording="viz",
+            viz_stride=1,
+        )
+
+    # In-place layout mutation during Pass 2 MUST fail closed against the Pass 1 snapshot
+    mut_layout_arr = np.array([1.0, 2.0], dtype=np.float64)
+    mut_layout_calls = {"n": 0}
+
+    def mutating_layout_runner(sub, policy, checkpoints=None):
+        mut_layout_calls["n"] += 1
+        if mut_layout_calls["n"] == 2:
+            mut_layout_arr[0] = 2.0
+        return {
+            wid: Checkpoint(
+                state={"x": raw_arr.copy()},
+                layout={"pump_capacity": mut_layout_arr},
+                time=0.5,
+                step_index=5,
+                event_index=0,
+            )
+            for wid in sub
+        }
+
+    with pytest.raises(EndpointParityError, match="model/layout identity mismatch"):
+        replay_hero(
+            {1: raw_arr},
+            selected_worlds=[1],
+            runner=mutating_layout_runner,
+            recording="viz",
+            viz_stride=1,
+        )
+
+    # WindowedResult with differing specs (even if final Checkpoint has layout=None) fails closed
+    wr_1x = WindowedResult(spec_1x, wpol, ckpt_dict, 0, 0.0, {}, {}, {})
+    wr_2x = WindowedResult(spec_2x, wpol, ckpt_dict, 0, 0.0, {}, {}, {})
+    with pytest.raises(
+        EndpointParityError, match="model/layout identity mismatch.*spec_fingerprint"
+    ):
+        verify_endpoint_parity({1: wr_1x}, {1: wr_2x})
+
+    # Explicit model_fingerprint / layout_fingerprint / model_id / state_layout mismatches fail
+    for field_name, v1, v2 in (
+        ("model_fingerprint", "fp-a", "fp-b"),
+        ("layout_fingerprint", "lf-a", "lf-b"),
+        ("spec_fingerprint", "sf-a", "sf-b"),
+        ("model_id", "cells.model.a@1", "cells.model.b@1"),
+        ("state_layout", {"k": np.array([1.0])}, {"k": np.array([2.0])}),
+    ):
+        ns1 = SimpleNamespace(
+            state={"x": raw_arr}, time=0.5, step_index=5, event_index=0, **{field_name: v1}
+        )
+        ns2 = SimpleNamespace(
+            state={"x": raw_arr.copy()}, time=0.5, step_index=5, event_index=0, **{field_name: v2}
+        )
+        with pytest.raises(EndpointParityError, match="model/layout identity mismatch"):
+            verify_endpoint_parity({1: ns1}, {1: ns2})
 
 
 # ------------------------------------------------------------------ 7. Pure-host zero-JAX guard
@@ -2100,6 +2195,426 @@ def test_population_export_masks_refused_worlds_and_preserves_events_and_overflo
         r["id"] == "masked-invalid-samples" for r in view_nb2["detail"]["recording_reduction"]
     )
     assert evid_nb2["validity_summary"]["tracks"]["worlds-q"]["masked_sample_count"] == 4
+
+
+def _switch_at_step_21(state, control, params, active):
+    per_step = jnp.sum(jnp.abs(params.pump_capacity * control.pump * 1e-3)) * 0.0001
+    step_num = jnp.round(jnp.sum(state.pump_dissipated_energy_pJ) / per_step).astype(jnp.int32)
+    return jnp.array([(step_num >= 21).astype(jnp.int32)], dtype=jnp.int32)
+
+
+def test_unsorted_population_world_ids_and_nonaligned_horizon_tail(monkeypatch, tmp_path):
+    """Replay Findings 1 & 2 regressions:
+    1. Unsorted population world IDs ([84127, 32029] vs [94127, 22029]) preserve exact world IDs,
+       align tracks/validity/events with their true IDs, and never produce byte-identical outputs.
+    2. Non-stride-aligned horizons (23 steps, dt=0.1 ms, viz_stride=5) capture exact terminal frame
+       t=2.3 ms (with or without switches at 2.1 ms), and externally truncated telemetry stopping
+       before declared horizon is marked 'partial' (never 'complete') and refuses past-end events.
+    """
+    _patch_fast_surface_pump_step(monkeypatch)
+    pack_tool = str(ROOT / "visualizer/tools/pack_replay.py")
+    check_tool = str(ROOT / "visualizer/tools/check_replay_package.py")
+
+    def _dir_digests(root: Path) -> dict[str, str]:
+        return {
+            str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*"))
+            if p.is_file()
+        }
+
+    def _read_array(pkg_dir: Path, run_id: str, array_id: str) -> np.ndarray:
+        idx_doc = json.loads((pkg_dir / "runs" / run_id / "source_arrays.json").read_bytes())
+        desc = idx_doc["arrays"][array_id]
+        chunk = desc["chunks"][0]
+        raw_bin = (pkg_dir / "runs" / run_id / chunk["source"]["resource"]).read_bytes()
+        off = chunk["source"]["byte_offset"]
+        length = chunk["source"]["byte_length"]
+        return np.frombuffer(raw_bin[off : off + length], dtype=np.dtype(desc["dtype"])).reshape(
+            desc["shape"]
+        )
+
+    def _pack_and_check(src_dir: Path, play_dir: Path) -> None:
+        assert [V.check(src_dir)[k] for k in ("readable", "problems", "notes")] == [True, [], []]
+        pp = subprocess.run(
+            [sys.executable, "-I", pack_tool, str(src_dir), str(play_dir), "--json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert pp.returncode == 0, pp.stderr + pp.stdout
+        cp = subprocess.run(
+            [sys.executable, "-I", check_tool, str(play_dir), "--json"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert cp.returncode == 0, cp.stderr + cp.stdout
+        assert [json.loads(cp.stdout)[k] for k in ("readable", "problems", "notes")] == [
+            True,
+            [],
+            [],
+        ]
+
+    pop_schema = PopulationSchema(
+        domain_id="worlds",
+        context_entity_id="worlds-all",
+        shape_kind="sphere",
+        shape_dimensions={"radius": 0.5},
+    )
+    schema_f1 = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=(
+            VizChannelSpec(name="energy", meaning="Energy", unit="pJ", role="cumulative"),
+        ),
+        population=pop_schema,
+        piece_id="cells.model.resolved_pump_tissue@1",
+    )
+    fixed_meta = gsr.GpuReplayPackageMetadata(
+        experiment={
+            "id": "replay-integrity-f1-f2",
+            "title": "Replay world ID and horizon integrity check",
+            "description": "Verifies unsorted population world IDs and 23-step terminal capture.",
+            "question": "Are unsorted world IDs and unaligned terminal frames preserved in @3?",
+            "summary": "Regression checks for Replay Findings 1 and 2.",
+            "status": "Development test package.",
+            "judgement": {"judged": False},
+        },
+        subjects=[{"id": "sub-tissue", "label": "Tissue world"}],
+        created_utc="2026-12-24T00:00:00Z",
+    )
+
+    # --- Finding 1(a): [84127, 32029] vs [94127, 22029] WITHOUT switches
+    t1 = np.array([0.0, 0.1, 0.2], dtype=np.float64)
+    pos1 = np.array(
+        [
+            [[1.0, 0.0, 0.0], [9.0, 0.0, 0.0]],
+            [[2.0, 0.0, 0.0], [8.0, 0.0, 0.0]],
+            [[3.0, 0.0, 0.0], [7.0, 0.0, 0.0]],
+        ],
+        dtype=np.float64,
+    )
+    en1 = np.array([[10.0, 20.0], [11.0, 21.0], [12.0, 22.0]], dtype=np.float64)
+    vt_a = SimpleNamespace(
+        world_ids=(84127, 32029), times=t1, channels={"position": pos1, "energy": en1}
+    )
+    vt_b = SimpleNamespace(
+        world_ids=(94127, 22029), times=t1, channels={"position": pos1, "energy": en1}
+    )
+
+    run_a = gsr.gpu_run_input_from_viz_telemetry(
+        vt_a, run_id="pop-run", case_id="pop-case", label="Unsorted pop A", schema=schema_f1
+    )
+    run_b = gsr.gpu_run_input_from_viz_telemetry(
+        vt_b, run_id="pop-run", case_id="pop-case", label="Unsorted pop A", schema=schema_f1
+    )
+    pkg_a, pkg_b = tmp_path / "f1-a", tmp_path / "f1-b"
+    gsr.export_gpu_spatial_replay(pkg_a, runs=[run_a], metadata=fixed_meta)
+    gsr.export_gpu_spatial_replay(pkg_b, runs=[run_b], metadata=fixed_meta)
+    _pack_and_check(pkg_a, tmp_path / "f1-a-play")
+    _pack_and_check(pkg_b, tmp_path / "f1-b-play")
+
+    # Exported run directories MUST NOT be byte-identical (neither arrays nor evidence)
+    dig_a = _dir_digests(pkg_a / "runs" / "pop-run")
+    dig_b = _dir_digests(pkg_b / "runs" / "pop-run")
+    assert dig_a != dig_b
+    assert dig_a["evidence.json"] != dig_b["evidence.json"]
+
+    view_a = json.loads((pkg_a / "runs/pop-run/view.json").read_bytes())
+    evid_a = json.loads((pkg_a / "runs/pop-run/evidence.json").read_bytes())
+    evid_b = json.loads((pkg_b / "runs/pop-run/evidence.json").read_bytes())
+    num_aid_a = view_a["domains"][0]["epochs"][0]["arrays"]["numbers"]
+    numbers_a = _read_array(pkg_a, "pop-run", num_aid_a)
+    assert numbers_a.tolist() == [32029, 84127]
+    view_b = json.loads((pkg_b / "runs/pop-run/view.json").read_bytes())
+    num_aid_b = view_b["domains"][0]["epochs"][0]["arrays"]["numbers"]
+    numbers_b = _read_array(pkg_b, "pop-run", num_aid_b)
+    assert numbers_b.tolist() == [22029, 94127]
+
+    # Tracks stay aligned with their true original world IDs after canonical ascending reorder
+    tracks_a = {t["track_id"]: t for t in view_a["tracks"]}
+    pos_aid_a = tracks_a["worlds-position"]["segments"][0]["arrays"]["value"]
+    en_aid_a = tracks_a["worlds-energy"]["segments"][0]["arrays"]["value"]
+    pos_a = _read_array(pkg_a, "pop-run", pos_aid_a)
+    en_a = _read_array(pkg_a, "pop-run", en_aid_a)
+    np.testing.assert_array_equal(pos_a[:, 0, :], pos1[:, 1, :])  # worlds:32029 <- source slot 1
+    np.testing.assert_array_equal(pos_a[:, 1, :], pos1[:, 0, :])  # worlds:84127 <- source slot 0
+    np.testing.assert_array_equal(en_a[:, 0], en1[:, 1])
+    np.testing.assert_array_equal(en_a[:, 1], en1[:, 0])
+    assert evid_a["population_world_mapping"] == {
+        "domain_id": "worlds",
+        "encoding": "direct_uint32",
+        "reordered": True,
+        "member_count": 2,
+        "member_world_ids": [32029, 84127],
+        "source_world_order": [84127, 32029],
+        "member_to_world_id": {"worlds:32029": 32029, "worlds:84127": 84127},
+    }
+    assert evid_b["population_world_mapping"]["member_world_ids"] == [22029, 94127]
+    assert evid_b["population_world_mapping"]["source_world_order"] == [94127, 22029]
+
+    # --- Finding 1(b): Unsorted [84127, 32029] WITH discrete events AND masked validity
+    valid_a = np.array([[1, 1], [0, 1], [0, 1]], dtype=np.uint8)  # world 84127 masked after t=0
+    evs_a = (
+        DiscreteSwitchEvent(time_s=0.1, channel="mode", prev_code=0, next_code=1, world_id=32029),
+        DiscreteSwitchEvent(time_s=0.0, channel="mode", prev_code=0, next_code=1, world_id=84127),
+    )
+    vt_a_ev = SimpleNamespace(
+        world_ids=(84127, 32029),
+        times=t1,
+        valid=valid_a,
+        channels={"position": pos1, "energy": en1},
+        discrete_events=evs_a,
+        discrete_event_overflow=0,
+    )
+    run_a_ev = gsr.gpu_run_input_from_viz_telemetry(
+        vt_a_ev,
+        run_id="pop-ev",
+        case_id="pop-ev",
+        label="Unsorted pop with events",
+        schema=schema_f1,
+    )
+    pkg_a_ev = tmp_path / "f1-a-ev"
+    gsr.export_gpu_spatial_replay(pkg_a_ev, runs=[run_a_ev], metadata=fixed_meta)
+    _pack_and_check(pkg_a_ev, tmp_path / "f1-a-ev-play")
+    events_doc = json.loads((pkg_a_ev / "runs/pop-ev/events.json").read_bytes())["events"]
+    by_wid = {e["state_change"]["world_id"]: e["entity_ids"] for e in events_doc}
+    assert by_wid == {32029: ["worlds:32029"], 84127: ["worlds:84127"]}
+    evid_a_ev = json.loads((pkg_a_ev / "runs/pop-ev/evidence.json").read_bytes())
+    assert evid_a_ev["validity_summary"]["population"]["invalid_member_ids"] == ["worlds:84127"]
+
+    # --- Finding 1(c): Non-integer string world IDs preserve lossless lookup & stay distinct
+    vt_str1 = SimpleNamespace(
+        world_ids=("arm-alpha", "arm-beta"),
+        times=t1,
+        channels={"position": pos1, "energy": en1},
+        discrete_events=(
+            DiscreteSwitchEvent(
+                time_s=0.1, channel="mode", prev_code=0, next_code=1, world_id="arm-alpha"
+            ),
+        ),
+    )
+    vt_str2 = SimpleNamespace(
+        world_ids=("arm-gamma", "arm-delta"),
+        times=t1,
+        channels={"position": pos1, "energy": en1},
+        discrete_events=(
+            DiscreteSwitchEvent(
+                time_s=0.1, channel="mode", prev_code=0, next_code=1, world_id="arm-gamma"
+            ),
+        ),
+    )
+    pkg_s1, pkg_s2 = tmp_path / "f1-str1", tmp_path / "f1-str2"
+    gsr.export_gpu_spatial_replay(
+        pkg_s1,
+        runs=[
+            gsr.gpu_run_input_from_viz_telemetry(
+                vt_str1, run_id="s-run", case_id="s-case", label="Str IDs", schema=schema_f1
+            )
+        ],
+        metadata=fixed_meta,
+    )
+    gsr.export_gpu_spatial_replay(
+        pkg_s2,
+        runs=[
+            gsr.gpu_run_input_from_viz_telemetry(
+                vt_str2, run_id="s-run", case_id="s-case", label="Str IDs", schema=schema_f1
+            )
+        ],
+        metadata=fixed_meta,
+    )
+    assert V.check(pkg_s1)["readable"] is True and V.check(pkg_s2)["readable"] is True
+    assert _dir_digests(pkg_s1 / "runs/s-run") != _dir_digests(pkg_s2 / "runs/s-run")
+    evid_s1 = json.loads((pkg_s1 / "runs/s-run/evidence.json").read_bytes())
+    assert evid_s1["population_world_mapping"]["encoding"] == "indexed_fallback"
+    assert evid_s1["population_world_mapping"]["member_to_world_id"] == {
+        "worlds:0": "arm-alpha",
+        "worlds:1": "arm-beta",
+    }
+    # Duplicate or bool world IDs fail closed
+    with pytest.raises(sr_mod.RecordingRefused, match="Duplicate world_id"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            SimpleNamespace(world_ids=(5, 5), times=t1, channels={"energy": en1}),
+            run_id="dup",
+            case_id="dup",
+            label="Dup",
+            schema=schema_f1,
+        )
+    with pytest.raises(sr_mod.RecordingRefused, match="cannot be a bool"):
+        gsr.gpu_run_input_from_viz_telemetry(
+            SimpleNamespace(world_ids=(True, 2), times=t1, channels={"energy": en1}),
+            run_id="bool-wid",
+            case_id="bool-wid",
+            label="Bool",
+            schema=schema_f1,
+        )
+
+    # --- Finding 2: 23-step simulation (t = 0 .. 2.3 ms, dt = 0.1 ms) with viz_stride = 5
+    spec_23 = BatchSpec(
+        (
+            WorldSpec(1, _pump_spec(scale=1.0, end_time=0.0023, dt=0.0001)),
+            WorldSpec(2, _pump_spec(scale=1.1, end_time=0.0023, dt=0.0001)),
+        ),
+        2,
+        10**6,
+        2**31,
+    )
+    wpol = WindowPolicy(10, "checkpoints")
+    schema_f2 = ModelVizSchema(
+        model_id="cells.model.resolved_pump_tissue@1",
+        entity_type="gpu_replay.tissue",
+        length_unit="um",
+        viz_channels=(
+            VizChannelSpec(
+                name="pump_dissipated_energy_pJ",
+                meaning="Total cumulative pump dissipated energy across membranes",
+                unit="pJ",
+                role="cumulative",
+                state_field="pump_dissipated_energy_pJ",
+                reduction="sum",
+            ),
+        ),
+        population=pop_schema,
+        piece_id="cells.model.resolved_pump_tissue@1",
+    )
+
+    # 2(a): WITH discrete switch at 2.1 ms (step 21)
+    res_23_sw = run_vector_windowed(
+        spec_23,
+        wpol,
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+        discrete_extractor=_switch_at_step_21,
+        schema=schema_f2,
+    )
+    vt_23_sw = res_23_sw.resources["viz_telemetry"]
+    assert vt_23_sw.step_indices.tolist() == [0, 5, 10, 15, 20, 23]
+    np.testing.assert_allclose(
+        vt_23_sw.times, [0.0, 0.0005, 0.001, 0.0015, 0.002, 0.0023], atol=1e-15
+    )
+    assert vt_23_sw.times[-1] == 0.0023
+    assert vt_23_sw.simulation_end_time_s == 0.0023
+    assert vt_23_sw.horizon_steps == 23
+    assert res_23_sw.resources["recording"]["simulation_end_time_s"] == 0.0023
+    assert res_23_sw.resources["recording"]["horizon_steps"] == 23
+    for wi, wid in enumerate((1, 2)):
+        np.testing.assert_array_equal(
+            vt_23_sw.channels["pump_dissipated_energy_pJ"][-1, wi],
+            np.asarray(res_23_sw.worlds[wid].final.state.pump_dissipated_energy_pJ),
+        )
+    assert len(vt_23_sw.discrete_events) == 2
+    assert all(ev.step_index == 21 for ev in vt_23_sw.discrete_events)
+
+    run_23_sw = gsr.gpu_run_input_from_viz_telemetry(
+        vt_23_sw,
+        run_id="h23-sw",
+        case_id="h23-sw",
+        label="23-step run with switch at 2.1 ms",
+        schema=schema_f2,
+        recording_metadata=res_23_sw.resources["recording"],
+    )
+    pkg_23_sw = tmp_path / "f2-23-sw"
+    gsr.export_gpu_spatial_replay(pkg_23_sw, runs=[run_23_sw], metadata=fixed_meta)
+    _pack_and_check(pkg_23_sw, tmp_path / "f2-23-sw-play")
+    view_23_sw = json.loads((pkg_23_sw / "runs/h23-sw/view.json").read_bytes())
+    ev_23_sw = json.loads((pkg_23_sw / "runs/h23-sw/events.json").read_bytes())["events"]
+    evid_23_sw = json.loads((pkg_23_sw / "runs/h23-sw/evidence.json").read_bytes())
+    assert view_23_sw["time"]["end_s"] == 0.0023
+    assert view_23_sw["completion"] == {
+        "status": "complete",
+        "valid_intervals": [{"start_s": 0.0, "end_s": 0.0023}],
+    }
+    assert len(ev_23_sw) == 2
+    assert all(e["timing"]["time_s"] == pytest.approx(0.0021, abs=1e-15) for e in ev_23_sw)
+    assert evid_23_sw["horizon_coverage"]["covers_horizon"] is True
+
+    # 2(b): WITHOUT switches -> exact terminal frame 2.3 ms and strict 0-ULP parity with legacy
+    res_23_leg = run_vector_windowed(spec_23, wpol)
+    res_23_no = run_vector_windowed(
+        spec_23,
+        wpol,
+        recording="viz",
+        viz_stride=5,
+        viz_channels=("pump_dissipated_energy_pJ",),
+        schema=schema_f2,
+    )
+    assert verify_endpoint_parity(res_23_leg, res_23_no).bitwise_equal is True
+    vt_23_no = res_23_no.resources["viz_telemetry"]
+    assert vt_23_no.step_indices.tolist() == [0, 5, 10, 15, 20, 23]
+    assert vt_23_no.times[-1] == 0.0023
+    run_23_no = gsr.gpu_run_input_from_viz_telemetry(
+        vt_23_no,
+        run_id="h23-no",
+        case_id="h23-no",
+        label="23-step run without switches",
+        schema=schema_f2,
+        recording_metadata=res_23_no.resources["recording"],
+    )
+    pkg_23_no = tmp_path / "f2-23-no"
+    gsr.export_gpu_spatial_replay(pkg_23_no, runs=[run_23_no], metadata=fixed_meta)
+    assert [V.check(pkg_23_no)[k] for k in ("readable", "problems", "notes")] == [True, [], []]
+    view_23_no = json.loads((pkg_23_no / "runs/h23-no/view.json").read_bytes())
+    assert view_23_no["time"]["end_s"] == 0.0023
+    assert view_23_no["completion"] == {
+        "status": "complete",
+        "valid_intervals": [{"start_s": 0.0, "end_s": 0.0023}],
+    }
+
+    # 2(c): Externally truncated telemetry (times[-1]=2.0 ms < horizon=2.3 ms) MUST NOT be complete
+    vt_trunc = SimpleNamespace(
+        world_ids=(1, 2),
+        times=vt_23_no.times[:-1],
+        channels={"pump_dissipated_energy_pJ": vt_23_no.channels["pump_dissipated_energy_pJ"][:-1]},
+        discrete_events=(),
+        discrete_event_overflow=0,
+    )
+    run_trunc = gsr.gpu_run_input_from_viz_telemetry(
+        vt_trunc,
+        run_id="h23-trunc",
+        case_id="h23-trunc",
+        label="Truncated telemetry before horizon",
+        schema=schema_f2,
+        recording_metadata={"horizon_time_s": 0.0023},
+        completion_status="complete",
+    )
+    pkg_trunc = tmp_path / "f2-23-trunc"
+    gsr.export_gpu_spatial_replay(pkg_trunc, runs=[run_trunc], metadata=fixed_meta)
+    _pack_and_check(pkg_trunc, tmp_path / "f2-23-trunc-play")
+    view_tr = json.loads((pkg_trunc / "runs/h23-trunc/view.json").read_bytes())
+    evid_tr = json.loads((pkg_trunc / "runs/h23-trunc/evidence.json").read_bytes())
+    assert view_tr["time"]["end_s"] == 0.0023
+    assert view_tr["completion"]["status"] == "partial"
+    assert view_tr["completion"]["valid_intervals"] == [{"start_s": 0.0, "end_s": 0.002}]
+    assert "uncovered tail" in view_tr["completion"]["reason"]
+    assert any(
+        r["id"] == "uncovered-horizon-tail" for r in view_tr["detail"]["recording_reduction"]
+    )
+    assert evid_tr["horizon_coverage"]["covers_horizon"] is False
+    assert evid_tr["horizon_coverage"]["recorded_end_s"] == 0.002
+    assert evid_tr["horizon_coverage"]["declared_horizon_s"] == 0.0023
+
+    # Events lying past truncated times[-1]=2.0 ms MUST fail closed
+    vt_trunc_ev = SimpleNamespace(
+        world_ids=(1, 2),
+        times=vt_23_no.times[:-1],
+        channels={"pump_dissipated_energy_pJ": vt_23_no.channels["pump_dissipated_energy_pJ"][:-1]},
+        discrete_events=vt_23_sw.discrete_events,
+        discrete_event_overflow=0,
+        simulation_end_time_s=0.0023,
+    )
+    run_trunc_ev = gsr.gpu_run_input_from_viz_telemetry(
+        vt_trunc_ev,
+        run_id="h23-trunc-ev",
+        case_id="h23-trunc-ev",
+        label="Truncated telemetry with past-end event",
+        schema=schema_f2,
+    )
+    with pytest.raises(sr_mod.RecordingRefused, match="lies outside run range"):
+        gsr.export_gpu_spatial_replay(
+            tmp_path / "f2-23-trunc-ev", runs=[run_trunc_ev], metadata=fixed_meta
+        )
 
 
 # ------------------------------------------------------------------ 9. Real L4 GPU integration test
