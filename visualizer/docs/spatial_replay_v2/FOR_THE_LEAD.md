@@ -3628,6 +3628,8 @@ Everything is under `visualizer/`; no file the gate watches changes.
 - **The Node release set at `ab4f57e3f`**, in three parts: 1,241 rows in 90 files, 1,240 passed, none failed, 1 not run (it needs a folder of
   a real run's output). Five of the rows read the runs of 17 November's gap-junction experiment, which were packed into an archive on
   23 December: they were run on a copy unpacked for them (`EVIDENCE` names it), and without one they are passed over.
+- **The Node release set again at `a466fd9ec`**, with main at `a6a014da0` (D553) merged in, which changes nothing under `visualizer/`: 1,242 rows, one
+  more than before (the runner's, below), 1,241 passed, none failed, the same 1 not run. This head differs from that one in this paragraph alone.
 - **The whole browser release set at `ab4f57e3f`**: 129 scenarios, 3,709 of 3,709 checks, all on the graphics card, in two runs. The first went
   without the packed gap-junction runs and the package of 256 bodies, so that eight scenarios checked nothing, three checked a part, and the
   set's own account of the spatial rows failed (19 rows lost). Those, and two more of the junctions, were run again with both at hand:
