@@ -23,7 +23,7 @@ import { Liquid, WATER, liquidOf } from "../core/liquid.js";
  *   shade          how dark contact shade is where it reaches that far (at the bench's stop it is as dark as at Standard);
  *   light          per theme, what is left of the light from the sky, how much of the sun falls from the left (`side`), and a
  *                  weak level light from behind (`back`), which meets no surface that faces up or faces the visitor;
- *   shadow         how much of the sun a shadow takes away (never more than half: a shadow falls on the trays, whose colours
+ *   shadow         of what kind (`kind`), how much of the sun a shadow takes away (never more than half: a shadow falls on the trays, whose colours
  *                  are the legend's), how wide its edge is on each side, as a share of the picture held, and of how many lamps
  *                  the sun is made (`lamps`), `apart` from its middle: more than one, and a shadow is sharp at the foot of a thing
  *                  and wider the farther it falls, as under a large lamp;
@@ -43,12 +43,14 @@ import { Liquid, WATER, liquidOf } from "../core/liquid.js";
  *   ceiling        the most a frame may draw, as `cost` counts it (tests/quality.test.mjs holds it to the level's budget).
  */
 const ROOM = { light: "#9fabb7", dark: "#33475a", studio: 0.2 };
+/** The kind of shadow whose edge can be set (three.js 0.170: the softer-named one has a fixed edge). */
+const EDGED = THREE.PCFShadowMap;
 export const MACHINES_LEVELS = {
   high: {
     reachOnScreen: 0.025,
     shade: 0.8,
     light: { light: { sky: 0.3, side: 2.2, back: 0.5 }, dark: { sky: 0.2, side: 2.2, back: 0.7 } },
-    shadow: { strength: 0.5, soft: 0.003, lamps: 1, apart: 0 },
+    shadow: { kind: EDGED, strength: 0.5, soft: 0.003, lamps: 1, apart: 0 },
     room: ROOM,
     reflect: 0.95,
     uneven: { membrane: [[0.5, 0.05], [0.22, 0.05]], inside: [[0.45, 0.05]] },
@@ -67,7 +69,7 @@ export const MACHINES_LEVELS = {
     reachOnScreen: 0.025,
     shade: 0.85,
     light: { light: { sky: 0.25, side: 2.4, back: 1.1 }, dark: { sky: 0.15, side: 2.4, back: 1.5 } },
-    shadow: { strength: 0.5, soft: 0.005, lamps: 8, apart: 0.075 },
+    shadow: { kind: EDGED, strength: 0.5, soft: 0.005, lamps: 8, apart: 0.075 },
     room: ROOM,
     reflect: 1.3,
     uneven: { membrane: [[0.5, 0.06], [0.22, 0.07], [0.09, 0.07]], inside: [[0.45, 0.07], [0.18, 0.05]], thread: [[0.3, 0.08], [0.1, 0.08]] },
@@ -166,8 +168,7 @@ export class Finery {
         sun.castShadow = true;
         this.hang(stage);
       }
-      // The kind of shadow whose edge can be set (three.js 0.170: the softer-named one has a fixed edge).
-      if (renderer?.shadowMap) [this.type, renderer.shadowMap.type] = [renderer.shadowMap.type, THREE.PCFShadowMap];
+      if (renderer?.shadowMap) [this.type, renderer.shadowMap.type] = [renderer.shadowMap.type, this.row.shadow.kind];
       this.held = null;
       this.dress();
     }

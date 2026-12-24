@@ -56,13 +56,15 @@ function countCuts(renderer, camera, { clippingPlanes, clipIntersection }) {
 }
 
 /** Has three.js ask for the shader (or the two, for a glass drawn from both sides) that `thing` is drawn with. */
-function ask(renderer, thing, { scene, camera, target, toneMapping }) {
-  const kept = [renderer.getRenderTarget(), renderer.toneMapping];
+function ask(renderer, thing, { scene, camera, target, toneMapping, shadows }) {
+  const kept = [renderer.getRenderTarget(), renderer.toneMapping, renderer.shadowMap?.type];
   if (target !== undefined) renderer.setRenderTarget(target);
   if (toneMapping !== undefined) renderer.toneMapping = toneMapping;
+  if (shadows !== undefined) renderer.shadowMap.type = shadows;
   countCuts(renderer, camera, thing.material);
   renderer.compile({ traverse: (callback) => callback(thing), traverseVisible() {} }, camera, scene); // the lights are the scene's
   renderer.toneMapping = kept[1];
+  if (shadows !== undefined) renderer.shadowMap.type = kept[2];
   if (target !== undefined) renderer.setRenderTarget(kept[0]);
 }
 
@@ -73,8 +75,9 @@ function doneWith(gl) {
   return () => !mark || gl.isContextLost() || gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED;
 }
 
-/** Whether two things of one surface are drawn by one shader. */
-const kindOf = (thing) => `${thing.isInstancedMesh ? 1 : 0}${thing.instanceColor ? 1 : 0}`;
+/** What a shader depends on beside the surface: two things of one surface that are alike in it are drawn by one. */
+const kindOf = ({ isInstancedMesh, instanceColor, morphTexture, isBatchedMesh, isSkinnedMesh, isPoints, geometry: { attributes, morphAttributes } }) =>
+  [isInstancedMesh, instanceColor, morphTexture, isBatchedMesh, isSkinnedMesh, isPoints && attributes.uv, attributes.tangent, attributes.color?.itemSize === 4, morphAttributes.position].map((fact) => (fact ? 1 : 0)).join("");
 
 /** Shaders asked for and not yet there. A list left in the middle leaves its own here, and the next one that needs them waits for them too. */
 const awaited = new WeakSet();
@@ -83,7 +86,8 @@ const awaited = new WeakSet();
  * The pieces that have the shaders of `things` (meshes, lines, points; see `asIf`) ready to be drawn with. In what picture they are to be drawn:
  *   scene, camera   the scene whose lights fall on them, and the eye;
  *   target          the picture they are drawn into, where it is not the page's own;
- *   toneMapping     the light's curve then, where it is to be another than now.
+ *   toneMapping     the light's curve then, where it is to be another than now;
+ *   shadows         the kind of shadow then, likewise: three.js makes every shader anew for another.
  * A shader is kept as long as a surface that asked for it: the caller keeps the surfaces.
  */
 export function* shadersOf(renderer, things, how) {

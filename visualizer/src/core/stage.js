@@ -360,7 +360,7 @@ export class Stage {
       if (!still && !this.asked) return true; // while the camera is moved the frames are all its own
       if (!this.make() || (this.waiting && this.stillFor < RULES.stillMs)) return true;
     }
-    this.changeOver();
+    this.changeOver(still || Boolean(rig.flight));
     return false;
   }
 
@@ -399,7 +399,7 @@ export class Stage {
 
   *pieces(level) {
     if (this.maker) yield* this.maker(level);
-    if (this.finish) yield* this.finish.making(this.scene, this.camera, { samples: GRADES[level].contact.samples, corners: level !== "standard" });
+    if (this.finish) yield* this.finish.making(this.scene, this.camera, { samples: GRADES[level].contact.samples, corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
   }
 
   /** Whether the picture stands at the level reached, with nothing on its way (what a check waits for). */
@@ -407,16 +407,18 @@ export class Stage {
     return this.quality.met && !this.waiting && !this.asked && !this.warming && !this.cover;
   }
 
-  /** The change that waits, made: the view's own, the level's, or both; from one picture to the other (`fadeOver`). */
-  changeOver() {
-    this.fadeOver(() => {
+  /** The change that waits, made: the view's own, the level's, or both; from one picture to the other (`fadeOver`), or at once while the visitor moves the camera, which would end a fade anyway. */
+  changeOver(fades = true) {
+    const change = () => {
       const { asked, waiting } = this;
       this.asked = this.making = null;
       asked?.();
       if (!waiting) return;
       this.takeLevel(this.levelNow());
       this.applyLook();
-    }, true);
+    };
+    if (fades) this.fadeOver(change, true);
+    else change();
   }
 
   /**

@@ -412,7 +412,7 @@ export class CellFinery {
     const { lens } = this, { u, sizeMode } = lens, { row, gel, shade } = kit;
     if (kit.mode !== sizeMode) {
       const zone = lens.zones.find((one) => one.name === "cell" && lens.shows(one)), wall = [...this.things()].find((thing) => thing.zone === zone && thing.plain.userData.look?.shimmer);
-      Object.assign(kit, { mode: sizeMode, zone, wall: wall ? asIf(wall.object, wall.plain, this.shapeOf(kit, wall)) : null });
+      Object.assign(kit, { mode: wall ? sizeMode : null, zone, wall: wall ? asIf(wall.object, wall.plain, this.shapeOf(kit, wall)) : null });
       if (wall) gel?.fill(kit.wall, { zone, frame: lens.cells[sizeMode].frame, unit: u, row });
       else gel?.empty();
     }
