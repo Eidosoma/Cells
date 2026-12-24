@@ -539,6 +539,18 @@ What follows from it: the time between frames says nothing of the card here (at 
 apart), and a dozing card's own time says little alone. Hence the two conditions of "slow" above. By the old rule the note stood in every
 row at High and Film on this machine; by the new one in none.
 
+The Cell view's column is from before its look at High and Film, which came later the same day. That was timed with the card near its full
+clock (1,430 to 2,030 MHz), in a window of 1600 × 1000 while the view turned; the middle of the frames, in milliseconds, in both Sizes (Schematic, To scale):
+
+| The Cell view | Standard | High | Film |
+| --- | --- | --- | --- |
+| *E. coli*, before the look | 0.5, 0.6 | 1.0, 1.0 | 2.2, 1.9 |
+| *E. coli*, with it | 0.5, 0.6 | 1.5, 1.4 | 3.4, 3.2 |
+| Planarian, before the look | 0.4, 0.6 | 1.2, 1.2 | 2.5, 2.1 |
+| Planarian, with it | 0.5, 0.6 | 1.8, 1.9 | 3.7, 3.4 |
+
+A picture for which the shadows are drawn anew, when a part is chosen or the Sizes change, takes some 10 ms more, once.
+
 ### The Machines shelves above Standard
 
 - **Planks and floor a tone darker**, slate by day and by night, so that the things on them and their shadows stand out. They are the
