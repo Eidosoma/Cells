@@ -723,10 +723,12 @@ def test_fr89_batch_signature_separates_static_structure():
 def test_fr89_d148_static_absence_keeps_legacy_operator_and_jaxpr():
     """Legacy cells.operator.local_species_reactions@1 worlds never trigger
     ExtendedLocalSpeciesReactions and keep exact legacy LAYOUT_FIELDS, STATE_AXES,
-    READOUT_COLUMNS, and traced jaxpr."""
+    READOUT_COLUMNS, and traced jaxpr; non-modifier ExtendedLocalSpeciesReactions worlds bind
+    0-byte modifier arrays and trace zero modifier ops."""
     import jax
     import jax.numpy as jnp
 
+    jax.config.update("jax_enable_x64", True)
     spec = parse_spec(rfx.enzyme_network(c0=0.5))
     assert not species_reactions.uses_extended_passive_kinetics(spec.model)
     model = get_model(spec.model)
@@ -744,6 +746,37 @@ def test_fr89_d148_static_absence_keeps_legacy_operator_and_jaxpr():
         lambda s, m: op.half_step(s, 0.005, SimpleNamespace(reaction_multiplier=m), p_j, xp=jnp)
     )(st_j, mult_j)
     assert len(jaxpr.jaxpr.outvars) == len(state) + 1
+
+    # Non-modifier ExtendedLocalSpeciesReactions world: 0-byte modifier arrays & 0-diff jaxpr
+    # against a synthetic non-modifier layout without modifier fields.
+    spec_ext = parse_spec(_fr89_extended_world())
+    model_ext = get_model(spec_ext.model)
+    op_ext = model_ext.operators[0]
+    st_ext, p_ext = model_ext.initial_values(spec_ext)
+    assert not species_reactions._has_constitutive_modifiers(p_ext)
+    mod_fields = [
+        f for f in species_reactions.EXTENDED_LAYOUT_FIELDS if f.startswith("reaction_mod_")
+    ]
+    assert mod_fields and sum(np.asarray(getattr(p_ext, f)).nbytes for f in mod_fields) == 0
+    st_ej = type(st_ext)(*(jnp.asarray(v) for v in st_ext))
+    p_ej = type(p_ext)(*(jnp.asarray(v) for v in p_ext))
+    from collections import namedtuple
+
+    kept_fields = [f for f in p_ext._fields if not f.startswith("reaction_mod_")]
+    stripped_type = namedtuple("StrippedLayout", kept_fields)
+    p_stripped = stripped_type(*(getattr(p_ej, f) for f in kept_fields))
+    m_ej = jnp.ones(len(spec_ext.model.operators[0].routes), dtype=jnp.float64)
+    jx_full = jax.make_jaxpr(
+        lambda s, m: op_ext.half_step(
+            s, 0.005, SimpleNamespace(reaction_multiplier=m), p_ej, xp=jnp
+        )
+    )(st_ej, m_ej)
+    jx_stripped = jax.make_jaxpr(
+        lambda s, m: op_ext.half_step(
+            s, 0.005, SimpleNamespace(reaction_multiplier=m), p_stripped, xp=jnp
+        )
+    )(st_ej, m_ej)
+    assert str(jx_full) == str(jx_stripped)
 
 
 def test_fr89_one_way_labels_and_conversion_stages_close_for_affinity_share():
@@ -2180,3 +2213,223 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
             assert float(ext_es) == 0.0
             assert np.all(np.isfinite(np.asarray(gk_es))) and np.all(np.asarray(gk_es) == 0.0)
             assert np.all(np.isfinite(np.asarray(gm_es))) and np.all(np.asarray(gm_es) == 0.0)
+
+
+def test_fr89_export_extended_reaction_graph_batch_signature_and_working_size():
+    """export_extended_reaction_graph exposes read-only JSON-serializable stoichiometry,
+    thermodynamics, molecularity/witness metadata, and all 6 modifier declarations with resolved
+    indices; fixed_working_size covers >= 8x layout bytes; batch_signature separates static
+    modifier topology while keeping numeric modifier parameters per-world bound."""
+    import json
+
+    def make_world(*, budget=2.0, exponent=2, cw_access=0.3, ref_mM=0.5, include_pr=True):
+        raw = rfx.species_world(("P", "A0", "A1", "C0", "R", "P0"), faces=False, dt=0.01, end=0.02)
+        listed = [
+            rfx.species("S", moieties={"m": 1}, mu=0.6),
+            rfx.species("P", moieties={"m": 1}, mu=-0.4),
+            rfx.species("A0", moieties={"a0": 1}, mu=0.0),
+            rfx.species("A1", moieties={"a1": 1}, mu=0.0),
+            rfx.species("C0", moieties={"c0": 1}, mu=0.0),
+            rfx.species("R", moieties={"r": 1}, mu=0.0),
+            rfx.species("P0", moieties={"p0": 1}, mu=0.0),
+        ]
+        mods = [
+            {"kind": "collective_team_activity", "channel": "team_0", "mode": "active"},
+            {"kind": "workload_competition", "class_id": "wc_0"},
+            {
+                "kind": "rational_activity_factor",
+                "channel": "team_0",
+                "mode": "inactive",
+                "half_saturation": 0.4,
+                "reference_activity": 0.7,
+            },
+            {
+                "kind": "power_binding",
+                "species": "R",
+                "reference_mM": ref_mM,
+                "exponent": exponent,
+            },
+            {
+                "kind": "discrete_motor_gate",
+                "shaft": 0,
+                "mode": "cw_access",
+                "cw_access": cw_access,
+                "release_fraction": 0.2,
+                "default_cw": 1,
+            },
+        ]
+        if include_pr:
+            mods.append(
+                {
+                    "kind": "precursor_renewal",
+                    "precursors": [
+                        {
+                            "species": "P0",
+                            "scale_mM": 1.5,
+                            "half_saturation_mM": 0.5,
+                            "exponent": 3,
+                        }
+                    ],
+                }
+            )
+        rxn = {
+            "id": "r_exp",
+            "sites": {"cells": ["cell_0"]},
+            "reactants": {"S": 1},
+            "products": {"P": 1},
+            "law": species_reactions.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.5,
+            "saturation_mM": {"S": 0.5, "P": 0.5},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+            "modifiers": mods,
+            "lumped_elementary_witness": {
+                "intermediates": ["I0"],
+                "steps": [
+                    {
+                        "id": "st1",
+                        "reactants": {"S": 1},
+                        "products": {"I0": 1},
+                        "standard_delta_g_RT": -0.4,
+                    },
+                    {
+                        "id": "st2",
+                        "reactants": {"I0": 1},
+                        "products": {"P": 1},
+                        "standard_delta_g_RT": -0.6,
+                    },
+                ],
+            },
+        }
+        raw = rfx.with_reactions(raw, listed, [rxn], [("r_exp", None, [(0.0, 1.0)])], c0=1.0)
+        op_b = raw["model"]["operators"][0]
+        op_b["collective_teams"] = [
+            {
+                "id": "ens_0",
+                "team_gain": 1.5,
+                "mixture": [[0.7, 0.3], [0.3, 0.7]],
+                "teams": [
+                    {
+                        "id": "team_0",
+                        "abundance": 0.5,
+                        "rest_logit": -0.2,
+                        "site_logit": 1.0,
+                        "setpoint": 0.5,
+                        "total_scale_mM": 1.0,
+                        "species_weights": {"A0": 1.0},
+                    },
+                    {
+                        "id": "team_1",
+                        "abundance": 0.5,
+                        "rest_logit": -0.2,
+                        "site_logit": 1.0,
+                        "setpoint": 0.5,
+                        "total_scale_mM": 1.0,
+                        "species_weights": {"A1": 1.0},
+                    },
+                ],
+                "logit_shifts": [
+                    {"kind": "external_signal", "signal_id": "bias_0", "gain": 1.0}
+                ],
+            }
+        ]
+        op_b["workload_classes"] = [
+            {
+                "id": "wc_0",
+                "budget": budget,
+                "half": 0.5,
+                "terms": [{"species": "A0", "demand": 1.0, "cofactor": "C0"}],
+            }
+        ]
+        op_b["motor_shaft_count"] = 2
+        return raw
+
+    spec = parse_spec(make_world())
+    model = get_model(spec.model)
+    op = model.operators[0]
+    st, p = model.initial_values(spec)
+    assert species_reactions._has_constitutive_modifiers(p)
+    layout_bytes = sum(
+        np.asarray(getattr(p, f)).nbytes for f in species_reactions.EXTENDED_LAYOUT_FIELDS
+    )
+    assert resources.fixed_bytes(spec) >= 8 * layout_bytes
+
+    # Export helper (both module function and ExtendedLocalSpeciesReactions method).
+    g_fn = species_reactions.export_extended_reaction_graph(spec)
+    g_meth = op.export_extended_reaction_graph(spec.model.operators[0], spec=spec)
+    assert g_fn == g_meth
+    serialized = json.dumps(g_fn, sort_keys=True)
+    assert json.loads(serialized) == g_fn
+    assert g_fn["max_molecularity_cap"] == 16
+    assert g_fn["motor_shaft_count"] == 2
+    assert g_fn["motor_default_cw"] == [1, 0]
+    assert g_fn["external_signals"] == [{"index": 0, "id": "bias_0", "default_value": 0.0}]
+    assert g_fn["summary"]["modifier_kinds"] == sorted(species_reactions.MODIFIER_KINDS)
+    assert g_fn["summary"]["n_witnessed_reactions"] == 1
+    rxn_g = g_fn["reactions"][0]
+    assert rxn_g["thermodynamics"]["delta_g_standard_RT"] == pytest.approx(-1.0, abs=1e-15)
+    assert rxn_g["thermodynamics"]["thermodynamically_neutral_modifiers"] is True
+    assert rxn_g["lumped_elementary_witness"]["observed_max_elementary_molecularity"] == 1
+    assert rxn_g["lumped_elementary_witness"]["total_delta_g_standard_RT"] == pytest.approx(-1.0)
+    # Read-only copy: mutating returned dict does not affect subsequent exports.
+    g_fn["reactions"][0]["id"] = "mutated"
+    assert species_reactions.export_extended_reaction_graph(spec)["reactions"][0]["id"] == "r_exp"
+
+    # Batch signature: numeric parameter changes reuse signature; structural changes separate it.
+    spec_same = parse_spec(make_world(budget=5.0, exponent=4, cw_access=0.8, ref_mM=2.0))
+    spec_diff = parse_spec(make_world(include_pr=False))
+    assert model.batch_signature(spec_same.model) == model.batch_signature(spec.model)
+    assert model.batch_signature(spec_diff.model) != model.batch_signature(spec.model)
+
+    # Observe reflects runtime motor_cw override cleanly with non-negative dissipation rate.
+    ctrl = SimpleNamespace(reaction_multiplier=np.array([1.0]))
+    obs_cw = op.observe({}, st, ctrl, p, None, model, spec, motor_cw={0: 1})
+    obs_ccw = op.observe({}, st, ctrl, p, None, model, spec, motor_cw={0: 0})
+    assert float(obs_cw["reaction_rate_fmol_per_s"][0]) == pytest.approx(
+        0.3 * float(obs_ccw["reaction_rate_fmol_per_s"][0]), rel=1e-13
+    )
+    assert float(obs_cw["reaction_dissipation_rate_pJ_per_s"][0]) >= 0.0
+    assert float(obs_ccw["reaction_dissipation_rate_pJ_per_s"][0]) >= 0.0
+
+    # Observe fails closed on invalid runtime motor_cw (non-binary) & non-finite external_signals.
+    for bad_cw in ([0.5, 0.0], [-1.0, 0.0], [2.0, 0.0], [np.nan, 0.0]):
+        with pytest.raises(species_reactions.ConfigError, match="invalid constitutive modifier"):
+            op.observe({}, st, ctrl, p, None, model, spec, motor_cw=bad_cw)
+    for bad_ext in ([np.nan], [np.inf], [-np.inf]):
+        with pytest.raises(species_reactions.ConfigError, match="invalid constitutive modifier"):
+            op.observe({}, st, ctrl, p, None, model, spec, external_signals=bad_ext)
+
+    # Non-modifier ExtendedLocalSpeciesReactions refuses non-None motor_cw / external_signals.
+    raw_nm = rfx.species_world(("P",), faces=False, dt=0.01, end=0.02)
+    listed_nm = [
+        rfx.species("S", moieties={"m": 1}, mu=0.3),
+        rfx.species("P", moieties={"m": 1}, mu=-0.3),
+    ]
+    rxn_nm = {
+        "id": "r_nm",
+        "sites": {"cells": ["cell_0"]},
+        "reactants": {"S": 1},
+        "products": {"P": 1},
+        "law": species_reactions.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 0.5,
+        "saturation_mM": {"S": 0.5, "P": 0.5},
+        "denominator": "common_modular",
+        "affinity_share": 1,
+        "factors": [],
+    }
+    raw_nm = rfx.with_reactions(raw_nm, listed_nm, [rxn_nm], [("r_nm", None, [(0.0, 1.0)])], c0=1.0)
+    spec_nm = parse_spec(raw_nm)
+    model_nm = get_model(spec_nm.model)
+    op_nm = model_nm.operators[0]
+    st_nm, p_nm = model_nm.initial_values(spec_nm)
+    assert not species_reactions._has_constitutive_modifiers(p_nm)
+    for kw in (dict(motor_cw={0: 1}), dict(motor_cw=[0]), dict(external_signals=[0.0])):
+        with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
+            op_nm.half_step(st_nm, 0.001, ctrl, p_nm, xp=np, **kw)
+        with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
+            op_nm.observe({}, st_nm, ctrl, p_nm, None, model_nm, spec_nm, **kw)
+        with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
+            species_reactions.stage_report(st_nm, ctrl, p_nm, 0.002, **kw)

@@ -1,0 +1,2056 @@
+"""Python runtime wrapper for the fused graph-to-CUDA execution backend.
+
+Provides:
+- Content-addressed atomic compiled ``.so`` caching keyed by rendered header
+  bytes (eliminating stale-hash collisions), SM arch, FMA mode, register cap,
+  NVCC version, and codegen/kernel source hashes,
+- Auto-dispatch between coalesced SoA ``thread-per-cell`` (``B >= 512``) and
+  SMEM-resident 32-lane ``warp-per-cell`` (``B < 512``, e.g. ``B = 1..256``),
+- SM-wave-aligned L2/VRAM-aware batch chunking with local Chebyshev table
+  remapping and true outer whole-call wall timing,
+- Outer ``cudaGraph_t`` window pipeline capture (thread-local capture mode for
+  safe concurrent multi-GPU sharding),
+- Unified 4-tier recording contract (``endpoint``, ``study``, ``viz``,
+  ``forensic``) with ``recording='off' | 'viz' | 'full'`` aliases, decimated
+  on-device viz extraction, compact discrete motor-switch timestamps, and
+  statically-gated unwrapped rotor phase + body counter-roll accumulation,
+- Explicit ``exact_log=True`` audit mode vs zero-division cached-log secant heat,
+- Fixed-motor-history batched Chebyshev calibration (donors in ``CLOSED_LOOP``,
+  15 off-center knots in ``IMPOSED_SCHEDULE``),
+- On-GPU Philox-4x32-10 event tape generation alongside full support for
+  external precomputed event tapes,
+- Multi-GPU batch sharding via ``MultiGpuFusedEngine`` (``cudaSetDevice`` per
+  shard with key-preserving partitioning and per-shard table remapping).
+"""
+
+from __future__ import annotations
+
+import ctypes as ct
+import hashlib
+import math
+import os
+import threading
+import time
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .codegen import emit_graph_header, render_graph_header
+from .graph_ir import (
+    DEFAULT_CHEBYSHEV_BASE,
+    DEFAULT_VIZ_CHANNELS,
+    TIER_TO_RECORDING,
+    ChebyshevPolicyTable,
+    FusedGraphIR,
+    PhiloxTapeSpec,
+    PolicyMode,
+    RecordingPolicy,
+    WorldFieldParams,
+    build_chebyshev_grid,
+    parse_policy_mode,
+    plan_device_shards,
+    plan_l2_batch_chunk,
+    resolve_recording_policy,
+)
+from .toolchain import (
+    CudaToolchain,
+    CudaToolchainError,
+    PtxasDiagnostics,
+    default_cache_dir,
+    find_toolchain,
+    parse_ptxas_log,
+)
+
+KERNELS_DIR = Path(__file__).resolve().parent / "kernels"
+
+_ISSUE_DT_S = 0.0125
+_FRAME_HZ = 160.0
+_FRAME_DT_S = 0.00625
+_INT32_MAX = 2_147_483_647
+
+
+class CudaExecutionError(RuntimeError):
+    """Raised when a CUDA kernel or runtime call fails or receives invalid inputs."""
+
+
+def make_view_names(n_shafts: int = 5) -> tuple[str, ...]:
+    """Return the neutral view column names for a ``n_shafts``-motor swimmer."""
+    return (
+        "time_s",
+        "x",
+        "y",
+        "z",
+        "hx",
+        "hy",
+        "hz",
+        "tx",
+        "ty",
+        "tz",
+        "remaining",
+        "angular",
+        "free_s",
+        "cw",
+        "entries",
+        "returns",
+        "turns",
+        "distance_um",
+        "held_uM",
+        "exposure_uM_s",
+        "speed_um_s",
+        "energy_ratio",
+        "pH",
+        "pmf_mV",
+        "voltage_mV",
+        "redox_fraction",
+        "activity",
+        "surrogate_log",
+        "fixed_transport_mM",
+        "leak_mM",
+        "shaft_mM",
+        "body_heat_pJ",
+        "bath_pJ",
+        "fluid_heat_pJ",
+        "shaft_work_pJ",
+        "reaction_heat_pJ",
+        "additional_bath_pJ",
+        "fuel_G_pJ",
+        "minimum_step_heat_pJ",
+        "minimum_biochemical_uM",
+        "minimum_pool_mM",
+        "minimum_energy_ratio",
+        "substeps",
+        "arc_ends",
+        "last_dt_s",
+        "minimum_acceptor_mM",
+        "signal_charge_mM",
+        "reference_log_substrate",
+        "molecular_log_substrate",
+        "reference_substrate_mM",
+        "molecular_substrate_mM",
+        *(f"motor{i}" for i in range(n_shafts)),
+        *(f"occupancy{i}" for i in range(n_shafts)),
+        *(f"sites{i}" for i in range(n_shafts)),
+    )
+
+
+def make_event_names(n_shafts: int = 5) -> tuple[str, ...]:
+    """Return the neutral event column names for a ``n_shafts``-motor swimmer."""
+    return (
+        "time_s",
+        "shaft",
+        "token",
+        "draw",
+        "threshold",
+        "duration",
+        "angle",
+        "azimuth",
+        "applied",
+        "free",
+        "ready",
+        "switch",
+        "start",
+        "cw_before",
+        "arc_before",
+        "x",
+        "hx",
+        "field",
+        "energy_ratio",
+        "pmf_mV",
+        *(f"token{i}" for i in range(n_shafts)),
+        *(f"rate{i}" for i in range(n_shafts)),
+    )
+
+
+VIEW_NAMES = make_view_names(5)
+VIEW_ROW = {name: i for i, name in enumerate(VIEW_NAMES)}
+EVENT_NAMES = make_event_names(5)
+EVENT_COL = {name: i for i, name in enumerate(EVENT_NAMES)}
+
+
+def validate_clocks(
+    seconds: float,
+    physics: int = 1,
+    bath: int = 1,
+    chemistry: int = 2,
+) -> tuple[int, int, int, int, float]:
+    """Validate refinement clocks and return ``(n_issues, n_frames, step_ticks, exch_ticks, h)``."""
+    if isinstance(seconds, (bool, np.bool_)):
+        raise ValueError(f"seconds must be a positive number, got {seconds!r}")
+    sec = float(seconds)
+    if not (math.isfinite(sec) and sec > 0.0):
+        raise ValueError(f"seconds must be finite and positive, got {seconds!r}")
+    n_issues = int(round(sec / _ISSUE_DT_S))
+    if n_issues <= 0 or abs(sec - n_issues * _ISSUE_DT_S) > 1.0e-9:
+        raise ValueError(
+            f"seconds={seconds!r} must be a positive multiple of {_ISSUE_DT_S} s (80 Hz)"
+        )
+    for cname, val in (("physics", physics), ("bath", bath), ("chemistry", chemistry)):
+        if (
+            isinstance(val, (bool, np.bool_))
+            or not isinstance(val, (int, np.integer))
+            or int(val) <= 0
+        ):
+            raise ValueError(f"{cname} clock divisor must be a positive integer, got {val!r}")
+    ph, ba, ch = int(physics), int(bath), int(chemistry)
+    if (4 * ph) % ba != 0:
+        raise ValueError(
+            f"Incommensurate clocks: (4 * physics) % bath != 0 "
+            f"(physics={ph}, bath={ba}, chemistry={ch})"
+        )
+    step_ticks = 64 * ph
+    exchange_ticks = (4 * ph) // ba
+    if exchange_ticks <= 0 or (step_ticks // 2) % exchange_ticks != 0:
+        raise ValueError(
+            f"Invalid clock subdivision: step_ticks={step_ticks}, exchange_ticks={exchange_ticks}"
+        )
+    h_phys = _ISSUE_DT_S / step_ticks
+    return n_issues, 2 * n_issues, step_ticks, exchange_ticks, h_phys
+
+
+def resolve_kernel_mode(
+    batch_size: int,
+    kernel_mode: int | str = "auto",
+    *,
+    auto_warp_max_batch: int = 511,
+) -> int:
+    """Resolve ``kernel_mode`` into ``0`` (thread-per-cell) or ``1`` (warp-per-cell).
+
+    In ``auto`` mode: ``B < 512`` (including ``B = 1..256``) uses 32-lane SMEM
+    warp-per-cell; ``B >= 512`` uses coalesced SoA thread-per-cell.
+    """
+    if isinstance(kernel_mode, str):
+        key = kernel_mode.strip().lower()
+        if key == "auto":
+            return 1 if int(batch_size) <= int(auto_warp_max_batch) else 0
+        if key in ("thread", "thread_per_cell", "soa"):
+            return 0
+        if key in ("warp", "warp_per_cell", "smem"):
+            return 1
+        raise ValueError(f"Unsupported kernel_mode: {kernel_mode!r}")
+    if isinstance(kernel_mode, (bool, np.bool_)):
+        raise ValueError(f"kernel_mode must be 0, 1, or string, got {kernel_mode!r}")
+    mode_i = int(kernel_mode)
+    if mode_i not in (0, 1):
+        raise ValueError(f"kernel_mode must be 0 (thread) or 1 (warp), got {kernel_mode!r}")
+    return mode_i
+
+
+def resolve_viz_channel_layout(
+    policy: RecordingPolicy,
+    n_shafts: int,
+    n_frames: int,
+) -> tuple[int, tuple[str, ...], np.ndarray, np.ndarray]:
+    """Resolve decimated viz stride, channel names, device column IDs, and frame times."""
+    if policy.tier != "viz":
+        raise ValueError(f"resolve_viz_channel_layout requires tier='viz', got {policy.tier!r}")
+    view_names = make_view_names(n_shafts)
+    col_map: dict[str, int] = {nm: idx for idx, nm in enumerate(view_names)}
+    col_map["exposure_lo"] = -1
+    phase_names = tuple(f"rotor_phase{k}" for k in range(n_shafts)) + ("body_roll",)
+    if policy.accumulate_rotor_phases:
+        for k in range(n_shafts):
+            col_map[f"rotor_phase{k}"] = -10 - k
+        col_map["body_roll"] = -2
+
+    default_channels = (
+        DEFAULT_VIZ_CHANNELS + phase_names
+        if policy.accumulate_rotor_phases
+        else DEFAULT_VIZ_CHANNELS
+    )
+
+    if policy.viz_channels is not None:
+        selected = tuple(policy.viz_channels)
+    elif policy.channel_mask is not None:
+        if isinstance(policy.channel_mask, int):
+            bits = int(policy.channel_mask)
+            if bits >= (1 << len(default_channels)):
+                raise ValueError(
+                    f"Integer channel_mask={bits:#x} enables bits beyond "
+                    f"{len(default_channels)} default viz channels"
+                )
+            selected = tuple(
+                ch for idx, ch in enumerate(default_channels) if (bits & (1 << idx)) != 0
+            )
+            if not selected:
+                raise ValueError("Integer channel_mask selected zero viz channels")
+        else:
+            for ch in policy.channel_mask:
+                if ch not in col_map:
+                    if ch in phase_names and not policy.accumulate_rotor_phases:
+                        raise ValueError(
+                            f"Channel {ch!r} requires accumulate_rotor_phases=True"
+                        )
+                    raise ValueError(f"Unknown viz channel in channel_mask: {ch!r}")
+            selected = tuple(ch for ch, on in policy.channel_mask.items() if on)
+    else:
+        selected = default_channels
+
+    col_ids: list[int] = []
+    for ch in selected:
+        if ch not in col_map:
+            if ch in phase_names and not policy.accumulate_rotor_phases:
+                raise ValueError(f"Viz channel {ch!r} requires accumulate_rotor_phases=True")
+            raise ValueError(f"Unknown viz channel: {ch!r}")
+        col_ids.append(col_map[ch])
+
+    if policy.viz_hz is not None:
+        if policy.viz_hz > _FRAME_HZ + 1.0e-9:
+            raise ValueError(
+                f"viz_hz={policy.viz_hz} exceeds native {_FRAME_HZ:.1f} Hz frame rate"
+            )
+        hz_stride = max(1, int(round(_FRAME_HZ / policy.viz_hz)))
+        if policy.viz_stride is not None and policy.viz_stride != hz_stride:
+            raise ValueError(
+                f"Conflicting viz_stride={policy.viz_stride} and viz_hz={policy.viz_hz} "
+                f"(expected stride {hz_stride} at {_FRAME_HZ:.1f} Hz)"
+            )
+        stride = hz_stride
+    elif policy.viz_stride is not None:
+        stride = int(policy.viz_stride)
+    else:
+        stride = 8  # default 20 Hz (<= 2% forensic D2H/VRAM)
+
+    n_viz_frames = (n_frames // stride) + 1
+    viz_times = np.arange(n_viz_frames, dtype=np.float64) * (stride * _FRAME_DT_S)
+    return stride, selected, np.ascontiguousarray(col_ids, dtype=np.int32), viz_times
+
+
+def _ptr(arr: np.ndarray | None, ctype: type = ct.c_double):
+    if arr is None:
+        return ct.POINTER(ctype)()
+    return arr.ctypes.data_as(ct.POINTER(ctype))
+
+
+@dataclass(frozen=True)
+class CudaDeviceInfo:
+    """Runtime CUDA device properties queried from ``cudaGetDeviceProperties``."""
+
+    device_id: int
+    sm_major: int
+    sm_minor: int
+    sm_count: int
+    l2_cache_bytes: int
+    total_global_mem_bytes: int
+
+
+@dataclass
+class BatchResult:
+    """Outputs, recording metadata, and phase timings from a fused CUDA trajectory run."""
+
+    final_view: np.ndarray            # [B, view_COUNT]
+    final_delta: np.ndarray           # [B, n_pools]
+    final_x: np.ndarray               # [B, n_internal]
+    final_cycles: np.ndarray          # [B, n_cycles]
+    final_extents: np.ndarray | None  # [B, n_reactions] or None
+    final_heat: np.ndarray            # [B, 3]
+    final_low: np.ndarray             # [B]
+    events: list[np.ndarray] | None   # list of [nmarks_b, event_COUNT] or None
+    proposed: np.ndarray              # [B, n_issues + 1, n_shafts]
+    applied: np.ndarray               # [B, n_issues + 1, n_shafts]
+    frames_low: np.ndarray | None     # [B, 2*n_issues + 1] or None
+    frames_view: np.ndarray | None
+    frames_delta: np.ndarray | None
+    frames_x: np.ndarray | None
+    frames_cycles: np.ndarray | None
+    frames_extents: np.ndarray | None
+    err_codes: np.ndarray             # [B]
+    timings_ms: dict[str, float]
+    viz_frames: np.ndarray | None = None
+    viz_times_s: np.ndarray | None = None
+    viz_channel_names: tuple[str, ...] | None = None
+    viz_switches: list[np.ndarray] | None = None
+    final_rotor_phases: np.ndarray | None = None
+    recording_tier: str = "study"
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def _slice_tables_for_indices(
+    chebyshev_tables: Sequence[ChebyshevPolicyTable] | None,
+    table_ids: np.ndarray | None,
+    indices: np.ndarray,
+    *,
+    pol_arr: np.ndarray | None = None,
+) -> tuple[list[ChebyshevPolicyTable] | None, np.ndarray | None]:
+    """Slice & remap ``chebyshev_tables`` to only tables referenced by ``indices``."""
+    if not chebyshev_tables:
+        return None, None
+    if pol_arr is not None and not np.any(pol_arr[indices] == int(PolicyMode.CHEBYSHEV_LOOKUP)):
+        return None, None
+    if table_ids is None:
+        return [chebyshev_tables[0]], np.zeros(len(indices), dtype=np.int32)
+    sub_tids = table_ids[indices]
+    used = np.unique(sub_tids)
+    sub_tables = [chebyshev_tables[int(u)] for u in used]
+    local_tids = np.searchsorted(used, sub_tids).astype(np.int32)
+    return sub_tables, local_tids
+
+
+def _slice_precomputed_tapes(
+    precomputed_tapes: tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None,
+    indices: np.ndarray,
+) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
+    """Slice precomputed event tapes cleanly along an arbitrary index array."""
+    if precomputed_tapes is None:
+        return None
+    h_all, m_all, k_all, n_all = precomputed_tapes
+    return (
+        np.ascontiguousarray(h_all[indices], dtype=np.float64),
+        [m_all[int(i)] for i in indices],
+        np.ascontiguousarray(k_all[indices], dtype=np.float64),
+        np.ascontiguousarray(n_all[indices], dtype=np.float64),
+    )
+
+
+def _partition_indices(
+    batch_size: int,
+    n_shards: int,
+    *,
+    keys: np.ndarray | None = None,
+    table_ids: np.ndarray | None = None,
+    min_per_shard: int = 2,
+) -> list[np.ndarray]:
+    """Partition row indices across shards, keeping complete keys/tables together when possible."""
+    if n_shards <= 1 or batch_size < max(1, min_per_shard) * n_shards:
+        return [np.arange(batch_size, dtype=np.int64)]
+
+    group_arr = table_ids if table_ids is not None else keys
+    if group_arr is not None:
+        groups: dict[int, list[int]] = {}
+        for row_idx, gval in enumerate(group_arr.tolist()):
+            groups.setdefault(int(gval), []).append(row_idx)
+        if len(groups) >= n_shards:
+            # Greedy largest-group-first bin packing preserves key locality with balanced counts
+            buckets: list[list[int]] = [[] for _ in range(n_shards)]
+            counts = [0] * n_shards
+            for grp_rows in sorted(groups.values(), key=len, reverse=True):
+                tgt = min(range(n_shards), key=lambda s: counts[s])
+                buckets[tgt].extend(grp_rows)
+                counts[tgt] += len(grp_rows)
+            return [np.asarray(sorted(b), dtype=np.int64) for b in buckets if b]
+
+    shards = plan_device_shards(batch_size, tuple(range(n_shards)), min_per_shard=min_per_shard)
+    return [np.arange(sh.start, sh.stop, dtype=np.int64) for sh in shards]
+
+
+def _reassemble_results(
+    parts: list[BatchResult],
+    index_groups: list[np.ndarray],
+    total_B: int,
+    *,
+    outer_wall_ms: float,
+    parallel_wall: bool = False,
+) -> BatchResult:
+    """Reassemble chunked or sharded ``BatchResult`` objects in exact original row order."""
+    if len(parts) == 1 and len(index_groups[0]) == total_B and np.array_equal(
+        index_groups[0], np.arange(total_B)
+    ):
+        p0 = parts[0]
+        p0.timings_ms = dict(p0.timings_ms)
+        p0.timings_ms["wall_ms"] = float(outer_wall_ms)
+        return p0
+
+    def place_arr(getter):
+        first = getter(parts[0])
+        if first is None:
+            return None
+        out = np.empty((total_B, *first.shape[1:]), dtype=first.dtype)
+        for p, idx in zip(parts, index_groups, strict=True):
+            out[idx] = getter(p)
+        return out
+
+    def place_list(getter):
+        first = getter(parts[0])
+        if first is None:
+            return None
+        out: list[np.ndarray] = [np.empty(0)] * total_B
+        for p, idx in zip(parts, index_groups, strict=True):
+            vals = getter(p)
+            assert vals is not None
+            for local_i, global_i in enumerate(idx.tolist()):
+                out[global_i] = vals[local_i]
+        return out
+
+    timings: dict[str, float] = {}
+    for k in parts[0].timings_ms:
+        if k == "wall_ms":
+            timings[k] = float(outer_wall_ms)
+        elif parallel_wall:
+            timings[k] = float(max(p.timings_ms[k] for p in parts))
+        else:
+            timings[k] = float(sum(p.timings_ms[k] for p in parts))
+
+    meta = dict(parts[0].metadata)
+    if any(bool(p.metadata.get("switch_events_overflow", False)) for p in parts):
+        meta["switch_events_overflow"] = True
+    meta["n_parts"] = len(parts)
+
+    return BatchResult(
+        final_view=place_arr(lambda p: p.final_view),
+        final_delta=place_arr(lambda p: p.final_delta),
+        final_x=place_arr(lambda p: p.final_x),
+        final_cycles=place_arr(lambda p: p.final_cycles),
+        final_extents=place_arr(lambda p: p.final_extents),
+        final_heat=place_arr(lambda p: p.final_heat),
+        final_low=place_arr(lambda p: p.final_low),
+        events=place_list(lambda p: p.events),
+        proposed=place_arr(lambda p: p.proposed),
+        applied=place_arr(lambda p: p.applied),
+        frames_low=place_arr(lambda p: p.frames_low),
+        frames_view=place_arr(lambda p: p.frames_view),
+        frames_delta=place_arr(lambda p: p.frames_delta),
+        frames_x=place_arr(lambda p: p.frames_x),
+        frames_cycles=place_arr(lambda p: p.frames_cycles),
+        frames_extents=place_arr(lambda p: p.frames_extents),
+        err_codes=place_arr(lambda p: p.err_codes),
+        timings_ms=timings,
+        viz_frames=place_arr(lambda p: p.viz_frames),
+        viz_times_s=parts[0].viz_times_s,
+        viz_channel_names=parts[0].viz_channel_names,
+        viz_switches=place_list(lambda p: p.viz_switches),
+        final_rotor_phases=place_arr(lambda p: p.final_rotor_phases),
+        recording_tier=parts[0].recording_tier,
+        metadata=meta,
+    )
+
+
+def _resolve_run_recording(
+    *,
+    recording_policy: RecordingPolicy | None,
+    tier: str | None,
+    recording: str | None,
+    base_tier: str | None,
+    viz_stride: int | None,
+    viz_hz: float | None,
+    viz_channels: Sequence[str] | None,
+    channel_mask: Mapping[str, bool] | int | None,
+    accumulate_rotor_phases: bool | None,
+    capture_discrete_events: bool | None,
+    track_extents: bool | None,
+    record_frames: bool | None,
+    record_events: bool | None,
+    record_exposure_frames: bool | None,
+) -> tuple[RecordingPolicy | None, str, bool, bool, bool, bool, bool, bool]:
+    """Resolve 4-tier RecordingPolicy alongside legacy boolean flags, failing closed on conflict.
+
+    Returns ``(policy, resolved_tier, track_extents, record_frames, record_events,
+    record_exposure_frames, accum_phases, capture_switches)``.
+    """
+    explicit_policy = any(
+        v is not None
+        for v in (
+            recording_policy,
+            tier,
+            recording,
+            base_tier,
+            viz_stride,
+            viz_hz,
+            viz_channels,
+            channel_mask,
+            accumulate_rotor_phases,
+            capture_discrete_events,
+        )
+    )
+    if not explicit_policy:
+        eff_track = False if track_extents is None else bool(track_extents)
+        eff_frames = False if record_frames is None else bool(record_frames)
+        eff_events = True if record_events is None else bool(record_events)
+        eff_exp_frames = True if record_exposure_frames is None else bool(record_exposure_frames)
+        inferred_tier = "forensic" if eff_frames else ("study" if eff_track else "endpoint")
+        return None, inferred_tier, eff_track, eff_frames, eff_events, eff_exp_frames, False, False
+
+    pol = resolve_recording_policy(
+        recording_policy,
+        tier=tier,
+        recording=recording,
+        base_tier=base_tier,
+        viz_stride=viz_stride,
+        viz_hz=viz_hz,
+        viz_channels=viz_channels,
+        channel_mask=channel_mask,
+        accumulate_rotor_phases=accumulate_rotor_phases,
+        capture_discrete_events=capture_discrete_events,
+    )
+    assert pol.tier is not None
+
+    if track_extents is not None:
+        if pol.tier == "endpoint" and bool(track_extents):
+            raise ValueError("Conflicting tier='endpoint' and track_extents=True")
+        if pol.tier in ("study", "forensic") and not bool(track_extents):
+            raise ValueError(f"Conflicting tier={pol.tier!r} and track_extents=False")
+        if pol.tier == "viz" and bool(track_extents) != (pol.base_tier == "study"):
+            raise ValueError(
+                f"Conflicting tier='viz' base_tier={pol.base_tier!r} and "
+                f"track_extents={track_extents!r}"
+            )
+        eff_track = bool(track_extents)
+    else:
+        eff_track = pol.checks_enabled
+
+    if record_frames is not None:
+        if bool(record_frames) != (pol.tier == "forensic"):
+            raise ValueError(
+                f"Conflicting tier={pol.tier!r} and record_frames={record_frames!r}"
+            )
+    eff_frames = pol.tier == "forensic"
+    eff_events = (pol.tier == "forensic") if record_events is None else bool(record_events)
+    eff_exp_frames = (
+        (pol.tier == "forensic")
+        if record_exposure_frames is None
+        else bool(record_exposure_frames)
+    )
+    eff_accum = bool(pol.accumulate_rotor_phases)
+    eff_switches = bool(pol.tier == "viz" and pol.capture_discrete_events)
+    return pol, pol.tier, eff_track, eff_frames, eff_events, eff_exp_frames, eff_accum, eff_switches
+
+
+class FusedCudaEngine:
+    """Compiled fused CUDA backend for a declarative ``FusedGraphIR``."""
+
+    def __init__(
+        self,
+        ir: FusedGraphIR,
+        *,
+        default_world: WorldFieldParams | None = None,
+        fmad: bool = True,
+        maxrregcount: int | None = None,
+        device_id: int = 0,
+        toolchain: CudaToolchain | None = None,
+        cache_dir: Path | None = None,
+        auto_warp_max_batch: int = 511,
+    ) -> None:
+        report = ir.verify()
+        if not report.ok:
+            raise ValueError(f"Refusing to build CUDA engine for invalid IR: {report.errors}")
+        self.ir = ir
+        self.default_world = default_world or WorldFieldParams.constant_bath(18.5)
+        self.fmad = bool(fmad)
+        self.maxrregcount = maxrregcount
+        self.device_id = int(device_id)
+        self.auto_warp_max_batch = int(auto_warp_max_batch)
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else default_cache_dir()
+        self.tc = toolchain or find_toolchain()
+
+        self.so_path, self.compile_s, self.build_id, self.ptxas_diagnostics = self._build()
+        self.dll = ct.CDLL(str(self.so_path))
+        self._bind_abi()
+
+        n_dev = self.device_count
+        if n_dev <= 0:
+            raise CudaToolchainError(
+                "No CUDA runtime devices visible; refusing silent CPU fallback"
+            )
+        if not (0 <= self.device_id < n_dev):
+            raise CudaExecutionError(
+                f"Requested CUDA device {self.device_id} out of range [0, {n_dev})"
+            )
+        self.device_info = self.get_device_info(self.device_id)
+
+    def _build(self) -> tuple[Path, float, str, PtxasDiagnostics]:
+        header_src = render_graph_header(self.ir)
+        header_bytes = header_src.encode("utf-8")
+        h = hashlib.sha256()
+        h.update(self.ir.sha256.encode("utf-8"))
+        h.update(b"|hdr=")
+        h.update(hashlib.sha256(header_bytes).digest())
+        h.update(
+            f"|arch={self.tc.arch}|fmad={int(self.fmad)}|regs={self.maxrregcount}"
+            f"|{self.tc.nvcc_version}".encode("utf-8")
+        )
+        h.update((Path(__file__).resolve().parent / "codegen.py").read_bytes())
+        for fn in sorted(KERNELS_DIR.glob("*")):
+            if fn.is_file():
+                h.update(fn.name.encode("utf-8"))
+                h.update(fn.read_bytes())
+        build_id = h.hexdigest()[:20]
+        safe_name = (
+            "".join(ch if (ch.isalnum() or ch in ("_", "-")) else "_" for ch in self.ir.name)
+            .strip("_")
+            or "graph"
+        )
+        bdir = self.cache_dir / f"fused_{safe_name}_{build_id}"
+        so = bdir / "libcells_cuda_fused.so"
+        ptxas_log = bdir / "ptxas.log"
+        t0 = time.perf_counter()
+        if not so.is_file():
+            bdir.mkdir(parents=True, exist_ok=True)
+            emit_graph_header(self.ir, bdir / "fused_graph.cuh")
+            tmp_so = bdir / f".libcells_cuda_fused.{os.getpid()}.{threading.get_ident()}.so.tmp"
+            try:
+                _, diag = self.tc.compile_shared(
+                    KERNELS_DIR / "swimmer_driver.cu",
+                    tmp_so,
+                    include_dirs=(bdir, KERNELS_DIR),
+                    fmad=self.fmad,
+                    maxrregcount=self.maxrregcount,
+                )
+                os.replace(tmp_so, so)
+            except Exception:
+                if tmp_so.exists():
+                    tmp_so.unlink(missing_ok=True)
+                raise
+        else:
+            raw = ptxas_log.read_text(encoding="utf-8") if ptxas_log.is_file() else ""
+            diag = parse_ptxas_log(raw)
+        return so, time.perf_counter() - t0, build_id, diag
+
+    def _bind_abi(self) -> None:
+        dp = ct.POINTER(ct.c_double)
+        ip = ct.POINTER(ct.c_int)
+        u8p = ct.POINTER(ct.c_uint8)
+        u64p = ct.POINTER(ct.c_uint64)
+        llp = ct.POINTER(ct.c_longlong)
+
+        self.dll.cells_cf_get_device_count.argtypes = []
+        self.dll.cells_cf_get_device_count.restype = ct.c_int
+
+        self.dll.cells_cf_get_device_info.argtypes = [ct.c_int, ip, ip, ip, ip, llp]
+        self.dll.cells_cf_get_device_info.restype = ct.c_int
+
+        self.dll.cells_cf_generate_tapes.argtypes = [
+            ct.c_int, ct.c_int, ct.c_int, ct.c_double,
+            ct.c_double, ct.c_double, ct.c_double, ct.c_double,
+            ct.c_double, ct.c_double, ct.c_double, ct.c_int,
+            u64p, dp, dp, dp, ip, ct.c_int, dp, dp,
+        ]
+        self.dll.cells_cf_generate_tapes.restype = ct.c_int
+
+        self.dll.cells_cf_eval_rhs_batch.argtypes = [
+            ct.c_int, ct.c_int, ct.c_int,
+            dp, dp, dp, dp, dp,
+            dp, dp, dp, ip, dp,
+        ]
+        self.dll.cells_cf_eval_rhs_batch.restype = ct.c_int
+
+        self.dll.cells_cf_run_trajectories_batch.argtypes = [
+            ct.c_int, ct.c_int, dp, ct.c_int, ct.c_double, ct.c_int, ct.c_int, ct.c_int,
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_int,
+            # viz, discrete switch, rotor-phase controls
+            ct.c_int, ct.c_int, ip, ct.c_int, ct.c_int,
+            # initial conditions & per-trajectory inputs
+            dp, dp, dp, dp, ip, ip, ip, ip,
+            ct.c_int, dp, ip, dp, dp, dp, dp,
+            # Philox
+            ct.c_int, u64p, dp, ct.c_int,
+            # Chebyshev tables
+            ct.c_int, dp, dp, dp, dp, dp, u8p, ct.c_double,
+            # outputs (events, proposed, applied, frames, viz, switches, rotor phases, finals)
+            dp, dp, dp, dp, dp, dp, dp, dp, dp,
+            dp, dp, ip, dp,
+            dp, dp, dp, dp, dp, dp, dp, ip, dp,
+        ]
+        self.dll.cells_cf_run_trajectories_batch.restype = ct.c_int
+
+    @property
+    def device_count(self) -> int:
+        return int(self.dll.cells_cf_get_device_count())
+
+    def get_device_info(self, device_id: int | None = None) -> CudaDeviceInfo:
+        dev = self.device_id if device_id is None else int(device_id)
+        sm_maj = ct.c_int(0)
+        sm_min = ct.c_int(0)
+        sm_cnt = ct.c_int(0)
+        l2_b = ct.c_int(0)
+        mem_b = ct.c_longlong(0)
+        rc = self.dll.cells_cf_get_device_info(
+            dev,
+            ct.byref(sm_maj),
+            ct.byref(sm_min),
+            ct.byref(sm_cnt),
+            ct.byref(l2_b),
+            ct.byref(mem_b),
+        )
+        if rc != 0:
+            raise CudaExecutionError(f"cells_cf_get_device_info(device={dev}) failed with rc={rc}")
+        return CudaDeviceInfo(
+            device_id=dev,
+            sm_major=int(sm_maj.value),
+            sm_minor=int(sm_min.value),
+            sm_count=int(sm_cnt.value),
+            l2_cache_bytes=int(l2_b.value),
+            total_global_mem_bytes=int(mem_b.value),
+        )
+
+    def _validate_tape_spec(self, tape_spec: PhiloxTapeSpec) -> None:
+        if tape_spec.n_shafts != self.ir.n_shafts:
+            raise ValueError(
+                f"tape_spec.n_shafts={tape_spec.n_shafts} != ir.n_shafts={self.ir.n_shafts}"
+            )
+        if not math.isclose(tape_spec.issue_dt_s, _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12):
+            raise ValueError(
+                f"tape_spec.issue_dt_s={tape_spec.issue_dt_s} != engine issue step {_ISSUE_DT_S} s"
+            )
+
+    def _validate_inputs(
+        self,
+        *,
+        B: int,
+        n_issues: int,
+        n_frames: int,
+        bath_uM: np.ndarray | float,
+        seed_x: np.ndarray | None,
+        seed_delta: np.ndarray | None,
+        pol_arr: np.ndarray,
+        imposed: np.ndarray | None,
+        levels: np.ndarray | None,
+        chebyshev_tables: Sequence[ChebyshevPolicyTable] | None,
+        table_ids: Sequence[int] | np.ndarray | None,
+        precomputed_tapes: tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None,
+        tape_spec: PhiloxTapeSpec | None,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+        np.ndarray,
+        np.ndarray | None,
+        np.ndarray | None,
+        np.ndarray | None,
+    ]:
+        # 1. bath_uM
+        if np.ndim(bath_uM) == 0:
+            bv = float(bath_uM)
+            if not (math.isfinite(bv) and bv > 0.0):
+                raise ValueError(f"bath_uM must be finite and positive, got {bath_uM!r}")
+            bath_arr = np.full(B, bv, dtype=np.float64)
+        else:
+            bath_arr = np.ascontiguousarray(bath_uM, dtype=np.float64)
+            if bath_arr.shape != (B,):
+                raise ValueError(f"bath_uM shape {bath_arr.shape} != ({B},)")
+            if not (np.all(np.isfinite(bath_arr)) and np.all(bath_arr > 0.0)):
+                raise ValueError("bath_uM must be finite and strictly positive")
+
+        # 2. seed_x / seed_delta
+        sx = (
+            self.ir.signal0.copy()
+            if seed_x is None
+            else np.ascontiguousarray(seed_x, dtype=np.float64)
+        )
+        sd = (
+            self.ir.start_delta.copy()
+            if seed_delta is None
+            else np.ascontiguousarray(seed_delta, dtype=np.float64)
+        )
+        if sx.shape != (self.ir.n_internal,) or not (np.all(np.isfinite(sx)) and np.all(sx > 0.0)):
+            raise ValueError(
+                f"seed_x must have shape ({self.ir.n_internal},) with finite positive values"
+            )
+        if sd.shape != (self.ir.n_pools,) or not np.all(np.isfinite(sd)):
+            raise ValueError(f"seed_delta must have shape ({self.ir.n_pools},) with finite values")
+
+        # 3. imposed
+        imposed_arr: np.ndarray | None = None
+        if imposed is not None:
+            imposed_arr = np.ascontiguousarray(imposed, dtype=np.float64)
+            exp_imp = (B, n_issues + 1, self.ir.n_shafts)
+            if imposed_arr.shape != exp_imp:
+                raise ValueError(f"imposed shape {imposed_arr.shape} != expected {exp_imp}")
+            if not (np.all(np.isfinite(imposed_arr)) and np.all(imposed_arr >= 0.0)):
+                raise ValueError("imposed command schedule must be finite and non-negative")
+        if np.any(pol_arr == int(PolicyMode.IMPOSED_SCHEDULE)) and imposed_arr is None:
+            raise ValueError(
+                "PolicyMode.IMPOSED_SCHEDULE requires an imposed command schedule array"
+            )
+
+        # 4. levels
+        levels_arr: np.ndarray | None = None
+        if levels is not None:
+            levels_arr = np.ascontiguousarray(levels, dtype=np.float64)
+            exp_lvl = (B, n_frames)
+            if levels_arr.shape != exp_lvl:
+                raise ValueError(f"levels shape {levels_arr.shape} != expected {exp_lvl}")
+            if not (np.all(np.isfinite(levels_arr)) and np.all(levels_arr > 0.0)):
+                raise ValueError("levels must be finite and strictly positive")
+
+        # 5. chebyshev_tables & table_ids
+        need_lookup = bool(np.any(pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP)))
+        tids_arr: np.ndarray | None = None
+        if table_ids is not None:
+            tids_arr = np.ascontiguousarray(table_ids, dtype=np.int32)
+            if tids_arr.shape != (B,):
+                raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
+
+        if chebyshev_tables:
+            n_tab = len(chebyshev_tables)
+            g0 = np.asarray(chebyshev_tables[0].grid, dtype=np.float64)
+            up0 = float(chebyshev_tables[0].upper)
+            exp_data = (16, n_issues + 1, self.ir.n_shafts)
+            exp_same = (n_issues + 1, self.ir.n_shafts)
+            for idx, tbl in enumerate(chebyshev_tables):
+                if int(tbl.degree) != 5 or tbl.grid.shape != (16,) or tbl.nodes.shape != (16,):
+                    raise ValueError(
+                        f"chebyshev_tables[{idx}] must be degree 5 with 16 knots"
+                    )
+                if tbl.weights.shape != (6,):
+                    raise ValueError(
+                        f"chebyshev_tables[{idx}].weights shape {tbl.weights.shape} != (6,)"
+                    )
+                if tbl.data.shape != exp_data or tbl.values.shape != exp_data:
+                    raise ValueError(
+                        f"chebyshev_tables[{idx}] data/values shape {tbl.data.shape} != {exp_data}"
+                    )
+                if tbl.same.shape != exp_same:
+                    raise ValueError(
+                        f"chebyshev_tables[{idx}].same shape {tbl.same.shape} != {exp_same}"
+                    )
+                if not np.array_equal(tbl.grid, g0) or float(tbl.upper) != up0:
+                    raise ValueError(
+                        f"chebyshev_tables[{idx}] grid or upper differs from chebyshev_tables[0]"
+                    )
+                if not (
+                    math.isfinite(float(tbl.upper))
+                    and float(tbl.upper) > 0.0
+                    and np.all(np.isfinite(tbl.grid))
+                    and np.all(np.isfinite(tbl.data))
+                    and np.all(np.isfinite(tbl.values))
+                ):
+                    raise ValueError(f"chebyshev_tables[{idx}] contains non-finite values")
+            if tids_arr is not None:
+                if int(tids_arr.min()) < 0 or int(tids_arr.max()) >= n_tab:
+                    raise ValueError(
+                        f"table_ids entries out of range [0, {n_tab}): "
+                        f"min={int(tids_arr.min())}, max={int(tids_arr.max())}"
+                    )
+        elif need_lookup:
+            raise ValueError(
+                "PolicyMode.CHEBYSHEV_LOOKUP requires at least one ChebyshevPolicyTable"
+            )
+        if need_lookup and tids_arr is None and len(chebyshev_tables or ()) > 1:
+            raise ValueError(
+                "PolicyMode.CHEBYSHEV_LOOKUP with multiple tables requires explicit table_ids"
+            )
+
+        # 6. precomputed_tapes or tape_spec
+        if precomputed_tapes is not None:
+            if len(precomputed_tapes) != 4:
+                raise ValueError(
+                    "precomputed_tapes must be a 4-tuple (headings, marks, kicks, noise)"
+                )
+            h_in, m_in, k_in, n_in = precomputed_tapes
+            h_arr = np.asarray(h_in, dtype=np.float64)
+            k_arr = np.asarray(k_in, dtype=np.float64)
+            n_arr = np.asarray(n_in, dtype=np.float64)
+            if h_arr.shape != (B, 3) or not np.all(np.isfinite(h_arr)):
+                raise ValueError(f"precomputed headings shape {h_arr.shape} != ({B}, 3)")
+            if k_arr.shape != (B, n_issues) or not np.all(np.isfinite(k_arr)):
+                raise ValueError(f"precomputed kicks shape {k_arr.shape} != ({B}, {n_issues})")
+            if n_arr.shape != (B, n_issues + 1) or not np.all(np.isfinite(n_arr)):
+                raise ValueError(f"precomputed noise shape {n_arr.shape} != ({B}, {n_issues + 1})")
+            if len(m_in) != B:
+                raise ValueError(f"precomputed marks_list length {len(m_in)} != {B}")
+            tot_m = 0
+            for b_idx, mb in enumerate(m_in):
+                ma = np.asarray(mb, dtype=np.float64)
+                if ma.size == 0:
+                    continue
+                if ma.ndim != 2 or ma.shape[1] != 7 or not np.all(np.isfinite(ma)):
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] must have shape (N, 7) with finite values"
+                    )
+                tot_m += int(ma.shape[0])
+                if tot_m > _INT32_MAX:
+                    raise ValueError(
+                        f"Total precomputed marks ({tot_m}) exceed int32 indexing limit"
+                    )
+        elif tape_spec is not None:
+            self._validate_tape_spec(tape_spec)
+
+        return bath_arr, sx, sd, imposed_arr, levels_arr, tids_arr
+
+    def eval_rhs(
+        self,
+        x: np.ndarray,
+        delta: np.ndarray,
+        g_uM: np.ndarray,
+        directions: np.ndarray,
+        noise: np.ndarray,
+        *,
+        kernel_mode: int | str = "auto",
+        device_id: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
+        """Evaluate single-step coupled chemical-physical RHS across B states on GPU."""
+        x = np.ascontiguousarray(x, dtype=np.float64)
+        delta = np.ascontiguousarray(delta, dtype=np.float64)
+        g_uM = np.ascontiguousarray(g_uM, dtype=np.float64)
+        directions = np.ascontiguousarray(directions, dtype=np.float64)
+        noise = np.ascontiguousarray(noise, dtype=np.float64)
+        if x.ndim != 2 or x.shape[0] <= 0:
+            raise ValueError(f"x must be a non-empty 2D array, got shape {x.shape}")
+        B = int(x.shape[0])
+        if x.shape != (B, self.ir.n_internal) or delta.shape != (B, self.ir.n_pools):
+            raise ValueError("Input x or delta shape mismatch against FusedGraphIR dimensions")
+        if g_uM.shape != (B,) or directions.shape != (B, self.ir.n_shafts) or noise.shape != (B,):
+            raise ValueError("Input g_uM, directions, or noise shape mismatch")
+
+        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=self.auto_warp_max_batch)
+        dev = self.device_id if device_id is None else int(device_id)
+        out_deriv = np.empty((B, self.ir.n_internal + self.ir.n_pools), dtype=np.float64)
+        out_rates = np.empty((B, self.ir.n_reactions + self.ir.n_cycles), dtype=np.float64)
+        out_extras = np.empty((B, 13), dtype=np.float64)
+        status = np.empty(B, dtype=np.int32)
+        kern_ms = ct.c_double(0.0)
+        rc = self.dll.cells_cf_eval_rhs_batch(
+            dev,
+            B,
+            km,
+            _ptr(x),
+            _ptr(delta),
+            _ptr(g_uM),
+            _ptr(directions),
+            _ptr(noise),
+            _ptr(out_deriv),
+            _ptr(out_rates),
+            _ptr(out_extras),
+            _ptr(status, ct.c_int),
+            ct.byref(kern_ms),
+        )
+        if rc != 0:
+            raise CudaExecutionError(f"cells_cf_eval_rhs_batch failed with rc={rc}")
+        return out_deriv, out_rates, out_extras, status, float(kern_ms.value)
+
+    def generate_tapes_gpu(
+        self,
+        keys: Sequence[int] | np.ndarray,
+        seconds: float,
+        tape_spec: PhiloxTapeSpec | None = None,
+        *,
+        device_id: int | None = None,
+    ) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray, float]:
+        """Generate deterministic Philox-4x32-10 headings, marks, kicks, and noise on GPU."""
+        if tape_spec is None:
+            tape_spec = PhiloxTapeSpec(n_shafts=self.ir.n_shafts)
+        self._validate_tape_spec(tape_spec)
+        n_issues, _, _, _, _ = validate_clocks(seconds)
+        keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
+        if keys_arr.ndim != 1 or keys_arr.shape[0] <= 0:
+            raise ValueError("keys must be a non-empty 1D sequence")
+        B = int(keys_arr.shape[0])
+        horizon = n_issues * tape_spec.issue_dt_s
+        dev = self.device_id if device_id is None else int(device_id)
+
+        headings = np.empty((B, 3), dtype=np.float64)
+        kicks = np.empty((B, n_issues), dtype=np.float64)
+        noise = np.empty((B, n_issues + 1), dtype=np.float64)
+        offsets = np.empty(B + 1, dtype=np.int32)
+        ms1 = ct.c_double(0.0)
+
+        # Pass 1: count marks + generate headings/kicks/noise
+        rc = self.dll.cells_cf_generate_tapes(
+            dev,
+            B,
+            n_issues,
+            horizon,
+            tape_spec.bound_rate_s,
+            tape_spec.mean_cw_duration_s,
+            tape_spec.mean_turn_angle_rad,
+            tape_spec.turn_angle_spread_rad,
+            tape_spec.noise_sigma,
+            tape_spec.noise_tau_s,
+            tape_spec.issue_dt_s,
+            tape_spec.max_marks_per_shaft,
+            _ptr(keys_arr, ct.c_uint64),
+            _ptr(headings),
+            _ptr(kicks),
+            _ptr(noise),
+            _ptr(offsets, ct.c_int),
+            0,
+            None,
+            ct.byref(ms1),
+        )
+        if rc == -5:
+            raise ValueError(
+                f"GPU Philox mark generation overflowed max_marks_per_shaft="
+                f"{tape_spec.max_marks_per_shaft} over horizon={horizon:.6f}s"
+            )
+        if rc == -6:
+            raise ValueError("GPU Philox total_marks exceeded int32 indexing limit")
+        if rc != 0:
+            raise CudaExecutionError(f"cells_cf_generate_tapes (pass 1) failed with rc={rc}")
+
+        total_marks = int(offsets[B])
+        marks_flat = np.empty((max(total_marks, 1), 7), dtype=np.float64)
+        ms2 = ct.c_double(0.0)
+        if total_marks > 0:
+            rc = self.dll.cells_cf_generate_tapes(
+                dev,
+                B,
+                n_issues,
+                horizon,
+                tape_spec.bound_rate_s,
+                tape_spec.mean_cw_duration_s,
+                tape_spec.mean_turn_angle_rad,
+                tape_spec.turn_angle_spread_rad,
+                tape_spec.noise_sigma,
+                tape_spec.noise_tau_s,
+                tape_spec.issue_dt_s,
+                tape_spec.max_marks_per_shaft,
+                _ptr(keys_arr, ct.c_uint64),
+                None,
+                None,
+                None,
+                _ptr(offsets, ct.c_int),
+                total_marks,
+                _ptr(marks_flat),
+                ct.byref(ms2),
+            )
+            if rc != 0:
+                raise CudaExecutionError(f"cells_cf_generate_tapes (pass 2) failed with rc={rc}")
+
+        marks_list = [
+            marks_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
+            for b in range(B)
+        ]
+        return headings, marks_list, kicks, noise, float(ms1.value + ms2.value)
+
+    def run_trajectories(
+        self,
+        *,
+        keys: Sequence[int] | np.ndarray,
+        signs: Sequence[int] | np.ndarray,
+        policies: Sequence[int | str | PolicyMode] | np.ndarray,
+        world: WorldFieldParams | None = None,
+        seconds: float = 25.0,
+        physics: int = 1,
+        bath: int = 1,
+        chemistry: int = 2,
+        bath_uM: np.ndarray | float = 18.5,
+        seed_x: np.ndarray | None = None,
+        seed_delta: np.ndarray | None = None,
+        imposed: np.ndarray | None = None,
+        levels: np.ndarray | None = None,
+        chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+        table_ids: Sequence[int] | np.ndarray | None = None,
+        precomputed_tapes: (
+            tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None
+        ) = None,
+        tape_spec: PhiloxTapeSpec | None = None,
+        record_events: bool | None = None,
+        kernel_mode: int | str = "auto",
+        track_extents: bool | None = None,
+        exact_log: bool = False,
+        issues_per_node: int = 0,
+        use_cuda_graph: bool = True,
+        threads_per_block: int = 64,
+        record_frames: bool | None = None,
+        record_exposure_frames: bool | None = None,
+        recording_policy: RecordingPolicy | None = None,
+        tier: str | None = None,
+        recording: str | None = None,
+        base_tier: str | None = None,
+        viz_stride: int | None = None,
+        viz_hz: float | None = None,
+        viz_channels: Sequence[str] | None = None,
+        channel_mask: Mapping[str, bool] | int | None = None,
+        accumulate_rotor_phases: bool | None = None,
+        capture_discrete_events: bool | None = None,
+        max_switch_events: int | None = None,
+        max_batch_chunk: int | None = None,
+        device_id: int | None = None,
+    ) -> BatchResult:
+        """Run a batch of B independent coupled trajectories on GPU."""
+        t_outer0 = time.perf_counter()
+        n_issues, n_frames, step_ticks, exchange_ticks, h_phys = validate_clocks(
+            seconds, physics, bath, chemistry
+        )
+        if threads_per_block <= 0 or threads_per_block > 1024:
+            raise ValueError(f"threads_per_block must be in [1, 1024], got {threads_per_block!r}")
+
+        (
+            pol_obj,
+            resolved_tier,
+            eff_track_extents,
+            eff_record_frames,
+            eff_record_events,
+            eff_record_exp_frames,
+            eff_accum_phases,
+            eff_capture_switches,
+        ) = _resolve_run_recording(
+            recording_policy=recording_policy,
+            tier=tier,
+            recording=recording,
+            base_tier=base_tier,
+            viz_stride=viz_stride,
+            viz_hz=viz_hz,
+            viz_channels=viz_channels,
+            channel_mask=channel_mask,
+            accumulate_rotor_phases=accumulate_rotor_phases,
+            capture_discrete_events=capture_discrete_events,
+            track_extents=track_extents,
+            record_frames=record_frames,
+            record_events=record_events,
+            record_exposure_frames=record_exposure_frames,
+        )
+
+        keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
+        if keys_arr.ndim != 1 or keys_arr.shape[0] <= 0:
+            raise ValueError("Batch size B must be positive and keys must be 1D")
+        B = int(keys_arr.shape[0])
+
+        signs_arr = np.ascontiguousarray(signs, dtype=np.int32)
+        if signs_arr.shape != (B,):
+            raise ValueError(f"signs shape {signs_arr.shape} != ({B},)")
+
+        pol_arr = np.ascontiguousarray(
+            [int(parse_policy_mode(p)) for p in policies], dtype=np.int32
+        )
+        if pol_arr.shape != (B,):
+            raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
+
+        bath_arr, sx, sd, imposed_arr, levels_arr, tids_arr = self._validate_inputs(
+            B=B,
+            n_issues=n_issues,
+            n_frames=n_frames,
+            bath_uM=bath_uM,
+            seed_x=seed_x,
+            seed_delta=seed_delta,
+            pol_arr=pol_arr,
+            imposed=imposed,
+            levels=levels,
+            chebyshev_tables=chebyshev_tables,
+            table_ids=table_ids,
+            precomputed_tapes=precomputed_tapes,
+            tape_spec=tape_spec,
+        )
+
+        # Resolve decimated viz layout before chunking (fail closed on bad viz channels/hz)
+        eff_viz_stride = 0
+        viz_ch_names: tuple[str, ...] | None = None
+        viz_col_ids: np.ndarray | None = None
+        viz_times_s: np.ndarray | None = None
+        if pol_obj is not None and pol_obj.tier == "viz":
+            eff_viz_stride, viz_ch_names, viz_col_ids, viz_times_s = resolve_viz_channel_layout(
+                pol_obj, self.ir.n_shafts, n_frames
+            )
+
+        wspec = self.default_world if world is None else world
+        world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
+        dev = self.device_id if device_id is None else int(device_id)
+        dev_info = self.device_info if dev == self.device_id else self.get_device_info(dev)
+        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=self.auto_warp_max_batch)
+
+        # SM-wave-aligned L2/VRAM-aware batch chunking in thread-per-cell mode
+        l2_bytes = dev_info.l2_cache_bytes or self.tc.arch_profile.l2_cache_bytes
+        if max_batch_chunk is None:
+            if km == 0:
+                chunk_plan = plan_l2_batch_chunk(
+                    self.ir.n_internal,
+                    self.ir.n_ports,
+                    self.ir.n_pools,
+                    self.ir.n_cycles,
+                    self.ir.n_reactions,
+                    self.ir.n_shafts,
+                    B,
+                    l2_cache_bytes=l2_bytes,
+                    track_extents=eff_track_extents,
+                    sm_count=dev_info.sm_count or 58,
+                    threads_per_block=int(threads_per_block),
+                    total_global_mem_bytes=dev_info.total_global_mem_bytes,
+                )
+                eff_chunk = chunk_plan.chunk_size
+            else:
+                eff_chunk = 0
+        else:
+            eff_chunk = int(max_batch_chunk)
+            if eff_chunk < 0:
+                raise ValueError(f"max_batch_chunk must be >= 0 or None, got {max_batch_chunk!r}")
+
+        if eff_chunk > 0 and B > eff_chunk:
+            parts: list[BatchResult] = []
+            idx_groups: list[np.ndarray] = []
+            for s0 in range(0, B, eff_chunk):
+                s1 = min(s0 + eff_chunk, B)
+                idx = np.arange(s0, s1, dtype=np.int64)
+                idx_groups.append(idx)
+                sub_tables, sub_tids = _slice_tables_for_indices(
+                    chebyshev_tables, tids_arr, idx, pol_arr=pol_arr
+                )
+                sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
+                parts.append(
+                    self.run_trajectories(
+                        keys=keys_arr[idx],
+                        signs=signs_arr[idx],
+                        policies=pol_arr[idx],
+                        world=wspec,
+                        seconds=seconds,
+                        physics=physics,
+                        bath=bath,
+                        chemistry=chemistry,
+                        bath_uM=bath_arr[idx],
+                        seed_x=sx,
+                        seed_delta=sd,
+                        imposed=imposed_arr[idx] if imposed_arr is not None else None,
+                        levels=levels_arr[idx] if levels_arr is not None else None,
+                        chebyshev_tables=sub_tables,
+                        table_ids=sub_tids,
+                        precomputed_tapes=sub_tapes,
+                        tape_spec=tape_spec,
+                        record_events=eff_record_events,
+                        kernel_mode=km,
+                        track_extents=eff_track_extents,
+                        exact_log=exact_log,
+                        issues_per_node=issues_per_node,
+                        use_cuda_graph=use_cuda_graph,
+                        threads_per_block=threads_per_block,
+                        record_frames=eff_record_frames,
+                        record_exposure_frames=eff_record_exp_frames,
+                        recording_policy=pol_obj,
+                        max_switch_events=max_switch_events,
+                        max_batch_chunk=0,
+                        device_id=dev,
+                    )
+                )
+            outer_wall_ms = (time.perf_counter() - t_outer0) * 1000.0
+            return _reassemble_results(
+                parts, idx_groups, B, outer_wall_ms=outer_wall_ms, parallel_wall=False
+            )
+
+        t_prep0 = time.perf_counter()
+        use_gpu_philox = 0
+        philox_params_arr: np.ndarray | None = None
+        max_marks_per_shaft = 2048
+        headings: np.ndarray | None = None
+        marks_flat: np.ndarray | None = None
+        offsets: np.ndarray | None = None
+        kicks: np.ndarray | None = None
+        noise: np.ndarray | None = None
+        total_marks = 0
+
+        if precomputed_tapes is not None:
+            headings, marks_list, kicks, noise = precomputed_tapes
+            headings = np.ascontiguousarray(headings, dtype=np.float64)
+            kicks = np.ascontiguousarray(kicks, dtype=np.float64)
+            noise = np.ascontiguousarray(noise, dtype=np.float64)
+            offsets = np.zeros(B + 1, dtype=np.int32)
+            running_marks = 0
+            for b, m_b in enumerate(marks_list):
+                running_marks += len(m_b)
+                offsets[b + 1] = running_marks
+            total_marks = int(offsets[-1])
+            non_empty = [m for m in marks_list if len(m) > 0]
+            marks_flat = (
+                np.ascontiguousarray(np.vstack(non_empty), dtype=np.float64)
+                if total_marks > 0
+                else np.zeros((1, 7), dtype=np.float64)
+            )
+        else:
+            tspec = tape_spec or PhiloxTapeSpec(
+                bound_rate_s=self.ir.motor.base_entry / self.ir.motor.bias,
+                n_shafts=self.ir.n_shafts,
+            )
+            self._validate_tape_spec(tspec)
+            if eff_record_events:
+                headings, marks_list, kicks, noise, _ = self.generate_tapes_gpu(
+                    keys_arr, seconds, tspec, device_id=dev
+                )
+                offsets = np.zeros(B + 1, dtype=np.int32)
+                for b, m_b in enumerate(marks_list):
+                    offsets[b + 1] = offsets[b] + len(m_b)
+                total_marks = int(offsets[-1])
+                non_empty = [m for m in marks_list if len(m) > 0]
+                marks_flat = (
+                    np.ascontiguousarray(np.vstack(non_empty), dtype=np.float64)
+                    if total_marks > 0
+                    else np.zeros((1, 7), dtype=np.float64)
+                )
+            else:
+                use_gpu_philox = 1
+                max_marks_per_shaft = tspec.max_marks_per_shaft
+                philox_params_arr = np.array(
+                    [
+                        tspec.bound_rate_s,
+                        tspec.mean_cw_duration_s,
+                        tspec.mean_turn_angle_rad,
+                        tspec.turn_angle_spread_rad,
+                        tspec.noise_sigma,
+                        tspec.noise_tau_s,
+                        tspec.issue_dt_s,
+                    ],
+                    dtype=np.float64,
+                )
+
+        has_levels = (
+            np.ones(B, dtype=np.int32)
+            if levels_arr is not None
+            else np.zeros(B, dtype=np.int32)
+        )
+
+        # Slice tables locally to only those actually referenced by this launch
+        n_tables = 0
+        n_grid = n_nodes = n_weights = n_data = n_values = n_same = None
+        n_upper = 0.0
+        if chebyshev_tables:
+            idx_all = np.arange(B, dtype=np.int64)
+            used_tables, local_tids = _slice_tables_for_indices(
+                chebyshev_tables, tids_arr, idx_all, pol_arr=pol_arr
+            )
+            if used_tables is not None and local_tids is not None:
+                table_ids_arr = local_tids
+                n_tables = len(used_tables)
+                n_grid = np.ascontiguousarray(used_tables[0].grid, dtype=np.float64)
+                n_nodes = np.ascontiguousarray(used_tables[0].nodes, dtype=np.float64)
+                n_weights = np.ascontiguousarray(used_tables[0].weights, dtype=np.float64)
+                n_upper = float(used_tables[0].upper)
+                n_data = np.ascontiguousarray(
+                    np.stack([t.data for t in used_tables], axis=0), dtype=np.float64
+                )
+                n_values = np.ascontiguousarray(
+                    np.stack([t.values for t in used_tables], axis=0), dtype=np.float64
+                )
+                n_same = np.ascontiguousarray(
+                    np.stack([t.same.astype(np.uint8) for t in used_tables], axis=0),
+                    dtype=np.uint8,
+                )
+            else:
+                table_ids_arr = np.zeros(B, dtype=np.int32)
+        else:
+            table_ids_arr = (
+                tids_arr if tids_arr is not None else np.zeros(B, dtype=np.int32)
+            )
+
+        prep_ms = (time.perf_counter() - t_prep0) * 1000.0
+
+        view_width = 51 + 3 * self.ir.n_shafts
+        event_width = 20 + 2 * self.ir.n_shafts
+        events_flat = (
+            np.full((max(total_marks, 1), event_width), np.nan, dtype=np.float64)
+            if (eff_record_events and not use_gpu_philox)
+            else None
+        )
+        proposed = np.empty((B, n_issues + 1, self.ir.n_shafts), dtype=np.float64)
+        applied = np.empty((B, n_issues + 1, self.ir.n_shafts), dtype=np.float64)
+        frames_low = (
+            np.empty((B, n_frames + 1), dtype=np.float64) if eff_record_exp_frames else None
+        )
+        final_view = np.empty((B, view_width), dtype=np.float64)
+        final_delta = np.empty((B, self.ir.n_pools), dtype=np.float64)
+        final_x = np.empty((B, self.ir.n_internal), dtype=np.float64)
+        final_cycles = np.empty((B, self.ir.n_cycles), dtype=np.float64)
+        final_extents = (
+            np.empty((B, self.ir.n_reactions), dtype=np.float64) if eff_track_extents else None
+        )
+        final_heat = np.empty((B, 3), dtype=np.float64)
+        final_low = np.empty(B, dtype=np.float64)
+        err_codes = np.empty(B, dtype=np.int32)
+        timings_arr = np.zeros(4, dtype=np.float64)
+
+        if eff_record_frames:
+            frames_view = np.empty((B, n_frames + 1, view_width), dtype=np.float64)
+            frames_delta = np.empty((B, n_frames + 1, self.ir.n_pools), dtype=np.float64)
+            frames_x = np.empty((B, n_frames + 1, self.ir.n_internal), dtype=np.float64)
+            frames_cycles = np.empty((B, n_frames + 1, self.ir.n_cycles), dtype=np.float64)
+            frames_extents = (
+                np.empty((B, n_frames + 1, self.ir.n_reactions), dtype=np.float64)
+                if eff_track_extents
+                else None
+            )
+        else:
+            frames_view = frames_delta = frames_x = frames_cycles = frames_extents = None
+
+        n_viz_ch = len(viz_ch_names) if viz_ch_names is not None else 0
+        viz_frames: np.ndarray | None = None
+        if eff_viz_stride > 0 and viz_times_s is not None:
+            viz_frames = np.empty((B, len(viz_times_s), n_viz_ch), dtype=np.float64)
+
+        eff_max_sw = 0
+        sw_events_buf: np.ndarray | None = None
+        sw_counts_buf: np.ndarray | None = None
+        if eff_capture_switches:
+            eff_max_sw = (
+                int(max_switch_events)
+                if max_switch_events is not None
+                else max(64, int(math.ceil(float(seconds) * self.ir.n_shafts * 12.0)))
+            )
+            if eff_max_sw <= 0:
+                raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
+            sw_events_buf = np.empty((B, eff_max_sw, 4), dtype=np.float64)
+            sw_counts_buf = np.zeros(B, dtype=np.int32)
+
+        final_rotor_phases = (
+            np.empty((B, self.ir.n_shafts + 1), dtype=np.float64) if eff_accum_phases else None
+        )
+
+        fast_log = 0 if exact_log else 1
+        rc = self.dll.cells_cf_run_trajectories_batch(
+            dev,
+            B,
+            _ptr(world_arr),
+            n_issues,
+            h_phys,
+            step_ticks,
+            exchange_ticks,
+            int(chemistry),
+            km,
+            int(eff_track_extents),
+            fast_log,
+            int(issues_per_node),
+            int(use_cuda_graph),
+            int(threads_per_block),
+            int(eff_record_frames),
+            int(eff_viz_stride),
+            int(n_viz_ch),
+            _ptr(viz_col_ids, ct.c_int),
+            int(eff_max_sw),
+            int(eff_accum_phases),
+            _ptr(sx),
+            _ptr(sd),
+            _ptr(headings),
+            _ptr(bath_arr),
+            _ptr(signs_arr, ct.c_int),
+            _ptr(pol_arr, ct.c_int),
+            _ptr(table_ids_arr, ct.c_int),
+            _ptr(has_levels, ct.c_int),
+            total_marks,
+            _ptr(marks_flat),
+            _ptr(offsets, ct.c_int),
+            _ptr(kicks),
+            _ptr(noise),
+            _ptr(imposed_arr),
+            _ptr(levels_arr),
+            use_gpu_philox,
+            _ptr(keys_arr if use_gpu_philox else None, ct.c_uint64),
+            _ptr(philox_params_arr),
+            int(max_marks_per_shaft),
+            n_tables,
+            _ptr(n_grid),
+            _ptr(n_nodes),
+            _ptr(n_weights),
+            _ptr(n_data),
+            _ptr(n_values),
+            _ptr(n_same, ct.c_uint8),
+            float(n_upper),
+            _ptr(events_flat),
+            _ptr(proposed),
+            _ptr(applied),
+            _ptr(frames_view),
+            _ptr(frames_low),
+            _ptr(frames_delta),
+            _ptr(frames_x),
+            _ptr(frames_cycles),
+            _ptr(frames_extents),
+            _ptr(viz_frames),
+            _ptr(sw_events_buf),
+            _ptr(sw_counts_buf, ct.c_int),
+            _ptr(final_rotor_phases),
+            _ptr(final_view),
+            _ptr(final_delta),
+            _ptr(final_x),
+            _ptr(final_cycles),
+            _ptr(final_extents),
+            _ptr(final_heat),
+            _ptr(final_low),
+            _ptr(err_codes, ct.c_int),
+            _ptr(timings_arr),
+        )
+        wall_ms = (time.perf_counter() - t_outer0) * 1000.0
+        if rc == -5:
+            raise ValueError(
+                f"GPU Philox mark generation overflowed max_marks_per_shaft={max_marks_per_shaft}"
+            )
+        if rc == -6:
+            raise ValueError("GPU Philox total_marks exceeded int32 indexing limit")
+        if rc != 0:
+            raise CudaExecutionError(f"cells_cf_run_trajectories_batch failed with rc={rc}")
+        if np.any(err_codes != 0):
+            bad = np.flatnonzero(err_codes != 0)
+            pairs = list(zip(bad.tolist(), err_codes[bad].tolist(), strict=True))[:10]
+            raise CudaExecutionError(f"GPU cell integration error codes: {pairs}")
+
+        events_per_cell: list[np.ndarray] | None = None
+        if events_flat is not None and offsets is not None:
+            events_per_cell = [
+                events_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
+                for b in range(B)
+            ]
+
+        viz_switches: list[np.ndarray] | None = None
+        sw_overflow = False
+        if sw_events_buf is not None and sw_counts_buf is not None:
+            sw_overflow = bool(np.any(sw_counts_buf > eff_max_sw))
+            viz_switches = [
+                sw_events_buf[b, : min(int(sw_counts_buf[b]), eff_max_sw)].copy()
+                for b in range(B)
+            ]
+
+        unmeasured_fields: tuple[str, ...] = (
+            ()
+            if eff_track_extents
+            else ("final_extents", "stoich_uM", "pools_mM", "cell_work_pJ", "network_work_pJ")
+        )
+        meta: dict[str, Any] = {
+            "recording_tier": resolved_tier,
+            "recording_mode": TIER_TO_RECORDING[resolved_tier],
+            "base_tier": pol_obj.base_tier if pol_obj is not None else (
+                "study" if eff_track_extents else "endpoint"
+            ),
+            "checks_enabled": bool(eff_track_extents),
+            "unmeasured_fields": unmeasured_fields,
+            "accumulate_rotor_phases": bool(eff_accum_phases),
+            "viz_stride": eff_viz_stride if eff_viz_stride > 0 else None,
+            "viz_hz": (_FRAME_HZ / eff_viz_stride) if eff_viz_stride > 0 else None,
+            "switch_events_overflow": sw_overflow,
+            "kernel_mode": "thread" if km == 0 else "warp",
+            "device_id": dev,
+            "n_parts": 1,
+        }
+
+        return BatchResult(
+            final_view=final_view,
+            final_delta=final_delta,
+            final_x=final_x,
+            final_cycles=final_cycles,
+            final_extents=final_extents,
+            final_heat=final_heat,
+            final_low=final_low,
+            events=events_per_cell,
+            proposed=proposed,
+            applied=applied,
+            frames_low=frames_low,
+            frames_view=frames_view,
+            frames_delta=frames_delta,
+            frames_x=frames_x,
+            frames_cycles=frames_cycles,
+            frames_extents=frames_extents,
+            err_codes=err_codes,
+            timings_ms={
+                "prep_ms": prep_ms,
+                "h2d_ms": float(timings_arr[0]),
+                "capture_ms": float(timings_arr[1]),
+                "kernel_ms": float(timings_arr[2]),
+                "d2h_ms": float(timings_arr[3]),
+                "wall_ms": wall_ms,
+            },
+            viz_frames=viz_frames,
+            viz_times_s=viz_times_s,
+            viz_channel_names=viz_ch_names,
+            viz_switches=viz_switches,
+            final_rotor_phases=final_rotor_phases,
+            recording_tier=resolved_tier,
+            metadata=meta,
+        )
+
+    def calibrate_chebyshev_tables(
+        self,
+        keys: Sequence[int] | np.ndarray,
+        *,
+        seconds: float = 25.0,
+        grid: Sequence[float] | None = None,
+        center_bath_uM: float | None = None,
+        upper: float | None = None,
+        seed_x: np.ndarray | None = None,
+        seed_delta: np.ndarray | None = None,
+        tape_spec: PhiloxTapeSpec | None = None,
+        precomputed_key_tapes: (
+            dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
+        ) = None,
+        flat_donors: Mapping[int, np.ndarray] | None = None,
+        extra_levels_per_key: Sequence[float] = (),
+        kernel_mode: int | str = "auto",
+        exact_log: bool = False,
+        use_cuda_graph: bool = True,
+        issues_per_node: int = 0,
+        device_id: int | None = None,
+    ) -> tuple[list[ChebyshevPolicyTable], BatchResult]:
+        """Calibrate K x 16-knot Chebyshev tables using fixed-motor-history donors.
+
+        Step 1 runs all missing uniform donors (``sign=0``, ``PolicyMode.CLOSED_LOOP``)
+        at ``center_bath_uM`` (default ``18.5 uM``) in one batched launch to obtain each
+        donor's fixed motor command schedule. Step 2 reuses each donor directly as the
+        central knot and runs all 15 off-center knots (plus any optional
+        ``extra_levels_per_key``) in ``PolicyMode.IMPOSED_SCHEDULE`` imposing that
+        donor's fixed command history.
+        """
+        return _calibrate_chebyshev_fixed_donor(
+            runner=self,
+            ir=self.ir,
+            keys=keys,
+            seconds=seconds,
+            grid=grid,
+            center_bath_uM=center_bath_uM,
+            upper=upper,
+            seed_x=seed_x,
+            seed_delta=seed_delta,
+            tape_spec=tape_spec,
+            precomputed_key_tapes=precomputed_key_tapes,
+            flat_donors=flat_donors,
+            extra_levels_per_key=extra_levels_per_key,
+            kernel_mode=kernel_mode,
+            exact_log=exact_log,
+            use_cuda_graph=use_cuda_graph,
+            issues_per_node=issues_per_node,
+            extra_run_kwargs={"device_id": device_id},
+        )
+
+
+def _assemble_key_tapes(
+    flat_keys: list[int],
+    precomputed_key_tapes: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None,
+) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
+    if precomputed_key_tapes is None:
+        return None
+    headings = np.empty((len(flat_keys), 3), dtype=np.float64)
+    marks_list: list[np.ndarray] = []
+    first = next(iter(precomputed_key_tapes.values()))
+    kicks = np.empty((len(flat_keys), first[2].shape[0]), dtype=np.float64)
+    noise = np.empty((len(flat_keys), first[3].shape[0]), dtype=np.float64)
+    for idx, k in enumerate(flat_keys):
+        h_k, m_k, az_k, ns_k = precomputed_key_tapes[k]
+        headings[idx] = h_k
+        marks_list.append(m_k)
+        kicks[idx] = az_k
+        noise[idx] = ns_k
+    return headings, marks_list, kicks, noise
+
+
+def _calibrate_chebyshev_fixed_donor(
+    *,
+    runner: FusedCudaEngine | MultiGpuFusedEngine,
+    ir: FusedGraphIR,
+    keys: Sequence[int] | np.ndarray,
+    seconds: float,
+    grid: Sequence[float] | None,
+    center_bath_uM: float | None,
+    upper: float | None,
+    seed_x: np.ndarray | None,
+    seed_delta: np.ndarray | None,
+    tape_spec: PhiloxTapeSpec | None,
+    precomputed_key_tapes: (
+        dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
+    ),
+    flat_donors: Mapping[int, np.ndarray] | None,
+    extra_levels_per_key: Sequence[float],
+    kernel_mode: int | str,
+    exact_log: bool,
+    use_cuda_graph: bool,
+    issues_per_node: int,
+    extra_run_kwargs: dict[str, Any],
+) -> tuple[list[ChebyshevPolicyTable], BatchResult]:
+    t_cal0 = time.perf_counter()
+    n_issues, _, _, _, _ = validate_clocks(seconds)
+    keys_list = [int(k) for k in keys]
+    if not keys_list:
+        raise ValueError("keys must be non-empty")
+    g_tuple = build_chebyshev_grid() if grid is None else tuple(float(x) for x in grid)
+    if center_bath_uM is None:
+        if DEFAULT_CHEBYSHEV_BASE in g_tuple:
+            center_uM = DEFAULT_CHEBYSHEV_BASE
+        else:
+            center_uM = g_tuple[len(g_tuple) // 2]
+    else:
+        center_uM = float(center_bath_uM)
+        if center_uM not in g_tuple:
+            raise ValueError(f"center_bath_uM={center_uM!r} is not present in Chebyshev grid")
+
+    # Step 1: Collect or run uniform donors at center_uM under PolicyMode.CLOSED_LOOP
+    donor_proposed: dict[int, np.ndarray] = {}
+    missing_keys: list[int] = []
+    seen_missing: set[int] = set()
+    for k in keys_list:
+        if flat_donors is not None and k in flat_donors:
+            sched = np.ascontiguousarray(flat_donors[k], dtype=np.float64)
+            if sched.shape != (n_issues + 1, ir.n_shafts):
+                raise ValueError(
+                    f"flat_donors[{k}] shape {sched.shape} != ({n_issues + 1}, {ir.n_shafts})"
+                )
+            donor_proposed[k] = sched
+        elif k not in seen_missing:
+            missing_keys.append(k)
+            seen_missing.add(k)
+
+    res_donors: BatchResult | None = None
+    if missing_keys:
+        res_donors = runner.run_trajectories(
+            keys=missing_keys,
+            signs=[0] * len(missing_keys),
+            policies=[PolicyMode.CLOSED_LOOP] * len(missing_keys),
+            seconds=seconds,
+            bath_uM=center_uM,
+            seed_x=seed_x,
+            seed_delta=seed_delta,
+            precomputed_tapes=_assemble_key_tapes(missing_keys, precomputed_key_tapes),
+            tape_spec=tape_spec,
+            record_events=False,
+            kernel_mode=kernel_mode,
+            track_extents=False,
+            exact_log=exact_log,
+            use_cuda_graph=use_cuda_graph,
+            issues_per_node=issues_per_node,
+            **extra_run_kwargs,
+        )
+        for idx, k in enumerate(missing_keys):
+            donor_proposed[k] = res_donors.proposed[idx].copy()
+
+    # Step 2: Run the 15 off-center knots (+ any extra validation levels) under IMPOSED_SCHEDULE
+    off_knots = [g for g in g_tuple if g != center_uM]
+    extra_lvls = [float(x) for x in extra_levels_per_key]
+    branch_levels = off_knots + extra_lvls
+    n_branches_per_key = len(branch_levels)
+
+    branch_keys: list[int] = []
+    branch_bath: list[float] = []
+    branch_imposed = np.empty(
+        (len(keys_list) * n_branches_per_key, n_issues + 1, ir.n_shafts),
+        dtype=np.float64,
+    )
+    row = 0
+    for k in keys_list:
+        sched_k = donor_proposed[k]
+        for lvl in branch_levels:
+            branch_keys.append(k)
+            branch_bath.append(lvl)
+            branch_imposed[row] = sched_k
+            row += 1
+
+    res_branches = runner.run_trajectories(
+        keys=branch_keys,
+        signs=[0] * len(branch_keys),
+        policies=[PolicyMode.IMPOSED_SCHEDULE] * len(branch_keys),
+        seconds=seconds,
+        bath_uM=np.array(branch_bath, dtype=np.float64),
+        seed_x=seed_x,
+        seed_delta=seed_delta,
+        imposed=branch_imposed,
+        precomputed_tapes=_assemble_key_tapes(branch_keys, precomputed_key_tapes),
+        tape_spec=tape_spec,
+        record_events=False,
+        kernel_mode=kernel_mode,
+        track_extents=False,
+        exact_log=exact_log,
+        use_cuda_graph=use_cuda_graph,
+        issues_per_node=issues_per_node,
+        **extra_run_kwargs,
+    )
+
+    bound = (ir.motor.base_entry / ir.motor.bias) if upper is None else float(upper)
+    tables: list[ChebyshevPolicyTable] = []
+    extra_proposed: dict[int, dict[float, np.ndarray]] = {}
+    for ki, k in enumerate(keys_list):
+        base = ki * n_branches_per_key
+        samples: dict[float, np.ndarray] = {center_uM: donor_proposed[k]}
+        for gi, g_val in enumerate(off_knots):
+            samples[g_val] = res_branches.proposed[base + gi]
+        tables.append(ChebyshevPolicyTable.from_samples(samples, bound, grid=g_tuple))
+        if extra_lvls:
+            extra_proposed[k] = {
+                lvl: res_branches.proposed[base + len(off_knots) + ei]
+                for ei, lvl in enumerate(extra_lvls)
+            }
+
+    res_branches.metadata = dict(res_branches.metadata)
+    res_branches.metadata.update(
+        {
+            "calibration_mode": "fixed_motor_history_imposed",
+            "center_bath_uM": center_uM,
+            "off_center_levels": tuple(off_knots),
+            "extra_levels": tuple(extra_lvls),
+            "donor_result": res_donors,
+            "donor_proposed": donor_proposed,
+            "extra_proposed": extra_proposed,
+            "total_calibration_wall_ms": (time.perf_counter() - t_cal0) * 1000.0,
+        }
+    )
+    return tables, res_branches
+
+
+class MultiGpuFusedEngine:
+    """Shard large ensembles linearly across visible CUDA GPUs (e.g., 4x GH200 nodes)."""
+
+    def __init__(
+        self,
+        ir: FusedGraphIR,
+        *,
+        devices: Sequence[int] | None = None,
+        allow_duplicate_devices: bool = False,
+        default_world: WorldFieldParams | None = None,
+        fmad: bool = True,
+        maxrregcount: int | None = None,
+        toolchain: CudaToolchain | None = None,
+        cache_dir: Path | None = None,
+    ) -> None:
+        self.primary = FusedCudaEngine(
+            ir,
+            default_world=default_world,
+            fmad=fmad,
+            maxrregcount=maxrregcount,
+            device_id=0,
+            toolchain=toolchain,
+            cache_dir=cache_dir,
+        )
+        n_dev = self.primary.device_count
+        if devices is None:
+            self.devices = tuple(range(max(1, n_dev)))
+        else:
+            dev_t = tuple(int(d) for d in devices)
+            if not dev_t:
+                raise ValueError("devices must be non-empty")
+            if not allow_duplicate_devices and len(set(dev_t)) != len(dev_t):
+                raise ValueError(
+                    f"Duplicate device IDs in {dev_t}; set allow_duplicate_devices=True for testing"
+                )
+            for d in dev_t:
+                if not (0 <= d < n_dev):
+                    raise CudaExecutionError(f"Requested CUDA device {d} out of range [0, {n_dev})")
+            self.devices = dev_t
+
+    def run_trajectories(
+        self,
+        *,
+        keys: Sequence[int] | np.ndarray,
+        signs: Sequence[int] | np.ndarray,
+        policies: Sequence[int | str | PolicyMode] | np.ndarray,
+        bath_uM: np.ndarray | float = 18.5,
+        imposed: np.ndarray | None = None,
+        levels: np.ndarray | None = None,
+        chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+        table_ids: Sequence[int] | np.ndarray | None = None,
+        precomputed_tapes: (
+            tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None
+        ) = None,
+        **kwargs,
+    ) -> BatchResult:
+        """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
+
+        Preserves key/table locality across shards, slices & remaps ``chebyshev_tables``
+        locally per shard, slices ``precomputed_tapes`` cleanly, reassembles outputs in
+        exact original row order, and reports true outer whole-call ``wall_ms``.
+        """
+        t_outer0 = time.perf_counter()
+        keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
+        if keys_arr.ndim != 1 or keys_arr.shape[0] <= 0:
+            raise ValueError("Batch size B must be positive and keys must be 1D")
+        B = int(keys_arr.shape[0])
+
+        tids_arr = (
+            np.ascontiguousarray(table_ids, dtype=np.int32) if table_ids is not None else None
+        )
+        index_groups = _partition_indices(
+            B, len(self.devices), keys=keys_arr, table_ids=tids_arr
+        )
+        if len(index_groups) == 1:
+            return self.primary.run_trajectories(
+                keys=keys_arr,
+                signs=signs,
+                policies=policies,
+                bath_uM=bath_uM,
+                imposed=imposed,
+                levels=levels,
+                chebyshev_tables=chebyshev_tables,
+                table_ids=table_ids,
+                precomputed_tapes=precomputed_tapes,
+                device_id=self.devices[0],
+                **kwargs,
+            )
+
+        # Validate top-level array shapes before spawning shard threads
+        signs_arr = np.ascontiguousarray(signs, dtype=np.int32)
+        if signs_arr.shape != (B,):
+            raise ValueError(f"signs shape {signs_arr.shape} != ({B},)")
+        pol_arr = np.ascontiguousarray(
+            [int(parse_policy_mode(p)) for p in policies], dtype=np.int32
+        )
+        if pol_arr.shape != (B,):
+            raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
+        if np.ndim(bath_uM) == 0:
+            bath_arr = np.full(B, float(bath_uM), dtype=np.float64)
+        else:
+            bath_arr = np.ascontiguousarray(bath_uM, dtype=np.float64)
+            if bath_arr.shape != (B,):
+                raise ValueError(f"bath_uM shape {bath_arr.shape} != ({B},)")
+        if tids_arr is not None and tids_arr.shape != (B,):
+            raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
+
+        # Validate global shapes & clocks once up front so failures raise cleanly
+        n_issues, n_frames, _, _, _ = validate_clocks(
+            kwargs.get("seconds", 25.0),
+            kwargs.get("physics", 1),
+            kwargs.get("bath", 1),
+            kwargs.get("chemistry", 2),
+        )
+        _, _, _, imposed_arr, levels_arr, _ = self.primary._validate_inputs(
+            B=B,
+            n_issues=n_issues,
+            n_frames=n_frames,
+            bath_uM=bath_arr,
+            seed_x=kwargs.get("seed_x"),
+            seed_delta=kwargs.get("seed_delta"),
+            pol_arr=pol_arr,
+            imposed=imposed,
+            levels=levels,
+            chebyshev_tables=chebyshev_tables,
+            table_ids=tids_arr,
+            precomputed_tapes=precomputed_tapes,
+            tape_spec=kwargs.get("tape_spec"),
+        )
+
+        def _worker(dev_id: int, idx: np.ndarray) -> BatchResult:
+            sub_tables, sub_tids = _slice_tables_for_indices(
+                chebyshev_tables, tids_arr, idx, pol_arr=pol_arr
+            )
+            sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
+            return self.primary.run_trajectories(
+                keys=keys_arr[idx],
+                signs=signs_arr[idx],
+                policies=pol_arr[idx],
+                bath_uM=bath_arr[idx],
+                imposed=imposed_arr[idx] if imposed_arr is not None else None,
+                levels=levels_arr[idx] if levels_arr is not None else None,
+                chebyshev_tables=sub_tables,
+                table_ids=sub_tids,
+                precomputed_tapes=sub_tapes,
+                device_id=dev_id,
+                **kwargs,
+            )
+
+        with ThreadPoolExecutor(max_workers=len(index_groups)) as pool:
+            futs = [
+                pool.submit(_worker, self.devices[si], idx)
+                for si, idx in enumerate(index_groups)
+            ]
+            parts = [f.result() for f in futs]
+        outer_wall_ms = (time.perf_counter() - t_outer0) * 1000.0
+        return _reassemble_results(
+            parts, index_groups, B, outer_wall_ms=outer_wall_ms, parallel_wall=True
+        )
+
+    def calibrate_chebyshev_tables(
+        self,
+        keys: Sequence[int] | np.ndarray,
+        *,
+        seconds: float = 25.0,
+        grid: Sequence[float] | None = None,
+        center_bath_uM: float | None = None,
+        upper: float | None = None,
+        seed_x: np.ndarray | None = None,
+        seed_delta: np.ndarray | None = None,
+        tape_spec: PhiloxTapeSpec | None = None,
+        precomputed_key_tapes: (
+            dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
+        ) = None,
+        flat_donors: Mapping[int, np.ndarray] | None = None,
+        extra_levels_per_key: Sequence[float] = (),
+        kernel_mode: int | str = "auto",
+        exact_log: bool = False,
+        use_cuda_graph: bool = True,
+        issues_per_node: int = 0,
+    ) -> tuple[list[ChebyshevPolicyTable], BatchResult]:
+        """Calibrate K x 16-knot Chebyshev tables (fixed-donor IMPOSED) across ``self.devices``."""
+        return _calibrate_chebyshev_fixed_donor(
+            runner=self,
+            ir=self.primary.ir,
+            keys=keys,
+            seconds=seconds,
+            grid=grid,
+            center_bath_uM=center_bath_uM,
+            upper=upper,
+            seed_x=seed_x,
+            seed_delta=seed_delta,
+            tape_spec=tape_spec,
+            precomputed_key_tapes=precomputed_key_tapes,
+            flat_donors=flat_donors,
+            extra_levels_per_key=extra_levels_per_key,
+            kernel_mode=kernel_mode,
+            exact_log=exact_log,
+            use_cuda_graph=use_cuda_graph,
+            issues_per_node=issues_per_node,
+            extra_run_kwargs={},
+        )
