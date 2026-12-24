@@ -465,8 +465,8 @@ refusal. Its repository's own description was read instead.
 
 ## 13. Quality levels
 
-Added on 23 December 2026. Nobody has looked at a picture above Standard yet, and no frame of one has been timed:
-what follows says what is built, not how it looks or how fast it is.
+Added on 23 December 2026; the look of the shelves above Standard, and what "slow" rests on, were gone over on 24 December, with pictures
+looked at and frames timed ("What a frame takes", below).
 
 - **Standard** is the picture the page has always drawn, to the last number. A view that lists no levels has it alone.
 - **A level above it changes surfaces, light and shadow, never what is said**: what stands where, how large it is, how
@@ -482,36 +482,77 @@ what follows says what is built, not how it looks or how fast it is.
 - Once the page is idle, it looks at the machine. It stays at Standard by itself where the browser draws without a
   graphics card, lacks what a level needs, asks to save data or is a phone's, and where a program drives the browser.
   Everything else goes to **High**.
-- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a shadow map of 8,192 texels a
-  side, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
+- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a sun made of eight lamps with a
+  shadow map each, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
   graphics card's own timer shows room to spare: the time between frames cannot show it. Where the browser has no such
   timer the page stays at High, and Film is chosen by hand.
-- Where frames are slow while the picture moves, the page goes down a level at once, for good, and this browser remembers it for
-  30 days. Below High, the look's own steps (section 8) go on as before.
+- Where frames are slow while the picture moves **and the graphics card is what they wait for**, the page goes down a level at
+  once, for good, and this browser remembers it for 30 days. Below High, the look's own steps (section 8) go on as before.
+- **What "slow" rests on.** Two things, over the same window of frames: the time between frames, and the card's own time for
+  a frame, read from its timer. The time between frames alone cannot tell a card that is full from a processor that is busy with something else:
+  until 24 December 2026 it was all there was, and the note stood on a card that was idle most of the time. Now the card's own time must be over
+  a 60 Hz screen's 16.7 ms, and at least half of the time between frames: a card asked for little runs slowly to save
+  power, and its frame then takes longer than it need. Where the browser has no such timer, or it answers nothing over three windows, the time
+  between frames decides alone, and there a busy processor can still bring the note up.
 - A level chosen by hand holds whatever the frames take, with a note where they are slow, also on a browser without a
   graphics card; it is kept for the next visit where the browser keeps anything.
 - A better picture comes while the camera is still: the old picture is laid over the new one, which is made ready beneath,
   and fades in 0.3 s. A touch ends the fade. With less motion asked for, the new one simply stands.
-- **No threshold has been measured.** `RULES.measured` says so, and is to be changed with the numbers, their date and place.
+- **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
+  laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
   surface is made and cannot be asked for without a pass of our own, so Film smooths edges by drawing more pixels.
 - **Checks stay at Standard.** Every tool that starts a browser starts it so that the browser says it is driven
   (`navigator.webdriver`), and such a page is at Standard unless its address says otherwise, whoever holds the graphics card.
   `tests/quality.test.mjs` holds each tool to that way of starting.
 
+### What a frame takes
+
+Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
+frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 35 on 32), and the card
+ran at a tenth of its full clock, 210 of 2,040 MHz, for it was asked for little: these are times of a dozing card. In brackets, the
+time between frames in the same window.
+
+| Level, and the picture's pixels | Shelf | Small organelles | Bench | Cell |
+| --- | --- | --- | --- | --- |
+| Standard, window of 1600 × 913 | 1.9 (27) | 2.9 (26) | 2.1 (26) | 3.7 (47) |
+| High, the same window, 2400 × 1369 | 6.4 (61) | 9.4 (58) | 5.1 (59) | 8.3 (51)¹ |
+| Film, the same window, 3200 × 1826 | 24 (94)² | 20 (87)² | 19 (90) | 15 (90) |
+| Standard, window of 2560 × 1440 | 2.4 (56) | 1.2 (47)³ | 1.2 (56)³ | 5.1 (65) |
+| High, the same window, 3840 × 2160 | 13 (108) | 4.5 (96)³ | 1.3 (98)³ | 17 (114) |
+| Film, the same window, 5120 × 2880 | 51 (200) | 44 (200)² | 37 (194) | 29 (181) |
+
+¹ Before the shelves' look was gone over; nothing of the Cell view's cost changed but the haze's numbers. ² The clock had begun to rise (255 to 375 MHz).
+³ Other work on the card had brought it to a higher clock: at the full one, High's bench took 1.3 ms where it takes 11.5 at 210 MHz.
+
+With more pictures drawn in each frame, so that the clock rose to 840 to 1,275 MHz, Film took 4.9 to 5.8 ms on the shelves in the smaller window.
+
+What follows from it: the time between frames says nothing of the card here (at Standard the card is idle nine tenths of the time and frames are 26 ms
+apart), and a dozing card's own time says little alone. Hence the two conditions of "slow" above.
+
 ### The Machines shelves above Standard
 
+- **Planks and floor a tone darker**, slate by day and by night, so that the things on them and their shadows stand out. They are the
+  room and stand for nothing. A tray's colour is the legend's and stays; so does a card's.
 - **Light from one side.** What faces up and what faces the visitor takes as much light from the sun and the sky
   together as at Standard (worked out, not chosen: `oneSided`), so a tray's colour outside a shadow stays the
-  legend's. All that is added falls from the left.
+  legend's. All that is added falls from the left. A weak level light from behind brightens the far rims of round things; it
+  meets nothing that faces up or faces the visitor.
 - **Soft shadows**, at half strength at most, on the bench, the trays, the planks, the organelles and the machines. Cards,
   the scale's line and the blue of a choice take none. A part seen through more than it is seen throws none, and a cut
-  part's shadow is cut with it.
+  part's shadow is cut with it. At Film the sun is a disc of eight lamps whose light adds up to the one sun's: a shadow is sharp
+  at the foot of a thing and wider the farther it falls.
 - **Contact shade that follows the camera.** At the bench's stop it reaches 5 nm, as at Standard; toward the shelf it
-  grows with the camera's distance, where 5 nm was a quarter of a pixel.
+  grows with the camera's distance, where 5 nm was a quarter of a pixel, and is darker there. A part opened by a corner (the nucleus) is
+  opened by that corner in the contact picture too: at Standard, which is not to change, most of its envelope is missing from
+  that picture and the strands within are shaded onto it.
 - **Richer surfaces for the organelles**, by what each part is: a membrane, what lies inside, small bodies, a thread, a
-  protein body, a droplet of fat (`SURFACES`). The gloss is the picture's: no source is read for it, and the legend's note
+  protein body, a droplet of fat (`SURFACES`), and the face of a cut, which is matt. A membrane is wet: a thin clear coat mirrors
+  a darker studio with smaller, brighter lamps (`makeWetStudio`). The gloss is the picture's: no source is read for it, and the legend's note
   says that light, shadow and gloss stand for nothing.
+- **A surface that is not quite even**, on the organelles: which way each point faces wavers a little, by a few slow waves worked out in
+  code (`src/core/uneven.js`), finer at Film. No point moves, so no size, place or outline changes. It is the picture's own, and the legend's
+  note says so; a droplet of fat is left smooth.
 - **Smoother round shapes**: spheres, rods, rings and turned profiles made again from the same numbers with two to four times
   the segments, as many as the level lets one mesh have (`src/core/finer.js`). A shape turned or stretched after it was
   made is left as it is.

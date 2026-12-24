@@ -15,7 +15,7 @@
 // the scale bar's line are the room. No colour, glow or height is a status.
 
 import * as THREE from "../three.js";
-import { makeEnvironment, makeStudio } from "../core/environment.js";
+import { makeEnvironment, makeStudio, makeWetStudio } from "../core/environment.js";
 import { disposeTree } from "../core/stage.js";
 import { fitView, plaqueMesh } from "./laws_marks.js";
 import { buildMachine, describeMachinePart, ringGeometry } from "./machine_parts.js";
@@ -63,7 +63,7 @@ export const MARKS = [
 ];
 export const MACHINES_NOTE = "The bench, the trays and the scale bar's line are the room, and stand for nothing; a tray's colour is the group's.";
 /** What the legend's note adds above Standard, where light and surfaces are richer (machines_levels.js). */
-export const LEVEL_NOTE = "Light, shadow and gloss stand for nothing either.";
+export const LEVEL_NOTE = "Light, shadow and gloss stand for nothing either, nor does the tone of the planks or the slight unevenness of a surface.";
 
 export class MachinesLens {
   constructor(stage, model, labels) {
@@ -1077,7 +1077,8 @@ export class MachinesLens {
         plaques.push({ text: line, x: tray.x - tray.w / 2 + 0.9, y: -(top + index * TRAY.name * 1.25), z: 0.32, h: TRAY.name, align: "left", tone: "strong" });
       });
     }
-    if (this.layout.scale) plaques.push({ text: `${this.layout.scale.nm} nm`, x: this.layout.scale.x + this.layout.scale.length + 0.8, y: -this.layout.scale.z, z: 0.02, h: 1.1, align: "left", tone: "soft" });
+    if (this.layout.scale) plaques.push({ text: `${this.layout.scale.nm} nm`, x: this.layout.scale.x + this.layout.scale.length + 0.8, y: -this.layout.scale.z, z: 0.02, h: 1.1, align: "left", tone: this.levelRow ? "strong" : "soft" });
+    this.writtenAbove = Boolean(this.levelRow); // above Standard the bench is darker: the scale's figure takes the full ink there
     this.plaques = plaques; // what is written on the bench, in words (the tests read it)
     this.flatNames = plaqueMesh(plaques, palette);
     if (this.flatNames) {
@@ -1470,6 +1471,7 @@ export class MachinesLens {
     stage.scene.environmentIntensity = dark ? 0.8 : 0.95;
     if (stage.sky) stage.sky.intensity = dark ? 0.9 : 1.3;
     if (stage.sun) stage.sun.intensity = dark ? 2 : 1.8;
+    this.wet = studio && this.levelRow ? makeWetStudio(stage.renderer) : null; // what the organelles mirror above Standard
     this.finery.light({ sun: dark ? 2 : 1.8, sky: dark ? 0.9 : 1.3, dark });
   }
 
@@ -1488,6 +1490,7 @@ export class MachinesLens {
     for (const [id, built] of this.built || []) if (built.surfaceOf && this.shapeMeshes?.has(id)) this.refineSurface(this.shapeMeshes.get(id).entry, built);
     this.reachNow = null;
     if (!row) this.stage.dress?.(MACHINES_LOOK, MACHINES_LEVELS);
+    if (this.layout?.scale && this.plaques && Boolean(row) !== this.writtenAbove) this.writeNames();
     this.light();
     this.refresh();
     this.afterMove();
@@ -1499,7 +1502,7 @@ export class MachinesLens {
     const reach = this.finery.reach(distance, bench, MACHINES_LOOK.reach);
     if (Math.abs(reach - (this.reachNow || 0)) <= 0.04 * reach) return;
     this.reachNow = reach;
-    this.stage.dress?.({ ...MACHINES_LOOK, reach }, MACHINES_LEVELS);
+    this.stage.dress?.({ ...MACHINES_LOOK, reach, shade: this.finery.shade(distance, bench, MACHINES_LOOK.shade) }, MACHINES_LEVELS);
   }
 
   deactivate() {

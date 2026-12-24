@@ -418,7 +418,8 @@ export class Stage {
 
   /** One picture, with the card's own time for it asked where that could show room to spare for Film. */
   timed() {
-    const timer = this.quality.timing && this.level === "high" ? (this.timer ??= new GpuTimer(this.renderer.getContext())) : null;
+    const timer = this.quality.timing && this.level !== "standard" ? (this.timer ??= new GpuTimer(this.renderer.getContext())) : null;
+    if (timer) this.quality.timer = timer.available;
     const took = timer?.read();
     if (took) this.quality.drew(took);
     timer?.begin();
@@ -464,7 +465,7 @@ export class Stage {
       const { level = "standard" } = this;
       // The bloom takes its pictures' size from contact shade's, and glows wider or narrower with it: with flux on, Standard's size.
       const drawn = this.finish.bloom.strength > 0 ? size : contactFor(level, size, this.width, this.height);
-      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, samples: GRADES[level].contact.samples });
+      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, samples: GRADES[level].contact.samples, corners: level !== "standard" });
     }
     this.invalidate();
   }

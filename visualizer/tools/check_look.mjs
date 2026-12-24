@@ -696,7 +696,7 @@ try {
         return {
           settled: s.settled, level: s.level, reached: s.quality.level, choice: s.quality.choice, out: s.quality.out, driven: s.quality.driven, says: root.querySelector(".graphics-note")?.textContent ?? null,
           row: row ? [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | ") : null,
-          pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, samples: contact?.pass?.gtaoMaterial.defines.SAMPLES ?? null, ground: v.frame.dataset.ground ?? null,
+          pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, lamps: s.scene.children.filter((object) => object.isDirectionalLight && object.castShadow).length, samples: contact?.pass?.gtaoMaterial.defines.SAMPLES ?? null, ground: v.frame.dataset.ground ?? null,
           address: new URLSearchParams(location.search).get("quality"),
         };
       })()`);
@@ -723,17 +723,20 @@ try {
     check("the switch stands on the view that has levels, with Auto pressed", q.row === "Auto* | Standard | High | Film", String(q.row));
     const plain = await atRest(), plainRims = await rims();
     await shot("quality-standard");
-    for (const [word, name, map] of [["high", "High", 4096], ["film", "Film", 8192]]) {
+    for (const [word, name, map, lamps] of [["high", "High", 4096, 1], ["film", "Film", 2048, 8]]) {
       await press(button("Graphics", name), `${name} by the scale bar`);
       q = await levelled();
-      check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
+      check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.lamps === lamps && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
       const seen = await rims(), apart = seen.map((colour, at) => (colour && plainRims[at] ? Math.max(...[0, 1, 2].map((channel) => Math.abs(colour[channel] - plainRims[at][channel]))) : null)).filter((value) => value !== null);
       check(`at ${name} a tray's rim, outside a shadow, keeps the legend's colour`, apart.length > 0 && Math.max(...apart) <= 6, JSON.stringify(apart));
       await shot(`quality-${word}`);
     }
-    // Chosen by hand it holds, whatever the frames take, and says so.
-    const slowFrames = (milliseconds, count) => evaluate(`(() => { const q = ${S}.quality; let down = 0; for (let i = 0; i < ${count}; i++) if (q.frame(${milliseconds})) down += 1; return down; })()`);
-    let down = await slowFrames(90, 60);
+    // Chosen by hand it holds, whatever the frames take, and says so: where the card is what they wait for, and not where the processor is.
+    const slowFrames = (milliseconds, count, card) => evaluate(`(() => { const q = ${S}.quality; let down = 0; q.timer = true; for (let i = 0; i < ${count}; i++) { q.drew(${card}); if (q.frame(${milliseconds})) down += 1; } return down; })()`);
+    let down = await slowFrames(90, 120, 6);
+    q = await levelled();
+    check("frames that come late while the card is idle say nothing of the level", down === 0 && q.level === "film" && q.says === null, JSON.stringify([down, q.level, q.says]));
+    down = await slowFrames(90, 60, 80);
     q = await levelled();
     check("Film chosen by hand holds where frames are slow, and the page says they are", down === 0 && q.level === "film" && /moves slowly at Film/.test(q.says || ""), JSON.stringify([down, q.level, q.says]));
     await press(button("Graphics", "Standard"), "Standard by the scale bar");
@@ -773,10 +776,10 @@ try {
       check("quality=auto on a graphics card: High (or Film, where the card's own timer showed room)", ["high", "film"].includes(q.level) && q.out === null, JSON.stringify(q));
       note(`the card's own timer: ${await evaluate(`Boolean(${S}.renderer.getContext().getExtension("EXT_disjoint_timer_query_webgl2"))`)}`);
       const from = q.reached;
-      down = await slowFrames(60, 60);
+      down = await slowFrames(60, 60, 50);
       q = await levelled();
       check("slow frames: one level down, for good, and the page says so", down === 1 && q.reached === (from === "film" ? "high" : "standard") && /could not keep the picture moving smoothly/.test(q.says || ""), JSON.stringify([from, down, q]));
-      await slowFrames(5, 400);
+      await slowFrames(5, 400, 1);
       q = await levelled();
       check("fast frames bring nothing back", q.reached === (from === "film" ? "high" : "standard"), q.reached);
     }

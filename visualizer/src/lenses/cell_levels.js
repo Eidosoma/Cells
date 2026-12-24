@@ -16,13 +16,14 @@ import { Liquid, WATER, liquidOf, shareAt } from "../core/liquid.js";
 /**
  * What the view has at each level above Standard, over its look (LOOK, cell.js):
  *   liquid   on     whether the view wears it unless the address says otherwise (`liquid=`);
- *            most   how far toward the tint the cell's far side goes, seen from anywhere: 0 is not at all, 1 is all the way;
+ *            most   how far toward the tint the cell's far side goes, seen from anywhere: 0 is not at all, 1 is all the way
+ *                   (`dark` has its own, and begins a little later: a fifth of the way to a dark tint is hardly seen on a dark ground);
  *            threads  and the end of its longest thread, which may stand many times farther off;
  *            from   where the haze begins, as a share of the way from the camera to what it looks at and past it;
  *            back   what is left of the light from behind and below, which a liquid takes some of;
  *            and the liquid's colours, the same for every view (WATER).
  */
-const LIQUID = { on: true, most: 0.2, threads: 0.45, from: 0.85, back: 0.8, ...WATER };
+const LIQUID = { on: true, most: 0.2, dark: { most: 0.36, from: 0.9 }, threads: 0.45, from: 0.85, back: 0.8, ...WATER };
 export const CELL_LEVELS = { high: { liquid: LIQUID }, film: { liquid: LIQUID } };
 
 /** The zones of the cell itself (cell.js, build): the haze is theirs alone. */
@@ -89,10 +90,9 @@ export class CellLiquid {
     const { frame, reach = 0 } = lens.cells[lens.sizeMode];
     const body = Math.hypot(frame.long / 2, frame.top) * lens.u, threads = Math.max(body, reach * lens.u);
     const middle = -camera.position.dot(camera.getWorldDirection(this.forward));
-    const from = this.row.from * rig.distance, far = middle + body;
+    const { most, threads: least, from: begins } = this.liquid.now, from = begins * rig.distance, far = middle + body;
     if (!(far > from)) return { strength: 0 };
     // A thread that goes on far behind the cell would be lost in a haze that is `most` at the cell's far side: the haze is thinned until it is not.
-    const { most, threads: least } = this.row;
     return { from, to: Math.max(far, from + ((middle + threads - from) * shareAt(most)) / shareAt(least)), strength };
   }
 }

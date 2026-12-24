@@ -20,6 +20,8 @@ ul { padding: 0; list-style: none; }
 .frame[data-ground="liquid"] { --ground: var(--ground-liquid); --ground-glow: var(--ground-liquid-glow); }
 .frame[data-ground="liquid"] .stage { background: linear-gradient(to bottom, var(--ground-glow), var(--ground)); }
 .frame[data-ground] :is(.labels, .hint, .caveat, .scalebar) { --muted: var(--fg); }
+/* The bar's words of its own may come to lie over a plank or a shadow on it: they stand on a plate, as a name in the picture does. */
+.frame[data-ground] .bar :is(.species-label, .stamp:not(:empty)) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
 canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 

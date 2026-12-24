@@ -53,6 +53,8 @@ test("the grounds: each a little darker than the last in both themes, and the pa
       last = now;
     }
   }
+  // The planks and the bench's floor (machines_levels.js, room): the figure of the bench's scale is written on them in the ink, out of a shadow.
+  for (const { room } of Object.values(MACHINES_LEVELS)) for (const [block, theme] of [[blocks[0], "light"], [blocks[1], "dark"], [blocks[2], "dark"]]) assert.ok(contrast(light(token(block, "fg")), light(room[theme])) >= 4.5, `${theme}: ${contrast(light(token(block, "fg")), light(room[theme]))}`);
   // The liquid's ground (src/core/liquid.js): the page's words read on it too, and it is lighter above.
   for (const block of blocks.slice(0, 3)) {
     const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
@@ -132,6 +134,11 @@ function made({ kept = {}, driven = false, at = 1e12, refuses = false } = {}) {
 const CARD = { renderer: "ANGLE (A graphics card)", slow: false, floats: true, samples: 8, touch: false, side: 1080 };
 /** So many frames of the same length; returns how often the page went down. */
 const frames = (quality, milliseconds, count) => Array.from({ length: count }, () => quality.frame(milliseconds)).filter(Boolean).length;
+/** So many windows' frames of the same length, the card telling its own time for each, as a browser with a timer does; returns how often the page went down. */
+const told = (quality, milliseconds, card, windows = 4) => {
+  quality.timer = true;
+  return Array.from({ length: RULES.settle + windows * RULES.window }, () => (quality.drew(card), quality.frame(milliseconds))).filter(Boolean).length;
+};
 
 test("what is ruled out: a browser with no graphics card, one that lacks what is needed, a phone, one that saves data, one a program drives", () => {
   assert.equal(ruledOut(CARD), null);
@@ -142,7 +149,9 @@ test("what is ruled out: a browser with no graphics card, one that lacks what is
 });
 
 test("left to the page: Standard first, then High; down at once and for good where frames are slow; up to Film once, and only where the card's own time shows room", () => {
-  assert.equal(RULES.measured, false, "no threshold has been measured: when one is, this row and the table's words change together");
+  // What the thresholds rest on is said in the table and in the document, with the same date; and Film, which takes the card up to 4.6 times High's time, still fits a 60 Hz screen.
+  const [date] = RULES.measured.match(/^\d+ \w+ \d{4}/), section = text("docs/FLUX_AND_LOOK.md").split("## 13. Quality levels")[1];
+  assert.ok(section.includes(`Measured on ${date}`) && 4.6 * RULES.roomMs <= 16.7 && RULES.slowCardMs === 16.7);
   const { quality, kept, clock } = made();
   quality.open(null);
   assert.deepEqual([quality.level, quality.wondering, quality.says()], ["standard", true, null], "the first picture waits for nothing");
@@ -157,7 +166,7 @@ test("left to the page: Standard first, then High; down at once and for good whe
   for (let at = 0; at < 200; at++) quality.drew(RULES.roomMs + 1);
   assert.equal(quality.level, "high", "a card that is nearly full");
   for (let at = 0; at < RULES.roomFrames; at++) quality.drew(RULES.roomMs / 2);
-  assert.deepEqual([quality.level, quality.timing], ["film", false], "room to spare: up, and the card is asked no more");
+  assert.deepEqual([quality.level, quality.climbing, quality.timing], ["film", false, true], "room to spare: up, once; the card is asked on, since what is slow is judged by it");
   // A hitch decides nothing; a window of slow frames does.
   frames(quality, 16.7, RULES.settle);
   for (let at = 0; at < 90; at++) quality.frame(at % 10 ? 16.7 : 400);
@@ -183,6 +192,56 @@ test("left to the page: Standard first, then High; down at once and for good whe
     assert.equal(again.level, level, `${days} days later`);
     if (level === "standard") assert.match(again.says(), /on an earlier visit/);
   }
+});
+
+test("slow frames are the level's fault only where the card's own timer says so: a busy processor, or a card that dozes, brings up no note and no step down", () => {
+  // [the time between frames, the card's own for one, whether the card is what they wait for]
+  const cases = [
+    [16.7, 6, false], // all is well
+    [45, 6, false], // a busy processor: the frames come late, the card is idle most of the time
+    [45, 21, false], // a card that runs slowly because little is asked of it
+    [33.4, 17.5, true], // a card just too slow for a 60 Hz screen: every other frame
+    [45, 40, true],
+    [400, 390, true],
+  ];
+  for (const [gap, card, slow] of cases) {
+    const words = `${gap} ms between frames, ${card} ms of the card's`;
+    const chosen = made().quality, left = made().quality;
+    chosen.open("film");
+    chosen.meet();
+    assert.equal(told(chosen, gap, card), 0, words);
+    assert.deepEqual([chosen.level, chosen.says()], ["film", slow ? "The picture moves slowly at Film on this device." : null], words);
+    left.open();
+    left.meet(CARD);
+    assert.equal(told(left, gap, card, 1), slow ? 1 : 0, words);
+    assert.equal(left.level, slow ? "standard" : "high", words);
+  }
+  // Slow frames show no room to go up either, however idle the card is.
+  const idle = made().quality;
+  idle.open();
+  idle.meet(CARD);
+  told(idle, 45, RULES.roomMs / 4, 6);
+  assert.equal(idle.level, "high");
+  // A timer that answers nothing is waited for a few windows; then, as where there is none, the time between frames decides alone.
+  const mute = made().quality;
+  mute.open();
+  mute.meet(CARD);
+  mute.timer = true;
+  assert.equal(frames(mute, 45, RULES.settle + (RULES.cardWindows - 1) * RULES.window), 0);
+  assert.equal(frames(mute, 45, RULES.window), 1);
+  // A card so slow that a window holds one answer: it is kept, and the next window decides.
+  const crawl = made().quality;
+  crawl.open();
+  crawl.meet(CARD);
+  crawl.timer = true;
+  crawl.frame(2500);
+  let after = 0;
+  for (let at = 0; at < 9 && crawl.level === "high"; at++) {
+    if (at % 3 === 2) crawl.drew(1500);
+    crawl.frame(1600);
+    after += 1;
+  }
+  assert.deepEqual([crawl.level, after <= 8], ["standard", true]);
 });
 
 test("chosen by hand: held whatever the frames take, with a note; kept for the next visit; the address wins and is not kept; a refused store holds it for the page", () => {
@@ -255,7 +314,10 @@ test("every view's table of levels keeps within the budget of its level, and no 
       assert.ok(!row.ground || GROUNDS.includes(row.ground));
     }
   }
-  for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].shadow > GRADES[lower].shadow && GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
+  for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
+  // The shadows' pictures, of all the sun's lamps together: more at each level, and never more than the card's memory should be asked for (eight bytes a texel).
+  const texels = (level) => GRADES[level].shadow ** 2 * (MACHINES_LEVELS[level]?.shadow.lamps ?? 1);
+  assert.ok(texels("standard") < texels("high") && texels("high") < texels("film") && texels("film") * 8 <= 400e6, String(texels("film")));
   assert.equal(contactFor("standard", 1, 9999, 9999), 1);
   assert.equal(contactFor("standard", 0.5, 9999, 9999), 0.5);
   assert.equal(contactFor("film", 0, 1400, 900), 0, "off stays off");
@@ -326,7 +388,8 @@ test("in the Cell view the haze lies on the cell's own colours alone, never past
         assert.ok(shader.vertexShader.includes("#include <fog_vertex>") && shader.fragmentShader.includes("#include <fog_fragment>"), `${id}: ${material.type}`);
       }
       // From every stop: what is looked at is clear, and the farthest corner of what is drawn of the cell is no further gone than the table says.
-      const row = CELL_LEVELS[level].liquid;
+      const row = CELL_LEVELS[level].liquid, most = stage.palette.dark ? row.dark.most : row.most; // one theme at High, the other at Film
+      let deepest = 0;
       for (const mode of lens.modes) {
         lens.sizeMode = mode;
         for (const stop of lens.currentStops.filter((item) => ["molecule", "cell"].includes(item.id))) {
@@ -339,9 +402,12 @@ test("in the Cell view the haze lies on the cell's own colours alone, never past
           const { near, far } = stage.scene.fog, gone = (depth) => THREE.MathUtils.smoothstep(depth, near, far);
           assert.ok(gone(0.8 * view.distance) === 0 && gone(view.distance) < 0.06, `${id}, ${mode}, ${stop.id}: ${gone(view.distance)} at what is looked at`);
           const { frame, reach = 0 } = lens.cells[mode], middle = -camera.position.dot(camera.getWorldDirection(new THREE.Vector3()));
-          assert.ok(gone(middle + Math.hypot(frame.long / 2, frame.top) * lens.u) <= row.most + 1e-6 && gone(middle + reach * lens.u) <= row.threads + 1e-6, `${id}, ${mode}, ${stop.id}`);
+          assert.ok(gone(middle + Math.hypot(frame.long / 2, frame.top) * lens.u) <= most + 1e-6 && gone(middle + reach * lens.u) <= row.threads + 1e-6, `${id}, ${mode}, ${stop.id}`);
+          deepest = Math.max(deepest, gone(middle + Math.hypot(frame.long / 2, frame.top) * lens.u));
         }
       }
+      // (Where a thread goes on far behind the cell the haze is thinner; the human's has none.)
+      assert.ok(row.dark.most > row.most && (id !== "human" || deepest > 0.9 * most), `${id} at ${level}: ${deepest} on the far side, where the table has ${most}`);
       // While any colour says an amount or a status, or a run plays, there is none: exactly none.
       const none = () => (stage.beforeDraw.forEach((callback) => callback()), stage.scene.fog.near > 1e11);
       assert.equal(none(), false);
@@ -366,7 +432,7 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
   const camera = new THREE.PerspectiveCamera();
   const stage = Object.assign(Object.create(Stage.prototype), {
     look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
-    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: null, numbers: lookNumbers(), afterRender: new Set(),
+    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; } }, numbers: lookNumbers(), afterRender: new Set(),
     renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; } }, invalidate() {}, facts: () => CARD,
   });
   stage.look.onChange(() => stage.applyLook());
@@ -394,12 +460,14 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     while (stage.watchLevel(16)) assert.ok((count += 1) < 40);
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
+    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
     // Film reached where the view has no Film: it stays at the highest it has.
     quality.reach("film");
     assert.deepEqual([stage.level, stage.waiting], ["high", null]);
     // Another view, and back: that view opens where it was, without being called back.
     stage.dress({ rich: false });
     assert.deepEqual([stage.level, stage.renderer.ratio], ["standard", 1]);
+    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [false, 12], "Standard's contact shade is what it always was");
     stage.dress({ rich: true }, table);
     assert.deepEqual([stage.level, calls.length], ["high", 1]);
     // The plain look is Standard, at once.

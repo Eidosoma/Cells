@@ -19,7 +19,7 @@ import { layoutOf, shapeOf, shelfCeiling, UNIT_NM, CARD, CEILING, TRAY } from ".
 import { SIMPLE, simpleModel, drawnSize, costOf } from "../src/lenses/machines_shelf.js";
 import { SHAPE_PACK_FORMAT } from "../src/lenses/machine_shape.js";
 import { MachinesLens, MARKS, GROUP_HUE, MACHINES_LOOK } from "../src/lenses/machines.js";
-import { MACHINES_LEVELS, oneSided, SURFACES } from "../src/lenses/machines_levels.js";
+import { MACHINES_LEVELS, oneSided, lampsOf, SURFACES } from "../src/lenses/machines_levels.js";
 import { ringGeometry } from "../src/lenses/machine_parts.js";
 import { MACHINES_CSS } from "../src/lenses/machines_styles.js";
 import { organelles as organellesOfCell } from "../src/lenses/cell_structures.js";
@@ -1263,7 +1263,7 @@ test("the Shape level: offered where a shape file is published, one draw, each s
   };
   const block = JSON.stringify({ format: "cells.visualizer.files@1", store: "/r/store/", files: { "shapes-fine/ecoli.atp-synthase.json": "0123456789abcdef0123456789abcdef" } });
   let served = { ...plain, meshes: plain.meshes.map(cut) };
-  globalThis.document = { getElementById: () => ({ getAttribute: () => "application/json", textContent: block }), querySelector: () => null, querySelectorAll: () => [] };
+  globalThis.document = { getElementById: () => ({ getAttribute: () => "application/json", textContent: block }), querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => null }) };
   globalThis.fetch = async (address) => (asked.push(address), { ok: true, status: 200, json: async () => served });
   try {
     lens.setSelection(picked);
@@ -2203,7 +2203,26 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
         // A round shape may be drawn smoother: made of the same numbers, more segments apart.
         const made = ({ parameters = {} }) => JSON.stringify(Object.entries(parameters).filter(([key]) => !/segments/i.test(key)));
         const smoother = (is, was) => is.type === was.type && made(is) === made(was) && is.attributes.position.count > was.attributes.position.count;
-        now.forEach(([object, geometry, , place, , , opacity, colour], at) => assert.deepEqual([object === before[at][0], !geometry || geometry === before[at][1] || smoother(geometry, before[at][1]), place, opacity, colour], [true, true, before[at][3], before[at][6], before[at][7]], `${species} at ${level}: only the surface and the light differ`));
+        // An organelle's surface may be uneven: the very same points, faces and colours, each point facing a little aside of where it did.
+        const flat = new Map([...lens.finery.wavy].filter(([, wavy]) => wavy).map(([from, wavy]) => [wavy, from]));
+        const leans = (is, was) => {
+          const [a, b] = [is.attributes.normal, was.attributes.normal];
+          let least = 1;
+          for (let at = 0; at < a.count; at++) least = Math.min(least, a.getX(at) * b.getX(at) + a.getY(at) * b.getY(at) + a.getZ(at) * b.getZ(at));
+          return is.index === was.index && Object.keys(was.attributes).every((name) => name === "normal" || is.attributes[name] === was.attributes[name]) && least > Math.cos(0.6) && least < 1;
+        };
+        // Several parts joined into one: the first one's own points where they were, more between them, and the thing no larger.
+        const rounder = (is, was) => {
+          const [a, b] = [is, was].map((geometry) => new THREE.Box3().setFromBufferAttribute(geometry.attributes.position)), points = was.attributes.position.array;
+          const size = b.getSize(new THREE.Vector3()).length(), apart = Math.max(a.min.distanceTo(b.min), a.max.distanceTo(b.max));
+          return Boolean(is.userData.ends) && points.every((value, at) => is.attributes.position.array[at] === value) && apart < 0.01 * size && is.index.count === 4 * was.index.count;
+        };
+        const same = (is, was) => is === was || smoother(is, was) || rounder(is, was) || (flat.has(is) && leans(is, flat.get(is)) && same(flat.get(is), was));
+        // The planks and the bench's floor are the room's: a tone of their own, and no thing's colour.
+        const { room } = lens.finery, tone = new THREE.Color(row.room.light).getHexString();
+        assert.ok(now.filter(([, , material]) => material === room).every(([, , , , , , , colour], at) => colour === tone) && now.every(([, , material], at) => (material === room) === (before[at][2] === lens.materials.bench)), "the room's tone, on the room and nowhere else");
+        now.forEach(([object, geometry, material, place, , , opacity, colour], at) => assert.deepEqual([object === before[at][0], !geometry || same(geometry, before[at][1]), place, opacity, material === room ? before[at][7] : colour], [true, true, before[at][3], before[at][6], before[at][7]], `${species} at ${level}: only the surface and the light differ`));
+        assert.ok(flat.size > 0 && now.some(([, geometry]) => flat.has(geometry)), `${species} at ${level}: some surface is uneven`);
       }
       const rich = now.filter(([, , material]) => material?.isMeshPhysicalMaterial);
       assert.ok(rich.length > 0 && rich.every(([object, , material]) => !material.transmission && material.clipShadows && (!material.transparent || material.opacity >= 0.5 || !object.castShadow)), `${species} at ${level}`);
@@ -2211,7 +2230,13 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
       for (const mesh of lens.trayMeshes) assert.deepEqual([mesh.castShadow, mesh.receiveShadow], [false, true]);
       for (const mesh of [lens.cardBody, lens.cardTab, lens.scaleBar].filter(Boolean)) assert.deepEqual([mesh.castShadow, mesh.receiveShadow], [false, false]);
       assert.ok(row.shadow.strength <= 0.5, "a shadow falls on the trays, whose colours are the legend's");
-      assert.match(JSON.stringify(lens.chrome().legend.note), /Light, shadow and gloss stand for nothing either/);
+      assert.match(JSON.stringify(lens.chrome().legend.note), /Light, shadow and gloss stand for nothing either, nor does the tone of the planks or the slight unevenness of a surface/);
+      // The scale's figure, written on the darker bench, takes the full ink.
+      if (lens.layout.scale) assert.deepEqual(lens.plaques.filter(({ text }) => / nm$/.test(text)).map(({ tone }) => tone), ["strong"]);
+      // The light from behind meets neither what faces up nor what faces the visitor.
+      lens.finery.light({ sun: 1.8, sky: 1.3, dark: false });
+      const { back } = lens.finery;
+      assert.ok(back.parent === stage.scene && back.position.y === 0 && back.position.z < 0 && back.intensity > 0);
     }
     raise(lens, "standard");
     lens.ensureShelf().root.visible = true;
@@ -2232,15 +2257,20 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
     assert.equal(back.length, before.length);
     back.forEach((row, at) => assert.deepEqual(row.slice(thinned ? 3 : 0).map((value, index) => (!thinned && index < 3 ? value === before[at][index] : value)), before[at].slice(thinned ? 3 : 0).map((value, index) => (!thinned && index < 3 ? true : value)), `${species}: back at Standard as it was`));
     assert.doesNotMatch(JSON.stringify(lens.chrome().legend.note), /gloss/);
-    assert.equal(stage.sun.castShadow, false);
+    if (lens.layout.scale) assert.equal(lens.plaques.at(-1).tone, "soft");
+    assert.ok(stage.sun.castShadow === false && !stage.scene.children.some((object) => object.isDirectionalLight && object !== stage.sun), "and no lamp is left behind");
   }
   // What faces up, and what faces the visitor, takes from sun and sky together what it takes at Standard, in both themes.
   const from = new THREE.Vector3(33, 120, 131), up = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1), ground = 0.42;
   const falls = (normal, way, sun, sky) => sun * Math.max(0, normal.dot(way.clone().normalize())) + sky * (0.5 + 0.5 * normal.y + (0.5 - 0.5 * normal.y) * ground);
-  for (const { light } of Object.values(MACHINES_LEVELS)) for (const [theme, sun, sky] of [["light", 1.8, 1.3], ["dark", 2, 0.9]]) {
+  for (const { light, shadow } of Object.values(MACHINES_LEVELS)) for (const [theme, sun, sky] of [["light", 1.8, 1.3], ["dark", 2, 0.9]]) {
     const lit = oneSided({ sun, sky, from, ground }, light[theme]);
     for (const normal of [up, front]) assert.ok(Math.abs(falls(normal, lit.direction, lit.sun, lit.sky) - falls(normal, from, sun, sky)) < 1e-9, theme);
     assert.ok(lit.direction.x < 0 && lit.sky < sky, "the light falls from the left, and less of it from the sky");
+    // Made of several lamps it is the same light: every one of them reaches both, and together they fall as the one does.
+    const lamps = lampsOf(lit.direction, shadow.lamps, shadow.apart);
+    assert.ok(lamps.length === shadow.lamps && lamps.every((lamp) => lamp.y > 0 && lamp.z > 0));
+    assert.ok(lamps.reduce((sum, lamp) => sum.add(lamp), new THREE.Vector3()).distanceTo(lit.direction) < 1e-9, "the lamps add up to the sun");
   }
   assert.ok(MACHINES_LOOK.reach === 0.5 && Object.values(SURFACES).every((surface) => !("transmission" in surface)));
 });
