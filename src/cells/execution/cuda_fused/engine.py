@@ -61,6 +61,9 @@ from .graph_ir import (
     plan_l2_batch_chunk,
     resolve_recording_policy,
 )
+from .hooks import (
+    HOOK_ERROR_MESSAGES,
+)
 from .toolchain import (
     CudaToolchain,
     CudaToolchainError,
@@ -80,6 +83,63 @@ _INT32_MAX = 2_147_483_647
 
 class CudaExecutionError(RuntimeError):
     """Raised when a CUDA kernel or runtime call fails or receives invalid inputs."""
+
+
+_BASELINE_ERROR_MESSAGES: dict[int, str] = {
+    0: "Success",
+    # Negative host API codes (-1..-11)
+    -1: "Invalid null pointer or non-positive dimension argument",
+    -2: "Missing imposed command schedule array or mark buffer capacity exceeded",
+    -3: "Invalid Chebyshev policy table index or missing table data",
+    -4: "Invalid GPU Philox tape generation arguments",
+    -5: "GPU Philox mark generation overflowed max_marks_per_shaft",
+    -6: "Total motor marks exceeded int32 indexing limit",
+    -7: "Missing prescribed bath levels array for cell with has_levels != 0",
+    -8: "Invalid viz recording stride, channel count, or null output buffer",
+    -9: "Invalid max_switch_events or null switch-event output buffer",
+    -10: "Invalid world field mode or non-positive baseline concentration",
+    -11: "Invalid or inconsistent motor proposal_bound_rate_s",
+    # Positive device error codes (1..23)
+    1: "Non-positive physics step dt or initial physical flux evaluation failed",
+    2: "Initial physical flux evaluation or single-step chemical derivative failed",
+    3: "Half-step chemical predictor derivative failed",
+    4: "Midpoint physical flux evaluation failed",
+    6: "Chemistry substep stage-A derivative failed",
+    7: "Chemistry substep stage-B derivative or entropy/heat positivity failed",
+    8: "Chemistry substep species concentration became non-positive or non-finite",
+    12: "Invalid motor event shaft index or zero token",
+    13: "Inconsistent motor entry acceptance state transition",
+    18: "Non-monotonic event/arc integration timestamp",
+    19: "Non-finite physical or chemical secant heat",
+    20: "Negative secant channel heat exceeded -1e-13 pJ guard",
+    21: "Policy command evaluation failed (e.g. Chebyshev lookup out of range)",
+    22: "Applied motor command rate exceeded proposal_bound_rate_s or was non-finite",
+    23: "Initial environmental substrate concentration was non-positive or non-finite",
+}
+
+
+def decode_cuda_error(code: int) -> str:
+    """Decode a host return code (negative) or device cell error code (positive)."""
+    c = int(code)
+    if c in HOOK_ERROR_MESSAGES:
+        return HOOK_ERROR_MESSAGES[c]
+    if c in _BASELINE_ERROR_MESSAGES:
+        return _BASELINE_ERROR_MESSAGES[c]
+    if c <= -1000:
+        return f"CUDA runtime error cudaError_t={-(c + 1000)} (rc={c})"
+    return f"Unknown CUDA backend error code {c}"
+
+
+def _build_cache_header_bytes(header_src: str) -> bytes:
+    """Return canonical non-comment lines of a rendered header for ``.so`` cache keying.
+
+    Excludes ``//`` comment lines (such as the IR SHA-256 banner) so changing
+    only read-only global table payloads (e.g. Hook A LUT coefficients at
+    identical grid/degree/fallback metadata) hits the compiled ``.so`` cache
+    with zero NVCC recompilation.
+    """
+    body_lines = [ln for ln in header_src.splitlines() if not ln.lstrip().startswith("//")]
+    return "\n".join(body_lines).encode("utf-8")
 
 
 def make_view_names(n_shafts: int = 5) -> tuple[str, ...]:
@@ -294,6 +354,10 @@ def resolve_viz_channel_layout(
     view_names = make_view_names(n_shafts)
     col_map: dict[str, int] = {nm: idx for idx, nm in enumerate(view_names)}
     col_map["exposure_lo"] = -1
+    col_map["pivot_shape0"] = -20
+    col_map["pivot_shape1"] = -21
+    col_map["elastic_storage_pJ"] = -22
+    col_map["hinge_heat_pJ"] = -23
     phase_names = tuple(f"rotor_phase{k}" for k in range(n_shafts)) + ("body_roll",)
     if policy.accumulate_rotor_phases:
         for k in range(n_shafts):
@@ -383,6 +447,16 @@ class CudaDeviceInfo:
 
 
 @dataclass
+class _DeviceReadOnlyTables:
+    """Per-device persistent read-only global memory handles (L2-cached via __ldg)."""
+
+    device_id: int
+    coupled_lut_ptr: int = 0
+    coupled_lut_sha256: str = ""
+    coupled_lut_nbytes: int = 0
+
+
+@dataclass
 class BatchResult:
     """Outputs, recording metadata, and phase timings from a fused CUDA trajectory run."""
 
@@ -409,8 +483,23 @@ class BatchResult:
     viz_channel_names: tuple[str, ...] | None = None
     viz_switches: list[np.ndarray] | None = None
     final_rotor_phases: np.ndarray | None = None
+    final_pivot_aux: np.ndarray | None = None
+    final_jump_stats: np.ndarray | None = None
+    jump_logs: list[np.ndarray] | None = None
     recording_tier: str = "study"
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def final_elastic_storage_pJ(self) -> np.ndarray | None:
+        if self.final_pivot_aux is None:
+            return None
+        return self.final_pivot_aux[:, 2]
+
+    @property
+    def final_hinge_heat_pJ(self) -> np.ndarray | None:
+        if self.final_pivot_aux is None:
+            return None
+        return self.final_pivot_aux[:, 3]
 
 
 def _slice_tables_for_indices(
@@ -610,6 +699,8 @@ def _reassemble_results(
     meta = dict(parts[0].metadata)
     if any(bool(p.metadata.get("switch_events_overflow", False)) for p in parts):
         meta["switch_events_overflow"] = True
+    if any(bool(p.metadata.get("jump_log_overflow", False)) for p in parts):
+        meta["jump_log_overflow"] = True
     meta["n_parts"] = len(parts)
 
     return BatchResult(
@@ -636,6 +727,9 @@ def _reassemble_results(
         viz_channel_names=parts[0].viz_channel_names,
         viz_switches=place_list(lambda p: p.viz_switches),
         final_rotor_phases=place_arr(lambda p: p.final_rotor_phases),
+        final_pivot_aux=place_arr(lambda p: p.final_pivot_aux),
+        final_jump_stats=place_arr(lambda p: p.final_jump_stats),
+        jump_logs=place_list(lambda p: p.jump_logs),
         recording_tier=parts[0].recording_tier,
         metadata=meta,
     )
@@ -988,6 +1082,9 @@ class FusedCudaEngine:
         self.device_id = int(device_id)
         self._dev_lock = threading.Lock()
         self._device_info_cache: dict[int, CudaDeviceInfo] = {}
+        self._device_tables: dict[int, _DeviceReadOnlyTables] = {}
+        self._closed = False
+        self.dll: Any = None
         self.cache_dir = Path(cache_dir) if cache_dir is not None else default_cache_dir()
         self.tc = toolchain or find_toolchain()
 
@@ -1006,14 +1103,18 @@ class FusedCudaEngine:
             )
         self.device_info = self._get_cached_device_info(self.device_id)
         self.auto_warp_max_batch = self.effective_auto_warp_max_batch(self.device_id)
+        if (
+            self.ir.coupled_activity_lut is not None
+            and self.ir.coupled_activity_lut.coeffs is not None
+        ):
+            self._ensure_device_tables(self.device_id)
 
     def _build(self) -> tuple[Path, float, str, PtxasDiagnostics]:
         header_src = render_graph_header(self.ir)
-        header_bytes = header_src.encode("utf-8")
+        header_body_bytes = _build_cache_header_bytes(header_src)
         h = hashlib.sha256()
-        h.update(self.ir.sha256.encode("utf-8"))
-        h.update(b"|hdr=")
-        h.update(hashlib.sha256(header_bytes).digest())
+        h.update(b"hdr_body=")
+        h.update(hashlib.sha256(header_body_bytes).digest())
         h.update(
             f"|arch={self.tc.arch}|fmad={int(self.fmad)}|regs={self.maxrregcount}"
             f"|{self.tc.nvcc_version}".encode("utf-8")
@@ -1076,10 +1177,29 @@ class FusedCudaEngine:
         ]
         self.dll.cells_cf_generate_tapes.restype = ct.c_int
 
+        self.dll.cells_cf_upload_readonly_f64.argtypes = [
+            ct.c_int, dp, ct.c_size_t, u64p,
+        ]
+        self.dll.cells_cf_upload_readonly_f64.restype = ct.c_int
+
+        self.dll.cells_cf_free_readonly.argtypes = [ct.c_int, ct.c_uint64]
+        self.dll.cells_cf_free_readonly.restype = ct.c_int
+
+        self.dll.cells_cf_probe_coupled_lut.argtypes = [
+            ct.c_int, ct.c_int, ct.c_uint64, dp, dp, ip,
+        ]
+        self.dll.cells_cf_probe_coupled_lut.restype = ct.c_int
+
+        self.dll.cells_cf_probe_stokes_pivot.argtypes = [
+            ct.c_int, ct.c_int, ip, dp, dp, dp, dp, ip,
+        ]
+        self.dll.cells_cf_probe_stokes_pivot.restype = ct.c_int
+
         self.dll.cells_cf_eval_rhs_batch.argtypes = [
             ct.c_int, ct.c_int, ct.c_int,
             dp, dp, dp, dp, dp,
             dp, dp, dp, ip, dp,
+            ct.c_uint64,
         ]
         self.dll.cells_cf_eval_rhs_batch.restype = ct.c_int
 
@@ -1099,8 +1219,82 @@ class FusedCudaEngine:
             dp, dp, dp, dp, dp, dp, dp, dp, dp,
             dp, dp, ip, dp,
             dp, dp, dp, dp, dp, dp, dp, ip, dp,
+            # Hooks A, B, C optional arguments
+            ct.c_uint64, dp, dp, ct.c_int, dp, ip, ip, dp,
         ]
         self.dll.cells_cf_run_trajectories_batch.restype = ct.c_int
+
+    def _ensure_device_tables(self, device_id: int) -> _DeviceReadOnlyTables:
+        """Ensure per-device persistent read-only global tables are resident on ``device_id``.
+
+        Thread-safe and idempotent; always called before CUDA Graph capture or
+        single-step RHS/probe launches so no device allocation occurs during capture.
+        """
+        dev = int(device_id)
+        with self._dev_lock:
+            if self._closed:
+                raise CudaExecutionError("FusedCudaEngine has been closed")
+            lut = self.ir.coupled_activity_lut
+            if lut is None or lut.coeffs is None:
+                return _DeviceReadOnlyTables(device_id=dev)
+            cached = self._device_tables.get(dev)
+            if (
+                cached is not None
+                and cached.coupled_lut_ptr != 0
+                and cached.coupled_lut_sha256 == lut.coeffs_sha256
+            ):
+                return cached
+            if cached is not None and cached.coupled_lut_ptr != 0:
+                self.dll.cells_cf_free_readonly(dev, ct.c_uint64(cached.coupled_lut_ptr))
+            flat = np.ascontiguousarray(lut.coeffs, dtype=np.float64).ravel()
+            ptr_out = ct.c_uint64(0)
+            rc = self.dll.cells_cf_upload_readonly_f64(
+                dev, _ptr(flat), ct.c_size_t(flat.size), ct.byref(ptr_out)
+            )
+            if rc != 0:
+                raise CudaExecutionError(
+                    f"cells_cf_upload_readonly_f64(device={dev}) failed with rc={rc}: "
+                    f"{decode_cuda_error(rc)}"
+                )
+            tbl = _DeviceReadOnlyTables(
+                device_id=dev,
+                coupled_lut_ptr=int(ptr_out.value),
+                coupled_lut_sha256=lut.coeffs_sha256,
+                coupled_lut_nbytes=int(flat.nbytes),
+            )
+            self._device_tables[dev] = tbl
+            return tbl
+
+    def close(self) -> None:
+        """Release all persistent per-device read-only GPU buffers."""
+        lock = getattr(self, "_dev_lock", None)
+        if lock is None:
+            return
+        with lock:
+            if getattr(self, "_closed", False):
+                return
+            dll = getattr(self, "dll", None)
+            tables = getattr(self, "_device_tables", {})
+            for dev_id, tbl in list(tables.items()):
+                if dll is not None and tbl.coupled_lut_ptr != 0:
+                    try:
+                        dll.cells_cf_free_readonly(int(dev_id), ct.c_uint64(tbl.coupled_lut_ptr))
+                    except Exception:
+                        pass
+            tables.clear()
+            self._closed = True
+
+    def __enter__(self) -> FusedCudaEngine:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
     @property
     def device_count(self) -> int:
@@ -1374,6 +1568,7 @@ class FusedCudaEngine:
             raise ValueError("Input g_uM, directions, or noise shape mismatch")
 
         dev = self.device_id if device_id is None else int(device_id)
+        tbl = self._ensure_device_tables(dev)
         km = resolve_kernel_mode(
             B,
             kernel_mode,
@@ -1398,10 +1593,101 @@ class FusedCudaEngine:
             _ptr(out_extras),
             _ptr(status, ct.c_int),
             ct.byref(kern_ms),
+            ct.c_uint64(tbl.coupled_lut_ptr),
         )
         if rc != 0:
-            raise CudaExecutionError(f"cells_cf_eval_rhs_batch failed with rc={rc}")
+            raise CudaExecutionError(
+                f"cells_cf_eval_rhs_batch failed with rc={rc}: {decode_cuda_error(rc)}"
+            )
         return out_deriv, out_rates, out_extras, status, float(kern_ms.value)
+
+    def probe_coupled_lut(
+        self,
+        p: np.ndarray,
+        *,
+        device_id: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Directly evaluate Hook A ``eval_coupled_activity_all`` on GPU over ``p`` ``[N, 3]``."""
+        p_arr = np.ascontiguousarray(p, dtype=np.float64)
+        if p_arr.ndim != 2 or p_arr.shape[0] <= 0 or p_arr.shape[1] != 3:
+            raise ValueError(f"p must have shape (N, 3) with N >= 1, got {p_arr.shape}")
+        N = int(p_arr.shape[0])
+        dev = self.device_id if device_id is None else int(device_id)
+        tbl = self._ensure_device_tables(dev)
+        out = np.empty((N, 3), dtype=np.float64)
+        status = np.empty(N, dtype=np.int32)
+        rc = self.dll.cells_cf_probe_coupled_lut(
+            dev,
+            N,
+            ct.c_uint64(tbl.coupled_lut_ptr),
+            _ptr(p_arr),
+            _ptr(out),
+            _ptr(status, ct.c_int),
+        )
+        if rc != 0:
+            raise CudaExecutionError(
+                f"cells_cf_probe_coupled_lut failed with rc={rc}: {decode_cuda_error(rc)}"
+            )
+        return out, status
+
+    def probe_stokes_pivot(
+        self,
+        masks: Sequence[int] | np.ndarray,
+        drv: Sequence[float] | np.ndarray,
+        free_h_mM: Sequence[float] | np.ndarray,
+        shape: np.ndarray | None = None,
+        *,
+        device_id: int | None = None,
+    ) -> tuple[dict[str, np.ndarray], np.ndarray]:
+        """Directly evaluate Hook B ``stokes_pivot_solve`` on GPU for ``N`` queries."""
+        m_arr = np.ascontiguousarray(masks, dtype=np.int32)
+        d_arr = np.ascontiguousarray(drv, dtype=np.float64)
+        h_arr = np.ascontiguousarray(free_h_mM, dtype=np.float64)
+        if m_arr.ndim != 1 or m_arr.shape[0] <= 0:
+            raise ValueError(f"masks must be a non-empty 1D array, got {m_arr.shape}")
+        N = int(m_arr.shape[0])
+        if d_arr.shape != (N,) or h_arr.shape != (N,):
+            raise ValueError(f"drv/free_h_mM shapes {d_arr.shape}/{h_arr.shape} != ({N},)")
+        if shape is None:
+            s_arr = np.zeros((N, 2), dtype=np.float64)
+        else:
+            s_arr = np.ascontiguousarray(shape, dtype=np.float64)
+            if s_arr.shape != (N, 2):
+                raise ValueError(f"shape array {s_arr.shape} != ({N}, 2)")
+        dev = self.device_id if device_id is None else int(device_id)
+        out = np.empty((N, 28), dtype=np.float64)
+        status = np.empty(N, dtype=np.int32)
+        rc = self.dll.cells_cf_probe_stokes_pivot(
+            dev,
+            N,
+            _ptr(m_arr, ct.c_int),
+            _ptr(d_arr),
+            _ptr(h_arr),
+            _ptr(s_arr),
+            _ptr(out),
+            _ptr(status, ct.c_int),
+        )
+        if rc != 0:
+            raise CudaExecutionError(
+                f"cells_cf_probe_stokes_pivot failed with rc={rc}: {decode_cuda_error(rc)}"
+            )
+        fields = {
+            "j": out[:, 0:5].copy(),
+            "speed": out[:, 5].copy(),
+            "spin": out[:, 6].copy(),
+            "rate_perp": out[:, 7:9].copy(),
+            "abs_omega": out[:, 9:14].copy(),
+            "rel_omega": out[:, 14:19].copy(),
+            "shaft_current_mM_s": out[:, 19].copy(),
+            "delivered_work_pJ_s": out[:, 20].copy(),
+            "motor_heat_pJ_s": out[:, 21].copy(),
+            "fluid_viscous_pJ_s": out[:, 22].copy(),
+            "hinge_heat_pJ_s": out[:, 23].copy(),
+            "storage_pJ": out[:, 24].copy(),
+            "shape_target": out[:, 25:27].copy(),
+            "max_residual": out[:, 27].copy(),
+        }
+        return fields, status
 
     def generate_tapes_gpu(
         self,
@@ -1554,6 +1840,8 @@ class FusedCudaEngine:
         accumulate_rotor_phases: bool | None = None,
         capture_discrete_events: bool | None = None,
         max_switch_events: int | None = None,
+        initial_tangents: np.ndarray | None = None,
+        max_jump_log: int = 0,
         max_batch_chunk: int | None = None,
         device_id: int | None = None,
         _allow_per_cell_bath_override: bool = False,
@@ -1662,6 +1950,44 @@ class FusedCudaEngine:
             if eff_max_sw <= 0:
                 raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
 
+        init_tan_arr: np.ndarray | None = None
+        if initial_tangents is not None:
+            if self.ir.stokes_pivot is None:
+                raise ValueError(
+                    "initial_tangents requires FusedGraphIR.stokes_pivot to be enabled"
+                )
+            init_tan_arr = np.ascontiguousarray(initial_tangents, dtype=np.float64)
+            if init_tan_arr.shape != (B, 3) or not np.all(np.isfinite(init_tan_arr)):
+                raise ValueError(
+                    f"initial_tangents must have shape ({B}, 3) with finite values, "
+                    f"got {init_tan_arr.shape}"
+                )
+            tan_norms = np.linalg.norm(init_tan_arr, axis=1)
+            if not np.all(tan_norms > 1.0e-12):
+                raise ValueError("initial_tangents rows must have strictly positive norm")
+            if precomputed_tapes is not None:
+                h_pre, _, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
+                h_arr_chk = np.asarray(h_pre, dtype=np.float64)
+                h_unit = h_arr_chk / np.linalg.norm(h_arr_chk, axis=1, keepdims=True)
+                proj = np.sum(init_tan_arr * h_unit, axis=1, keepdims=True) * h_unit
+                perp_norm = np.linalg.norm(init_tan_arr - proj, axis=1)
+                if not np.all(perp_norm > 1.0e-6):
+                    raise ValueError(
+                        "initial_tangents must not be collinear with initial headings"
+                    )
+
+        if isinstance(max_jump_log, (bool, np.bool_)) or not isinstance(
+            max_jump_log, (int, np.integer)
+        ):
+            raise ValueError(f"max_jump_log must be a non-negative integer, got {max_jump_log!r}")
+        eff_max_jump_log = int(max_jump_log)
+        if eff_max_jump_log < 0:
+            raise ValueError(f"max_jump_log must be >= 0, got {eff_max_jump_log!r}")
+        if eff_max_jump_log > 0 and self.ir.discrete_jumps is None:
+            raise ValueError(
+                "max_jump_log > 0 requires FusedGraphIR.discrete_jumps to be enabled"
+            )
+
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
         dev = self.device_id if device_id is None else int(device_id)
         dev_info = self._get_cached_device_info(dev)
@@ -1681,6 +2007,24 @@ class FusedCudaEngine:
             fixed_vram_bytes = (
                 n_tab_est * (2 * 16 * 8 + 1) * (n_issues + 1) * self.ir.n_shafts + 38 * 8
             )
+        coupled_lut_bytes = (
+            int(self.ir.coupled_activity_lut.coeffs.nbytes)
+            if (
+                self.ir.coupled_activity_lut is not None
+                and self.ir.coupled_activity_lut.coeffs is not None
+            )
+            else 0
+        )
+        n_jump_ch = (
+            int(self.ir.discrete_jumps.n_jump_channels)
+            if self.ir.discrete_jumps is not None
+            else 0
+        )
+        n_jump_sp = (
+            int(self.ir.discrete_jumps.n_jump_species)
+            if self.ir.discrete_jumps is not None
+            else 0
+        )
 
         chunk_plan = plan_l2_batch_chunk(
             self.ir.n_internal,
@@ -1710,6 +2054,11 @@ class FusedCudaEngine:
             proposal_bound_rate_s=eff_proposal_bound,
             marks_per_cell=est_marks_per_cell,
             fixed_vram_bytes=fixed_vram_bytes,
+            coupled_lut_bytes=coupled_lut_bytes,
+            n_jump_channels=n_jump_ch,
+            n_jump_species=n_jump_sp,
+            max_jump_log=eff_max_jump_log,
+            has_stokes_pivot=self.ir.stokes_pivot is not None,
             kernel_mode=km,
         )
         if max_batch_chunk is None:
@@ -1762,6 +2111,8 @@ class FusedCudaEngine:
                         record_command_schedules=eff_record_cmd_schedules,
                         recording_policy=pol_obj,
                         max_switch_events=max_switch_events,
+                        initial_tangents=init_tan_arr[idx] if init_tan_arr is not None else None,
+                        max_jump_log=eff_max_jump_log,
                         max_batch_chunk=0,
                         device_id=dev,
                         _allow_per_cell_bath_override=_allow_per_cell_bath_override,
@@ -1935,6 +2286,22 @@ class FusedCudaEngine:
         final_rotor_phases = (
             np.empty((B, self.ir.n_shafts + 1), dtype=np.float64) if eff_accum_phases else None
         )
+        final_pivot_aux = (
+            np.empty((B, 4), dtype=np.float64) if self.ir.stokes_pivot is not None else None
+        )
+        final_jump_stats = (
+            np.empty((B, 4), dtype=np.float64) if self.ir.discrete_jumps is not None else None
+        )
+        jump_log_buf: np.ndarray | None = None
+        jump_log_counts: np.ndarray | None = None
+        jump_log_overflow: np.ndarray | None = None
+        if self.ir.discrete_jumps is not None and eff_max_jump_log > 0:
+            jump_log_buf = np.empty((B, eff_max_jump_log, 2), dtype=np.float64)
+            jump_log_counts = np.zeros(B, dtype=np.int32)
+            jump_log_overflow = np.zeros(B, dtype=np.int32)
+
+        # Ensure per-device persistent read-only tables are resident BEFORE CUDA Graph capture
+        dev_tables = self._ensure_device_tables(dev)
 
         fast_log = 0 if exact_log else 1
         rc = self.dll.cells_cf_run_trajectories_batch(
@@ -1974,7 +2341,7 @@ class FusedCudaEngine:
             _ptr(imposed_arr),
             _ptr(levels_arr),
             use_gpu_philox,
-            _ptr(keys_arr if use_gpu_philox else None, ct.c_uint64),
+            _ptr(keys_arr, ct.c_uint64),
             _ptr(philox_params_arr),
             int(max_marks_per_shaft),
             float(eff_proposal_bound),
@@ -2008,6 +2375,14 @@ class FusedCudaEngine:
             _ptr(final_low),
             _ptr(err_codes, ct.c_int),
             _ptr(timings_arr),
+            ct.c_uint64(dev_tables.coupled_lut_ptr),
+            _ptr(init_tan_arr),
+            _ptr(final_pivot_aux),
+            int(eff_max_jump_log),
+            _ptr(jump_log_buf),
+            _ptr(jump_log_counts, ct.c_int),
+            _ptr(jump_log_overflow, ct.c_int),
+            _ptr(final_jump_stats),
         )
         wall_ms = (time.perf_counter() - t_outer0) * 1000.0
         if rc == -5:
@@ -2017,11 +2392,17 @@ class FusedCudaEngine:
         if rc == -6:
             raise ValueError("GPU Philox total_marks exceeded int32 indexing limit")
         if rc != 0:
-            raise CudaExecutionError(f"cells_cf_run_trajectories_batch failed with rc={rc}")
+            raise CudaExecutionError(
+                f"cells_cf_run_trajectories_batch failed with rc={rc}: {decode_cuda_error(rc)}"
+            )
         if np.any(err_codes != 0):
             bad = np.flatnonzero(err_codes != 0)
             pairs = list(zip(bad.tolist(), err_codes[bad].tolist(), strict=True))[:10]
-            raise CudaExecutionError(f"GPU cell integration error codes: {pairs}")
+            first_code = int(err_codes[bad[0]])
+            raise CudaExecutionError(
+                f"GPU cell integration error codes: {pairs} "
+                f"(first={first_code}: {decode_cuda_error(first_code)})"
+            )
 
         events_per_cell: list[np.ndarray] | None = None
         if events_flat is not None and offsets is not None:
@@ -2036,6 +2417,19 @@ class FusedCudaEngine:
             sw_overflow = bool(np.any(sw_counts_buf > eff_max_sw))
             viz_switches = [
                 sw_events_buf[b, : min(int(sw_counts_buf[b]), eff_max_sw)].copy()
+                for b in range(B)
+            ]
+
+        jump_logs: list[np.ndarray] | None = None
+        jump_overflow = False
+        if (
+            jump_log_buf is not None
+            and jump_log_counts is not None
+            and jump_log_overflow is not None
+        ):
+            jump_overflow = bool(np.any(jump_log_overflow != 0))
+            jump_logs = [
+                jump_log_buf[b, : min(int(jump_log_counts[b]), eff_max_jump_log)].copy()
                 for b in range(B)
             ]
 
@@ -2059,6 +2453,7 @@ class FusedCudaEngine:
             "viz_stride": eff_viz_stride if eff_viz_stride > 0 else None,
             "viz_hz": (_FRAME_HZ / eff_viz_stride) if eff_viz_stride > 0 else None,
             "switch_events_overflow": sw_overflow,
+            "jump_log_overflow": jump_overflow,
             "kernel_mode": "thread" if km == 0 else "warp",
             "auto_warp_max_batch": int(eff_auto_warp),
             "device_id": dev,
@@ -2096,6 +2491,9 @@ class FusedCudaEngine:
             viz_channel_names=viz_ch_names,
             viz_switches=viz_switches,
             final_rotor_phases=final_rotor_phases,
+            final_pivot_aux=final_pivot_aux,
+            final_jump_stats=final_jump_stats,
+            jump_logs=jump_logs,
             recording_tier=resolved_tier,
             metadata=meta,
         )
@@ -2408,6 +2806,20 @@ class MultiGpuFusedEngine:
             self.auto_warp_max_batch_by_device[dev_id] = (
                 self.primary.effective_auto_warp_max_batch(dev_id)
             )
+            if (
+                self.primary.ir.coupled_activity_lut is not None
+                and self.primary.ir.coupled_activity_lut.coeffs is not None
+            ):
+                self.primary._ensure_device_tables(dev_id)
+
+    def close(self) -> None:
+        self.primary.close()
+
+    def __enter__(self) -> MultiGpuFusedEngine:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     def run_trajectories(
         self,
@@ -2424,6 +2836,7 @@ class MultiGpuFusedEngine:
         precomputed_tapes: PrecomputedTapeInput | None = None,
         proposal_bound_rate_s: float | None = None,
         record_command_schedules: bool | None = None,
+        initial_tangents: np.ndarray | None = None,
         **kwargs,
     ) -> BatchResult:
         """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
@@ -2458,6 +2871,7 @@ class MultiGpuFusedEngine:
                 precomputed_tapes=precomputed_tapes,
                 proposal_bound_rate_s=proposal_bound_rate_s,
                 record_command_schedules=record_command_schedules,
+                initial_tangents=initial_tangents,
                 device_id=self.devices[0],
                 **kwargs,
             )
@@ -2473,6 +2887,11 @@ class MultiGpuFusedEngine:
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
         if tids_arr is not None and tids_arr.shape != (B,):
             raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
+        init_tan_arr: np.ndarray | None = None
+        if initial_tangents is not None:
+            init_tan_arr = np.ascontiguousarray(initial_tangents, dtype=np.float64)
+            if init_tan_arr.shape != (B, 3):
+                raise ValueError(f"initial_tangents shape {init_tan_arr.shape} != ({B}, 3)")
 
         # Validate global shapes, clocks, world/bath, & proposal bound once up front
         n_issues, n_frames, _, _, _ = validate_clocks(
@@ -2501,6 +2920,14 @@ class MultiGpuFusedEngine:
             allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
         )
 
+        # Pre-warm per-device read-only tables on every target shard GPU before concurrent capture
+        if (
+            self.primary.ir.coupled_activity_lut is not None
+            and self.primary.ir.coupled_activity_lut.coeffs is not None
+        ):
+            for si in range(len(index_groups)):
+                self.primary._ensure_device_tables(self.devices[si])
+
         def _worker(dev_id: int, idx: np.ndarray) -> BatchResult:
             sub_tables, sub_tids = _slice_tables_for_indices(
                 chebyshev_tables, tids_arr, idx, pol_arr=pol_arr
@@ -2519,6 +2946,7 @@ class MultiGpuFusedEngine:
                 precomputed_tapes=sub_tapes,
                 proposal_bound_rate_s=proposal_bound_rate_s,
                 record_command_schedules=record_command_schedules,
+                initial_tangents=init_tan_arr[idx] if init_tan_arr is not None else None,
                 device_id=dev_id,
                 **kwargs,
             )

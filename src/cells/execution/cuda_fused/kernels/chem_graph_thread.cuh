@@ -4,9 +4,12 @@
 // hypercube loops with algebraic 8-op pair fusion when NET_MODE == 0.
 #pragma once
 
-#include "common.cuh"
+#include "lut_hook.cuh"
 
 namespace cells_cuda_fused {
+
+constexpr bool CONT_SITE_PAIRS_ACTIVE =
+    (N_PAIRS > 0 && SITE_FIRST >= 0 && !(HAS_DISCRETE_JUMPS && JUMP_REPLACES_SITE_PAIRS));
 
 struct TeamsAccess {
     double a[N_CLASSES];
@@ -17,13 +20,14 @@ struct TeamsAccess {
 };
 
 template <typename XArr>
-__device__ __noinline__ void eval_teams_and_access(
+__device__ __noinline__ int eval_teams_and_access(
     XArr x,
     const double* __restrict__ p,
     double pmf,
     double q,
     double fluctuation,
-    TeamsAccess &ta
+    TeamsAccess &ta,
+    const double* __restrict__ d_coupled_lut = nullptr
 ) {
     if constexpr (USE_SENSOR_FEEDBACK && IDX_REDOX_OX >= 0 && IDX_REDOX_RED >= 0 &&
                   IDX_PROTON_BOUND >= 0 && IDX_PROTON_FREE >= 0 && IDX_PROTON_PORT >= MOL) {
@@ -76,7 +80,14 @@ __device__ __noinline__ void eval_teams_and_access(
         shift[LIGAND_TEAM_CLASS] -= engagement_logit * (x[IDX_LIGAND_BOUND] * INV_TOTAL_LIGAND_CLASS - rest_bound);
     }
     if constexpr (PMF_TEAM_CLASS >= 0 && PMF_TEAM_CLASS < N_CLASSES) {
-        if constexpr (FINITE_ENERGY_MODE) {
+        if constexpr (ION_READOUT_MODE == ION_READOUT_SPLIT_BOUND_FRACTION &&
+                      IDX_PROTON_BOUND >= 0 && IDX_PROTON_FREE >= 0) {
+            const double e_ion = logistic((pmf - rest_pmf) * (0.001 * INV_THERMAL));
+            const double readout = eval_split_ion_readout(e_ion, x[IDX_PROTON_BOUND], x[IDX_PROTON_FREE]);
+            if (!isfinite(readout)) return 2;
+            const double ion_gain = FINITE_ENERGY_MODE ? energy_proton_gain : pmf_logit;
+            shift[PMF_TEAM_CLASS] += ion_gain * readout;
+        } else if constexpr (FINITE_ENERGY_MODE) {
             shift[PMF_TEAM_CLASS] += energy_proton_gain * (logistic((pmf - rest_pmf) * (0.001 * INV_THERMAL)) - 0.5);
         } else {
             shift[PMF_TEAM_CLASS] += pmf_logit * tanh((pmf - rest_pmf) / pmf_scale_mV);
@@ -84,15 +95,36 @@ __device__ __noinline__ void eval_teams_and_access(
     }
 
     ta.mean = 0.0;
-    #pragma unroll
-    for (int i = 0; i < N_CLASSES; ++i) {
-        double local = 0.0;
+    if constexpr (HAS_COUPLED_LUT != 0) {
+        double p_unc[N_CLASSES];
         #pragma unroll
-        for (int m = 0; m < N_CLASSES; ++m) {
-            local += c_mixture[i][m] * shift[m];
+        for (int i = 0; i < N_CLASSES; ++i) {
+            double local = 0.0;
+            #pragma unroll
+            for (int m = 0; m < N_CLASSES; ++m) {
+                local += c_mixture[i][m] * shift[m];
+            }
+            p_unc[i] = logistic(rest_logit + team_gain * (local + shared) + fluctuation);
         }
-        ta.a[i] = logistic(rest_logit + team_gain * (local + shared) + fluctuation);
-        ta.mean += c_abundance[i] * ta.a[i];
+        if (!eval_coupled_activity_all(d_coupled_lut, p_unc, ta.a)) {
+            return ERR_LUT_OUT_OF_DOMAIN;
+        }
+        #pragma unroll
+        for (int i = 0; i < N_CLASSES; ++i) {
+            ta.mean += c_abundance[i] * ta.a[i];
+        }
+    } else {
+        (void)d_coupled_lut;
+        #pragma unroll
+        for (int i = 0; i < N_CLASSES; ++i) {
+            double local = 0.0;
+            #pragma unroll
+            for (int m = 0; m < N_CLASSES; ++m) {
+                local += c_mixture[i][m] * shift[m];
+            }
+            ta.a[i] = logistic(rest_logit + team_gain * (local + shared) + fluctuation);
+            ta.mean += c_abundance[i] * ta.a[i];
+        }
     }
 
     if constexpr (WORKLOAD_COMPETITION && ACTIVITY_FACTOR_ENABLED && N_PAIRS > 0) {
@@ -151,6 +183,7 @@ __device__ __noinline__ void eval_teams_and_access(
     } else {
         ta.renewal = 0.0;
     }
+    return 0;
 }
 
 template <int NET_MODE, bool COMPUTE_HEAT, bool USE_CACHED_LOG,
@@ -173,11 +206,13 @@ __device__ __noinline__ bool eval_derivative_thread(
     double h_scale = 0.0,
     RefArr x_ref = RefArr{},
     RefArr log_ref = RefArr{},
-    const double* __restrict__ log_p = nullptr
+    const double* __restrict__ log_p = nullptr,
+    const double* __restrict__ d_coupled_lut = nullptr,
+    int* __restrict__ err_code_out = nullptr
 ) {
     (void)x_ref; (void)log_ref;
     // Validate positivity and zero non-site entries of d (site entries are written once below)
-    if constexpr (N_PAIRS > 0 && TOTAL_SITES > 0 && SITE_FIRST >= 0) {
+    if constexpr (CONT_SITE_PAIRS_ACTIVE && TOTAL_SITES > 0) {
         for (int i = 0; i < SITE_FIRST; ++i) {
             const double v = x[i];
             if (!(v > 0.0 && isfinite(v))) return false;
@@ -207,7 +242,16 @@ __device__ __noinline__ bool eval_derivative_thread(
     }
 
     TeamsAccess ta;
-    eval_teams_and_access(x, p, pmf, q, fluctuation, ta);
+    if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+        const int ta_rc = eval_teams_and_access(x, p, pmf, q, fluctuation, ta, d_coupled_lut);
+        if (ta_rc != 0) {
+            if (err_code_out) *err_code_out = ta_rc;
+            return false;
+        }
+    } else {
+        (void)d_coupled_lut; (void)err_code_out;
+        eval_teams_and_access(x, p, pmf, q, fluctuation, ta);
+    }
     stimulus_out = ta.mean;
     if (!(stimulus_out >= 0.0 && stimulus_out <= 1.0)) return false;
 
@@ -236,7 +280,7 @@ __device__ __noinline__ bool eval_derivative_thread(
     );
 
     // 2. Covalent site write/erase hypercube pairs in contiguous per-class blocks
-    if constexpr (N_PAIRS > 0 && SITE_FIRST >= 0) {
+    if constexpr (CONT_SITE_PAIRS_ACTIVE) {
         const double x_don = x[IDX_DONOR], x_byp = x[IDX_BYPRODUCT];
         const double p_ecs = (IDX_ERASE_COSUB < MOL) ? x[IDX_ERASE_COSUB] : p[IDX_ERASE_COSUB - MOL];
         const double x_epr = x[IDX_ERASE_PROD];
@@ -322,6 +366,12 @@ __device__ __noinline__ bool eval_derivative_thread(
         d[IDX_BYPRODUCT] += sum_W;
         d[IDX_ERASE_COSUB] -= sum_E;
         d[IDX_ERASE_PROD] += sum_E;
+    } else if constexpr (NET_MODE == 1 && N_PAIRS > 0) {
+        for (int pair = 0; pair < N_PAIRS; ++pair) {
+            const int w_idx = WRITE_FIRST + 2 * pair;
+            net[w_idx] = 0.0;
+            net[w_idx + 1] = 0.0;
+        }
     }
 
     // 3. Post-write reactions

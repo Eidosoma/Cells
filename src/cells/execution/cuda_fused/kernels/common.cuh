@@ -51,6 +51,14 @@ constexpr double INF_D = 1e308;
 constexpr double TWO_PI_D = 6.283185307179586476925286766559;
 constexpr double PI_D = 3.1415926535897932384626433832795;
 
+// Unified device error codes (1..23 baseline unchanged; 24..29 Hooks A-C).
+constexpr int ERR_LUT_OUT_OF_DOMAIN         = 24;
+constexpr int ERR_PIVOT_SOLVE_FAILED        = 25;
+constexpr int ERR_JUMP_STEP_FAILED          = 26;
+constexpr int ERR_THINNED_TIME_NONMONOTONIC = 27;
+constexpr int ERR_SUPPORT_BOUND_VIOLATION   = 28;
+constexpr int ERR_DIRECTION_TAPE_INVALID    = 29;
+
 // FMA-immune Kahan compensated addition (safe under both --fmad=false and --fmad=true).
 __device__ __forceinline__ void plus(double &total, double &err, double value) {
     kahan_plus(total, err, value);
@@ -242,6 +250,60 @@ __device__ __forceinline__ void fill_ports(const Local &l, double g_mM, double* 
     }
 }
 
+namespace motor_detail {
+
+// Overloaded constant-table loaders let HAS_STOKES_PIVOT == 1 emit [1] sentinels
+// for legacy motor tables while preserving exact compile-time indexing when disabled.
+__device__ __forceinline__ double load_grouped(
+    const double (&arr)[N_SHAFTS + 1][2][2], int cw, int i, int j
+) {
+    return arr[cw][i][j];
+}
+template <typename Sentinel>
+__device__ __forceinline__ double load_grouped(const Sentinel &, int, int, int) {
+    return 0.0;
+}
+
+__device__ __forceinline__ double load_motor_gears(
+    const double (&arr)[N_SHAFTS + 1][N_SHAFTS], int cw, int n
+) {
+    return arr[cw][n];
+}
+template <typename Sentinel>
+__device__ __forceinline__ double load_motor_gears(const Sentinel &, int, int) {
+    return 0.0;
+}
+
+__device__ __forceinline__ double load_motor_body(
+    const double (&arr)[N_SHAFTS + 1][2][N_SHAFTS], int cw, int r, int n
+) {
+    return arr[cw][r][n];
+}
+template <typename Sentinel>
+__device__ __forceinline__ double load_motor_body(const Sentinel &, int, int, int) {
+    return 0.0;
+}
+
+__device__ __forceinline__ double load_hydro_coupling(
+    const double (&arr)[N_SHAFTS + 1][N_SHAFTS], int cw, int n
+) {
+    return arr[cw][n];
+}
+template <typename Sentinel>
+__device__ __forceinline__ double load_hydro_coupling(const Sentinel &, int, int) {
+    return 0.0;
+}
+
+__device__ __forceinline__ double load_fluid(const double (&arr)[4], int i) {
+    return arr[i];
+}
+template <typename Sentinel>
+__device__ __forceinline__ double load_fluid(const Sentinel &, int) {
+    return 0.0;
+}
+
+} // namespace motor_detail
+
 template <bool WANT_PHASES>
 __device__ __forceinline__ bool eval_shafts_warm_impl(
     int cw, double drv, double h, Rates &out,
@@ -249,12 +311,20 @@ __device__ __forceinline__ bool eval_shafts_warm_impl(
     double* __restrict__ omega_out,
     double* __restrict__ spin_out
 ) {
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        (void)cw; (void)drv; (void)h; (void)out;
+        (void)j0_cache; (void)j1_cache; (void)cw_cache;
+        (void)omega_out; (void)spin_out;
+        return false;
+    } else {
     const int ng = (cw == 0 || cw == N_SHAFTS) ? 1 : 2;
     const int first0 = 0, first1 = cw;
     const int cnt0 = (ng == 1) ? N_SHAFTS : cw;
     const int cnt1 = N_SHAFTS - cw;
-    const double r00 = c_grouped[cw][0][0], r01 = c_grouped[cw][0][1];
-    const double r10 = c_grouped[cw][1][0], r11 = c_grouped[cw][1][1];
+    const double r00 = motor_detail::load_grouped(c_grouped, cw, 0, 0);
+    const double r01 = motor_detail::load_grouped(c_grouped, cw, 0, 1);
+    const double r10 = motor_detail::load_grouped(c_grouped, cw, 1, 0);
+    const double r11 = motor_detail::load_grouped(c_grouped, cw, 1, 1);
     const double u = exp((drv - intermediate) * 0.5);
     const double inv_u = 1.0 / u;
     const double a = u + inv_u + 1.0;
@@ -318,9 +388,9 @@ __device__ __forceinline__ bool eval_shafts_warm_impl(
         if (!(fabs(cap * (u - rr * inv_u) / (a + rr) - jv[k]) <= 1.0e-5)) return false;
         for (int n = firsts[k]; n < firsts[k] + cnts[k]; ++n) {
             out.shaft += jv[k];
-            omega[n] = c_motor_gears[cw][n] * angle * jv[k];
-            out.speed += c_motor_body[cw][0][n] * omega[n];
-            spin += c_motor_body[cw][1][n] * omega[n];
+            omega[n] = motor_detail::load_motor_gears(c_motor_gears, cw, n) * angle * jv[k];
+            out.speed += motor_detail::load_motor_body(c_motor_body, cw, 0, n) * omega[n];
+            spin += motor_detail::load_motor_body(c_motor_body, cw, 1, n) * omega[n];
             delivered += jv[k] * wv[k];
             motor_heat += jv[k] * (drv - wv[k]);
             out.min_heat = fmin(out.min_heat, jv[k] * (drv - wv[k]) * kb_pJ);
@@ -342,17 +412,22 @@ __device__ __forceinline__ bool eval_shafts_warm_impl(
     out.work = delivered * kb_pJ;
     out.heat += motor_heat * kb_pJ;
     out.shaft *= INV_IONS;
-    double power = c_fluid[2] * out.speed * out.speed + c_fluid[3] * spin * spin;
+    const double f0 = motor_detail::load_fluid(c_fluid, 0);
+    const double f1 = motor_detail::load_fluid(c_fluid, 1);
+    const double f2 = motor_detail::load_fluid(c_fluid, 2);
+    const double f3 = motor_detail::load_fluid(c_fluid, 3);
+    double power = f2 * out.speed * out.speed + f3 * spin * spin;
     constexpr double INV_SHAFTS = 1.0 / static_cast<double>(N_SHAFTS);
     #pragma unroll
     for (int i = 0; i < N_SHAFTS; ++i) {
         const double abs_w = omega[i] + spin;
-        power += c_fluid[0] * out.speed * out.speed * INV_SHAFTS
-               + 2.0 * c_hydro_coupling[cw][i] * out.speed * abs_w
-               + c_fluid[1] * abs_w * abs_w * INV_SHAFTS;
+        power += f0 * out.speed * out.speed * INV_SHAFTS
+               + 2.0 * motor_detail::load_hydro_coupling(c_hydro_coupling, cw, i) * out.speed * abs_w
+               + f1 * abs_w * abs_w * INV_SHAFTS;
     }
     out.viscous = power * 1.0e-6;
     return true;
+    }
 }
 
 __device__ __noinline__ bool eval_shafts_warm(
@@ -719,7 +794,24 @@ __device__ __forceinline__ Vec3 perpendicular(Vec3 h, double az) {
     return {{cs * t[0] + sn * b[0], cs * t[1] + sn * b[1], cs * t[2] + sn * b[2]}};
 }
 
-struct SwimmerBody {
+template <int STOKES_PIVOT_FLAG>
+struct SwimmerPivotStorage {
+    __device__ __host__ __forceinline__ double* shape_ptr() { return nullptr; }
+    __device__ __host__ __forceinline__ const double* shape_ptr() const { return nullptr; }
+    __device__ __host__ __forceinline__ double shape_at(int) const { return 0.0; }
+    __device__ __host__ __forceinline__ void zero_shape() {}
+};
+
+template <>
+struct SwimmerPivotStorage<1> {
+    double shape[2];
+    __device__ __host__ __forceinline__ double* shape_ptr() { return shape; }
+    __device__ __host__ __forceinline__ const double* shape_ptr() const { return shape; }
+    __device__ __host__ __forceinline__ double shape_at(int i) const { return shape[i]; }
+    __device__ __host__ __forceinline__ void zero_shape() { shape[0] = 0.0; shape[1] = 0.0; }
+};
+
+struct SwimmerBody : SwimmerPivotStorage<HAS_STOKES_PIVOT> {
     Vec3 x, h, tangent;
     int active[N_SHAFTS];
     int cw, entries, returns, turns;
@@ -727,10 +819,30 @@ struct SwimmerBody {
     double disruption[N_SHAFTS];
     double bundle_time;
 
-    __device__ __forceinline__ void init(double hx, double hy, double hz) {
+    __device__ __forceinline__ void init(
+        double hx, double hy, double hz, const double* __restrict__ t_init = nullptr
+    ) {
         x = {{0.0, 0.0, 0.0}};
         h = {{hx, hy, hz}};
-        tangent = {{0.0, 0.0, 0.0}};
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            const double inv_h = 1.0 / sqrt(dot3(h, h));
+            h[0] *= inv_h; h[1] *= inv_h; h[2] *= inv_h;
+            if (t_init) {
+                Vec3 t0 = {{t_init[0], t_init[1], t_init[2]}};
+                const double proj = dot3(t0, h);
+                t0[0] -= proj * h[0];
+                t0[1] -= proj * h[1];
+                t0[2] -= proj * h[2];
+                const double inv_t = 1.0 / sqrt(dot3(t0, t0));
+                tangent = {{t0[0] * inv_t, t0[1] * inv_t, t0[2] * inv_t}};
+            } else {
+                tangent = perpendicular(h, 0.0);
+            }
+            zero_shape();
+        } else {
+            (void)t_init;
+            tangent = {{0.0, 0.0, 0.0}};
+        }
         #pragma unroll
         for (int i = 0; i < N_SHAFTS; ++i) { active[i] = 0; disruption[i] = 0.0; }
         cw = entries = returns = turns = 0;
@@ -802,11 +914,17 @@ struct SwimmerBody {
     __device__ __forceinline__ bool apply_mark(const double *m, double proposal_bound) {
         const int before = cw;
         const bool changed = switch_shaft(m, proposal_bound);
-        if (before == 0 && cw > 0 && remaining <= 1.0e-12) {
-            turns++;
-            tangent = perpendicular(h, m[6]);
-            remaining = m[4];
-            angular = m[5] / remaining;
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            if (before == 0 && cw > 0) {
+                turns++;
+            }
+        } else {
+            if (before == 0 && cw > 0 && remaining <= 1.0e-12) {
+                turns++;
+                tangent = perpendicular(h, m[6]);
+                remaining = m[4];
+                angular = m[5] / remaining;
+            }
         }
         return changed;
     }

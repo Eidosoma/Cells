@@ -4,14 +4,17 @@
 // chemical heat reductions across 32 lanes with zero atomics and zero register spilling.
 #pragma once
 
-#include "common.cuh"
+#include "lut_hook.cuh"
 
 namespace cells_cuda_fused {
+
+constexpr bool WARP_CONT_SITE_PAIRS_ACTIVE =
+    (N_PAIRS > 0 && SITE_FIRST >= 0 && !(HAS_DISCRETE_JUMPS && JUMP_REPLACES_SITE_PAIRS));
 
 struct WarpChemSmem {
     double y[NV];
     double d[NV];
-    double pair_net[N_PAIRS > 0 ? N_PAIRS : 1];
+    double pair_net[WARP_CONT_SITE_PAIRS_ACTIVE ? N_PAIRS : 1];
     double ns_rate[N_NONSITE_RXNS > 0 ? N_NONSITE_RXNS : 1];
     double a[N_CLASSES];
     double factor[N_CLASSES][2];
@@ -42,9 +45,14 @@ __device__ __noinline__ bool eval_derivative_warp(
     double h_scale = 0.0,
     const double* __restrict__ x_ref = nullptr,
     const double* __restrict__ log_ref = nullptr,
-    const double* __restrict__ log_p = nullptr
+    const double* __restrict__ log_p = nullptr,
+    const double* __restrict__ d_coupled_lut = nullptr,
+    int* __restrict__ err_code_out = nullptr
 ) {
     (void)x_ref; (void)log_ref;
+    if constexpr (HAS_COUPLED_LUT == 0 && ION_READOUT_MODE == 0) {
+        (void)d_coupled_lut; (void)err_code_out;
+    }
     // 1. Load y[0..NV-1], validate positivity/finiteness, zero d[0..NV-1] across 32 lanes
     int local_ok = 1;
     for (int i = lane; i < NV; i += 32) {
@@ -95,6 +103,173 @@ __device__ __noinline__ bool eval_derivative_warp(
     }
 
     // 3. Lane 0 computes lightweight collective team scalars & gate[N_GATES] (zero serial reactions!)
+    //    When HAS_COUPLED_LUT == 1, lanes 0..2 evaluate the 3 sensor classes in parallel.
+    if constexpr (HAS_COUPLED_LUT != 0) {
+        if (lane == 0) {
+            sm.ok = 1;
+            double q_eff = q, pmf_eff = pmf;
+            if constexpr (USE_SENSOR_FEEDBACK && IDX_REDOX_OX >= 0 && IDX_REDOX_RED >= 0 &&
+                          IDX_PROTON_BOUND >= 0 && IDX_PROTON_FREE >= 0 && IDX_PROTON_PORT >= MOL) {
+                q_eff = sm.y[IDX_REDOX_OX] / (sm.y[IDX_REDOX_OX] + sm.y[IDX_REDOX_RED]);
+                pmf_eff += 1000.0 * thermal * log((sm.y[IDX_PROTON_BOUND] / sm.y[IDX_PROTON_FREE]) * (rest_h / sm.y[IDX_PROTON_PORT]));
+            }
+            double report = 0.0;
+            if constexpr (USE_PRIMARY_CARRIER && IDX_CARRIER_PRIMARY >= 0) {
+                report = sm.y[IDX_CARRIER_PRIMARY] * INV_TOTAL_CARRIER_PRIMARY - rest_carrier_primary;
+            } else if constexpr (!USE_PRIMARY_CARRIER && IDX_CARRIER_FALLBACK >= 0) {
+                report = sm.y[IDX_CARRIER_FALLBACK] * INV_TOTAL_CARRIER_FALLBACK - rest_carrier_fallback;
+            }
+            const double shared = (FINITE_ENERGY_MODE ? energy_redox_gain : redox_logit) * (q_eff - rest_q)
+                                - carrier_report_logit * report;
+
+            double shift[N_CLASSES];
+            #pragma unroll
+            for (int i = 0; i < N_CLASSES; ++i) {
+                shift[i] = (TOTAL_SITES > 0) ? (site_logit * (s_cls[i] * c_inv_chain_totals[i] - c_setpoint[i])) : 0.0;
+            }
+            if constexpr (IDX_LIGAND_BOUND >= 0 && LIGAND_TEAM_CLASS >= 0 && LIGAND_TEAM_CLASS < N_CLASSES) {
+                shift[LIGAND_TEAM_CLASS] -= engagement_logit * (sm.y[IDX_LIGAND_BOUND] * INV_TOTAL_LIGAND_CLASS - rest_bound);
+            }
+            if constexpr (PMF_TEAM_CLASS >= 0 && PMF_TEAM_CLASS < N_CLASSES) {
+                if constexpr (ION_READOUT_MODE == ION_READOUT_SPLIT_BOUND_FRACTION &&
+                              IDX_PROTON_BOUND >= 0 && IDX_PROTON_FREE >= 0) {
+                    const double e_ion = logistic((pmf_eff - rest_pmf) * (0.001 * INV_THERMAL));
+                    const double readout = eval_split_ion_readout(e_ion, sm.y[IDX_PROTON_BOUND], sm.y[IDX_PROTON_FREE]);
+                    if (!isfinite(readout)) {
+                        sm.ok = 0;
+                    } else {
+                        const double ion_gain = FINITE_ENERGY_MODE ? energy_proton_gain : pmf_logit;
+                        shift[PMF_TEAM_CLASS] += ion_gain * readout;
+                    }
+                } else if constexpr (FINITE_ENERGY_MODE) {
+                    shift[PMF_TEAM_CLASS] += energy_proton_gain * (logistic((pmf_eff - rest_pmf) * (0.001 * INV_THERMAL)) - 0.5);
+                } else {
+                    shift[PMF_TEAM_CLASS] += pmf_logit * tanh((pmf_eff - rest_pmf) / pmf_scale_mV);
+                }
+            }
+            if (sm.ok) {
+                #pragma unroll
+                for (int i = 0; i < N_CLASSES; ++i) {
+                    double loc = 0.0;
+                    #pragma unroll
+                    for (int m = 0; m < N_CLASSES; ++m) {
+                        loc += c_mixture[i][m] * shift[m];
+                    }
+                    sm.a[i] = logistic(rest_logit + team_gain * (loc + shared) + fluctuation);
+                }
+            }
+        }
+        __syncwarp();
+        if (!sm.ok) return false;
+
+        // 3-lane parallel Hook A coupled-activity lookup (lanes 0, 1, 2)
+        double p_loc[3];
+        p_loc[0] = sm.a[0];
+        p_loc[1] = sm.a[1];
+        p_loc[2] = sm.a[2];
+        double act_lane = 0.0;
+        int lut_ok = 1;
+        if (lane < 3) {
+            lut_ok = eval_coupled_activity_one(d_coupled_lut, p_loc, lane, act_lane) ? 1 : 0;
+        }
+        if (!__all_sync(0xffffffffu, lut_ok)) {
+            if (lane == 0) {
+                sm.ok = -ERR_LUT_OUT_OF_DOMAIN;
+                if (err_code_out) *err_code_out = ERR_LUT_OUT_OF_DOMAIN;
+            }
+            __syncwarp();
+            return false;
+        }
+        __syncwarp();
+        if (lane < 3) {
+            sm.a[lane] = act_lane;
+        }
+        __syncwarp();
+
+        if (lane == 0) {
+            double mean = 0.0;
+            #pragma unroll
+            for (int i = 0; i < N_CLASSES; ++i) {
+                mean += c_abundance[i] * sm.a[i];
+            }
+            sm.stimulus = mean;
+            sm.ok = (mean >= 0.0 && mean <= 1.0) ? 1 : 0;
+
+            if constexpr (WORKLOAD_COMPETITION && ACTIVITY_FACTOR_ENABLED && N_PAIRS > 0) {
+                const double x_d = sm.y[IDX_DONOR], x_b = sm.y[IDX_BYPRODUCT];
+                const double p_e = sm.y[IDX_ERASE_COSUB], x_p = sm.y[IDX_ERASE_PROD];
+                constexpr double num_w = write_k_act + 1.0 - basal_act;
+                constexpr double num_e = erase_k_act + basal_act;
+                #pragma unroll
+                for (int i = 0; i < N_CLASSES; ++i) {
+                    sm.factor[i][0] = (c_budget[i][0] * num_w) /
+                        ((c_half_sat[i][0] + w_cls[i][0] * x_d + w_cls[i][1] * x_b) * (write_k_act + 1.0 - sm.a[i]));
+                    sm.factor[i][1] = (c_budget[i][1] * num_e) /
+                        ((c_half_sat[i][1] + w_cls[i][2] * p_e + w_cls[i][3] * x_p) * (erase_k_act + sm.a[i]));
+                }
+            } else {
+                if constexpr (WORKLOAD_COMPETITION && N_PAIRS > 0) {
+                    const double x_d = sm.y[IDX_DONOR], x_b = sm.y[IDX_BYPRODUCT];
+                    const double p_e = sm.y[IDX_ERASE_COSUB], x_p = sm.y[IDX_ERASE_PROD];
+                    #pragma unroll
+                    for (int i = 0; i < N_CLASSES; ++i) {
+                        sm.factor[i][0] = c_budget[i][0] / (c_half_sat[i][0] + w_cls[i][0] * x_d + w_cls[i][1] * x_b);
+                        sm.factor[i][1] = c_budget[i][1] / (c_half_sat[i][1] + w_cls[i][2] * p_e + w_cls[i][3] * x_p);
+                    }
+                } else {
+                    #pragma unroll
+                    for (int i = 0; i < N_CLASSES; ++i) { sm.factor[i][0] = 1.0; sm.factor[i][1] = 1.0; }
+                }
+                if constexpr (ACTIVITY_FACTOR_ENABLED) {
+                    #pragma unroll
+                    for (int i = 0; i < N_CLASSES; ++i) {
+                        sm.factor[i][0] *= (write_k_act + 1.0 - basal_act) / (write_k_act + 1.0 - sm.a[i]);
+                        sm.factor[i][1] *= (erase_k_act + basal_act) / (erase_k_act + sm.a[i]);
+                    }
+                }
+            }
+
+            static_assert(
+                !POWER_BINDING_ENABLED || BINDING_EXPONENT == 1 || BINDING_EXPONENT == 2,
+                "Unsupported BINDING_EXPONENT (must be 1 or 2 when POWER_BINDING_ENABLED)"
+            );
+            if constexpr (POWER_BINDING_ENABLED && IDX_BINDING_REG >= 0) {
+                const double u = sm.y[IDX_BINDING_REG] * INV_BINDING_REF;
+                sm.binding = (BINDING_EXPONENT == 1) ? u : (u * u);
+            } else {
+                sm.binding = 1.0;
+            }
+            if constexpr (RENEWAL_ENABLED && IDX_ENERGY_PORT >= MOL && IDX_REDUCTANT_PORT >= MOL && IDX_CARBON_PORT >= MOL) {
+                const double da = sm.y[IDX_ENERGY_PORT] + c_renewal_K[0];
+                const double da2 = da * da;
+                const double num = sq(sq(c_renewal_ref[0])) * c_renewal_ref[1] * c_renewal_ref[2];
+                const double den = (da2 * da2) * (sm.y[IDX_REDUCTANT_PORT] + c_renewal_K[1]) * (sm.y[IDX_CARBON_PORT] + c_renewal_K[2]);
+                sm.renewal = num / den;
+            } else {
+                sm.renewal = 0.0;
+            }
+
+            sm.gate[0] = 1.0;
+            if constexpr (IDX_ENERGY_PORT >= MOL) {
+                sm.gate[1] = mean / (energy_half + sm.y[IDX_ENERGY_PORT]);
+            } else {
+                sm.gate[1] = mean;
+            }
+            sm.gate[2] = 1.0 - mean;
+            if constexpr (IDX_ERASE_ENZYME >= 0) {
+                sm.gate[3] = mean * sm.y[IDX_ERASE_ENZYME];
+            } else {
+                sm.gate[3] = mean;
+            }
+            #pragma unroll
+            for (int i = 0; i < N_SHAFTS; ++i) {
+                sm.gate[4 + N_SHAFTS + i] = sm.cw[i] * release_fraction;
+                sm.gate[4 + i] = 1.0 - sm.gate[4 + N_SHAFTS + i];
+            }
+        }
+        __syncwarp();
+        if (sm.ok <= 0) return false;
+    } else {
     if (lane == 0) {
         double q_eff = q, pmf_eff = pmf;
         if constexpr (USE_SENSOR_FEEDBACK && IDX_REDOX_OX >= 0 && IDX_REDOX_RED >= 0 &&
@@ -119,8 +294,19 @@ __device__ __noinline__ bool eval_derivative_warp(
         if constexpr (IDX_LIGAND_BOUND >= 0 && LIGAND_TEAM_CLASS >= 0 && LIGAND_TEAM_CLASS < N_CLASSES) {
             shift[LIGAND_TEAM_CLASS] -= engagement_logit * (sm.y[IDX_LIGAND_BOUND] * INV_TOTAL_LIGAND_CLASS - rest_bound);
         }
+        bool ion_ok = true;
         if constexpr (PMF_TEAM_CLASS >= 0 && PMF_TEAM_CLASS < N_CLASSES) {
-            if constexpr (FINITE_ENERGY_MODE) {
+            if constexpr (ION_READOUT_MODE == ION_READOUT_SPLIT_BOUND_FRACTION &&
+                          IDX_PROTON_BOUND >= 0 && IDX_PROTON_FREE >= 0) {
+                const double e_ion = logistic((pmf_eff - rest_pmf) * (0.001 * INV_THERMAL));
+                const double readout = eval_split_ion_readout(e_ion, sm.y[IDX_PROTON_BOUND], sm.y[IDX_PROTON_FREE]);
+                if (!isfinite(readout)) {
+                    ion_ok = false;
+                } else {
+                    const double ion_gain = FINITE_ENERGY_MODE ? energy_proton_gain : pmf_logit;
+                    shift[PMF_TEAM_CLASS] += ion_gain * readout;
+                }
+            } else if constexpr (FINITE_ENERGY_MODE) {
                 shift[PMF_TEAM_CLASS] += energy_proton_gain * (logistic((pmf_eff - rest_pmf) * (0.001 * INV_THERMAL)) - 0.5);
             } else {
                 shift[PMF_TEAM_CLASS] += pmf_logit * tanh((pmf_eff - rest_pmf) / pmf_scale_mV);
@@ -139,7 +325,7 @@ __device__ __noinline__ bool eval_derivative_warp(
             mean += c_abundance[i] * sm.a[i];
         }
         sm.stimulus = mean;
-        sm.ok = (mean >= 0.0 && mean <= 1.0) ? 1 : 0;
+        sm.ok = (ion_ok && mean >= 0.0 && mean <= 1.0) ? 1 : 0;
 
         if constexpr (WORKLOAD_COMPETITION && ACTIVITY_FACTOR_ENABLED && N_PAIRS > 0) {
             const double x_d = sm.y[IDX_DONOR], x_b = sm.y[IDX_BYPRODUCT];
@@ -215,6 +401,7 @@ __device__ __noinline__ bool eval_derivative_warp(
     }
     __syncwarp();
     if (!sm.ok) return false;
+    }
 
     // 4. All 32 lanes evaluate all non-site reactions in parallel
     const double bind_s = sm.binding;
@@ -228,7 +415,7 @@ __device__ __noinline__ bool eval_derivative_warp(
 
     // 5. All 32 lanes evaluate all covalent write/erase pairs in parallel
     double sum_W = 0.0, sum_E = 0.0;
-    if constexpr (N_PAIRS > 0 && SITE_FIRST >= 0) {
+    if constexpr (WARP_CONT_SITE_PAIRS_ACTIVE) {
         const double y_don = sm.y[IDX_DONOR], y_byp = sm.y[IDX_BYPRODUCT];
         const double y_ecs = sm.y[IDX_ERASE_COSUB], y_epr = sm.y[IDX_ERASE_PROD];
         const double y_enz = (IDX_ERASE_ENZYME >= 0) ? sm.y[IDX_ERASE_ENZYME] : 1.0;
@@ -265,6 +452,12 @@ __device__ __noinline__ bool eval_derivative_warp(
         }
         sum_W = warp_sum(local_W);
         sum_E = warp_sum(local_E);
+    } else if constexpr (NET_MODE == 1 && N_PAIRS > 0) {
+        for (int pair = lane; pair < N_PAIRS; pair += 32) {
+            const int w_idx = WRITE_FIRST + 2 * pair;
+            net_out[w_idx] = 0.0;
+            net_out[w_idx + 1] = 0.0;
+        }
     }
     __syncwarp();
 
@@ -278,7 +471,7 @@ __device__ __noinline__ bool eval_derivative_warp(
     }
 
     // 7. Zero-atomic deterministic gather for all site patterns across 32 lanes
-    if constexpr (N_PAIRS > 0 && TOTAL_SITES > 0 && SITE_FIRST >= 0) {
+    if constexpr (WARP_CONT_SITE_PAIRS_ACTIVE && TOTAL_SITES > 0) {
         for (int s = lane; s < TOTAL_SITES; s += 32) {
             const int deg = c_pat_deg[s];
             double acc = 0.0;

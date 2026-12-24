@@ -15,13 +15,17 @@ L4) and Hopper (`SM 9.0`, GH200) GPUs.
 | Module | Responsibility |
 | --- | --- |
 | `toolchain.py` | Dynamic CUDA discovery (`CELLS_CUDA_ROOT`, `CUDA_HOME`, `CUDA_PATH`, `sys.prefix` wheel bundles, `/usr/local/cuda*`, `PATH`), SM 8.9 / SM 9.0 architecture profiling, NVCC shared-library compilation (`--fmad=false`/`true`, `-ffp-contract=off`, non-double-counted `--ptxas-options=-v` parsing), and optional in-process NVRTC PTX compilation. |
-| `graph_ir.py` | Immutable, JSON-serializable `FusedGraphIR`, static finiteness/bounds/charge/inventory/consistency verification, fluent parameter transforms, runtime `WorldFieldParams`, 16-knot piecewise degree-5 barycentric `ChebyshevPolicyTable`, unified 4-tier `RecordingPolicy`, counter-based Philox-4x32-10 tape specification & fail-closed CPU generator, SM-wave-aligned L2/VRAM chunking, multi-GPU shard planning, and independent CPU auditing (`audit_batch` with `mode='study'|'quick'` + cancelling-fault `verify_planted_fault`). |
-| `codegen.py` | Single fused CUDA C++17 graph emitter (`render_graph_header` / atomic `emit_graph_header`) with sanitized comment tokens, IEEE-754 hex constant tables, compiled sparse charge and active-cycle evaluators, straight-line non-site reaction blocks, pre-folded covalent site hypercube tables with per-site cofactor rate sums, and deterministic CSR gather tables for zero-atomic warp execution. |
-| `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG, buffered proton capacitor, warm-start multi-shaft rotary motor solver (with optional `omega`/`spin` extraction), 3D run-and-tumble kinematics, runtime `WorldFieldParams`, fail-closed `ChebyshevLookup`, and secant `ChannelHeat` (thread & warp). |
-| `kernels/chem_graph_thread.cuh` | Coalesced SoA thread-per-cell chemical evaluator with zero large local stack arrays and an algebraic 8-op fused pair kernel when individual site extents are not tracked. |
-| `kernels/chem_graph_warp.cuh` | 32-lane SMEM-resident zero-atomic chemical evaluator parallelizing all non-site reactions, site write/erase pairs, reductions, and chemical heat across the warp. |
-| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, fail-closed on-GPU Philox-4x32-10 tape generation, full multi-step integrators with statically-gated unwrapped rotor-phase accumulation (`ACCUM_PHASES`) and decimated viz/switch output, thread-local `cudaGraph_t` window capture (`cudaStreamCaptureModeThreadLocal`), `cudaSetDevice` multi-GPU support, device property query (`cells_cf_get_device_info`, including `max_optin_smem_bytes` from `sharedMemPerBlockOptin`), and separate CUDA-event timings (`h2d_ms`, `capture_ms`, `kernel_ms`, `d2h_ms`). |
-| `engine.py` | Atomic header-content-hashed `.so` cache, thread-safe per-device `CudaDeviceInfo` caching (including `max_optin_smem_bytes`), pre-launch clock & shape validation, dynamic SM-aware auto-dispatch (`auto_warp_max_batch = min(1024, 16 * sm_count)`, `896` fallback when `sm_count is None`), SM-wave-aligned chunking with local Chebyshev table remapping, unified 4-tier recording API, fixed-motor-history Chebyshev calibration (`CLOSED_LOOP` donors + 15 off-center `IMPOSED_SCHEDULE` knots), and `MultiGpuFusedEngine` (with per-device heterogeneous thresholds). |
+| `hooks.py` | Neutral Hook A–C IR specifications (`IonReadoutMode`, `CoupledActivityFallbackMode`, `CoupledActivityLutSpec`, `StokesPivotSpec`, `DiscreteJumpSpec`), canonical binary `.npy` sidecar serialization & SHA-256 tamper verification, static validators, unified error codes (`24..29`, `-12..-14`), and independent CPU reference evaluators (3D Horner, analytic pair / exact `3^K` contact patch, 5×5 Cholesky Newton, `SO(3)` Rodrigues / Shepperd quaternion / geodesic parallel transport, SplitMix64, and hybrid discrete-jump midpoint stepper). |
+| `graph_ir.py` | Immutable, JSON-serializable `FusedGraphIR` (with optional `coupled_activity_lut`, `stokes_pivot`, `discrete_jumps` hooks and `.npy` sidecar I/O), static finiteness/bounds/charge/inventory/consistency verification, fluent parameter transforms, runtime `WorldFieldParams`, 16-knot piecewise degree-5 barycentric `ChebyshevPolicyTable`, unified 4-tier `RecordingPolicy`, counter-based Philox-4x32-10 tape specification & fail-closed CPU generator, SM-wave-aligned L2/VRAM chunking (accounting for Hook A global LUT and Hook C per-cell SoA state), multi-GPU shard planning, and independent CPU auditing (`audit_batch` with `mode='study'|'quick'`, Hook B mechanical power closure, + cancelling-fault `verify_planted_fault`). |
+| `codegen.py` | Single fused CUDA C++17 graph emitter (`render_graph_header` / atomic `emit_graph_header`) with sanitized comment tokens, IEEE-754 hex constant tables, compiled sparse charge and active-cycle evaluators, straight-line non-site reaction blocks, pre-folded covalent site hypercube tables with per-site cofactor rate sums, deterministic CSR gather tables, Hook A–C `constexpr` & compact `__constant__` tables (`[1]` sentinels when disabled; never embeds Hook A LUT float payloads as C++ text), and strict `<= 52 KiB` `__constant__` budget enforcement. |
+| `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG, buffered proton capacitor, sentinel-safe warm-start multi-shaft rotary motor solver, 3D kinematics with zero-overhead EBCO Hook B shape storage, runtime `WorldFieldParams`, fail-closed `ChebyshevLookup`, unified device error codes `1..29`, and secant `ChannelHeat` (thread & warp). |
+| `kernels/lut_hook.cuh` | Hook A: L2-cached read-only (`__ldg`) 3D tensor-product nested-Horner polynomial coupled-activity lookup, `__noinline__` analytic pair & exact `3^K` contact-patch fallbacks, and split electrical-logistic + bound-fraction membrane-ion readout (`ION_READOUT_MODE == 1`). |
+| `kernels/hydro_5x5.cuh` | Hook B: 5×5 symmetric SPD Schur-complement assembly, unrolled register-resident 5×5 Cholesky-damped interior Newton solver (`stokes_pivot_solve`), `SO(3)` Rodrigues rigid-body kinematics with exact small-angle Taylor series and viscoelastic shear update (`stokes_pivot_travel`), and geodesic tangent parallel transport (`stokes_pivot_kick`). |
+| `kernels/discrete_jump.cuh` | Hook C: Hybrid continuous-ODE + discrete integer-molecule Poisson midpoint stepper with stateless SplitMix64 counter-addressed hazard channels, exact secant-reservoir detailed balance, deterministic tie-broken `warp_argmin`, coalesced SoA / warp-SMEM state management, and bounded forensic jump logs. |
+| `kernels/chem_graph_thread.cuh` | Coalesced SoA thread-per-cell chemical evaluator with zero large local stack arrays, Hook A coupled-activity & split ion readout wiring, Hook C continuous site-pair omission (`CONT_SITE_PAIRS_ACTIVE`), and algebraic 8-op fused pair kernel when individual site extents are not tracked. |
+| `kernels/chem_graph_warp.cuh` | 32-lane SMEM-resident zero-atomic chemical evaluator parallelizing all non-site reactions, 3-lane parallel Hook A LUT lookups, site write/erase pairs (or Hook C omission shrinking `WarpChemSmem::pair_net` to `[1]`), reductions, and chemical heat across the warp. |
+| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, direct Hook A/B GPU probe kernels (`cells_cf_probe_coupled_lut`, `cells_cf_probe_stokes_pivot`), persistent read-only device table upload/free (`cells_cf_upload_readonly_f64`, `cells_cf_free_readonly`), fail-closed on-GPU Philox-4x32-10 tape generation, full multi-step integrators with statically-gated Hook A–C wiring and `ACCUM_PHASES` (retaining `2^3 = 8` template instantiations), dynamic SMEM opt-in guard (`HOST_ERR_SMEM_EXCEEDED = -13`), thread-local `cudaGraph_t` capture, and separate CUDA-event timings. |
+| `engine.py` | Atomic header-body-hashed `.so` cache (zero NVCC recompile when only Hook A LUT coefficient values change), thread-safe per-device `CudaDeviceInfo` and persistent `_DeviceReadOnlyTables` caching with `close()` / context-manager lifecycle, pre-launch clock & shape validation, dynamic SM-aware auto-dispatch (`min(1024, 16 * sm_count)`), SM-wave-aligned chunking, unified 4-tier recording API (including Hook B viz channels `-20..-23` and bounded Hook C `max_jump_log`), `probe_coupled_lut` / `probe_stokes_pivot`, `decode_cuda_error`, fixed-motor-history Chebyshev calibration, and `MultiGpuFusedEngine`. |
 
 ## Dual-Dispatch Architecture
 
@@ -152,5 +156,100 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
   `minimum_biochemical_uM`) and non-negative reserves directly in `passed`,
   reconstructs bulk-pool increments and boundary work from `final_cycles` +
   `final_extents` under `mode="study"` (catching cancelling `heat + bath` faults),
+  verifies Hook B mechanical power closure (`|shaft_work_pJ - (fluid_heat_pJ +
+  hinge_heat_pJ + delta_elastic_storage_pJ)| < work_tol_pJ`),
   explicitly marks omitted checks under `mode="quick"`, and is timed separately
   from GPU runs.
+
+## Composable Physics Hooks (Hooks A, B, and C)
+
+All three physics hooks are optional `FusedGraphIR` fields (defaulting to `None`)
+compiled via `if constexpr` flags (`HAS_COUPLED_LUT`, `ION_READOUT_MODE`,
+`HAS_STOKES_PIVOT`, `HAS_DISCRETE_JUMPS`, `JUMP_REPLACES_SITE_PAIRS`) with
+empty-base-class storage mixins so disabled graphs retain **0-ULP bitwise parity**,
+zero struct growth, and zero register/spill regression. The template dispatch
+space remains strictly `2^3 = 8` instantiations (`TRACK_EXTENTS × FAST_LOG ×
+ACCUM_PHASES`).
+
+### Hook A: Coupled-Activity 3D Polynomial LUT & Split Ion Readout
+
+- **Specification (`CoupledActivityLutSpec`, `IonReadoutMode`):**
+  - `SignalingArrayParams.ion_readout_mode = 1` (`SPLIT_BOUND_FRACTION`) blends
+    electrical logistic and bound-sensor fraction readouts using neutral signed
+    weights and references (`ion_readout_elec_weight`, `ion_readout_bound_weight`,
+    `ion_readout_elec_ref`, `ion_readout_bound_ref`).
+  - `CoupledActivityLutSpec` stores a contiguous FP64 3D polynomial table
+    `[bins, bins, bins, 3, C(degree + 3, 3)]` (saved as a SHA-256-verified `.npy`
+    sidecar on JSON export, never embedded in `fused_graph.cuh` text) plus
+    `fallback_mode` (`FAIL_CLOSED = 0`, `CLAMP_BOUNDARY = 1`, `ANALYTIC_PAIR = 2`,
+    `EXACT_CONTACT_PATCH = 3`).
+- **Memory & Caching:** Uploaded once per `(FusedCudaEngine, device_id)` into
+  persistent read-only global memory (accessed via `__ldg` through the L2/RO cache,
+  accounted for in `plan_l2_batch_chunk(..., coupled_lut_bytes=...)`, bound before
+  CUDA Graph capture, and freed via `close()` / context manager). Because `_build()`
+  keys `.so` artifacts on non-comment header lines, updating raw `coeffs` values at
+  identical `(bins, degree, domain, fallback_mode)` hits the `.so` cache with zero
+  NVCC recompilation while `ir.sha256` preserves exact `coeffs_sha256` provenance.
+- **Warp Execution & Error Handling:** In `chem_graph_warp.cuh`, lanes `0..2`
+  evaluate the 3 sensor classes in parallel before `__syncwarp()`. Out-of-domain
+  queries under `FAIL_CLOSED` fail closed with `ERR_LUT_OUT_OF_DOMAIN = 24`; missing
+  device tables fail closed on host with `HOST_ERR_DEVICE_TABLE_MISSING = -14`.
+
+### Hook B: 5×5 Stokes-Pivot Hydrodynamics & `SO(3)` Rodrigues Kinematics
+
+- **Specification (`StokesPivotSpec`):** Requires `n_shafts == 5` (32 shaft
+  direction masks). Emits `10,592 B` (`10.34 KiB`) of `__constant__` tables
+  (`c_pivot_R[32][5][5]`, `c_pivot_body[32][2][5]`, `c_pivot_link[32][5]`,
+  `c_pivot_ratio[32]`, `c_pivot_axis[5][2]`, `c_pivot_drag[2]`) while shrinking
+  legacy motor hydrodynamics tables to `[1]` sentinels.
+- **Solver & Kinematics:** Register-resident unrolled 5×5 Cholesky-damped interior
+  Newton solver (`stokes_pivot_solve`) enforces residual, force/torque, power, and
+  per-shaft entropy closure before returning `PivotPoint` (failing closed with
+  `ERR_PIVOT_SOLVE_FAILED = 25`). `stokes_pivot_travel` advances position and the
+  orthonormal body frame `(h, tangent, h × tangent)` via exact small-angle
+  Rodrigues rotations plus exact exponential viscoelastic shear relaxation
+  (`shape[2]`). `stokes_pivot_kick` applies geodesic tangent parallel transport.
+- **Closure & Body-Frame Telemetry:** In viscoelastic mode, step-integrated hinge
+  work `fluid_viscous_pJ_s + (step_hinge_heat_pJ + delta_storage_pJ) / dt` is
+  booked into `mid.work`, preserving `< 1e-14 pJ` closure for both world free
+  energy and Hook B mechanical power balance. Under `ACCUM_PHASES`, `rotor_phase[0..4]`
+  integrates body-frame `rel_omega[k]` and `body_roll` integrates axial `spin`
+  (matching baseline convention); callers may pass orthonormal `initial_tangents`
+  and request extended viz channels `-20..-23` (`pivot_shape0`, `pivot_shape1`,
+  `elastic_storage_pJ`, `hinge_heat_pJ`) alongside `BatchResult.final_pivot_aux`.
+
+### Hook C: Hybrid Continuous-ODE + Discrete Integer-Molecule Jump Stepper
+
+- **Specification (`DiscreteJumpSpec`):** Compact `int16_t` / `int8_t` / `double`
+  `__constant__` topology tables (`~19 KiB` for 768 channels / 80 species / 48
+  groups); when `replaces_continuous_site_pairs=True`, continuous site pair and
+  pattern gather tables emit `[1]` sentinels (reclaiming `~15 KiB` of `__constant__`
+  memory and shrinking `WarpChemSmem::pair_net` to `[1]`), keeping total
+  `__constant__` usage under the enforced `52 KiB` (`MAX_CONSTANT_BYTES`) ceiling.
+- **Stepper & Determinism:** Stateless counter-addressed SplitMix64 thresholds
+  (`splitmix64_exp_threshold`), exact secant-reservoir half-transfer midpoint
+  propensities (`eval_jump_channel_propensity`), deterministic ascending-index
+  tie-broken `warp_argmin`, and integer-plus-fixed-remainder site updates
+  (`copies[s] * QUANTUM_UM + rem_conc[s]`) guarantee exact thread-vs-warp parity,
+  zero long-horizon concentration drift, and `< 1e-14 pJ` world energy closure
+  (allowing transiently negative single-jump fluctuation heat while checking
+  continuous physical heat non-negativity).
+- **SMEM & Forensics:** Warp mode embeds `WarpJumpSmem` inside `WarpSwimSmem` and
+  checks `sizeof(WarpSwimSmem) <= prop.sharedMemPerBlockOptin` before launch
+  (returning `HOST_ERR_SMEM_EXCEEDED = -13` if exceeded). Bounded per-cell jump
+  histories (`max_jump_log`) return `BatchResult.jump_logs` with explicit
+  `metadata["jump_log_overflow"]` and summary `BatchResult.final_jump_stats`.
+
+### Unified Hook Error Codes (`decode_cuda_error`)
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| `24` | `ERR_LUT_OUT_OF_DOMAIN` | Hook A LUT query outside `[domain_min, domain_max]` under `FAIL_CLOSED` (or non-finite evaluation). |
+| `25` | `ERR_PIVOT_SOLVE_FAILED` | Hook B 5×5 Cholesky/Newton solver failed convergence, SPD, force/torque, power, or heat closure. |
+| `26` | `ERR_JUMP_STEP_FAILED` | Hook C midpoint fixed-point refinement, non-negative copy guard, or hazard-overshoot check failed. |
+| `27` | `ERR_THINNED_TIME_NONMONOTONIC` | Reserved: non-monotonic thinned proposal timestamp. |
+| `28` | `ERR_SUPPORT_BOUND_VIOLATION` | Reserved: thinning local/reverse support-ratio bound exceeded. |
+| `29` | `ERR_DIRECTION_TAPE_INVALID` | Reserved: invalid imposed direction-tape token or transition. |
+| `-12` | `HOST_ERR_DIRECTION_TAPE_LENGTH` | Reserved: imposed direction-tape length mismatch. |
+| `-13` | `HOST_ERR_SMEM_EXCEEDED` | Warp kernel `sizeof(WarpSwimSmem)` exceeded `prop.sharedMemPerBlockOptin`. |
+| `-14` | `HOST_ERR_DEVICE_TABLE_MISSING` | Required persistent read-only device table pointer was null/missing. |

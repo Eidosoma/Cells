@@ -16,15 +16,29 @@ import pytest
 from cells.execution.cuda_fused import (
     DEFAULT_AUTO_WARP_MAX_BATCH,
     DEFAULT_VIZ_CHANNELS,
+    ERR_DIRECTION_TAPE_INVALID,
+    ERR_JUMP_STEP_FAILED,
+    ERR_LUT_OUT_OF_DOMAIN,
+    ERR_PIVOT_SOLVE_FAILED,
+    ERR_SUPPORT_BOUND_VIOLATION,
+    ERR_THINNED_TIME_NONMONOTONIC,
     EVENT_COL,
+    HOST_ERR_DEVICE_TABLE_MISSING,
+    HOST_ERR_DIRECTION_TAPE_LENGTH,
+    HOST_ERR_SMEM_EXCEEDED,
+    MAX_CONSTANT_BYTES,
     SCHEMA_VERSION,
     VIEW_ROW,
     ChebyshevPolicyTable,
+    CoupledActivityFallbackMode,
+    CoupledActivityLutSpec,
     CudaDeviceInfo,
     CudaExecutionError,
     CudaToolchainError,
+    DiscreteJumpSpec,
     FusedCudaEngine,
     FusedGraphIR,
+    IonReadoutMode,
     ModifierSpec,
     MultiGpuFusedEngine,
     PhiloxTapeSpec,
@@ -32,6 +46,7 @@ from cells.execution.cuda_fused import (
     PrecomputedTapes,
     PtxasDiagnostics,
     RecordingPolicy,
+    StokesPivotSpec,
     WorldFieldMode,
     WorldFieldParams,
     arch_profile_for,
@@ -39,9 +54,14 @@ from cells.execution.cuda_fused import (
     build_chebyshev_grid,
     build_minimal_swimmer_ir,
     compute_auto_warp_max_batch,
+    decode_cuda_error,
     default_motor_bound_rate,
     discover_cuda_candidates,
     emit_graph_header,
+    eval_coupled_activity_lut,
+    eval_jump_channel_propensity,
+    eval_poly3d_horner,
+    eval_split_ion_readout,
     generate_tapes_philox_cpu,
     has_cuda_gpu,
     has_cuda_toolchain,
@@ -51,15 +71,22 @@ from cells.execution.cuda_fused import (
     philox_u01,
     plan_device_shards,
     plan_l2_batch_chunk,
+    quaternions_from_heading_tangent,
     render_graph_header,
     resolve_kernel_mode,
     resolve_proposal_bound_rate,
     resolve_recording_policy,
     resolve_viz_channel_layout,
     resolve_world_and_bath,
+    solve_stokes_pivot,
+    splitmix64_u01,
+    step_hybrid_discrete_jump_cpu,
+    stokes_pivot_kick,
+    stokes_pivot_travel,
     validate_clocks,
 )
 from cells.execution.cuda_fused.engine import (
+    _build_cache_header_bytes,
     _partition_indices,
     _slice_tables_for_indices,
 )
@@ -1028,19 +1055,27 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
 
             def _eval_rhs(dev, b_sz, km, *rest) -> int:
                 rhs_launches.append((int(dev), int(b_sz), int(km)))
-                status_ptr = rest[-2]
+                status_ptr = rest[-3]
                 ct.memset(status_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
                 return 0
 
             def _run_traj(dev, b_sz, _world, _ni, _h, _st, _et, _ch, km, *rest) -> int:
                 traj_launches.append((int(dev), int(b_sz), int(km)))
-                err_ptr = rest[-2]
+                err_ptr = rest[-10]
                 ct.memset(err_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
+                return 0
+
+            def _upload_ro(dev, _ptr_in, _n_elems, dev_ptr_out) -> int:
+                dev_ptr_out._obj.value = 0x100000 + int(dev)
                 return 0
 
             self.cells_cf_get_device_count = _FakeFn(_get_dev_count)
             self.cells_cf_get_device_info = _FakeFn(_get_dev_info)
             self.cells_cf_generate_tapes = _FakeFn(lambda *args: 0)
+            self.cells_cf_upload_readonly_f64 = _FakeFn(_upload_ro)
+            self.cells_cf_free_readonly = _FakeFn(lambda *args: 0)
+            self.cells_cf_probe_coupled_lut = _FakeFn(lambda *args: 0)
+            self.cells_cf_probe_stokes_pivot = _FakeFn(lambda *args: 0)
             self.cells_cf_eval_rhs_batch = _FakeFn(_eval_rhs)
             self.cells_cf_run_trajectories_batch = _FakeFn(_run_traj)
 
@@ -1393,6 +1428,598 @@ def test_cpu_independent_audit_study_quick_and_cancelling_fault() -> None:
         extents, final_cycles=cycles, mode="study", view_row=VIEW_ROW,
     )
     assert not r_inf.passed
+
+
+def _make_hook_a_ir(
+    base_ir: FusedGraphIR,
+    *,
+    bins: int = 4,
+    degree: int = 3,
+    domain_min: float = 0.0,
+    bin_step: float = 0.25,
+    fallback_mode: int = int(CoupledActivityFallbackMode.FAIL_CLOSED),
+    ion_mode: int = int(IonReadoutMode.SPLIT_BOUND_FRACTION),
+    elec_weight: float = 0.7,
+    bound_weight: float = -0.3,
+    coeff_shift: float = 0.0,
+) -> FusedGraphIR:
+    orig_cnts = tuple(base_ir.signaling.class_site_counts)
+    if len(orig_cnts) == 2:
+        cnts3 = (orig_cnts[0], orig_cnts[1], 0)
+        ct_arr = np.array(
+            [base_ir.signaling.chain_totals[0], base_ir.signaling.chain_totals[1], 1.0],
+            dtype=np.float64,
+        )
+    else:
+        cnts3 = (0, 0, 0)
+        ct_arr = np.ones(3, dtype=np.float64)
+    sig3 = replace(
+        base_ir.signaling,
+        class_names=("cls0", "cls1", "cls2"),
+        class_site_counts=cnts3,
+        setpoint=np.array([0.5, 0.5, 0.5], dtype=np.float64),
+        abundance=np.array([0.4, 0.35, 0.25], dtype=np.float64),
+        mixture=np.eye(3, dtype=np.float64),
+        chain_totals=ct_arr,
+        budget=np.ones((3, 2), dtype=np.float64),
+        half_sat=np.ones((3, 2), dtype=np.float64),
+        ion_readout_mode=int(ion_mode),
+        ion_readout_elec_ref=0.5,
+        ion_readout_bound_ref=0.5,
+        ion_readout_elec_weight=float(elec_weight),
+        ion_readout_bound_weight=float(bound_weight),
+    )
+    sr3 = replace(
+        base_ir.signal_roles,
+        pmf_team_class=2,
+        proton_bound_idx=0,
+        proton_free_idx=1,
+    )
+    n_terms = math.comb(degree + 3, 3)
+    coeffs = np.zeros((bins, bins, bins, 3, n_terms), dtype=np.float64)
+    # Represent exact linear polynomial a_c(p) = clip_safe(0.2 + 0.6 * p_c + coeff_shift)
+    # Monomial order: (0,0,0)=0, (0,0,1)=1 (w), (0,1,0)=degree+1 (v), (1,0,0)=comb(degree+2,2) (u)
+    idx_w = 1
+    idx_v = degree + 1
+    idx_u = math.comb(degree + 2, 2)
+    half = 0.5 * bin_step
+    for ix in range(bins):
+        cx = domain_min + ix * bin_step + half
+        for iy in range(bins):
+            cy = domain_min + iy * bin_step + half
+            for iz in range(bins):
+                cz = domain_min + iz * bin_step + half
+                coeffs[ix, iy, iz, 0, 0] = 0.2 + 0.6 * cx + coeff_shift
+                coeffs[ix, iy, iz, 0, idx_u] = 0.6 * half
+                coeffs[ix, iy, iz, 1, 0] = 0.2 + 0.6 * cy + coeff_shift
+                coeffs[ix, iy, iz, 1, idx_v] = 0.6 * half
+                coeffs[ix, iy, iz, 2, 0] = 0.2 + 0.6 * cz + coeff_shift
+                coeffs[ix, iy, iz, 2, idx_w] = 0.6 * half
+    cw = (
+        np.array([0.4, 0.35, 0.25], dtype=np.float64)
+        if fallback_mode
+        in (
+            int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+            int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+        )
+        else None
+    )
+    lut = CoupledActivityLutSpec(
+        bins=bins,
+        degree=degree,
+        domain_min=domain_min,
+        bin_step=bin_step,
+        coord_offset=half,
+        coord_scale=half,
+        coeffs=coeffs,
+        fallback_mode=fallback_mode,
+        patch_size=3
+        if fallback_mode == int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH)
+        else 0,
+        correlation_rho=0.25 if cw is not None else 0.0,
+        class_weights=cw,
+    )
+    return replace(base_ir, signaling=sig3, signal_roles=sr3, coupled_activity_lut=lut)._rehash()
+
+
+def _make_hook_b_ir(base_ir: FusedGraphIR, *, viscoelastic: bool = False) -> FusedGraphIR:
+    R = np.zeros((32, 5, 5), dtype=np.float64)
+    body = np.zeros((32, 2, 5), dtype=np.float64)
+    link = np.zeros((32, 5), dtype=np.float64)
+    ratio = np.full(32, 0.5, dtype=np.float64)
+    for m in range(32):
+        R[m] = np.eye(5) * 0.08 + 0.004 * np.ones((5, 5))
+        body[m, 0] = 0.025
+        body[m, 1] = -0.004
+        for s in range(5):
+            link[m, s] = 0.015 if ((m >> s) & 1) else -0.015
+    ang = np.linspace(0.0, 2.0 * np.pi, 5, endpoint=False)
+    axes = np.column_stack([np.cos(ang), np.sin(ang)]).astype(np.float64)
+    drag = np.array([1.2, 0.8], dtype=np.float64)
+    piv = StokesPivotSpec(
+        resistance_matrix=R,
+        body_velocity_map=body,
+        pivot_link=link,
+        pivot_ratio=ratio,
+        shaft_axes=axes,
+        pivot_drag=drag,
+        viscoelastic_tau_s=0.05 if viscoelastic else 0.0,
+        viscoelastic_stiffness=2.5 if viscoelastic else 0.0,
+    )
+    return replace(base_ir, stokes_pivot=piv)._rehash()
+
+
+def _make_hook_c_ir(base_ir: FusedGraphIR) -> FusedGraphIR:
+    # Build discrete jump channels aligned with the IR's exact molecule quantum
+    # (1000.0 / capacitor.ions) and exact detailed balance.
+    n_classes = len(base_ir.signaling.setpoint)
+    q_uM = 1000.0 / float(base_ir.capacitor.ions)
+    if base_ir.n_pairs > 0 and base_ir.signal_roles.site_first >= 0:
+        sr = base_ir.signal_roles
+        rx_w = base_ir.reactions[sr.write_first]
+        rx_e = base_ir.reactions[sr.write_first + 1]
+        lo_sp, don_sp = int(rx_w.reactants[0]), int(rx_w.reactants[1])
+        hi_sp, byp_sp = int(rx_w.products[0]), int(rx_w.products[1])
+        ecs_sp, epr_sp = int(rx_e.reactants[1]), int(rx_e.products[1])
+        cp_lo = max(1, int(math.floor(base_ir.signal0[lo_sp] / q_uM)) - 1)
+        cp_hi = max(1, int(math.floor(base_ir.signal0[hi_sp] / q_uM)) - 1)
+        acc_w = float(base_ir.signaling.site_access[0])
+        acc_e = float(base_ir.signaling.site_access[1])
+        dj = DiscreteJumpSpec(
+            species_indices=np.array([lo_sp, hi_sp], dtype=np.int32),
+            initial_copies=np.array([cp_lo, cp_hi], dtype=np.int32),
+            molecule_quantum_uM=q_uM,
+            src_species=np.array([0, 1, 1, 0], dtype=np.int32),
+            dst_species=np.array([1, 0, 0, 1], dtype=np.int32),
+            cofactor_in=np.array([don_sp, byp_sp, ecs_sp, epr_sp], dtype=np.int32),
+            cofactor_out=np.array([byp_sp, don_sp, epr_sp, ecs_sp], dtype=np.int32),
+            rate_const=np.array(
+                [
+                    acc_w * rx_w.k_fwd / q_uM,
+                    acc_w * rx_w.k_rev / q_uM,
+                    acc_e * rx_e.k_fwd / q_uM,
+                    acc_e * rx_e.k_rev / q_uM,
+                ],
+                dtype=np.float64,
+            ),
+            team_class=np.array([0, 0, 0, 0], dtype=np.int32),
+            direction=np.array([0, 0, 1, 1], dtype=np.int8),
+            is_reverse=np.array([0, 1, 0, 1], dtype=np.int8),
+            parent_rxn_id=np.array(
+                [sr.write_first, sr.write_first, sr.write_first + 1, sr.write_first + 1],
+                dtype=np.int32,
+            ),
+            parent_rxn_sign=np.array([1, -1, 1, -1], dtype=np.int8),
+            channel_group=np.array([0, 0, 0, 0], dtype=np.int32),
+            n_activity_groups=1,
+            group_team_class=np.array([0], dtype=np.int32),
+            group_shift_delta=np.zeros((1, n_classes), dtype=np.float64),
+            replaces_continuous_site_pairs=True,
+        )
+    else:
+        rx0 = base_ir.reactions[0]
+        sp0 = int(rx0.reactants[0])
+        sp1 = int(rx0.products[0])
+        cin0 = int(rx0.reactants[1]) if len(rx0.reactants) > 1 else -1
+        cout0 = int(rx0.products[1]) if len(rx0.products) > 1 else -1
+        cp0 = max(1, int(math.floor(base_ir.signal0[sp0] / q_uM)) - 1)
+        cp1 = max(1, int(math.floor(base_ir.signal0[sp1] / q_uM)) - 1)
+        k_fwd = float(rx0.k_fwd)
+        k_rev = float(rx0.k_rev)
+        dj = DiscreteJumpSpec(
+            species_indices=np.array([sp0, sp1], dtype=np.int32),
+            initial_copies=np.array([cp0, cp1], dtype=np.int32),
+            molecule_quantum_uM=q_uM,
+            src_species=np.array([0, 1], dtype=np.int32),
+            dst_species=np.array([1, 0], dtype=np.int32),
+            cofactor_in=np.array([cin0, cout0], dtype=np.int32),
+            cofactor_out=np.array([cout0, cin0], dtype=np.int32),
+            rate_const=np.array([k_fwd / q_uM, k_rev / q_uM], dtype=np.float64),
+            team_class=np.array([0, 0], dtype=np.int32),
+            direction=np.array([0, 0], dtype=np.int8),
+            is_reverse=np.array([0, 1], dtype=np.int8),
+            parent_rxn_id=np.array([0, 0], dtype=np.int32),
+            parent_rxn_sign=np.array([1, -1], dtype=np.int8),
+            channel_group=np.array([0, 0], dtype=np.int32),
+            n_activity_groups=1,
+            group_team_class=np.array([0], dtype=np.int32),
+            group_shift_delta=np.zeros((1, n_classes), dtype=np.float64),
+            replaces_continuous_site_pairs=True,
+        )
+    return replace(base_ir, discrete_jumps=dj)._rehash()
+
+
+def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> None:
+    base = build_minimal_swimmer_ir(include_site_classes=True)
+    base_no_sites = build_minimal_swimmer_ir(include_site_classes=False)
+    ir_a = _make_hook_a_ir(base_no_sites)
+    ir_b_rigid = _make_hook_b_ir(base, viscoelastic=False)
+    ir_b_visco = _make_hook_b_ir(base, viscoelastic=True)
+    ir_c = _make_hook_c_ir(base)
+    ir_abc = _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True))
+
+    for label, ir_cand in (
+        ("A", ir_a),
+        ("B_rigid", ir_b_rigid),
+        ("B_visco", ir_b_visco),
+        ("C", ir_c),
+        ("ABC", ir_abc),
+    ):
+        rep = ir_cand.verify()
+        assert rep.ok, f"Hook {label} verify failed: {rep.errors}"
+
+    # Refusals on malformed Hook A, B, C specs
+    bad_ion = replace(
+        base_no_sites,
+        signaling=replace(base_no_sites.signaling, ion_readout_mode=9),
+    )
+    assert not bad_ion.verify().ok
+
+    bad_lut_no_coeffs = replace(
+        ir_a,
+        coupled_activity_lut=replace(
+            ir_a.coupled_activity_lut,  # type: ignore[arg-type]
+            coeffs=None,
+            coeffs_sha256="",
+            fallback_mode=int(CoupledActivityFallbackMode.FAIL_CLOSED),
+        ),
+    )
+    assert not bad_lut_no_coeffs.verify().ok
+
+    bad_lut_sha = replace(
+        ir_a,
+        coupled_activity_lut=replace(
+            ir_a.coupled_activity_lut,  # type: ignore[arg-type]
+            coeffs_sha256="0" * 64,
+        ),
+    )
+    assert not bad_lut_sha.verify().ok
+
+    bad_R = ir_b_rigid.stokes_pivot.resistance_matrix.copy()  # type: ignore[union-attr]
+    bad_R[0] = -np.eye(5)
+    bad_piv = replace(
+        ir_b_rigid,
+        stokes_pivot=replace(ir_b_rigid.stokes_pivot, resistance_matrix=bad_R),  # type: ignore[arg-type]
+    )
+    assert not bad_piv.verify().ok
+
+    bad_visco = replace(
+        ir_b_rigid,
+        stokes_pivot=replace(
+            ir_b_rigid.stokes_pivot,  # type: ignore[arg-type]
+            viscoelastic_tau_s=0.05,
+            viscoelastic_stiffness=0.0,
+        ),
+    )
+    assert not bad_visco.verify().ok
+
+    bad_dj = replace(
+        ir_c,
+        discrete_jumps=replace(
+            ir_c.discrete_jumps,  # type: ignore[arg-type]
+            initial_copies=np.full(
+                ir_c.discrete_jumps.n_jump_species,  # type: ignore[union-attr]
+                -1,
+                dtype=np.int32,
+            ),
+        ),
+    )
+    assert not bad_dj.verify().ok
+
+    # JSON + .npy sidecar round-trip and tamper refusal
+    json_path = tmp_path / "hook_abc.json"
+    ir_abc.export_json(json_path, save_external_tables=True)
+    reloaded = FusedGraphIR.load_json(json_path)
+    assert reloaded.verify().ok
+    assert reloaded.sha256 == ir_abc.sha256
+    assert reloaded.coupled_activity_lut is not None and ir_abc.coupled_activity_lut is not None
+    assert reloaded.coupled_activity_lut.coeffs_sha256 == ir_abc.coupled_activity_lut.coeffs_sha256
+    assert np.array_equal(reloaded.coupled_activity_lut.coeffs, ir_abc.coupled_activity_lut.coeffs)
+    assert reloaded.stokes_pivot is not None and ir_abc.stokes_pivot is not None
+    assert np.array_equal(
+        reloaded.stokes_pivot.resistance_matrix, ir_abc.stokes_pivot.resistance_matrix
+    )
+    assert reloaded.discrete_jumps is not None and ir_abc.discrete_jumps is not None
+    assert np.array_equal(reloaded.discrete_jumps.rate_const, ir_abc.discrete_jumps.rate_const)
+
+    # Tampering sidecar .npy bytes fails closed on load_json()
+    sidecar_files = list(tmp_path.glob("*.npy"))
+    assert sidecar_files, "Expected external .npy sidecar for Hook A LUT coeffs"
+    arr_tamper = np.load(sidecar_files[0])
+    arr_tamper.flat[0] += 1.0
+    np.save(sidecar_files[0], arr_tamper)
+    with pytest.raises(ValueError, match="SHA-256"):
+        FusedGraphIR.load_json(json_path)
+
+    # Codegen checks: disabled vs enabled, zero raw LUT text, cache stability, <= 52 KiB guard
+    hdr_base = render_graph_header(base)
+    assert "constexpr int HAS_COUPLED_LUT = 0;" in hdr_base
+    assert "constexpr int HAS_STOKES_PIVOT = 0;" in hdr_base
+    assert "constexpr int HAS_DISCRETE_JUMPS = 0;" in hdr_base
+    assert "constexpr int ION_READOUT_MODE = 0;" in hdr_base
+
+    ir_a_shifted = _make_hook_a_ir(base_no_sites, coeff_shift=0.05)
+    assert ir_a_shifted.sha256 != ir_a.sha256
+    hdr_a1 = render_graph_header(ir_a)
+    hdr_a2 = render_graph_header(ir_a_shifted)
+    assert "constexpr int HAS_COUPLED_LUT = 1;" in hdr_a1
+    assert "constexpr int ION_READOUT_MODE = 1;" in hdr_a1
+    assert "c_lut_coeffs" not in hdr_a1
+    # Mutating ONLY lut.coeffs values yields byte-identical header body -> zero NVCC recompile!
+    assert _build_cache_header_bytes(hdr_a1) == _build_cache_header_bytes(hdr_a2)
+
+    hdr_b = render_graph_header(ir_b_visco)
+    assert "constexpr int HAS_STOKES_PIVOT = 1;" in hdr_b
+    assert "c_pivot_R[32][5][5]" in hdr_b
+    assert "c_grouped[1]" in hdr_b
+
+    hdr_c = render_graph_header(ir_c)
+    assert "constexpr int HAS_DISCRETE_JUMPS = 1;" in hdr_c
+    assert "constexpr int JUMP_REPLACES_SITE_PAIRS = 1;" in hdr_c
+    assert "c_pair_lo[1]" in hdr_c and "c_pat_pair[1][1]" in hdr_c
+
+    hdr_abc = render_graph_header(ir_abc)
+    m_cb = re.search(r"total_constant_bytes=(\d+)", hdr_abc)
+    assert m_cb is not None and int(m_cb.group(1)) <= MAX_CONSTANT_BYTES
+
+    # Constant-memory budget refusal (> 52 KiB)
+    huge_ch = 3500
+    rx0_ns = base_no_sites.reactions[0]
+    cin_ns = int(rx0_ns.reactants[1]) if len(rx0_ns.reactants) > 1 else -1
+    cout_ns = int(rx0_ns.products[1]) if len(rx0_ns.products) > 1 else -1
+    dj_huge = DiscreteJumpSpec(
+        species_indices=np.array(
+            [int(rx0_ns.reactants[0]), int(rx0_ns.products[0])], dtype=np.int32
+        ),
+        initial_copies=np.array([10, 10], dtype=np.int32),
+        molecule_quantum_uM=1000.0 / float(base_no_sites.capacitor.ions),
+        src_species=np.zeros(huge_ch, dtype=np.int32),
+        dst_species=np.ones(huge_ch, dtype=np.int32),
+        cofactor_in=np.full(huge_ch, cin_ns, dtype=np.int32),
+        cofactor_out=np.full(huge_ch, cout_ns, dtype=np.int32),
+        rate_const=np.ones(huge_ch, dtype=np.float64),
+        team_class=np.zeros(huge_ch, dtype=np.int32),
+        direction=np.zeros(huge_ch, dtype=np.int8),
+        is_reverse=np.zeros(huge_ch, dtype=np.int8),
+        parent_rxn_id=np.zeros(huge_ch, dtype=np.int32),
+        parent_rxn_sign=np.ones(huge_ch, dtype=np.int8),
+        channel_group=np.zeros(huge_ch, dtype=np.int32),
+        n_activity_groups=1,
+        group_team_class=np.array([0], dtype=np.int32),
+        group_shift_delta=np.zeros((1, 1), dtype=np.float64),
+        replaces_continuous_site_pairs=True,
+    )
+    ir_huge = replace(base_no_sites, discrete_jumps=dj_huge)._rehash()
+    with pytest.raises(ValueError, match="52 KiB"):
+        render_graph_header(ir_huge)
+
+    # plan_l2_batch_chunk accounts for Hook A LUT bytes and Hook C per-cell SoA bytes
+    p0 = plan_l2_batch_chunk(
+        base.n_internal, base.n_ports, base.n_pools, base.n_cycles,
+        base.n_reactions, base.n_shafts, 64,
+    )
+    p_ac = plan_l2_batch_chunk(
+        base.n_internal, base.n_ports, base.n_pools, base.n_cycles,
+        base.n_reactions, base.n_shafts, 64,
+        coupled_lut_bytes=54_743_040,
+        n_jump_channels=768,
+        n_jump_species=80,
+        max_jump_log=128,
+        has_stokes_pivot=True,
+    )
+    assert p_ac.vram_bytes_per_cell > p0.vram_bytes_per_cell + 12 * (768 + 80)
+
+    # Extended Hook B viz channels -20..-23 & unified error decoder
+    _, ch_names, col_ids, _ = resolve_viz_channel_layout(
+        RecordingPolicy(
+            tier="viz",
+            viz_channels=(
+                "x", "pivot_shape0", "pivot_shape1", "elastic_storage_pJ", "hinge_heat_pJ",
+            ),
+        ),
+        n_shafts=5,
+        n_frames=80,
+    )
+    assert ch_names == ("x", "pivot_shape0", "pivot_shape1", "elastic_storage_pJ", "hinge_heat_pJ")
+    assert col_ids[1:].tolist() == [-20, -21, -22, -23]
+    for code in (
+        ERR_LUT_OUT_OF_DOMAIN,
+        ERR_PIVOT_SOLVE_FAILED,
+        ERR_JUMP_STEP_FAILED,
+        ERR_THINNED_TIME_NONMONOTONIC,
+        ERR_SUPPORT_BOUND_VIOLATION,
+        ERR_DIRECTION_TAPE_INVALID,
+        HOST_ERR_DIRECTION_TAPE_LENGTH,
+        HOST_ERR_SMEM_EXCEEDED,
+        HOST_ERR_DEVICE_TABLE_MISSING,
+    ):
+        assert "Unknown" not in decode_cuda_error(code)
+
+    # Hook B audit_batch mechanical power closure pass, planted fault refusal, and unmeasured flag
+    sx = ir_b_visco.signal0.copy()
+    sd = ir_b_visco.start_delta.copy()
+    fv = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv[0, VIEW_ROW["voltage_mV"]] = ir_b_visco.capacitor.v0 * 1000.0
+    fv[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(sx))
+    fv[0, VIEW_ROW["shaft_work_pJ"]] = 1.5
+    fv[0, VIEW_ROW["fluid_heat_pJ"]] = 1.0
+    fv[0, VIEW_ROW["bath_pJ"]] = 1.5  # balances world energy (shaft_work - bath == 0)
+
+    ok_mech = ir_b_visco.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], None,
+        mode="quick", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.array([0.3]),
+        elastic_storage_pJ=np.array([0.2]),
+    )
+    assert ok_mech.passed and ok_mech.max_mechanical_work_pJ == pytest.approx(0.0, abs=1e-15)
+
+    bad_mech = ir_b_visco.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], None,
+        mode="quick", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.array([0.3 + 1e-6]),
+        elastic_storage_pJ=np.array([0.2]),
+    )
+    assert not bad_mech.passed and bad_mech.max_mechanical_work_pJ >= 1e-6 - 1e-15
+
+    unmeas_mech = ir_b_visco.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], None,
+        mode="quick", view_row=VIEW_ROW,
+    )
+    assert unmeas_mech.max_mechanical_work_pJ is None
+    assert "mechanical_work_pJ" in unmeas_mech.unmeasured_checks
+
+
+def test_hooks_a_b_c_cpu_reference_primitives() -> None:
+    base_no_sites = build_minimal_swimmer_ir(include_site_classes=False)
+    ir_a = _make_hook_a_ir(
+        base_no_sites, fallback_mode=int(CoupledActivityFallbackMode.FAIL_CLOSED)
+    )
+    assert ir_a.coupled_activity_lut is not None and ir_a.coupled_activity_lut.coeffs is not None
+
+    # Hook A: 3D Horner exactness + split ion readout + analytic & contact-patch fallbacks
+    rng = np.random.default_rng(7)
+    for _ in range(10):
+        p = rng.uniform(0.01, 0.99, size=3)
+        a_lut = eval_coupled_activity_lut(p, ir_a.coupled_activity_lut)
+        assert np.allclose(a_lut, 0.2 + 0.6 * p, rtol=0.0, atol=1e-14)
+    with pytest.raises(ValueError):
+        eval_coupled_activity_lut(np.array([-0.1, 0.5, 0.5]), ir_a.coupled_activity_lut)
+
+    c_poly = rng.uniform(-1.0, 1.0, size=math.comb(3 + 3, 3))
+    u, v, w = 0.2, -0.3, 0.4
+    explicit = 0.0
+    idx = 0
+    for i in range(4):
+        for j in range(4 - i):
+            for k in range(4 - i - j):
+                explicit += c_poly[idx] * (u**i) * (v**j) * (w**k)
+                idx += 1
+    assert eval_poly3d_horner(c_poly, 3, u, v, w) == pytest.approx(explicit, abs=1e-15)
+    assert eval_split_ion_readout(0.6, 3.0, 1.0, 0.5, 0.5, 0.7, -0.3) == pytest.approx(
+        0.7 * 0.1 - 0.3 * 0.25, abs=1e-15
+    )
+
+    ir_a_pair = _make_hook_a_ir(
+        base_no_sites, fallback_mode=int(CoupledActivityFallbackMode.ANALYTIC_PAIR)
+    )
+    ir_a_patch = _make_hook_a_ir(
+        base_no_sites, fallback_mode=int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH)
+    )
+    assert ir_a_pair.coupled_activity_lut is not None
+    assert ir_a_patch.coupled_activity_lut is not None
+    # Query at rho=0.25 with coeffs=None tests pure fallback paths
+    lut_pair_only = replace(ir_a_pair.coupled_activity_lut, coeffs=None, coeffs_sha256="")
+    lut_patch_only = replace(ir_a_patch.coupled_activity_lut, coeffs=None, coeffs_sha256="")
+    a_pair = eval_coupled_activity_lut(np.array([0.3, 0.5, 0.7]), lut_pair_only)
+    a_patch = eval_coupled_activity_lut(np.array([0.3, 0.5, 0.7]), lut_patch_only)
+    assert np.all((a_pair > 0.0) & (a_pair < 1.0)) and np.all((a_patch > 0.0) & (a_patch < 1.0))
+
+    # Hook B: 32-mask Cholesky Newton (rigid & viscoelastic), SO(3) Rodrigues, kick, quaternion
+    ir_b_v = _make_hook_b_ir(base_no_sites, viscoelastic=True)
+    assert ir_b_v.stokes_pivot is not None
+    cap, mot = ir_b_v.capacitor, ir_b_v.motor
+    for mask in range(32):
+        active = [(mask >> s) & 1 for s in range(5)]
+        pt = solve_stokes_pivot(
+            ir_b_v.stokes_pivot,
+            active,
+            sum(active),
+            drv=6.0,
+            h_free_mM=1e-4,
+            shape=np.array([0.02, -0.01]),
+            attempt_s=mot.attempt_s,
+            intermediate=mot.intermediate,
+            pause_factor=mot.pause_factor,
+            angle=mot.angle,
+            ions=cap.ions,
+            kb_pJ=cap.kb_pJ,
+        )
+        assert pt.max_residual < 1e-14
+        x0 = np.zeros(3)
+        h0 = np.array([1.0, 0.0, 0.0])
+        t0 = np.array([0.0, 1.0, 0.0])
+        sh0 = np.array([0.02, -0.01])
+        x1, h1, t1, sh1, d_st, h_heat = stokes_pivot_travel(
+            x0, h0, t0, sh0, pt, 0.002, ir_b_v.stokes_pivot, kb_pJ=cap.kb_pJ
+        )
+        assert abs(np.linalg.norm(h1) - 1.0) < 1e-14
+        assert abs(np.linalg.norm(t1) - 1.0) < 1e-14
+        assert abs(float(np.dot(h1, t1))) < 1e-14
+        assert h_heat >= 0.0 and np.all(np.isfinite(x1)) and sh1.shape == (2,)
+        # Exact exponential hinge work identity
+        piv_v = ir_b_v.stokes_pivot
+        k_eff = piv_v.viscoelastic_stiffness * float(piv_v.pivot_drag[1])
+        phi_exp = -math.expm1(-0.002 / piv_v.viscoelastic_tau_s)
+        expected_w = phi_exp * k_eff * float(np.dot(pt.shape_target, pt.shape_target - sh0))
+        expected_w *= cap.kb_pJ
+        assert (d_st + h_heat) == pytest.approx(expected_w, rel=1e-12, abs=1e-15)
+        hk, tk = stokes_pivot_kick(h1, t1, dtheta=0.15, azimuth=1.2)
+        assert abs(np.linalg.norm(hk) - 1.0) < 1e-14 and abs(float(np.dot(hk, tk))) < 1e-14
+        q_xyzw = quaternions_from_heading_tangent(hk[None, :], tk[None, :])[0]
+        assert abs(np.linalg.norm(q_xyzw) - 1.0) < 1e-14
+
+    # Hook C: SplitMix64 determinism, discrete detailed balance, and CPU hybrid midpoint step
+    u_a = splitmix64_u01(12345, 7, 3, 99)
+    u_b = splitmix64_u01(12345, 7, 3, 99)
+    assert u_a == u_b and 0.0 < u_a < 1.0
+
+    ir_c = _make_hook_c_ir(base_no_sites)
+    assert ir_c.discrete_jumps is not None
+    dj = ir_c.discrete_jumps
+    x0_c = ir_c.signal0.copy()
+    p0_c = np.full(ir_c.n_ports, 100.0, dtype=np.float64)
+    g_act = np.array([0.4], dtype=np.float64)
+    wf = np.ones((1, 2), dtype=np.float64)
+    r_fwd = eval_jump_channel_propensity(
+        dj, 0, x0_c, p0_c, dj.initial_copies, g_act,
+        workload_factor=wf, erase_enzyme_conc=1.0,
+    )
+    # After 1 forward jump, reverse propensity satisfies exact discrete detailed balance
+    x1_c = x0_c.copy()
+    sp0, sp1 = int(dj.species_indices[0]), int(dj.species_indices[1])
+    x1_c[sp0] -= dj.molecule_quantum_uM
+    x1_c[sp1] += dj.molecule_quantum_uM
+    cp1 = dj.initial_copies.copy()
+    cp1[0] -= 1
+    cp1[1] += 1
+    r_rev = eval_jump_channel_propensity(
+        dj, 1, x1_c, p0_c, cp1, g_act,
+        workload_factor=wf, erase_enzyme_conc=1.0,
+    )
+    assert r_fwd > 0.0 and r_rev > 0.0
+    # Secant chemical potential diff for (sp0 + cin -> sp1 + cout) equals k_B T * ln(r_fwd / r_rev)
+    q = dj.molecule_quantum_uM
+    cin0, cout0 = int(dj.cofactor_in[0]), int(dj.cofactor_out[0])
+    s1_ent = (x1_c[sp1] * math.log(x1_c[sp1]) - x0_c[sp1] * math.log(x0_c[sp1])) / q - 1.0
+    s0_ent = (x0_c[sp0] * math.log(x0_c[sp0]) - x1_c[sp0] * math.log(x1_c[sp0])) / q - 1.0
+    dG_kt = (ir_c.signal_mu[sp1] + s1_ent) - (ir_c.signal_mu[sp0] + s0_ent)
+    if cin0 >= ir_c.n_internal:
+        dG_kt -= ir_c.signal_mu[cin0] + math.log(p0_c[cin0 - ir_c.n_internal])
+    if cout0 >= ir_c.n_internal:
+        dG_kt += ir_c.signal_mu[cout0] + math.log(p0_c[cout0 - ir_c.n_internal])
+    assert math.log(r_fwd / r_rev) == pytest.approx(-dG_kt, rel=1e-12, abs=1e-12)
+
+    # Single CPU hybrid step conserves total copy count sp0 + sp1 exactly
+    res_step = step_hybrid_discrete_jump_cpu(
+        dj,
+        h_chem=0.005,
+        t_start=0.0,
+        x=x0_c.copy(),
+        p_mid=p0_c,
+        copies=dj.initial_copies.copy(),
+        rem_conc=x0_c[dj.species_indices] - dj.initial_copies * dj.molecule_quantum_uM,
+        remaining=np.array([0.05, 0.05], dtype=np.float64),
+        fired=np.zeros(2, dtype=np.uint32),
+        signal_mu=ir_c.signal_mu,
+        port_external=ir_c.port_external,
+        gibbs_scale=ir_c.capacitor.gibbs_scale,
+        prng_key=77,
+        eval_cont_rhs=lambda _x, _p: np.zeros(ir_c.n_internal + ir_c.n_ports, dtype=np.float64),
+        eval_group_modifiers=lambda _x, _p: (g_act, wf, 1.0),
+    )
+    assert int(np.sum(res_step.copies)) == int(np.sum(dj.initial_copies))
+    assert math.isfinite(res_step.disc_signal_pJ)
 
 
 # ============================================================================
@@ -2118,3 +2745,192 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
         )
     with pytest.raises(CudaExecutionError):
         MultiGpuFusedEngine(ir, devices=(99,), cache_dir=cache)
+
+
+@pytest.mark.skipif(
+    not _has_cuda_l4(),
+    reason="Requires CUDA toolkit + NVIDIA GPU",
+)
+def test_cuda_l4_hooks_a_b_c_parity(tmp_path: Path) -> None:
+    cache = tmp_path / "cuda_hooks_cache"
+    base = build_minimal_swimmer_ir(name="hooks_base_sites", include_site_classes=True)
+    base_no_sites = build_minimal_swimmer_ir(name="hooks_base_nosites", include_site_classes=False)
+    world_const = WorldFieldParams.constant_bath(18.5)
+    keys = [101, 202, 303, 404]
+
+    # 1. Hook A: 10,000-point probe parity + eval_rhs + trajectory + OOB err=24
+    ir_a = _make_hook_a_ir(
+        base_no_sites,
+        bins=4,
+        degree=3,
+        domain_min=0.0,
+        bin_step=0.25,
+        fallback_mode=int(CoupledActivityFallbackMode.FAIL_CLOSED),
+        ion_mode=int(IonReadoutMode.SPLIT_BOUND_FRACTION),
+        elec_weight=0.7,
+        bound_weight=-0.3,
+    )
+    with FusedCudaEngine(ir_a, default_world=world_const, fmad=True, cache_dir=cache) as eng_a:
+        assert ir_a.coupled_activity_lut is not None
+        rng = np.random.default_rng(17)
+        pts = rng.uniform(0.01, 0.99, size=(10_000, 3))
+        gpu_a, st_a = eng_a.probe_coupled_lut(pts)
+        assert np.all(st_a == 0)
+        cpu_a = np.array([eval_coupled_activity_lut(p, ir_a.coupled_activity_lut) for p in pts])
+        assert np.max(np.abs(gpu_a - cpu_a)) < 1e-13
+
+        # Out-of-domain query fails closed with ERR_LUT_OUT_OF_DOMAIN = 24
+        oob = np.array([[-0.05, 0.5, 0.5], [0.5, 1.05, 0.5]], dtype=np.float64)
+        _, st_oob = eng_a.probe_coupled_lut(oob)
+        assert np.all(st_oob == ERR_LUT_OUT_OF_DOMAIN)
+
+        # eval_rhs thread vs warp parity with Hook A active
+        x_rhs = np.tile(ir_a.signal0[None, :], (4, 1))
+        d_rhs = np.tile(ir_a.start_delta[None, :], (4, 1))
+        dir_rhs = np.zeros((4, ir_a.n_shafts), dtype=np.float64)
+        noise_rhs = np.zeros(4, dtype=np.float64)
+        drv_th, rts_th, ext_th, st_th, _ = eng_a.eval_rhs(
+            x_rhs, d_rhs, np.full(4, 18.5), dir_rhs, noise_rhs, kernel_mode="thread"
+        )
+        drv_wp, rts_wp, ext_wp, st_wp, _ = eng_a.eval_rhs(
+            x_rhs, d_rhs, np.full(4, 18.5), dir_rhs, noise_rhs, kernel_mode="warp"
+        )
+        assert np.all(st_th == 0) and np.all(st_wp == 0)
+        assert np.allclose(drv_th, drv_wp, rtol=1e-13, atol=1e-14)
+        assert np.allclose(rts_th, rts_wp, rtol=1e-13, atol=1e-14)
+        assert np.allclose(ext_th, ext_wp, rtol=1e-13, atol=1e-14)
+
+        for kmode in ("thread", "warp"):
+            ra = eng_a.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, seconds=0.125, tier="study", kernel_mode=kmode,
+            )
+            aud_a = ir_a.audit_batch(
+                ir_a.signal0, ir_a.start_delta, ra.final_view, ra.final_delta,
+                ra.final_x, ra.final_extents, final_cycles=ra.final_cycles,
+                mode="study", view_row=VIEW_ROW,
+            )
+            assert aud_a.passed and aud_a.max_world_pJ < 1e-14
+
+    # 2. Hook B: 32-mask probe parity + rigid/viscoelastic trajectories + SO(3) + @3 pose + closure
+    for visco in (False, True):
+        ir_b = _make_hook_b_ir(base, viscoelastic=visco)
+        assert ir_b.stokes_pivot is not None
+        with FusedCudaEngine(ir_b, default_world=world_const, fmad=True, cache_dir=cache) as eng_b:
+            masks = np.arange(32, dtype=np.int32)
+            drv = np.full(32, 6.0, dtype=np.float64)
+            free_h = np.full(32, 1e-4, dtype=np.float64)
+            sh = np.tile(np.array([[0.02, -0.01]]), (32, 1)) if visco else np.zeros((32, 2))
+            fields, st_b = eng_b.probe_stokes_pivot(masks, drv, free_h, sh)
+            assert np.all(st_b == 0)
+            for m in range(32):
+                act_m = [(m >> s) & 1 for s in range(5)]
+                ref_pt = solve_stokes_pivot(
+                    ir_b.stokes_pivot, act_m, sum(act_m),
+                    6.0, 1e-4, sh[m],
+                    attempt_s=ir_b.motor.attempt_s,
+                    intermediate=ir_b.motor.intermediate,
+                    pause_factor=ir_b.motor.pause_factor,
+                    angle=ir_b.motor.angle,
+                    ions=ir_b.capacitor.ions,
+                    kb_pJ=ir_b.capacitor.kb_pJ,
+                )
+                assert np.allclose(fields["j"][m], ref_pt.j, rtol=1e-12, atol=1e-13)
+                assert fields["speed"][m] == pytest.approx(ref_pt.speed, rel=1e-12, abs=1e-13)
+                assert fields["delivered_work_pJ_s"][m] == pytest.approx(
+                    ref_pt.delivered_work_pJ_s, rel=1e-12, abs=1e-13
+                )
+
+            rb_th = eng_b.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, seconds=0.125, tier="viz", base_tier="study",
+                viz_stride=4,
+                viz_channels=(
+                    "x", "hx", "hy", "hz", "tx", "ty", "tz",
+                    "pivot_shape0", "pivot_shape1", "elastic_storage_pJ", "hinge_heat_pJ",
+                    "rotor_phase0", "body_roll",
+                ),
+                accumulate_rotor_phases=True,
+                kernel_mode="thread",
+            )
+            rb_wp = eng_b.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, seconds=0.125, tier="study", kernel_mode="warp",
+            )
+            assert rb_th.final_pivot_aux is not None and rb_wp.final_pivot_aux is not None
+            assert rb_th.final_rotor_phases is not None
+            assert np.all(np.isfinite(rb_th.final_rotor_phases))
+            assert np.allclose(rb_th.final_view, rb_wp.final_view, rtol=1e-12, atol=1e-12)
+            # SO(3) orthonormality + @3 quaternion extraction
+            for b_i in range(4):
+                hv = rb_th.final_view[b_i, VIEW_ROW["hx"] : VIEW_ROW["hz"] + 1]
+                tv = rb_th.final_view[b_i, VIEW_ROW["tx"] : VIEW_ROW["tz"] + 1]
+                assert abs(np.linalg.norm(hv) - 1.0) < 1e-14
+                assert abs(np.linalg.norm(tv) - 1.0) < 1e-14
+                assert abs(float(np.dot(hv, tv))) < 1e-14
+                q_xyzw = quaternions_from_heading_tangent(hv[None, :], tv[None, :])[0]
+                assert abs(np.linalg.norm(q_xyzw) - 1.0) < 1e-14
+            aud_b = ir_b.audit_batch(
+                ir_b.signal0, ir_b.start_delta, rb_th.final_view, rb_th.final_delta,
+                rb_th.final_x, rb_th.final_extents, final_cycles=rb_th.final_cycles,
+                mode="study", view_row=VIEW_ROW,
+                hinge_heat_pJ=rb_th.final_hinge_heat_pJ,
+                elastic_storage_pJ=rb_th.final_elastic_storage_pJ,
+            )
+            assert aud_b.passed
+            assert aud_b.max_world_pJ < 1e-14
+            assert aud_b.max_mechanical_work_pJ is not None and aud_b.max_mechanical_work_pJ < 1e-13
+
+    # 3. Hook C: thread vs warp exact jump-sequence parity + study audit < 1e-14 pJ + overflow flag
+    ir_c = _make_hook_c_ir(base)
+    with FusedCudaEngine(ir_c, default_world=world_const, fmad=True, cache_dir=cache) as eng_c:
+        rc_th = eng_c.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=world_const, seconds=0.125, tier="study", kernel_mode="thread",
+            max_jump_log=256,
+        )
+        rc_wp = eng_c.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=world_const, seconds=0.125, tier="study", kernel_mode="warp",
+            max_jump_log=256,
+        )
+        assert rc_th.final_jump_stats is not None and rc_wp.final_jump_stats is not None
+        assert rc_th.jump_logs is not None and rc_wp.jump_logs is not None
+        assert np.array_equal(rc_th.final_jump_stats[:, 2], rc_wp.final_jump_stats[:, 2])
+        for lt, lw in zip(rc_th.jump_logs, rc_wp.jump_logs, strict=True):
+            assert lt.shape == lw.shape
+            if lt.shape[0] > 0:
+                assert np.array_equal(lt[:, 1], lw[:, 1])
+        aud_c = ir_c.audit_batch(
+            ir_c.signal0, ir_c.start_delta, rc_th.final_view, rc_th.final_delta,
+            rc_th.final_x, rc_th.final_extents, final_cycles=rc_th.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+        )
+        assert aud_c.passed and aud_c.max_world_pJ < 1e-14
+        fault_c = ir_c.verify_planted_fault(
+            ir_c.signal0, ir_c.start_delta, rc_th.final_view, rc_th.final_delta,
+            rc_th.final_x, rc_th.final_extents, final_cycles=rc_th.final_cycles,
+            view_row=VIEW_ROW,
+        )
+        assert not fault_c.passed
+
+    # 4. Combined Hooks A + B + C simultaneously (site-pair replacement + LUT + visco pivot)
+    ir_abc = _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True))
+    with FusedCudaEngine(ir_abc, default_world=world_const, fmad=True, cache_dir=cache) as eng_abc:
+        for kmode in ("thread", "warp"):
+            r_abc = eng_abc.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, seconds=0.125, tier="study", kernel_mode=kmode,
+                max_jump_log=64,
+            )
+            aud_abc = ir_abc.audit_batch(
+                ir_abc.signal0, ir_abc.start_delta, r_abc.final_view, r_abc.final_delta,
+                r_abc.final_x, r_abc.final_extents, final_cycles=r_abc.final_cycles,
+                mode="study", view_row=VIEW_ROW,
+                hinge_heat_pJ=r_abc.final_hinge_heat_pJ,
+                elastic_storage_pJ=r_abc.final_elastic_storage_pJ,
+            )
+            assert aud_abc.passed
+            assert aud_abc.max_world_pJ < 1e-14
+            assert aud_abc.max_mechanical_work_pJ is not None
+            assert aud_abc.max_mechanical_work_pJ < 1e-13
