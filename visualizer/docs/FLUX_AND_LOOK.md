@@ -509,26 +509,27 @@ looked at and frames timed ("What a frame takes", below).
 ### What a frame takes
 
 Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
-frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 35 on 32), and the card
+frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 38 on 32), and the card
 ran at a tenth of its full clock, 210 of 2,040 MHz, for it was asked for little: these are times of a dozing card. In brackets, the
 time between frames in the same window.
 
 | Level, and the picture's pixels | Shelf | Small organelles | Bench | Cell |
 | --- | --- | --- | --- | --- |
 | Standard, window of 1600 × 913 | 1.9 (27) | 2.9 (26) | 2.1 (26) | 3.7 (47) |
-| High, the same window, 2400 × 1369 | 6.4 (61) | 9.4 (58) | 5.1 (59) | 8.3 (51)¹ |
-| Film, the same window, 3200 × 1826 | 24 (94)² | 20 (87)² | 19 (90) | 15 (90) |
-| Standard, window of 2560 × 1440 | 2.4 (56) | 1.2 (47)³ | 1.2 (56)³ | 5.1 (65) |
-| High, the same window, 3840 × 2160 | 13 (108) | 4.5 (96)³ | 1.3 (98)³ | 17 (114) |
-| Film, the same window, 5120 × 2880 | 51 (200) | 44 (200)² | 37 (194) | 29 (181) |
+| High, the same window, 2400 × 1369 | 6.4 (61) | 9.4 (58) | 5.1 (59) | 8.3 (67) |
+| Film, the same window, 3200 × 1826 | 24 (94)¹ | 20 (87)¹ | 19 (90) | 15 (90) |
+| Standard, window of 2560 × 1440 | 2.4 (56) | 1.2 (47)² | 1.2 (56)² | 5.1 (65) |
+| High, the same window, 3840 × 2160 | 13 (108) | 4.5 (96)² | 1.3 (98)² | 17 (114) |
+| Film, the same window, 5120 × 2880 | 51 (200) | 44 (200)¹ | 37 (194) | 29 (181) |
 
-¹ Before the shelves' look was gone over; nothing of the Cell view's cost changed but the haze's numbers. ² The clock had begun to rise (255 to 375 MHz).
-³ Other work on the card had brought it to a higher clock: at the full one, High's bench took 1.3 ms where it takes 11.5 at 210 MHz.
+¹ The clock had begun to rise (255 to 375 MHz). ² The clock was higher for a while, for a reason not known: at the full one, High's bench took 1.3 ms, where
+the day's earlier picture of it took 11.5 at 210 MHz.
 
 With more pictures drawn in each frame, so that the clock rose to 840 to 1,275 MHz, Film took 4.9 to 5.8 ms on the shelves in the smaller window.
 
 What follows from it: the time between frames says nothing of the card here (at Standard the card is idle nine tenths of the time and frames are 26 ms
-apart), and a dozing card's own time says little alone. Hence the two conditions of "slow" above.
+apart), and a dozing card's own time says little alone. Hence the two conditions of "slow" above. By the old rule the note stood in every
+row at High and Film on this machine; by the new one in none.
 
 ### The Machines shelves above Standard
 
