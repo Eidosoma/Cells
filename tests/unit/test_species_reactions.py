@@ -1,4 +1,5 @@
-"""Tier-1 smoke of cells.operator.local_species_reactions@1: its contract (D152 version 1, milestones 1 and 2).
+"""Tier-1 smoke of cells.operator.local_species_reactions@1: its contract (D152 version 1,
+milestones 1 and 2).
 
 docs/SHARED_INVENTORY_REACTIONS_DESIGN.md §1.4, §2.1-§2.5, §3.3, §4.5, §4.6, §10.4 (C1) and §11.
 Host side, no compile on the canonical enzyme network (species_reactions_fixtures), plus one
@@ -639,8 +640,9 @@ def _fr89_extended_world(
 
 def test_fr89_extended_operator_contract_field_owners_and_working_sizes():
     """ExtendedLocalSpeciesReactions passes check_declarations, keeps reaction_route_heat_pJ out
-    of HEAT_FIELDS/ENERGY_FLOW_FIELDS/DISSIPATION_FIELDS, exposes reaction_dissipation_rate_pJ_per_s,
-    prices working_size and fixed_working_size with >= 8x margin, and preserves bitwise idleness."""
+    of HEAT_FIELDS/ENERGY_FLOW_FIELDS/DISSIPATION_FIELDS, exposes
+    reaction_dissipation_rate_pJ_per_s, prices working_size and fixed_working_size with >= 8x
+    margin, and preserves bitwise idleness."""
     op = species_reactions.EXTENDED_OPERATOR
     assert type(op) is species_reactions.ExtendedLocalSpeciesReactions
     check_declarations(type(op))
@@ -702,8 +704,9 @@ def test_fr89_extended_operator_contract_field_owners_and_working_sizes():
 
 
 def test_fr89_batch_signature_separates_static_structure():
-    """affinity_share, denominator, saturation pattern, and basal_fraction > 0 enter batch_signature,
-    while numeric parameter values (rate, K_M value, nonzero basal value) stay per-world bindings."""
+    """affinity_share, denominator, saturation pattern, and basal_fraction > 0 enter
+    batch_signature, while numeric parameter values (rate, K_M value, nonzero basal value) stay
+    per-world bindings."""
     base = parse_spec(_fr89_extended_world())
     sig = get_model(base.model).batch_signature(base.model)
     same_struct = parse_spec(
@@ -809,8 +812,14 @@ def test_fr89_one_way_labels_and_conversion_stages_close_for_affinity_share():
     net_lbl = np.sum(into, axis=1)[:, 0] - out[:, 0]
     booked = np.array(
         [
-            float(st_lbl.amount_increment[row(spec, "S"), 0] - state.amount_increment[row(spec, "S"), 0]),
-            float(st_lbl.amount_increment[row(spec, "P"), 0] - state.amount_increment[row(spec, "P"), 0]),
+            float(
+                st_lbl.amount_increment[row(spec, "S"), 0]
+                - state.amount_increment[row(spec, "S"), 0]
+            ),
+            float(
+                st_lbl.amount_increment[row(spec, "P"), 0]
+                - state.amount_increment[row(spec, "P"), 0]
+            ),
         ]
     )
     np.testing.assert_allclose(net_lbl, booked, rtol=1e-13, atol=1e-15)
@@ -2031,7 +2040,8 @@ def test_passive_mixed_heat_sign_and_equilibrium_autodiff():
         _, ok_ovc = op12.half_step(st12, h12, _ctrl([1.0]), p_ov_cat, xp=np)
         assert not bool(ok_ovc)
 
-        # V = 1e-200, 2S <-> P passive (S=1, P=1, k=1e-200, m=1): unmasked exp(2*log(1e200)) overflows.
+        # V = 1e-200, 2S <-> P passive (S=1, P=1, k=1e-200, m=1): unmasked exp(2*log(1e200))
+        # overflows.
         amt_v = p_2sp.amount_reference.copy()
         amt_v[s2_row, 0] = 1.0
         amt_v[p2_row, 0] = 1.0
@@ -2433,3 +2443,387 @@ def test_fr89_export_extended_reaction_graph_batch_signature_and_working_size():
             op_nm.observe({}, st_nm, ctrl, p_nm, None, model_nm, spec_nm, **kw)
         with pytest.raises(species_reactions.ConfigError, match="no constitutive modifiers"):
             species_reactions.stage_report(st_nm, ctrl, p_nm, 0.002, **kw)
+
+
+def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_path):
+    """Finding 6b regression: FR-89 dict-keyed fields (team species_weights, weighted-mode team
+    weights, saturation_mM, passive_saturable reactants/products, and lumped_elementary_witness
+    reactants/products) canonicalize keys in sorted order before slot assignment, signature
+    construction, graph export, and serial summation so:
+    (a) unsorted team weights {"A1": 0.3, "A0": 0.7} round-trip through public
+        write_snapshot -> load_snapshot -> continue bitwise equal to an uninterrupted run;
+    (b) all 6 key-insertion permutations of extreme cancelling weights produce identical
+        fingerprint, batch_signature, layout arrays, exported graph, and bitwise-equal activity."""
+    from cells.execution.state import Checkpoint, initialise
+    from cells.records.io import load_snapshot, write_snapshot
+
+    def make_world(
+        team0_weights,
+        *,
+        weighted_map=None,
+        sat_map=None,
+        rxn_reactants=None,
+        rxn_products=None,
+        witness_step1_reactants=None,
+        rest_logit=0.0,
+        setpoint=0.0,
+    ):
+        extra = ("S1", "P0", "P1", "A0", "A1", "A2")
+        raw = rfx.species_world(extra, faces=False, dt=0.01, end=0.02)
+        raw["model"]["cells"][0]["volume_pL"] = 1.0
+        for sp_id, amt in (
+            ("S", 1.4),
+            ("S1", 1.2),
+            ("P0", 0.5),
+            ("P1", 0.6),
+            ("A0", 1.0),
+            ("A1", 1.0),
+            ("A2", 1.0),
+        ):
+            raw["model"]["cells"][0]["initial_amount_fmol"][sp_id] = amt
+        listed = [
+            rfx.species("S", moieties={"m0": 1}, mu=0.4),
+            rfx.species("S1", moieties={"m1": 1}, mu=0.2),
+            rfx.species("P0", moieties={"m0": 1}, mu=-0.3),
+            rfx.species("P1", moieties={"m1": 1}, mu=-0.1),
+            rfx.species("A0", moieties={"a0": 1}, mu=0.0),
+            rfx.species("A1", moieties={"a1": 1}, mu=0.0),
+            rfx.species("A2", moieties={"a2": 1}, mu=0.0),
+        ]
+        rxn = {
+            "id": "r_team",
+            "sites": {"cells": ["cell_0"]},
+            "reactants": {"S1": 1, "S": 1} if rxn_reactants is None else rxn_reactants,
+            "products": {"P1": 1, "P0": 1} if rxn_products is None else rxn_products,
+            "law": species_reactions.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 0.5,
+            "saturation_mM": (
+                {"S1": 0.6, "S": 0.5, "P1": 0.8, "P0": 0.7} if sat_map is None else sat_map
+            ),
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+            "modifiers": [
+                {"kind": "collective_team_activity", "channel": "team_0", "mode": "active"},
+                {
+                    "kind": "collective_team_activity",
+                    "mode": "weighted",
+                    "weights": {"team_1": 0.4, "team_0": 0.6}
+                    if weighted_map is None
+                    else weighted_map,
+                },
+            ],
+            "lumped_elementary_witness": {
+                "intermediates": ["I0"],
+                "steps": [
+                    {
+                        "id": "w1",
+                        "reactants": (
+                            {"S1": 1, "S": 1}
+                            if witness_step1_reactants is None
+                            else witness_step1_reactants
+                        ),
+                        "products": {"I0": 1},
+                        "standard_delta_g_RT": -0.5,
+                    },
+                    {
+                        "id": "w2",
+                        "reactants": {"I0": 1},
+                        "products": {"P1": 1, "P0": 1},
+                        "standard_delta_g_RT": -0.5,
+                    },
+                ],
+            },
+        }
+        raw = rfx.with_reactions(raw, listed, [rxn], [("r_team", None, [(0.0, 1.0)])], c0=1.0)
+        raw["model"]["operators"][0]["collective_teams"] = [
+            {
+                "id": "ens_0",
+                "team_gain": 1.0,
+                "mixture": [[1.0, 0.0], [0.0, 1.0]],
+                "teams": [
+                    {
+                        "id": "team_0",
+                        "abundance": 0.5,
+                        "rest_logit": rest_logit,
+                        "site_logit": 1.0,
+                        "setpoint": setpoint,
+                        "total_scale_mM": 1.0,
+                        "species_weights": team0_weights,
+                    },
+                    {
+                        "id": "team_1",
+                        "abundance": 0.5,
+                        "rest_logit": 0.0,
+                        "site_logit": 1.0,
+                        "setpoint": 0.5,
+                        "total_scale_mM": 1.0,
+                        "species_weights": {"A1": 0.25, "A0": 0.75},
+                    },
+                ],
+            }
+        ]
+        return raw
+
+    # (a) Unsorted weights {"A1": 0.3, "A0": 0.7} + unsorted dicts across all FR-89 surfaces:
+    #     public write_snapshot -> load_snapshot -> continue matches uninterrupted run bitwise.
+    spec_unsorted = parse_spec(make_world({"A1": 0.3, "A0": 0.7}, setpoint=0.5))
+    spec_sorted = parse_spec(
+        make_world(
+            {"A0": 0.7, "A1": 0.3},
+            weighted_map={"team_0": 0.6, "team_1": 0.4},
+            sat_map={"P0": 0.7, "P1": 0.8, "S": 0.5, "S1": 0.6},
+            rxn_reactants={"S": 1, "S1": 1},
+            rxn_products={"P0": 1, "P1": 1},
+            witness_step1_reactants={"S": 1, "S1": 1},
+            setpoint=0.5,
+        )
+    )
+    assert spec_unsorted == spec_sorted
+    assert spec_unsorted.fingerprint == spec_sorted.fingerprint
+    model = get_model(spec_unsorted.model)
+    op = model.operators[0]
+    assert model.batch_signature(spec_unsorted.model) == model.batch_signature(spec_sorted.model)
+    assert species_reactions.export_extended_reaction_graph(
+        spec_unsorted
+    ) == species_reactions.export_extended_reaction_graph(spec_sorted)
+
+    ckpt0 = initialise(spec_unsorted)
+    s0 = model.STATE_TYPE(*(np.asarray(v) for v in ckpt0.state))
+    p0 = type(ckpt0.layout)(*(np.asarray(v) for v in ckpt0.layout))
+    ctrl = SimpleNamespace(reaction_multiplier=np.array([1.0]))
+    # Uninterrupted 2-step (four Strang halves, dt = 0.01 s) evolution on the face-free world.
+    s1a, ok1a = op.half_step(s0, 0.005, ctrl, p0, xp=np)
+    s1, ok1b = op.half_step(s1a, 0.005, ctrl, p0, xp=np)
+    s2a, ok2a = op.half_step(s1, 0.005, ctrl, p0, xp=np)
+    s2_unint, ok2b = op.half_step(s2a, 0.005, ctrl, p0, xp=np)
+    assert bool(ok1a and ok1b and ok2a and ok2b)
+    assert float(s2_unint.reaction_extent_fmol[0]) > float(s1.reaction_extent_fmol[0]) > 0.0
+    obs_unint = op.observe({}, s2_unint, ctrl, p0, None, model, spec_unsorted)
+
+    ckpt1 = Checkpoint(s1, p0, time=0.01, step_index=1, event_index=ckpt0.event_index)
+    snap_dir = tmp_path / "fr89_unsorted_weights_snap"
+    write_snapshot(snap_dir, spec_unsorted, ckpt1)
+    loaded = load_snapshot(snap_dir)
+    assert loaded.spec == spec_unsorted
+    assert loaded.spec.fingerprint == spec_unsorted.fingerprint
+    assert model.batch_signature(loaded.spec.model) == model.batch_signature(spec_unsorted.model)
+    for a, b in zip(loaded.checkpoint.layout, p0, strict=True):
+        assert bits(a) == bits(b)
+
+    s_ld = model.STATE_TYPE(*(np.asarray(v) for v in loaded.checkpoint.state))
+    p_ld = type(loaded.checkpoint.layout)(*(np.asarray(v) for v in loaded.checkpoint.layout))
+    s2ca, ok2ca = op.half_step(s_ld, 0.005, ctrl, p_ld, xp=np)
+    s2_cont, ok2cb = op.half_step(s2ca, 0.005, ctrl, p_ld, xp=np)
+    assert bool(ok2ca and ok2cb)
+    for a, b in zip(s2_cont, s2_unint, strict=True):
+        assert bits(a) == bits(b)
+    obs_cont = op.observe({}, s2_cont, ctrl, p_ld, None, model, loaded.spec)
+    for col in obs_unint:
+        assert bits(obs_cont[col]) == bits(obs_unint[col]), col
+
+    # (b) Extreme cancelling weights across all 3! = 6 dict key permutations: identical
+    #     fingerprint, batch_signature, layout, exported graph, and bitwise-identical activity
+    #     (uncanonicalized order previously shifted activity from ~0.731 to ~0.198 under one
+    #     fingerprint!).
+    cancelling_items = [("A0", 1e17), ("A1", -1e17), ("A2", 2.4)]
+    ref_fp = ref_sig = ref_graph = ref_tw_sp = ref_tw_val = ref_act_bits = ref_rate_bits = None
+    for perm in itertools.permutations(cancelling_items):
+        sp = parse_spec(make_world(dict(perm), rest_logit=-1.4, setpoint=0.0))
+        m = get_model(sp.model)
+        st, p = m.initial_values(sp)
+        n = species_reactions.node_amounts(st, p, xp=np)
+        log_a, _, _, team_ok = species_reactions.evaluate_collective_teams(n, np.log(n), p, xp=np)
+        assert bool(team_ok)
+        act = float(np.exp(log_a[0, 0]))
+        assert act == pytest.approx(1.0 / (1.0 + math.exp(-1.0)), rel=1e-14)
+        obs = m.operators[0].observe({}, st, ctrl, p, None, m, sp)
+        sig = m.batch_signature(sp.model)
+        graph = species_reactions.export_extended_reaction_graph(sp)
+        if ref_fp is None:
+            ref_fp = sp.fingerprint
+            ref_sig = sig
+            ref_graph = graph
+            ref_tw_sp = bits(p.reaction_mod_team_weight_species)
+            ref_tw_val = bits(p.reaction_mod_team_weight_val)
+            ref_act_bits = bits(np.float64(act))
+            ref_rate_bits = bits(obs["reaction_rate_fmol_per_s"])
+        else:
+            assert sp.fingerprint == ref_fp
+            assert sig == ref_sig
+            assert graph == ref_graph
+            assert bits(p.reaction_mod_team_weight_species) == ref_tw_sp
+            assert bits(p.reaction_mod_team_weight_val) == ref_tw_val
+            assert bits(np.float64(act)) == ref_act_bits
+            assert bits(obs["reaction_rate_fmol_per_s"]) == ref_rate_bits
+
+
+def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
+    """Other #6 regression: extreme allowed power_binding modifiers whose power, modified rate,
+    or instantaneous dissipation overflows float64 must be flagged/refused cleanly on BOTH the
+    step path (NumPy & JAX) and direct observation paths (op.observe & model.observe_history)
+    rather than returning inf."""
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    def make_pb_world(
+        *,
+        r_mM=100.0,
+        ref_mM=1e-3,
+        exponent=100,
+        max_rate=0.5,
+        mu_s=0.5,
+        mu_p=-0.5,
+        sat=None,
+        with_zero_gate=False,
+    ):
+        raw = rfx.species_world(("P", "R"), faces=False, dt=0.01, end=0.02)
+        raw["model"]["cells"][0]["volume_pL"] = 1.0
+        raw["model"]["cells"][0]["initial_amount_fmol"]["S"] = 1.5
+        raw["model"]["cells"][0]["initial_amount_fmol"]["P"] = 0.5
+        raw["model"]["cells"][0]["initial_amount_fmol"]["R"] = float(r_mM)
+        listed = [
+            rfx.species("S", moieties={"m": 1}, mu=float(mu_s)),
+            rfx.species("P", moieties={"m": 1}, mu=float(mu_p)),
+            rfx.species("R", moieties={"r": 1}, mu=0.0),
+        ]
+        mods = [
+            {
+                "kind": "power_binding",
+                "species": "R",
+                "reference_mM": float(ref_mM),
+                "exponent": exponent,
+            }
+        ]
+        if with_zero_gate:
+            mods.append(
+                {
+                    "kind": "discrete_motor_gate",
+                    "shaft": 0,
+                    "mode": "release",
+                    "release_fraction": 0.5,
+                    "default_cw": 0,
+                }
+            )
+        rxn = {
+            "id": "r_pb",
+            "sites": {"cells": ["cell_0"]},
+            "reactants": {"S": 1},
+            "products": {"P": 1},
+            "law": species_reactions.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": float(max_rate),
+            "saturation_mM": {"S": 0.5, "P": 0.5} if sat is None else sat,
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+            "modifiers": mods,
+        }
+        return rfx.with_reactions(raw, listed, [rxn], [("r_pb", None, [(0.0, 1.0)])], c0=1.0)
+
+    ctrl = SimpleNamespace(reaction_multiplier=np.array([1.0]))
+
+    with np.errstate(divide="raise", invalid="raise", over="raise"):
+        # 1. Power exponentiation overflow: (100 / 1e-3)^100 = 1e500 -> +inf.
+        #    Refused on evaluate_constitutive_modifiers (NumPy & JAX), half_step (NumPy & JAX),
+        #    stage_report, op.observe, and model.observe_history (even with tiny k or 0-gate).
+        for max_r, zgate in ((0.5, False), (1e-250, False), (0.5, True)):
+            spec = parse_spec(
+                make_pb_world(
+                    r_mM=100.0, ref_mM=1e-3, exponent=100, max_rate=max_r, with_zero_gate=zgate
+                )
+            )
+            model = get_model(spec.model)
+            op = model.operators[0]
+            st, p = model.initial_values(spec)
+            net_np = species_reactions._extended_network(p, np.array([1.0]), xp=np)
+            n_np = species_reactions.node_amounts(st, p, xp=np)
+            _, _, mod_ok_np = species_reactions.evaluate_constitutive_modifiers(
+                n_np, net_np, p, xp=np
+            )
+            assert not bool(mod_ok_np)
+            _, ok_step_np = op.half_step(st, 0.005, ctrl, p, xp=np)
+            assert not bool(ok_step_np)
+            rep = species_reactions.stage_report(st, ctrl, p, 0.01)
+            assert not rep["valid"]
+            with pytest.raises(ConfigError, match="non-finite modifier evaluation in observe"):
+                op.observe({}, st, ctrl, p, None, model, spec)
+            if not zgate and max_r == 0.5:
+                # Also verify public model.observe_history and JAX evaluate_constitutive_modifiers
+                # + half_step refuse identically.
+                hist = type(st)(*(np.asarray(v)[None] for v in st))
+                with pytest.raises(ConfigError, match="non-finite modifier evaluation in observe"):
+                    model.observe_history(np.array([0.0]), hist, p, np.array([0.0]), spec)
+                st_j = type(st)(*(jnp.asarray(v) for v in st))
+                p_j = type(p)(*(jnp.asarray(v) for v in p))
+                m_j = jnp.array([1.0], dtype=jnp.float64)
+
+                @jax.jit
+                def check_pb_jax(s_in, p_in, m_in, _op=op):
+                    net_j = species_reactions._extended_network(p_in, m_in, xp=jnp)
+                    n_j = species_reactions.node_amounts(s_in, p_in, xp=jnp)
+                    _, _, mod_ok_j = species_reactions.evaluate_constitutive_modifiers(
+                        n_j, net_j, p_in, xp=jnp
+                    )
+                    _, ok_step_j = _op.half_step(
+                        s_in, 0.005, SimpleNamespace(reaction_multiplier=m_in), p_in, xp=jnp
+                    )
+                    return mod_ok_j, ok_step_j
+
+                mod_ok_j, ok_step_j = check_pb_jax(st_j, p_j, m_j)
+                assert not bool(mod_ok_j)
+                assert not bool(ok_step_j)
+
+        # 2. Finite power_binding (1e250) combined with huge max_rate (1e100) -> rate overflows
+        #    float64 to +inf: refused cleanly on both half_step and observe (NumericalError).
+        spec_rate_ov = parse_spec(
+            make_pb_world(r_mM=100.0, ref_mM=1e-3, exponent=50, max_rate=1e100)
+        )
+        m_ro = get_model(spec_rate_ov.model)
+        op_ro = m_ro.operators[0]
+        st_ro, p_ro = m_ro.initial_values(spec_rate_ov)
+        _, ok_ro = op_ro.half_step(st_ro, 0.005, ctrl, p_ro, xp=np)
+        assert not bool(ok_ro)
+        assert not species_reactions.stage_report(st_ro, ctrl, p_ro, 0.01)["valid"]
+        with pytest.raises(NumericalError, match="non-finite reaction rate"):
+            op_ro.observe({}, st_ro, ctrl, p_ro, None, m_ro, spec_rate_ov)
+
+        # 3. Finite power_binding (1e300) + finite rate (~1.5e308), but instantaneous dissipation
+        #    RT * rate * affinity overflows float64 to +inf: refused cleanly in observe.
+        spec_diss_ov = parse_spec(
+            make_pb_world(
+                r_mM=100.0,
+                ref_mM=1e-3,
+                exponent=60,
+                max_rate=1e8,
+                mu_s=10.0,
+                mu_p=-10.0,
+                sat={},
+            )
+        )
+        m_do = get_model(spec_diss_ov.model)
+        op_do = m_do.operators[0]
+        st_do, p_do = m_do.initial_values(spec_diss_ov)
+        _, ok_do = op_do.half_step(st_do, 0.005, ctrl, p_do, xp=np)
+        assert not bool(ok_do)
+        with pytest.raises(NumericalError, match="non-finite reaction dissipation rate in observe"):
+            op_do.observe({}, st_do, ctrl, p_do, None, m_do, spec_diss_ov)
+
+        # 4. Underflow control: (1e-3 / 100)^100 = 1e-500 -> exact finite 0.0 (admitted!).
+        spec_uf = parse_spec(make_pb_world(r_mM=1e-3, ref_mM=100.0, exponent=100))
+        m_uf = get_model(spec_uf.model)
+        op_uf = m_uf.operators[0]
+        st_uf, p_uf = m_uf.initial_values(spec_uf)
+        _, ok_uf = op_uf.half_step(st_uf, 0.005, ctrl, p_uf, xp=np)
+        assert bool(ok_uf)
+        obs_uf = op_uf.observe({}, st_uf, ctrl, p_uf, None, m_uf, spec_uf)
+        assert float(obs_uf["reaction_rate_fmol_per_s"][0]) == 0.0
+        assert float(obs_uf["reaction_dissipation_rate_pJ_per_s"][0]) == 0.0
+
+    # 5. Exponent exceeding int64 range is refused cleanly at parse time with ConfigError.
+    with pytest.raises(ConfigError, match="exceeds int64 range"):
+        parse_spec(make_pb_world(exponent=1 << 63))
+
