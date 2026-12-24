@@ -3679,8 +3679,10 @@ itself, are the viewer lane's.
 
 **How it was checked.**
 
-- **The Node release set at `9d4d73098`**, from which this head differs in this note alone: 1,263 rows in 91 files, 1,262 passed, none failed,
+- **The Node release set at `29b038afd`**, with main at `a8168eafd` (D555) merged in, from which this head differs in this note alone: 1,263 rows in 91 files, 1,262 passed, none failed,
   1 not run (it needs a folder of a real run's output). Five of them ran on an unpacked copy of the packed November runs, as for the last head.
+- **The files of rows that read the engine, against that main's own engine** (the fixes of D554 and D555 in it), beside the revision the
+  page's data was read at: 449 rows, 442 passed, none failed, 7 not run; five of those are builds that wait for the next refresh.
 - **The whole browser release set at `5abefdbc6`**, from which this head differs in documents alone: 130 scenarios (`look-quality`
   is new, 26 rows), 3,735 of 3,735 checks, all on the graphics card, in seven runs. The run before it, at `0df637e78`, passed 128 of 130: the switch was too wide at 1280 by 720, covered the loupe's name
   with the way out of it, and reached over the strip of stages. That is mended, and a row holds it.
