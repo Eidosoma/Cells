@@ -63,7 +63,7 @@ const THROUGH = /* glsl */ `
 #endif
 `;
 
-/** The heads of a membrane's lipids as low bumps, as large as those drawn along its cut edge: gone before a pixel is as large as one. */
+/** The heads of a membrane's lipids as low bumps, as large as those drawn along its cut edge: gone before a pixel is as large as one, and in the close-up, where they would show for the few flat bumps they are. */
 const HEADS = /* glsl */ `
 uniform float uHeads, uWall;
 ${EVEN_HASH.replace("lookHash", "headOne")}
@@ -80,7 +80,7 @@ vec4 headsAt(vec3 p) {
 }
 `;
 const HEADS_BUMP = /* glsl */ `
-float headsFade = uHeads * (1.0 - smoothstep(0.1, 0.24, length(fwidth(vLookPos))));
+float headsPixel = length(fwidth(vLookPos)), headsFade = uHeads * (1.0 - smoothstep(0.1, 0.24, headsPixel)) * smoothstep(0.004, 0.014, headsPixel);
 if (headsFade > 0.0) {
   vec4 heads = headsAt(vLookPos);
   vec3 slope = (viewMatrix * vec4(heads.xyz, 0.0)).xyz * (0.3 / 0.43) * headsFade;
