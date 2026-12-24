@@ -22,7 +22,14 @@
 
 using namespace cells_cuda_fused;
 
-namespace cells_cuda_driver_detail {
+namespace driver_detail {
+
+constexpr int HOST_ERR_DIRECTION_TAPE_LENGTH = -12;
+constexpr int HOST_ERR_SMEM_EXCEEDED         = -13;
+constexpr int HOST_ERR_DEVICE_TABLE_MISSING  = -14;
+
+constexpr int HAS_ACTIVE_REFRESH_QUEUE =
+    (HAS_SWITCH_RINGS != 0 && REFRESH_STREAMS_PER_SHAFT > 0) ? 1 : 0;
 
 // Adapter passing Hook A coupled-activity LUT into Hook C discrete-jump modifiers.
 struct HookACoupledAdapter {
@@ -82,10 +89,10 @@ struct CellJumpAux {
 template <>
 struct CellJumpAux<1> {
     JumpAuxStats jump_stats;
-    __device__ __forceinline__ void init_jump_aux() {
+    __device__ __host__ __forceinline__ void init_jump_aux() {
         jump_stats.jump_heat_tot = 0.0;
         jump_stats.jump_heat_err = 0.0;
-        jump_stats.min_jump_heat = INF_D;
+        jump_stats.min_jump_heat = JUMP_POS_INF;
         jump_stats.total_jumps = 0u;
         jump_stats.max_sub_iters = 0;
     }
@@ -203,19 +210,6 @@ struct WarpRefreshStorage<1> {
     __device__ __forceinline__ StreamingRefreshQueue* refresh_ptr() { return &refresh_queue; }
     __device__ __forceinline__ const StreamingRefreshQueue* refresh_ptr() const { return &refresh_queue; }
 };
-
-} // namespace cells_cuda_driver_detail
-
-namespace {
-
-using namespace cells_cuda_driver_detail;
-
-constexpr int HOST_ERR_DIRECTION_TAPE_LENGTH = -12;
-constexpr int HOST_ERR_SMEM_EXCEEDED         = -13;
-constexpr int HOST_ERR_DEVICE_TABLE_MISSING  = -14;
-
-constexpr int HAS_ACTIVE_REFRESH_QUEUE =
-    (HAS_SWITCH_RINGS != 0 && REFRESH_STREAMS_PER_SHAFT > 0) ? 1 : 0;
 
 template <typename XArr>
 __device__ __forceinline__ bool compute_split_ion_pmf_shift(
@@ -1718,7 +1712,7 @@ __global__ void k_init_cells(
     v_s[view_minimum_acceptor_mM] = INF_D;
 
     CellAux aux;
-    aux.m.init(
+    const bool body_ok = aux.m.init(
         headings[b * 3 + 0], headings[b * 3 + 1], headings[b * 3 + 2],
         initial_tangents ? (initial_tangents + static_cast<size_t>(b) * 3) : nullptr
     );
@@ -1746,7 +1740,8 @@ __global__ void k_init_cells(
     aux.shaft_cw = -1;
     aux.mark = 0;
     aux.tick = 0;
-    aux.err_code = (aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23;
+    aux.err_code = !body_ok ? ERR_PIVOT_SOLVE_FAILED
+                            : ((aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23);
 
     if constexpr (HAS_DISCRETE_JUMPS != 0) {
         if (db.jump_log_counts) db.jump_log_counts[b] = 0;
@@ -3579,7 +3574,9 @@ void dispatch_advance(
     }
 }
 
-} // namespace
+} // namespace driver_detail
+
+using namespace driver_detail;
 
 // ============================================================================
 // Extern "C" ABI for Python ctypes

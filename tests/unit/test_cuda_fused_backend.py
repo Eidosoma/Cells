@@ -101,6 +101,7 @@ from cells.execution.cuda_fused.engine import (
     _slice_direction_tapes,
     _slice_tables_for_indices,
 )
+from cells.execution.cuda_fused.graph_ir import philox_initial_headings
 
 
 def _has_cuda_l4() -> bool:
@@ -1719,6 +1720,33 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
     )
     assert not bad_dj.verify().ok
 
+    # Blocker 4 refusals: replaces_continuous_site_pairs=False and non-site continuous overlap
+    bad_dj_no_replace = replace(
+        ir_c,
+        discrete_jumps=replace(
+            ir_c.discrete_jumps,  # type: ignore[arg-type]
+            replaces_continuous_site_pairs=False,
+        ),
+    )
+    assert not bad_dj_no_replace.verify().ok
+    bad_dj_overlap = _make_hook_c_ir(base_no_sites)
+    assert not bad_dj_overlap.verify().ok
+
+    # Blocker 5a refusal: catalyst cofactor (cofactor_in == cofactor_out >= 0)
+    cat_cin = ir_c.discrete_jumps.cofactor_in.copy()  # type: ignore[union-attr]
+    cat_cout = ir_c.discrete_jumps.cofactor_out.copy()  # type: ignore[union-attr]
+    cat_cout[0] = cat_cin[0]
+    bad_dj_cat = replace(
+        ir_c,
+        discrete_jumps=replace(
+            ir_c.discrete_jumps,  # type: ignore[arg-type]
+            cofactor_in=cat_cin,
+            cofactor_out=cat_cout,
+        ),
+    )
+    rep_cat = bad_dj_cat.verify()
+    assert not rep_cat.ok and any("catalyst" in err for err in rep_cat.errors)
+
     # JSON + .npy sidecar round-trip and tamper refusal
     json_path = tmp_path / "hook_abc.json"
     ir_abc.export_json(json_path, save_external_tables=True)
@@ -1775,34 +1803,34 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
     m_cb = re.search(r"total_constant_bytes=(\d+)", hdr_abc)
     assert m_cb is not None and int(m_cb.group(1)) <= MAX_CONSTANT_BYTES
 
-    # Constant-memory budget refusal (> 52 KiB)
+    # Constant-memory budget refusal (> 52 KiB) using a valid non-overlapping site-pair Hook C IR
     huge_ch = 3500
-    rx0_ns = base_no_sites.reactions[0]
-    cin_ns = int(rx0_ns.reactants[1]) if len(rx0_ns.reactants) > 1 else -1
-    cout_ns = int(rx0_ns.products[1]) if len(rx0_ns.products) > 1 else -1
+    sr_b = base.signal_roles
+    rx_w_b = base.reactions[sr_b.write_first]
     dj_huge = DiscreteJumpSpec(
         species_indices=np.array(
-            [int(rx0_ns.reactants[0]), int(rx0_ns.products[0])], dtype=np.int32
+            [int(rx_w_b.reactants[0]), int(rx_w_b.products[0])], dtype=np.int32
         ),
         initial_copies=np.array([10, 10], dtype=np.int32),
-        molecule_quantum_uM=1000.0 / float(base_no_sites.capacitor.ions),
+        molecule_quantum_uM=1000.0 / float(base.capacitor.ions),
         src_species=np.zeros(huge_ch, dtype=np.int32),
         dst_species=np.ones(huge_ch, dtype=np.int32),
-        cofactor_in=np.full(huge_ch, cin_ns, dtype=np.int32),
-        cofactor_out=np.full(huge_ch, cout_ns, dtype=np.int32),
+        cofactor_in=np.full(huge_ch, int(rx_w_b.reactants[1]), dtype=np.int32),
+        cofactor_out=np.full(huge_ch, int(rx_w_b.products[1]), dtype=np.int32),
         rate_const=np.ones(huge_ch, dtype=np.float64),
         team_class=np.zeros(huge_ch, dtype=np.int32),
         direction=np.zeros(huge_ch, dtype=np.int8),
         is_reverse=np.zeros(huge_ch, dtype=np.int8),
-        parent_rxn_id=np.zeros(huge_ch, dtype=np.int32),
+        parent_rxn_id=np.full(huge_ch, sr_b.write_first, dtype=np.int32),
         parent_rxn_sign=np.ones(huge_ch, dtype=np.int8),
         channel_group=np.zeros(huge_ch, dtype=np.int32),
         n_activity_groups=1,
         group_team_class=np.array([0], dtype=np.int32),
-        group_shift_delta=np.zeros((1, 1), dtype=np.float64),
+        group_shift_delta=np.zeros((1, base.n_classes), dtype=np.float64),
         replaces_continuous_site_pairs=True,
     )
-    ir_huge = replace(base_no_sites, discrete_jumps=dj_huge)._rehash()
+    ir_huge = replace(base, discrete_jumps=dj_huge)._rehash()
+    assert ir_huge.verify().ok
     with pytest.raises(ValueError, match="52 KiB"):
         render_graph_header(ir_huge)
 
@@ -1881,6 +1909,112 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
     )
     assert unmeas_mech.max_mechanical_work_pJ is None
     assert "mechanical_work_pJ" in unmeas_mech.unmeasured_checks
+
+    # Blocker 3: strict initial_tangents orthonormality & pre-launch MultiGpuFusedEngine refusals
+    import cells.execution.cuda_fused.engine as _eng_mod
+
+    class _MinFn:
+        def __init__(self, fn) -> None:
+            self._fn = fn
+            self.argtypes: list[object] = []
+            self.restype: object = None
+
+        def __call__(self, *args):
+            return self._fn(*args)
+
+    upload_calls: list[int] = []
+    launch_calls: list[int] = []
+
+    class _MinDll:
+        def __init__(self) -> None:
+            def _info(_dev, sm_maj, sm_min, sm_cnt, l2_b, mem_b, optin_b) -> int:
+                sm_maj._obj.value, sm_min._obj.value, sm_cnt._obj.value = 8, 9, 16
+                l2_b._obj.value, mem_b._obj.value, optin_b._obj.value = 6 << 20, 8 << 30, 101376
+                return 0
+
+            def _up(dev, _p, _n, out_p) -> int:
+                upload_calls.append(int(dev))
+                out_p._obj.value = 0x2000 + int(dev)
+                return 0
+
+            def _run(dev, *_args) -> int:
+                launch_calls.append(int(dev))
+                return 0
+
+            self.cells_cf_get_device_count = _MinFn(lambda: 2)
+            self.cells_cf_get_device_info = _MinFn(_info)
+            self.cells_cf_generate_tapes = _MinFn(lambda *a: 0)
+            self.cells_cf_upload_readonly_f64 = _MinFn(_up)
+            self.cells_cf_free_readonly = _MinFn(lambda *a: 0)
+            self.cells_cf_probe_coupled_lut = _MinFn(lambda *a: 0)
+            self.cells_cf_probe_stokes_pivot = _MinFn(lambda *a: 0)
+            self.cells_cf_probe_refresh_queue = _MinFn(lambda *a: 0)
+            self.cells_cf_probe_switch_rings = _MinFn(lambda *a: 0)
+            self.cells_cf_eval_rhs_batch = _MinFn(lambda *a: 0)
+            self.cells_cf_run_trajectories_batch = _MinFn(_run)
+
+    fake_tc = type("_FakeTc", (), {"arch_profile": arch_profile_for("sm_89")})()
+    k4 = [11, 22, 33, 44]
+    h_philox = philox_initial_headings(k4)
+    # Build exact orthonormal tangents perpendicular to h_philox
+    t_orth = np.cross(h_philox, np.array([[0.0, 0.0, 1.0]]))
+    t_orth /= np.linalg.norm(t_orth, axis=1, keepdims=True)
+    t_non_unit = 5.0 * t_orth
+    t_45deg = h_philox + t_orth
+    t_45deg /= np.linalg.norm(t_45deg, axis=1, keepdims=True)
+    pre_tapes = generate_tapes_philox_cpu(k4, 0.0125)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            FusedCudaEngine,
+            "_build",
+            lambda self: (Path("fake.so"), 0.0, "fakeid", PtxasDiagnostics("", ())),
+        )
+        mp.setattr(_eng_mod.ct, "CDLL", lambda path: _MinDll())
+
+        # Single-GPU Hook B engine refuses non-unit, 45-deg, and collinear on-GPU Philox tangents
+        eng_b_mock = FusedCudaEngine(ir_b_visco, toolchain=fake_tc)
+        for bad_t, ptapes in (
+            (t_non_unit, pre_tapes),
+            (t_45deg, pre_tapes),
+            (h_philox, None),
+        ):
+            with pytest.raises(ValueError, match="initial_tangents"):
+                eng_b_mock.run_trajectories(
+                    keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    seconds=0.0125, tier="endpoint", precomputed_tapes=ptapes,
+                    initial_tangents=bad_t,
+                )
+        eng_b_mock.close()
+        with pytest.raises(CudaExecutionError, match="closed"):
+            eng_b_mock.probe_stokes_pivot(np.array([0], dtype=np.int32), [6.0], [1e-4])
+        with pytest.raises(CudaExecutionError, match="closed"):
+            eng_b_mock.probe_refresh_queue(4, 123)
+        with pytest.raises(CudaExecutionError, match="closed"):
+            eng_b_mock.probe_switch_rings([0], [0], [0], [1], [0.5])
+
+        # Multi-GPU engine refuses stokes_pivot=None BEFORE pre-warming Hook A tables or threads
+        multi_a_mock = MultiGpuFusedEngine(ir_a, devices=(0, 1), toolchain=fake_tc)
+        upload_calls.clear()
+        with pytest.raises(ValueError, match="stokes_pivot"):
+            multi_a_mock.run_trajectories(
+                keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                seconds=0.0125, tier="endpoint", initial_tangents=t_orth,
+            )
+        assert upload_calls == [] and launch_calls == []
+        multi_a_mock.close()
+
+        # Multi-GPU Hook B engine refuses non-unit & non-orthogonal tangents before launching shards
+        multi_b_mock = MultiGpuFusedEngine(ir_b_visco, devices=(0, 1), toolchain=fake_tc)
+        for bad_t, ptapes in ((t_non_unit, pre_tapes), (t_45deg, pre_tapes), (h_philox, None)):
+            with pytest.raises(ValueError, match="initial_tangents"):
+                multi_b_mock.run_trajectories(
+                    keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    seconds=0.0125, tier="endpoint", precomputed_tapes=ptapes,
+                    initial_tangents=bad_t,
+                )
+        assert launch_calls == []
+        multi_b_mock.close()
 
 
 def test_hooks_a_b_c_cpu_reference_primitives() -> None:
@@ -1977,22 +2111,29 @@ def test_hooks_a_b_c_cpu_reference_primitives() -> None:
     u_b = splitmix64_u01(12345, 7, 3, 99)
     assert u_a == u_b and 0.0 < u_a < 1.0
 
-    ir_c = _make_hook_c_ir(base_no_sites)
+    ir_c = _make_hook_c_ir(build_minimal_swimmer_ir(include_site_classes=True))
+    assert ir_c.verify().ok
     assert ir_c.discrete_jumps is not None
     dj = ir_c.discrete_jumps
     x0_c = ir_c.signal0.copy()
     p0_c = np.full(ir_c.n_ports, 100.0, dtype=np.float64)
     g_act = np.array([0.4], dtype=np.float64)
-    wf = np.ones((1, 2), dtype=np.float64)
+    wf = np.ones((ir_c.n_classes, 2), dtype=np.float64)
     r_fwd = eval_jump_channel_propensity(
         dj, 0, x0_c, p0_c, dj.initial_copies, g_act,
         workload_factor=wf, erase_enzyme_conc=1.0,
     )
     # After 1 forward jump, reverse propensity satisfies exact discrete detailed balance
+    q = dj.molecule_quantum_uM
     x1_c = x0_c.copy()
     sp0, sp1 = int(dj.species_indices[0]), int(dj.species_indices[1])
-    x1_c[sp0] -= dj.molecule_quantum_uM
-    x1_c[sp1] += dj.molecule_quantum_uM
+    cin0, cout0 = int(dj.cofactor_in[0]), int(dj.cofactor_out[0])
+    x1_c[sp0] -= q
+    x1_c[sp1] += q
+    if 0 <= cin0 < ir_c.n_internal:
+        x1_c[cin0] -= q
+    if 0 <= cout0 < ir_c.n_internal:
+        x1_c[cout0] += q
     cp1 = dj.initial_copies.copy()
     cp1[0] -= 1
     cp1[1] += 1
@@ -2002,15 +2143,20 @@ def test_hooks_a_b_c_cpu_reference_primitives() -> None:
     )
     assert r_fwd > 0.0 and r_rev > 0.0
     # Secant chemical potential diff for (sp0 + cin -> sp1 + cout) equals k_B T * ln(r_fwd / r_rev)
-    q = dj.molecule_quantum_uM
-    cin0, cout0 = int(dj.cofactor_in[0]), int(dj.cofactor_out[0])
-    s1_ent = (x1_c[sp1] * math.log(x1_c[sp1]) - x0_c[sp1] * math.log(x0_c[sp1])) / q - 1.0
-    s0_ent = (x0_c[sp0] * math.log(x0_c[sp0]) - x1_c[sp0] * math.log(x1_c[sp0])) / q - 1.0
-    dG_kt = (ir_c.signal_mu[sp1] + s1_ent) - (ir_c.signal_mu[sp0] + s0_ent)
+    def _secant_ml(z_hi: float, z_lo: float) -> float:
+        return (z_hi * math.log(z_hi) - z_lo * math.log(z_lo)) / q - 1.0
+
+    dG_kt = (ir_c.signal_mu[sp1] + _secant_ml(x1_c[sp1], x0_c[sp1])) - (
+        ir_c.signal_mu[sp0] + _secant_ml(x0_c[sp0], x1_c[sp0])
+    )
     if cin0 >= ir_c.n_internal:
         dG_kt -= ir_c.signal_mu[cin0] + math.log(p0_c[cin0 - ir_c.n_internal])
+    elif cin0 >= 0:
+        dG_kt -= ir_c.signal_mu[cin0] + _secant_ml(x0_c[cin0], x1_c[cin0])
     if cout0 >= ir_c.n_internal:
         dG_kt += ir_c.signal_mu[cout0] + math.log(p0_c[cout0 - ir_c.n_internal])
+    elif cout0 >= 0:
+        dG_kt += ir_c.signal_mu[cout0] + _secant_ml(x1_c[cout0], x0_c[cout0])
     assert math.log(r_fwd / r_rev) == pytest.approx(-dG_kt, rel=1e-12, abs=1e-12)
 
     # Single CPU hybrid step conserves total copy count sp0 + sp1 exactly
@@ -2022,8 +2168,8 @@ def test_hooks_a_b_c_cpu_reference_primitives() -> None:
         p_mid=p0_c,
         copies=dj.initial_copies.copy(),
         rem_conc=x0_c[dj.species_indices] - dj.initial_copies * dj.molecule_quantum_uM,
-        remaining=np.array([0.05, 0.05], dtype=np.float64),
-        fired=np.zeros(2, dtype=np.uint32),
+        remaining=np.full(dj.n_jump_channels, 0.05, dtype=np.float64),
+        fired=np.zeros(dj.n_jump_channels, dtype=np.uint32),
         signal_mu=ir_c.signal_mu,
         port_external=ir_c.port_external,
         gibbs_scale=ir_c.capacitor.gibbs_scale,
@@ -2132,8 +2278,8 @@ def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
     assert np.array_equal(
         reloaded.switch_rings.switch_log_table, ir_abcd.switch_rings.switch_log_table
     )
-    sr_sidecars = sorted(tmp_path.glob("*switch_rings_switch_rate*.npy"))
-    assert sr_sidecars, "Expected .npy sidecar for Hook D switch_rate_table"
+    sr_sidecars = sorted(tmp_path.glob("hook_abcd_switch_rings_switch_rate*.npy"))
+    assert sr_sidecars, "Expected stem-scoped .npy sidecar for Hook D switch_rate_table"
     tampered = np.load(sr_sidecars[0])
     tampered.flat[0] += 0.25
     np.save(sr_sidecars[0], tampered)
@@ -3211,8 +3357,12 @@ def test_cuda_l4_hooks_a_b_c_parity(tmp_path: Path) -> None:
             for m in range(32):
                 act_m = [(m >> s) & 1 for s in range(5)]
                 ref_pt = solve_stokes_pivot(
-                    ir_b.stokes_pivot, act_m, sum(act_m),
-                    6.0, 1e-4, sh[m],
+                    ir_b.stokes_pivot,
+                    act_m,
+                    sum(act_m),
+                    drv=6.0,
+                    h_free_mM=1e-4,
+                    shape=sh[m],
                     attempt_s=ir_b.motor.attempt_s,
                     intermediate=ir_b.motor.intermediate,
                     pause_factor=ir_b.motor.pause_factor,

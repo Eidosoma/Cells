@@ -57,6 +57,7 @@ from .graph_ir import (
     build_chebyshev_grid,
     default_motor_bound_rate,
     parse_policy_mode,
+    philox_initial_headings,
     plan_device_shards,
     plan_l2_batch_chunk,
     resolve_recording_policy,
@@ -2159,6 +2160,8 @@ class FusedCudaEngine:
         device_id: int | None = None,
     ) -> tuple[dict[str, np.ndarray], np.ndarray]:
         """Directly evaluate Hook B ``stokes_pivot_solve`` on GPU for ``N`` queries."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
         m_arr = np.ascontiguousarray(masks, dtype=np.int32)
         d_arr = np.ascontiguousarray(drv, dtype=np.float64)
         h_arr = np.ascontiguousarray(free_h_mM, dtype=np.float64)
@@ -2217,6 +2220,8 @@ class FusedCudaEngine:
         device_id: int | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
         """Directly evaluate Hook D ``StreamingRefreshQueue`` on GPU for ``n_events`` pops."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
         if isinstance(n_events, (bool, np.bool_)) or not isinstance(n_events, (int, np.integer)):
             raise ValueError(f"n_events must be a positive integer, got {n_events!r}")
         ne = int(n_events)
@@ -2258,6 +2263,8 @@ class FusedCudaEngine:
         device_id: int | None = None,
     ) -> tuple[dict[str, np.ndarray], np.ndarray]:
         """Directly evaluate Hook D ``eval_reversible_mark_switch`` on GPU over ``N`` queries."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
         sh_arr = np.ascontiguousarray(shaft, dtype=np.int32)
         ns_arr = np.ascontiguousarray(n_sites, dtype=np.int32)
         st_arr = np.ascontiguousarray(ring_state, dtype=np.int32)
@@ -2445,6 +2452,52 @@ class FusedCudaEngine:
             kernel_ms=float(ms1.value + ms2.value),
         )
 
+    def _validate_initial_tangents(
+        self,
+        initial_tangents: np.ndarray | None,
+        B: int,
+        keys_arr: np.ndarray,
+        precomputed_tapes: PrecomputedTapeInput | None,
+    ) -> np.ndarray | None:
+        """Validate caller-supplied Hook B initial body tangents are unit & orthogonal to ``h``."""
+        if initial_tangents is None:
+            return None
+        if self.ir.stokes_pivot is None:
+            raise ValueError(
+                "initial_tangents requires FusedGraphIR.stokes_pivot to be enabled"
+            )
+        init_tan_arr = np.ascontiguousarray(initial_tangents, dtype=np.float64)
+        if init_tan_arr.shape != (B, 3) or not np.all(np.isfinite(init_tan_arr)):
+            raise ValueError(
+                f"initial_tangents must have shape ({B}, 3) with finite values, "
+                f"got {init_tan_arr.shape}"
+            )
+        tan_norms = np.linalg.norm(init_tan_arr, axis=1)
+        if not np.all(np.abs(tan_norms - 1.0) <= 1.0e-6):
+            raise ValueError(
+                "initial_tangents rows must be unit vectors (| ||t|| - 1 | <= 1e-6)"
+            )
+        if precomputed_tapes is not None:
+            h_pre, _, _, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
+            h_arr_chk = np.asarray(h_pre, dtype=np.float64)
+            if h_arr_chk.shape != (B, 3) or not np.all(np.isfinite(h_arr_chk)):
+                raise ValueError(
+                    f"precomputed headings shape {h_arr_chk.shape} != ({B}, 3)"
+                )
+            h_norms = np.linalg.norm(h_arr_chk, axis=1, keepdims=True)
+            if not np.all(h_norms > 1.0e-12):
+                raise ValueError("precomputed headings must have strictly positive norm")
+            h_unit = h_arr_chk / h_norms
+        else:
+            h_unit = philox_initial_headings(keys_arr)
+        dots = np.abs(np.sum(init_tan_arr * h_unit, axis=1))
+        if not np.all(dots <= 1.0e-6):
+            raise ValueError(
+                "initial_tangents rows must be orthogonal to initial headings "
+                "(|dot(t, h)| <= 1e-6)"
+            )
+        return init_tan_arr
+
     def run_trajectories(
         self,
         *,
@@ -2605,31 +2658,9 @@ class FusedCudaEngine:
             if eff_max_sw <= 0:
                 raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
 
-        init_tan_arr: np.ndarray | None = None
-        if initial_tangents is not None:
-            if self.ir.stokes_pivot is None:
-                raise ValueError(
-                    "initial_tangents requires FusedGraphIR.stokes_pivot to be enabled"
-                )
-            init_tan_arr = np.ascontiguousarray(initial_tangents, dtype=np.float64)
-            if init_tan_arr.shape != (B, 3) or not np.all(np.isfinite(init_tan_arr)):
-                raise ValueError(
-                    f"initial_tangents must have shape ({B}, 3) with finite values, "
-                    f"got {init_tan_arr.shape}"
-                )
-            tan_norms = np.linalg.norm(init_tan_arr, axis=1)
-            if not np.all(tan_norms > 1.0e-12):
-                raise ValueError("initial_tangents rows must have strictly positive norm")
-            if precomputed_tapes is not None:
-                h_pre, _, _, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
-                h_arr_chk = np.asarray(h_pre, dtype=np.float64)
-                h_unit = h_arr_chk / np.linalg.norm(h_arr_chk, axis=1, keepdims=True)
-                proj = np.sum(init_tan_arr * h_unit, axis=1, keepdims=True) * h_unit
-                perp_norm = np.linalg.norm(init_tan_arr - proj, axis=1)
-                if not np.all(perp_norm > 1.0e-6):
-                    raise ValueError(
-                        "initial_tangents must not be collinear with initial headings"
-                    )
+        init_tan_arr = self._validate_initial_tangents(
+            initial_tangents, B, keys_arr, precomputed_tapes
+        )
 
         if isinstance(max_jump_log, (bool, np.bool_)) or not isinstance(
             max_jump_log, (int, np.integer)
@@ -3698,11 +3729,9 @@ class MultiGpuFusedEngine:
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
         if tids_arr is not None and tids_arr.shape != (B,):
             raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
-        init_tan_arr: np.ndarray | None = None
-        if initial_tangents is not None:
-            init_tan_arr = np.ascontiguousarray(initial_tangents, dtype=np.float64)
-            if init_tan_arr.shape != (B, 3):
-                raise ValueError(f"initial_tangents shape {init_tan_arr.shape} != ({B}, 3)")
+        init_tan_arr = self.primary._validate_initial_tangents(
+            initial_tangents, B, keys_arr, precomputed_tapes
+        )
 
         # Validate global shapes, clocks, world/bath, & proposal/exit bounds once up front
         n_issues, n_frames, _, _, _ = validate_clocks(

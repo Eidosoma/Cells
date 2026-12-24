@@ -656,21 +656,31 @@ def render_graph_header(ir: FusedGraphIR) -> str:
             emit_const(piv_name, empty_f64, "double")
 
     # Hook C compact constant tables ([1] sentinels when disabled)
+    def _narrow(arr: np.ndarray, dtype: type[np.signedinteger], label: str) -> np.ndarray:
+        info = np.iinfo(dtype)
+        a = np.asarray(arr)
+        if a.size > 0 and (int(np.min(a)) < info.min or int(np.max(a)) > info.max):
+            raise ValueError(
+                f"{label} values [{int(np.min(a))}, {int(np.max(a))}] exceed "
+                f"{dtype.__name__} range [{info.min}, {info.max}]"
+            )
+        return a.astype(dtype)
+
     if dj is not None:
-        emit_const("c_jump_sp_idx", dj.species_indices.astype(np.int16), "int16_t")
-        emit_const("c_jump_init_copies", dj.initial_copies.astype(np.int32), "int32_t")
-        emit_const("c_jump_src", dj.src_species.astype(np.int16), "int16_t")
-        emit_const("c_jump_dst", dj.dst_species.astype(np.int16), "int16_t")
-        emit_const("c_jump_cin", dj.cofactor_in.astype(np.int16), "int16_t")
-        emit_const("c_jump_cout", dj.cofactor_out.astype(np.int16), "int16_t")
-        emit_const("c_jump_prxn", dj.parent_rxn_id.astype(np.int16), "int16_t")
-        emit_const("c_jump_grp", dj.channel_group.astype(np.int16), "int16_t")
-        emit_const("c_jump_cls", dj.team_class.astype(np.int8), "int8_t")
-        emit_const("c_jump_dir", dj.direction.astype(np.int8), "int8_t")
-        emit_const("c_jump_rev", dj.is_reverse.astype(np.int8), "int8_t")
-        emit_const("c_jump_psgn", dj.parent_rxn_sign.astype(np.int8), "int8_t")
+        emit_const("c_jump_sp_idx", _narrow(dj.species_indices, np.int16, "sp_idx"), "int16_t")
+        emit_const("c_jump_init_copies", _narrow(dj.initial_copies, np.int32, "copies"), "int32_t")
+        emit_const("c_jump_src", _narrow(dj.src_species, np.int16, "src_species"), "int16_t")
+        emit_const("c_jump_dst", _narrow(dj.dst_species, np.int16, "dst_species"), "int16_t")
+        emit_const("c_jump_cin", _narrow(dj.cofactor_in, np.int16, "cofactor_in"), "int16_t")
+        emit_const("c_jump_cout", _narrow(dj.cofactor_out, np.int16, "cofactor_out"), "int16_t")
+        emit_const("c_jump_prxn", _narrow(dj.parent_rxn_id, np.int16, "parent_rxn"), "int16_t")
+        emit_const("c_jump_grp", _narrow(dj.channel_group, np.int16, "channel_grp"), "int16_t")
+        emit_const("c_jump_cls", _narrow(dj.team_class, np.int8, "team_class"), "int8_t")
+        emit_const("c_jump_dir", _narrow(dj.direction, np.int8, "direction"), "int8_t")
+        emit_const("c_jump_rev", _narrow(dj.is_reverse, np.int8, "is_reverse"), "int8_t")
+        emit_const("c_jump_psgn", _narrow(dj.parent_rxn_sign, np.int8, "parent_sgn"), "int8_t")
         emit_const("c_jump_rate_const", dj.rate_const, "double")
-        emit_const("c_jump_grp_cls", dj.group_team_class.astype(np.int8), "int8_t")
+        emit_const("c_jump_grp_cls", _narrow(dj.group_team_class, np.int8, "grp_cls"), "int8_t")
         emit_const("c_jump_grp_shift", dj.group_shift_delta, "double")
     else:
         empty_i16 = np.zeros(0, dtype=np.int16)

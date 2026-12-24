@@ -62,6 +62,7 @@ __device__ __noinline__ bool eval_derivative_warp(
         sm.d[i] = 0.0;
     }
     if (lane < N_SHAFTS) sm.cw[lane] = cw_in[lane];
+    if (lane == 0) sm.ok = 1;
     __syncwarp();
     if (!__all_sync(0xffffffffu, local_ok)) return false;
 

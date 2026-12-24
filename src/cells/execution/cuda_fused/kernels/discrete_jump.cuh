@@ -13,8 +13,8 @@ namespace cells_cuda_fused {
 
 // Matches common.cuh::ERR_JUMP_STEP_FAILED / hooks.py::ERR_JUMP_STEP_FAILED (26).
 constexpr int JUMP_ERR_STEP_FAILED = 26;
-constexpr double JUMP_POS_INF = std::numeric_limits<double>::infinity();
-constexpr double JUMP_QUIET_NAN = std::numeric_limits<double>::quiet_NaN();
+constexpr double JUMP_POS_INF = __builtin_huge_val();
+constexpr double JUMP_QUIET_NAN = __builtin_nan("");
 
 // Compile-time SMEM dimensions (single-element [1] sentinels when disabled).
 constexpr int JUMP_SMEM_CH  = (HAS_DISCRETE_JUMPS && N_JUMP_CHANNELS > 0) ? N_JUMP_CHANNELS : 1;
