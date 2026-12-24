@@ -494,6 +494,30 @@ def export_coupled_membrane_replay(
         raise rec.RecordingRefused("surface_densities_fmol_per_um2 must name at least one species")
 
     built_vertex: dict[str, dict[str, Any]] = {}
+    built_entity: dict[str, dict[str, Any]] = {}
+    if src_idx is not None:
+        id_dtype = np.int32 if nv_in - 1 <= np.iinfo(np.int32).max else np.uint32
+        phys_ids = np.broadcast_to(
+            np.arange(nv_in, dtype=id_dtype)[None, :], (int(t.size), nv_in)
+        )
+        built_vertex["source_vertex_id"] = {
+            "values": phys_ids,
+            "meaning": (
+                f"Physical source vertex index (0..{nv_in - 1}) prior to periodic seam "
+                "unwrapping; deduplicate by source_vertex_id before summing per-vertex "
+                "extensive quantities"
+            ),
+            "unit": "1",
+            "role": "categorical",
+            "dtype": np.dtype(id_dtype).name,
+            "interpolation": "hold",
+            "categories": {str(v_idx): f"v{v_idx}" for v_idx in range(nv_in)},
+            "basis": (
+                "Constant mapping from each displayed periodic-seam vertex to its unique "
+                "physical vertex index (0..N_phys-1)."
+            ),
+            "label": "Physical source vertex ID",
+        }
     for sid, arr in surface_densities_fmol_per_um2.items():
         built_vertex[f"surface_density_{sid}"] = {
             "values": arr,
@@ -503,12 +527,44 @@ def export_coupled_membrane_replay(
             "label": f"{sid} surface density",
         }
     for sid, arr in (surface_amounts_fmol or {}).items():
+        arr_raw = np.asarray(arr)
+        if arr_raw.dtype == np.bool_ or not (
+            np.issubdtype(arr_raw.dtype, np.floating) or np.issubdtype(arr_raw.dtype, np.integer)
+        ):
+            raise rec.RecordingRefused(
+                f"vertex quantity 'surface_amount_{sid}' requires a numeric array, got dtype "
+                f"{arr_raw.dtype}"
+            )
+        arr_f64 = np.asarray(arr_raw, dtype=np.float64)
+        want_sa = (int(t.size), nv_in)
+        if arr_f64.shape != want_sa or not np.all(np.isfinite(arr_f64)):
+            raise rec.RecordingRefused(
+                f"vertex quantity 'surface_amount_{sid}' must be finite with shape {want_sa}"
+            )
         built_vertex[f"surface_amount_{sid}"] = {
             "values": arr,
-            "meaning": f"Surface inventory n_surf of {sid} on each membrane vertex",
+            "meaning": (
+                f"Surface inventory n_surf of {sid} on each displayed vertex "
+                f"(periodic seam images repeat physical vertices per source_vertex_id; "
+                f"use total_surface_amount_{sid} or deduplicate by source_vertex_id for "
+                "conserved totals)"
+                if src_idx is not None
+                else f"Surface inventory n_surf of {sid} on each membrane vertex"
+            ),
             "unit": "fmol",
             "role": "state",
             "label": f"{sid} surface amount",
+        }
+        built_entity[f"total_surface_amount_{sid}"] = {
+            "values": np.sum(arr_f64, axis=1),
+            "meaning": (
+                f"Total conserved surface inventory sum_v n_surf of {sid} over the "
+                f"{nv_in} unique physical vertices"
+                + (" (excludes periodic seam duplicates)" if src_idx is not None else "")
+            ),
+            "unit": "fmol",
+            "role": "state",
+            "label": f"{sid} total physical surface amount",
         }
     if vertex_areas_um2 is not None:
         built_vertex["vertex_area"] = {
@@ -552,7 +608,6 @@ def export_coupled_membrane_replay(
             )
         built_vertex[str(tid)] = dict(spec)
 
-    built_entity: dict[str, dict[str, Any]] = {}
     for sid, arr in (bulk_concentrations_fmol_per_um3 or {}).items():
         built_entity[f"bulk_concentration_{sid}"] = {
             "values": arr,
@@ -752,6 +807,24 @@ def export_coupled_membrane_replay(
     if is_engine:
         phys_entry["pieces"] = [{"id": MODEL_ID, "role": "model"}]
 
+    rendering_detail: list[dict[str, Any]] = []
+    if src_idx is not None:
+        rendering_detail.append(
+            {
+                "id": "periodic-seam-unwrapping",
+                "applies_to": {"representations": [f"{entity_id}-surface-view"]},
+                "tessellation": "periodic_seam_unwrapped_vertices",
+                "says": (
+                    f"Periodic seam faces are unwrapped for continuous rendering by duplicating "
+                    f"seam vertices ({nv} displayed vertices from {nv_in} unique physical "
+                    "vertices). Per-vertex extensive quantities (such as surface_amount_*) are "
+                    "replicated on duplicated seam vertices; deduplicate by the categorical "
+                    "source_vertex_id track or read total_surface_amount_* entity tracks for "
+                    "conserved physical totals."
+                ),
+            }
+        )
+
     view = {
         "time": {
             "origin": "First recorded coupled membrane sample (physical seconds)",
@@ -792,7 +865,7 @@ def export_coupled_membrane_replay(
         "detail": {
             "physical_approximation": [phys_entry],
             "recording_reduction": [],
-            "rendering_representation": [],
+            "rendering_representation": rendering_detail,
         },
     }
 
@@ -800,6 +873,9 @@ def export_coupled_membrane_replay(
         "model_id": MODEL_ID,
         "exporter": RECORDER,
         "units": {"length": "um", "time": "s", "amount": "fmol", "energy": "pJ"},
+        "physical_vertex_count": int(nv_in),
+        "displayed_vertex_count": int(nv),
+        "periodic_seam_unwrapped": bool(src_idx is not None),
         "git_clean": git_clean,
     }
     if git_revision is not None:

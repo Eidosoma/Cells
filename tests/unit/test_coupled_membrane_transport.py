@@ -2,7 +2,7 @@
 
 D224 cost note: Tier-2 suite (~77 s cold single-core taskset via scripts/test_tiers.py measure,
 below Tier 2's 90 s cap; ~26-30 s unpinned on CPU) sharing ONE 16-step XLA rollout compilation
-across every runner.run call (V=48, F=96, E=144, S=2, M=1, n_steps=16) and ONE _coupled_forces_jit
+across every runner.run call (V=48, F=96, E=144, S=2, M=2, n_steps=16) and ONE _coupled_forces_jit
 compilation at PAD_V=48 across variational FD forces, 4-vertex obtuse tetrahedron + 12-config
 icosahedron/adversarial full-matrix Hessian bound audits (mirroring
 test_triangulated_membrane_mechanics.py; full 70-config exact jax.hessian audit lives in
@@ -48,7 +48,7 @@ import pytest
 
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.execution.errors import NumericalError
-from cells.execution.runner import run
+from cells.execution.runner import run, validate_checkpoint
 from cells.laws.mechanics import coupled_membrane_surface as cms
 from cells.laws.mechanics import membrane_surface as ms
 from cells.models import coupled_membrane_transport as cmt
@@ -147,7 +147,7 @@ def _two_species(*, has_bulk: bool = True):
             "k_off_per_s": 0.2 if has_bulk else 0.0,
             "lateral_diffusivity_um2_per_s": 0.15,
             "initial_bulk_amount_fmol": 1.6 if has_bulk else 0.0,
-            "moieties": {"M": 1},
+            "moieties": {"M": 1, "N": 1},
         },
         {
             "id": "B",
@@ -155,7 +155,7 @@ def _two_species(*, has_bulk: bool = True):
             "k_off_per_s": 0.0,
             "lateral_diffusivity_um2_per_s": 0.1,
             "initial_bulk_amount_fmol": 0.0,
-            "moieties": {"M": 2},
+            "moieties": {"M": 2, "N": 1},
         },
     ]
 
@@ -183,7 +183,7 @@ def _sphere_run():
             "k_off_per_s": k_off,
             "lateral_diffusivity_um2_per_s": d_lat,
             "initial_bulk_amount_fmol": n_b0,
-            "moieties": {"M": 1},
+            "moieties": {"M": 1, "N": 1},
         },
         {
             "id": "I",
@@ -191,7 +191,7 @@ def _sphere_run():
             "k_off_per_s": 0.0,
             "lateral_diffusivity_um2_per_s": 0.0,
             "initial_bulk_amount_fmol": 0.0,
-            "moieties": {"M": 1},
+            "moieties": {"M": 1, "N": 1},
         },
     ]
 
@@ -786,6 +786,15 @@ def test_controls_planar_strang_convergence_euler_and_checkpoint_restart(tmp_pat
     spec_full = parse_spec(defn_full)
 
     part1 = run(spec_half)
+    assert math.isclose(float(part1.observations.pressure_difference[0, 0]), 0.0, abs_tol=1e-15)
+    assert math.isclose(float(part1.observations.pressure_difference[1, 0]), 0.15, abs_tol=1e-15)
+    assert math.isclose(float(part1.observations.pressure_difference[2, 0]), 0.15, abs_tol=1e-15)
+    assert math.isclose(
+        float(part1.observations.total_control_work[1]),
+        float(part1.observations.total_control_work[2]),
+        rel_tol=1e-14,
+        abs_tol=1e-15,
+    )
     assert abs(float(part1.observations.total_control_work[-1])) > 1e-4
     assert part1.diagnostics["max_energy_balance_allowance_used"] < 1.0
     assert part1.diagnostics["max_material_residual_fmol"] < 1e-14
@@ -802,6 +811,299 @@ def test_controls_planar_strang_convergence_euler_and_checkpoint_restart(tmp_pat
     assert resumed.diagnostics["max_energy_balance_allowance_used"] < 1.0
     for a, b in zip(direct_cont.final.state, resumed.final.state, strict=True):
         np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+
+    # 1b. Finding 6a regression: unsorted moiety dict keys ({"Z": 2, "A": 1}) canonicalize before
+    #     layout/fingerprint assignment so snapshot write -> load -> continue succeeds and matches
+    #     an uninterrupted run bitwise (shared PAD_V=48, S=2, M=2, N_WIN=16 -> 0 extra compiles!).
+    sp_unsorted = [
+        {
+            "id": "S1",
+            "k_on_um_per_s": 0.4,
+            "k_off_per_s": 0.2,
+            "lateral_diffusivity_um2_per_s": 0.05,
+            "initial_bulk_amount_fmol": 0.5,
+            "moieties": {"Z": 2, "A": 1},
+        },
+        {
+            "id": "S2",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.05,
+            "initial_bulk_amount_fmol": 0.0,
+            "moieties": {"Z": 1, "A": 3},
+        },
+    ]
+    sp_sorted = copy.deepcopy(sp_unsorted)
+    sp_sorted[0]["moieties"] = {"A": 1, "Z": 2}
+    sp_sorted[1]["moieties"] = {"A": 3, "Z": 1}
+    dt_m = 1e-3
+    def_unsorted_16 = _padded_def(
+        v,
+        f,
+        species=sp_unsorted,
+        initial_surface_amounts={"S2": 0.02, "S1": 0.01},
+        kappa=0.01,
+        friction=1.0,
+        area_modulus=0.2,
+        volume_modulus=0.2,
+        dt=dt_m,
+        end_time=N_WIN * dt_m,
+        observation_times=[0.0, 8 * dt_m, N_WIN * dt_m],
+        parameter_controls=[
+            {
+                "time": 0.0,
+                "bending_modulus": {"v3": 0.012, "v0": 0.008},
+                "gaussian_modulus": {},
+                "spontaneous_curvature": {},
+            }
+        ],
+        solver="rk4",
+        jit=True,
+    )
+    # Deliberately reverse dict key order in every vertex's initial_surface_amounts_fmol.
+    for row in def_unsorted_16["model"]["vertices"]:
+        row["initial_surface_amounts_fmol"] = {
+            "S2": row["initial_surface_amounts_fmol"]["S2"],
+            "S1": row["initial_surface_amounts_fmol"]["S1"],
+        }
+    def_unsorted_24 = copy.deepcopy(def_unsorted_16)
+    def_unsorted_24["experiment"]["end_time"] = (N_WIN + 8) * dt_m
+    def_unsorted_24["experiment"]["observation_times"] = [
+        0.0,
+        8 * dt_m,
+        N_WIN * dt_m,
+        (N_WIN + 8) * dt_m,
+    ]
+    def_sorted_16 = copy.deepcopy(def_unsorted_16)
+    def_sorted_16["model"]["species"] = sp_sorted
+
+    spec_u_16 = parse_spec(def_unsorted_16)
+    spec_u_24 = parse_spec(def_unsorted_24)
+    spec_s_16 = parse_spec(def_sorted_16)
+    assert spec_u_16.fingerprint == spec_s_16.fingerprint
+    assert spec_u_16.to_dict() == spec_s_16.to_dict()
+    assert spec_u_16.model == spec_s_16.model
+    _, lay_u = cmt.initial_values(spec_u_16)
+    _, lay_s = cmt.initial_values(spec_s_16)
+    np.testing.assert_array_equal(lay_u.moiety_matrix, lay_s.moiety_matrix)
+
+    uninterrupted_u = run(spec_u_16)
+    assert uninterrupted_u.observations.moiety_ids == ("A", "Z")
+    ckpt_mid_u = uninterrupted_u.checkpoint_at(8 * dt_m)
+    snap_u_dir = tmp_path / "unsorted-moiety-snap"
+    write_snapshot(snap_u_dir, spec_u_24, ckpt_mid_u)
+    snap_u = load_snapshot(snap_u_dir)
+    resumed_u = run(snap_u.spec, snap_u.checkpoint)
+    # Overlap at t = 16*dt (final of uninterrupted_u vs step +8 of resumed_u) matches bitwise!
+    for a, b in zip(uninterrupted_u.final.state, resumed_u.history, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b)[8])
+    np.testing.assert_array_equal(
+        uninterrupted_u.observations.moiety_total[-1], resumed_u.observations.moiety_total[1]
+    )
+
+    # 1c. Finding 7 regression: scheduled pressure changes take effect AT the exact event time
+    #     (0 -> 1 ms -> 2 ms -> 3 ms, across a checkpoint written right at the 1 ms jump, and at
+    #     the final observation time), with exact energy ledger closure and zero double-counting.
+    #     All runs below have N_WIN=16 steps at shared (PAD_V=48, S=2, M=2) -> 0 extra compiles!
+    v_ico, f_ico = hb.icosphere(0, 1.0)
+    sp_inert = [
+        {
+            "id": "A",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.0,
+            "initial_bulk_amount_fmol": 0.0,
+            "moieties": {"M": 1, "N": 1},
+        },
+        {
+            "id": "B",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.0,
+            "initial_bulk_amount_fmol": 0.0,
+            "moieties": {"M": 2, "N": 1},
+        },
+    ]
+    p_controls_16 = [
+        {
+            "time": 0.0,
+            "bending_modulus": {},
+            "gaussian_modulus": {},
+            "spontaneous_curvature": {},
+            "pressure_difference": 0.0,
+        },
+        {
+            "time": 1e-3,
+            "bending_modulus": {},
+            "gaussian_modulus": {},
+            "spontaneous_curvature": {},
+            "pressure_difference": 0.2,
+        },
+        {
+            "time": 2e-3,
+            "bending_modulus": {},
+            "gaussian_modulus": {},
+            "spontaneous_curvature": {},
+            "pressure_difference": 0.2,
+        },
+        {
+            "time": 3e-3,
+            "bending_modulus": {},
+            "gaussian_modulus": {},
+            "spontaneous_curvature": {},
+            "pressure_difference": 0.5,
+        },
+        {
+            "time": 16e-3,
+            "bending_modulus": {},
+            "gaussian_modulus": {},
+            "spontaneous_curvature": {},
+            "pressure_difference": 0.8,
+        },
+    ]
+    def_p16 = _padded_def(
+        v_ico,
+        f_ico,
+        species=sp_inert,
+        initial_surface_amounts={"A": 0.0, "B": 0.0},
+        kappa=0.0,
+        area_modulus=0.0,
+        volume_modulus=0.0,
+        pressure_difference=0.0,
+        dt=1e-3,
+        end_time=N_WIN * 1e-3,
+        observation_times=[0.0, 1e-3, 2e-3, 3e-3, 4e-3, N_WIN * 1e-3],
+        parameter_controls=p_controls_16,
+        solver="rk4",
+        jit=True,
+    )
+    spec_p16 = parse_spec(def_p16)
+    res_p16 = run(spec_p16)
+    obs_p = res_p16.observations
+    np.testing.assert_array_equal(
+        obs_p.pressure_difference[:, 0], np.array([0.0, 0.2, 0.2, 0.5, 0.5, 0.8])
+    )
+    # Exact jump work at 1, 3, and final 16 ms; zero double-counting at 2 and 4 ms.
+    w1_expected = -0.2 * float(obs_p.volume[1])
+    w3_expected = w1_expected - 0.3 * float(obs_p.volume[3])
+    w16_expected = w3_expected - 0.3 * float(obs_p.volume[5])
+    assert float(obs_p.total_control_work[0]) == 0.0
+    assert math.isclose(float(obs_p.total_control_work[1]), w1_expected, rel_tol=1e-14)
+    assert math.isclose(
+        float(obs_p.total_control_work[2]), float(obs_p.total_control_work[1]), rel_tol=1e-14
+    )
+    assert math.isclose(float(obs_p.total_control_work[3]), w3_expected, rel_tol=1e-14)
+    assert math.isclose(
+        float(obs_p.total_control_work[4]), float(obs_p.total_control_work[3]), rel_tol=1e-14
+    )
+    assert math.isclose(float(obs_p.total_control_work[5]), w16_expected, rel_tol=1e-14)
+    assert float(obs_p.max_force[0]) == 0.0
+    assert float(obs_p.max_force[1]) > 0.1
+    assert float(obs_p.max_force[3]) > 2.4 * float(obs_p.max_force[2])
+    assert float(obs_p.max_force[5]) > 1.5 * float(obs_p.max_force[4])
+    assert np.all(
+        np.abs(obs_p.energy_residual)
+        <= obs_p.energy_allowance[:, 0] + 1e-12 * (1.0 + np.abs(obs_p.total_free_energy))
+    )
+
+    # Checkpoint written right at the 1 ms jump -> reload -> continue 16 steps (1 ms -> 17 ms):
+    # observations at [1, 2, 3, 4, 16] ms match uninterrupted run bitwise with zero double-counting!
+    def_p17 = copy.deepcopy(def_p16)
+    def_p17["experiment"]["end_time"] = (N_WIN + 1) * 1e-3
+    def_p17["experiment"]["observation_times"] = [
+        0.0,
+        1e-3,
+        2e-3,
+        3e-3,
+        4e-3,
+        N_WIN * 1e-3,
+        (N_WIN + 1) * 1e-3,
+    ]
+    spec_p17 = parse_spec(def_p17)
+    ckpt_1ms = res_p16.checkpoint_at(1e-3)
+    snap_p_dir = tmp_path / "pressure-jump-1ms-snap"
+    write_snapshot(snap_p_dir, spec_p17, ckpt_1ms)
+    snap_p = load_snapshot(snap_p_dir)
+    res_p17 = run(snap_p.spec, snap_p.checkpoint)
+    for fld in (
+        "pressure_difference",
+        "control_work",
+        "total_control_work",
+        "mechanical_energy",
+        "total_free_energy",
+        "max_force",
+        "position",
+        "energy_residual",
+    ):
+        np.testing.assert_array_equal(
+            getattr(obs_p, fld)[1:], getattr(res_p17.observations, fld)[:-1]
+        )
+    assert math.isclose(
+        float(res_p17.observations.total_control_work[-1]),
+        float(res_p17.observations.total_control_work[-2]),
+        rel_tol=1e-14,
+    )
+
+    # Chained 0 -> 1 -> 2 -> 3 ms across 3x16-step windows (jump at 1 ms & final jump at 3 ms).
+    p_controls_3 = p_controls_16[:4]
+    dt_sub = 1e-3 / N_WIN
+    def_w1 = _padded_def(
+        v_ico,
+        f_ico,
+        species=sp_inert,
+        initial_surface_amounts={"A": 0.0, "B": 0.0},
+        kappa=0.0,
+        area_modulus=0.0,
+        volume_modulus=0.0,
+        pressure_difference=0.0,
+        dt=dt_sub,
+        end_time=1e-3,
+        observation_times=[0.0, 1e-3],
+        parameter_controls=p_controls_3[:2],
+        solver="rk4",
+        jit=True,
+    )
+    def_w2 = copy.deepcopy(def_w1)
+    def_w2["experiment"]["end_time"] = 2e-3
+    def_w2["experiment"]["observation_times"] = [0.0, 1e-3, 2e-3]
+    def_w2["experiment"]["parameter_controls"] = p_controls_3[:3]
+    def_w3 = copy.deepcopy(def_w1)
+    def_w3["experiment"]["end_time"] = 3e-3
+    def_w3["experiment"]["observation_times"] = [0.0, 1e-3, 2e-3, 3e-3]
+    def_w3["experiment"]["parameter_controls"] = p_controls_3
+    w1_res = run(parse_spec(def_w1))
+    assert math.isclose(float(w1_res.observations.pressure_difference[-1, 0]), 0.2, abs_tol=1e-15)
+    assert float(w1_res.observations.max_force[-1]) > 0.1
+    snap_w1_dir = tmp_path / "pressure-jump-w1-snap"
+    write_snapshot(snap_w1_dir, parse_spec(def_w2), w1_res.final)
+    snap_w1 = load_snapshot(snap_w1_dir)
+    w2_res = run(snap_w1.spec, snap_w1.checkpoint)
+    assert float(w2_res.observations.total_control_work[0]) == float(
+        w1_res.observations.total_control_work[-1]
+    )
+    assert math.isclose(
+        float(w2_res.observations.total_control_work[-1]),
+        float(w2_res.observations.total_control_work[0]),
+        rel_tol=1e-14,
+    )
+    w3_res = run(parse_spec(def_w3), w2_res.final)
+    np.testing.assert_array_equal(
+        w3_res.observations.pressure_difference[:, 0], np.array([0.2, 0.5])
+    )
+    assert math.isclose(
+        float(w3_res.observations.total_control_work[-1])
+        - float(w3_res.observations.total_control_work[0]),
+        -0.3 * float(w3_res.observations.volume[-1]),
+        rel_tol=1e-14,
+    )
+    assert float(w3_res.observations.max_force[-1]) > 2.4 * float(
+        w3_res.observations.max_force[0]
+    )
+    assert np.all(
+        np.abs(w3_res.observations.energy_residual)
+        <= w3_res.observations.energy_allowance[:, 0]
+        + 1e-12 * (1.0 + np.abs(w3_res.observations.total_free_energy))
+    )
 
     # 2. Euler solver closure (16 steps: reuses exact same compiled kernel via fori_loop!).
     edef = copy.deepcopy(defn_half)
@@ -1214,6 +1516,101 @@ def test_fail_closed_refusals_and_planted_faults():
     with pytest.raises(ConfigError, match="Half-step range"):
         cmt.check_steps(spec, np.array([3e-308, 1e-3]), None)
 
+    # 16. Other #4 regression: planted-tamper checkpoints (10 fmol on disabled binding route AND
+    #     inconsistent non-zero route totals on enabled routes) are refused cleanly on load.
+    #     (a) 16-vertex bulkless periodic sheet (0.16 fmol total, binding disabled), N_WIN=16 steps.
+    def_pl_nb = _padded_def(
+        vp,
+        fp,
+        species=_two_species(has_bulk=False),
+        initial_surface_amounts={"A": 0.01, "B": 0.0},
+        boundary_mode="periodic_planar",
+        periods=periods,
+        face_image=fimg,
+        bulk_volume_um3=None,
+        dt=1e-3,
+        end_time=N_WIN * 1e-3,
+        observation_times=[0.0, N_WIN * 1e-3],
+        jit=True,
+    )
+    spec_pl_nb = parse_spec(def_pl_nb)
+    res_pl_nb = run(spec_pl_nb)
+    validate_checkpoint(spec_pl_nb, res_pl_nb.final)
+
+    bad_bind_disabled = np.array(res_pl_nb.final.state.binding_net, copy=True)
+    bad_bind_disabled[0, 0] = 10.0
+    with pytest.raises(NumericalError, match="disabled binding route"):
+        validate_checkpoint(
+            spec_pl_nb,
+            replace(
+                res_pl_nb.final,
+                state=res_pl_nb.final.state._replace(binding_net=bad_bind_disabled),
+            ),
+        )
+
+    #     (b) Closed sphere with enabled binding on species 0 ("A") and disabled binding on species
+    #         1 ("B"), N_WIN=16 steps (reusing shared compile!).
+    def_en = _padded_def(
+        v,
+        f,
+        species=_two_species(has_bulk=True),
+        initial_surface_amounts={"A": 0.01, "B": 0.01},
+        dt=1e-3,
+        end_time=N_WIN * 1e-3,
+        observation_times=[0.0, N_WIN * 1e-3],
+        jit=True,
+    )
+    spec_en = parse_spec(def_en)
+    res_en = run(spec_en)
+    validate_checkpoint(spec_en, res_en.final)
+
+    # Disabled binding on species 1 ("B", k_on == k_off == 0) despite has_bulk == True.
+    bad_b_sp1 = np.array(res_en.final.state.binding_net, copy=True)
+    bad_b_sp1[1, 0] = 10.0
+    with pytest.raises(NumericalError, match="disabled binding route"):
+        validate_checkpoint(
+            spec_en,
+            replace(res_en.final, state=res_en.final.state._replace(binding_net=bad_b_sp1)),
+        )
+
+    # Inconsistent non-zero binding total on ENABLED route (violates bulk-binding reconciliation).
+    bad_b_en = np.array(res_en.final.state.binding_net, copy=True)
+    bad_b_en[0, 0] += 0.05
+    with pytest.raises(NumericalError, match="reconcile with bulk inventory change"):
+        validate_checkpoint(
+            spec_en,
+            replace(res_en.final, state=res_en.final.state._replace(binding_net=bad_b_en)),
+        )
+
+    # Zero-sum tamper on ENABLED binding route (passes bulk sum, caught by per-vertex surface div).
+    bad_b_pair = np.array(res_en.final.state.binding_net, copy=True)
+    bad_b_pair[0, 0] += 0.05
+    bad_b_pair[0, 1] -= 0.05
+    with pytest.raises(NumericalError, match="reconcile with surface inventory changes"):
+        validate_checkpoint(
+            spec_en,
+            replace(res_en.final, state=res_en.final.state._replace(binding_net=bad_b_pair)),
+        )
+
+    # Inconsistent non-zero lateral total on ENABLED route (caught by per-vertex surface div).
+    bad_lat_en = np.array(res_en.final.state.lateral_net, copy=True)
+    bad_lat_en[0, 0] += 0.05
+    with pytest.raises(NumericalError, match="reconcile with surface inventory changes"):
+        validate_checkpoint(
+            spec_en,
+            replace(res_en.final, state=res_en.final.state._replace(lateral_net=bad_lat_en)),
+        )
+
+    # Inflated energy_allowance refused cleanly by solver step-bound ceiling.
+    with pytest.raises(NumericalError, match="step-bound ceiling"):
+        validate_checkpoint(
+            spec_en,
+            replace(
+                res_en.final,
+                state=res_en.final.state._replace(energy_allowance=np.array([100.0])),
+            ),
+        )
+
 
 def test_pure_host_spatial_replay_v2_export_and_node_check(tmp_path, _sphere_run):
     root = Path(__file__).resolve().parents[2]
@@ -1357,8 +1754,12 @@ console.log(JSON.stringify({{
         assert js_res["phaseVal"] == 1 and js_res["phaseLabel"] == "relaxing"
         assert math.isclose(js_res["v0x"], float(obs.position[1, 0, 0]), rel_tol=1e-12)
 
-    # 3. Periodic planar seam-unwrapping export check.
+    # 3. Other #5 regression: periodic planar seam-unwrapping export check (16 physical vertices ->
+    #    27 displayed vertices) emits categorical source_vertex_id mapping every duplicated seam
+    #    vertex back to 0..15, unique-vertex total_surface_amount_A == 0.16 fmol, and disclosure.
     vp, fp, fimg, periods = hb.periodic_planar_hex_mesh(nx=4, ny=2, edge_length=1.0, amplitude=0.05)
+    assert vp.shape[0] == 16
+    phys_amt = np.full((1, vp.shape[0]), 0.01, dtype=np.float64)
     per_dir = tmp_path / "coupled-periodic-replay"
     coupled_membrane_replay.export_coupled_membrane_replay(
         per_dir,
@@ -1367,7 +1768,87 @@ console.log(JSON.stringify({{
         faces=fp,
         periods_um=periods,
         face_image=fimg,
-        surface_densities_fmol_per_um2={"A": np.ones((1, vp.shape[0])) * 0.05},
+        surface_densities_fmol_per_um2={"A": np.full((1, vp.shape[0]), 0.05)},
+        surface_amounts_fmol={"A": phys_amt},
     )
     per_chk = V.check(per_dir)
     assert per_chk["readable"] is True and per_chk["problems"] == [] and per_chk["notes"] == []
+
+    per_run_dir = per_dir / "runs" / "coupled-membrane-0"
+    per_view = json.loads((per_run_dir / "view.json").read_text("utf-8"))
+    per_evid = json.loads((per_run_dir / "evidence.json").read_text("utf-8"))
+    per_idx = json.loads((per_run_dir / "source_arrays.json").read_text("utf-8"))["arrays"]
+    assert per_view["domains"][0]["epochs"][0]["vertex_count"] == 27
+    assert per_evid["physical_vertex_count"] == 16
+    assert per_evid["displayed_vertex_count"] == 27
+    assert per_evid["periodic_seam_unwrapped"] is True
+    assert any(
+        entry["id"] == "periodic-seam-unwrapping"
+        for entry in per_view["detail"]["rendering_representation"]
+    )
+
+    def _read_raw_array(run_dir: Path, desc: dict) -> np.ndarray:
+        chunk = desc["chunks"][0]["source"]
+        raw = (run_dir / chunk["resource"]).read_bytes()
+        sl = raw[chunk["byte_offset"] : chunk["byte_offset"] + chunk["byte_length"]]
+        return np.frombuffer(sl, dtype=np.dtype(desc["dtype"]).newbyteorder("<")).reshape(
+            desc["shape"]
+        )
+
+    src_id_arr = _read_raw_array(per_run_dir, per_idx["source_vertex_id-value-s0"])
+    surf_amt_arr = _read_raw_array(per_run_dir, per_idx["surface_amount_A-value-s0"])
+    tot_amt_arr = _read_raw_array(per_run_dir, per_idx["total_surface_amount_A-value-s0"])
+    assert src_id_arr.shape == (1, 27) and src_id_arr.dtype == np.int32
+    assert surf_amt_arr.shape == (1, 27)
+    unique_ids, first_idx = np.unique(src_id_arr[0], return_index=True)
+    assert unique_ids.tolist() == list(range(16))
+    # Naive sum over duplicated seam vertices is 0.27 fmol; deduplicated sum is exact 0.16 fmol.
+    assert math.isclose(float(np.sum(surf_amt_arr[0])), 0.27, rel_tol=0.0, abs_tol=1e-15)
+    assert math.isclose(float(np.sum(surf_amt_arr[0, first_idx])), 0.16, rel_tol=0.0, abs_tol=1e-15)
+    assert math.isclose(float(tot_amt_arr[0, 0]), 0.16, rel_tol=0.0, abs_tol=1e-15)
+    # Every duplicated seam vertex carries the exact physical value of its source vertex.
+    np.testing.assert_array_equal(surf_amt_arr[0], phys_amt[0, src_id_arr[0]])
+
+    per_play_dir = tmp_path / "coupled-periodic-play"
+    subprocess.run(
+        [sys.executable, str(pack_py), str(per_dir), str(per_play_dir)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    per_play_chk = V.check(per_play_dir)
+    assert (
+        per_play_chk["readable"] is True
+        and per_play_chk["problems"] == []
+        and per_play_chk["notes"] == []
+    )
+    if node_bin is not None:
+        js_per = f"""
+import {{ checkPackage, openPackage }} from {json.dumps(pkg_js_uri)};
+import {{ folderResolver }} from {json.dumps(folder_mjs_uri)};
+const folder = {json.dumps(str(per_play_dir))};
+const report = await checkPackage(folderResolver(folder));
+const pkg = await openPackage(folderResolver(folder));
+const run = await pkg.openRun("coupled-membrane-0");
+await run.prepare(0.0);
+const srcId = run.onSurface("source_vertex_id", 0.0);
+const surfA = run.onSurface("surface_amount_A", 0.0);
+const totA = run.sample("total_surface_amount_A", 0.0);
+console.log(JSON.stringify({{
+  problems: report.problems,
+  notes: report.notes,
+  srcIds: Array.from(srcId.values),
+  surfA: Array.from(surfA.values),
+  totA: totA.value,
+}}));
+"""
+        js_per_proc = subprocess.run(
+            [node_bin, "--input-type=module", "-e", js_per],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        js_per_res = json.loads(js_per_proc.stdout)
+        assert js_per_res["problems"] == [] and js_per_res["notes"] == []
+        assert js_per_res["srcIds"] == src_id_arr[0].tolist()
+        assert math.isclose(float(js_per_res["totA"]), 0.16, rel_tol=0.0, abs_tol=1e-15)
