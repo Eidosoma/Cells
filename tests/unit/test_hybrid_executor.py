@@ -22,6 +22,7 @@ import dataclasses
 import os
 import pickle
 import subprocess
+import sys
 import threading
 import time
 import warnings
@@ -150,6 +151,19 @@ def _run_process_trajectory_audit(
         mode="study",
         expected_classes=expected_classes,
     )
+
+
+def _read_worker_jax_env(_: int) -> tuple[str | None, str | None, str | None, bool]:
+    return (
+        os.environ.get("JAX_ENABLE_X64"),
+        os.environ.get("JAX_PLATFORMS"),
+        os.environ.get("CUDA_VISIBLE_DEVICES"),
+        "jax" in sys.modules,
+    )
+
+
+def _roundtrip_jax_array_worker(arr: Any) -> tuple[str, np.ndarray]:
+    return str(arr.dtype), np.asarray(arr)
 
 
 @pytest.fixture(scope="module")
@@ -285,7 +299,7 @@ def _assert_worker_probe_health(rep: Any) -> None:
         assert rep.healthy is False
 
 
-def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> None:
+def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(monkeypatch) -> None:
     avail = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else list(range(8))
     if len(avail) < 3:
         res_gpu = 0
@@ -300,18 +314,34 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> No
         res_async = 2
         n_workers = min(3, len(avail) - 4)
 
-    with CpuPoolBackend(
-        n_workers=n_workers,
-        reserved_per_gpu=res_gpu,
-        n_gpus=1,
-        reserved_for_async=res_async,
-        worker_init=_sample_worker_init,
-        worker_initargs=(7.5,),
-    ) as pool:
+    # Simulate a parent GPU process where JAX_ENABLE_X64 is NOT in os.environ (enabled only
+    # in-process via jax.config.update) while CUDA_VISIBLE_DEVICES/JAX_PLATFORMS target GPU.
+    with monkeypatch.context() as mp_env:
+        mp_env.delenv("JAX_ENABLE_X64", raising=False)
+        mp_env.setenv("CUDA_VISIBLE_DEVICES", "0")
+        mp_env.setenv("JAX_PLATFORMS", "cuda")
+        pool = CpuPoolBackend(
+            n_workers=n_workers,
+            reserved_per_gpu=res_gpu,
+            n_gpus=1,
+            reserved_for_async=res_async,
+            worker_init=_sample_worker_init,
+            worker_initargs=(7.5,),
+        )
+        pool.start()
         # Probe twice to verify barrier reusability across multiple health checks.
         rep1 = pool.probe_workers()
         rep2 = pool.probe_workers()
 
+        # Verify spawned workers default to x64 + CPU-only without eagerly importing JAX.
+        jax_envs = pool.map_tasks(_read_worker_jax_env, list(range(n_workers)))
+        for x64_env, plat_env, cuda_vis, jax_loaded in jax_envs:
+            assert x64_env == "1"
+            assert plat_env == "cpu"
+            assert cuda_vis == ""
+            assert jax_loaded is False
+
+    try:
         for rep in (rep1, rep2):
             _assert_worker_probe_health(rep)
             assert len(rep.workers) == n_workers
@@ -336,7 +366,23 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown() -> No
             assert core in pool.worker_cores
             assert pid != os.getpid()
 
+        # Bug #2 regression: pickled float64 jax.Array round-trips through a spawned CPU worker
+        # with exact float64 precision (0.0 drift, never silently truncated to float32).
+        import jax
+        import jax.numpy as jnp
+
+        jax.config.update("jax_enable_x64", True)
+        ref_f64 = np.array([1.0 + 1e-12, np.pi, -7.123456789012345], dtype=np.float64)
+        jax_f64 = jnp.asarray(ref_f64, dtype=jnp.float64)
+        worker_dtype, worker_arr = pool.submit(_roundtrip_jax_array_worker, jax_f64).result()
+        assert worker_dtype == "float64"
+        assert worker_arr.dtype == np.float64
+        assert float(np.max(np.abs(worker_arr - ref_f64))) == 0.0
+        _assert_worker_probe_health(pool.probe_workers())
+
         worker_pids = {w.pid for w in rep1.workers}
+    finally:
+        pool.close()
 
     # Idempotent close & zero lingering worker processes.
     pool.close()
@@ -1143,6 +1189,63 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
 
         with pytest.raises(ValueError, match="planted_chunk_audit_failure"):
             hyb.execute({"x": np.arange(4, dtype=np.float64)}, audit_fn=failing_audit)
+
+    # Bug #1 regression: direct `with AsyncPipelineOverlap(...)` exiting while a failing audit is
+    # still in-flight with a staged pack (submit_gated_pack, submit_pack, or
+    # submit_spatial_replay_write) MUST surface the audit exception on __exit__() and run 0 packs.
+    def _inflight_bad_audit() -> None:
+        time.sleep(0.025)
+        raise ValueError("inflight_chunk_1_audit_failed")
+
+    for mode_tag in ("gated_pack", "submit_pack", "spatial_replay"):
+        staged_ran: list[str] = []
+        replay_dir = tmp_path / f"staged_abort_{mode_tag}"
+        with pytest.raises(ValueError, match="inflight_chunk_1_audit_failed"):
+            with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_exit:
+                h_inf = p_exit.submit_audit(_inflight_bad_audit)
+                if mode_tag == "gated_pack":
+                    p_exit.submit_gated_pack(h_inf, staged_ran.append, mode_tag)
+                elif mode_tag == "submit_pack":
+                    p_exit.submit_pack(staged_ran.append, mode_tag)
+                else:
+                    p_exit.submit_spatial_replay_write(
+                        replay_dir,
+                        experiment={},
+                        subjects=[],
+                        runs=[],
+                        provenance={},
+                        created_utc="2026-12-24T00:00:00Z",
+                        licence="MIT",
+                        visibility="private",
+                    )
+        assert staged_ran == []
+        assert not replay_dir.exists()
+
+    # Observing via wait(h_audit) or wait(h_pack) with a staged pack must NOT double-raise on
+    # __exit__() or drain().
+    observed_packed: list[int] = []
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_obs_a:
+        h_a = p_obs_a.submit_audit(_inflight_bad_audit)
+        p_obs_a.submit_gated_pack(h_a, lambda: observed_packed.append(1))
+        with pytest.raises(ValueError, match="inflight_chunk_1_audit_failed"):
+            p_obs_a.wait(h_a)
+    assert observed_packed == []
+
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_obs_drain:
+        h_a = p_obs_drain.submit_audit(_inflight_bad_audit)
+        p_obs_drain.submit_gated_pack(h_a, lambda: observed_packed.append(2))
+        with pytest.raises(ValueError, match="inflight_chunk_1_audit_failed"):
+            p_obs_drain.wait(h_a)
+        p_obs_drain.drain()
+        assert p_obs_drain.has_failed is False
+    assert observed_packed == []
+
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as p_obs_p:
+        h_a = p_obs_p.submit_audit(_inflight_bad_audit)
+        h_p = p_obs_p.submit_gated_pack(h_a, lambda: observed_packed.append(3))
+        with pytest.raises(ValueError, match="inflight_chunk_1_audit_failed"):
+            p_obs_p.wait(h_p)
+    assert observed_packed == []
 
 
 def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_async(

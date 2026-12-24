@@ -464,6 +464,11 @@ def _enforce_single_thread_runtime() -> None:
     for var in _SINGLE_THREAD_ENV_VARS:
         os.environ[var] = "1"
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    # Preserve float64 precision and CPU-only isolation if a spawned CPU worker unpickles or
+    # imports JAX (zero eager JAX import here).
+    os.environ.setdefault("JAX_ENABLE_X64", "1")
+    os.environ["JAX_PLATFORMS"] = "cpu"
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
     sys.dont_write_bytecode = True
     try:
         import threadpoolctl
@@ -1478,6 +1483,7 @@ def _spatial_replay_write_task(directory: Any, kwargs: dict[str, Any]) -> Any:
 class _AsyncHandleState:
     accounted: bool = False
     error_reported: bool = False
+    aborted_by_upstream: bool = False
     drained: bool = False
     generation: int = 0
 
@@ -1660,7 +1666,7 @@ class AsyncPipelineOverlap:
         exc: BaseException,
     ) -> None:
         for staged in staged_list:
-            staged.handle._state.error_reported = True
+            staged.handle._state.aborted_by_upstream = True
             if not staged.gate_future.done():
                 staged.gate_future.set_exception(exc)
             if staged.slot_held:
@@ -1678,6 +1684,12 @@ class AsyncPipelineOverlap:
             if source_handle is not None and (
                 source_handle._state.drained
                 or source_handle._state.generation != self._generation
+            ):
+                return
+            if (
+                not observed
+                and source_handle is not None
+                and source_handle._state.aborted_by_upstream
             ):
                 return
             if observed and source_handle is not None:
@@ -1769,7 +1781,7 @@ class AsyncPipelineOverlap:
                     abort_err = self._get_first_error() or concurrent.futures.CancelledError(
                         "AsyncPipelineOverlap pack task cancelled"
                     )
-                    staged.handle._state.error_reported = True
+                    staged.handle._state.aborted_by_upstream = True
                     if not staged.gate_future.done():
                         staged.gate_future.set_exception(abort_err)
                 else:
@@ -2084,7 +2096,10 @@ class AsyncPipelineOverlap:
                     _, elapsed_ms = handle.future.result()
                 except BaseException as exc:
                     with self._lock:
-                        if not handle._state.error_reported:
+                        if (
+                            not handle._state.error_reported
+                            and not handle._state.aborted_by_upstream
+                        ):
                             handle._state.error_reported = True
                             if unreported_err is None:
                                 unreported_err = exc
@@ -2222,7 +2237,11 @@ class AsyncPipelineOverlap:
             for handle in sorted(seen_handles.values(), key=lambda h: h.sequence_id):
                 if handle.future.done() and not handle.future.cancelled():
                     exc = handle.future.exception()
-                    if exc is not None and not handle._state.error_reported:
+                    if (
+                        exc is not None
+                        and not handle._state.error_reported
+                        and not handle._state.aborted_by_upstream
+                    ):
                         handle._state.error_reported = True
                         if self._first_error is None:
                             self._first_error = exc
