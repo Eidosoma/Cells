@@ -2,20 +2,20 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main d2118347",
+  "read": "Read from the engine's declarations at main a50fe008",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
-   "short": "d2118347",
+   "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+   "short": "a50fe008",
    "dirty": false,
    "origin": "git checkout"
   },
   "overlay_as_of": "2026-11-29",
   "boxes": "data/architecture/overlay.json: the Engine view's components, matched to each piece's module_path",
   "pages": {
-   "read": "The engine's pages, read by git at the manifest's revision, main d2118347",
-   "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
+   "read": "The engine's pages, read by git at the manifest's revision, main a50fe008",
+   "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
    "pieces": 25,
    "models": 0
   }
@@ -895,7 +895,7 @@
      "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
     ],
     "ledgers": null,
-    "line": 5630,
+    "line": 5666,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -13217,7 +13217,7 @@
      "field_debit_sync",
      "field_grid_energy"
     ],
-    "line": 3505,
+    "line": 3513,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -14828,7 +14828,7 @@
     "kernels": null,
     "laws": null,
     "ledgers": [],
-    "line": 2460,
+    "line": 3775,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -15235,7 +15235,7 @@
     },
     "signs": {},
     "status": "landed",
-    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe",
+    "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed",
     "test": null,
     "units": {
      "amount_increment": null,
@@ -20110,6 +20110,26 @@
    }
   },
   {
+   "id": "cells.model.coupled_membrane_transport@1",
+   "short": null,
+   "boxes": [
+    {
+     "id": "models.coupled_membrane",
+     "label": "Coupled membrane and transport model"
+    }
+   ],
+   "declared": {
+    "declared_id": "cells.model.coupled_membrane_transport@1",
+    "doc": null,
+    "id": "cells.model.coupled_membrane_transport@1",
+    "module": "cells.definitions.coupled_membrane_spec",
+    "module_path": "src/cells/definitions/coupled_membrane_spec.py",
+    "next_code": null,
+    "rows": [],
+    "type": "family"
+   }
+  },
+  {
    "id": "cells.model.reaction_transport@1",
    "short": null,
    "boxes": [
@@ -20342,7 +20362,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
+  "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -21018,7 +21038,7 @@
    "inner": 1,
    "composite": 1,
    "composition": 3,
-   "family": 10
+   "family": 11
   },
   "designed": 13,
   "not_extracted": 27
@@ -21027,6 +21047,11 @@
   "dirty": false,
   "format": "cells.standing_manifest@1",
   "models": {
+   "cells.model.coupled_membrane_transport@1": {
+    "scope": "Coupled moving 3-D Helfrich triangulated membrane mechanics and conservative neutral bulk-surface binding/unbinding + Delaunay cotangent lateral diffusion in physical units (um, s, fmol, pJ, K; CPU float64 only, Strang-split SSPRK(3,3) transport + RK4/Euler mechanics, exact total free energy + mechanical/chemical dissipation + Knuth TwoSum material/moiety + momentum + Gauss-Bonnet ledgers, Loewner coupled stiffness bound and Delaunay positivity guard); development status pending independent non-builder review and full engine gate; leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), charged electrostatics, stochastic undulations, and pre-registered biological comparisons.",
+    "status": "development",
+    "status_source": "docs/COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN.md#standing-record"
+   },
    "cells.model.resolved_pump_composite@1": {
     "records": [
      {
@@ -21329,7 +21354,7 @@
     ],
     "scope": "Landed on CPU with independent non-builder reviews for fixed preallocated slot capacity (monotonic dormant-slot awakening), LiveMotorSession online division with chronological daughter placement and observation-invariant propulsion (D513, D534), exact Dekker/Veltkamp motor-allocation floor (D534), and mid-step field sub-tick division guard (D540); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.",
     "status": "landed",
-    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
+    "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
    },
    "cells.operator.shear_fission@1": {
     "records": [
@@ -21393,7 +21418,7 @@
     "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
    }
   },
-  "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e",
+  "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
   "status_vocabulary": {
    "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
    "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

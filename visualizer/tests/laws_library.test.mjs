@@ -132,7 +132,7 @@ test("the overlay's words are keyed by names the manifest and the map hold: each
   })).map((model) => model.id);
   assert.deepEqual(unreached(raw), []);
   assert.deepEqual(unreached({ ...raw, models: raw.models.map((model) => (model.id === "cells.model.reaction_transport@1" ? { ...model, boxes: [] } : model)) }), ["cells.model.reaction_transport@1"]);
-  assert.deepEqual(unreached(raw, () => null), ["cells.model.triangulated_membrane_mechanics@1"]);
+  assert.deepEqual(unreached(raw, () => null).sort(), ["cells.model.coupled_membrane_transport@1", "cells.model.triangulated_membrane_mechanics@1"]);
   // Every family the overlay shelves stands on a shelf it lists, and every shelf it lists holds one at least.
   const shelves = new Set(overlay.shelves.map((shelf) => shelf.id));
   for (const family of overlay.families) assert.ok(shelves.has(family.shelf), `${family.id} stands on ${family.shelf}, which the overlay does not list`);
