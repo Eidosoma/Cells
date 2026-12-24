@@ -24,6 +24,7 @@ import pickle
 import subprocess
 import threading
 import time
+import warnings
 from collections import deque
 from collections.abc import Sequence
 from concurrent.futures.thread import BrokenThreadPool
@@ -596,6 +597,20 @@ def test_remap_local_tables_and_slice_batch_inputs() -> None:
         slice_batch_inputs(
             {"x": np.arange(4), "q": deque([0, 1, 2, 3])}, [0, 2], batch_size=4
         )
+
+    # NB2 regression: old-style __len__+__getitem__ sequence without ABC registration fails closed.
+    class _OldStyleSeq:
+        def __init__(self, vals: list[int]) -> None:
+            self._vals = vals
+
+        def __len__(self) -> int:
+            return len(self._vals)
+
+        def __getitem__(self, idx: int) -> int:
+            return self._vals[idx]
+
+    with pytest.raises(ConfigError, match="Unsupported or ambiguous"):
+        slice_batch_inputs({"x": np.arange(4), "old": _OldStyleSeq([0, 1, 2, 3])}, [0, 2])
     with pytest.raises(ConfigError, match="Conflicting declaration"):
         slice_batch_inputs(
             {"x": np.arange(4)}, [0, 1], shared_keys=("x",), per_item_keys=("x",)
@@ -1346,7 +1361,110 @@ def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_asyn
             mask_pipe.submit_audit(_unobserved_fail)
             raise KeyError("caller_primary_error")
 
-    # Other #2b regressions: strict pairwise CPU core disjointness across external pools/pipelines.
+    # B1 regression: deterministic preemption ordering where wait()/drain()/execute() unblocks
+    # before _on_done fires _record_failure -> zero double-raise, zero stale has_failed.
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as pre_wait_pipe:
+        orig_rf_w = pre_wait_pipe._record_failure
+
+        def _delayed_on_done_w(
+            exc: BaseException, *, source_handle: Any = None, observed: bool = False
+        ) -> None:
+            if not observed:
+                time.sleep(0.02)
+            orig_rf_w(exc, source_handle=source_handle, observed=observed)
+
+        monkeypatch.setattr(pre_wait_pipe, "_record_failure", _delayed_on_done_w)
+        h_pw = pre_wait_pipe.submit_audit(_unobserved_fail)
+        with pytest.raises(RuntimeError, match="unobserved_async_audit_boom"):
+            pre_wait_pipe.wait(h_pw)
+        time.sleep(0.035)
+    # __exit__ above must NOT double-raise.
+
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as pre_drain_pipe:
+        orig_rf_d = pre_drain_pipe._record_failure
+
+        def _delayed_on_done_d(
+            exc: BaseException, *, source_handle: Any = None, observed: bool = False
+        ) -> None:
+            if not observed:
+                time.sleep(0.02)
+            orig_rf_d(exc, source_handle=source_handle, observed=observed)
+
+        monkeypatch.setattr(pre_drain_pipe, "_record_failure", _delayed_on_done_d)
+        pre_drain_pipe.submit_audit(_unobserved_fail)
+        with pytest.raises(RuntimeError, match="unobserved_async_audit_boom"):
+            pre_drain_pipe.drain()
+        time.sleep(0.035)
+        assert pre_drain_pipe.has_failed is False
+        h_reuse = pre_drain_pipe.submit_audit(lambda x: x + 1, 9)
+        assert pre_drain_pipe.wait(h_reuse) == 10
+        pre_drain_pipe.drain()
+
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=2, backend="thread") as pre_hyb_pipe:
+        orig_rf_h = pre_hyb_pipe._record_failure
+
+        def _delayed_on_done_h(
+            exc: BaseException, *, source_handle: Any = None, observed: bool = False
+        ) -> None:
+            if not observed:
+                time.sleep(0.02)
+            orig_rf_h(exc, source_handle=source_handle, observed=observed)
+
+        monkeypatch.setattr(pre_hyb_pipe, "_record_failure", _delayed_on_done_h)
+        pre_hyb = HybridExecutor(
+            gpu_fn=lambda c: np.asarray(c["x"]),
+            gpu_devices=(0,),
+            async_pipeline=pre_hyb_pipe,
+            gpu_chunk_size=1,
+        )
+        with pytest.raises(ValueError, match="chunk_1_audit_failed"):
+            pre_hyb.execute({"x": np.arange(3)}, audit_fn=_chunk1_fail_audit)
+        time.sleep(0.035)
+    # __exit__ above must NOT double-raise.
+
+    # NB1 regression: cross-pipeline depends_on / wait handles fail closed with ConfigError.
+    with (
+        AsyncPipelineOverlap(max_workers=1, backend="thread") as pipe_a,
+        AsyncPipelineOverlap(max_workers=1, backend="thread") as pipe_b,
+    ):
+        h_from_a = pipe_a.submit_audit(lambda: 1)
+        with pytest.raises(ConfigError, match="different AsyncPipelineOverlap"):
+            pipe_b.submit_gated_pack(h_from_a, lambda: 2)
+        with pytest.raises(ConfigError, match="different AsyncPipelineOverlap"):
+            pipe_b.wait(h_from_a)
+        pipe_a.drain()
+
+    # NB4 regression: GPU failure aborts staged packs for earlier chunks (no partial publish).
+    nb4_packed: list[int] = []
+
+    def _gpu_fail_on_1(chunk: dict[str, Any]) -> np.ndarray:
+        cid = int(chunk["x"][0])
+        if cid == 1:
+            time.sleep(0.005)
+            raise RuntimeError("gpu_chunk1_boom")
+        return np.asarray(chunk["x"], dtype=np.int64)
+
+    def _slow_ok_audit(ci: dict[str, Any], _co: np.ndarray) -> int:
+        time.sleep(0.03)
+        return int(ci["x"][0])
+
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as nb4_pipe:
+        nb4_exec = HybridExecutor(
+            gpu_fn=_gpu_fail_on_1,
+            gpu_devices=(0,),
+            async_pipeline=nb4_pipe,
+            gpu_chunk_size=1,
+        )
+        with pytest.raises(RuntimeError, match="gpu_chunk1_boom"):
+            nb4_exec.execute(
+                {"x": np.arange(4, dtype=np.int64)},
+                audit_fn=_slow_ok_audit,
+                pack_fn=lambda ci, _co: nb4_packed.append(int(ci["x"][0])),
+            )
+    assert nb4_packed == []
+
+    # Other #2b + B2 regressions: CoreAllocation empty-available refusal, live affinity validation,
+    # reserved_for_async consistency, and strict pairwise core disjointness.
     with pytest.raises(ConfigError, match="duplicate"):
         CoreAllocation(
             available_cores=(0, 1, 2),
@@ -1361,6 +1479,47 @@ def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_asyn
             reserved_async_cores=(),
             worker_cores=(2,),
         )
+    with pytest.raises(ConfigError, match="outside available_cores"):
+        CoreAllocation(
+            available_cores=(),
+            reserved_gpu_cores=(0,),
+            reserved_async_cores=(),
+            worker_cores=(1,),
+        )
+    with pytest.raises(ConfigError, match="does not match"):
+        allocate_cpu_cores(
+            cpu_ids=[0],
+            reserved_for_async=1,
+            async_cpu_ids=[2, 3],
+            available_cores=[0, 1, 2, 3],
+        )
+    if len(avail) >= 4:
+        with pytest.raises(ConfigError, match="does not match"):
+            HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_ids=[avail[0]],
+                reserved_for_async=1,
+                async_cpu_ids=[avail[2], avail[3]],
+            )
+
+    # External cpu_pool & async_pipeline whose cores lie outside live affinity fail closed.
+    if hasattr(os, "sched_getaffinity"):
+        outside_core = max(avail) + 100
+        with AsyncPipelineOverlap(max_workers=1, backend="thread", cpu_ids=[avail[-1]]) as aff_p:
+            monkeypatch.setattr(os, "sched_getaffinity", lambda _pid: {outside_core})
+            with pytest.raises(ConfigError, match="outside process affinity"):
+                HybridExecutor(
+                    gpu_fn=opt_scale_runner,
+                    cpu_fn=_toy_physics_numpy,
+                    cpu_pool=shared_cpu_pool,
+                )
+            with pytest.raises(ConfigError, match="outside process affinity"):
+                HybridExecutor(
+                    gpu_fn=opt_scale_runner,
+                    async_pipeline=aff_p,
+                )
+            monkeypatch.undo()
 
     # External async_pipeline overlapping external cpu_pool worker_cores -> refused.
     with AsyncPipelineOverlap(
@@ -1853,6 +2012,26 @@ def test_study_vs_quick_audit_and_cancelling_fault_self_check() -> None:
             expected_classes=("c",),
             expected_trajectories={"c": 2},
         )
+    # B3 regressions: unknown/missing class in expected_trajectories & mixed bool lists fail closed.
+    with pytest.raises(ConfigError, match="missing trajectory classes"):
+        evaluate_trajectory_audit(
+            {"c": two_cell_bad},
+            mode="study",
+            expected_trajectories={"c": 2, "ghost": 5},
+        )
+    with pytest.raises(ConfigError, match="missing trajectory classes"):
+        evaluate_trajectory_audit(
+            {"c": two_cell_bad},
+            mode="quick",
+            expected_trajectories={"c": 2, "ghost": 5},
+        )
+    with pytest.raises(ConfigError, match="boolean"):
+        evaluate_trajectory_audit(
+            {"c": dataclasses.replace(two_cell_bad, min_reserve_ratio=[True, 0.95])},  # type: ignore[arg-type]
+            mode="study",
+        )
+    with pytest.raises(ConfigError, match="boolean"):
+        remap_local_tables(np.zeros((2, 2)), [True, 0], [0, 1])  # type: ignore[list-item]
 
     # Empty 0-column extents, partial pairs (even in quick mode), and bool arrays fail closed.
     with pytest.raises(ConfigError):
@@ -1895,13 +2074,29 @@ def test_study_vs_quick_audit_and_cancelling_fault_self_check() -> None:
 
     nan_ext = ext2.copy()
     nan_ext[1, 0] = float("nan")
-    r_nan_ext = evaluate_trajectory_audit(
-        {"c": dataclasses.replace(clean_two, reaction_extents=nan_ext)},
-        mode="study",
-        reconstruct_bath_work_fn=lambda e: bw2.copy(),
-    )
+    with warnings.catch_warnings(record=True) as audit_warnings:
+        warnings.simplefilter("always")
+        r_nan_ext = evaluate_trajectory_audit(
+            {"c": dataclasses.replace(clean_two, reaction_extents=nan_ext)},
+            mode="study",
+            reconstruct_bath_work_fn=lambda e: bw2.copy(),
+        )
+        nan_ds = ds2.copy()
+        nan_ds[0, 0] = float("nan")
+        r_nan_mat = evaluate_trajectory_audit(
+            {
+                "c": dataclasses.replace(
+                    clean_two, reaction_extents=nan_ext, delta_species_amounts=nan_ds
+                )
+            },
+            mode="study",
+        )
     assert r_nan_ext.passed is False
     assert "c:independent_bath_work" in r_nan_ext.failed_checks
+    assert r_nan_mat.passed is False
+    assert "c:independent_bath_work" in r_nan_mat.failed_checks
+    assert "c:conservation" in r_nan_mat.failed_checks
+    assert audit_warnings == []
 
     # Other #2a regression: AuditReport & ClassAuditReport are pickle-serializable (plain dicts)
     # and round-trip cleanly across a real process-backed AsyncPipelineOverlap audit.

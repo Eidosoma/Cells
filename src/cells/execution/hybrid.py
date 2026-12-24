@@ -183,9 +183,18 @@ def _require_finite_float(
     return out
 
 
+def _reject_nested_bools(value: Any, name: str) -> None:
+    if isinstance(value, (bool, np.bool_)):
+        raise ConfigError(f"{name} must not contain boolean values, got {value!r}")
+    if isinstance(value, (list, tuple)):
+        for elem in value:
+            _reject_nested_bools(elem, name)
+
+
 def _as_int_array_1d(values: Any, name: str) -> np.ndarray:
-    if isinstance(values, (str, bytes)):
+    if isinstance(values, (str, bytes, bytearray)):
         raise ConfigError(f"{name} must be a 1D integer sequence, got {type(values).__name__}")
+    _reject_nested_bools(values, name)
     arr = np.asarray(values)
     if arr.ndim != 1:
         raise ConfigError(f"{name} must be 1D, got shape {arr.shape}")
@@ -226,18 +235,17 @@ class CoreAllocation:
         gpu_set = set(self.reserved_gpu_cores)
         async_set = set(self.reserved_async_cores)
         worker_set = set(self.worker_cores)
-        if avail_set:
-            for field_name, cset in (
-                ("reserved_gpu_cores", gpu_set),
-                ("reserved_async_cores", async_set),
-                ("worker_cores", worker_set),
-            ):
-                outside = sorted(cset - avail_set)
-                if outside:
-                    raise ConfigError(
-                        f"{field_name} {outside} lie outside available_cores "
-                        f"{list(self.available_cores)}"
-                    )
+        for field_name, cset in (
+            ("reserved_gpu_cores", gpu_set),
+            ("reserved_async_cores", async_set),
+            ("worker_cores", worker_set),
+        ):
+            outside = sorted(cset - avail_set)
+            if outside:
+                raise ConfigError(
+                    f"{field_name} {outside} lie outside available_cores "
+                    f"{list(self.available_cores)}"
+                )
         if not worker_set.isdisjoint(gpu_set):
             raise ConfigError(
                 f"worker_cores {list(self.worker_cores)} overlap reserved_gpu_cores "
@@ -336,6 +344,11 @@ def allocate_cpu_cores(
     explicit_async: tuple[int, ...] | None = None
     if async_cpu_ids is not None:
         explicit_async = _validate_explicit_cores(async_cpu_ids, "async_cpu_ids", avail)
+        if res_async > 0 and len(explicit_async) != res_async:
+            raise ConfigError(
+                f"reserved_for_async={res_async} does not match "
+                f"len(async_cpu_ids)={len(explicit_async)}"
+            )
         if explicit_workers is not None:
             overlap = sorted(set(explicit_workers) & set(explicit_async))
             if overlap:
@@ -793,6 +806,12 @@ def _is_ambiguous_array_or_sequence(value: Any) -> bool:
     ):
         return False
     if isinstance(value, (Sequence, deque, memoryview, set, frozenset)):
+        return True
+    if (
+        not isinstance(value, Mapping)
+        and hasattr(value, "__len__")
+        and hasattr(value, "__getitem__")
+    ):
         return True
     if any(
         hasattr(value, attr)
@@ -1459,6 +1478,8 @@ def _spatial_replay_write_task(directory: Any, kwargs: dict[str, Any]) -> Any:
 class _AsyncHandleState:
     accounted: bool = False
     error_reported: bool = False
+    drained: bool = False
+    generation: int = 0
 
 
 @dataclass(frozen=True)
@@ -1471,6 +1492,7 @@ class AsyncTaskHandle:
     _state: _AsyncHandleState = dataclasses.field(
         default_factory=_AsyncHandleState, compare=False, repr=False
     )
+    _owner_id: int | None = dataclasses.field(default=None, compare=False, repr=False)
 
 
 @dataclass
@@ -1562,11 +1584,12 @@ class AsyncPipelineOverlap:
         self._lock = threading.Lock()
         self._failed_event = threading.Event()
         self._handles: dict[int, AsyncTaskHandle] = {}
-        self._pool_futures: dict[int, Future[Any]] = {}
+        self._pool_futures: dict[int, tuple[AsyncTaskHandle, Future[Any]]] = {}
         self._active_audits: dict[int, AsyncTaskHandle] = {}
         self._staged_packs: dict[int, _StagedPackTask] = {}
         self._error_callbacks: list[Callable[[BaseException], None]] = []
         self._closing: bool = False
+        self._generation: int = 0
         self._next_seq = 0
         self._audit_ms = 0.0
         self._prep_ms = 0.0
@@ -1604,12 +1627,14 @@ class AsyncPipelineOverlap:
     def _check_completed_failures_locked(self) -> BaseException | None:
         if self._first_error is not None:
             return self._first_error
-        for fut in list(self._pool_futures.values()):
+        for handle, fut in list(self._pool_futures.values()):
+            if handle._state.drained or handle._state.generation != self._generation:
+                continue
             if fut.done() and not fut.cancelled():
                 exc = fut.exception()
                 if exc is not None:
                     self._first_error = exc
-                    self._error_observed = False
+                    self._error_observed = bool(handle._state.error_reported)
                     self._failed_event.set()
                     return exc
         if self._init_errors:
@@ -1642,13 +1667,37 @@ class AsyncPipelineOverlap:
                 staged.slot_held = False
                 self._slots.release()
 
-    def _record_failure(self, exc: BaseException) -> None:
+    def _record_failure(
+        self,
+        exc: BaseException,
+        *,
+        source_handle: AsyncTaskHandle | None = None,
+        observed: bool = False,
+    ) -> None:
         with self._lock:
+            if source_handle is not None and (
+                source_handle._state.drained
+                or source_handle._state.generation != self._generation
+            ):
+                return
+            if observed and source_handle is not None:
+                source_handle._state.error_reported = True
+            already_reported = bool(
+                observed or (source_handle is not None and source_handle._state.error_reported)
+            )
             if self._first_error is None:
                 self._first_error = exc
-                self._error_observed = False
+                self._error_observed = already_reported
+            elif self._first_error is exc and already_reported:
+                self._error_observed = True
+            if (
+                self._init_errors
+                and already_reported
+                and isinstance(exc, concurrent.futures.BrokenExecutor)
+            ):
+                self._init_error_observed = True
             self._failed_event.set()
-            queued_futs = list(self._pool_futures.values())
+            queued_futs = [fut for _, fut in self._pool_futures.values()]
             staged_list = list(self._staged_packs.values())
             self._staged_packs.clear()
             callbacks = list(self._error_callbacks)
@@ -1698,11 +1747,11 @@ class AsyncPipelineOverlap:
                 except BaseException as exc:
                     failed_promotions.append((staged, exc))
                 else:
-                    self._pool_futures[seq] = real_fut
+                    self._pool_futures[seq] = (staged.handle, real_fut)
                     promoted.append((staged, real_fut))
 
         for staged, exc in failed_promotions:
-            self._record_failure(exc)
+            self._record_failure(exc, source_handle=staged.handle)
             self._abort_staged_tasks([staged], exc)
 
         for staged, real_fut in promoted:
@@ -1726,7 +1775,7 @@ class AsyncPipelineOverlap:
                 else:
                     exc = real_fut.exception()
                     if exc is not None:
-                        self._record_failure(exc)
+                        self._record_failure(exc, source_handle=staged.handle)
                         if not staged.gate_future.done():
                             staged.gate_future.set_exception(exc)
                     else:
@@ -1757,7 +1806,7 @@ class AsyncPipelineOverlap:
                 if not cancelled:
                     exc = fut.exception()
                 if exc is not None:
-                    self._record_failure(exc)
+                    self._record_failure(exc, source_handle=handle)
                 with self._lock:
                     self._pool_futures.pop(seq, None)
                     self._active_audits.pop(seq, None)
@@ -1829,10 +1878,16 @@ class AsyncPipelineOverlap:
             raise ConfigError(f"category must be 'audit', 'prep', or 'pack', got {category!r}")
         if not callable(fn):
             raise ConfigError("Task fn must be callable")
-        if depends_on is not None and not isinstance(depends_on, AsyncTaskHandle):
-            raise ConfigError(
-                f"depends_on must be an AsyncTaskHandle, got {type(depends_on).__name__}"
-            )
+        if depends_on is not None:
+            if not isinstance(depends_on, AsyncTaskHandle):
+                raise ConfigError(
+                    f"depends_on must be an AsyncTaskHandle, got {type(depends_on).__name__}"
+                )
+            if depends_on._owner_id != id(self):
+                raise ConfigError(
+                    "depends_on AsyncTaskHandle belongs to a different AsyncPipelineOverlap "
+                    "instance"
+                )
 
         self._raise_if_failed()
         if depends_on is not None and depends_on.future.done():
@@ -1842,9 +1897,7 @@ class AsyncPipelineOverlap:
                 )
             dep_exc = depends_on.future.exception()
             if dep_exc is not None:
-                self._record_failure(dep_exc)
-                with self._lock:
-                    self._error_observed = True
+                self._record_failure(dep_exc, source_handle=depends_on, observed=True)
                 raise dep_exc
 
         self._ensure_executor()
@@ -1905,7 +1958,13 @@ class AsyncPipelineOverlap:
 
                 if pending_deps:
                     gate_fut: Future[tuple[Any, float]] = Future()
-                    handle = AsyncTaskHandle(category=category, sequence_id=seq, future=gate_fut)
+                    handle = AsyncTaskHandle(
+                        category=category,
+                        sequence_id=seq,
+                        future=gate_fut,
+                        _state=_AsyncHandleState(generation=self._generation),
+                        _owner_id=id(self),
+                    )
                     self._handles[seq] = handle
                     self._staged_packs[seq] = _StagedPackTask(
                         handle=handle,
@@ -1918,9 +1977,15 @@ class AsyncPipelineOverlap:
                     return handle
 
                 fut = self._submit_to_pool_locked(fn, args, kwargs)
-                handle = AsyncTaskHandle(category=category, sequence_id=seq, future=fut)
+                handle = AsyncTaskHandle(
+                    category=category,
+                    sequence_id=seq,
+                    future=fut,
+                    _state=_AsyncHandleState(generation=self._generation),
+                    _owner_id=id(self),
+                )
                 self._handles[seq] = handle
-                self._pool_futures[seq] = fut
+                self._pool_futures[seq] = (handle, fut)
                 if category == "audit":
                     self._active_audits[seq] = handle
         except BaseException:
@@ -1969,6 +2034,12 @@ class AsyncPipelineOverlap:
 
     def wait(self, handle: AsyncTaskHandle) -> Any:
         """Wait for one handle idempotently (metrics counted once), re-raising any failure."""
+        if not isinstance(handle, AsyncTaskHandle):
+            raise ConfigError(f"handle must be an AsyncTaskHandle, got {type(handle).__name__}")
+        if handle._owner_id is not None and handle._owner_id != id(self):
+            raise ConfigError(
+                "AsyncTaskHandle belongs to a different AsyncPipelineOverlap instance"
+            )
         already_done = handle.future.done()
         t0 = time.perf_counter()
         try:
@@ -1979,10 +2050,7 @@ class AsyncPipelineOverlap:
                 self._drain_wait_ms += wait_ms
                 self._handles.pop(handle.sequence_id, None)
                 handle._state.error_reported = True
-                if self._first_error is exc:
-                    self._error_observed = True
-                if self._init_errors and isinstance(exc, concurrent.futures.BrokenExecutor):
-                    self._init_error_observed = True
+            self._record_failure(exc, source_handle=handle, observed=True)
             raise
         wait_ms = 0.0 if already_done else (time.perf_counter() - t0) * 1000.0
         with self._lock:
@@ -2001,12 +2069,14 @@ class AsyncPipelineOverlap:
         t0 = time.perf_counter()
         any_waited = False
         unreported_err: BaseException | None = None
+        processed_handles: list[AsyncTaskHandle] = []
         while True:
             with self._lock:
                 handles = sorted(self._handles.values(), key=lambda h: h.sequence_id)
                 self._handles.clear()
             if not handles:
                 break
+            processed_handles.extend(handles)
             for handle in handles:
                 if not handle.future.done():
                     any_waited = True
@@ -2018,9 +2088,7 @@ class AsyncPipelineOverlap:
                             handle._state.error_reported = True
                             if unreported_err is None:
                                 unreported_err = exc
-                            if self._first_error is None:
-                                self._first_error = exc
-                                self._error_observed = False
+                    self._record_failure(exc, source_handle=handle, observed=True)
                 else:
                     with self._lock:
                         self._account_result_locked(handle, elapsed_ms)
@@ -2028,6 +2096,10 @@ class AsyncPipelineOverlap:
         wait_ms = (time.perf_counter() - t0) * 1000.0 if any_waited else 0.0
         with self._lock:
             self._drain_wait_ms += wait_ms
+            for handle in processed_handles:
+                handle._state.drained = True
+                self._pool_futures.pop(handle.sequence_id, None)
+                self._active_audits.pop(handle.sequence_id, None)
             err_to_raise: BaseException | None = None
             if self._first_error is not None and not self._error_observed:
                 err_to_raise = self._first_error
@@ -2047,6 +2119,9 @@ class AsyncPipelineOverlap:
                 self._init_error_observed = True
 
             if not self._handles and not self._staged_packs and not self._init_errors:
+                self._generation += 1
+                self._pool_futures.clear()
+                self._active_audits.clear()
                 self._first_error = None
                 self._error_observed = False
                 self._failed_event.clear()
@@ -2093,7 +2168,7 @@ class AsyncPipelineOverlap:
                 self._closing = True
                 staged_to_abort = list(self._staged_packs.values())
                 self._staged_packs.clear()
-                queued_to_cancel = list(self._pool_futures.values())
+                queued_to_cancel = [fut for _, fut in self._pool_futures.values()]
             pending_handles = sorted(self._handles.values(), key=lambda h: h.sequence_id)
 
         if abort:
@@ -2109,7 +2184,7 @@ class AsyncPipelineOverlap:
                 try:
                     _, elapsed_ms = handle.future.result()
                 except BaseException as exc:
-                    self._record_failure(exc)
+                    self._record_failure(exc, source_handle=handle)
                 else:
                     with self._lock:
                         self._account_result_locked(handle, elapsed_ms)
@@ -2369,6 +2444,19 @@ def _validate_external_cpu_pool(cpu_pool: CpuPoolBackend) -> CoreAllocation:
             f"External cpu_pool.worker_cores {list(pool_workers)} does not match "
             f"cpu_pool.allocation.worker_cores {list(verified.worker_cores)}"
         )
+    live_avail = _process_available_cores()
+    live_set = set(live_avail)
+    for field_name, ctuple in (
+        ("worker_cores", verified.worker_cores),
+        ("reserved_gpu_cores", verified.reserved_gpu_cores),
+        ("reserved_async_cores", verified.reserved_async_cores),
+    ):
+        outside = sorted(set(ctuple) - live_set)
+        if outside:
+            raise ConfigError(
+                f"External cpu_pool {field_name} {outside} lie outside process affinity "
+                f"{list(live_avail)}"
+            )
     return verified
 
 
@@ -2399,6 +2487,14 @@ def _extract_pipeline_cores(pipe: AsyncPipelineOverlap) -> tuple[int, ...]:
                 f"worker_cores {list(proc_cores)}"
             )
         cores = proc_cores
+    if cores:
+        live_avail = _process_available_cores()
+        outside = sorted(set(cores) - set(live_avail))
+        if outside:
+            raise ConfigError(
+                f"External async_pipeline cpu_ids {outside} lie outside process affinity "
+                f"{list(live_avail)}"
+            )
     return cores
 
 
@@ -2819,13 +2915,20 @@ class HybridExecutor:
         gpu_items = 0
         cpu_items = 0
 
-        def _record_error(exc: BaseException, work_deque: deque[int]) -> None:
+        def _record_error(
+            exc: BaseException,
+            work_deque: deque[int],
+            *,
+            from_pipe: bool = False,
+        ) -> None:
             nonlocal first_error
             with state_lock:
                 if first_error is None:
                     first_error = exc
                 work_deque.clear()
             cancel_event.set()
+            if not from_pipe and pipe is not None and (audit_fn is not None or pack_fn is not None):
+                pipe._record_failure(exc, observed=True)
 
         def _schedule_post(order_key: int, chunk_in: Any, chunk_out: Any) -> None:
             nonlocal inline_audit_ms, inline_pack_ms
@@ -3018,7 +3121,7 @@ class HybridExecutor:
         pipe_error_cb: Callable[[BaseException], None] | None = None
         if pipe is not None and (audit_fn is not None or pack_fn is not None):
             def _on_pipe_error(exc: BaseException) -> None:
-                _record_error(exc, work_deque)
+                _record_error(exc, work_deque, from_pipe=True)
 
             pipe_error_cb = _on_pipe_error
             pipe._add_error_callback(pipe_error_cb)
@@ -3765,6 +3868,7 @@ def _as_real_float_array(arr: Any, name: str) -> np.ndarray:
             f"{name} must be a real numeric ndarray, jax.Array, list, or tuple, "
             f"got {type(arr).__name__}"
         )
+    _reject_nested_bools(arr, name)
     raw = np.asarray(arr)
     if raw.dtype == np.bool_ or not (
         np.issubdtype(raw.dtype, np.number) and not np.issubdtype(raw.dtype, np.complexfloating)
@@ -3928,8 +4032,8 @@ def _audit_one_class(
         and np.all(np.isfinite(bath_work))
         and np.all(np.isfinite(delta_u))
     )
-    rep_residual_vec = bath_work - (delta_u + heat)
-    if not (base_inputs_finite and np.all(np.isfinite(rep_residual_vec))):
+    rep_residual_vec = (bath_work - (delta_u + heat)) if base_inputs_finite else None
+    if rep_residual_vec is None or not np.all(np.isfinite(rep_residual_vec)):
         max_rep_energy = float("nan")
         checks["reported_energy_balance"] = AuditCheckResult(
             name="reported_energy_balance",
@@ -3952,6 +4056,7 @@ def _audit_one_class(
     max_recon_energy: float | None = None
     if extents_arr is not None and has_recon:
         extents_finite = bool(np.all(np.isfinite(extents_arr)))
+        recon_bath: np.ndarray | None
         if reconstruct_bath_work_fn is not None:
             recon_bath = _as_float_1d(
                 reconstruct_bath_work_fn(extents_arr),
@@ -3962,16 +4067,18 @@ def _audit_one_class(
         else:
             assert weights_arr is not None
             weights_finite = bool(np.all(np.isfinite(weights_arr)))
-            recon_bath = extents_arr @ weights_arr
+            recon_bath = (
+                (extents_arr @ weights_arr) if (extents_finite and weights_finite) else None
+            )
 
-        mismatch_vec = bath_work - recon_bath
-        if not (
-            extents_finite
-            and weights_finite
-            and np.all(np.isfinite(bath_work))
-            and np.all(np.isfinite(recon_bath))
-            and np.all(np.isfinite(mismatch_vec))
-        ):
+        recon_finite = bool(recon_bath is not None and np.all(np.isfinite(recon_bath)))
+        bath_finite = bool(np.all(np.isfinite(bath_work)))
+        mismatch_vec = (
+            (bath_work - recon_bath)
+            if (extents_finite and weights_finite and bath_finite and recon_finite)
+            else None
+        )
+        if mismatch_vec is None or not np.all(np.isfinite(mismatch_vec)):
             max_bath_mismatch = float("nan")
             checks["independent_bath_work"] = AuditCheckResult(
                 name="independent_bath_work",
@@ -3989,14 +4096,12 @@ def _audit_one_class(
                 threshold=bath_work_tol,
             )
 
-        recon_energy_vec = recon_bath - (delta_u + heat)
-        if not (
-            extents_finite
-            and weights_finite
-            and base_inputs_finite
-            and np.all(np.isfinite(recon_bath))
-            and np.all(np.isfinite(recon_energy_vec))
-        ):
+        recon_energy_vec = (
+            (recon_bath - (delta_u + heat))
+            if (extents_finite and weights_finite and base_inputs_finite and recon_finite)
+            else None
+        )
+        if recon_energy_vec is None or not np.all(np.isfinite(recon_energy_vec)):
             max_recon_energy = float("nan")
             checks["reconstructed_energy_balance"] = AuditCheckResult(
                 name="reconstructed_energy_balance",
@@ -4042,9 +4147,12 @@ def _audit_one_class(
             and np.all(np.isfinite(d_species_arr))
             and (ext_exch_arr is None or np.all(np.isfinite(ext_exch_arr)))
         )
-        net_change = d_species_arr - ext_exch_arr if ext_exch_arr is not None else d_species_arr
-        cons_res = net_change @ c_mat_arr.T
-        if not (cons_inputs_finite and np.all(np.isfinite(cons_res))):
+        if not cons_inputs_finite:
+            cons_res: np.ndarray | None = None
+        else:
+            net_change = d_species_arr - ext_exch_arr if ext_exch_arr is not None else d_species_arr
+            cons_res = net_change @ c_mat_arr.T
+        if cons_res is None or not np.all(np.isfinite(cons_res)):
             max_conservation = float("nan")
             checks["conservation"] = AuditCheckResult(
                 name="conservation",
@@ -4162,14 +4270,23 @@ def evaluate_trajectory_audit(
     c_tol = _require_finite_float(conservation_tol, "conservation_tol", minimum=0.0)
     r_thr = _require_finite_float(min_reserve_threshold, "min_reserve_threshold", minimum=0.0)
 
+    present_classes = {str(k) for k in trajectories_by_class}
     exp_traj_uniform: int | None = None
     exp_traj_by_class: dict[str, int] | None = None
     if expected_trajectories is not None:
         if isinstance(expected_trajectories, Mapping):
+            if not expected_trajectories:
+                raise ConfigError("expected_trajectories mapping must be non-empty when provided")
             exp_traj_by_class = {
                 str(k): _require_strict_int(v, f"expected_trajectories[{k!r}]", minimum=1)
                 for k, v in expected_trajectories.items()
             }
+            missing_exp_traj = sorted(c for c in exp_traj_by_class if c not in present_classes)
+            if missing_exp_traj:
+                raise ConfigError(
+                    f"expected_trajectories references missing trajectory classes: "
+                    f"{missing_exp_traj}"
+                )
         else:
             exp_traj_uniform = _require_strict_int(
                 expected_trajectories, "expected_trajectories", minimum=1

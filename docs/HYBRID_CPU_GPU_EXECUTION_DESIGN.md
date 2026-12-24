@@ -150,11 +150,11 @@ unreferenced tables. Ambiguous array/sequence types and conflicting `shared_keys
   `@3` experiment packages without importing `spatial_replay` eagerly).
 - **Backpressure, audit-gated packaging & fail-fast error propagation:** bounds concurrent tasks via
   `max_in_flight`, records `audit_ms`, `prep_ms`, `pack_ms`, `drain_wait_ms`, `submit_wait_ms`, and
-  `overlap_saved_ms`. Any background failure immediately signals cancellation so subsequent
-  submissions fail fast and `HybridExecutor` halts remaining chunks; packaging tasks are staged
-  behind pending audits (`submit_pack` / `submit_gated_pack`) so packaging never executes or
-  publishes unverified or post-failure chunks. Any unobserved background exception is always raised
-  on `wait()`, `drain()`, `close()`, or normal `__exit__()` (never swallowed).
+  `overlap_saved_ms`. Any background or batch execution failure immediately signals cancellation so
+  subsequent submissions fail fast, `HybridExecutor` halts remaining chunks, and staged packaging
+  tasks abort so packaging never executes or publishes unverified or post-failure chunks. Any
+  unobserved background exception is always raised on `wait()`, `drain()`, `close()`, or normal
+  `__exit__()` (never swallowed and never double-raised under thread preemption).
 
 ---
 
