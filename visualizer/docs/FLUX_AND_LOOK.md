@@ -509,7 +509,7 @@ looked at and frames timed ("What a frame takes", below).
 ### What a frame takes
 
 Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
-frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 38 on 32), and the card
+frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card
 ran at a tenth of its full clock, 210 of 2,040 MHz, for it was asked for little: these are times of a dozing card. In brackets, the
 time between frames in the same window.
 
@@ -518,12 +518,12 @@ time between frames in the same window.
 | Standard, window of 1600 × 913 | 1.9 (27) | 2.9 (26) | 2.1 (26) | 3.7 (47) |
 | High, the same window, 2400 × 1369 | 6.4 (61) | 9.4 (58) | 5.1 (59) | 8.3 (67) |
 | Film, the same window, 3200 × 1826 | 24 (94)¹ | 20 (87)¹ | 19 (90) | 15 (90) |
-| Standard, window of 2560 × 1440 | 2.4 (56) | 1.2 (47)² | 1.2 (56)² | 5.1 (65) |
-| High, the same window, 3840 × 2160 | 13 (108) | 4.5 (96)² | 1.3 (98)² | 17 (114) |
+| Standard, window of 2560 × 1440 | 2.4 (57)² | 1.2 (47)² | 1.2 (55)² | 5.2 (62)² |
+| High, the same window, 3840 × 2160 | 13 (108) | 18 (111) | 11 (111) | 17 (114) |
 | Film, the same window, 5120 × 2880 | 51 (200) | 44 (200)¹ | 37 (194) | 29 (181) |
 
-¹ The clock had begun to rise (255 to 375 MHz). ² The clock was higher for a while, for a reason not known: at the full one, High's bench took 1.3 ms, where
-the day's earlier picture of it took 11.5 at 210 MHz.
+¹ The clock had begun to rise (255 to 375 MHz). ² Without contact shade, or on the shelf with half of it: at Standard the look's own rule
+(section 8) still goes by the time between frames alone, and this busy machine had brought it down while the card had next to nothing to do.
 
 With more pictures drawn in each frame, so that the clock rose to 840 to 1,275 MHz, Film took 4.9 to 5.8 ms on the shelves in the smaller window.
 
