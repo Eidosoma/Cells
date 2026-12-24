@@ -72,7 +72,7 @@ export const RULES = {
   settle: 20, settleMs: 2000, settleLeast: 2,
   window: 30, windowMs: 3000, windowLeast: 3,
   // Going up: the card's own time for a frame at High, the middle of so many, under this. Measured, and brought to one clock where it
-  // had risen: a frame at Film takes the card 1.8 times as long as at High in the Cell view and 3.7 to 4.6 times on the shelves, so 3.5 ms becomes
+  // had risen: a frame at Film takes the card 1.8 to 2.3 times as long as at High in the Cell view and 3.7 to 4.6 times on the shelves, so 3.5 ms becomes
   // 16 at the worst, inside a 60 Hz screen's 16.7. (A card that dozes gives longer times, and the page then stays at High.)
   roomMs: 3.5, roomFrames: 40,
   // How long this browser remembers that the device went down.
