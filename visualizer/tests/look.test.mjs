@@ -719,6 +719,10 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   assert.equal(first.during.materials[1].clippingPlanes, cut, "a part cut open is cut in this picture too");
   assert.equal(first.during.materials[1].side, THREE.DoubleSide);
   assert.notEqual(first.during.materials[0], first.during.materials[1], "a cut part and an uncut one do not share a stand-in");
+  // A part cut by a corner (the nucleus's opening): above Standard its stand-in is cut by the corner too, not by each plane alone.
+  const corner = part({ clippingPlanes: cut, clipIntersection: true });
+  assert.deepEqual([finish.facing.for(corner), finish.facing.for(corner, true), finish.facing.for(cutPart.material, true)].map((stand) => [stand.clippingPlanes === cut, stand.clipIntersection]), [[true, false], [true, true], [true, false]]);
+  assert.equal(finish.contact.corners, false, "and at Standard as it was");
   assert.equal(first.during.clear, 0x7777ff);
   assert.equal(first.during.shadows, false, "the scene's shadows are not worked out again for it");
   // Afterwards all is as it was.

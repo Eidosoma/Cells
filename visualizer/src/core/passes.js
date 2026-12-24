@@ -55,16 +55,23 @@ class StandIns {
     this.byCut = new WeakMap();
   }
 
-  for(material) {
-    const cut = material.clippingPlanes || NO_CUT;
+  /**
+   * `corners`: a part cut by a corner (only what lies beyond all of its planes is taken away: `clipIntersection`, the nucleus's opening)
+   * is cut by that corner here too. Without it such a part is taken away beyond any one plane, so that three quarters of the
+   * nucleus's envelope are missing from the contact picture and what lies within is shaded on it. Standard keeps that, for
+   * its picture is not to change; every level above it asks for the corner (stage.js, applyLook).
+   */
+  for(material, corners = false) {
+    const cut = material.clippingPlanes || NO_CUT, corner = Boolean(corners && material.clippingPlanes && material.clipIntersection);
     let found = this.byCut.get(cut);
     if (!found) this.byCut.set(cut, (found = new Map()));
-    const key = `${material.side}|${material.flatShading ? 1 : 0}`;
+    const key = `${material.side}|${material.flatShading ? 1 : 0}${corner ? "|corner" : ""}`;
     if (!found.has(key)) {
       const made = this.make();
       made.side = material.side;
       made.flatShading = Boolean(material.flatShading);
       made.clippingPlanes = material.clippingPlanes || null;
+      made.clipIntersection = corner;
       found.set(key, made);
     }
     return found.get(key);
@@ -81,8 +88,9 @@ export class Finish {
     // and also how far behind a point a thing may lie and still shade it: what is farther is
     // another part in front, not a part touching. `strength` is how much of the shade is laid
     // over the picture (0 to 1), `power` how much the shade is deepened first (1 is as worked out).
-    // `samples` is how many places round a point are looked at, and how many the smoothing after it takes.
-    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, pass: null, picture: null, sized: "" };
+    // `samples` is how many places round a point are looked at, and how many the smoothing after it takes. `corners`: whether
+    // a part cut by a corner is cut by it here too (StandIns).
+    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, corners: false, pass: null, picture: null, sized: "" };
     // Bloom. Off at 0. `radius` and `floor` are the pass's own: how wide the glow spreads,
     // and how bright a marked thing must be to shine at all.
     // `shared`: draw the marked things over the contact shade's depth where it is on (false draws the solid parts
@@ -106,12 +114,13 @@ export class Finish {
   }
 
   /** Contact shade at this size (1, 0.5, or 0 for off), reaching this far in the scene's units. */
-  setContact(size, { reach, strength, power, samples } = {}) {
+  setContact(size, { reach, strength, power, samples, corners } = {}) {
     this.contact.size = size > 0 ? size : 0;
     if (reach !== undefined) this.contact.reach = reach;
     if (strength !== undefined) this.contact.strength = strength;
     if (power !== undefined) this.contact.power = power;
     if (samples !== undefined) this.contact.samples = samples;
+    if (corners !== undefined) this.contact.corners = corners;
   }
 
   /** Bloom at this strength; 0 switches it off. */
@@ -280,7 +289,7 @@ export class Finish {
     this.ready.contact = this.ready.bloom = false;
     if (this.contact.size > 0) {
       const pass = this.contactPass(scene, camera);
-      this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => (object.isMesh && solid(object.material) ? this.facing.for(object.material) : null), 0x7777ff, 1);
+      this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => (object.isMesh && solid(object.material) ? this.facing.for(object.material, this.contact.corners) : null), 0x7777ff, 1);
       pass.render(renderer, null, null);
       this.ready.contact = true;
     }
@@ -293,7 +302,7 @@ export class Finish {
         pass.render(renderer, null, over, 0, false);
       } else {
         const pass = this.bloomPass();
-        this.redraw(scene, camera, this.bloom.picture, GLOW, (object) => (this.shines(object) ? true : object.isMesh && solid(object.material) ? this.dark.for(object.material) : null), 0x000000, 0);
+        this.redraw(scene, camera, this.bloom.picture, GLOW, (object) => (this.shines(object) ? true : object.isMesh && solid(object.material) ? this.dark.for(object.material, this.contact.corners) : null), 0x000000, 0);
         pass.render(renderer, null, this.bloom.picture, 0, false);
       }
       this.ready.bloom = true;
