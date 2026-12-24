@@ -19,9 +19,19 @@ ul { padding: 0; list-style: none; }
 .frame[data-ground] .stage { background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--ground-glow), var(--ground) 78%); }
 .frame[data-ground="liquid"] { --ground: var(--ground-liquid); --ground-glow: var(--ground-liquid-glow); }
 .frame[data-ground="liquid"] .stage { background: linear-gradient(to bottom, var(--ground-glow), var(--ground)); }
+/* The Cell view's deep ground gives way to the liquid's paler one as the camera leaves the cell (--ground-depth, viewer.js): the thin outlines of an organ and a body are read on that. */
+.frame[data-ground="deep"] .stage {
+  --deep-part: var(--ground-depth, 100%);
+  background: radial-gradient(ellipse 85% 80% at 50% 38%, color-mix(in srgb, var(--ground-deep-glow) var(--deep-part), var(--ground-liquid-glow)), color-mix(in srgb, var(--ground-deep-mid) var(--deep-part), var(--ground-liquid-glow)) 48%, color-mix(in srgb, var(--ground-deep) var(--deep-part), var(--ground-liquid)) 100%);
+}
 .frame[data-ground] :is(.labels, .hint, .caveat, .scalebar) { --muted: var(--fg); }
 /* The bar's words of its own may come to lie over a plank or a shadow on it: they stand on a plate, as a name in the picture does. */
 .frame[data-ground] .bar :is(.species-label, .stamp:not(:empty)) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
+/* On the deep ground no one ink reads everywhere: every word that stands on it without a card has a plate, as a part's name has.
+   The plate reaches out as a shadow, so that no word moves or is measured anew when the ground comes or goes. */
+.frame[data-ground="deep"] :is(.brand, .label-note, .label-layer, .hint, .species-state:not([aria-pressed="true"])) { --plate: color-mix(in srgb, var(--bg) 74%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 3px; }
+.frame[data-ground="deep"] .species-state:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--muted); border-radius: 999px; }
+.frame[data-ground="deep"] .look-note { color: var(--fg); }
 canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 
@@ -301,7 +311,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .graphics-switch .seg { grid-template-columns: auto auto auto auto; }
 .graphics-switch .seg button { padding: 4px 5px; font-size: 12px; white-space: nowrap; }
 .graphics-note { padding: 0 7px 3px 0; font-size: 12px; line-height: 1.4; text-align: right; color: var(--muted); }
-.look-note { max-width: 250px; font-size: 11.5px; line-height: 1.4; text-align: right; color: var(--muted); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
+.look-note { max-width: 250px; font-size: 12px; line-height: 1.4; text-align: right; color: var(--muted); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
 .fallback { position: absolute; inset: 64px 0 0 0; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); color: var(--muted); }
 /* The note lies over the whole picture, the panel's place included, and stands after the panel: it lets a press through, so
    that a part's panel and About's can be pressed where no 3D is drawn. Nothing in the note is pressed. */

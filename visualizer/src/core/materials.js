@@ -190,6 +190,7 @@ export function lookNumbers() {
 // The kinds of surface texture: each is detail that no data stands behind (scenery).
 export const TEXTURES = ["grain", "folds", "pores"];
 
+const LOOK_HASH = "float lookHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }";
 const LOOK_COMMON = /* glsl */ `
 varying vec3 vLookPos;
 uniform vec3 uRimColor;
@@ -203,7 +204,7 @@ uniform float uLookShimmer;
 uniform float uLookThin;
 uniform float uLookUnit;
 uniform vec3 uLookAxis;
-float lookHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+${LOOK_HASH}
 float lookNoise(vec3 p) {
   vec3 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -315,6 +316,15 @@ if (uLookTranslucency > 0.0) {
 }
 #endif
 `;
+
+/**
+ * A number from 0 to 1 for each place of a lattice (tenths of a unit), worked out in whole numbers. The texture's own takes the
+ * sine of a large number, and a graphics card may reckon that sum in another order for a place met as the end of one cell of
+ * the lattice than as the start of the next: the relief then steps there, and a surface that shines shows the lattice as fine pale lines.
+ */
+export const EVEN_HASH = "float lookHash(vec3 p) { uvec3 q = uvec3(ivec3(floor(p * 10.0 + 0.5))); uint h = (q.x * 1597334673u) ^ (q.y * 3812015801u) ^ (q.z * 2798796415u); h = (h ^ (h >> 15)) * 2246822519u; h = (h ^ (h >> 13)) * 3266489917u; return float((h ^ (h >> 16)) & 0xffffffu) / 16777216.0; }";
+/** An enriched surface's relief without those lines. Standard keeps the texture's own, and with it its picture to the last count. */
+export const evenNoise = (shader) => (shader.fragmentShader = shader.fragmentShader.replace(LOOK_HASH, EVEN_HASH));
 
 /**
  * As `soften`, with what the resting look adds. `numbers` is the stage's shared set

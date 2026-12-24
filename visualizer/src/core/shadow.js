@@ -1,4 +1,5 @@
-// The sun's shadow fitted to what is looked at, for a view that stands still (the Machines shelves at High).
+// The sun's shadow fitted to what is looked at, for a view that stands still (the Machines shelves above Standard; the
+// Cell view's own shadows, core/key_shade.js, are laid with the same sums).
 //
 // The shadow map is one square picture taken from the sun, so how fine and how soft a shadow is follows from how
 // much of the scene that picture holds. `fitShadow` gives it the room looked at and no more, and has it drawn
@@ -53,6 +54,24 @@ export function fitShadow(sun, { region, scene = region, direction, map = 2048, 
   shadow.bias = (-0.25 * soft * half) / shadow.camera.far;
   shadow.needsUpdate = true;
   return 2 * half;
+}
+
+/** Places evenly spread over a disc one across, as a sunflower's seeds lie, moved so that their middle is the disc's own. */
+export function discOf(count) {
+  const places = Array.from({ length: count }, (_, index) => [Math.sqrt((index + 0.5) / count), index * Math.PI * (3 - Math.sqrt(5))]).map(([out, turn]) => [out * Math.cos(turn), out * Math.sin(turn)]);
+  const [x, y] = [0, 1].map((axis) => places.reduce((sum, place) => sum + place[axis] / count, 0));
+  return places.map((place) => [place[0] - x, place[1] - y]);
+}
+
+/**
+ * The sun as several lamps round its middle, as one large lamp is: their light together falls exactly as the one's does on every
+ * surface that faces them all (the vectors add up to it), and so on the trays. `apart` is how far each stands from the middle, as a
+ * share of the way to it. Returns the vector of each, its length how bright it is.
+ */
+export function lampsOf(direction, count, apart) {
+  if (!(count > 1)) return [direction.clone()];
+  const across = new THREE.Vector3().crossVectors(UP, direction).normalize(), up = new THREE.Vector3().crossVectors(direction, across).normalize(), far = apart * direction.length();
+  return discOf(count).map(([x, y]) => direction.clone().addScaledVector(across, far * x).addScaledVector(up, far * y).divideScalar(count));
 }
 
 /** The shadow's picture let go: three.js makes one of the size now asked for when it next draws it. */

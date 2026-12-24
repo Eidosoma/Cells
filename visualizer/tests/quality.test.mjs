@@ -17,9 +17,10 @@ import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
-import { hazeBetween, liquidOf } from "../src/core/liquid.js";
-import { CELL_LEVELS, CellLiquid } from "../src/lenses/cell_levels.js";
+import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
+import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { CellLens } from "../src/lenses/cell.js";
+import { showZone } from "../src/lenses/cell_dress.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
 
 const text = (file) => readFileSync(path.join(ROOT, file), "utf8");
@@ -59,6 +60,13 @@ test("the grounds: each a little darker than the last in both themes, and the pa
   for (const block of blocks.slice(0, 3)) {
     const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
     assert.ok(high > low && Math.min(contrast(light(token(block, "fg")), low), contrast(light(token(block, "fg")), high)) >= 4.5);
+  }
+  // The Cell view's deep ground: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
+  const [, plated, plate] = styles.match(/\.frame\[data-ground="deep"\] :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
+  for (const word of [".brand", ".label-note", ".hint", ".species-state"]) assert.ok(plated.includes(word), word);
+  for (const block of blocks.slice(0, 3)) {
+    const over = (share, ground) => light(`#${[1, 3, 5].map((at) => Math.round([token(block, "bg"), ground].reduce((sum, hex, own) => sum + parseInt(hex.slice(at, at + 2), 16) * (own ? 1 - share : share), 0)).toString(16).padStart(2, "0")).join("")}`);
+    for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-deep${part}`))) >= 4.5, `deep${part}, a plate of ${share}%`);
   }
   assert.match(styles, /\.stage \{ position: absolute; inset: 0; background: radial-gradient\(ellipse 75% 70% at 50% 46%, var\(--bg-glow\), var\(--bg\) 78%\); \}/, "the page's own ground is as it was");
 });
@@ -313,7 +321,7 @@ test("every view's table of levels keeps within the budget of its level, and no 
     for (const [level, row] of Object.entries(table)) {
       assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
       if (row.ceiling) assert.ok(row.ceiling.draws <= GRADES[level].budget.draws && row.ceiling.triangles <= GRADES[level].budget.triangles, `${view} at ${level}`);
-      assert.ok(!row.ground || GROUNDS.includes(row.ground));
+      assert.ok(!row.ground || row.ground === WATER.ground || GROUNDS.includes(row.ground));
     }
   }
   for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
@@ -343,15 +351,20 @@ test("the haze is what its table says where it says so, nothing before it begins
   for (const row of Object.values(MACHINES_LEVELS)) assert.equal(liquidOf(row), null, "off on the shelves unless the address asks");
 });
 
-test("in the Cell view the haze lies on the cell's own colours alone, never past its table, lets go while a colour says anything else, and is taken off whole", () => {
+test("the Cell view's dress above Standard: its surfaces over the cell's own, its shadows drawn only when a caster changes, off while a colour says anything else, and taken off whole", () => {
   const scene = JSON.parse(text("data/architecture/architecture.scene.json")), entities = new Map(scene.entities.map((entity) => [entity.id, entity]));
   const model = { raw: scene, get: (id) => entities.get(id) || null, ofKind: (kind) => scene.entities.filter((entity) => entity.kind === kind) };
+  const trianglesOf = (geometry) => (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
   for (const id of ["human", "ecoli", "thalecress"]) {
-    const grounds = [];
-    const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50000), rig = { distance: 1, target: new THREE.Vector3(), limits: {} };
-    const stage = { level: "standard", numbers: lookNumbers(), palette: { dark: false }, scene: new THREE.Scene(), camera, rig, beforeDraw: new Set(), width: 1500, height: 1000, setGround: (name) => grounds.push(name) };
+    const grounds = [], drawn = [];
+    // A renderer that draws nothing and says what it was asked to.
+    const renderer = { autoClear: true, getContext: () => ({ getExtension: () => ({}) }), getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, setRenderTarget() {}, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, render: (what) => drawn.push(what) };
+    const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50000), sun = new THREE.DirectionalLight(0xffffff, 1.2), rig = { distance: 1, target: new THREE.Vector3(), limits: {} };
+    sun.position.set(55, 100, 80);
+    const palette = (dark) => ({ dark, bioMembrane: "#3fc7ab", bioCyto: "#8fb8c4" });
+    const stage = { level: "standard", numbers: lookNumbers(), palette: palette(false), scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), sun, camera, rig, renderer, beforeDraw: new Set(), afterRender: new Set(), width: 1500, height: 1000, setGround: (name, depth) => grounds.push([name, depth]) };
     const lens = Object.assign(Object.create(CellLens.prototype), {
-      stage, model, labels: null, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1,
+      active: true, stage, model, labels: null, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1, fill: new THREE.DirectionalLight(0xffffff, 0.6),
       capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(), flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, clear() {} }, stagePlayer: { playing: false },
       species: scene.species.find((species) => species.id === id),
     });
@@ -366,66 +379,123 @@ test("in the Cell view the haze lies on the cell's own colours alone, never past
       else globalThis.document = had;
     }
     for (const zone of lens.zones) zone.fade = 1;
+    rig.distance = lens.stopView(lens.currentStops.find((stop) => stop.id === "cell")).distance;
     const beads = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial()); // a mark of the flux layer, whose colour is an amount
     lens.root.add(beads);
-    const hazed = () => {
-      const seen = new Set();
-      lens.root.traverse((object) => [object.material].flat().forEach((material) => material?.fog === true && seen.add(material)));
-      return seen;
+    // What every mesh is, and the light.
+    const now = () => {
+      const all = [];
+      lens.root.traverse((object) => all.push([object, object.material, object.geometry, object.castShadow, object.receiveShadow, object.visible]));
+      return { all, light: [sun.castShadow, ...sun.position, sun.color.getHex(), ...lens.fill.position], hooks: stage.beforeDraw.size };
     };
-    const all = hazed().size, liquid = new CellLiquid(lens);
-    liquid.dress();
-    assert.deepEqual([stage.scene.fog ?? null, stage.beforeDraw.size, hazed().size, grounds, liquid.back], [null, 0, all, [], 1], `${id}: nothing of it at Standard`);
+    const before = now(), finery = new CellFinery(lens), dress = () => (finery.dress(), finery.light()), frame = () => ((drawn.length = 0), stage.beforeDraw.forEach((callback) => callback()), drawn.length);
+    const whole = (what) => {
+      const { all, ...rest } = now(), { all: was, ...had } = before;
+      assert.ok(all.length === was.length && all.every((one, index) => one.every((value, at) => value === was[index][at])), `${id}: ${what}`);
+      assert.deepEqual(rest, had, `${id}: ${what}`);
+    };
+    dress();
+    whole("nothing of it at Standard");
+    assert.deepEqual([finery.worn.size, grounds.at(-1)], [0, [null, 1]]);
     for (const level of LEVELS.slice(1)) {
+      const { look } = CELL_LEVELS[level], film = Boolean(look.gel);
       stage.level = level;
-      liquid.dress();
-      assert.equal(grounds.at(-1), "liquid");
-      const cell = new Set(lens.zones.filter((zone) => ["cell", "studs", "molecules"].includes(zone.name)).flatMap((zone) => [...zone.parts.flatMap((part) => part.materials), ...zone.neutrals]));
-      assert.ok(hazed().size > 10 && !beads.material.fog, `${id}: ${hazed().size} materials`);
-      for (const material of hazed()) {
-        assert.ok(cell.has(material) && !material.isShaderMaterial && !material.isSpriteMaterial, `${id}: ${material.type}`);
-        // What the look writes into a material's shader leaves three.js's haze in it.
-        const { vertexShader, fragmentShader } = material.isPointsMaterial ? THREE.ShaderLib.points : THREE.ShaderLib.standard, shader = { uniforms: {}, vertexShader, fragmentShader };
-        material.onBeforeCompile(shader);
-        assert.ok(shader.vertexShader.includes("#include <fog_vertex>") && shader.fragmentShader.includes("#include <fog_fragment>"), `${id}: ${material.type}`);
-      }
-      // From every stop: what is looked at is clear, and the farthest corner of what is drawn of the cell is no further gone than the table says.
-      const row = CELL_LEVELS[level].liquid, most = stage.palette.dark ? row.dark.most : row.most; // one theme at High, the other at Film
-      let deepest = 0;
-      for (const mode of lens.modes) {
-        lens.sizeMode = mode;
-        for (const stop of lens.currentStops.filter((item) => ["molecule", "cell"].includes(item.id))) {
-          const view = lens.stopView(stop);
-          rig.distance = view.distance;
-          camera.position.setFromSphericalCoords(view.distance, view.polar, view.azimuth).add(view.target);
-          camera.lookAt(view.target);
-          camera.updateMatrixWorld(true);
-          for (const callback of stage.beforeDraw) callback();
-          const { near, far } = stage.scene.fog, gone = (depth) => THREE.MathUtils.smoothstep(depth, near, far);
-          assert.ok(gone(0.8 * view.distance) === 0 && gone(view.distance) < 0.06, `${id}, ${mode}, ${stop.id}: ${gone(view.distance)} at what is looked at`);
-          const { frame, reach = 0 } = lens.cells[mode], middle = -camera.position.dot(camera.getWorldDirection(new THREE.Vector3()));
-          assert.ok(gone(middle + Math.hypot(frame.long / 2, frame.top) * lens.u) <= most + 1e-6 && gone(middle + reach * lens.u) <= row.threads + 1e-6, `${id}, ${mode}, ${stop.id}`);
-          deepest = Math.max(deepest, gone(middle + Math.hypot(frame.long / 2, frame.top) * lens.u));
+      dress();
+      assert.ok(grounds.at(-1)[0] === "deep" && grounds.at(-1)[1] > 0.99 && finery.row === look && Boolean(finery.gel) === film, `${id}: ${JSON.stringify(grounds.at(-1))}`);
+      let changed = 0, plainly = 0, finely = 0;
+      for (const [object, material, geometry] of before.all) {
+        const zone = lens.zones.find((item) => object === item.root || (object.traverseAncestors((up) => up === item.root && (object.zoneOf = item)), object.zoneOf === item));
+        assert.ok(!object.castShadow && !object.receiveShadow, "nothing of the scene casts or takes a shadow of three.js's own: none can fall on a ground");
+        if (object.material === material) {
+          assert.ok(!object.isMesh || !material.isMeshStandardMaterial || !["cell", "studs", "molecules"].includes(zone?.name) || material.visible === false, `${id}: ${object.type}`);
+          continue;
         }
+        changed += 1;
+        const worn = object.material;
+        // The same colour, clearness, cut and marks: what a colour or a part says is the same at every level, whatever the view does to it next.
+        assert.ok(["cell", "studs", "molecules"].includes(zone.name) && worn.color === material.color && worn.opacity === material.opacity && worn.transparent === material.transparent && worn.side === material.side && worn.clippingPlanes === material.clippingPlanes && worn.userData.hue === material.userData.hue);
+        if (object.isMesh) [plainly, finely] = [plainly + trianglesOf(geometry) * (object.count ?? 1), finely + trianglesOf(object.geometry) * (object.count ?? 1)];
       }
-      // (Where a thread goes on far behind the cell the haze is thinner; the human's has none.)
-      assert.ok(row.dark.most > row.most && (id !== "human" || deepest > 0.9 * most), `${id} at ${level}: ${deepest} on the far side, where the table has ${most}`);
-      // While any colour says an amount or a status, or a run plays, there is none: exactly none.
-      const none = () => (stage.beforeDraw.forEach((callback) => callback()), stage.scene.fog.near > 1e11);
-      assert.equal(none(), false);
+      assert.ok(changed > 30 && beads.material === before.all.find(([object]) => object === beads)[1], `${id}: ${changed} dressed`);
+      // Seen near, in the close-up, the heads of the membrane's lipids are round, not twelve-sided.
+      for (const [object, { material, geometry }] of finery.had) if (object.count > 100 && material.userData.hue === "bioMembrane" && geometry.type === "SphereGeometry") assert.ok(object.geometry.parameters.widthSegments >= 20, `${id}: ${object.count} beads`);
+      assert.ok(finely < 3.2 * plainly && finely < 2_600_000, `${id} at ${level}, both sizes: ${finely} triangles where Standard has ${plainly}`);
+      // The shaders: the key light's shadow and, at Film, the gel, beside what the look had written there; every piece found its place.
+      for (const [plain, worn] of finery.worn) {
+        const shader = { uniforms: {}, ...(plain.isMeshStandardMaterial ? THREE.ShaderLib.physical : THREE.ShaderLib.points) }, { vertexShader, fragmentShader } = shader, own = { uniforms: {}, vertexShader, fragmentShader };
+        Object.assign(shader, own, { uniforms: {} });
+        worn.onBeforeCompile(shader);
+        plain.onBeforeCompile(own);
+        assert.equal(shader.vertexShader, own.vertexShader);
+        assert.equal(/keyLit\(-vViewPosition/.test(shader.fragmentShader) && /directLight\.color \*= keyShade/.test(shader.fragmentShader), Boolean(plain.isMeshStandardMaterial));
+        if (plain.isMeshStandardMaterial) assert.ok(/#if 0\s+diffuseColor\.a = 1\.0;/.test(shader.fragmentShader) && (worn.forceSinglePass || !(plain.userData.base > 0.9)), "a solid part steps back by the shader it has");
+        assert.equal(/gelAt\((-vViewPosition|gelEye\(\))/.test(shader.fragmentShader), film);
+        assert.doesNotMatch(shader.fragmentShader, /\$\{|sin\(dot\(p, vec3\(127\.1/, "whole numbers for the texture's lattice, so that it leaves no lines on a surface that shines");
+        assert.equal(/if \(inner\)/.test(shader.fragmentShader), Boolean(plain.userData.look?.shimmer), "the far side of the cell's wall has no shine of its own");
+      }
+      // Shadows are drawn for the first picture, and again only when what throws one has changed: not for a turn, a fade or a name hovered.
+      const sides = film ? 1 : 0, lamps = look.shadow.lamps;
+      assert.equal(frame(), lamps + sides);
+      camera.position.set(3, 40, 60);
+      finery.casts();
+      assert.equal(frame(), sides, "a turn of the camera");
+      const cast = finery.casting.length, moving = new Set(lens.cells[lens.sizeMode].streams.flatMap((stream) => stream.drops));
+      assert.ok(cast > 5 && !finery.casting.some((object) => moving.has(object)));
+      const part = finery.zone.parts.find((one) => finery.casting.some((object) => one.materials.includes(finery.had.get(object).material)));
+      part.dim = true;
+      finery.casts();
+      assert.ok(finery.casting.length < cast && frame() === lamps + sides, "a part that steps back throws none");
+      part.dim = false;
+      finery.casts();
+      assert.ok(finery.casting.length === cast && frame() === lamps + sides);
+      // Out at the tissue the deep ground gives way to the pale one.
+      const { distance } = rig;
+      rig.distance *= 30;
+      finery.ground();
+      assert.deepEqual(grounds.at(-1), ["deep", lens.levels.tissue ? 0 : 1], id);
+      [lens.change, rig.flight] = [{}, { to: { distance } }];
+      finery.ground();
+      assert.deepEqual(grounds.at(-1), ["deep", 1], "a stage giving way to another: the ground of the cell it goes to, not of the tissue passed on the way");
+      [lens.change, rig.flight] = [null, null];
+      rig.distance = distance;
+      // And its outlines, a pixel wide, have as much more ink as the level's pixels are finer.
+      stage.finerBy = 1.5;
+      for (const zone of lens.zones) {
+        showZone(zone, 1, 1, finery.inkOf(zone));
+        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && !["cell", "studs", "molecules"].includes(zone.name) ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
+        showZone(zone, 1);
+      }
+      // While any colour says an amount or a status, or a run plays, it is off, whole; and on again as it was, with nothing made anew.
+      const made = [...finery.worn.values()];
       for (const [on, off] of [[() => (lens.flux.flowing = true), () => (lens.flux.flowing = false)], [() => (lens.colourBy = "status"), () => (lens.colourBy = "biology")], [() => (lens.machine.open = true), () => (lens.machine.open = false)], [() => (lens.stagePlayer.playing = true), () => (lens.stagePlayer.playing = false)]]) {
+        assert.equal(finery.due, false);
         on();
-        assert.equal(none(), true, String(on));
+        assert.equal(finery.due, true, String(on));
+        finery.dress();
+        whole(String(on));
+        assert.deepEqual([grounds.at(-1), finery.due], [["liquid", 1], false]);
         off();
-        assert.equal(none(), false);
+        assert.equal(finery.due, true);
+        dress();
+        assert.ok(finery.row === look && [...finery.worn.values()].every((material, index) => material === made[index]));
       }
-      stage.palette = { dark: !stage.palette.dark };
-      liquid.tint();
-      assert.equal(`#${stage.scene.fog.color.getHexString()}`, row.tint[stage.palette.dark ? "dark" : "light"]);
+      // The other of the two sizes: the gel and the shadows in the cell drawn there.
+      lens.sizeMode = "real";
+      dress();
+      assert.ok(finery.zone.mode === "real" && finery.wall && frame() === lamps + sides);
+      lens.sizeMode = "schematic";
+      dress();
+      stage.palette = palette(!stage.palette.dark);
+      finery.light();
     }
     stage.liquidAsked = "off";
-    liquid.dress();
-    assert.deepEqual([stage.scene.fog, stage.beforeDraw.size, hazed().size, grounds.at(-1), liquid.back], [null, 0, all, null, 1], `${id}: switched off alone, all as it was`);
+    finery.strip();
+    dress();
+    assert.ok(finery.row && !finery.gel && grounds.at(-1)[0] === null, `${id}: without the feeling of a liquid the light stays`);
+    stage.level = "standard";
+    dress();
+    whole("taken off");
+    assert.deepEqual([finery.worn.size, finery.shade, finery.gel], [0, null, null]);
   }
 });
 

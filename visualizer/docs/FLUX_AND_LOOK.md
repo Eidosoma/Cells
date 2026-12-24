@@ -470,7 +470,8 @@ looked at and frames timed ("What a frame takes", below).
 
 - **Standard** is the picture the page has always drawn, to the last number. A view that lists no levels has it alone.
 - **A level above it changes surfaces, light and shadow, never what is said**: what stands where, how large it is, how
-  many there are, how clear a clear part is and what a colour stands for are the same at every level.
+  many there are, how clear a clear part is and what a colour stands for are the same at every level. At Film the cell's
+  inside is a clear gel: what lies deeper is seen through more of it.
 - The levels are the Rich look's. With the look at Plain a view is drawn at Standard.
 - **The switch has two forms** (`graphicsPlace`, `src/ui/viewer.js`). In a window of 1600 by 900 or more with no panel open, its four words
   stand side by side over the scale bar. In a smaller window, or beside a panel, it is one button under the bar in the Scale's own style
@@ -480,7 +481,7 @@ looked at and frames timed ("What a frame takes", below).
   that says more than the level's name. Neither is shown on a phone, nor beside a panel in a window under 1100 pixels.
 - `src/core/quality.js` holds what every view shares (the picture's pixels, the shadow map's size, contact shade's
   samples), the rules by which a level is found, and every threshold in one table, `RULES`; each view's own part
-  stands in a table beside it (`src/lenses/machines_levels.js`).
+  stands in a table beside it (`src/lenses/machines_levels.js`, `cell_levels.js`).
 
 ### How the level is found
 
@@ -503,7 +504,8 @@ looked at and frames timed ("What a frame takes", below).
 - A level chosen by hand holds whatever the frames take, with a note where they are slow, also on a browser without a
   graphics card; it is kept for the next visit where the browser keeps anything.
 - A better picture comes while the camera is still: the old picture is laid over the new one, which is made ready beneath,
-  and fades in 0.3 s. A touch ends the fade. With less motion asked for, the new one simply stands.
+  and fades in 0.3 s. A touch ends the fade; a flight the page itself flies goes on under it. With less motion asked for, the
+  new one simply stands. What a level adds goes and comes by the same fade where a colour's meaning takes it off (`fadeOver`, `src/core/stage.js`).
 - **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
   laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
@@ -536,6 +538,18 @@ With more pictures drawn in each frame, so that the clock rose to 840 to 1,275 M
 What follows from it: the time between frames says nothing of the card here (at Standard the card is idle nine tenths of the time and frames are 26 ms
 apart), and a dozing card's own time says little alone. Hence the two conditions of "slow" above. By the old rule the note stood in every
 row at High and Film on this machine; by the new one in none.
+
+The Cell view's column is from before its look at High and Film, which came later the same day. That was timed with the card near its full
+clock (1,430 to 2,030 MHz), in a window of 1600 × 1000 while the view turned; the middle of the frames, in milliseconds, in both Sizes (Schematic, To scale):
+
+| The Cell view | Standard | High | Film |
+| --- | --- | --- | --- |
+| *E. coli*, before the look | 0.5, 0.6 | 1.0, 1.0 | 2.2, 1.9 |
+| *E. coli*, with it | 0.5, 0.6 | 1.5, 1.4 | 3.4, 3.2 |
+| Planarian, before the look | 0.4, 0.6 | 1.2, 1.2 | 2.5, 2.1 |
+| Planarian, with it | 0.5, 0.6 | 1.8, 1.9 | 3.7, 3.4 |
+
+A picture for which the shadows are drawn anew, when a part is chosen or the Sizes change, takes some 10 ms more, once.
 
 ### The Machines shelves above Standard
 
@@ -572,26 +586,51 @@ row at High and Film on this machine; by the new one in none.
   nucleus on the shelf, 68% in the mouse's and 73% in the thale cress's. Rings need places of their own first.
 - **Three grounds** to choose from, each darker than the last, in both themes.
 
+### The Cell view above Standard
+
+Added on 24 December 2026 (`CELL_LEVELS` and `CellFinery`, `src/lenses/cell_levels.js`): the cell in another light, laid over the parts as they
+are built and taken off whole.
+
+**At High:**
+
+- **Light from one side**, the left, from above and a little behind the cell as its stop sees it, so that shadows fall toward the
+  eye; a weak light from behind and the right sets off the edges that leaves dark.
+- **Soft shadows inside the cell**, thrown by its solid parts onto its own parts. The key light is one large lamp, taken as seven small ones side by side: a
+  shadow is sharp at the foot of a thing and wider the farther it falls. The seven are one light to every surface, and what
+  differs between them, which of them a place can see, is read from one picture that holds the casters as each lamp sees them
+  (`src/core/key_shade.js`). It is drawn anew only when something that throws a shadow has changed: a part steps back while another is chosen, the
+  Sizes or the species change; never for a turn, a flight or a name pointed at. Nothing outside the cell throws or takes one, so the cell throws none on the ground or its
+  neighbours. Nor do the crowd that jostles, the drops and signals that move, scenery, or what is seen through.
+- **Wet surfaces**, by what each part is (`WEAR`), under the studio the shelves' organelles mirror. The gloss is the picture's: no source is read for it.
+  The inner face of the cell's own wall has none: the lamps mirrored in it showed as white streaks on the cell's far side.
+- **Smoother round shapes**, made as the shelves' are; a small one has fewer segments than a large one, as many as it needs to look round, and what stands in the close-up as many as it needs there.
+- **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night. It gives way to the liquid's pale one as the
+  cell itself does, on the way out to its tissue, its organ and its body, whose thin outlines are read on that. Every word that stands on it without a card has a plate.
+
+**At Film, besides:**
+
+- **The cell's inside is a clear gel** (`src/lenses/cell_gel.js`), from its membrane up to the cut. What lies deeper is seen through more of
+  it, takes its tint and lies in less light. A part keeps four fifths of its own hue in it, so that a mitochondrion under the cut is still told by the
+  legend's colour. Before each picture the gel's near and far side are drawn as the camera sees them, and each surface reads from that how much gel lies before it.
+- **Light through what is thin**, and a membrane that shows a trace of the heads of its lipids, as large as those along its cut edge, and is less clear where it is seen aslant.
+- Where a browser cannot hold the gel's two sides (no floating-point pictures), the cell is drawn without the gel, in Film's light.
+
+**It is worn only while every colour in the picture says the kind of part and nothing else.** With "Colour: Status", while any flux shows, while a saved run plays on
+the strip and in a machine's closer view it is off, whole, and the level keeps its pixels, its contact shade and the liquid's pale ground.
+
+No crowd, fluid, concentration or optical property is modelled by any of it, and nothing in it moves. The page says beside the look's switch
+that the light, its shadows and the gel are scenery.
+
 ### The feeling of being in a liquid
 
 A look, for the eye alone: no liquid, body or current is modelled, nothing in it moves by itself, and nothing in it has a
-direction. It is one entry, `liquid`, in a view's table (`src/lenses/cell_levels.js`, `machines_levels.js`), so that it can be
-switched off alone, and is built from three.js's own parts with no shader code of ours (`src/core/liquid.js`):
+direction. In the **Cell view** it is the gel and the grounds above. (The faint haze that view had for a day gave way to them.) On the **Machines shelves** it is
+one entry, `liquid`, in the view's table (`machines_levels.js`), off unless the address puts it on, and built from three.js's own
+parts with no shader code of ours (`src/core/liquid.js`):
 
-- **A faint haze with distance**, in the liquid's tint. It begins behind what the camera looks at, follows the camera, and on
-  the cell's far side is a fifth of the way to its tint and no more, from anywhere. In the dark theme it begins a little farther off
-  and goes just over a third of the way: a fifth of the way to a dark tint, on a dark ground, was hardly to be seen.
-- **Light lost on the way**: the tint is a step darker than the ground, and the light from behind is a fifth weaker.
+- **A faint haze with distance**, in the liquid's tint. It begins behind what the camera looks at, follows the camera, and at
+  the farthest corner of the shelf is a fifth of the way to its tint and no more. It lies on the organelles alone: a tray's colour is the legend's.
 - **A ground that is lighter above and darker below**, at rest.
-
-In the **Cell view** it is on at High and Film. The haze lies on the cell's own parts and scenery alone. The sheet of
-cells, the outlines of organ and body, the marks in the page's ink and a machine's closer view are left out by name; of the flux layer's
-marks, the streams (`layers/marks/flow.js`) are shaders of our own and could not take it, and the rest never do: there is no haze at all while any flux
-shows, with "Colour: Status", or while a saved run plays on the strip. The page says beside the look's switch that the haze is
-scenery.
-
-On the **Machines shelves** the same entry is there and off; the address puts it on. It lies on the organelles alone: a
-tray's colour is the legend's.
 
 ### Words in the address
 
@@ -599,5 +638,5 @@ tray's colour is the legend's.
 | --- | --- |
 | `quality=standard`, `high` or `film` | draws the views that have the level at it, whatever this browser kept, and keeps nothing |
 | `quality=auto` | leaves it to the page, also in a browser that a program drives |
-| `liquid=on` or `off` | the liquid's look, on a view drawn above Standard that has it, whatever its table says |
-| `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; `slate` where none is named, `plain` the page's own |
+| `liquid=on` or `off` | the feeling of a liquid, on a view drawn above Standard: the haze on the shelves; in the Cell view `off` leaves out the gel and the ground, and keeps the light |
+| `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; where none is named, `slate` on the shelves and the deep one in the Cell view; `plain` the page's own |
