@@ -57,7 +57,11 @@ __device__ __forceinline__ void plus(double &total, double &err, double value) {
 }
 
 __device__ __forceinline__ double logistic(double z) {
-    return 1.0 / (1.0 + exp(-z));
+    if (z >= 0.0) {
+        return 1.0 / (1.0 + exp(-z));
+    }
+    const double ez = exp(z);
+    return ez / (1.0 + ez);
 }
 
 // Convergent degree-6 log1p(u) for |u| < 1e-3 (truncation error < 1.5e-22 << 2^-53).
@@ -879,7 +883,7 @@ __device__ __forceinline__ double world_field_uM(
     const double dist = w.offset + sign * loc;
     if (w.field_mode == FIELD_MODE_LOGISTIC_SLOPE) {
         const double span = 2.0 * (w.base - w.floor);
-        return w.floor + span / (1.0 + exp(-dist / (64.0 * w.scale)));
+        return w.floor + span * logistic(dist / (64.0 * w.scale));
     }
     const double tm = edge_s + 0.5 * exchange_dt;
     const double width = sqrt(w.sigma * w.sigma + 2.0 * w.diff * tm);

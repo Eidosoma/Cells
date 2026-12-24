@@ -20,8 +20,8 @@ L4) and Hopper (`SM 9.0`, GH200) GPUs.
 | `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG, buffered proton capacitor, warm-start multi-shaft rotary motor solver (with optional `omega`/`spin` extraction), 3D run-and-tumble kinematics, runtime `WorldFieldParams`, fail-closed `ChebyshevLookup`, and secant `ChannelHeat` (thread & warp). |
 | `kernels/chem_graph_thread.cuh` | Coalesced SoA thread-per-cell chemical evaluator with zero large local stack arrays and an algebraic 8-op fused pair kernel when individual site extents are not tracked. |
 | `kernels/chem_graph_warp.cuh` | 32-lane SMEM-resident zero-atomic chemical evaluator parallelizing all non-site reactions, site write/erase pairs, reductions, and chemical heat across the warp. |
-| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, fail-closed on-GPU Philox-4x32-10 tape generation, full multi-step integrators with statically-gated unwrapped rotor-phase accumulation (`ACCUM_PHASES`) and decimated viz/switch output, thread-local `cudaGraph_t` window capture (`cudaStreamCaptureModeThreadLocal`), `cudaSetDevice` multi-GPU support, and separate CUDA-event timings (`h2d_ms`, `capture_ms`, `kernel_ms`, `d2h_ms`). |
-| `engine.py` | Atomic header-content-hashed `.so` cache, pre-launch clock & shape validation, auto-dispatch (`B >= 512` thread-per-cell vs `B < 512` warp-per-cell), SM-wave-aligned chunking with local Chebyshev table remapping, unified 4-tier recording API, fixed-motor-history Chebyshev calibration (`CLOSED_LOOP` donors + 15 off-center `IMPOSED_SCHEDULE` knots), and `MultiGpuFusedEngine`. |
+| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, fail-closed on-GPU Philox-4x32-10 tape generation, full multi-step integrators with statically-gated unwrapped rotor-phase accumulation (`ACCUM_PHASES`) and decimated viz/switch output, thread-local `cudaGraph_t` window capture (`cudaStreamCaptureModeThreadLocal`), `cudaSetDevice` multi-GPU support, device property query (`cells_cf_get_device_info`, including `max_optin_smem_bytes` from `sharedMemPerBlockOptin`), and separate CUDA-event timings (`h2d_ms`, `capture_ms`, `kernel_ms`, `d2h_ms`). |
+| `engine.py` | Atomic header-content-hashed `.so` cache, thread-safe per-device `CudaDeviceInfo` caching (including `max_optin_smem_bytes`), pre-launch clock & shape validation, dynamic SM-aware auto-dispatch (`auto_warp_max_batch = min(1024, 16 * sm_count)`, `896` fallback when `sm_count is None`), SM-wave-aligned chunking with local Chebyshev table remapping, unified 4-tier recording API, fixed-motor-history Chebyshev calibration (`CLOSED_LOOP` donors + 15 off-center `IMPOSED_SCHEDULE` knots), and `MultiGpuFusedEngine` (with per-device heterogeneous thresholds). |
 
 ## Dual-Dispatch Architecture
 
@@ -30,13 +30,15 @@ FusedGraphIR (verified, JSON-serializable, SHA-256 + rendered-header fingerprint
    │
    ▼  codegen.py -> fused_graph.cuh (sanitized, exact hex FP64, zero large thread stack)
    │
-   ├── B >= 512: Thread-per-cell (coalesced SoA, SM-wave-aligned chunking, MaxL1 carveout)
+   ├── B > auto_warp_max_batch: Thread-per-cell (coalesced SoA, SM-wave-aligned chunking, MaxL1 carveout)
    │             • Pre-folded pair rates + per-class hypercube cache
    │             • Algebraic 8-op pair fusion + pre-aggregated site cofactor sums (lean mode)
    │
-   └── B = 1..256 (auto B < 512): Warp-per-cell (32 lanes/cell, SMEM, warps_per_block = 1)
+   └── B <= auto_warp_max_batch: Warp-per-cell (32 lanes/cell, SMEM, warps_per_block = 1)
+                 • Dynamic SM-aware crossover: min(1024, 16 * sm_count)
+                   (928 on 58-SM Ada, 1024 on 132-SM Hopper, 896 fallback without runtime sm_count)
                  • Parallel pool logs, active cycles, non-site CSR gather, pair gather, heat
-                 • Zero atomics, zero register spills, full SM spread on small batches
+                 • Zero atomics, zero register spills, full SM spread on small/medium batches
    │
    ▼  Outer cudaGraph_t window pipeline (cudaStreamCaptureModeThreadLocal)
 ```
@@ -87,12 +89,18 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
    launch as kernel arguments. Initial bath concentration vs world field base is
    resolved once on host (`resolve_world_and_bath`, failing closed on
    contradictory overrides) and evaluated consistently at launch and every
-   exchange across all signs (`-1, 0, +1`).
-4. **Authoritative motor proposal-rate thinning bound:** One validated positive
-   `proposal_bound_rate_s` (`resolve_proposal_bound_rate`, dominating all active
-   policies) is threaded consistently across Philox mark generation, device
-   switch acceptance (`SwimmerBody::switch_shaft`), and event threshold
-   diagnostics.
+   exchange across all signs (`-1, 0, +1`), using an overflow-safe sigmoid on
+   both host and device for arbitrarily steep logistic slopes.
+4. **Authoritative motor proposal-rate thinning bound & tagged precomputed tapes:**
+   One validated positive `proposal_bound_rate_s` (`resolve_proposal_bound_rate`,
+   defaulting via exact `default_motor_bound_rate(base_entry, bias)` so
+   `command <= bound` matches identically on host and device) is threaded
+   consistently across Philox mark generation, device switch acceptance
+   (`SwimmerBody::switch_shaft`), and event threshold diagnostics. Precomputed
+   motor-event tapes (`PrecomputedTapes` from `generate_tapes_gpu` /
+   `generate_tapes_philox_cpu` or dict inputs) carry `"bound_rate_s"`, and
+   untagged precomputed replay without an explicit bound or `tape_spec` fails
+   closed (`ValueError`).
 
 ## Eliminating Host Bottlenecks at Multi-GPU Scale
 
@@ -128,8 +136,9 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
   imbalance, negative rates, non-contiguous IDs, inverted `[write_first, write_end)`,
   missing or in-site cofactors, mismatched write/erase endpoints or cofactors,
   out-of-class site endpoints / negative class-local indices, OOB modifier
-  `shaft`/`gate_id`, `n_classes == 0`, or lowered-array mismatches) are refused
-  statically by `FusedGraphIR.verify()` and defensively by `codegen.py`.
+  `shaft`/`gate_id`, `n_classes == 0`, malformed/non-rank-2 `km`/`sat_index`
+  saturation tables or cycle saturation mismatches, or lowered-array mismatches)
+  are refused statically by `FusedGraphIR.verify()` and defensively by `codegen.py`.
 - Invalid refinement clocks (`(4 * physics) % bath != 0`), contradictory `world`
   vs `bath_uM` overrides, non-positive or undersized `proposal_bound_rate_s`,
   mismatched array shapes (`bath_uM`, `imposed`, `levels`, `table_ids`,
