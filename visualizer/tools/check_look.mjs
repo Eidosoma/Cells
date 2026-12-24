@@ -792,21 +792,35 @@ try {
       for (let tries = 0; tries < 120 && (await evaluate(`${V}.current.finery.due`)); tries++) await sleep(250);
       await levelled();
     };
-    /** The colour drawn at a place of the cell (in its own frame's units), as hue in degrees and how far from grey it is. */
-    const colourAt = (...at) => evaluate(`(() => {
-      const v = ${V}, s = v.stage, lens = v.current, gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), pixel = new Uint8Array(4 * 25);
+    /** The colour drawn at the middle of each mitochondrion left whole, some of them deep under the cut: its hue, in degrees from the one the legend gives it, and how far it is from grey. */
+    const mitochondria = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), pixels = new Uint8Array(4 * 25), out = [];
       s.draw();
-      const place = s.camera.position.clone().set(${at.join(", ")}).multiplyScalar(lens.u).project(s.camera);
-      gl.readPixels(Math.round((place.x + 1) / 2 * s.width * ratio) - 2, Math.round((place.y + 1) / 2 * s.height * ratio) - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      const [r, g, b] = [0, 1, 2].map((channel) => Array.from({ length: 25 }, (_, k) => pixel[4 * k + channel]).reduce((sum, value) => sum + value) / 25), most = Math.max(r, g, b), apart = most - Math.min(r, g, b);
-      return { hue: Math.round(60 * (most === r ? ((g - b) / apart + 6) % 6 : most === g ? (b - r) / apart + 2 : (r - g) / apart + 4)), chroma: +(apart / most).toFixed(2), rgb: [r, g, b].map(Math.round) };
+      const told = ([r, g, b]) => { const most = Math.max(r, g, b), apart = most - Math.min(r, g, b); return [60 * (most === r ? (g - b) / apart : most === g ? (b - r) / apart + 2 : (r - g) / apart + 4), apart / most]; };
+      const legend = told(s.palette.bioMito.match(/[0-9a-f]{2}/gi).map((two) => parseInt(two, 16)))[0];
+      for (const zone of lens.zones) if (zone.name === "cell" && lens.shows(zone)) zone.root.traverse((object) => {
+        if (!object.isInstancedMesh || object.material.userData?.hue !== "bioMito" || object.material.userData.look?.texture !== "folds") return;
+        for (let index = 0; index < object.count; index++) {
+          const at = object.matrix.clone();
+          object.getMatrixAt(index, at);
+          const place = s.camera.position.clone().setFromMatrixPosition(at).applyMatrix4(object.matrixWorld).project(s.camera);
+          gl.readPixels(Math.round((place.x + 1) / 2 * s.width * ratio) - 2, Math.round((place.y + 1) / 2 * s.height * ratio) - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          const [hue, colour] = told([0, 1, 2].map((channel) => Array.from({ length: 25 }, (_, k) => pixels[4 * k + channel]).reduce((sum, value) => sum + value) / 25));
+          out.push([Math.round(Math.abs(((hue - legend + 540) % 360) - 180)), +colour.toFixed(2)]);
+        }
+      });
+      return out;
     })()`);
+    const plainly = await mitochondria();
     let d;
     for (const [name, gel] of [["High", false], ["Film", true]]) {
       await pressLevel(name);
       await levelled();
       d = await dressed();
       check(`the Cell view at ${name}: light from one side with shadows inside the cell${gel ? ", its inside a clear gel" : ""}, the deep ground, and the page calls them scenery`, d.level === name.toLowerCase() && d.row && d.gel === gel && d.worn > 60 && d.casting > 20 && !d.sun && !d.fog && d.ground === "deep" && d.depth === "100%" && /the light(,| and) its shadows.* scenery/.test(d.notes) && /the gel/.test(d.notes) === gel, JSON.stringify(d));
+      // Those the plain picture shows by the legend's colour (nothing stands before them) are told by it here too, deep in the gel as well.
+      const now = await mitochondria(), seen = plainly.map(([away], index) => (away < 20 ? index : null)).filter((index) => index !== null);
+      check(`and at ${name} a mitochondrion under the cut is told by the legend's colour as at Standard`, seen.length > 1 && seen.every((index) => now[index][0] < 20 && now[index][1] > 0.5 * plainly[index][1]), JSON.stringify([plainly, now]));
       await shot(`quality-cell-${name.toLowerCase()}`);
     }
     await press(button("Colour", "Status"), "Colour: Status");

@@ -1062,7 +1062,7 @@ export class CellLens {
   }
 
   reachNow() {
-    const reach = (this.sizeMode === "real" ? LOOK.reachToScale : LOOK.reach) * (this.finery.row?.reach ?? 1);
+    const reach = (this.sizeMode === "real" ? LOOK.reachToScale : LOOK.reach) * (this.finery?.row?.reach ?? 1);
     return Math.min(reach * this.u, LOOK.reachOnScreen * this.stage.rig.distance);
   }
 
@@ -1127,7 +1127,7 @@ export class CellLens {
     const look = this.stage.look, still = this.stage.decoration.still;
     const notes = [];
     if (look.rich) {
-      const { row, gel } = this.finery;
+      const { row, gel } = this.finery ?? {};
       const scenery = [look.on("texture") ? "surface texture" : null, ...(row ? ["the light", "its shadows", gel ? "the gel" : null] : []), look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
       if (scenery.length) {
         const list = scenery.length > 1 ? `${scenery.slice(0, -1).join(", ")} and ${scenery.at(-1)}` : scenery[0];
@@ -1442,7 +1442,7 @@ export class CellLens {
     const changed = this.fades() || staging || playing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
-    if (this.finery.due) this.stage.fadeOver(() => this.redress()); // a flux, a run or a machine's closer view began or ended
+    if (this.finery?.due) this.stage.fadeOver(() => this.redress()); // a flux, a run or a machine's closer view began or ended
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
     if (this.stage.reducedMotion) {

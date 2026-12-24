@@ -512,6 +512,9 @@ test("what the page says beside the switch: scenery in the legend's own word, wh
   decoration.still = true;
   assert.deepEqual(notes().notes, ["Surface texture is scenery.", "The crowd and the membrane are held still: this device asks for less motion."], "what does not move is not called motion");
   decoration.still = false;
+  const worn = (finery) => CellLens.prototype.lookChrome.call({ stage: { look, decoration }, finery }).notes[0];
+  assert.equal(worn({ row: {}, gel: null }), "Surface texture, the light, its shadows, the crowd's slow jostling and the membrane's shimmer are scenery.", "at High");
+  assert.equal(worn({ row: {}, gel: {} }), "Surface texture, the light, its shadows, the gel, the crowd's slow jostling and the membrane's shimmer are scenery.", "at Film");
   look.set("texture", false);
   assert.deepEqual(notes().notes, ["The crowd's slow jostling and the membrane's shimmer are scenery."]);
   look.set("drift", false);
