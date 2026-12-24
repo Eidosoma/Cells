@@ -20,7 +20,7 @@ import { evenNoise } from "../core/materials.js";
 import { wornOver, readThrough, FADING } from "../core/worn.js";
 import { finer, finerTimes, rounder } from "../core/finer.js";
 import { makeWetStudio } from "../core/environment.js";
-import { Gel } from "./cell_gel.js";
+import { Gel, mattInside } from "./cell_gel.js";
 import { CUT } from "./cell_layout.js";
 
 /**
@@ -65,14 +65,14 @@ const COPY = new THREE.Matrix4();
 /** three.js's last step without its rule that a surface solid when its shader was made is solid for good. */
 const ANY_OPACITY = THREE.ShaderChunk.opaque_fragment.replace("#ifdef OPAQUE", "#if 0");
 
-/** What each kind of surface is like. The picture's choice, for the eye alone: no source is read for a gloss, and none is claimed. */
+/** What each kind of surface is like. The picture's choice, for the eye alone: no source is read for a gloss, and none is claimed. A wet coat costs a second look at the lamps and the studio, so only what is large and shines has one. */
 export const WEAR = {
-  wall: { roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0 },
-  bead: { roughness: 0.38, clearcoat: 0.9, clearcoatRoughness: 0.12, sheen: 0.15, sheenRoughness: 0.4 },
-  membrane: { roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.14, sheen: 0.25, sheenRoughness: 0.45 },
-  inside: { roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.35, sheen: 0.3, sheenRoughness: 0.55 },
-  thread: { roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.25, sheen: 0.4, sheenRoughness: 0.5 },
-  protein: { roughness: 0.52, clearcoat: 0.3, clearcoatRoughness: 0.3, sheen: 0.25, sheenRoughness: 0.5 },
+  wall: { roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12 },
+  bead: { roughness: 0.38, clearcoat: 0.9, clearcoatRoughness: 0.12 },
+  membrane: { roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.14 },
+  inside: { roughness: 0.62 },
+  thread: { roughness: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.25 },
+  protein: { roughness: 0.52 },
 };
 
 /** Which of WEAR a part's mesh wears: by the hue the legend gives it, and within a hue by what its builder made of it (many small bodies, or a darker inside). */
@@ -261,6 +261,7 @@ export class CellFinery {
     if (kind === "thread") rich.userData = Object.assign(Object.create(plain.userData), { noContact: true });
     return this.shaded(rich, plain, `${gel ? "gel" : "lit"}-${wall ? "wall" : "part"}`, (shader) => {
       Object.assign(shader.uniforms, shade.uniforms);
+      if (wall) mattInside(shader);
       gel?.part(shader, wall);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${KEY_SHADE_HEAD}`)

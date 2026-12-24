@@ -431,7 +431,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
         if (plain.isMeshStandardMaterial) assert.ok(/#if 0\s+diffuseColor\.a = 1\.0;/.test(shader.fragmentShader) && (worn.forceSinglePass || !(plain.userData.base > 0.9)), "a solid part steps back by the shader it has");
         assert.equal(/gelAt\((-vViewPosition|gelEye\(\))/.test(shader.fragmentShader), film);
         assert.doesNotMatch(shader.fragmentShader, /\$\{|sin\(dot\(p, vec3\(127\.1/, "whole numbers for the texture's lattice, so that it leaves no lines on a surface that shines");
-        assert.equal(/if \(inner\)/.test(shader.fragmentShader), film && Boolean(plain.userData.look?.shimmer), "the far side of the cell's wall has no shine of its own");
+        assert.equal(/if \(inner\)/.test(shader.fragmentShader), Boolean(plain.userData.look?.shimmer), "the far side of the cell's wall has no shine of its own");
       }
       // Shadows are drawn for the first picture, and again only when what throws one has changed: not for a turn, a fade or a name hovered.
       const sides = film ? 1 : 0, lamps = look.shadow.lamps;

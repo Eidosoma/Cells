@@ -90,9 +90,8 @@ if (headsFade > 0.0) {
 `;
 
 /**
- * The cell's wall is one sheet: seen aslant it is seen through more of itself, and where it shines it is not clear. Its inner
- * face lies against the gel and is wet on both sides, so it has no shine of its own: the wall's far side showed as white
- * glints and streaks, the lamps mirrored in it through the cell.
+ * The inner face of the cell's wall lies against the cell's inside and is wet on both sides, so it has no shine of its own: the
+ * wall's far side showed as white glints and streaks, the lamps mirrored in it through the cell. At every level above Standard.
  */
 const WALL = /* glsl */ `
 #ifdef FLIP_SIDED
@@ -101,6 +100,8 @@ const WALL = /* glsl */ `
   bool inner = !gl_FrontFacing;
 #endif
 `;
+/** Where the two faces are drawn in turn, the inner one's shader is made without the wet coat it would only throw away. */
+const NO_COAT = "#ifdef FLIP_SIDED\n#undef USE_CLEARCOAT\n#endif\n";
 const NO_SHINE = /* glsl */ `
 if (inner) {
   reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3(0.0);
@@ -109,6 +110,7 @@ if (inner) {
   #endif
 }
 `;
+/** The cell's wall is one sheet: seen aslant it is seen through more of itself, and where it shines it is not clear. */
 const SHEET = /* glsl */ `
 {
   float facing = clamp(abs(dot(normalize(vViewPosition), normal)), 0.16, 1.0);
@@ -123,6 +125,13 @@ const SHEET = /* glsl */ `
 
 /** Puts `lines` in a fragment shader before, or instead of, one of three.js's own pieces. */
 const insert = (shader, piece, lines, { instead = false } = {}) => (shader.fragmentShader = shader.fragmentShader.replace(`#include <${piece}>`, `${lines}\n${instead ? "" : `#include <${piece}>`}`));
+
+/** The wall's shader told its inner face from its outer one (`inner`), and that face its shine taken. The gel's own lines read `inner` after it. */
+export function mattInside(shader) {
+  shader.fragmentShader = NO_COAT + shader.fragmentShader;
+  insert(shader, "lights_physical_fragment", WALL);
+  insert(shader, "lights_fragment_end", `#include <lights_fragment_end>\n${NO_SHINE}`, { instead: true });
+}
 
 export class Gel {
   constructor(stage) {
@@ -148,14 +157,11 @@ export class Gel {
     insert(shader, "opaque_fragment", seen("gelEye()", 0, true));
   }
 
-  /** A lit part's shader, seen through the gel, with light through what is thin; `wall`: the cell's own wall. */
+  /** A lit part's shader, seen through the gel, with light through what is thin; `wall`: the cell's own wall (after `mattInside`). */
   part(shader, wall) {
     Object.assign(shader.uniforms, this.uniforms);
     insert(shader, "common", `#include <common>\nuniform vec2 uThrough;\n${HEAD}${wall ? HEADS : ""}`, { instead: true });
-    if (wall) {
-      insert(shader, "lights_physical_fragment", WALL + HEADS_BUMP);
-      insert(shader, "lights_fragment_end", `#include <lights_fragment_end>\n${NO_SHINE}`, { instead: true });
-    }
+    if (wall) insert(shader, "lights_physical_fragment", HEADS_BUMP);
     insert(shader, "opaque_fragment", `${THROUGH}${wall ? SHEET : ""}${seen("-vViewPosition", wall ? "(inner ? 2 : 1)" : 0, !wall)}`);
   }
 

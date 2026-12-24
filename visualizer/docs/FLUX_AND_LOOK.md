@@ -590,7 +590,8 @@ are built and taken off whole.
   Sizes or the species change; never for a turn, a flight or a name pointed at. Nothing outside the cell throws or takes one, so the cell throws none on the ground or its
   neighbours. Nor do the crowd that jostles, the drops and signals that move, scenery, or what is seen through.
 - **Wet surfaces**, by what each part is (`WEAR`), under the studio the shelves' organelles mirror. The gloss is the picture's: no source is read for it.
-- **Smoother round shapes**, made as the shelves' are; a small one has fewer segments than a large one, as many as it needs to look round.
+  The inner face of the cell's own wall has none: the lamps mirrored in it showed as white streaks on the cell's far side.
+- **Smoother round shapes**, made as the shelves' are; a small one has fewer segments than a large one, as many as it needs to look round, and what stands in the close-up as many as it needs there.
 - **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night. It gives way to the liquid's pale one as the
   cell itself does, on the way out to its tissue, its organ and its body, whose thin outlines are read on that. Every word that stands on it without a card has a plate.
 
@@ -600,7 +601,6 @@ are built and taken off whole.
   it, takes its tint and lies in less light. A part keeps four fifths of its own hue in it, so that a mitochondrion under the cut is still told by the
   legend's colour. Before each picture the gel's near and far side are drawn as the camera sees them, and each surface reads from that how much gel lies before it.
 - **Light through what is thin**, and a membrane that shows a trace of the heads of its lipids, as large as those along its cut edge, and is less clear where it is seen aslant.
-  Its inner face lies against the gel and has no shine of its own.
 - Where a browser cannot hold the gel's two sides (no floating-point pictures), the cell is drawn without the gel, in Film's light.
 
 **It is worn only while every colour in the picture says the kind of part and nothing else.** With "Colour: Status", while any flux shows, while a saved run plays on
