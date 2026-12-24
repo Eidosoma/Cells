@@ -20,8 +20,12 @@ const overlay = JSON.parse(await readFile(path.join(ROOT, "data", "architecture"
 const snapshot = JSON.parse(await readFile(path.join(ROOT, "data", "proteins", "inventory.snapshot.json"), "utf8"));
 const atlasOverlay = JSON.parse(await readFile(path.join(ROOT, "data", "proteins", "overlay.json"), "utf8"));
 
-test("the generated scene is structurally valid", () => {
+test("the generated scene is structurally valid, and dated no earlier than its newest part", () => {
   assert.deepEqual(validate(scene), []);
+  // The page's own stamp ("As of ...") is written by hand: it stood at 16 December 2026 through three refreshes, beside a newer main.
+  const newest = scene.entities.map((entity) => entity.as_of ?? "").sort().at(-1);
+  assert.match(newest, /^\d{4}-\d\d-\d\d$/);
+  assert.ok(scene.meta.as_of >= newest, `the map says ${scene.meta.as_of}; its newest part ${newest}`);
 });
 
 test("the extractor placed every engine file and raised no warning", async () => {
