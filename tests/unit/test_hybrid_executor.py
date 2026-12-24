@@ -18,10 +18,14 @@ Covers:
 
 from __future__ import annotations
 
+import dataclasses
 import os
+import pickle
 import subprocess
 import threading
 import time
+import warnings
+from collections import deque
 from collections.abc import Sequence
 from concurrent.futures.thread import BrokenThreadPool
 from dataclasses import dataclass
@@ -34,6 +38,7 @@ from cells.definitions.specs import ConfigError
 from cells.execution.hybrid import (
     AsyncPipelineOverlap,
     BenchmarkBreakdown,
+    CoreAllocation,
     CpuPoolBackend,
     HybridExecutor,
     SeedProvenance,
@@ -134,6 +139,17 @@ def _async_process_audit(x: float) -> float:
 
 def _async_process_fail(_: int) -> None:
     raise RuntimeError("planted_async_process_failure")
+
+
+def _run_process_trajectory_audit(
+    trajectories_by_class: dict[str, TrajectoryAuditInput],
+    expected_classes: tuple[str, ...],
+) -> Any:
+    return evaluate_trajectory_audit(
+        trajectories_by_class,
+        mode="study",
+        expected_classes=expected_classes,
+    )
 
 
 @pytest.fixture(scope="module")
@@ -456,6 +472,200 @@ def test_remap_local_tables_and_slice_batch_inputs() -> None:
     )
     assert empty_active_chunk["tables"].shape == (0, 3)
     assert empty_active_chunk["table_ids"].tolist() == [-1, -1]
+
+    # Finding 2 regressions: canonical permutation for JAX arrays, table_active_mask_key under
+    # per_item_keys, uneven chunks, masked rows, and refusal of ambiguous/conflicting layouts.
+    import jax.numpy as jnp
+
+    # Exact repro 1: 4 rows with interleaved group_ids=[0, 1, 0, 1] and explicit batch_size=4.
+    id_exec = HybridExecutor(gpu_fn=lambda chunk: np.asarray(chunk["x"]), gpu_devices=(0,))
+    res_np = id_exec.execute(
+        {"x": np.array([0, 1, 2, 3], dtype=np.int64)},
+        group_ids=[0, 1, 0, 1],
+        batch_size=4,
+    )
+    res_jax_np = id_exec.execute(
+        {"x": jnp.array([0, 1, 2, 3], dtype=jnp.int32)},
+        group_ids=[0, 1, 0, 1],
+        batch_size=4,
+    )
+    jax_identity_exec = HybridExecutor(gpu_fn=lambda chunk: chunk["x"], gpu_devices=(0,))
+    res_jax_direct = jax_identity_exec.execute(
+        {"x": jnp.array([0, 1, 2, 3], dtype=jnp.int32)},
+        group_ids=[0, 1, 0, 1],
+        batch_size=4,
+    )
+    assert res_np.output.tolist() == [0, 1, 2, 3]
+    assert res_jax_np.output.tolist() == [0, 1, 2, 3]
+    assert np.asarray(res_jax_direct.output).tolist() == [0, 1, 2, 3]
+
+    # Exact repro 2: per_item_keys=('x',) with table_active_mask_key must permute mask in lockstep.
+    def _masked_table_cb(chunk: dict[str, Any]) -> np.ndarray:
+        tables_c = np.asarray(chunk["tables"])
+        tids_c = np.asarray(chunk["table_ids"])
+        active_c = np.asarray(chunk["active"], dtype=np.bool_)
+        out_c = np.zeros(len(tids_c), dtype=np.int64)
+        if np.any(active_c):
+            out_c[active_c] = tables_c[tids_c[active_c]]
+        return out_c
+
+    mask_exec = HybridExecutor(gpu_fn=_masked_table_cb, gpu_devices=(0,))
+    res_mask = mask_exec.execute(
+        {
+            "x": np.arange(4, dtype=np.int64),
+            "tables": np.array([5, 7], dtype=np.int64),
+            "table_ids": np.array([0, 1, 0, 0], dtype=np.int64),
+            "active": np.array([True, True, False, True], dtype=np.bool_),
+        },
+        group_ids=[0, 1, 0, 1],
+        table_id_key="table_ids",
+        table_key="tables",
+        table_active_mask_key="active",
+        per_item_keys=("x",),
+    )
+    assert res_mask.output.tolist() == [5, 7, 0, 5]
+
+    # Stress check: interleaved uneven groups, masked rows (including all-inactive group), uneven
+    # chunks, per_item_keys, verified row-by-row against immutable world_id on NumPy AND CPU JAX.
+    world_ids = np.array([101, 102, 103, 104, 105, 106, 107], dtype=np.int64)
+    uneven_groups = [10, 20, 30, 10, 30, 20, 10]
+    uneven_tables = np.array([1000, 2000, 3000, 4000], dtype=np.int64)
+    uneven_tids = np.array([3, 1, 99, 0, 99, 2, 1], dtype=np.int64)
+    uneven_active = np.array([True, True, False, False, False, True, True], dtype=np.bool_)
+    expected_vals = np.array(
+        [
+            101 + 4000,  # row 0: active tid=3
+            102 + 2000,  # row 1: active tid=1
+            103,  # row 2: inactive
+            104,  # row 3: inactive
+            105,  # row 4: inactive (group 30 all inactive)
+            106 + 3000,  # row 5: active tid=2
+            107 + 2000,  # row 6: active tid=1
+        ],
+        dtype=np.int64,
+    )
+
+    def _world_id_masked_cb(chunk: dict[str, Any]) -> dict[str, np.ndarray]:
+        wids = np.asarray(chunk["world_id"], dtype=np.int64)
+        tids_c = np.asarray(chunk["table_ids"], dtype=np.int64)
+        active_c = np.asarray(chunk["active"], dtype=np.bool_)
+        tables_c = np.asarray(chunk["tables"], dtype=np.int64)
+        vals = wids.copy()
+        if np.any(active_c):
+            vals[active_c] += tables_c[tids_c[active_c]]
+        return {"world_id": wids, "val": vals}
+
+    uneven_exec = HybridExecutor(gpu_fn=_world_id_masked_cb, gpu_devices=(0,), gpu_chunk_size=2)
+    for use_jax in (False, True):
+        batch_payload: dict[str, Any] = {
+            "world_id": jnp.asarray(world_ids) if use_jax else world_ids,
+            "tables": jnp.asarray(uneven_tables) if use_jax else uneven_tables,
+            "table_ids": jnp.asarray(uneven_tids) if use_jax else uneven_tids,
+            "active": jnp.asarray(uneven_active) if use_jax else uneven_active,
+            "shared_cfg": np.array([1.0, 2.0, 3.0]),
+        }
+        g_arg: Any = jnp.asarray(uneven_groups) if use_jax else uneven_groups
+        r_uneven = uneven_exec.execute(
+            batch_payload,
+            group_ids=g_arg,
+            table_id_key="table_ids",
+            table_key="tables",
+            table_active_mask_key="active",
+            per_item_keys=("world_id",),
+        )
+        np.testing.assert_array_equal(r_uneven.output["world_id"], world_ids)
+        np.testing.assert_array_equal(r_uneven.output["val"], expected_vals)
+
+    # Ambiguous array-like types & conflicting shared/per-item/table declarations fail closed.
+    class _AmbiguousArrayWrapper:
+        def __init__(self, vals: list[int]) -> None:
+            self._arr = np.asarray(vals, dtype=np.int64)
+            self.shape = self._arr.shape
+            self.ndim = self._arr.ndim
+            self.dtype = self._arr.dtype
+
+        def __array__(self, dtype: Any = None) -> np.ndarray:
+            return np.asarray(self._arr, dtype=dtype)
+
+    with pytest.raises(ConfigError, match="Unsupported or ambiguous"):
+        slice_batch_inputs({"x": _AmbiguousArrayWrapper([0, 1, 2, 3])}, [0, 2], batch_size=4)
+    with pytest.raises(ConfigError, match="Unsupported or ambiguous"):
+        slice_batch_inputs(
+            {"x": np.arange(4), "masked": np.ma.array([1, 2, 3, 4])}, [0, 2], batch_size=4
+        )
+    with pytest.raises(ConfigError, match="Unsupported or ambiguous"):
+        slice_batch_inputs(
+            {"x": np.arange(4), "q": deque([0, 1, 2, 3])}, [0, 2], batch_size=4
+        )
+
+    # NB2 regression: old-style __len__+__getitem__ sequence without ABC registration fails closed.
+    class _OldStyleSeq:
+        def __init__(self, vals: list[int]) -> None:
+            self._vals = vals
+
+        def __len__(self) -> int:
+            return len(self._vals)
+
+        def __getitem__(self, idx: int) -> int:
+            return self._vals[idx]
+
+    with pytest.raises(ConfigError, match="Unsupported or ambiguous"):
+        slice_batch_inputs({"x": np.arange(4), "old": _OldStyleSeq([0, 1, 2, 3])}, [0, 2])
+    with pytest.raises(ConfigError, match="Conflicting declaration"):
+        slice_batch_inputs(
+            {"x": np.arange(4)}, [0, 1], shared_keys=("x",), per_item_keys=("x",)
+        )
+    with pytest.raises(ConfigError, match="table_active_mask_key"):
+        slice_batch_inputs(
+            {
+                "x": np.arange(4),
+                "tables": np.zeros((2, 2)),
+                "table_ids": np.zeros(4, dtype=np.int64),
+                "active": np.ones(4, dtype=np.bool_),
+            },
+            [0, 1],
+            table_id_key="table_ids",
+            table_key="tables",
+            table_active_mask_key="active",
+            shared_keys=("active",),
+        )
+    with pytest.raises(ConfigError, match="table_id_key"):
+        slice_batch_inputs(
+            {
+                "x": np.arange(4),
+                "tables": np.zeros((2, 2)),
+                "table_ids": np.zeros(4, dtype=np.int64),
+            },
+            [0, 1],
+            table_id_key="table_ids",
+            table_key="tables",
+            shared_keys=("table_ids",),
+        )
+    with pytest.raises(ConfigError, match="table_key"):
+        slice_batch_inputs(
+            {
+                "x": np.arange(4),
+                "tables": np.zeros((4, 2)),
+                "table_ids": np.zeros(4, dtype=np.int64),
+            },
+            [0, 1],
+            table_id_key="table_ids",
+            table_key="tables",
+            per_item_keys=("x", "tables"),
+        )
+    with pytest.raises(ConfigError, match="bool dtype"):
+        slice_batch_inputs(
+            {
+                "x": np.arange(4),
+                "tables": np.zeros((2, 2)),
+                "table_ids": np.zeros(4, dtype=np.int64),
+                "active": np.array([1, 0, 1, 0], dtype=np.int64),
+            },
+            [0, 1],
+            table_id_key="table_ids",
+            table_key="tables",
+            table_active_mask_key="active",
+        )
 
 
 def test_partition_logical_units_and_reassemble_outputs() -> None:
@@ -1076,6 +1286,331 @@ def test_async_backpressure_pinning_gpu_runner_signatures_and_external_pool_asyn
                 async_cpu_ids=[shared_cpu_pool.reserved_gpu_cores[0]],
             )
 
+    # Other #1 regressions: fail-fast cancellation, audit-gated packaging, and close() surfacing.
+    ran_chunks: list[int] = []
+    packaged_chunks: list[int] = []
+
+    def _chunk_gpu_10(chunk: dict[str, Any]) -> np.ndarray:
+        cid = int(chunk["x"][0])
+        ran_chunks.append(cid)
+        return np.asarray(chunk["x"], dtype=np.int64)
+
+    def _chunk1_fail_audit(chunk_in: dict[str, Any], _out: np.ndarray) -> int:
+        cid = int(chunk_in["x"][0])
+        if cid == 1:
+            raise ValueError("chunk_1_audit_failed")
+        return cid
+
+    def _chunk_pack_record(chunk_in: dict[str, Any], _out: np.ndarray) -> int:
+        cid = int(chunk_in["x"][0])
+        packaged_chunks.append(cid)
+        return cid
+
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as ff_pipe:
+        ff_exec = HybridExecutor(
+            gpu_fn=_chunk_gpu_10,
+            gpu_devices=(0,),
+            async_pipeline=ff_pipe,
+            gpu_chunk_size=1,
+        )
+        with pytest.raises(ValueError, match="chunk_1_audit_failed"):
+            ff_exec.execute(
+                {"x": np.arange(10, dtype=np.int64)},
+                audit_fn=_chunk1_fail_audit,
+                pack_fn=_chunk_pack_record,
+            )
+    assert ran_chunks == [0, 1]
+    assert packaged_chunks == [0]
+
+    # Multi-in-flight staged pack gating: packaging MUST NOT run while earlier audit fails.
+    staged_packed: list[int] = []
+
+    def _slow_failing_audit(cid: int) -> int:
+        if cid == 0:
+            time.sleep(0.03)
+            raise ValueError("chunk_0_slow_audit_failed")
+        return cid
+
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as gate_pipe:
+        h_a0 = gate_pipe.submit_audit(_slow_failing_audit, 0)
+        gate_pipe.submit_gated_pack(h_a0, lambda c: staged_packed.append(c), 0)
+        h_a1 = gate_pipe.submit_audit(_slow_failing_audit, 1)
+        gate_pipe.submit_gated_pack(h_a1, lambda c: staged_packed.append(c), 1)
+        with pytest.raises(ValueError, match="chunk_0_slow_audit_failed"):
+            gate_pipe.drain()
+    assert staged_packed == []
+
+    # close() and __exit__() MUST always surface unobserved background exceptions (never swallow).
+    def _unobserved_fail() -> None:
+        raise RuntimeError("unobserved_async_audit_boom")
+
+    with pytest.raises(RuntimeError, match="unobserved_async_audit_boom"):
+        with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as leak_pipe:
+            leak_pipe.submit_audit(_unobserved_fail)
+
+    explicit_pipe = AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread")
+    explicit_pipe.submit_pack(_unobserved_fail)
+    with pytest.raises(RuntimeError, match="unobserved_async_audit_boom"):
+        explicit_pipe.close()
+    # Second idempotent close() does not double-raise an already-surfaced error.
+    explicit_pipe.close()
+
+    # Active caller exception inside `with` block is NOT masked by __exit__().
+    with pytest.raises(KeyError, match="caller_primary_error"):
+        with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as mask_pipe:
+            mask_pipe.submit_audit(_unobserved_fail)
+            raise KeyError("caller_primary_error")
+
+    # B1 regression: deterministic preemption ordering where wait()/drain()/execute() unblocks
+    # before _on_done fires _record_failure -> zero double-raise, zero stale has_failed.
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as pre_wait_pipe:
+        orig_rf_w = pre_wait_pipe._record_failure
+
+        def _delayed_on_done_w(
+            exc: BaseException, *, source_handle: Any = None, observed: bool = False
+        ) -> None:
+            if not observed:
+                time.sleep(0.02)
+            orig_rf_w(exc, source_handle=source_handle, observed=observed)
+
+        monkeypatch.setattr(pre_wait_pipe, "_record_failure", _delayed_on_done_w)
+        h_pw = pre_wait_pipe.submit_audit(_unobserved_fail)
+        with pytest.raises(RuntimeError, match="unobserved_async_audit_boom"):
+            pre_wait_pipe.wait(h_pw)
+        time.sleep(0.035)
+    # __exit__ above must NOT double-raise.
+
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=1, backend="thread") as pre_drain_pipe:
+        orig_rf_d = pre_drain_pipe._record_failure
+
+        def _delayed_on_done_d(
+            exc: BaseException, *, source_handle: Any = None, observed: bool = False
+        ) -> None:
+            if not observed:
+                time.sleep(0.02)
+            orig_rf_d(exc, source_handle=source_handle, observed=observed)
+
+        monkeypatch.setattr(pre_drain_pipe, "_record_failure", _delayed_on_done_d)
+        pre_drain_pipe.submit_audit(_unobserved_fail)
+        with pytest.raises(RuntimeError, match="unobserved_async_audit_boom"):
+            pre_drain_pipe.drain()
+        time.sleep(0.035)
+        assert pre_drain_pipe.has_failed is False
+        h_reuse = pre_drain_pipe.submit_audit(lambda x: x + 1, 9)
+        assert pre_drain_pipe.wait(h_reuse) == 10
+        pre_drain_pipe.drain()
+
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=2, backend="thread") as pre_hyb_pipe:
+        orig_rf_h = pre_hyb_pipe._record_failure
+
+        def _delayed_on_done_h(
+            exc: BaseException, *, source_handle: Any = None, observed: bool = False
+        ) -> None:
+            if not observed:
+                time.sleep(0.02)
+            orig_rf_h(exc, source_handle=source_handle, observed=observed)
+
+        monkeypatch.setattr(pre_hyb_pipe, "_record_failure", _delayed_on_done_h)
+        pre_hyb = HybridExecutor(
+            gpu_fn=lambda c: np.asarray(c["x"]),
+            gpu_devices=(0,),
+            async_pipeline=pre_hyb_pipe,
+            gpu_chunk_size=1,
+        )
+        with pytest.raises(ValueError, match="chunk_1_audit_failed"):
+            pre_hyb.execute({"x": np.arange(3)}, audit_fn=_chunk1_fail_audit)
+        time.sleep(0.035)
+    # __exit__ above must NOT double-raise.
+
+    # NB1 regression: cross-pipeline depends_on / wait handles fail closed with ConfigError.
+    with (
+        AsyncPipelineOverlap(max_workers=1, backend="thread") as pipe_a,
+        AsyncPipelineOverlap(max_workers=1, backend="thread") as pipe_b,
+    ):
+        h_from_a = pipe_a.submit_audit(lambda: 1)
+        with pytest.raises(ConfigError, match="different AsyncPipelineOverlap"):
+            pipe_b.submit_gated_pack(h_from_a, lambda: 2)
+        with pytest.raises(ConfigError, match="different AsyncPipelineOverlap"):
+            pipe_b.wait(h_from_a)
+        pipe_a.drain()
+
+    # NB4 regression: GPU failure aborts staged packs for earlier chunks (no partial publish).
+    nb4_packed: list[int] = []
+
+    def _gpu_fail_on_1(chunk: dict[str, Any]) -> np.ndarray:
+        cid = int(chunk["x"][0])
+        if cid == 1:
+            time.sleep(0.005)
+            raise RuntimeError("gpu_chunk1_boom")
+        return np.asarray(chunk["x"], dtype=np.int64)
+
+    def _slow_ok_audit(ci: dict[str, Any], _co: np.ndarray) -> int:
+        time.sleep(0.03)
+        return int(ci["x"][0])
+
+    with AsyncPipelineOverlap(max_workers=2, max_in_flight=4, backend="thread") as nb4_pipe:
+        nb4_exec = HybridExecutor(
+            gpu_fn=_gpu_fail_on_1,
+            gpu_devices=(0,),
+            async_pipeline=nb4_pipe,
+            gpu_chunk_size=1,
+        )
+        with pytest.raises(RuntimeError, match="gpu_chunk1_boom"):
+            nb4_exec.execute(
+                {"x": np.arange(4, dtype=np.int64)},
+                audit_fn=_slow_ok_audit,
+                pack_fn=lambda ci, _co: nb4_packed.append(int(ci["x"][0])),
+            )
+    assert nb4_packed == []
+
+    # Other #2b + B2 regressions: CoreAllocation empty-available refusal, live affinity validation,
+    # reserved_for_async consistency, and strict pairwise core disjointness.
+    with pytest.raises(ConfigError, match="duplicate"):
+        CoreAllocation(
+            available_cores=(0, 1, 2),
+            reserved_gpu_cores=(0,),
+            reserved_async_cores=(),
+            worker_cores=(1, 1),
+        )
+    with pytest.raises(ConfigError, match="outside available_cores"):
+        CoreAllocation(
+            available_cores=(0, 1),
+            reserved_gpu_cores=(0,),
+            reserved_async_cores=(),
+            worker_cores=(2,),
+        )
+    with pytest.raises(ConfigError, match="outside available_cores"):
+        CoreAllocation(
+            available_cores=(),
+            reserved_gpu_cores=(0,),
+            reserved_async_cores=(),
+            worker_cores=(1,),
+        )
+    with pytest.raises(ConfigError, match="does not match"):
+        allocate_cpu_cores(
+            cpu_ids=[0],
+            reserved_for_async=1,
+            async_cpu_ids=[2, 3],
+            available_cores=[0, 1, 2, 3],
+        )
+    if len(avail) >= 4:
+        with pytest.raises(ConfigError, match="does not match"):
+            HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_ids=[avail[0]],
+                reserved_for_async=1,
+                async_cpu_ids=[avail[2], avail[3]],
+            )
+
+    # External cpu_pool & async_pipeline whose cores lie outside live affinity fail closed.
+    if hasattr(os, "sched_getaffinity"):
+        outside_core = max(avail) + 100
+        with AsyncPipelineOverlap(max_workers=1, backend="thread", cpu_ids=[avail[-1]]) as aff_p:
+            monkeypatch.setattr(os, "sched_getaffinity", lambda _pid: {outside_core})
+            with pytest.raises(ConfigError, match="outside process affinity"):
+                HybridExecutor(
+                    gpu_fn=opt_scale_runner,
+                    cpu_fn=_toy_physics_numpy,
+                    cpu_pool=shared_cpu_pool,
+                )
+            with pytest.raises(ConfigError, match="outside process affinity"):
+                HybridExecutor(
+                    gpu_fn=opt_scale_runner,
+                    async_pipeline=aff_p,
+                )
+            monkeypatch.undo()
+
+    # External async_pipeline overlapping external cpu_pool worker_cores -> refused.
+    with AsyncPipelineOverlap(
+        max_workers=1, backend="thread", cpu_ids=[shared_cpu_pool.worker_cores[0]]
+    ) as overlap_worker_pipe:
+        with pytest.raises(ConfigError, match="overlap external cpu_pool worker_cores"):
+            HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_pool=shared_cpu_pool,
+                async_pipeline=overlap_worker_pipe,
+            )
+
+    # External async_pipeline overlapping external cpu_pool reserved_gpu_cores -> refused.
+    if shared_cpu_pool.reserved_gpu_cores:
+        with AsyncPipelineOverlap(
+            max_workers=1, backend="thread", cpu_ids=[shared_cpu_pool.reserved_gpu_cores[0]]
+        ) as overlap_gpu_pipe:
+            with pytest.raises(ConfigError, match="overlap external cpu_pool reserved_gpu_cores"):
+                HybridExecutor(
+                    gpu_fn=opt_scale_runner,
+                    cpu_fn=_toy_physics_numpy,
+                    cpu_pool=shared_cpu_pool,
+                    async_pipeline=overlap_gpu_pipe,
+                )
+
+    # Process-backed external async_pipeline (auto-selected core avail[0]) overlapping pool fails.
+    auto_proc_pipe = AsyncPipelineOverlap(max_workers=1, backend="process")
+    assert len(auto_proc_pipe.cpu_ids) == 1
+    assert auto_proc_pipe.cpu_ids[0] == avail[0]
+    with pytest.raises(ConfigError, match="overlap"):
+        HybridExecutor(
+            gpu_fn=opt_scale_runner,
+            cpu_fn=_toy_physics_numpy,
+            cpu_pool=shared_cpu_pool,
+            async_pipeline=auto_proc_pipe,
+        )
+    auto_proc_pipe.close()
+
+    # Contradictory cpu_pool + n_cpu_workers/cpu_ids and async_pipeline + reserved_for_async.
+    with pytest.raises(ConfigError, match="Pass either cpu_pool or cpu_ids"):
+        HybridExecutor(
+            gpu_fn=opt_scale_runner,
+            cpu_fn=_toy_physics_numpy,
+            cpu_pool=shared_cpu_pool,
+            n_cpu_workers=1,
+        )
+    with pytest.raises(ConfigError, match="Pass either async_pipeline"):
+        HybridExecutor(
+            gpu_fn=opt_scale_runner,
+            async_pipeline=AsyncPipelineOverlap(max_workers=1, backend="thread"),
+            reserved_for_async=1,
+        )
+
+    # Internal cpu_ids overlapping external async_pipeline fails; automatic allocation avoids it.
+    with AsyncPipelineOverlap(max_workers=1, backend="thread", cpu_ids=[avail[0]]) as p_first:
+        with pytest.raises(ConfigError, match="overlap"):
+            HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_ids=[avail[0]],
+                async_pipeline=p_first,
+            )
+    if free_cores:
+        free_c = free_cores[-1]
+        with AsyncPipelineOverlap(max_workers=1, backend="thread", cpu_ids=[free_c]) as ext_ok_pipe:
+            hyb_disjoint = HybridExecutor(
+                gpu_fn=opt_scale_runner,
+                cpu_fn=_toy_physics_numpy,
+                cpu_pool=shared_cpu_pool,
+                async_pipeline=ext_ok_pipe,
+            )
+            assert free_c in hyb_disjoint.allocation.reserved_async_cores
+            assert set(hyb_disjoint.worker_cores).isdisjoint(ext_ok_pipe.cpu_ids)
+            assert set(hyb_disjoint.allocation.reserved_gpu_cores).isdisjoint(ext_ok_pipe.cpu_ids)
+        if len(avail) >= 4:
+            with AsyncPipelineOverlap(
+                max_workers=1, backend="thread", cpu_ids=[avail[-1]]
+            ) as ext_auto_pipe:
+                with HybridExecutor(
+                    gpu_fn=opt_scale_runner,
+                    cpu_fn=_toy_physics_numpy,
+                    n_cpu_workers=1,
+                    reserved_per_gpu=1,
+                    async_pipeline=ext_auto_pipe,
+                ) as hyb_auto_disjoint:
+                    assert set(hyb_auto_disjoint.worker_cores).isdisjoint(ext_auto_pipe.cpu_ids)
+                    assert set(hyb_auto_disjoint.allocation.reserved_gpu_cores).isdisjoint(
+                        ext_auto_pipe.cpu_ids
+                    )
+
 
 # ---------------------------------------------------------------------------
 # 6. Contract 2.1: Strict Pre-Launch Validation
@@ -1421,6 +1956,160 @@ def test_study_vs_quick_audit_and_cancelling_fault_self_check() -> None:
         evaluate_trajectory_audit(empty_c_classes, mode="study", expected_classes=expected)
     with pytest.raises(ConfigError, match="non-string"):
         evaluate_trajectory_audit(classes, mode="study", expected_classes="scored")  # type: ignore[arg-type]
+
+    # Audit hardening regressions: dropped rows / dimension mismatches NEVER broadcast or pass.
+    w2 = np.array([10.0, -4.0, 2.5], dtype=np.float64)
+    c2 = np.array([[1.0, 1.0, 0.0], [0.0, 1.0, 1.0]], dtype=np.float64)
+    ext2 = np.array([[1.0, 0.5, 2.0], [1.5, 0.2, 0.8]], dtype=np.float64)
+    bw2 = ext2 @ w2
+    du2 = np.array([0.5, -0.3], dtype=np.float64)
+    # Cell 2 has a 1.0 energy error in reported_heat.
+    heat2_bad = bw2 - du2 + np.array([0.0, 1.0], dtype=np.float64)
+    ds2 = np.array([[0.2, -0.2, 0.2], [-0.1, 0.1, -0.1]], dtype=np.float64)
+    res2 = np.array([0.92, 0.91], dtype=np.float64)
+    two_cell_bad = TrajectoryAuditInput(
+        reported_heat=heat2_bad,
+        reported_bath_work=bw2,
+        delta_internal_energy=du2,
+        reaction_extents=ext2,
+        cycle_work_weights=w2,
+        conservation_matrix=c2,
+        delta_species_amounts=ds2,
+        min_reserve_ratio=res2,
+    )
+    bad_rep = evaluate_trajectory_audit({"c": two_cell_bad}, mode="study", expected_classes=("c",))
+    assert bad_rep.passed is False
+    assert "c:reported_energy_balance" in bad_rep.failed_checks
+
+    # Dropping row 1 from ANY array in the 2-cell audit MUST fail closed (never broadcast row 0!).
+    for field_name, truncated in (
+        ("reported_heat", heat2_bad[:1]),
+        ("reported_bath_work", bw2[:1]),
+        ("delta_internal_energy", du2[:1]),
+        ("reaction_extents", ext2[:1]),
+        ("delta_species_amounts", ds2[:1]),
+        ("min_reserve_ratio", res2[:1]),
+    ):
+        dropped = dataclasses.replace(two_cell_bad, **{field_name: truncated})
+        with pytest.raises(ConfigError):
+            evaluate_trajectory_audit({"c": dropped}, mode="study", expected_classes=("c",))
+
+    # Truncating ALL arrays to 1 row when expected_trajectories=2 MUST fail closed.
+    one_row_only = TrajectoryAuditInput(
+        reported_heat=heat2_bad[:1],
+        reported_bath_work=bw2[:1],
+        delta_internal_energy=du2[:1],
+        reaction_extents=ext2[:1],
+        cycle_work_weights=w2,
+        conservation_matrix=c2,
+        delta_species_amounts=ds2[:1],
+        min_reserve_ratio=res2[:1],
+    )
+    with pytest.raises(ConfigError, match="trajectories != expected 2"):
+        evaluate_trajectory_audit(
+            {"c": one_row_only},
+            mode="study",
+            expected_classes=("c",),
+            expected_trajectories={"c": 2},
+        )
+    # B3 regressions: unknown/missing class in expected_trajectories & mixed bool lists fail closed.
+    with pytest.raises(ConfigError, match="missing trajectory classes"):
+        evaluate_trajectory_audit(
+            {"c": two_cell_bad},
+            mode="study",
+            expected_trajectories={"c": 2, "ghost": 5},
+        )
+    with pytest.raises(ConfigError, match="missing trajectory classes"):
+        evaluate_trajectory_audit(
+            {"c": two_cell_bad},
+            mode="quick",
+            expected_trajectories={"c": 2, "ghost": 5},
+        )
+    with pytest.raises(ConfigError, match="boolean"):
+        evaluate_trajectory_audit(
+            {"c": dataclasses.replace(two_cell_bad, min_reserve_ratio=[True, 0.95])},  # type: ignore[arg-type]
+            mode="study",
+        )
+    with pytest.raises(ConfigError, match="boolean"):
+        remap_local_tables(np.zeros((2, 2)), [True, 0], [0, 1])  # type: ignore[list-item]
+
+    # Empty 0-column extents, partial pairs (even in quick mode), and bool arrays fail closed.
+    with pytest.raises(ConfigError):
+        evaluate_trajectory_audit(
+            {"c": dataclasses.replace(two_cell_bad, reaction_extents=np.empty((2, 0)))},
+            mode="study",
+        )
+    with pytest.raises(ConfigError, match="without cycle_work_weights"):
+        evaluate_trajectory_audit(
+            {"c": dataclasses.replace(two_cell_bad, cycle_work_weights=None)},
+            mode="quick",
+        )
+    with pytest.raises(ConfigError, match="received only one"):
+        evaluate_trajectory_audit(
+            {"c": dataclasses.replace(two_cell_bad, conservation_matrix=None)},
+            mode="quick",
+        )
+    with pytest.raises(ConfigError, match="real numeric dtype"):
+        evaluate_trajectory_audit(
+            {"c": dataclasses.replace(two_cell_bad, min_reserve_ratio=np.array([True, True]))},
+            mode="study",
+        )
+
+    # Nonfinite reserve ratios (NaN, +inf, -inf), negative reserves (even with threshold=0.0),
+    # and nonfinite reaction_extents (even with zero weight) MUST NEVER pass.
+    clean_two = dataclasses.replace(two_cell_bad, reported_heat=bw2 - du2)
+    for bad_reserves in (
+        np.array([0.95, float("nan")]),
+        np.array([0.95, float("inf")]),
+        np.array([0.95, float("-inf")]),
+        np.array([0.95, -0.05]),
+    ):
+        r_bad_res = evaluate_trajectory_audit(
+            {"c": dataclasses.replace(clean_two, min_reserve_ratio=bad_reserves)},
+            mode="study",
+            min_reserve_threshold=0.0,
+        )
+        assert r_bad_res.passed is False
+        assert "c:reserve_threshold" in r_bad_res.failed_checks
+
+    nan_ext = ext2.copy()
+    nan_ext[1, 0] = float("nan")
+    with warnings.catch_warnings(record=True) as audit_warnings:
+        warnings.simplefilter("always")
+        r_nan_ext = evaluate_trajectory_audit(
+            {"c": dataclasses.replace(clean_two, reaction_extents=nan_ext)},
+            mode="study",
+            reconstruct_bath_work_fn=lambda e: bw2.copy(),
+        )
+        nan_ds = ds2.copy()
+        nan_ds[0, 0] = float("nan")
+        r_nan_mat = evaluate_trajectory_audit(
+            {
+                "c": dataclasses.replace(
+                    clean_two, reaction_extents=nan_ext, delta_species_amounts=nan_ds
+                )
+            },
+            mode="study",
+        )
+    assert r_nan_ext.passed is False
+    assert "c:independent_bath_work" in r_nan_ext.failed_checks
+    assert r_nan_mat.passed is False
+    assert "c:independent_bath_work" in r_nan_mat.failed_checks
+    assert "c:conservation" in r_nan_mat.failed_checks
+    assert audit_warnings == []
+
+    # Other #2a regression: AuditReport & ClassAuditReport are pickle-serializable (plain dicts)
+    # and round-trip cleanly across a real process-backed AsyncPipelineOverlap audit.
+    assert isinstance(study_rep.class_reports, dict)
+    assert isinstance(study_rep.class_reports["scored"].checks, dict)
+    unpickled = pickle.loads(pickle.dumps(study_rep))
+    assert unpickled == study_rep
+    with AsyncPipelineOverlap(max_workers=1, max_in_flight=2, backend="process") as proc_audit_pipe:
+        h_proc_rep = proc_audit_pipe.submit_audit(_run_process_trajectory_audit, classes, expected)
+        proc_rep = proc_audit_pipe.wait(h_proc_rep)
+        proc_audit_pipe.drain()
+    assert proc_rep == study_rep
+    assert proc_rep.passed is True
 
 
 # ---------------------------------------------------------------------------

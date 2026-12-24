@@ -67,10 +67,15 @@ flowchart LR
 - `allocate_cpu_cores(...)` inspects `os.sched_getaffinity(0)` (never assuming all host CPUs are
   available inside a cgroup/Slurm allocation) and returns a `CoreAllocation` splitting
   `available_cores` into **strictly disjoint** `reserved_gpu_cores`, `reserved_async_cores`, and
-  `worker_cores` (enforced unconditionally in `CoreAllocation.__post_init__`). When GPU/async
+  `worker_cores` (enforced unconditionally in `CoreAllocation.__post_init__`, along with
+  duplicate-core and out-of-affinity checks). When GPU/async
   reservations consume all available cores, `strict_affinity=True` fails closed with `ConfigError`
   (unless `allow_zero_workers=True` with `n_workers=None`), while `strict_affinity=False` degrades
   cleanly to `worker_cores=()` (GPU-only) rather than overlapping a reserved core.
+- Caller-supplied external `CpuPoolBackend` and `AsyncPipelineOverlap` instances passed into
+  `HybridExecutor` are validated for strict pairwise core disjointness across `worker_cores`,
+  `reserved_gpu_cores`, and actual pinned async cores (including process-backed async workers),
+  failing closed with `ConfigError` on any overlap or contradictory core arguments.
 - `CpuPoolBackend` creates a `ProcessPoolExecutor` under `mp.get_context("spawn")` using a
   module-level initializer that:
   1. clamps BLAS/OpenMP environment variables and active `threadpoolctl` pools to `1` thread;
@@ -125,9 +130,13 @@ builds compact `local_table_ids` in `0..K_sub-1`, and returns a `LocalTableSlice
 local_table_ids, global_table_indices)`. Out-of-bounds `table_ids` (`< 0` or `>= K`) or
 mismatched array shapes fail closed with `ConfigError` before any dispatch.
 
-`slice_batch_inputs(inputs, row_indices, table_id_key=..., table_key=...)` slices per-item
-arrays, sequences, tapes, and programs and applies `remap_local_tables` automatically per GPU
-chunk and per CPU worker unit, eliminating cross-process serialization of unreferenced tables.
+`slice_batch_inputs(inputs, row_indices, table_id_key=..., table_key=...)` applies one canonical
+row permutation/slice to every row-dependent input — NumPy arrays, JAX arrays (`jax.Array`,
+detected without eagerly importing `jax`), `list`/`tuple` sequences, `table_ids`, and
+`table_active_mask_key` (even when `per_item_keys` is specified) — and remaps local tables
+automatically per GPU chunk and per CPU worker unit, eliminating cross-process serialization of
+unreferenced tables. Ambiguous array/sequence types and conflicting `shared_keys` / `per_item_keys`
+/ table key declarations fail closed with `ConfigError`.
 
 ### 2.4 Pipelined Async Overlap (`AsyncPipelineOverlap`)
 
@@ -136,12 +145,16 @@ chunk and per CPU worker unit, eliminating cross-process serialization of unrefe
 - **Backends:** bounded dedicated host threads (`backend="thread"`, optionally thread-pinned to
   `reserved_async_cores` on Linux without touching the main thread's affinity) or a dedicated
   spawned `CpuPoolBackend` (`backend="process"`) on `reserved_async_cores`.
-- **Categories:** `submit_audit`, `submit_prep`, `submit_pack`, and passive
+- **Categories:** `submit_audit`, `submit_prep`, `submit_pack`, `submit_gated_pack`, and passive
   `submit_spatial_replay_write` (which lazily invokes `cells.records.spatial_replay.write` for
   `@3` experiment packages without importing `spatial_replay` eagerly).
-- **Backpressure & accounting:** bounds concurrent tasks via `max_in_flight`, records `audit_ms`,
-  `prep_ms`, `pack_ms`, `drain_wait_ms`, `submit_wait_ms`, and `overlap_saved_ms`, and fails
-  closed on `wait()` / `drain()` whenever any background task raises.
+- **Backpressure, audit-gated packaging & fail-fast error propagation:** bounds concurrent tasks via
+  `max_in_flight`, records `audit_ms`, `prep_ms`, `pack_ms`, `drain_wait_ms`, `submit_wait_ms`, and
+  `overlap_saved_ms`. Any background or batch execution failure immediately signals cancellation so
+  subsequent submissions fail fast, `HybridExecutor` halts remaining chunks, and staged packaging
+  tasks abort so packaging never executes or publishes unverified or post-failure chunks. Any
+  unobserved background exception is always raised on `wait()`, `drain()`, `close()`, or normal
+  `__exit__()` (never swallowed and never double-raised under thread preemption).
 
 ---
 
@@ -190,11 +203,15 @@ Under the first-law sign convention `bath_work = delta_internal_energy + heat`:
 
 - `evaluate_trajectory_audit(trajectories_by_class, mode="study" | "quick", ...)` audits every
   trajectory class (`donors`, `calibration`, `withheld`, `scored`, or any custom class set):
-  - **`mode="study"`:** refuses missing `expected_classes`, requires full `reaction_extents`
+  - **`mode="study"`:** refuses missing `expected_classes`, validates exact dimensions, real numeric
+    dtypes, and paired optional inputs before any arithmetic (never broadcasting dropped rows or
+    accepting non-finite / negative reserve ratios), and requires full `reaction_extents`
     (plus `cycle_work_weights` or `reconstruct_bath_work_fn`), conservation inputs, and
     `min_reserve_ratio` on **every** class — catching reserve dips on calibration trajectories as
     well as scored trajectories. Boundary work is reconstructed independently from integrated
-    extents rather than trusting device-reported bath work alone.
+    extents rather than trusting device-reported bath work alone. Reports (`AuditReport`,
+    `ClassAuditReport`) use plain `dict` mappings so they pickle cleanly across process-backed
+    audit workers.
   - **`mode="quick"`:** explicitly reports omitted checks with `status="unmeasured"` and
     `value=None` (never silently `0.0`).
 - `run_cancelling_fault_self_check(...)` executes two non-vacuous planted faults against a clean
