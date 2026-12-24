@@ -333,8 +333,8 @@ export class Stage {
     const place = [...camera.position, ...camera.quaternion, e[0], e[5], e[8], e[9]].join();
     const still = place === this.place && !rig.pointers?.size;
     this.place = place;
-    // The first touch ends the fade: the new picture stands.
-    if (!still && this.cover) this.uncover();
+    // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
+    if (!still && this.cover && !rig.flight) this.uncover();
     if (!this.waiting) return false;
     this.stillFor = still ? this.stillFor + gap : 0;
     if (this.stillFor < RULES.stillMs && !rig.instant) return true;
@@ -347,21 +347,31 @@ export class Stage {
     return this.quality.met && !this.waiting && !this.warming && !this.cover;
   }
 
-  /**
-   * From one picture to the other: the old one is drawn and copied over the canvas in one go, the new one dressed and its
-   * shaders made ready beneath, then the copy fades. Nothing moves: camera, places and sizes are the same in both. With
-   * less motion asked for, or transitions off, the new picture simply stands.
-   */
+  /** The level that waits, taken: from one picture to the other (`fadeOver`). */
   changeOver() {
-    const plainly = this.reducedMotion || this.rig.instant;
+    this.fadeOver(() => {
+      this.takeLevel(this.levelNow());
+      this.applyLook();
+    });
+  }
+
+  /**
+   * From one picture to the other: the old one is drawn and copied over the canvas in one go, `change` made and the new
+   * one's shaders made ready beneath, then the copy fades. Nothing moves for it: camera, places and sizes are the same in both.
+   * With less motion asked for, or transitions off, the new picture simply stands. A copy that is fading already goes on over the new one.
+   */
+  fadeOver(change) {
+    const plainly = this.reducedMotion || this.rig.instant, before = this.warming ? null : this.cover;
     let cover = null;
-    if (!plainly) {
+    if (!plainly && !this.disposed) {
       drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
       cover = coverOf(this.canvas);
     }
-    this.takeLevel(this.levelNow());
-    this.applyLook();
+    if (cover && before) this.cover = null;
+    change();
     if (!cover) return;
+    if (this.cover) this.uncover();
+    cover.before = before;
     this.cover = cover;
     const ready = () => {
       if (this.cover !== cover || !this.warming) return;
@@ -400,7 +410,7 @@ export class Stage {
   uncover() {
     if (this.warming) clearTimeout(this.warming);
     this.warming = null;
-    this.cover?.drop();
+    for (let { cover } = this; cover; cover = cover.before) cover.drop();
     this.cover = null;
     this.invalidate();
   }
@@ -443,12 +453,21 @@ export class Stage {
   }
 
   /**
-   * The ground behind the picture, where a level asks for one (`null`: the page's own). The address may name another
-   * (`groundAsked`, GROUNDS); who draws it listens (`onGround`: the page, whose colour it is).
+   * The ground behind the picture, where a level asks for one (`null`: the page's own), and how much of it there is, for one
+   * that gives way as the camera moves (`depth`, 0 to 1). The address may name another (`groundAsked`, GROUNDS); who draws it
+   * listens (`onGround`: the page, whose colour it is).
    */
-  setGround(name) {
-    this.ground = name && GROUNDS.includes(this.groundAsked) ? this.groundAsked : name;
-    this.onGround?.(this.ground);
+  setGround(name, depth = 1) {
+    const ground = name && GROUNDS.includes(this.groundAsked) ? this.groundAsked : name, much = Math.round(depth * 100) / 100;
+    if (ground === this.ground && much === this.groundDepth) return;
+    Object.assign(this, { ground, groundDepth: much });
+    this.onGround?.(ground, much);
+  }
+
+  /** How many pixels of the level shown stand where Standard has one, side by side: 1 at Standard. */
+  get finerBy() {
+    const ratio = window.devicePixelRatio;
+    return this.level === "standard" ? 1 : pixelsFor(this.level, ratio, this.width, this.height) / pixelsFor("standard", ratio, this.width, this.height);
   }
 
   /** Bring the renderer, the shared numbers and the passes in line with the look as it now is. */

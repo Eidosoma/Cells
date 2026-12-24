@@ -419,7 +419,11 @@ class CellsViewer extends HTMLElement {
     // "ground=" names the ground behind the views drawn above Standard; "liquid=" (on, off) puts the liquid's look
     // (core/liquid.js) on a view that has it, or takes it off.
     if (this.stage) {
-      this.stage.onGround = (name) => (name && name !== "plain" ? (this.frame.dataset.ground = name) : delete this.frame.dataset.ground);
+      this.stage.onGround = (name, depth = 1) => {
+        if (name && name !== "plain") this.frame.dataset.ground = name;
+        else delete this.frame.dataset.ground;
+        this.frame.style.setProperty("--ground-depth", `${100 * depth}%`); // how much of the deep ground there is (styles.js)
+      };
       this.stage.groundAsked = query.get("ground");
       this.stage.liquidAsked = query.get("liquid");
       this.stage.quality.onChange(() => this.current && this.renderChrome()); // the switch, and what is said beside it
