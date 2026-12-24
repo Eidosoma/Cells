@@ -279,6 +279,47 @@ def test_graph_ir_refuses_invalid_models_and_codegen_injection() -> None:
     d_cof = copy.deepcopy(ir_dict)
     d_cof["signal_roles"]["donor_idx"] = ir.signal_roles.site_first
     assert not FusedGraphIR.from_dict(d_cof).verify().ok
+    # 16e. B1: n_pairs == 0 with non-empty site block (total_sites > 0 / site_first >= 0) refused
+    d_zero_pairs = copy.deepcopy(ir_dict)
+    wf = d_zero_pairs["signal_roles"]["write_first"]
+    we = d_zero_pairs["signal_roles"]["write_end"]
+    kept_rxns = d_zero_pairs["reactions"][:wf] + d_zero_pairs["reactions"][we:]
+    for new_i, rxn_d in enumerate(kept_rxns):
+        rxn_d["id"] = new_i
+    d_zero_pairs["reactions"] = kept_rxns
+    d_zero_pairs["signal_roles"]["write_end"] = wf
+    d_zero_pairs["signaling"]["writing_class"] = []
+    d_zero_pairs["signaling"]["site_access"] = []
+    ir_zero_pairs = FusedGraphIR.from_dict(d_zero_pairs)
+    assert not ir_zero_pairs.verify().ok
+    with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+        render_graph_header(ir_zero_pairs)
+    # 16f. B2: power_binding with unsupported exponent (3, 0, -1) or unset binding_regulator_idx
+    for bad_exp in (3, 0, -1):
+        d_exp = copy.deepcopy(ir_dict)
+        d_exp["signaling"]["binding_exponent"] = bad_exp
+        d_exp["reactions"][1]["modifier"]["exponent"] = bad_exp
+        ir_bad_exp = FusedGraphIR.from_dict(d_exp)
+        assert not ir_bad_exp.verify().ok
+        with pytest.raises(ValueError, match="invalid FusedGraphIR"):
+            render_graph_header(ir_bad_exp)
+    d_breg = copy.deepcopy(ir_dict)
+    d_breg["signal_roles"]["binding_regulator_idx"] = -1
+    assert not FusedGraphIR.from_dict(d_breg).verify().ok
+    # 16g. NB1: malformed rxn id / negative reactant / wrong inventory_matrix shape return ok=False
+    d_bad_id = copy.deepcopy(ir_dict)
+    d_bad_id["reactions"][14]["id"] = 999
+    assert not FusedGraphIR.from_dict(d_bad_id).verify().ok
+    d_neg_sp = copy.deepcopy(ir_dict)
+    d_neg_sp["reactions"][0]["reactants"] = (-999, *d_neg_sp["reactions"][0]["reactants"][1:])
+    assert not FusedGraphIR.from_dict(d_neg_sp).verify().ok
+    d_bad_inv = copy.deepcopy(ir_dict)
+    d_bad_inv["arrays"]["inventory_matrix"] = [[1.0, 2.0]]
+    assert not FusedGraphIR.from_dict(d_bad_inv).verify().ok
+    # 16h. NB3.4: renewal_enabled=True with unset reductant/carbon ports refused
+    d_ren = copy.deepcopy(ir_dict)
+    d_ren["signaling"]["renewal_enabled"] = True
+    assert not FusedGraphIR.from_dict(d_ren).verify().ok
 
 
 def test_world_field_params_and_policy_modes() -> None:
@@ -648,6 +689,22 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
     assert plan_for_min.vram_budget_bytes is not None
     assert plan_for_min.estimated_chunk_vram_bytes <= plan_for_min.vram_budget_bytes
 
+    # NB2: fixed_vram_bytes preserves estimated_chunk_vram_bytes <= vram_budget_bytes
+    plan_for_fixed = plan_l2_batch_chunk(
+        ir_min.n_internal, ir_min.n_ports, ir_min.n_pools, ir_min.n_cycles,
+        ir_min.n_reactions, ir_min.n_shafts, 11136,
+        l2_cache_bytes=48 * 1024 * 1024,
+        sm_count=58,
+        threads_per_block=64,
+        total_global_mem_bytes=24 * 1024**3,
+        seconds=25.0,
+        recording_policy=RecordingPolicy(tier="forensic"),
+        fixed_vram_bytes=2 * 1024**3,
+    )
+    assert plan_for_fixed.vram_budget_bytes == int(0.45 * 24 * 1024**3)
+    assert plan_for_fixed.estimated_chunk_vram_bytes <= plan_for_fixed.vram_budget_bytes
+    assert plan_for_fixed.chunk_size < plan_for_min.chunk_size
+
     plan_for_full = plan_l2_batch_chunk(
         136, 13, 23, 15, 438, 5, 11136,
         l2_cache_bytes=48 * 1024 * 1024,
@@ -977,6 +1034,15 @@ def test_cpu_independent_audit_study_quick_and_cancelling_fault() -> None:
         seed_x, seed_delta, fv_bad_pool, seed_delta[None, :], seed_x[None, :],
         extents, final_cycles=cycles, mode="study", view_row=VIEW_ROW,
     ).passed
+
+    # NB3.5: +inf in final_x returns passed=False cleanly without RuntimeWarning
+    fx_inf = seed_x[None, :].copy()
+    fx_inf[0, 0] = math.inf
+    r_inf = ir.audit_batch(
+        seed_x, seed_delta, final_view, seed_delta[None, :], fx_inf,
+        extents, final_cycles=cycles, mode="study", view_row=VIEW_ROW,
+    )
+    assert not r_inf.passed
 
 
 # ============================================================================

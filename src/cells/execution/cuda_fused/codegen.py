@@ -126,6 +126,29 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     n_pairs = ir.n_pairs
     n_classes = ir.n_classes
     total_sites = ir.total_sites
+    if n_pairs == 0 and (total_sites > 0 or sr.site_first >= 0):
+        raise ValueError(
+            f"Codegen refused n_pairs == 0 with total_sites={total_sites}, "
+            f"site_first={sr.site_first}"
+        )
+    if sig.power_binding_enabled:
+        if isinstance(sig.binding_exponent, bool) or sig.binding_exponent not in (1, 2):
+            raise ValueError(
+                f"Codegen refused unsupported binding_exponent={sig.binding_exponent!r} "
+                "(must be 1 or 2)"
+            )
+        if not (0 <= sr.binding_regulator_idx < ir.n_internal):
+            raise ValueError(
+                f"Codegen refused power_binding_enabled=True with "
+                f"binding_regulator_idx={sr.binding_regulator_idx}"
+            )
+    if sig.renewal_enabled:
+        for pnm in ("energy_port_idx", "reductant_port_idx", "carbon_port_idx"):
+            pidx = int(getattr(sr, pnm))
+            if not (ir.n_internal <= pidx < ir.n_species_total):
+                raise ValueError(
+                    f"Codegen refused renewal_enabled=True with {pnm}={pidx}"
+                )
     max_class_sites = max(sig.class_site_counts) if sig.class_site_counts else 0
     n_gates = 4 + 2 * ir.n_shafts
     safe_name = _sanitize_comment_token(ir.name)
@@ -445,6 +468,11 @@ def render_graph_header(ir: FusedGraphIR) -> str:
             pair_ef[p] = float(rx_erase.k_fwd)
             pair_er[p] = float(rx_erase.k_rev)
 
+        if n_pairs > 1 and np.any(np.diff(pair_cls) < 0):
+            raise ValueError(
+                f"Codegen refused non-monotonic pair_cls ordering: {pair_cls.tolist()}"
+            )
+
         pair_cls_off = [0]
         for c_id in range(n_classes):
             pair_cls_off.append(pair_cls_off[-1] + int(np.sum(pair_cls == c_id)))
@@ -504,6 +532,11 @@ def render_graph_header(ir: FusedGraphIR) -> str:
                 pat_pair[s_idx, m] = p_id
                 pat_sign[s_idx, m] = sgn
     else:
+        if n_pairs > 1 and np.any(np.diff(pair_cls) < 0):
+            raise ValueError(
+                f"Codegen refused non-monotonic pair_cls ordering: {pair_cls.tolist()}"
+            )
+
         pair_cls_off = [0] * (max(n_classes, 1) + 1)
         max_pat_deg = 1
         pair_lo = np.zeros(1, dtype=np.int32)

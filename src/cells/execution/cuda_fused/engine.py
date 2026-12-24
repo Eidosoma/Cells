@@ -1253,7 +1253,10 @@ class FusedCudaEngine:
     ) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray, float]:
         """Generate deterministic Philox-4x32-10 headings, marks, kicks, and noise on GPU."""
         if tape_spec is None:
-            tape_spec = PhiloxTapeSpec(n_shafts=self.ir.n_shafts)
+            tape_spec = PhiloxTapeSpec(
+                bound_rate_s=self.ir.motor.base_entry / self.ir.motor.bias,
+                n_shafts=self.ir.n_shafts,
+            )
         self._validate_tape_spec(tape_spec)
         n_issues, _, _, _, _ = validate_clocks(seconds)
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -1935,6 +1938,7 @@ class FusedCudaEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
+        proposal_bound_rate_s: float | None = None,
         precomputed_key_tapes: (
             dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
         ) = None,
@@ -1966,6 +1970,7 @@ class FusedCudaEngine:
             seed_x=seed_x,
             seed_delta=seed_delta,
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
             precomputed_key_tapes=precomputed_key_tapes,
             flat_donors=flat_donors,
             extra_levels_per_key=extra_levels_per_key,
@@ -2009,6 +2014,7 @@ def _calibrate_chebyshev_fixed_donor(
     seed_x: np.ndarray | None,
     seed_delta: np.ndarray | None,
     tape_spec: PhiloxTapeSpec | None,
+    proposal_bound_rate_s: float | None,
     precomputed_key_tapes: (
         dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
     ),
@@ -2064,6 +2070,7 @@ def _calibrate_chebyshev_fixed_donor(
             seed_delta=seed_delta,
             precomputed_tapes=_assemble_key_tapes(missing_keys, precomputed_key_tapes),
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
             record_events=False,
             record_command_schedules=True,
             kernel_mode=kernel_mode,
@@ -2109,6 +2116,7 @@ def _calibrate_chebyshev_fixed_donor(
         imposed=branch_imposed,
         precomputed_tapes=_assemble_key_tapes(branch_keys, precomputed_key_tapes),
         tape_spec=tape_spec,
+        proposal_bound_rate_s=proposal_bound_rate_s,
         record_events=False,
         record_command_schedules=True,
         kernel_mode=kernel_mode,
@@ -2330,6 +2338,7 @@ class MultiGpuFusedEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
+        proposal_bound_rate_s: float | None = None,
         precomputed_key_tapes: (
             dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
         ) = None,
@@ -2352,6 +2361,7 @@ class MultiGpuFusedEngine:
             seed_x=seed_x,
             seed_delta=seed_delta,
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
             precomputed_key_tapes=precomputed_key_tapes,
             flat_donors=flat_donors,
             extra_levels_per_key=extra_levels_per_key,

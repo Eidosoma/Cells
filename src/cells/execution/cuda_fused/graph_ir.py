@@ -1444,10 +1444,9 @@ def plan_l2_batch_chunk(
 
     vram_budget: int | None = None
     if total_global_mem_bytes is not None and total_global_mem_bytes > 0:
-        vram_budget = max(
-            1, int(vram_target_fraction * total_global_mem_bytes) - int(fixed_vram_bytes)
-        )
-        max_cells_vram = max(1, vram_budget // max(vram_bytes_per_cell, 1))
+        vram_budget = max(1, int(vram_target_fraction * total_global_mem_bytes))
+        per_cell_budget = max(1, vram_budget - int(fixed_vram_bytes))
+        max_cells_vram = max(1, per_cell_budget // max(vram_bytes_per_cell, 1))
         if wave is not None and max_cells_vram >= wave:
             vram_aligned = (max_cells_vram // wave) * wave
         elif max_cells_vram >= warp_align:
@@ -1704,10 +1703,10 @@ class FusedGraphIR:
         mat = np.zeros((self.n_internal, self.n_reactions), dtype=np.float64)
         for r in self.reactions:
             for idx in r.reactants:
-                if idx < self.n_internal:
+                if 0 <= idx < self.n_internal:
                     mat[idx, r.id] -= 1.0
             for idx in r.products:
-                if idx < self.n_internal:
+                if 0 <= idx < self.n_internal:
                     mat[idx, r.id] += 1.0
         return mat
 
@@ -1716,10 +1715,10 @@ class FusedGraphIR:
         mat = np.zeros((self.n_ports, self.n_reactions), dtype=np.float64)
         for r in self.reactions:
             for idx in r.reactants:
-                if idx >= self.n_internal:
+                if self.n_internal <= idx < self.n_species_total:
                     mat[idx - self.n_internal, r.id] -= 1.0
             for idx in r.products:
-                if idx >= self.n_internal:
+                if self.n_internal <= idx < self.n_species_total:
                     mat[idx - self.n_internal, r.id] += 1.0
         return mat
 
@@ -2155,8 +2154,39 @@ class FusedGraphIR:
             and (sr.write_end - sr.write_first) % 2 == 0
         )
 
+        # Validate power-binding and precursor-renewal feature bindings
+        if self.signaling.power_binding_enabled:
+            bexp = self.signaling.binding_exponent
+            if isinstance(bexp, bool) or bexp not in (1, 2):
+                errors.append(
+                    f"signaling.binding_exponent must be 1 or 2 when power_binding_enabled=True, "
+                    f"got {bexp!r}"
+                )
+            if not (0 <= sr.binding_regulator_idx < self.n_internal):
+                errors.append(
+                    "power_binding_enabled=True requires "
+                    f"0 <= signal_roles.binding_regulator_idx < {self.n_internal}, "
+                    f"got {sr.binding_regulator_idx}"
+                )
+            if not (math.isfinite(self.signaling.binding_ref) and self.signaling.binding_ref > 0.0):
+                errors.append(
+                    "power_binding_enabled=True requires positive finite signaling.binding_ref, "
+                    f"got {self.signaling.binding_ref!r}"
+                )
+        if self.signaling.renewal_enabled:
+            for pnm in ("energy_port_idx", "reductant_port_idx", "carbon_port_idx"):
+                pidx = int(getattr(sr, pnm))
+                if not (self.n_internal <= pidx < self.n_species_total):
+                    errors.append(
+                        f"renewal_enabled=True requires signal_roles.{pnm} in port range "
+                        f"[{self.n_internal}, {self.n_species_total}), got {pidx}"
+                    )
+
+        rxn_ids_valid = True
+        rxn_species_valid = True
         for rxn_pos, r in enumerate(self.reactions):
             if r.id != rxn_pos:
+                rxn_ids_valid = False
                 errors.append(f"reactions[{rxn_pos}] ({r.name}) has non-contiguous id={r.id}")
             max_lhs = max(max_lhs, len(r.reactants))
             max_rhs = max(max_rhs, len(r.products))
@@ -2185,16 +2215,21 @@ class FusedGraphIR:
                         f"rxn {r.id} ({r.name}): modifier kind {r.modifier.kind!r} requires "
                         f"gate_id=0, got {r.modifier.gate_id}"
                     )
-                if (
-                    r.modifier.kind == "power_binding"
-                    and self.signaling.power_binding_enabled
-                    and r.modifier.exponent != self.signaling.binding_exponent
-                ):
-                    errors.append(
-                        f"rxn {r.id} ({r.name}): power_binding exponent={r.modifier.exponent} "
-                        "disagrees with signaling.binding_exponent="
-                        f"{self.signaling.binding_exponent}"
-                    )
+                if r.modifier.kind == "power_binding":
+                    if isinstance(r.modifier.exponent, bool) or r.modifier.exponent not in (1, 2):
+                        errors.append(
+                            f"rxn {r.id} ({r.name}): power_binding exponent must be 1 or 2, "
+                            f"got {r.modifier.exponent!r}"
+                        )
+                    elif (
+                        self.signaling.power_binding_enabled
+                        and r.modifier.exponent != self.signaling.binding_exponent
+                    ):
+                        errors.append(
+                            f"rxn {r.id} ({r.name}): power_binding exponent={r.modifier.exponent} "
+                            "disagrees with signaling.binding_exponent="
+                            f"{self.signaling.binding_exponent}"
+                        )
             if not (
                 math.isfinite(r.k_fwd)
                 and math.isfinite(r.k_rev)
@@ -2205,6 +2240,7 @@ class FusedGraphIR:
                 all_neutral = False
             for idx in (*r.reactants, *r.products):
                 if idx < 0 or idx >= self.n_species_total:
+                    rxn_species_valid = False
                     errors.append(f"rxn {r.id} ({r.name}): species index {idx} out of range")
             if len(valences) == self.n_species_total and all(
                 0 <= idx < self.n_species_total for idx in (*r.reactants, *r.products)
@@ -2236,6 +2272,11 @@ class FusedGraphIR:
             if len(self.signaling.writing_class) != 0 or len(self.signaling.site_access) != 0:
                 errors.append(
                     "n_pairs == 0 requires empty signaling.writing_class and site_access"
+                )
+            if self.total_sites > 0 or sr.site_first >= 0:
+                errors.append(
+                    f"n_pairs == 0 requires total_sites == 0 and site_first == -1, "
+                    f"got total_sites={self.total_sites}, site_first={sr.site_first}"
                 )
         elif self.n_pairs > 0:
             if self.n_classes <= 0 or self.total_sites <= 0:
@@ -2433,10 +2474,19 @@ class FusedGraphIR:
         # Check stoichiometry vs inventory rows (if supplied)
         max_inv_err = 0.0
         if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
-            stoich = self.stoichiometry_internal()
-            max_inv_err = float(np.max(np.abs(self.inventory_matrix @ stoich)))
-            if max_inv_err > 1.0e-12:
-                errors.append(f"Moiety/protein inventory imbalance: {max_inv_err:.3e}")
+            if (
+                self.inventory_matrix.ndim != 2
+                or self.inventory_matrix.shape[1] != self.n_internal
+            ):
+                errors.append(
+                    f"inventory_matrix shape {self.inventory_matrix.shape} incompatible with "
+                    f"n_internal={self.n_internal}"
+                )
+            elif rxn_ids_valid and rxn_species_valid:
+                stoich = self.stoichiometry_internal()
+                max_inv_err = float(np.max(np.abs(self.inventory_matrix @ stoich)))
+                if max_inv_err > 1.0e-12:
+                    errors.append(f"Moiety/protein inventory imbalance: {max_inv_err:.3e}")
 
         # Check active cycle consistency between declarative specs and lowered arrays
         if self.inside_nu.shape != (self.n_cycles, self.n_pools):
@@ -2785,82 +2835,87 @@ class FusedGraphIR:
         unmeasured: list[str] = []
 
         # 1. Moiety / protein inventories (if provided)
-        inv_err = 0.0
-        if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
-            inv_err = float(
-                np.max(np.abs((final_x_arr - seed_x_arr[None, :]) @ self.inventory_matrix.T))
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            inv_err = 0.0
+            if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
+                inv_err = float(
+                    np.max(np.abs((final_x_arr - seed_x_arr[None, :]) @ self.inventory_matrix.T))
+                )
+
+            # 2. Full reaction stoichiometry closure (when extents tracked)
+            stoich_err: float | None
+            if extents_arr is not None:
+                recon_x = seed_x_arr[None, :] + extents_arr @ self.stoichiometry_internal().T
+                stoich_err = float(np.max(np.abs(final_x_arr - recon_x)))
+            else:
+                stoich_err = None
+                unmeasured.append("stoich_uM")
+
+            # 3. Membrane charge & voltage relation Q = C * delta_psi
+            cap = self.capacitor
+            sig_charge = 0.001 * ((final_x_arr - self.signal0[None, :]) @ self.signal_z)
+            voltage = cap.v0 + cap.voltage_scale * (
+                final_delta_arr @ self.pool_valence + sig_charge
             )
+            volt_err_mV = float(np.max(np.abs(voltage * 1000.0 - required_cols["voltage_mV"])))
 
-        # 2. Full reaction stoichiometry closure (when extents tracked)
-        stoich_err: float | None
-        if extents_arr is not None:
-            recon_x = seed_x_arr[None, :] + extents_arr @ self.stoichiometry_internal().T
-            stoich_err = float(np.max(np.abs(final_x_arr - recon_x)))
-        else:
-            stoich_err = None
-            unmeasured.append("stoich_uM")
+            # 4. Independent pool & boundary-work reconstruction (when cycles + extents available)
+            h_idx = self.pool_roles.proton_pool
+            b_idx = self.pool_roles.buffer_pool
+            f_idx = self.pool_roles.field_pool
+            pools_err: float | None = None
+            cell_work_err: float | None = None
+            net_work_err: float | None = None
 
-        # 3. Membrane charge & voltage relation Q = C * delta_psi
-        cap = self.capacitor
-        sig_charge = 0.001 * ((final_x_arr - self.signal0[None, :]) @ self.signal_z)
-        voltage = cap.v0 + cap.voltage_scale * (final_delta_arr @ self.pool_valence + sig_charge)
-        volt_err_mV = float(np.max(np.abs(voltage * 1000.0 - required_cols["voltage_mV"])))
+            if extents_arr is not None and cycles_arr is not None:
+                s_ports = self.stoichiometry_ports()
+                port_delta_mM = 0.001 * (extents_arr @ s_ports.T)
+                pool_from_ports = np.zeros((B, self.n_pools), dtype=np.float64)
+                for j in range(self.n_ports):
+                    if int(self.port_external[j]) == 0:
+                        pool_from_ports[:, int(self.port_map[j])] += port_delta_mM[:, j]
+                recon_delta = (
+                    seed_delta_arr[None, :] + cycles_arr @ self.inside_nu + pool_from_ports
+                )
+                proton_xch = required_cols["leak_mM"] + required_cols["shaft_mM"]
+                recon_delta[:, h_idx] += proton_xch
+                pools_err = float(np.max(np.abs(final_delta_arr - recon_delta)))
 
-        # 4. Independent pool & boundary-work reconstruction (when cycles + extents available)
-        h_idx = self.pool_roles.proton_pool
-        b_idx = self.pool_roles.buffer_pool
-        f_idx = self.pool_roles.field_pool
-        pools_err: float | None = None
-        cell_work_err: float | None = None
-        net_work_err: float | None = None
+                boundary_mM = -(cycles_arr @ self.outside_nu)
+                boundary_mM[:, h_idx] += proton_xch
+                mu_eff = self.mu_out.copy()
+                mu_eff[f_idx] = self.mu_out[f_idx] - math.log(1000.0 * float(self.outside[f_idx]))
+                recon_body_bath = (
+                    boundary_mM @ mu_eff + required_cols["reference_log_substrate"]
+                ) * cap.gibbs_scale
+                cell_work_err = float(
+                    np.max(np.abs(required_cols["bath_pJ"] - recon_body_bath))
+                )
 
-        if extents_arr is not None and cycles_arr is not None:
-            s_ports = self.stoichiometry_ports()
-            port_delta_mM = 0.001 * (extents_arr @ s_ports.T)
-            pool_from_ports = np.zeros((B, self.n_pools), dtype=np.float64)
-            for j in range(self.n_ports):
-                if int(self.port_external[j]) == 0:
-                    pool_from_ports[:, int(self.port_map[j])] += port_delta_mM[:, j]
-            recon_delta = seed_delta_arr[None, :] + cycles_arr @ self.inside_nu + pool_from_ports
-            proton_xch = required_cols["leak_mM"] + required_cols["shaft_mM"]
-            recon_delta[:, h_idx] += proton_xch
-            pools_err = float(np.max(np.abs(final_delta_arr - recon_delta)))
-
-            boundary_mM = -(cycles_arr @ self.outside_nu)
-            boundary_mM[:, h_idx] += proton_xch
-            mu_eff = self.mu_out.copy()
-            mu_eff[f_idx] = self.mu_out[f_idx] - math.log(1000.0 * float(self.outside[f_idx]))
-            recon_body_bath = (
-                boundary_mM @ mu_eff + required_cols["reference_log_substrate"]
-            ) * cap.gibbs_scale
-            cell_work_err = float(
-                np.max(np.abs(required_cols["bath_pJ"] - recon_body_bath))
-            )
-
-            recon_mol_bath = np.zeros(B, dtype=np.float64)
-            for j in range(self.n_ports):
-                if int(self.port_external[j]) == 0:
-                    continue
-                pm = int(self.port_map[j])
-                mu_p = float(self.signal_mu[self.n_internal + j])
-                if pm == f_idx:
-                    recon_mol_bath += (
-                        -port_delta_mM[:, j] * mu_p
-                        + required_cols["molecular_log_substrate"]
-                    ) * cap.gibbs_scale
-                else:
-                    recon_mol_bath += (
-                        -port_delta_mM[:, j]
-                        * (mu_p + math.log(1000.0 * float(self.outside[pm])))
-                        * cap.gibbs_scale
-                    )
-            net_work_err = float(
-                np.max(np.abs(required_cols["additional_bath_pJ"] - recon_mol_bath))
-            )
-            bath = recon_body_bath + recon_mol_bath
-        else:
-            unmeasured.extend(("pools_mM", "cell_work_pJ", "network_work_pJ"))
-            bath = required_cols["bath_pJ"] + required_cols["additional_bath_pJ"]
+                recon_mol_bath = np.zeros(B, dtype=np.float64)
+                for j in range(self.n_ports):
+                    if int(self.port_external[j]) == 0:
+                        continue
+                    pm = int(self.port_map[j])
+                    mu_p = float(self.signal_mu[self.n_internal + j])
+                    if pm == f_idx:
+                        recon_mol_bath += (
+                            -port_delta_mM[:, j] * mu_p
+                            + required_cols["molecular_log_substrate"]
+                        ) * cap.gibbs_scale
+                    else:
+                        recon_mol_bath += (
+                            -port_delta_mM[:, j]
+                            * (mu_p + math.log(1000.0 * float(self.outside[pm])))
+                            * cap.gibbs_scale
+                        )
+                net_work_err = float(
+                    np.max(np.abs(required_cols["additional_bath_pJ"] - recon_mol_bath))
+                )
+                bath = recon_body_bath + recon_mol_bath
+            else:
+                unmeasured.extend(("pools_mM", "cell_work_pJ", "network_work_pJ"))
+                bath = required_cols["bath_pJ"] + required_cols["additional_bath_pJ"]
 
         # 5. World free-energy closure: dG_fuel + dG_signal + heat + shaft_work - bath = 0
         x_phys_ok = bool(np.all(np.isfinite(final_x_arr)) and np.all(final_x_arr > 0.0))
