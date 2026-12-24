@@ -503,9 +503,15 @@ looked at and frames timed ("What a frame takes", below).
   between frames decides alone, and there a busy processor can still bring the note up.
 - A level chosen by hand holds whatever the frames take, with a note where they are slow, also on a browser without a
   graphics card; it is kept for the next visit where the browser keeps anything.
-- A better picture comes while the camera is still: the old picture is laid over the new one, which is made ready beneath,
-  and fades in 0.3 s. A touch ends the fade; a flight the page itself flies goes on under it. With less motion asked for, the
+- A better picture comes while the camera is still: the old picture is laid over the new one and fades in 0.3 s. A touch ends the fade; a
+  flight the page itself flies goes on under it. With less motion asked for, the
   new one simply stands. What a level adds goes and comes by the same fade where a colour's meaning takes it off (`fadeOver`, `src/core/stage.js`).
+- **What the next picture needs is made before the change**, a little of it in each frame, while the one that stands moves and answers
+  (`changeWhenMade` and `make`, `src/core/stage.js`; the pieces, `src/core/making.js`; the Cell view's own, `making` in `cell_levels.js`): its
+  shapes, its surfaces, the light's pictures, and above all its shaders, a few at a time, each asked after only when the card says that it is done.
+  Until 24 December 2026 all of it was made in the change itself, and the page stood still for up to 2 s. If the cell, the Sizes, the colours or the level
+  change meanwhile the list is begun anew, and what is made already is not made again; called off, it is let go. What was made for High and Film is kept
+  while the view stands above Standard.
 - **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
   laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing

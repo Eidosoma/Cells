@@ -29,6 +29,8 @@ import * as THREE from "../three.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { generatePdSamplePointInitializer } from "three/addons/shaders/PoissonDenoiseShader.js";
+import { asIf, shadersOf } from "./making.js";
 
 // Layers used only while the extra pictures are drawn; no camera looks at them otherwise.
 const SOLIDS = 29, GLOW = 30;
@@ -97,6 +99,7 @@ export class Finish {
     // again, the way it was before 16 November 2026; kept so that the two can be measured side by side).
     this.bloom = { strength: 0, radius: 0.55, floor: 0, pass: null, picture: null, sized: "", over: null, overFor: null, shared: true };
     this.sources = new Set();
+    this.spares = new Map(); // the contact pass's shaders for another number of samples, held by a surface of their own (`making`)
     this.facing = new StandIns(() => new THREE.MeshNormalMaterial({ blending: THREE.NoBlending }));
     this.dark = new StandIns(() => new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false }));
     this.swapped = [];
@@ -191,6 +194,7 @@ export class Finish {
       contact.pass = new GTAOPass(scene, camera, width, height);
       contact.pass.setGBuffer(depth, contact.picture.texture); // facing and depth come from the picture drawn here
       contact.pass.output = GTAOPass.OUTPUT.Off; // it lays nothing over anything itself
+      contact.pass.blendMaterial.toneMapped = false; // a shade, no light: one shader, whatever curve the picture has
       contact.pass.updateGtaoMaterial({ distanceExponent: 1.4, distanceFallOff: 1, samples: 12, screenSpaceRadius: false });
       contact.pass.updatePdMaterial({ lumaPhi: 10, normalPhi: 3, radius: 6, radiusExponent: 2, rings: 2, samples: 12 });
       contact.sized = "";
@@ -212,6 +216,28 @@ export class Finish {
     contact.pass.updateGtaoMaterial({ radius: contact.reach, thickness: contact.reach, scale: contact.power });
     contact.pass.updatePdMaterial({ depthPhi: 2 * contact.reach }); // the smoothing stays on one surface
     return contact.pass;
+  }
+
+  /**
+   * What contact shade needs at another level, as pieces (core/making.js): its shaders for so many samples, and those for the parts a corner
+   * cuts. Only where it is on already: else it is made with its first picture.
+   */
+  *making(scene, camera, { samples, corners }) {
+    const { renderer, contact, spares } = this, { pass, picture } = contact;
+    if (!pass || !(contact.size > 0)) return;
+    const solids = [];
+    scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
+    yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture }); // no light falls on them there (`redraw`)
+    const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
+    for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
+      const key = `${name} ${samples}`;
+      if (own.defines.SAMPLES === samples || spares.has(key)) continue;
+      const { uniforms, vertexShader, fragmentShader, blending, depthTest, depthWrite } = own, spare = new THREE.ShaderMaterial({ defines: { ...own.defines, SAMPLES: samples, ...more }, vertexShader, fragmentShader, blending, depthTest, depthWrite });
+      spare.uniforms = uniforms; // the pass's own: nothing is drawn with this surface
+      spares.set(key, spare);
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), spare);
+      yield* shadersOf(renderer, [quad], { scene: quad, camera, target });
+    }
   }
 
   /**
@@ -333,6 +359,7 @@ export class Finish {
 
   dispose() {
     this.contact.pass?.dispose();
+    for (const spare of this.spares.values()) spare.dispose();
     this.contact.picture?.dispose();
     this.contact.picture?.depthTexture?.dispose();
     this.bloom.pass?.dispose();

@@ -15,7 +15,9 @@
 import * as THREE from "../three.js";
 import { WATER } from "../core/liquid.js";
 import { keepSun } from "../core/shadow.js";
+import { CURVES } from "../core/stage.js";
 import { KeyShade, KEY_SHADE_HEAD, lightsWithKeyShade } from "../core/key_shade.js";
+import { asIf, shadersOf, together } from "../core/making.js";
 import { evenNoise } from "../core/materials.js";
 import { wornOver, readThrough, FADING } from "../core/worn.js";
 import { finer, finerTimes, rounder } from "../core/finer.js";
@@ -89,20 +91,48 @@ function wearOf(object, material) {
 /** The zones of the cell itself (cell.js, build): the look dresses these alone. */
 const DRESSED = ["cell", "studs", "molecules"];
 
-/** Whether every colour in the picture says the kind of part and nothing else. */
-export const quiet = (lens) => lens.colourBy === "biology" && !lens.flux.flowing && !lens.machine?.open && !lens.stagePlayer?.playing;
+/** Whether every colour in the picture says the kind of part and nothing else; `by`: what the colours are about to show, where that is not what they show now. */
+export const quiet = (lens, by = lens.colourBy) => by === "biology" && !lens.flux.flowing && !lens.machine?.open && !lens.stagePlayer?.playing;
 
-/** The cell's dress above Standard: put on, kept on what is built anew, and taken off whole. Nothing of it runs at Standard. */
+const NONE = new Map();
+/** What two looks must have alike to share their smoother shapes, and to share the key light's pictures. */
+const SHAPES = ["finer", "beads", "round", "joined"], SHADOWS = ["shadow"];
+
+/**
+ * The cell's dress above Standard: put on, kept on what is built anew, and taken off whole. Nothing of it runs at Standard, but for what is made
+ * there beforehand for the level about to be taken (`making`).
+ */
 export class CellFinery {
   constructor(lens) {
     this.lens = lens;
-    this.row = null; // the look worn (a level's `look`), or null
-    this.held = null; // the look whose surfaces are kept, though a colour that says something has it off for now
+    this.kit = null; // what is worn (`kitFor`), or null
+    this.kits = new Map(); // a level's look, and all that was made for it: kept for as long as the view is drawn above Standard, or is about to be
     this.had = new Map(); // a mesh, and what it is without the look: its surface and its geometry
-    this.worn = new Map(); // a plain surface and the one over it
-    this.smooth = new Map(); // a geometry and the smoother one of it (null where none can be)
     this.spent = []; // what is let go once the next picture stands: its shaders are then shared by what was built in its place
     this.place = () => this.follow();
+  }
+
+  /** The look worn (a level's `look`), or null; and what of it others ask for: a plain surface and the one over it, the gel, the light's shadows, what casts them, the cell's zone and its wall. */
+  get row() {
+    return this.kit?.row ?? null;
+  }
+  get worn() {
+    return this.kit?.worn ?? NONE;
+  }
+  get gel() {
+    return this.kit?.gel ?? null;
+  }
+  get shade() {
+    return this.kit?.shade ?? null;
+  }
+  get casting() {
+    return this.kit?.shade.casting ?? null;
+  }
+  get zone() {
+    return this.kit?.zone ?? null;
+  }
+  get wall() {
+    return this.kit?.wall ?? null;
   }
 
   /** What the level the view is drawn at has over its look, or null. */
@@ -125,15 +155,30 @@ export class CellFinery {
     return this.lens.active && this.wanted !== this.row;
   }
 
+  /** What is made for a look: its surfaces and its gel, and what it shares with another look of the same numbers. */
+  kitFor(row) {
+    if (!this.kits.has(row)) {
+      const { stage } = this.lens, kin = (names) => [...this.kits.values()].find((kit) => names.every((name) => kit.row[name] === row[name]));
+      this.kits.set(row, {
+        row,
+        worn: new Map(), // a plain surface and the one over it
+        smooth: kin(SHAPES)?.smooth ?? new Map(), // a geometry and the smoother one of it (null where none can be)
+        shade: kin(SHADOWS)?.shade ?? new KeyShade(stage.renderer, row.shadow),
+        gel: row.gel && !this.dry && Gel.possible(stage.renderer) ? new Gel(stage) : null,
+        wet: makeWetStudio(stage.renderer), // what its surfaces mirror
+        mode: null, zone: null, wall: null, // the size mode it is fitted to, with the cell's zone and wall there
+      });
+    }
+    return this.kits.get(row);
+  }
+
   /** Put on or taken off as the level and the colours have it, and put on what was built since. */
   dress() {
     const { lens } = this, { stage } = lens, row = this.wanted;
     if (row !== this.row) this.off();
-    if (this.held && this.held !== this.level?.look) this.letGo(); // the level itself has changed
-    if (row && !this.row) {
-      this.row = this.held = row;
-      this.shade ??= new KeyShade(stage.renderer, row.shadow);
-      if (row.gel && !this.dry && Gel.possible(stage.renderer)) this.gel ??= new Gel(stage);
+    if (![stage.level, stage.waiting].some((level) => CELL_LEVELS[level])) this.letGo(); // at Standard, with no other level on its way
+    if (row && !this.kit) {
+      this.kit = this.kitFor(row);
       this.giveBack = keepSun(stage.sun);
       this.behind = lens.fill.position.clone();
       stage.beforeDraw.add(this.place);
@@ -148,29 +193,25 @@ export class CellFinery {
 
   /** Taken off: the plain surfaces, the shapes and the light as they were. What was made is kept, so that putting it on again asks for nothing anew. */
   off() {
-    if (!this.row) return;
+    if (!this.kit) return;
     const { lens } = this, { stage } = lens;
-    this.row = null;
     this.undress();
-    this.gel?.empty();
-    this.mode = this.wall = null;
+    this.gel?.show(false);
+    this.kit = null;
     stage.beforeDraw.delete(this.place);
     this.giveBack();
     stage.sun.color.set(0xffffff);
     lens.fill.position.copy(this.behind);
   }
 
-  /** What was made over the plain surfaces and shapes, let go: at once, or once the next picture stands (`later`). */
-  letGo(later = false) {
-    const all = [...this.worn.values(), ...this.smooth.values()].filter(Boolean);
-    this.worn.clear();
-    this.smooth.clear();
-    this.shade?.cast([]);
-    if (later) this.spent.push(...all);
-    else for (const made of all) made.dispose();
-    if (later) return;
-    this.shade?.dispose();
-    this.shade = this.gel = this.held = null;
+  /** All that was made, let go. */
+  letGo() {
+    for (const { worn, smooth, shade, gel } of this.kits.values()) {
+      for (const made of [...worn.values(), ...smooth.values()]) made?.dispose();
+      gel?.empty();
+      shade.dispose();
+    }
+    this.kits.clear();
   }
 
   /** The view is left, or closed. */
@@ -181,13 +222,20 @@ export class CellFinery {
     this.lens.stage.setGround?.(null);
   }
 
-  /** All that the lens drew is about to be taken down (a species, a cell type or a stage changed). */
+  /** All that the lens drew is about to be taken down (a species, a cell type or a stage changed): what was made of it goes once the next picture stands. */
   clear() {
     this.undress();
-    this.gel?.empty();
-    this.mode = this.wall = this.casting = null;
-    this.letGo(true);
-    if (!this.row) this.sweep();
+    for (const kit of this.kits.values()) {
+      const { worn, smooth, shade, gel } = kit;
+      this.spent.push(...[...worn.values(), ...smooth.values()].filter(Boolean));
+      worn.clear();
+      smooth.clear();
+      gel?.empty();
+      shade.cast([]);
+      Object.assign(shade, { mode: null, casting: null });
+      Object.assign(kit, { mode: null, zone: null, wall: null });
+    }
+    if (!this.kit) this.sweep();
   }
 
   sweep() {
@@ -208,26 +256,50 @@ export class CellFinery {
     return DRESSED.includes(zone.name) ? 1 : (this.lens.stage.finerBy ?? 1);
   }
 
-  /** Every surface of the cell in a richer one over it, and its round shapes smoother. */
-  wear() {
-    const { lens, row } = this, wet = makeWetStudio(lens.stage.renderer);
+  /** The surface an object has without the look, whatever it wears now, where the colours show `by`: a planned part has another for its status (cell_dress.js). */
+  plainOf(object, by = "biology") {
+    const plain = this.had.get(object)?.material ?? object.material, { twin, twinOf } = plain?.userData ?? {};
+    return by === "status" ? (twin ?? plain) : (twinOf ?? plain);
+  }
+
+  /** What of the cell a look dresses, each with its plain surface and shape: its lit parts, and in a gel its dots, lines and plain surfaces too. */
+  *things({ gel = null } = {}) {
+    const { lens } = this, bodies = new Set([...this.kits.values()].map((kit) => kit.gel?.body).filter(Boolean));
     for (const zone of this.zones) {
-      const own = new Set(zone.parts.flatMap((part) => part.materials)), stops = lens.stops?.[zone.mode] ?? [], tall = (id) => stops.find((stop) => stop.id === id)?.size[1] ?? 1;
+      const own = new Set(zone.parts.flatMap((part) => part.materials)), stops = lens.stops?.[zone.mode] ?? [], tall = (id) => stops.find((stop) => stop.id === id)?.size[1] ?? 1, found = [];
       // The close-up is looked at from so much nearer than the cell, and its shapes are as much larger on the screen.
       const near = zone.name === "molecules" ? tall("cell") / tall("molecule") : 1;
       zone.root.traverse((object) => {
-        const plain = object.material;
-        if (!plain || this.had.has(object) || Array.isArray(plain) || object.isSprite || object.parent === this.gel?.body || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
+        const plain = this.plainOf(object);
+        if (!plain || Array.isArray(plain) || object.isSprite || bodies.has(object.parent) || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
         const lit = object.isMesh && plain.isMeshStandardMaterial;
-        if (!lit && !this.gel) return;
-        this.had.set(object, { material: plain, geometry: object.geometry });
-        if (!this.worn.has(plain)) this.worn.set(plain, lit ? this.surface(plain, own.has(plain) ? wearOf(object, plain) : "protein", wet) : this.seen(plain));
-        object.material = this.worn.get(plain);
-        if (!lit) return;
-        const { geometry } = object;
-        if (!this.smooth.has(geometry)) this.smooth.set(geometry, this.smoother(object, wearOf(object, plain) === "bead" ? { ...row, finer: row.beads } : row, near));
-        object.geometry = this.smooth.get(geometry) ?? geometry;
+        if (lit || gel) found.push({ object, plain, geometry: this.had.get(object)?.geometry ?? object.geometry, zone, near, lit, own: own.has(plain) });
       });
+      yield* found;
+    }
+  }
+
+  /** The richer surface of one of the things, made where it is not there yet. */
+  surfaceOf(kit, { object, plain, lit, own }) {
+    if (!kit.worn.has(plain)) kit.worn.set(plain, lit ? this.surface(kit, plain, own ? wearOf(object, plain) : "protein") : this.seen(kit, plain));
+    return kit.worn.get(plain);
+  }
+
+  /** And its smoother shape: its own, where none smoother is to be had. */
+  shapeOf({ row, smooth }, { object, plain, geometry, near, lit }) {
+    if (!lit) return geometry;
+    if (!smooth.has(geometry)) smooth.set(geometry, this.smoother(object, geometry, wearOf(object, plain) === "bead" ? { ...row, finer: row.beads } : row, near));
+    return smooth.get(geometry) ?? geometry;
+  }
+
+  /** Every surface of the cell in a richer one over it, and its round shapes smoother. */
+  wear() {
+    for (const thing of this.things(this.kit)) {
+      const { object, plain, geometry } = thing;
+      if (this.had.has(object)) continue;
+      this.had.set(object, { material: plain, geometry });
+      object.material = this.surfaceOf(this.kit, thing);
+      object.geometry = this.shapeOf(this.kit, thing);
     }
   }
 
@@ -240,9 +312,48 @@ export class CellFinery {
     this.had.clear();
   }
 
+  /**
+   * What the picture at `level` needs, in the colours asked for last, made beforehand in small pieces (core/making.js; core/stage.js calls for
+   * them): the look's surfaces and shapes, its light's pictures and its gel, and the shaders of all that shows now. What is there already is not made
+   * again, so that a list left in the middle is begun anew for next to nothing. Nothing of it is shown: that is `dress`.
+   */
+  *making(level) {
+    const { lens } = this, { stage } = lens, { renderer, scene, camera } = stage, by = lens.colourAsked ?? lens.colourBy;
+    const row = lens.active && quiet(lens, by) ? (CELL_LEVELS[level]?.look ?? null) : null, how = { scene, camera, toneMapping: CURVES[stage.look.on("filmic") && by === "biology" ? "filmic" : "plain"] };
+    const bodies = new Set([...this.kits.values()].map((kit) => kit.gel?.body).filter(Boolean)), shown = [];
+    lens.root.traverseVisible((object) => object.material && !Array.isArray(object.material) && !bodies.has(object.parent) && shown.push(object));
+    const things = new Map(), dressed = new Map();
+    if (row) yield void makeWetStudio(renderer);
+    const kit = row && this.kitFor(row);
+    if (kit) {
+      for (const thing of this.things(kit)) {
+        things.set(thing.object, thing);
+        dressed.set(thing.object, this.surfaceOf(kit, thing));
+        yield;
+      }
+    }
+    const shaders = shadersOf(renderer, shown.map((object) => asIf(object, dressed.get(object) ?? this.plainOf(object, by))), how);
+    if (!kit) return yield* shaders;
+    yield* together(this.shapes(kit, things.values()), shaders);
+    this.fit(kit);
+    if (!kit.wall) return;
+    this.cast(kit);
+    yield;
+    yield* kit.shade.making();
+    if (kit.gel) yield* kit.gel.making();
+  }
+
+  *shapes(kit, things) {
+    for (const thing of things) {
+      if (!thing.lit || kit.smooth.has(thing.geometry)) continue;
+      this.shapeOf(kit, thing);
+      yield;
+    }
+  }
+
   /** A round shape drawn with more faces, as many as its size (seen from `near` times nearer) asks for and the level lets one mesh have; and one that is several joined, rounder. */
-  smoother(object, { finer: most, round, joined }, near = 1) {
-    const { geometry, isInstancedMesh: many } = object, own = object.matrix.getMaxScaleOnAxis() * (many && object.count ? (object.getMatrixAt(0, COPY), COPY.getMaxScaleOnAxis()) : 1);
+  smoother(object, geometry, { finer: most, round, joined }, near = 1) {
+    const { isInstancedMesh: many } = object, own = object.matrix.getMaxScaleOnAxis() * (many && object.count ? (object.getMatrixAt(0, COPY), COPY.getMaxScaleOnAxis()) : 1);
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const times = finerTimes(geometry, many ? object.count : 1, most, round * Math.sqrt(geometry.boundingSphere.radius * own * near));
     // One that its builder turned or squeezed is not made again but rounded as it is; of many copies, only where they are few and large enough to be seen.
@@ -250,8 +361,8 @@ export class CellFinery {
   }
 
   /** A lit part's richer surface: its fade, its colour and its shader's own additions are the plain one's. */
-  surface(plain, kind, wet) {
-    const { shade, gel } = this, wall = kind === "wall", rich = readThrough(wornOver(plain, WEAR[kind]), plain);
+  surface({ shade, gel, wet }, plain, kind) {
+    const wall = kind === "wall", rich = readThrough(wornOver(plain, WEAR[kind]), plain);
     rich.emissive = plain.emissive;
     rich.envMap = wet;
     // A solid part that steps back while another is chosen is drawn by the shader it has: none is made anew for it, for which the picture would stand still.
@@ -271,11 +382,11 @@ export class CellFinery {
   }
 
   /** Dots, lines and plain surfaces, which take no light: the same again, seen through the gel. */
-  seen(plain) {
+  seen({ gel }, plain) {
     const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size"]);
     made.color = plain.color;
     made.userData = plain.userData;
-    return this.shaded(made, plain, "gel", (shader) => this.gel.through(shader));
+    return this.shaded(made, plain, "gel", (shader) => gel.through(shader));
   }
 
   /** `made` with the plain surface's own additions to its shader, and `more` after them. */
@@ -290,23 +401,29 @@ export class CellFinery {
     return made;
   }
 
-  /** The cell as its size mode has it: the gel filled into its wall, and the light's shadows fitted to it. */
+  /** The cell as its size mode has it: the gel in it, and the light's shadows fitted to it. */
   stand() {
-    const { lens, row } = this, { u, sizeMode } = lens;
-    if (this.mode === sizeMode) return;
-    this.mode = sizeMode;
-    this.gel?.empty();
-    this.zone = lens.zones.find((zone) => zone.name === "cell" && lens.shows(zone));
-    this.wall = null;
-    this.zone.root.traverse((object) => (this.wall ??= object.isMesh && object.material.userData?.look?.shimmer ? object : null));
-    if (!this.wall) return;
-    if (this.gel) this.gel.fill(this.wall, { zone: this.zone, frame: lens.cells[sizeMode].frame, unit: u, row });
-    this.wall.geometry.boundingBox ?? this.wall.geometry.computeBoundingBox();
-    const room = this.wall.geometry.boundingBox.clone();
+    this.fit(this.kit);
+    this.gel?.show();
+  }
+
+  /** Fits what was made for a look to the cell of the size mode shown: the gel to its wall, the room of the light's pictures to the whole. */
+  fit(kit) {
+    const { lens } = this, { u, sizeMode } = lens, { row, gel, shade } = kit;
+    if (kit.mode !== sizeMode) {
+      const zone = lens.zones.find((one) => one.name === "cell" && lens.shows(one)), wall = [...this.things()].find((thing) => thing.zone === zone && thing.plain.userData.look?.shimmer);
+      Object.assign(kit, { mode: sizeMode, zone, wall: wall ? asIf(wall.object, wall.plain, this.shapeOf(kit, wall)) : null });
+      if (wall) gel?.fill(kit.wall, { zone, frame: lens.cells[sizeMode].frame, unit: u, row });
+      else gel?.empty();
+    }
+    if (!kit.wall || shade.mode === sizeMode) return;
+    const { geometry } = kit.wall;
+    geometry.boundingBox ?? geometry.computeBoundingBox();
+    const room = geometry.boundingBox.clone();
     room.max.y = CUT + 3.4; // what stands on the cut
     room.min.multiplyScalar(u), room.max.multiplyScalar(u);
-    this.shade.fit(room, KEY);
-    this.casting = null;
+    shade.fit(room, KEY);
+    Object.assign(shade, { mode: sizeMode, casting: null });
   }
 
   /**
@@ -315,15 +432,21 @@ export class CellFinery {
    * none either. The shadows are drawn again only when that list has changed.
    */
   casts() {
-    if (!this.row || !this.zone) return;
+    if (this.zone) this.cast(this.kit);
+  }
+
+  cast({ zone, shade, smooth }) {
     const { lens } = this, cell = lens.cells[lens.sizeMode], moving = new Set([...cell.streams.flatMap((stream) => stream.drops), ...cell.signals]);
-    const solid = new Set(this.zone.parts.filter((part) => !part.dim).flatMap((part) => part.materials.filter((plain) => plain.isMeshStandardMaterial && plain.userData.solidDepth && plain.userData.base > 0.9 && !plain.userData.jostle)));
+    const solid = new Set(zone.parts.filter((part) => !part.dim).flatMap((part) => part.materials.filter((plain) => plain.isMeshStandardMaterial && plain.userData.solidDepth && plain.userData.base > 0.9 && !plain.userData.jostle)));
     const list = [];
-    this.zone.root.traverse((object) => object.isMesh && object.visible && !moving.has(object) && solid.has(this.had.get(object)?.material) && list.push(object));
-    if (this.casting && this.casting.length === list.length && this.casting.every((object, index) => object === list[index])) return;
-    this.casting = list;
-    this.zone.root.updateMatrixWorld(true);
-    this.shade.cast(list);
+    zone.root.traverse((object) => object.isMesh && object.visible && !moving.has(object) && solid.has(this.plainOf(object)) && list.push(object));
+    if (shade.casting?.length === list.length && shade.casting.every((object, index) => object === list[index])) return;
+    shade.casting = list;
+    zone.root.updateMatrixWorld(true);
+    shade.cast(list.map((object) => {
+      const geometry = this.had.get(object)?.geometry ?? object.geometry;
+      return asIf(object, this.plainOf(object), smooth.get(geometry) ?? geometry);
+    }));
   }
 
   /** The look's own light, over the one the view set (`light`, cell.js); and with the look off, what the level leaves of the light from behind. */

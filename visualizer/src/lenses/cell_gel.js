@@ -8,6 +8,7 @@
 // and thin lines.
 
 import * as THREE from "../three.js";
+import { shadersOf, together } from "../core/making.js";
 import { EVEN_HASH } from "../core/materials.js";
 import { fan } from "./parts/geometry.js";
 import { CUT } from "./cell_layout.js";
@@ -165,7 +166,7 @@ export class Gel {
     insert(shader, "opaque_fragment", `${THROUGH}${wall ? SHEET : ""}${seen("-vViewPosition", wall ? "(inner ? 2 : 1)" : 0, !wall)}`);
   }
 
-  /** The gel in the cell whose wall is `shell`, in a zone of the scene that holds the cell's frame; `row` is what the level says of it. */
+  /** The gel for the cell whose wall is `shell`, in a zone of the scene that holds the cell's frame; `row` is what the level says of it. It is not in the scene yet (`show`). */
   fill(shell, { zone, frame, unit, row }) {
     this.empty();
     this.unit = unit;
@@ -204,7 +205,20 @@ export class Gel {
     for (const geometry of [shell.geometry, lid]) this.body.add(Object.assign(new THREE.Mesh(geometry, body), { renderOrder: -1 }));
     this.body.userData.unpickable = true;
     this.inside = body;
-    zone.root.add(this.body);
+  }
+
+  /** In the cell, or out of it: what was made is kept, so that it is there at once when it is wanted again. */
+  show(on = true) {
+    if (!this.sides) return;
+    if (on) this.zone.root.add(this.body);
+    else this.body.removeFromParent();
+  }
+
+  /** The gel's own shaders, as pieces (core/making.js): its two sides, drawn into their picture, and its body in the scene. */
+  *making() {
+    if (!this.sides) return;
+    const { renderer, scene, camera } = this.stage, { scene: apart } = this.sides;
+    yield* together(shadersOf(renderer, apart.children[0].children, { scene: apart, camera, target: this.target }), shadersOf(renderer, this.body.children, { scene, camera }));
   }
 
   /** The gel's colours, by the theme: the membrane's own, with a little of the cytoplasm's; it takes most of what that has least of. */
