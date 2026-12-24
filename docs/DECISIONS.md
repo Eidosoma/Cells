@@ -3850,6 +3850,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Independent combined fixed-cohort check (`/mnt/workspaces/Cells/review5-cohort-verify-20261224/REPORT.md`):**
   - Verified `0.0 ULP` alone/batch/hybrid parity, uniform `7 µM` control, `12/s` vs `24/s` switching, `@3` refused-world + events + live L4 hero replay, and bitwise M2/FR-89 unsorted snapshot reload on `a8b5d6087`, and surfaced 2 surgical `hybrid.py` follow-ups (`AsyncPipelineOverlap.__exit__()` staged-pack exception swallow and `CpuPoolBackend` `JAX_ENABLE_X64=1` propagation), queued immediately for `D556`.
 
+## D556: End-to-end fixed-cohort follow-up — `AsyncPipelineOverlap` staged-pack exit surfacing & `CpuPoolBackend` `JAX_ENABLE_X64=1` propagation (`03e73e3f3` → `dfe63a979`, 4/4 cohort pillars PASS) landed
+
+2026-12-24.
+
+- **Surgical `hybrid.py` fixes (`fix-hybrid-async-exit-x64-20261224` `03e73e3f3930` → `dfe63a979823`, `2` files, `+0` pytest IDs):**
+  - Adds distinct `aborted_by_upstream: bool` tracking on `_AsyncHandleState` in `src/cells/execution/hybrid.py` so cascade-aborted downstream pack futures (`submit_gated_pack`, `submit_pack`, `submit_spatial_replay_write`) awaited during `close()`/`__exit__()` never flip `_error_observed = True`, guaranteeing unobserved in-flight audit exceptions always raise on context exit with zero post-failure packaging and zero double-raises (`0/1,500` live preemption stress trials).
+  - Sets `JAX_ENABLE_X64=1` (via `setdefault`), `JAX_PLATFORMS=cpu`, and `CUDA_VISIBLE_DEVICES=""` in `_enforce_single_thread_runtime()` before spawned `CpuPoolBackend` worker unpickling (zero eager JAX import), eliminating silent float32 truncation (`1.41e-08` -> exact `0.0` float64 drift) on CPU-stolen JAX arrays.
+  - **Independent read-only delta audit (`/mnt/workspaces/Cells/fix-hybrid-async-exit-x64-audit-20261224/REVIEW.md`):** **`APPROVE`** (`0` blockers, `0/1,500` preemption hits, `nice -n 10 taskset -c 23` `14.11 s`, `taskset -c 20` `9.45 s`, zero eager JAX/CUDA imports, `ruff 0`, privacy `0/0/0/0`).
+  - **Round 2 independent combined fixed-cohort check (`/mnt/workspaces/Cells/review5-cohort-verify-20261224/REPORT.md`, `results_round2.json`):** **`4/4` pillars PASS** on uncontended live NVIDIA L4 GPU (`0.0` float64 drift on default `CpuPoolBackend` + live L4 GPU/CPU work-stealing, `0.0 ULP` `alone`/`batch`/`HybridExecutor` parity, `max|held-7|=0.0` & `max|exp/T-7|=0.0` across signs `-1, 0, +1`, `12/s` vs `24/s` switching invariant, `6/6` direct `with AsyncPipelineOverlap` staged-pack exit cases raising cleanly, `6/6` `FusedGraphIR.audit_batch` study PASS `<= 1.90e-15 pJ` with dropped-row/bad-minima refused, `@3` refused-world + `12` events + `28` overflow + live L4 hero replay PASS, and bitwise M2/FR-89 unsorted snapshot reload + control-jump restart agreement).
+- **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-fix-hybrid-async-exit-x64-20261224/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `30.6 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `dfe63a979823` [tree `076ed1164e4b`] landed bit-for-bit on `main` `a8168eafd`):** `preflight` 0, `ruff` 0 (`2` `.py`), IDs `12,500 → 12,500` (`+0`, `0` missing), pre-lock `8/8` (`257 s`, `cold 0`), `crossrev` **`11/11` identical** (`233 s`, `cold 0`), full Tiers 1+2 **`535/535` `0 changed`** (`527` ran + `8` reused, `1,423 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `177 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 

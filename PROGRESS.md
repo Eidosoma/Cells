@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-24 UTC (post-D555).
+Last updated: 2026-12-24 UTC (post-D556).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D555; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D556; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-24 (D555)
+## Active tracks as of 2026-12-24 (D556)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,10 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 24 December 2026
+
+- **End-to-end fixed-cohort follow-up — `AsyncPipelineOverlap` staged-pack exit surfacing & `CpuPoolBackend` `JAX_ENABLE_X64=1` propagation (`fix-hybrid-async-exit-x64-20261224` `03e73e3f3` → `dfe63a979`, completing 4/4 combined cohort verification) landed (D556):**
+  - `2` files (`src/cells/execution/hybrid.py` `+23/-4`, `tests/unit/test_hybrid_executor.py` `+112/-9`; `+0` IDs): separates `aborted_by_upstream` from user-observed `error_reported` on `_AsyncHandleState` so direct `with AsyncPipelineOverlap(...)` exit while an audit is in-flight with staged `submit_gated_pack`/`submit_pack`/`submit_spatial_replay_write` always raises the audit failure (`0` post-failure packages, `0/1,500` live preemption hits), and sets `JAX_ENABLE_X64=1`, `JAX_PLATFORMS=cpu`, and `CUDA_VISIBLE_DEVICES=""` inside `_enforce_single_thread_runtime()` before worker unpickling (eliminating `1.41e-08` float32 truncation on CPU-stolen JAX arrays -> exact `0.0` float64 drift). Independent delta audit ([REVIEW.md](/mnt/workspaces/Cells/fix-hybrid-async-exit-x64-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers). Round 2 independent combined fixed-cohort check on live uncontended L4 GPU ([REPORT.md](/mnt/workspaces/Cells/review5-cohort-verify-20261224/REPORT.md)): **`4/4` pillars PASS**.
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-fix-hybrid-async-exit-x64-20261224/out/gate/gate.log) PASS (`done = 0`, `30.6 min` under lock, exact tree `076ed1164e4b`):** `preflight 0`, `ruff 0` (`2` `.py`), IDs `12,500 → 12,500` (`+0`), pre-lock `8/8` (`257 s`), `crossrev` **`11/11` identical** (`233 s`), full Tiers 1+2 **`535/535` `0 changed`** (`1,423 s`), warm G1 **`113/113` equal** (`177 s`), cold `0`, privacy `0/0/0/0`.
 
 - **24 Dec external review remediation Wave 2 — fused CUDA audit/env/clock/verifier/VRAM (`2d60921f3` → `c5eaa18c9`), FR-89 canonical reload & observation finiteness (`ef8f1ce3e` → `b7c601fcc`), and `visualizer` head 26 D552 refresh (`88cf21e46` → `a8b5d6087`) landed as 3-head stack (D555):**
   - **Head 1 (`review5-cuda-fused-env-graph-20261224` `2d60921f3` → `c5eaa18c9`, `10` files, `+0` IDs; Review Findings 1, 3, 4 & Other #3):** hardens `FusedGraphIR.audit_batch` & `verify_planted_fault` against dropped-row broadcasting and nonfinite/negative reserve minima, adds explicit `WorldFieldMode` (`GAUSSIAN_PLUME` / `LOGISTIC_SLOPE` / `CONSTANT`) and authoritative `resolve_world_and_bath()` + `resolve_proposal_bound_rate()` across host, kernels, and multi-GPU/Chebyshev paths (verified `max|held-7|=0.0`, `max|exp/T-7|=0.0`, invariant `12/s` vs `24/s` switching on live L4 GPU), hardens `FusedGraphIR.verify()` + `codegen.py` + kernel `static_assert`s against inconsistent custom pair graphs and unsupported modifiers, and includes duration/tier in VRAM chunk planning with optional command schedules (saving `1.66 GiB` at `endpoint`). 2-round independent audit ([REVIEW.md](/mnt/workspaces/Cells/review5-branchB-audit-20261224/REVIEW.md)): **`APPROVE`** (`0` blockers, cold 1-CPU `1.11 s`, live L4 GPU `12/12` in `198.70 s` with `-W error::RuntimeWarning`).
